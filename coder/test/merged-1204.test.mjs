@@ -54,9 +54,9 @@ const PNG = (() => {
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "mg1204-")));
   const home = join(top, "home"), proj = join(top, "shop"), bin = join(top, "bin"), log = join(top, "hooks.log");
-  mkdirSync(join(home, ".claude"), { recursive: true }); mkdirSync(proj); mkdirSync(bin);
-  writeFileSync(join(home, ".claude", "CLAUDE.md"), "FILE-INSTRUCTION: use tabs.");
-  writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ hooks: { PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "echo file >> " + JSON.stringify(log) }] }] } }));
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj); mkdirSync(bin);
+  writeFileSync(join(home, ".coder", "CODER.md"), "FILE-INSTRUCTION: use tabs.");
+  writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify({ hooks: { PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "echo file >> " + JSON.stringify(log) }] }] } }));
   writeFileSync(join(bin, "gh"), "#!/bin/sh\necho \"FAKE-GH ran: $*\"\n"); chmodSync(join(bin, "gh"), 0o755);
   writeFileSync(join(proj, "a.txt"), "one\n");
   git(proj, "init", "-q", "-b", "trunk"); git(proj, "add", "a.txt"); git(proj, "commit", "-q", "-m", "First commit of the shop");

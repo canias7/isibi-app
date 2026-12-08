@@ -87,7 +87,7 @@ test("P2-4 enter_worktree copies the gitignored files .worktreeinclude names (ne
   const exec = async ({ command }) => { try { const o = execFileSync("bash", ["-c", command + "\necho \"@@PWD $(pwd -P)\""], { cwd, encoding: "utf8" }); const p = /@@PWD (.*)/.exec(o); if (p) cwd = p[1].trim(); return { code: 0, output: o.replace(/@@PWD .*\n?/, "") }; } catch (e) { return { code: e.status, output: String(e.stdout || "") }; } };
   const s = scripted([say("", [call("enter_worktree", { name: "inc" })]), say("", [call("exit_worktree", { action: "keep" })]), say("Done.")]);
   await runCoder({ send: s.send, exec, emit: () => {} }, { text: "work in a worktree" });
-  const wt = join(d, ".claude/worktrees/inc");
+  const wt = join(d, ".coder/worktrees/inc");
   assert.equal(readFileSync(join(wt, ".env"), "utf8"), "A=1\n");
   assert.ok(existsSync(join(wt, "config/secrets.json")));
   assert.ok(existsSync(join(wt, "vendor/lib/config.json")));

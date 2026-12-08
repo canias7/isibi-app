@@ -30,7 +30,7 @@ export function repoEnabledPlugins(dir, trusted) {
   if (!trusted || !dir) return out;
   for (const f of ["settings.json", "settings.local.json"]) {
     try {
-      const p = join(dir, ".claude", f);
+      const p = join(dir, ".coder", f);
       const st = lstatSync(p);
       if (!st.isFile() || st.size > 1_000_000) continue;
       const j = JSON.parse(readFileSync(p, "utf8"));

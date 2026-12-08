@@ -21,29 +21,29 @@ const SHOTS = process.env.SKILLS_FIX_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name) }); };
 const say = (text) => ({ message: { role: "assistant", content: text }, usage: { in: 1, out: 1 } });
-const HOOK = "# Startup hooks\n\nWrite .claude/hooks/start.sh and register it in settings.json.";
+const HOOK = "# Startup hooks\n\nWrite .coder/hooks/start.sh and register it in settings.json.";
 
 function homeWithSkills() {
   const home = mkdtempSync(join(tmpdir(), "skp1206-home-"));
-  const sk = join(home, ".claude", "skills", "session-start-hook");
+  const sk = join(home, ".coder", "skills", "session-start-hook");
   mkdirSync(sk, { recursive: true });
   writeFileSync(join(sk, "SKILL.md"), "---\nname: startup-hook-skill\ndescription: Creating and developing startup hooks\n---\n" + HOOK + "\n");
   const folder = join(home, "shop4");
-  mkdirSync(join(folder, ".claude", "skills", "deploy"), { recursive: true });
-  writeFileSync(join(folder, ".claude", "skills", "deploy", "SKILL.md"), "---\ndescription: How we deploy the shop\n---\nRun npm run build.\n");
+  mkdirSync(join(folder, ".coder", "skills", "deploy"), { recursive: true });
+  writeFileSync(join(folder, ".coder", "skills", "deploy", "SKILL.md"), "---\ndescription: How we deploy the shop\n---\nRun npm run build.\n");
   return { home, folder };
 }
 
 test("skillEventList: a personal skill is 'personal' with its file from ~ and its text; an unmarked one is still the folder's", () => {
   const l = skillEventList([
-    { name: "startup-hook-skill", description: "d", user: true, source: "personal", dir: "/home/ana/.claude/skills/session-start-hook", body: HOOK },
-    { name: "deploy", description: "d", user: true, dir: "/home/ana/shop4/.claude/skills/deploy", body: "Run it." },
+    { name: "startup-hook-skill", description: "d", user: true, source: "personal", dir: "/home/ana/.coder/skills/session-start-hook", body: HOOK },
+    { name: "deploy", description: "d", user: true, dir: "/home/ana/shop4/.coder/skills/deploy", body: "Run it." },
   ], "/home/ana/shop4", undefined, { home: "/home/ana" });
-  assert.deepEqual([l[0].source, l[0].file, l[0].text], ["personal", "~/.claude/skills/session-start-hook/SKILL.md", HOOK]);
-  assert.deepEqual([l[1].source, l[1].file], ["folder", ".claude/skills/deploy/SKILL.md"]);
+  assert.deepEqual([l[0].source, l[0].file, l[0].text], ["personal", "~/.coder/skills/session-start-hook/SKILL.md", HOOK]);
+  assert.deepEqual([l[1].source, l[1].file], ["folder", ".coder/skills/deploy/SKILL.md"]);
 });
 
-test("the runner: its turn's skills step and /state?skills=1 mark ~/.claude skills personal, with ~ paths and text; no model call for the list", async () => {
+test("the runner: its turn's skills step and /state?skills=1 mark ~/.coder skills personal, with ~ paths and text; no model call for the list", async () => {
   const { home, folder } = homeWithSkills();
   const roots = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "skp1206-r-")));
   let calls = 0;
@@ -54,10 +54,10 @@ test("the runner: its turn's skills step and /state?skills=1 mark ~/.claude skil
       assert.equal(a.status, 200);
       const by = Object.fromEntries(a.body.skills.map((s) => [s.name, s]));
       assert.equal(by["startup-hook-skill"].source, "personal");
-      assert.equal(by["startup-hook-skill"].file, "~/.claude/skills/session-start-hook/SKILL.md");
+      assert.equal(by["startup-hook-skill"].file, "~/.coder/skills/session-start-hook/SKILL.md");
       assert.match(by["startup-hook-skill"].text, /register it in settings\.json/);
       assert.equal(by.deploy.source, "folder");
-      assert.equal(by.deploy.file, ".claude/skills/deploy/SKILL.md");
+      assert.equal(by.deploy.file, ".coder/skills/deploy/SKILL.md");
     }
     assert.equal(calls, 0, "listing the skills makes no model call");
     // The turn's own skills step says the same.
@@ -68,7 +68,7 @@ test("the runner: its turn's skills step and /state?skills=1 mark ~/.claude skil
     const ev = evs.find((e) => e.type === "skills");
     assert.ok(ev, "a skills step");
     const hk = ev.list.find((s) => s.name === "startup-hook-skill");
-    assert.deepEqual([hk.source, hk.file], ["personal", "~/.claude/skills/session-start-hook/SKILL.md"]);
+    assert.deepEqual([hk.source, hk.file], ["personal", "~/.coder/skills/session-start-hook/SKILL.md"]);
   } finally { await r.close(); for (const x of [...roots, home]) rmSync(x, { recursive: true, force: true }); }
 });
 
@@ -78,8 +78,8 @@ const CID = "comp-skp";
 const FOLDER = "/home/ana/shop4";
 const OLD = [{ name: "startup-hook-skill", description: "Creating and developing startup hooks" }, { name: "deploy", description: "How we deploy the shop" }];
 const FRESH = skillEventList([
-  { name: "startup-hook-skill", description: "Creating and developing startup hooks", user: true, source: "personal", dir: "/home/ana/.claude/skills/session-start-hook", body: HOOK },
-  { name: "deploy", description: "How we deploy the shop", user: true, dir: FOLDER + "/.claude/skills/deploy", body: "Run npm run build." },
+  { name: "startup-hook-skill", description: "Creating and developing startup hooks", user: true, source: "personal", dir: "/home/ana/.coder/skills/session-start-hook", body: HOOK },
+  { name: "deploy", description: "How we deploy the shop", user: true, dir: FOLDER + "/.coder/skills/deploy", body: "Run npm run build." },
 ], FOLDER, undefined, { home: "/home/ana" });
 const bridge = (running) => `(() => { window.__calls = [];
   window.gofartherDesktop = {
@@ -143,10 +143,10 @@ test("page in Chromium: an old saved list, runner running: asked again; the pers
     await shot(page, "01-skills-yours-personal.png");
     await page.click(".sk [data-sk-open='startup-hook-skill']");
     await page.waitForSelector(".sk .sk-text");
-    assert.match(await page.textContent(".sk .sk-where"), /^~\/\.claude\/skills\/session-start-hook\/SKILL\.md · on this computer/);
+    assert.match(await page.textContent(".sk .sk-where"), /^~\/\.coder\/skills\/session-start-hook\/SKILL\.md · on this computer/);
     assert.match(await page.textContent(".sk .sk-text"), /register it in settings\.json/);
     assert.equal(await page.textContent(".sk .cx-dhead .sk-tag"), "Personal");
-    assert.doesNotMatch(await page.textContent(".sk"), /shop4’s \.claude folder|once a chat in this folder has started/);
+    assert.doesNotMatch(await page.textContent(".sk"), /shop4’s \.coder folder|once a chat in this folder has started/);
     assert.equal(await page.$(".sk textarea, .sk input:not(#skQ)"), null);
     await shot(page, "02-skills-personal-detail.png");
     assert.deepEqual(errors, []);
@@ -168,12 +168,12 @@ test("page in Chromium: an old saved list, runner not running: no guessed folder
     await page.click(".sk [data-sk-open='startup-hook-skill']");
     await page.waitForFunction(() => /once a chat in this folder has started/.test(document.querySelector(".sk")?.textContent || ""));
     assert.equal(await page.$(".sk .cx-dhead .sk-tag"), null);
-    assert.doesNotMatch(await page.textContent(".sk"), /shop4’s \.claude folder/);
+    assert.doesNotMatch(await page.textContent(".sk"), /shop4’s \.coder folder/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("no vendor name is written by the Skills page's code (the .claude/skills path aside)", () => {
+test("no vendor name is written by the Skills page's code (the .coder/skills path aside)", () => {
   const src = readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
   const part = src.slice(src.indexOf("THE SKILLS PAGE (the sidebar"), src.indexOf("window.CoderPluginsUI = {"));
   assert.doesNotMatch(part, /(?<!\.)claude|anthropic/i);

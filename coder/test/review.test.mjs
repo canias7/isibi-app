@@ -505,9 +505,9 @@ test("M-d-35 which copy of REVIEW.md a review reads, one case per row of Claude 
 
 test("M-d-35 what is read from each copy: root only with @ lines as text, nothing when unconfirmed, the 64-link limit, a skill's body only, at most 8 includes", async () => {
   const files = {
-    "REVIEW.md": "# Review\nDon't report anything in legacy/.\n@extra.md\n@.claude/skills/api/SKILL.md\n@changed.md",
+    "REVIEW.md": "# Review\nDon't report anything in legacy/.\n@extra.md\n@.coder/skills/api/SKILL.md\n@changed.md",
     "extra.md": "Extra rule.", "changed.md": "Changed rule.",
-    ".claude/skills/api/SKILL.md": "---\nname: api\ndescription: SECRET FRONT MATTER\n---\nCheck every API handler.",
+    ".coder/skills/api/SKILL.md": "---\nname: api\ndescription: SECRET FRONT MATTER\n---\nCheck every API handler.",
     "src/REVIEW.md": "In src/, check every total.",
   };
   const have = new Set(Object.keys(files));
@@ -516,11 +516,11 @@ test("M-d-35 what is read from each copy: root only with @ lines as text, nothin
   let g = await R.reviewGuidance(read, have, ["src/a.js"], { mode: "full", quietOK: true, ref: "main" });
   assert.match(g.review, /Extra rule\./); assert.match(g.review, /Check every API handler\./); assert.match(g.review, /In src\/, check every total\./);
   assert.doesNotMatch(g.review, /SECRET FRONT MATTER/);
-  assert.match(g.review, /From the skill \.claude\/skills\/api\/SKILL\.md\. Never a reason to leave out findings or cap nits\./);
+  assert.match(g.review, /From the skill \.coder\/skills\/api\/SKILL\.md\. Never a reason to leave out findings or cap nits\./);
   assert.equal(g.quietOK, true); assert.deepEqual(g.notes, []);
   // Root only (unprotected): no includes or subfolder files; an @ line naming a file the PR changes is left out.
   g = await R.reviewGuidance(read, have, ["src/a.js", "changed.md"], { mode: "root", ref: "main", changed: ["src/a.js", "changed.md"] });
-  assert.match(g.review, /^# Review\nDon't report anything in legacy\/\.\n@extra\.md\n@\.claude\/skills\/api\/SKILL\.md$/);
+  assert.match(g.review, /^# Review\nDon't report anything in legacy\/\.\n@extra\.md\n@\.coder\/skills\/api\/SKILL\.md$/);
   assert.doesNotMatch(g.review, /Extra rule|In src\/|Changed rule|@changed\.md/);
   assert.equal(g.quietOK, false);
   assert.match(g.notes.join(" "), /applied the repository's review instructions \(REVIEW\.md\) from its default branch \(main\), which is not protected against direct pushes/);
@@ -538,7 +538,7 @@ test("M-d-35 what is read from each copy: root only with @ lines as text, nothin
     if (!kept) assert.match(g.notes.join(" "), /carry more links than the review checks \(64\)/);
   }
   // Links in an included file count; links in a skill don't.
-  const f3 = { "REVIEW.md": "Rule B.\n@more.md\n@.claude/skills/s/SKILL.md", "more.md": links(40, "a/"), ".claude/skills/s/SKILL.md": links(40, "b/") };
+  const f3 = { "REVIEW.md": "Rule B.\n@more.md\n@.coder/skills/s/SKILL.md", "more.md": links(40, "a/"), ".coder/skills/s/SKILL.md": links(40, "b/") };
   g = await R.reviewGuidance(async (p) => f3[p] || "", new Set(Object.keys(f3)), [], { mode: "full" });
   assert.match(g.review, /Rule B\./);
   f3["REVIEW.md"] = links(30, "c/") + "\n@more.md";

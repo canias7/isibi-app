@@ -33,11 +33,11 @@ test("DK2 a configuration's fields, as the docs list them", () => {
   assert.deepEqual(rewritePort(["run", "dev", "--port", "3000", "-p", "1"], 3001), ["run", "dev", "--port", "3001", "-p", "3001"]);
 });
 
-test("DK3 the folder's .claude/launch.json read, errors named, autoVerify", () => {
+test("DK3 the folder's .coder/launch.json read, errors named, autoVerify", () => {
   const d = tmp("launch");
   assert.deepEqual(readLaunch(d), { found: false, autoVerify: true, configurations: [], errors: [] });
-  mkdirSync(join(d, ".claude"));
-  writeFileSync(join(d, ".claude", "launch.json"), '{ "version": "0.0.1", "autoVerify": false, // off\n "configurations": [ { "name": "web", "program": "server.js", "port": 4000 }, { "name": "web", "program": "x.js" }, { "port": 1 } ] }');
+  mkdirSync(join(d, ".coder"));
+  writeFileSync(join(d, ".coder", "launch.json"), '{ "version": "0.0.1", "autoVerify": false, // off\n "configurations": [ { "name": "web", "program": "server.js", "port": 4000 }, { "name": "web", "program": "x.js" }, { "port": 1 } ] }');
   const l = readLaunch(d);
   assert.equal(l.autoVerify, false);
   assert.deepEqual(l.configurations.map((c) => c.name), ["web"]);
@@ -105,9 +105,9 @@ test("DK5 the terminal pane: a shell in the folder, its output sent to the page"
 
 test("DK6 Preview: a server started from launch.json on the next free port (PORT), opened, stopped", { skip: process.platform === "win32" }, async () => {
   const d = tmp("prev");
-  mkdirSync(join(d, ".claude"));
+  mkdirSync(join(d, ".coder"));
   writeFileSync(join(d, "server.js"), "require('http').createServer((q, s) => s.end('hi')).listen(Number(process.env.PORT), '127.0.0.1');");
-  writeFileSync(join(d, ".claude", "launch.json"), JSON.stringify({ version: "0.0.1", configurations: [{ name: "web", program: "server.js", port: 41730 }, { name: "strict", program: "server.js", port: 41730, autoPort: false }] }));
+  writeFileSync(join(d, ".coder", "launch.json"), JSON.stringify({ version: "0.0.1", configurations: [{ name: "web", program: "server.js", port: 41730 }, { name: "strict", program: "server.js", port: 41730, autoPort: false }] }));
   const opened = [];
   let busyPorts = new Set([41730]);
   const { portBusy } = require("../desk.js");
@@ -127,8 +127,8 @@ test("DK6 Preview: a server started from launch.json on the next free port (PORT
 
 test("DK7 Preview: another site is opened only after you allow it", async () => {
   const d = tmp("ext");
-  mkdirSync(join(d, ".claude"));
-  writeFileSync(join(d, ".claude", "launch.json"), JSON.stringify({ configurations: [{ name: "app", url: "https://example.com/start" }, { name: "mine", url: "https://app.localhost:3000" }] }));
+  mkdirSync(join(d, ".coder"));
+  writeFileSync(join(d, ".coder", "launch.json"), JSON.stringify({ configurations: [{ name: "app", url: "https://example.com/start" }, { name: "mine", url: "https://app.localhost:3000" }] }));
   const opened = []; let asked = "";
   const desk = makeDesk({ folders: folders(d), openWindow: (u) => opened.push(u), confirmSite: async (h) => { asked = h; return false; } });
   assert.deepEqual(await desk.previewStart({ folder: d, name: "app" }), { ok: false, error: "Not opened." });
@@ -154,9 +154,9 @@ test("DK8 wiring: main.js handles each desk: call for the app's own page only, p
 
 test("DK9 port conflicts as the docs say: unset autoPort with a port hard-coded in an npm script (or no script to read) stays stopped; a script that reads PORT moves", { skip: process.platform === "win32" }, async () => {
   const d = tmp("hard");
-  mkdirSync(join(d, ".claude"));
+  mkdirSync(join(d, ".coder"));
   writeFileSync(join(d, "package.json"), JSON.stringify({ scripts: { dev: "vite --port 5173", start: "node server.js" } }));
-  writeFileSync(join(d, ".claude", "launch.json"), JSON.stringify({ configurations: [{ name: "hard", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"], port: 5173 }, { name: "nos", runtimeExecutable: "npm", runtimeArgs: ["run", "nothere"], port: 5173 }, { name: "args", runtimeExecutable: "npm", runtimeArgs: ["run", "dev", "--", "--port", "5173"], port: 5173 }, { name: "auto", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"], port: 5173, autoPort: true }] }));
+  writeFileSync(join(d, ".coder", "launch.json"), JSON.stringify({ configurations: [{ name: "hard", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"], port: 5173 }, { name: "nos", runtimeExecutable: "npm", runtimeArgs: ["run", "nothere"], port: 5173 }, { name: "args", runtimeExecutable: "npm", runtimeArgs: ["run", "dev", "--", "--port", "5173"], port: 5173 }, { name: "auto", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"], port: 5173, autoPort: true }] }));
   const runs = [];
   const desk = makeDesk({ folders: folders(d), busy: async (p) => p === 5173 || (runs.length > 0 && p === 5174), spawn: (cmd, args) => { runs.push([cmd, args]); return { on() {}, stdout: null, stderr: null, pid: 0, kill() {} }; }, openWindow: () => {} });
   await assert.rejects(desk.previewStart({ folder: d, name: "hard" }), /has that port hard-coded, so it stays stopped\. Free the port, remove the hard-coded value, or change port/);

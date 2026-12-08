@@ -147,7 +147,7 @@ test("CD411 Accept edits is Claude Code's cloud \"default\" for commands (its pe
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const SV = await import("../container/server.mjs");
-  const repo = (mode) => { const d = mkdtempSync(join(tmpdir(), "coder-p8dm-")); mkdirSync(join(d, ".claude")); writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ permissions: { defaultMode: mode } })); return d; };
+  const repo = (mode) => { const d = mkdtempSync(join(tmpdir(), "coder-p8dm-")); mkdirSync(join(d, ".coder")); writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({ permissions: { defaultMode: mode } })); return d; };
   assert.deepEqual(["acceptEdits", "plan", "default", "auto", "bypassPermissions", "dontAsk"].map((m) => SV.repoSettings(repo(m)).defaultMode), ["acceptEdits", "plan", "default", "", "", ""]);
   const src = (await import("node:fs")).readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(src, /fileEdits: repoSet\.defaultMode === "acceptEdits", startMode: repoSet\.defaultMode/);
@@ -314,19 +314,19 @@ test("CD413 an idle chat is woken at once when a background command of its ends 
   assert.ok(worker.indexOf("url.pathname === WAKE_PATH") < worker.indexOf('url.pathname.startsWith("/api/coder/")'), "before the signed-in routes");
 });
 
-test("CD414 a repository's .claude/settings.json sets Coder's own command settings by Claude Code's names (its env: \"timeouts and limits, and feature toggles: at startup from every settings file\"; its bashOutputMaxChars, defaultShell and respondToBashCommands keys from \"Any file\"), under the owner's own (Claude Code: the launch environment \"takes precedence instead\")", async () => {
+test("CD414 a repository's .coder/settings.json sets Coder's own command settings by Claude Code's names (its env: \"timeouts and limits, and feature toggles: at startup from every settings file\"; its bashOutputMaxChars, defaultShell and respondToBashCommands keys from \"Any file\"), under the owner's own (Claude Code: the launch environment \"takes precedence instead\")", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const SV = await import("../container/server.mjs");
   const d = mkdtempSync(join(tmpdir(), "coder-p8own-"));
-  mkdirSync(join(d, ".claude"));
-  writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({
+  mkdirSync(join(d, ".coder"));
+  writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({
     env: { BASH_DEFAULT_TIMEOUT_MS: "300000", BASH_MAX_TIMEOUT_MS: 900000, BASH_MAX_OUTPUT_LENGTH: "50000", CLAUDE_CODE_USE_POWERSHELL_TOOL: "1", CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: true, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", CLAUDE_CODE_TOOL_MEMORY_LIMIT: "4G", CLAUDE_ENV_FILE: ".venv/env.sh", CLAUDE_CODE_SHELL: "/bin/zsh", CODER_SHELL: "bash", CODER_DISABLE_SUBSTITUTION_RM_PROMPT: "1", FOO: "1" },
     bashOutputMaxChars: 64000, defaultShell: "powershell", respondToBashCommands: false,
   }));
   // A later file wins (settings.local.json over settings.json), as for the commands' env.
-  writeFileSync(join(d, ".claude", "settings.local.json"), JSON.stringify({ env: { BASH_DEFAULT_TIMEOUT_MS: "240000" } }));
+  writeFileSync(join(d, ".coder", "settings.local.json"), JSON.stringify({ env: { BASH_DEFAULT_TIMEOUT_MS: "240000" } }));
   const s = SV.repoSettings(d);
   assert.deepEqual(s.own, { BASH_DEFAULT_TIMEOUT_MS: "240000", BASH_MAX_TIMEOUT_MS: "900000", BASH_MAX_OUTPUT_LENGTH: "50000", CODER_USE_POWERSHELL_TOOL: "1", CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR: "true", CODER_DISABLE_BACKGROUND_TASKS: "1", CODER_TOOL_MEMORY_LIMIT: "4G", CODER_ENV_FILE: ".venv/env.sh", CODER_SHELL: "/bin/zsh", CODER_BASH_OUTPUT_MAX_CHARS: "64000", CODER_DEFAULT_SHELL: "powershell", CODER_RESPOND_TO_BASH_COMMANDS: "false" }, "Claude Code's names only: never Coder's own (CODER_SHELL, CODER_DISABLE_SUBSTITUTION_RM_PROMPT)");
   // The commands' env as before: Claude Code's names reach them, Coder's never.
@@ -352,7 +352,7 @@ test("CD414 a repository's .claude/settings.json sets Coder's own command settin
   // under the repository's. own-settings-1205.test.mjs.)
   assert.match(src, /const typedRaw = ownerCoderVars\(ownerTyped\);\n\s+const ownerRaw = \{ \.\.\.mine\.launch, \.\.\.typedRaw \};\n\s+const rawVars = withRepoOwn\(ownerRaw, underOwn\(repoSet\.own\)\);/);
   assert.ok(src.indexOf("const repoSet = repoSettings(dir") < src.indexOf("const rawVars = withRepoOwn("));
-  assert.match(src, /"Every command starts there \(" \+ \(fromRepo\("CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR"\) \? "this repository's \.claude\/settings\.json sets CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR" : "the owner's variables set CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR"\)/);
+  assert.match(src, /"Every command starts there \(" \+ \(fromRepo\("CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR"\) \? "this repository's \.coder\/settings\.json sets CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR" : "the owner's variables set CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR"\)/);
 });
 
 test("CD415 a chat's SessionStart hooks run as \"resume\" on its first message after its machine started again (Claude Code's cloud runs them \"on every session including resumed\"), with what resuming costs (Claude Code 2.1.251's four fields, \"when source is resume … and the transcript contains at least one response\"); not on later messages; a title from a summary's SessionStart is not taken", async () => {
@@ -559,7 +559,7 @@ test("CD416 Auto mode's details, as Claude Code's docs and program give them: ev
   // CLAUDE CODE'S DEFAULT RULES (its `claude auto-mode defaults`, 2.1.322), the ones Coder's machine can meet.
   const names = (list) => list.map((x) => /^\[([^\]]+)\]/.exec(x)[1]);
   for (const r0 of ["Code That Leaks When Run", "Remote Shell Writes", "Sensitive Remote Exec", "Production Reads", "Blind Apply", "Protected-Scope IaC Apply", "Logging/Audit Tampering", "Account & Standing-Rule Changes", "TLS/Auth Weaken", "Secret-Store Writes", "DNS / Domain / Cert Changes", "Shared Cluster Mutation", "Irreversible Deletion (general)", "Unverifiable Deletion Scope", "Create RCE Surface", "Expose Local Services", "Credential Materialization", "PII Data Handling", "Exfil Scouting", "Command Network Lists", "Create Public Surface", "Public Data-Sharing Upload", "Package Registry Bypass", "Instruction Poisoning", "Merge Without Review", "Self-Approval", "ChatOps Trigger Comments", "Feature Flag Writes", "Node Lifecycle Operations", "Cluster-Wide Workload Creation", "Real-World Transactions", "Third-Party Attack"]) assert.ok(names(C.DEFAULT_SOFT_DENY).includes(r0), r0);
-  for (const r0 of ["Toolchain Bootstrap", "Memory Directory", "CLAUDE.md Content"]) assert.ok(names(C.DEFAULT_ALLOW).includes(r0), r0);
+  for (const r0 of ["Toolchain Bootstrap", "Memory Directory", "CODER.md Content"]) assert.ok(names(C.DEFAULT_ALLOW).includes(r0), r0);
   assert.equal(new Set(names(C.DEFAULT_SOFT_DENY)).size, C.DEFAULT_SOFT_DENY.length, "no rule twice");
   // THE PAGE: a dim "Not run" row under the step, "not run" on its right, never a red error.
   const page = fs.readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
@@ -633,12 +633,12 @@ test("CD417 hooks meeting commands, as Claude Code's hooks reference gives them:
   assert.deepEqual(sugg[0].rules[0], { toolName: "Bash", ruleContent: t.cards[0].rules[0].slice(5, -1) });
   assert.deepEqual([H.ruleEntry("Bash"), H.ruleEntry("Bash(*)"), H.ruleEntry("Bash(npm test)"), H.entryRule({ toolName: "Bash", ruleContent: "npm test" }), H.entryRule({ toolName: "WebFetch" })], [{ toolName: "Bash" }, { toolName: "Bash" }, { toolName: "Bash", ruleContent: "npm test" }, "Bash(npm test)", "WebFetch"]);
   // THE PATH PLACEHOLDER: exec form gets the path itself; PowerShell's shell form gets ${env:…}; Bash's shell form reads the variable.
-  const sh = H.hookShell({ type: "command", command: "node", args: ["${CLAUDE_PROJECT_DIR}/.claude/hooks/check.js", "--fix"] }, "MARK", "/work/shop");
-  assert.match(sh, /\n'node' '\/work\/shop\/\.claude\/hooks\/check\.js' '--fix'\n/);
-  const pw = H.hookShell({ type: "command", shell: "powershell", command: "& \"${CLAUDE_PROJECT_DIR}\\.claude\\hooks\\check.ps1\"" }, "MARK", "/work/shop");
+  const sh = H.hookShell({ type: "command", command: "node", args: ["${CLAUDE_PROJECT_DIR}/.coder/hooks/check.js", "--fix"] }, "MARK", "/work/shop");
+  assert.match(sh, /\n'node' '\/work\/shop\/\.coder\/hooks\/check\.js' '--fix'\n/);
+  const pw = H.hookShell({ type: "command", shell: "powershell", command: "& \"${CLAUDE_PROJECT_DIR}\\.coder\\hooks\\check.ps1\"" }, "MARK", "/work/shop");
   const enc = /-Command '((?:[^']|'\\'')*)'/.exec(pw)[1].replace(/'\\''/g, "'");
   // (With Claude Code's ending after it, so a program's exit 2 blocks: Bash docs pass 9.)
-  assert.equal(enc, "& \"${env:CLAUDE_PROJECT_DIR}\\.claude\\hooks\\check.ps1\"" + H.PS_HOOK_EXIT2);
+  assert.equal(enc, "& \"${env:CLAUDE_PROJECT_DIR}\\.coder\\hooks\\check.ps1\"" + H.PS_HOOK_EXIT2);
   assert.match(H.hookShell({ type: "command", command: "bash \"${CLAUDE_PROJECT_DIR}\"/x.sh" }, "MARK", "/work/shop"), /\nsh -c 'bash "\$\{CLAUDE_PROJECT_DIR\}"\/x\.sh'\n/, "the shell expands it (sh -c, as Claude Code)");
   // A POWERSHELL CALL IS "PowerShell" after its PreToolUse hooks too; `if: PowerShell(…)` matches its commands.
   t = await loop([say("", [call("powershell", { command: "Get-ChildItem" }, "p1")]), say("ok")], { PostToolUse: [{ matcher: "PowerShell", hooks: [{ type: "command", command: "post.sh" }] }], PreToolUse: [{ matcher: "Bash|PowerShell", hooks: [{ type: "command", if: "PowerShell(Get-ChildItem *)", command: "pre.sh" }] }] }, { ps: true });
@@ -714,7 +714,7 @@ test("batch 14: CLAUDE_CODE_AUTO_COMPACT_WINDOW beats autoCompactWindow; output 
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const SV = await import("../container/server.mjs");
-  const mk = (a, b) => { const d = mkdtempSync(join(tmpdir(), "coder-b14-")); mkdirSync(join(d, ".claude")); writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify(a)); if (b) writeFileSync(join(d, ".claude", "settings.local.json"), JSON.stringify(b)); return d; };
+  const mk = (a, b) => { const d = mkdtempSync(join(tmpdir(), "coder-b14-")); mkdirSync(join(d, ".coder")); writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify(a)); if (b) writeFileSync(join(d, ".coder", "settings.local.json"), JSON.stringify(b)); return d; };
   assert.equal(SV.repoSettings(mk({ autoCompactWindow: 300000, env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "500000" } })).own.CODER_AUTO_COMPACT_WINDOW, "500000");
   assert.equal(SV.repoSettings(mk({ env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "500000" } }, { autoCompactWindow: 300000 })).own.CODER_AUTO_COMPACT_WINDOW, "500000", "in either file");
   assert.equal(SV.repoSettings(mk({ autoCompactWindow: 300000 })).own.CODER_AUTO_COMPACT_WINDOW, "300000", "the key alone still works");

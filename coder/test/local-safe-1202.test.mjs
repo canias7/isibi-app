@@ -30,9 +30,9 @@ const tmp = (n) => realpathSync(mkdtempSync(join(tmpdir(), n + "-")));
 function computer({ settings = null, project = null } = {}) {
   const top = tmp("ls1202");
   const home = join(top, "home"), proj = join(top, "proj"), bin = join(top, "bin");
-  mkdirSync(join(home, ".claude"), { recursive: true }); mkdirSync(proj, { recursive: true }); mkdirSync(bin, { recursive: true });
-  if (settings) writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify(settings));
-  if (project) { mkdirSync(join(proj, ".claude"), { recursive: true }); writeFileSync(join(proj, ".claude", "settings.json"), JSON.stringify(project)); }
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true }); mkdirSync(bin, { recursive: true });
+  if (settings) writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(settings));
+  if (project) { mkdirSync(join(proj, ".coder"), { recursive: true }); writeFileSync(join(proj, ".coder", "settings.json"), JSON.stringify(project)); }
   return { top, home, proj, bin, done: () => rmSync(top, { recursive: true, force: true }) };
 }
 const baseEnv = () => ({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/wrong", SHELL: "/bin/bash", USER: "ana", CODER_ENABLE_PROMPT_SUGGESTION: "false", GITHUB_TOKEN: "tok-should-go" });
@@ -111,17 +111,17 @@ test("SB1 off by default; turned on by sandbox.enabled in a settings file; proje
   const c = computer();
   try {
     assert.equal(SB.sandboxSettings({ home: c.home, folder: c.proj }).enabled, false, "off unless turned on");
-    writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { enabled: true, filesystem: { allowWrite: ["~/.kube", "./out"], denyRead: ["~/.aws/credentials"] }, network: { allowedDomains: ["github.com"] }, credentials: { files: [{ path: "~/.ssh", mode: "deny" }], envVars: [{ name: "GITHUB_TOKEN", mode: "deny" }, { name: "NPM_TOKEN", mode: "mask" }] }, excludedCommands: ["docker compose *"] } }));
-    mkdirSync(join(c.proj, ".claude"), { recursive: true });
-    writeFileSync(join(c.proj, ".claude", "settings.local.json"), JSON.stringify({ sandbox: { filesystem: { allowWrite: ["./build", "/tmp/build"] }, network: { allowedDomains: ["*.npmjs.org"], deniedDomains: ["evil.npmjs.org"] } } }));
+    writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify({ sandbox: { enabled: true, filesystem: { allowWrite: ["~/.kube", "./out"], denyRead: ["~/.aws/credentials"] }, network: { allowedDomains: ["github.com"] }, credentials: { files: [{ path: "~/.ssh", mode: "deny" }], envVars: [{ name: "GITHUB_TOKEN", mode: "deny" }, { name: "NPM_TOKEN", mode: "mask" }] }, excludedCommands: ["docker compose *"] } }));
+    mkdirSync(join(c.proj, ".coder"), { recursive: true });
+    writeFileSync(join(c.proj, ".coder", "settings.local.json"), JSON.stringify({ sandbox: { filesystem: { allowWrite: ["./build", "/tmp/build"] }, network: { allowedDomains: ["*.npmjs.org"], deniedDomains: ["evil.npmjs.org"] } } }));
     const s = SB.sandboxSettings({ home: c.home, folder: c.proj });
     assert.equal(s.enabled, true);
-    assert.deepEqual(s.allowWrite, [join(c.home, ".kube"), join(c.home, ".claude", "out"), join(c.proj, "build"), "/tmp/build"], "~/ is home; a relative path is from its own file's place");
+    assert.deepEqual(s.allowWrite, [join(c.home, ".kube"), join(c.home, ".coder", "out"), join(c.proj, "build"), "/tmp/build"], "~/ is home; a relative path is from its own file's place");
     assert.deepEqual(s.denyRead, [join(c.home, ".aws", "credentials"), join(c.home, ".ssh")], "credentials.files deny entries are read denies");
     assert.deepEqual(s.denyEnv, ["GITHUB_TOKEN"], "only deny entries (mask is not done)");
     assert.deepEqual(s.allowedDomains, ["github.com", "*.npmjs.org"]);
     assert.deepEqual(s.excludedCommands, ["docker compose *"]);
-    writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify({ sandbox: { enabled: false } }));
+    writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify({ sandbox: { enabled: false } }));
     // (2026-12-05: a project's shared file turns it off only once the folder's settings are trusted; until then it can only
     // tighten. The whole of this is test/sandbox-config-1205.test.mjs.)
     assert.equal(SB.sandboxSettings({ home: c.home, folder: c.proj, trust: true }).enabled, false, "the project's settings turn it off for the project");
@@ -135,7 +135,7 @@ test("SB2 excludedCommands, protected paths, read rules (the narrower path wins)
   assert.equal(SB.excluded("docker run x", ["docker compose *"]), false);
   assert.equal(SB.excluded("npm test", ["npm test"]), true);
   const p = SB.protectedPaths("/Users/ana/proj", "/Users/ana");
-  for (const x of ["/Users/ana/proj/.claude/settings.json", "/Users/ana/proj/.mcp.json", "/Users/ana/.claude/settings.json", "/Users/ana/proj/.bashrc", "/Users/ana/proj/.git/hooks", "/Users/ana/proj/.git/config", "/Users/ana/.claude", "/Users/ana/.claude.json", "/Users/ana/.coder"]) assert.ok(p.includes(x), x);
+  for (const x of ["/Users/ana/proj/.coder/settings.json", "/Users/ana/proj/.mcp.json", "/Users/ana/.coder/settings.json", "/Users/ana/proj/.bashrc", "/Users/ana/proj/.git/hooks", "/Users/ana/proj/.git/config", "/Users/ana/.coder", "/Users/ana/.coder.json", "/Users/ana/.coder"]) assert.ok(p.includes(x), x);
   assert.equal(p.includes("/Users/ana/.bashrc"), false, "shell startup files: in the working folder only");
   const rr = SB.readRules({ denyRead: ["/Users/ana", "/Users/ana/proj/.env"], allowRead: ["/Users/ana/proj"] });
   assert.deepEqual(rr.map((r) => (r.deny ? "-" : "+") + r.p), ["-/Users/ana", "+/Users/ana/proj", "-/Users/ana/proj/.env"]);
@@ -154,12 +154,12 @@ test("SB3 the Seatbelt profile (macOS) and bubblewrap's arguments (Linux): write
   const prof = SB.seatbeltProfile(cfg, { folder: "/Users/ana/proj", home: "/Users/ana", tmp: "/tmp/coder-sandbox-501" });
   assert.match(prof, /^\(version 1\)\n\(allow default\)\n\(deny file-write\*\)/);
   assert.match(prof, /\(allow file-write\* \(subpath "\/Users\/ana\/proj"\) \(subpath "\/tmp\/coder-sandbox-501"\) \(subpath "\/Users\/ana\/.kube"\)/);
-  assert.match(prof, /\(deny file-write\* [^\n]*\(subpath "\/Users\/ana\/proj\/.claude\/settings.json"\)[^\n]*\(subpath "\/Users\/ana\/proj\/secret"\)/);
+  assert.match(prof, /\(deny file-write\* [^\n]*\(subpath "\/Users\/ana\/proj\/.coder\/settings.json"\)[^\n]*\(subpath "\/Users\/ana\/proj\/secret"\)/);
   assert.match(prof, /\(deny file-read\* \(subpath "\/Users\/ana\/.ssh"\)\)/);
   assert.match(prof, /\(deny network\*\)/);
   assert.equal(/localhost/.test(prof), false, "no allowed domains: no bridge, no route out");
   assert.match(SB.seatbeltProfile(cfg, { folder: "/p", home: "/h", tmp: "/t", socket: "/t/p/p-1.s" }), /\(allow network\* \(remote unix-socket \(path-literal "\/t\/p\/p-1.s"\)\)\)/);
-  const exists = (p) => ["/Users/ana/proj", "/tmp/coder-sandbox-501", "/Users/ana/.ssh", "/Users/ana/proj/.claude/settings.json", "/Users/ana/.claude"].includes(p);
+  const exists = (p) => ["/Users/ana/proj", "/tmp/coder-sandbox-501", "/Users/ana/.ssh", "/Users/ana/proj/.coder/settings.json", "/Users/ana/.coder"].includes(p);
   const a = SB.bwrapArgs(cfg, { folder: "/Users/ana/proj", home: "/Users/ana", tmp: "/tmp/coder-sandbox-501", exists, isDir: (p) => p.endsWith(".ssh") });
   const s = a.join(" ");
   assert.ok(s.startsWith("--die-with-parent --unshare-net"), "its own network namespace: no route out");
@@ -167,8 +167,8 @@ test("SB3 the Seatbelt profile (macOS) and bubblewrap's arguments (Linux): write
   assert.match(s, /--unshare-user --disable-userns --ro-bind \/ \/ --dev \/dev --proc \/proc --bind \/Users\/ana\/proj \/Users\/ana\/proj /);
   assert.match(s, / --bind \/tmp\/coder-sandbox-501 \/tmp\/coder-sandbox-501/);
   assert.match(s, /--ro-bind \/dev\/null \/Users\/ana\/proj\/\.bashrc/, "a protected file that does not exist yet is held by a placeholder");
-  assert.match(s, /--ro-bind \/Users\/ana\/proj\/.claude\/settings.json \/Users\/ana\/proj\/.claude\/settings.json/);
-  assert.match(s, /--ro-bind \/Users\/ana\/.claude \/Users\/ana\/.claude/);
+  assert.match(s, /--ro-bind \/Users\/ana\/proj\/.coder\/settings.json \/Users\/ana\/proj\/.coder\/settings.json/);
+  assert.match(s, /--ro-bind \/Users\/ana\/.coder \/Users\/ana\/.coder/);
   assert.match(s, /--tmpfs \/Users\/ana\/.ssh/, "a denied folder is hidden");
   assert.equal(s.includes(".kube"), false, "an allowWrite path that doesn't exist is skipped");
   assert.match(SB.bwrapArgs({ ...cfg, fsDisabled: true }, { folder: "/p", home: "/h", tmp: "/t", exists }).join(" "), /--unshare-net[^]*--bind \/ \//, "filesystem.disabled keeps network isolation");
@@ -179,7 +179,7 @@ test("SB4 where it can run: Seatbelt on macOS, the first bwrap on PATH on Linux,
   assert.deepEqual(SB.sandboxKind({ platform: "linux", env: { PATH: "/a:/b" }, exists: (p) => p === "/b/bwrap" }), { kind: "bwrap", bin: "/b/bwrap" });
   assert.equal(SB.sandboxKind({ platform: "linux", env: { PATH: "/a" }, exists: () => false }).kind, null);
   assert.equal(SB.sandboxKind({ platform: "win32" }).kind, null);
-  const read = (cfg) => (f) => (f.endsWith(join(".claude", "settings.json")) && f.includes("home") ? { sandbox: cfg } : null);
+  const read = (cfg) => (f) => (f.endsWith(join(".coder", "settings.json")) && f.includes("home") ? { sandbox: cfg } : null);
   const box = (cfg) => SB.makeLocalSandbox({ folder: "/proj", home: "/home/x", platform: "linux", env: { PATH: "/none" }, read: read(cfg), exists: () => false });
   assert.deepEqual(await box({}).wrap("ls"), { sandboxed: false, why: "off", detail: "" }, "off: runs as before");
   const un = await box({ enabled: true }).wrap("ls");
@@ -226,7 +226,7 @@ test("SB6 a local chat's command runs inside the sandbox when it is on (bubblewr
     assert.ok(args.join(" ").includes("--bind " + c.proj + " " + c.proj), "the working folder is writable");
     r.close();
     // Off: the stand-in is never run.
-    writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { enabled: false } }));
+    writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify({ sandbox: { enabled: false } }));
     rmSync(rec);
     const { r: r2 } = await runner(c, (req, n) => (n === 1 ? callTool("bash", { command: "echo outside=${CODER_SANDBOX:-no}" }) : say("Done.")), { path: c.bin + ":/usr/bin:/bin" });
     const st2 = await turn(r2, { text: "run it", mode: "bypassPermissions", allowBypass: true, project: "local-sb6b" });

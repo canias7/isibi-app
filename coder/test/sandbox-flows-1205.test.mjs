@@ -36,8 +36,8 @@ const ENV = { PATH: process.env.PATH, SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SU
 function computer({ settings = null } = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "sf1205-")));
   const home = join(top, "home"), proj = join(top, "proj"), mem = join(top, "mem"), git = join(top, "git"), bg = join(top, "bg");
-  for (const d of [join(home, ".claude"), proj, mem, git, bg]) mkdirSync(d, { recursive: true });
-  if (settings) writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify(settings));
+  for (const d of [join(home, ".coder"), proj, mem, git, bg]) mkdirSync(d, { recursive: true });
+  if (settings) writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(settings));
   return { top, home, proj, roots: { memRoot: mem, gitRoot: git, bgRoot: bg }, done: () => rmSync(top, { recursive: true, force: true }) };
 }
 /** A runner whose model gives `answer(req, n)`, `n` counted from 1 in each message's turn; every request is kept in `sent`. */
@@ -541,14 +541,14 @@ test("SF6 the three routes: the state, a save through the settings module (a sta
     const g = (await r.call("GET", "/sandbox")).body;
     assert.equal(g.ok, true);
     assert.equal(g.status.enabled, false);
-    assert.ok(Array.isArray(g.protected) && g.protected.includes(join(c.proj, ".claude", "settings.json")) && g.protected.includes(join(c.proj, ".git", "hooks")));
+    assert.ok(Array.isArray(g.protected) && g.protected.includes(join(c.proj, ".coder", "settings.json")) && g.protected.includes(join(c.proj, ".git", "hooks")));
     assert.equal(typeof g.cfg, "object");
     assert.deepEqual((await r.call("GET", "/state?sandbox=1")).body.status, g.status, "the way an older desktop app can ask");
     // A save with no settings module in this branch: said, nothing written.
     const s0 = (await r.call("POST", "/sandbox", { enabled: true })).body;
     if (!existsSync(new URL("../container/coder-sandbox-config.mjs", import.meta.url))) {
       assert.deepEqual(s0, { ok: false, said: "Sandbox settings not changed: this version of Coder cannot save them yet." });
-      assert.equal(existsSync(join(c.proj, ".claude", "settings.local.json")), false);
+      assert.equal(existsSync(join(c.proj, ".coder", "settings.local.json")), false);
     }
     assert.deepEqual((await r.call("POST", "/sandbox", { nothing: 1 })).body, { ok: false, said: "Sandbox settings not changed: nothing to change was sent." });
     assert.equal((await r.call("POST", "/sandbox/test", {})).body.ok === true || /not in this version/.test((await r.call("POST", "/sandbox/test", {})).body.said), true);

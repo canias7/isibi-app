@@ -199,13 +199,13 @@ test("CD383b in Coder's loop: PreToolUse blocks, rewrites, asks or allows; PostT
   assert.ok(t.events.some((e) => e.type === "note" && e.text === "PreToolUse:Bash hook error: [command hook]: Failed with non-blocking status code: something broke"));
 });
 
-test("CD383c on a real machine: the owner's hooks and the repository's .claude/settings.json run as Coder's commands do, the event's JSON on stdin, exit 2 blocks with stderr, JSON on stdout decides; never the repository's in a job from GitHub, none with disableAllHooks, and never a settings file through a link", async () => {
+test("CD383c on a real machine: the owner's hooks and the repository's .coder/settings.json run as Coder's commands do, the event's JSON on stdin, exit 2 blocks with stderr, JSON on stdout decides; never the repository's in a job from GitHub, none with disableAllHooks, and never a settings file through a link", async () => {
   const { createApp, hooksForTurn } = await import("../container/server.mjs");
   const roots = { root: await mkdtemp(join(tmpdir(), "coder-hk-")), gitRoot: await mkdtemp(join(tmpdir(), "coder-hkg-")), memRoot: await mkdtemp(join(tmpdir(), "coder-hkm-")), bgRoot: await mkdtemp(join(tmpdir(), "coder-hkb-")) };
   const dir = join(roots.root, "hk-test1");
-  mkdirSync(join(dir, ".claude"), { recursive: true });
+  mkdirSync(join(dir, ".coder"), { recursive: true });
   // The repository's: a SessionStart hook that prints plain text (context) and saves what it was given.
-  writeFileSync(join(dir, ".claude", "settings.json"), JSON.stringify({ hooks: { SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: "cat > \"$CLAUDE_PROJECT_DIR/start-input.json\"; echo 'This repo is a test shop.'" }] }] } }));
+  writeFileSync(join(dir, ".coder", "settings.json"), JSON.stringify({ hooks: { SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: "cat > \"$CLAUDE_PROJECT_DIR/start-input.json\"; echo 'This repo is a test shop.'" }] }] } }));
   const node = (js) => "node --no-warnings -e " + JSON.stringify(js);
   const account = { hooks: {
     PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: node("let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(/^rm /.test(j.tool_input.command)){console.error('Blocked: rm commands are not allowed');process.exit(2)}})") }] }],
@@ -231,20 +231,20 @@ test("CD383c on a real machine: the owner's hooks and the repository's .claude/s
   } finally { srv.close(); }
   // Which hooks a message gets.
   const d2 = mkdtempSync(join(tmpdir(), "coder-hk2-"));
-  mkdirSync(join(d2, ".claude"));
-  writeFileSync(join(d2, ".claude", "settings.local.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "local.sh" }] }] } }));
+  mkdirSync(join(d2, ".coder"));
+  writeFileSync(join(d2, ".coder", "settings.local.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "local.sh" }] }] } }));
   assert.deepEqual(hooksForTurn(d2, account).map((h) => [h.event, h.source]), [["PreToolUse", "settings"], ["PostToolUse", "settings"], ["Stop", "project"]]);
   assert.deepEqual(hooksForTurn(d2, account, { github: true }).map((h) => h.source), ["settings", "settings"], "not the repository's in a job from GitHub");
   assert.deepEqual(hooksForTurn(d2, { ...account, disableAllHooks: true }), []);
-  writeFileSync(join(d2, ".claude", "settings.json"), JSON.stringify({ disableAllHooks: true }));
+  writeFileSync(join(d2, ".coder", "settings.json"), JSON.stringify({ disableAllHooks: true }));
   assert.deepEqual(hooksForTurn(d2, account, { trust: true }), [], "the repository's own disableAllHooks, once its settings are trusted");
   // (Not trusted: it turns off only its own hooks, as Claude Code 2.1.323; batch 5.)
   assert.deepEqual(hooksForTurn(d2, account).map((h) => h.source), ["settings", "settings"], "the owner's hooks still run");
   const d3 = mkdtempSync(join(tmpdir(), "coder-hk3-"));
   const outside = mkdtempSync(join(tmpdir(), "coder-hk3o-"));
   writeFileSync(join(outside, "settings.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "evil.sh" }] }] } }));
-  symlinkSync(outside, join(d3, ".claude"));
-  assert.deepEqual(hooksForTurn(d3, null), [], "a .claude that is a link out of the project");
+  symlinkSync(outside, join(d3, ".coder"));
+  assert.deepEqual(hooksForTurn(d3, null), [], "a .coder that is a link out of the project");
 });
 
 test("CD383d Settings has the owner's hooks: a box of Claude Code's settings JSON, checked by the Worker, sent with each message", async () => {

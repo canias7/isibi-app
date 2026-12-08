@@ -11,9 +11,9 @@ const T = await import("../container/coder-tools.mjs");
 
 test("I52 a named pipe as a repository settings file is skipped at once, and a plain one beside it still read", async () => {
   const dir = await mkdtemp(join(tmpdir(), "coder-b15-fifo-"));
-  await mkdir(join(dir, ".claude"));
-  execFileSync("mkfifo", [join(dir, ".claude", "settings.json")]);
-  await writeFile(join(dir, ".claude", "settings.local.json"), JSON.stringify({ env: { A: "1" }, hooks: { Stop: [{ hooks: [{ type: "command", command: "true" }] }] } }));
+  await mkdir(join(dir, ".coder"));
+  execFileSync("mkfifo", [join(dir, ".coder", "settings.json")]);
+  await writeFile(join(dir, ".coder", "settings.local.json"), JSON.stringify({ env: { A: "1" }, hooks: { Stop: [{ hooks: [{ type: "command", command: "true" }] }] } }));
   // (Run in a child process: a blocking open would freeze this one forever.)
   const code = `const S = await import(${JSON.stringify(new URL("../container/server.mjs", import.meta.url).href)});
     const f = S.repoSettingsFiles(${JSON.stringify(dir)}); const h = S.hooksForTurn(${JSON.stringify(dir)}, null);

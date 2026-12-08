@@ -160,9 +160,9 @@ test("EP4 files: reads open but for denyRead (a narrower allowRead re-opens); wr
   const deny = L.findIndex((l) => l === "(deny file-write*");
   assert.ok(deny > w, "the denies come after the allows, so \"the protection still applies\" under an allowWrite");
   const denied = L.slice(deny, deny + 400).join("\n");
-  for (const d of ["/Users/ana/proj/.claude/settings.json", "/Users/ana/proj/.claude/settings.local.json", "/Users/ana/proj/.claude/skills", "/Users/ana/proj/.claude/hooks", "/Users/ana/proj/.mcp.json", "/Users/ana/.claude/settings.json", "/Users/ana/proj/.zshrc", "/Users/ana/proj/.bashrc", "/Users/ana/proj/.gitconfig", "/Users/ana/proj/.vscode", "/Users/ana/proj/.idea", "/Users/ana/proj/.git/hooks", "/Users/ana/proj/.git/config", "/Users/ana/.claude", "/Users/ana/.claude.json", "/Users/ana/.coder", "/Users/ana/proj/secret"]) assert.ok(denied.includes('(subpath "' + d + '")'), "write-denied: " + d);
+  for (const d of ["/Users/ana/proj/.coder/settings.json", "/Users/ana/proj/.coder/settings.local.json", "/Users/ana/proj/.coder/skills", "/Users/ana/proj/.coder/hooks", "/Users/ana/proj/.mcp.json", "/Users/ana/.coder/settings.json", "/Users/ana/proj/.zshrc", "/Users/ana/proj/.bashrc", "/Users/ana/proj/.gitconfig", "/Users/ana/proj/.vscode", "/Users/ana/proj/.idea", "/Users/ana/proj/.git/hooks", "/Users/ana/proj/.git/config", "/Users/ana/.coder", "/Users/ana/.coder.json", "/Users/ana/.coder", "/Users/ana/proj/secret"]) assert.ok(denied.includes('(subpath "' + d + '")'), "write-denied: " + d);
   // The reference engine's names anywhere beneath the folder (its DANGEROUS_FILES and directories, .git's hooks and config).
-  for (const n of [".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", ".ripgreprc", ".mcp.json", ".vscode", ".idea", ".claude/commands", ".claude/agents", ".git/hooks", ".git/config"]) {
+  for (const n of [".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", ".ripgreprc", ".mcp.json", ".vscode", ".idea", ".coder/commands", ".coder/agents", ".git/hooks", ".git/config"]) {
     const rx = "^/Users/ana/proj/(.*/)?" + n.replace(/[.]/g, "\\.") + "(/.*)?$";
     assert.ok(denied.includes("(regex " + JSON.stringify(rx) + ")"), "beneath the folder: " + n);
     assert.ok(new RegExp(rx).test("/Users/ana/proj/pkg/deep/" + n) && new RegExp(rx).test("/Users/ana/proj/" + n + "/x") && !new RegExp(rx).test("/Users/ana/other/" + n));
@@ -171,7 +171,7 @@ test("EP4 files: reads open but for denyRead (a narrower allowRead re-opens); wr
   const mv = L.findIndex((l, i) => i > deny && l === "(deny file-write-unlink file-write-create");
   assert.ok(mv > deny);
   const moved = L.slice(mv, mv + 400).join("\n");
-  for (const d of ['(subpath "/Users/ana/proj/.git/hooks")', '(literal "/Users/ana/proj/.git")', '(literal "/Users/ana/proj")', '(literal "/Users/ana")', '(literal "/Users/ana/proj/.claude")']) assert.ok(moved.includes(d), d);
+  for (const d of ['(subpath "/Users/ana/proj/.git/hooks")', '(literal "/Users/ana/proj/.git")', '(literal "/Users/ana/proj")', '(literal "/Users/ana")', '(literal "/Users/ana/proj/.coder")']) assert.ok(moved.includes(d), d);
   // A read-denied path inside a writable folder stays where it is.
   const last = L.slice(L.lastIndexOf("(deny file-write-unlink")).join("\n");
   assert.ok(last.includes('(subpath "/Users/ana/proj/.env")'));
@@ -330,29 +330,29 @@ test("EC3 wrap's answers: off, excluded, outside (refused in strict mode), unava
 });
 
 test("EC4 bubblewrap's arguments: user namespaces closed unless allowed; mounts in order, so a project inside a read-denied home stays readable and writable", () => {
-  const on = (p) => ["/home/ana", "/home/ana/proj", "/tmp/t", "/home/ana/proj/.env", "/home/ana/proj/.claude", "/home/ana/proj/.claude/settings.json", "/home/ana/.claude", "/home/ana/.ssh"].includes(p);
+  const on = (p) => ["/home/ana", "/home/ana/proj", "/tmp/t", "/home/ana/proj/.env", "/home/ana/proj/.coder", "/home/ana/proj/.coder/settings.json", "/home/ana/.coder", "/home/ana/.ssh"].includes(p);
   const isDir = (p) => !p.endsWith(".env") && !p.endsWith(".json");
   const o = { folder: "/home/ana/proj", home: "/home/ana", tmp: "/tmp/t", exists: on, isDir, emptyDir: "/held/empty" };
-  const plan = SB.bwrapPlan(SB.fullConfig({ denyRead: ["/home/ana", "/home/ana/proj/.env"], allowRead: ["/home/ana/proj", "/home/ana/proj/.claude"] }), o);
+  const plan = SB.bwrapPlan(SB.fullConfig({ denyRead: ["/home/ana", "/home/ana/proj/.env"], allowRead: ["/home/ana/proj", "/home/ana/proj/.coder"] }), o);
   const s = plan.args.join(" ");
   assert.ok(s.startsWith("--die-with-parent --unshare-net --unshare-pid --new-session --unshare-user --disable-userns --ro-bind / / --dev /dev --proc /proc "), s.slice(0, 160));
   const i = (x) => { const k = s.indexOf(x); assert.ok(k >= 0, "missing: " + x); return k; };
   assert.ok(i("--tmpfs /home/ana ") < i("--bind /home/ana/proj /home/ana/proj"), "the home is hidden first, then the project bound back in, writable");
   assert.equal(s.includes("--ro-bind /home/ana/proj /home/ana/proj"), false, "an allowRead of the project does not make it read-only");
-  assert.ok(i("--bind /home/ana/proj /home/ana/proj") < i("--ro-bind /home/ana/proj/.claude/settings.json /home/ana/proj/.claude/settings.json"), "protected paths after the folder they are in");
+  assert.ok(i("--bind /home/ana/proj /home/ana/proj") < i("--ro-bind /home/ana/proj/.coder/settings.json /home/ana/proj/.coder/settings.json"), "protected paths after the folder they are in");
   assert.ok(i("--bind /home/ana/proj /home/ana/proj") < i("--ro-bind /dev/null /home/ana/proj/.env"), "the narrower deny holds inside the allow");
-  assert.ok(s.includes("--bind /home/ana/proj/.claude /home/ana/proj/.claude") && i("--bind /home/ana/proj/.claude /home/ana/proj/.claude") < i("--ro-bind /home/ana/proj/.claude/settings.json"), "an allowRead inside the project is bound before the protected file in it");
+  assert.ok(s.includes("--bind /home/ana/proj/.coder /home/ana/proj/.coder") && i("--bind /home/ana/proj/.coder /home/ana/proj/.coder") < i("--ro-bind /home/ana/proj/.coder/settings.json"), "an allowRead inside the project is bound before the protected file in it");
   // Placeholders for what does not exist yet, inside the writable folder only.
   const held = Object.fromEntries(plan.held.map((h) => [h.dest, h.kind]));
   assert.equal(held["/home/ana/proj/.bashrc"], "file"); assert.equal(held["/home/ana/proj/.mcp.json"], "file");
-  assert.equal(held["/home/ana/proj/.vscode"], "dir"); assert.equal(held["/home/ana/proj/.claude/skills"], "dir");
-  assert.equal(held["/home/ana/proj/.claude/settings.local.json"], "file");
+  assert.equal(held["/home/ana/proj/.vscode"], "dir"); assert.equal(held["/home/ana/proj/.coder/skills"], "dir");
+  assert.equal(held["/home/ana/proj/.coder/settings.local.json"], "file");
   assert.ok(s.includes("--ro-bind /dev/null /home/ana/proj/.bashrc") && s.includes("--ro-bind /held/empty /home/ana/proj/.vscode"));
   assert.equal(Object.keys(held).some((d) => !d.startsWith("/home/ana/proj/")), false, "none outside the writable folder: /home/ana/.mcp.json is read-only there already");
   assert.equal(Object.keys(held).some((d) => d.includes("/.git/")), false, "as the reference engine: .git's hooks and config only where .git is a folder");
   // A folder that is missing with protected files under it: one empty read-only folder at the first missing part.
-  const noClaude = SB.bwrapPlan(SB.fullConfig({}), { ...o, exists: (p) => on(p) && !p.includes("/proj/.claude") });
-  assert.deepEqual(noClaude.held.filter((h) => h.dest.includes(".claude")), [{ dest: "/home/ana/proj/.claude", kind: "dir" }]);
+  const noClaude = SB.bwrapPlan(SB.fullConfig({}), { ...o, exists: (p) => on(p) && !p.includes("/proj/.coder") });
+  assert.deepEqual(noClaude.held.filter((h) => h.dest.includes(".coder")), [{ dest: "/home/ana/proj/.coder", kind: "dir" }]);
   // .git a folder: its hooks are held.
   const git = SB.bwrapPlan(SB.fullConfig({}), { ...o, exists: (p) => on(p) || p === "/home/ana/proj/.git" });
   assert.deepEqual(git.held.filter((h) => h.dest.includes(".git/")).map((h) => h.dest + ":" + h.kind), ["/home/ana/proj/.git/hooks:dir", "/home/ana/proj/.git/config:file"]);
@@ -369,8 +369,8 @@ test("EC4 bubblewrap's arguments: user namespaces closed unless allowed; mounts 
 
 test("EC5 a local chat's runner hands its added folders to the engine, so they are writable inside the sandbox", async () => {
   const top = tmp("sbec5"), home = join(top, "home"), proj = join(top, "proj"), added = join(top, "added");
-  for (const d of [join(home, ".claude"), proj, added]) mkdirSync(d, { recursive: true });
-  writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ sandbox: { enabled: true } }));
+  for (const d of [join(home, ".coder"), proj, added]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify({ sandbox: { enabled: true } }));
   const r = await RUN.makeLocalRunner({ folder: proj, extra: [added, join(top, "not-there")], send: async () => ({ message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }), home, login: { PATH: "/usr/bin:/bin" }, env: { PATH: "/usr/bin:/bin", HOME: home, SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux" });
   try {
     const st = r.sandbox.status();
@@ -492,38 +492,38 @@ real("ER1 writes: inside the project yes; the home, /etc and another folder no (
   } finally { c.done(); }
 });
 
-real("ER2 protected paths that exist are locked: the settings file, .git/hooks and .git/config, the home's .claude", async () => {
+real("ER2 protected paths that exist are locked: the settings file, .git/hooks and .git/config, the home's .coder", async () => {
   const c = computer();
   try {
-    mkdirSync(join(c.proj, ".claude")); writeFileSync(join(c.proj, ".claude", "settings.json"), "{}");
+    mkdirSync(join(c.proj, ".coder")); writeFileSync(join(c.proj, ".coder", "settings.json"), "{}");
     mkdirSync(join(c.proj, ".git", "hooks"), { recursive: true }); writeFileSync(join(c.proj, ".git", "config"), "[core]\n");
-    mkdirSync(join(c.home, ".claude"));
-    for (const cmd of ["echo x > .claude/settings.json", "echo x > .git/hooks/pre-commit", "echo x >> .git/config", "touch " + join(c.home, ".claude", "x")]) {
+    mkdirSync(join(c.home, ".coder"));
+    for (const cmd of ["echo x > .coder/settings.json", "echo x > .git/hooks/pre-commit", "echo x >> .git/config", "touch " + join(c.home, ".coder", "x")]) {
       const r = await inside(c, cmd);
       assert.notEqual(r.code, 0, cmd); assert.match(r.err, /Read-only file system/, cmd);
     }
-    assert.equal(readFileSync(join(c.proj, ".claude", "settings.json"), "utf8"), "{}");
+    assert.equal(readFileSync(join(c.proj, ".coder", "settings.json"), "utf8"), "{}");
     assert.equal(existsSync(join(c.proj, ".git", "hooks", "pre-commit")), false);
     const ok = await inside(c, "echo ref > .git/HEAD && echo wrote"); // (the rest of .git stays writable, for git itself)
     assert.equal(ok.code, 0, ok.all);
   } finally { c.done(); }
 });
 
-real("ER3 a protected file that does not exist yet cannot be created (.bashrc, .zshrc, .mcp.json, .claude/, a denyWrite path); the placeholders are gone afterwards", async () => {
+real("ER3 a protected file that does not exist yet cannot be created (.bashrc, .zshrc, .mcp.json, .coder/, a denyWrite path); the placeholders are gone afterwards", async () => {
   const c = computer({ denyWrite: [] });
   try {
     c.set({ denyWrite: [join(c.proj, "locked", "deep.txt")] });
     const before = readdirSync(c.proj);
-    for (const cmd of ["echo x > .bashrc", "echo x > .zshrc", "echo '{}' > .mcp.json", "mkdir -p .claude && echo '{}' > .claude/settings.json", "mkdir .vscode", "mkdir -p locked && echo x > locked/deep.txt", "mv .bashrc elsewhere", "rm -f .mcp.json"]) {
+    for (const cmd of ["echo x > .bashrc", "echo x > .zshrc", "echo '{}' > .mcp.json", "mkdir -p .coder && echo '{}' > .coder/settings.json", "mkdir .vscode", "mkdir -p locked && echo x > locked/deep.txt", "mv .bashrc elsewhere", "rm -f .mcp.json"]) {
       const r = await inside(c, cmd);
       assert.notEqual(r.code, 0, cmd + " should fail: " + r.all);
       assert.match(r.err, /Read-only file system|Permission denied|Device or resource busy|File exists/, cmd);
     }
     // While a command runs the placeholders are there (0-byte, as the docs say); afterwards the project is as it was.
-    const during = await inside(c, "ls -la .bashrc .claude && test ! -s .bashrc && echo empty");
+    const during = await inside(c, "ls -la .bashrc .coder && test ! -s .bashrc && echo empty");
     assert.match(during.out, /empty/, during.all);
     assert.deepEqual(readdirSync(c.proj), before, "\"The sandbox removes the placeholder afterward\"");
-    assert.equal(existsSync(join(c.proj, ".bashrc")) || existsSync(join(c.proj, ".claude")) || existsSync(join(c.proj, "locked")), false);
+    assert.equal(existsSync(join(c.proj, ".bashrc")) || existsSync(join(c.proj, ".coder")) || existsSync(join(c.proj, "locked")), false);
     // The clean-up is the command's own (a shell around bubblewrap, outside the sandbox): it does not wait for after().
     const w = await c.box.wrap("true", { cwd: c.proj });
     const b = w.build("ls -a", c.env);
@@ -591,8 +591,8 @@ real("ER6 a protected path that is a link: its real place is locked too", async 
   const c = computer();
   try {
     mkdirSync(join(c.proj, "dotfiles", "claude"), { recursive: true }); writeFileSync(join(c.proj, "dotfiles", "claude", "settings.json"), "{}");
-    symlinkSync(join(c.proj, "dotfiles", "claude"), join(c.proj, ".claude"));
-    for (const cmd of ["echo x > .claude/settings.json", "echo x > dotfiles/claude/settings.json"]) { const r = await inside(c, cmd); assert.notEqual(r.code, 0, cmd + ": " + r.all); }
+    symlinkSync(join(c.proj, "dotfiles", "claude"), join(c.proj, ".coder"));
+    for (const cmd of ["echo x > .coder/settings.json", "echo x > dotfiles/claude/settings.json"]) { const r = await inside(c, cmd); assert.notEqual(r.code, 0, cmd + ": " + r.all); }
     assert.equal(readFileSync(join(c.proj, "dotfiles", "claude", "settings.json"), "utf8"), "{}");
   } finally { c.done(); }
 });
@@ -698,7 +698,7 @@ const run = async (cmd) => { const w = await box.wrap(cmd, { cwd: proj }); const
 out.inside = await run("echo hi > as-user.txt && id -u");
 out.home = await run("touch " + home + "/probe");
 out.bashrc = await run("echo x > .bashrc");
-out.claude = await run("mkdir .claude");
+out.claude = await run("mkdir .coder");
 out.nested = await run("unshare -U true");
 out.tmp = await run('echo t > "$TMPDIR/u.txt" && echo "tmp=$TMPDIR" && rm "$TMPDIR/u.txt"');
 box.close();
@@ -717,7 +717,7 @@ test("ER10 as a normal user (not root): the same engine starts, holds its denial
     assert.notEqual(o.bashrc.code, 0); assert.notEqual(o.claude.code, 0);
     assert.notEqual(o.nested.code, 0, "nested user namespaces are closed for a normal user too: " + o.nested.text);
     assert.match(o.tmp.text, /tmp=\/tmp\/coder-sandbox-65534/);
-    assert.equal(existsSync(join(c.proj, ".bashrc")) || existsSync(join(c.proj, ".claude")), false, "its placeholders are gone");
+    assert.equal(existsSync(join(c.proj, ".bashrc")) || existsSync(join(c.proj, ".coder")), false, "its placeholders are gone");
   } finally { c.done(); }
 });
 

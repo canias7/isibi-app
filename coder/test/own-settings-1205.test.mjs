@@ -39,10 +39,10 @@ const tmp = (n) => realpathSync.native(mkdtempSync(join(tmpdir(), "os1205-" + n 
 /** A computer: a home and a project, each with the settings files given (whole files, not only `env`). */
 function computer({ user = null, shared = null, local = null } = {}) {
   const home = tmp("home"), proj = tmp("proj");
-  mkdirSync(join(home, ".claude")); mkdirSync(join(proj, ".claude")); mkdirSync(join(proj, "sub"));
-  if (user) writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify(user));
-  if (shared) writeFileSync(join(proj, ".claude", "settings.json"), JSON.stringify(shared));
-  if (local) writeFileSync(join(proj, ".claude", "settings.local.json"), JSON.stringify(local));
+  mkdirSync(join(home, ".coder")); mkdirSync(join(proj, ".coder")); mkdirSync(join(proj, "sub"));
+  if (user) writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(user));
+  if (shared) writeFileSync(join(proj, ".coder", "settings.json"), JSON.stringify(shared));
+  if (local) writeFileSync(join(proj, ".coder", "settings.local.json"), JSON.stringify(local));
   return { home, proj };
 }
 let N = 0;
@@ -79,7 +79,7 @@ async function runner(c, env = {}) {
 async function once(c, env, cmds) { const r = await runner(c, env); try { return await r.turn(cmds); } finally { await r.close(); } }
 const tmo = (x) => (/`timeout` in milliseconds: (\d+) by default, at most (\d+)/.exec(x.bash.description) || []).slice(1).join("/");
 
-test("OS1 the command timeout from each of the three places: the environment, ~/.claude/settings.json, the project", async () => {
+test("OS1 the command timeout from each of the three places: the environment, ~/.coder/settings.json, the project", async () => {
   assert.equal(tmo(await once(computer(), {}, [])), "120000/600000", "nothing set: the usual");
   assert.equal(tmo(await once(computer(), { BASH_DEFAULT_TIMEOUT_MS: "300000" }, [])), "300000/600000", "the environment the chat started with (ignored before)");
   assert.equal(tmo(await once(computer({ user: { env: { BASH_DEFAULT_TIMEOUT_MS: "300000", BASH_MAX_TIMEOUT_MS: "900000" } } }), {}, [])), "300000/900000", "the person's own file (ignored before)");
@@ -140,7 +140,7 @@ test("OS5 the other command switches from the person's own places", async () => 
   // The env file, named in the person's file: its exports are in every command.
   const c = computer();
   writeFileSync(join(c.home, "my-env.sh"), "export OS_FROM_ENV_FILE=yes\n");
-  writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_ENV_FILE: join(c.home, "my-env.sh") } }));
+  writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_ENV_FILE: join(c.home, "my-env.sh") } }));
   assert.match((await once(c, {}, ["echo got=[$OS_FROM_ENV_FILE]"])).out[0], /got=\[yes\]/);
   // The command wrapper, from the environment: it sees each command.
   const w = computer(), log = join(w.home, "wrapped.log"), wrap = join(w.home, "wrap.sh");
@@ -163,10 +163,10 @@ test("OS6 a value that is refused or out of range is said once in the chat, with
   try {
     const a = await r.turn([]);
     assert.equal(tmo(a), "120000/2400000");
-    assert.ok(a.notes.some((n) => /^BASH_DEFAULT_TIMEOUT_MS is set to "soon" in your ~\/\.claude\/settings\.json, which is not a number of milliseconds above 0, so it is ignored/.test(n)), JSON.stringify(a.notes));
+    assert.ok(a.notes.some((n) => /^BASH_DEFAULT_TIMEOUT_MS is set to "soon" in your ~\/\.coder\/settings\.json, which is not a number of milliseconds above 0, so it is ignored/.test(n)), JSON.stringify(a.notes));
     assert.ok(a.notes.some((n) => /^BASH_MAX_TIMEOUT_MS is set to "99999999" in your computer's environment, which is more than the 40 minutes/.test(n)), JSON.stringify(a.notes));
-    assert.ok(a.notes.some((n) => /^bashOutputMaxChars is set to "999999" in your ~\/\.claude\/settings\.json, which is outside 4,000 to 128,000, so 128,000 is used\./.test(n)), JSON.stringify(a.notes));
-    assert.ok(a.notes.some((n) => /^CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR is set to "maybe" in this project's \.claude\/settings\.json, which is neither on/.test(n)), JSON.stringify(a.notes));
+    assert.ok(a.notes.some((n) => /^bashOutputMaxChars is set to "999999" in your ~\/\.coder\/settings\.json, which is outside 4,000 to 128,000, so 128,000 is used\./.test(n)), JSON.stringify(a.notes));
+    assert.ok(a.notes.some((n) => /^CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR is set to "maybe" in this project's \.coder\/settings\.json, which is neither on/.test(n)), JSON.stringify(a.notes));
     assert.match(a.bash.description, /Output past 128,000 characters/);
     // (Once: the next message of the chat does not say them again.)
     const b = await r.turn([]);

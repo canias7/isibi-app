@@ -40,7 +40,7 @@ function repo() {
   const home = join(top, "home"), r = join(top, "repo"), app = join(r, "app");
   mkdirSync(home); mkdirSync(app, { recursive: true });
   git(r, "init", "-q", "-b", "main"); writeFileSync(join(app, "a.txt"), "1\n"); git(r, "add", "-A"); git(r, "commit", "-qm", "one");
-  const wt1 = join(r, ".claude", "worktrees", "agent-1"), wt2 = join(r, ".claude", "worktrees", "agent-2");
+  const wt1 = join(r, ".coder", "worktrees", "agent-1"), wt2 = join(r, ".coder", "worktrees", "agent-2");
   git(r, "worktree", "add", "-q", "-b", "worktree-agent-1", wt1); git(r, "worktree", "add", "-q", "-b", "worktree-agent-2", wt2);
   return { top, home, r, app, wt1, wt2, done: () => { try { rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* a background process may still be finishing */ } } };
 }
@@ -48,13 +48,13 @@ function repo() {
 // ── HW1: BACKGROUND COMMANDS AND MONITORS IN THE HELPER'S WORKTREE ───────────────────────────────────────────────────────
 test("HW1a a worktree helper's background command and monitor get the same cd as a foreground one, and the worktree is named", async () => {
   const ran = [];
-  const WT = "/work/shop/.claude/worktrees/agent-1";
+  const WT = "/work/shop/.coder/worktrees/agent-1";
   const f = A.inFolder({ root: "/work/shop", exec: async (o) => { ran.push(o); return { code: 0, output: "" }; } }, WT);
   await f.exec({ command: "npm test", follow: true });
   await f.exec({ command: "npm run watch", inBg: true });
   await f.exec({ command: "tail -f log.txt", monitor: true, inBg: true });
   for (const o of ran) {
-    assert.match(o.command, /^\( cd -- '\/work\/shop\/\.claude\/worktrees\/agent-1' 2>\/dev\/null \|\| \{ echo 'error: the worktree /, o.command);
+    assert.match(o.command, /^\( cd -- '\/work\/shop\/\.coder\/worktrees\/agent-1' 2>\/dev\/null \|\| \{ echo 'error: the worktree /, o.command);
     assert.equal(o.wtDir, WT, "the runner is told the helper's worktree");
   }
   // (Coder's own WebSocket watch and a file tool are not wrapped.)
@@ -75,7 +75,7 @@ test("HW1b really run: a background command started by a worktree helper writes 
     assert.equal(readFileSync(join(c.wt1, "mon-where.txt"), "utf8").trim(), c.wt1);
     assert.equal(existsSync(join(c.app, "bg-where.txt")), false, "nothing in the chat's folder");
     // A worktree that is gone: the background command fails, as a foreground one does, instead of running in the chat's folder.
-    const g = A.inFolder({ root: c.r, exec: async (o) => shell(o) }, join(c.r, ".claude", "worktrees", "gone"));
+    const g = A.inFolder({ root: c.r, exec: async (o) => shell(o) }, join(c.r, ".coder", "worktrees", "gone"));
     const r = await g.exec({ command: "touch made.txt", inBg: true });
     assert.equal(r.code, 1);
     assert.match(r.output, /of this subagent is gone, so the command was not run/);
@@ -89,7 +89,7 @@ test("HW2a worktreeSandboxPaths: the worktree and the repository's git folder ar
   try {
     const p = SB.worktreeSandboxPaths(c.wt1);
     assert.deepEqual(p.write, [c.wt1, join(c.r, ".git")]);
-    for (const x of [".claude/settings.json", ".claude/settings.local.json", ".claude/agents", ".claude/skills", ".claude/hooks", ".mcp.json", ".bashrc", ".gitconfig", ".vscode"]) assert.ok(p.protect.includes(join(c.wt1, x)), x);
+    for (const x of [".coder/settings.json", ".coder/settings.local.json", ".coder/agents", ".coder/skills", ".coder/hooks", ".mcp.json", ".bashrc", ".gitconfig", ".vscode"]) assert.ok(p.protect.includes(join(c.wt1, x)), x);
     assert.ok(p.protect.includes(join(c.r, ".git", "hooks")) && p.protect.includes(join(c.r, ".git", "config")), "the repository's git hooks and config");
     assert.equal(p.protect.includes(join(c.wt1, ".git", "hooks")), false, "not under the worktree's .git, which is a file");
     assert.deepEqual(SB.worktreeSandboxPaths("relative/x"), { write: [], protect: [] });
@@ -132,11 +132,11 @@ real("HW3 real bubblewrap: inside a helper's worktree its settings files, agents
   const c = repo();
   const box = engine(c);
   try {
-    mkdirSync(join(c.wt1, ".claude", "agents"), { recursive: true }); writeFileSync(join(c.wt1, ".claude", "settings.json"), "{}");
+    mkdirSync(join(c.wt1, ".coder", "agents"), { recursive: true }); writeFileSync(join(c.wt1, ".coder", "settings.json"), "{}");
     const tries = {
-      settings: "echo '{\"x\":1}' > .claude/settings.json",
-      local: "echo '{}' > .claude/settings.local.json",
-      agents: "echo x > .claude/agents/evil.md",
+      settings: "echo '{\"x\":1}' > .coder/settings.json",
+      local: "echo '{}' > .coder/settings.local.json",
+      agents: "echo x > .coder/agents/evil.md",
       hooks: "echo x > " + join(c.r, ".git", "hooks", "pre-commit"),
       config: "echo x >> " + join(c.r, ".git", "config"),
     };
@@ -144,11 +144,11 @@ real("HW3 real bubblewrap: inside a helper's worktree its settings files, agents
       const out = await inside(box, "cd " + c.wt1 + " && " + t + " && echo WROTE-" + k, { cwd: c.app, home: c.home, worktree: c.wt1 });
       assert.doesNotMatch(out, new RegExp("WROTE-" + k), k + ": " + out);
     }
-    assert.equal(readFileSync(join(c.wt1, ".claude", "settings.json"), "utf8"), "{}");
-    assert.equal(existsSync(join(c.wt1, ".claude", "agents", "evil.md")), false);
+    assert.equal(readFileSync(join(c.wt1, ".coder", "settings.json"), "utf8"), "{}");
+    assert.equal(existsSync(join(c.wt1, ".coder", "agents", "evil.md")), false);
     assert.equal(existsSync(join(c.r, ".git", "hooks", "pre-commit")), false);
     assert.doesNotMatch(readFileSync(join(c.r, ".git", "config"), "utf8"), /^x$/m);
-    assert.equal(existsSync(join(c.wt1, ".claude", "settings.local.json")) && readFileSync(join(c.wt1, ".claude", "settings.local.json"), "utf8").trim() !== "", false);
+    assert.equal(existsSync(join(c.wt1, ".coder", "settings.local.json")) && readFileSync(join(c.wt1, ".coder", "settings.local.json"), "utf8").trim() !== "", false);
   } finally { box.close(); c.done(); }
 });
 
@@ -198,9 +198,9 @@ real("HW4 the runner: a sandboxed worktree helper, chat in a subfolder, commits 
     const out = toolsOf(subLast).join("\n");
     assert.doesNotMatch(out, /WROTE-MCP/, "the worktree's .mcp.json is protected: " + out.slice(0, 1500));
     assert.match(out, /COMMITTED SBX=1/, "the helper's commit worked inside the sandbox: " + out.slice(0, 1500));
-    const wts = readdirSync(join(c.r, ".claude", "worktrees"));
+    const wts = readdirSync(join(c.r, ".coder", "worktrees"));
     assert.equal(wts.length, 1, wts.join(","));
-    const wt = join(c.r, ".claude", "worktrees", wts[0]);
+    const wt = join(c.r, ".coder", "worktrees", wts[0]);
     assert.match(out, new RegExp(wt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\n"), "the background command ran in the helper's worktree: " + out.slice(0, 1500));
     assert.equal(existsSync(join(c.app, "bg-where.txt")), false);
     assert.equal(existsSync(join(wt, ".mcp.json")) && readFileSync(join(wt, ".mcp.json"), "utf8").trim() !== "", false, "the worktree's .mcp.json is protected");

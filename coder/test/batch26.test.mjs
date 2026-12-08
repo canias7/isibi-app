@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { repoSettings, scrubFrom, retryEnv, withRepoOwn } from "../container/server.mjs";
 import { maxRetriesOf } from "../container/coder-model.mjs";
 
-test("B26a a repository's .claude/settings.json env sets the extra folders' instructions switch, the retry count, the scrub and its caps", () => {
+test("B26a a repository's .coder/settings.json env sets the extra folders' instructions switch, the retry count, the scrub and its caps", () => {
   const dir = mkdtempSync(join(tmpdir(), "b26-"));
-  mkdirSync(join(dir, ".claude"));
-  writeFileSync(join(dir, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1", CLAUDE_CODE_MAX_RETRIES: "2", CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", CLAUDE_CODE_SCRIPT_CAPS: "{\"x\":1}" } }));
+  mkdirSync(join(dir, ".coder"));
+  writeFileSync(join(dir, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1", CLAUDE_CODE_MAX_RETRIES: "2", CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", CLAUDE_CODE_SCRIPT_CAPS: "{\"x\":1}" } }));
   const own = repoSettings(dir).own;
   assert.equal(own.CODER_ADDITIONAL_DIRECTORIES_CODER_MD, "1");
   assert.equal(own.CODER_MAX_RETRIES, "2");

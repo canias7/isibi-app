@@ -150,10 +150,10 @@ test("CD493 the same command under two `if` values (or two shells) is two handle
   assert.equal(H.hooksFor(two, "Stop", "").length, 2);
 });
 
-test("CD494 the AI's home has a ~/.claude folder, as a Claude Code machine has (the hooks guide's examples write to ~/.claude/…): made at the machine's start when nothing is there, the AI's own", () => {
+test("CD494 the AI's home has a ~/.coder folder, as a Claude Code machine has (the hooks guide's examples write to ~/.coder/…): made at the machine's start when nothing is there, the AI's own", () => {
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /try \{ mkdirSync\(join\(d\.home, "\.claude"\), \{ mode: 0o755 \}\); if \(dev\) lchownSync\(join\(d\.home, "\.claude"\), dev\.uid, dev\.gid\); \} catch/);
-  assert.match(readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8"), /useradd -m -u 1001 dev && install -d -o dev -g dev -m 755 \/home\/dev\/\.claude/);
+  assert.match(server, /try \{ mkdirSync\(join\(d\.home, "\.coder"\), \{ mode: 0o755 \}\); if \(dev\) lchownSync\(join\(d\.home, "\.coder"\), dev\.uid, dev\.gid\); \} catch/);
+  assert.match(readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8"), /useradd -m -u 1001 dev && install -d -o dev -g dev -m 755 \/home\/dev\/\.coder/);
 });
 
 test("CD495 a PostToolUse hook gets Claude Code's Bash output fields: backgroundTaskId, backgroundedByUser, timedOutAfterMs, returnCodeInterpretation; a new output for a command must have Bash's shape (stdout, stderr, interrupted), else the original stays, in Claude Code's words; a command that could not start fires PostToolUseFailure", async () => {

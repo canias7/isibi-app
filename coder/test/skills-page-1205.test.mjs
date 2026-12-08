@@ -19,8 +19,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
 
 const LONG = "Creating and developing startup hooks for cloud sessions. Use only when the owner asks for a SessionStart hook committed to their repository. Not for setting up a cloud environment or a repository checkout, and never for machine set-up scripts.".slice(0, 200);
 const SKILLS = skillEventList([
-  { name: "startup-hook-skill", description: LONG, user: true, dir: "/Users/ana/shop4/.claude/skills/startup-hook-skill", body: "# Startup hooks\n\nWrite .claude/hooks/start.sh and register it in settings.json." },
-  { name: "deploy", description: "How we deploy the shop", user: true, dir: "/Users/ana/shop4/.claude/skills/deploy", body: "Run npm run build, then wrangler deploy." },
+  { name: "startup-hook-skill", description: LONG, user: true, dir: "/Users/ana/shop4/.coder/skills/startup-hook-skill", body: "# Startup hooks\n\nWrite .coder/hooks/start.sh and register it in settings.json." },
+  { name: "deploy", description: "How we deploy the shop", user: true, dir: "/Users/ana/shop4/.coder/skills/deploy", body: "Run npm run build, then wrangler deploy." },
   { name: "batch", argHint: "<instruction>", description: "Make a large change across the codebase in parallel. Researches the codebase, splits the work into 5 to 30 independent units of similar size, and presents a plan for approval.", user: true, builtin: true, body: "Batch instructions." },
   { name: "simplify", argHint: "[what to focus on]", description: "Review the changed code for reuse, simplification and efficiency, then apply the fixes.", user: true, builtin: true, body: "Simplify instructions." },
   { name: "docs-writer:changelog", description: "Write a changelog entry", user: true, source: "plugin docs-writer", body: "Changelog steps." },
@@ -72,13 +72,13 @@ async function openSkills(page) {
 test("skillEventList: each skill's source, its file and the start of its text", () => {
   const by = Object.fromEntries(SKILLS.map((s) => [s.name, s]));
   assert.equal(by.deploy.source, "folder");
-  assert.equal(by.deploy.file, ".claude/skills/deploy/SKILL.md");
+  assert.equal(by.deploy.file, ".coder/skills/deploy/SKILL.md");
   assert.equal(by.batch.source, "builtin");
   assert.equal(by.batch.hint, "<instruction>"); assert.equal(by.batch.text, undefined);
   assert.equal(by["docs-writer:changelog"].source, "plugin");
   assert.equal(by["docs-writer:changelog"].plugin, "docs-writer");
-  const big = skillEventList([{ name: "x", user: true, body: "a".repeat(3000), dir: "/r/.claude/commands", command: true }], "/r")[0];
-  assert.equal(big.text.length, 1500); assert.equal(big.cut, true); assert.equal(big.file, ".claude/commands/x.md");
+  const big = skillEventList([{ name: "x", user: true, body: "a".repeat(3000), dir: "/r/.coder/commands", command: true }], "/r")[0];
+  assert.equal(big.text.length, 1500); assert.equal(big.cut, true); assert.equal(big.file, ".coder/commands/x.md");
   assert.deepEqual(skillEventList([{ name: "hidden", user: false }]), []);
 });
 
@@ -139,7 +139,7 @@ test("page in Chromium: the Skills page (tabs, search, one line with …, source
     await page.waitForFunction(() => document.activeElement && document.activeElement.dataset.skOpen === "batch");
     await page.click(".sk [data-sk-open='deploy']");
     await page.waitForSelector(".sk .sk-text");
-    assert.equal(await page.textContent(".sk .sk-where"), "shop4/.claude/skills/deploy/SKILL.md");
+    assert.equal(await page.textContent(".sk .sk-where"), "shop4/.coder/skills/deploy/SKILL.md");
     assert.match(await page.textContent(".sk .sk-text"), /wrangler deploy/);
     await shot(page, "03-skills-detail.png");
     await page.keyboard.press("Escape");

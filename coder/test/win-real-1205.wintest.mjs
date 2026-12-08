@@ -37,11 +37,11 @@ const PRIMARY = "powershell";
 function computer() {
   const top = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "winreal-")));
   const home = join(top, "home"), proj = join(top, "my proj");
-  mkdirSync(join(home, ".claude"), { recursive: true }); mkdirSync(join(proj, "sub"), { recursive: true }); mkdirSync(join(proj, ".claude"), { recursive: true });
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(join(proj, "sub"), { recursive: true }); mkdirSync(join(proj, ".coder"), { recursive: true });
   writeFileSync(join(proj, "a.txt"), "one\n");
   // The person's settings and the project's: one variable from each reaches a command.
-  writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: { FROM_USER: "u-yes" } }));
-  writeFileSync(join(proj, ".claude", "settings.json"), JSON.stringify({ env: { FROM_PROJECT: "p-yes" } }));
+  writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify({ env: { FROM_USER: "u-yes" } }));
+  writeFileSync(join(proj, ".coder", "settings.json"), JSON.stringify({ env: { FROM_PROJECT: "p-yes" } }));
   return { top, home, proj, done: () => { try { rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a file still held */ } } };
 }
 async function runner(c, steps) {
@@ -229,7 +229,7 @@ test("R5 with Git Bash: the bash tool runs in Git Bash (echo, a pipe, another al
 test("R6 without Git Bash: a bash call says why it did not run, your own ! command runs in PowerShell, and a hook runs in PowerShell (one that fails blocks)", { skip: !IS_WIN ? "Windows only" : SETUP === "gitbash" ? "the set-ups without Git Bash only" : false }, async () => {
   const c = computer();
   const log = join(c.top, "hook.log");
-  writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "PowerShell", hooks: [{ type: "command", command: "$in = [Console]::In.ReadToEnd() | ConvertFrom-Json; Add-Content -Path '" + log + "' -Value ($in.tool_name + ':' + $in.tool_input.command); if ($in.tool_input.command -match 'forbidden') { Write-Error 'not this one'; exit 1 }" }] }] } }));
+  writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "PowerShell", hooks: [{ type: "command", command: "$in = [Console]::In.ReadToEnd() | ConvertFrom-Json; Add-Content -Path '" + log + "' -Value ($in.tool_name + ':' + $in.tool_input.command); if ($in.tool_input.command -match 'forbidden') { Write-Error 'not this one'; exit 1 }" }] }] } }));
   const { r, sent } = await runner(c, [
     callTool("bash", { command: "ls" }, "n1"),
     callTool(PRIMARY, { command: "Write-Output allowed-one" }, "n2"),

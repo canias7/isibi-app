@@ -114,14 +114,14 @@ test("HP9 an unknown agent setting is said and the chat runs as Coder", async ()
   assert.doesNotMatch(sys(j.seen[0]), /You are running as the agent/);
 });
 
-test("HP10 repoSettings reads the agent setting from .claude/settings.json", async () => {
+test("HP10 repoSettings reads the agent setting from .coder/settings.json", async () => {
   const S = await import("../container/server.mjs");
   const d = mkdtempSync(join(tmpdir(), "coder-hp10-"));
   try {
-    mkdirSync(join(d, ".claude"));
-    writeFileSync(join(d, ".claude/settings.json"), JSON.stringify({ agent: "coordinator" }));
+    mkdirSync(join(d, ".coder"));
+    writeFileSync(join(d, ".coder/settings.json"), JSON.stringify({ agent: "coordinator" }));
     assert.equal(S.repoSettings(d, { trust: true }).agent, "coordinator");
-    writeFileSync(join(d, ".claude/settings.json"), JSON.stringify({ agent: "-x" }));
+    writeFileSync(join(d, ".coder/settings.json"), JSON.stringify({ agent: "-x" }));
     assert.equal(S.repoSettings(d, { trust: true }).agent, "");
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

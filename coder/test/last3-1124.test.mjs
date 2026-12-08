@@ -19,7 +19,7 @@ const S = await import("../container/server.mjs");
 const RT = await import("../src/coder-routes.mjs");
 
 const ROOT = "/data/coder/projects/last3";
-const WT = ROOT + "/.claude/worktrees/agent-1-x";
+const WT = ROOT + "/.coder/worktrees/agent-1-x";
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 3, out: 2 } });
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const isSub = (req) => (req.messages || []).some((m) => m.role === "system" && /You are an agent for Coder|You run as a subagent of Coder/.test(String(m.content)));

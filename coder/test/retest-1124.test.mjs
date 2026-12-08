@@ -132,8 +132,8 @@ test("RT4 enter_worktree's first try: the new worktree inside the chat's folder 
   await writeFile(join(d, "a.txt"), "a\n"); g("add", "."); g("commit", "-q", "-m", "one");
   const owner = typeof process.getuid === "function" && process.getuid() === 0 ? { uid: 4321, gid: 4321 } : null;
   const r = await worktreeNow({ op: "add", main: d, name: "wt2", dirs: [d], gitRoot, root, owner, quiet: async () => () => {} });
-  assert.deepEqual(r, { ok: true, path: join(d, ".claude/worktrees/wt2"), branch: "worktree-wt2" }, JSON.stringify(r));
-  if (owner) assert.equal(statSync(join(d, ".claude/worktrees/wt2/a.txt")).uid, 4321);
+  assert.deepEqual(r, { ok: true, path: join(d, ".coder/worktrees/wt2"), branch: "worktree-wt2" }, JSON.stringify(r));
+  if (owner) assert.equal(statSync(join(d, ".coder/worktrees/wt2/a.txt")).uid, 4321);
   const s = readFileSync(HERE("container/server.mjs"), "utf8");
   assert.match(s, /giveTree\(target, owner, \{ root, inside: top \}\)/);
 });

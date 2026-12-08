@@ -15,7 +15,7 @@ const H = await import("../container/coder-hooks.mjs");
 const SV = await import("../container/server.mjs");
 const ROOT = "/work/shop";
 
-const sk = (name, extra = {}) => ({ name, description: name + " does things", body: "Do " + name + ".", dir: ROOT + "/.claude/skills/" + name, model: true, user: true, ...extra });
+const sk = (name, extra = {}) => ({ name, description: name + " does things", body: "Do " + name + ".", dir: ROOT + "/.coder/skills/" + name, model: true, user: true, ...extra });
 
 test("SS1 skillOverrides: on, name-only, user-invocable-only, off; plugin skills untouched; settings files merge", () => {
   const o = S.skillOverridesFrom({ skillOverrides: { a: "name-only", b: "off", bad: "maybe" } }, null);
@@ -39,9 +39,9 @@ test("SS1 skillOverrides: on, name-only, user-invocable-only, off; plugin skills
 test("SS2 disableBundledSkills drops the bundled skills; the repository's settings files and the variable turn it on", () => {
   const d = mkdtempSync(join(tmpdir(), "coder-ss2-"));
   try {
-    mkdirSync(join(d, ".claude"), { recursive: true });
-    writeFileSync(join(d, ".claude/settings.json"), JSON.stringify({ disableBundledSkills: true, skillOverrides: { mine: "name-only" }, skillListingBudgetFraction: 0.02 }));
-    writeFileSync(join(d, ".claude/settings.local.json"), JSON.stringify({ skillOverrides: { other: "off" } }));
+    mkdirSync(join(d, ".coder"), { recursive: true });
+    writeFileSync(join(d, ".coder/settings.json"), JSON.stringify({ disableBundledSkills: true, skillOverrides: { mine: "name-only" }, skillListingBudgetFraction: 0.02 }));
+    writeFileSync(join(d, ".coder/settings.local.json"), JSON.stringify({ skillOverrides: { other: "off" } }));
     const set = SV.repoSettings(d);
     assert.equal(set.bundledOff, true);
     assert.deepEqual(set.skillOverrides, { mine: "name-only", other: "off" });
@@ -86,7 +86,7 @@ test("SS6 /skill-doctor: cost and uses per skill, bundled ones left out, never-i
     assert.deepEqual(u.get(), { used: { uses: 2, last: 1000 } });
     const rep = S.skillDoctorReport([sk("used"), sk("idle", { description: "x".repeat(400) }), ...R.RUN_SKILLS], u.get(), 1000 + 3 * 86_400_000);
     assert.match(rep, /- used: ~\d+ tokens, listed, used 2 times, last 3 days ago/);
-    assert.match(rep, /Never invoked[\s\S]*- idle .*"idle": "off".*skillOverrides in \.claude\/settings\.local\.json/);
+    assert.match(rep, /Never invoked[\s\S]*- idle .*"idle": "off".*skillOverrides in \.coder\/settings\.local\.json/);
     assert.doesNotMatch(rep, /run-skill-generator/);
     assert.ok(rep.indexOf("- idle") < rep.indexOf("- used"));
     assert.ok(S.isSkillDoctor("/skill-doctor ")); assert.ok(!S.isSkillDoctor("/skill-doctor now"));
@@ -98,8 +98,8 @@ test("SS7 the bundled /run, /verify and /run-skill-generator; a repository's ver
   assert.deepEqual(names, ["run", "verify", "run-skill-generator"]);
   for (const s of R.RUN_SKILLS) { assert.equal(s.builtin, true); assert.ok(s.model && s.user); assert.doesNotMatch(s.body + s.description, /claude code|anthropic/i); }
   const v = R.RUN_SKILLS.find((x) => x.name === "verify");
-  assert.match(v.body, /\.claude\/skills\/verify\/SKILL\.md/);
-  assert.match(R.RUN_SKILLS[2].body, /\.claude\/skills\/run-<name>\/SKILL\.md/);
+  assert.match(v.body, /\.coder\/skills\/verify\/SKILL\.md/);
+  assert.match(R.RUN_SKILLS[2].body, /\.coder\/skills\/run-<name>\/SKILL\.md/);
   const mine = sk("verify");
   const out = R.withRunSkills([mine]);
   assert.equal(out.filter((x) => x.name === "verify").length, 1);

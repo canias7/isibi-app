@@ -48,7 +48,7 @@ const SKILLS = [
   { name: "simplify", description: "Review the changed code for reuse, simplification and efficiency.", source: "builtin" },
   { name: "run", description: "Launch and drive this project's app to see a change working.", source: "builtin" },
   { name: "verify", description: "Build and run the app to confirm a code change does what it should.", source: "builtin" },
-  { name: "deploy", description: "How we deploy the shop", source: "folder", file: ".claude/skills/deploy/SKILL.md", text: "Run npm run build." },
+  { name: "deploy", description: "How we deploy the shop", source: "folder", file: ".coder/skills/deploy/SKILL.md", text: "Run npm run build." },
   // (Not skills, as a list could still name them: Coder's own commands. The page must leave them out.)
   { name: "sandbox", description: "Open the sandbox panel" }, { name: "memory", description: "See what Coder remembers" }, { name: "mcp", description: "Manage MCP servers" },
 ];

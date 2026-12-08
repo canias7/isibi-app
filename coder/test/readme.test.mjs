@@ -10,7 +10,7 @@ test("CD150 the README says what Coder does now: pull requests only on the owner
   assert.match(md, /A \*\*pull request\*\*\s+opens only when the user presses Create PR or Create draft PR in the chat,\s+or asks Coder for one/);
   assert.match(md, /given 8 minutes before the job counts as lost \(`START_GRACE_MS`/);
   assert.match(md, /setup script never gets the owner's saved keys or variables/);
-  assert.doesNotMatch(readFileSync(new URL("../../CLAUDE.md", import.meta.url), "utf8"), /one tool, `bash`/);
+  assert.doesNotMatch(readFileSync(new URL("../../CODER.md", import.meta.url), "utf8"), /one tool, `bash`/);
   // TRUE IN THE CODE: the start's grace, the tools, and no keys while the setup runs.
   const { START_GRACE_MS } = await import("../src/coder-routes.mjs");
   assert.equal(START_GRACE_MS, 8 * 60 * 1000);

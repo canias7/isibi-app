@@ -7,7 +7,7 @@
 import { skillFrom } from "./coder-skills.mjs";
 
 const LAUNCH = `How to launch it, in this order:
-1. A recorded recipe: a project skill named run-<name> (in .claude/skills/run-*/SKILL.md) or a recorded verify skill. If one fits this app, follow it exactly.
+1. A recorded recipe: a project skill named run-<name> (in .coder/skills/run-*/SKILL.md) or a recorded verify skill. If one fits this app, follow it exactly.
 2. Otherwise infer it from the project type and from the README, package.json scripts, Makefile, Procfile, docker-compose file or similar:
    - CLI: build it, then run it with arguments that exercise the change, and read its output.
    - Server or API: start it in the background (bash with run_in_background), wait until its port answers, then call the endpoints the change touches with curl.
@@ -40,7 +40,7 @@ ${LAUNCH}
 3. Exercise the changed behaviour, including the edge the change is about, and compare what happens with what should happen.
 4. Answer: verified, or not, with the evidence (output, response, screenshot), and what failed.
 
-Recording the recipe: when there was no recorded recipe and you got the app built and driven, write what worked (install commands, env vars without their secret values, the launch and check steps) to .claude/skills/verify/SKILL.md at the repository root, or in the touched package's folder in a monorepo, with front matter name: verify and a one-line description, so later runs follow the same steps. Edit a recorded file only when it steered a run wrong (a command that failed or a missing step).`;
+Recording the recipe: when there was no recorded recipe and you got the app built and driven, write what worked (install commands, env vars without their secret values, the launch and check steps) to .coder/skills/verify/SKILL.md at the repository root, or in the touched package's folder in a monorepo, with front matter name: verify and a one-line description, so later runs follow the same steps. Edit a recorded file only when it steered a run wrong (a command that failed or a missing step).`;
 
 const GENERATOR = `---
 name: run-skill-generator
@@ -51,7 +51,7 @@ Record how to build and launch this project, so /run, /verify and every other ag
 1. Start from a clean environment: a fresh install of the dependencies the way the repository does it (npm ci, pnpm install, pip install -r …, make …).
 2. Get the app running: work out the install commands, the env vars (names only, never secret values), any database or service it needs, the build and the launch command, and how to see it working (the port and a URL to open, a command and its expected output).
 ${LAUNCH}
-3. Once it runs, write the recipe to .claude/skills/run-<name>/SKILL.md (<name>: the app's short name), with front matter name: run-<name> and a description saying it launches this app; its body lists the exact steps that worked, in order, and how to check the app is up. Put a launch script beside it if the steps are long.
+3. Once it runs, write the recipe to .coder/skills/run-<name>/SKILL.md (<name>: the app's short name), with front matter name: run-<name> and a description saying it launches this app; its body lists the exact steps that worked, in order, and how to check the app is up. Put a launch script beside it if the steps are long.
 4. Commit it. Run this skill again when the build or launch process changes.`;
 
 export const RUN_SKILL_TEXTS = Object.freeze({ run: RUN, verify: VERIFY, "run-skill-generator": GENERATOR });

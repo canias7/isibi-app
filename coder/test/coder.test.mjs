@@ -408,8 +408,8 @@ test("CD12 Coder is its own app: its own worker.js, config, container and bucket
   // except the new coder"): the repository holds Coder, its two buttons and the
   // owner's records, nothing else.
   for (const f of ["worker.js", "wrangler.jsonc", "Dockerfile", "builder", "public", "front", ".github/workflows/deploy.yml"]) assert.ok(!existsSync(MAIN(f)), f + " is back");
-  const top = readdirSync(MAIN("")).filter((f) => f !== ".git" && f !== "node_modules" && f !== ".claude").sort();
-  assert.deepEqual(top, [".gitattributes", ".github", ".gitignore", "CLAUDE.md", "coder", "docs"]);
+  const top = readdirSync(MAIN("")).filter((f) => f !== ".git" && f !== "node_modules" && f !== ".coder").sort();
+  assert.deepEqual(top, [".gitattributes", ".github", ".gitignore", "CODER.md", "coder", "docs"]);
   // gofarther.dev is Coder's now.
   assert.match(J, /"pattern": "gofarther\.dev", "custom_domain": true/);
   assert.match(J, /"pattern": "www\.gofarther\.dev", "custom_domain": true/);
@@ -589,17 +589,17 @@ test("CD18 a command past its time limit keeps running in the background, its ou
   assert.equal(k.background, undefined, "kill mode stops it");
 });
 
-test("CD19 the repo's own rules (CODER.md; else Claude Code's CLAUDE.md; AGENTS.md only without either, like Claude Code) and the repo's memory are told to the AI; the memory comes back at the end", async () => {
+test("CD19 the repo's own rules (CODER.md; else Claude Code's CODER.md; AGENTS.md only without either, like Claude Code) and the repo's memory are told to the AI; the memory comes back at the end", async () => {
   const { repoNotes, contextText, NOTES_MAX } = await import("../container/server.mjs");
   const dir = await mkdtemp(join(tmpdir(), "coder-notes-"));
   writeFileSync(join(dir, "AGENTS.md"), "Other tools' rules.");
   assert.deepEqual(await repoNotes(dir), [{ name: "AGENTS.md", text: "Other tools' rules." }], "AGENTS.md without a CODER.md (owner, 2026-11-07, item 10)");
-  writeFileSync(join(dir, "CLAUDE.md"), "Claude Code's rules.");
-  assert.deepEqual(await repoNotes(dir), [{ name: "CLAUDE.md", text: "Claude Code's rules." }], "Claude Code's CLAUDE.md without a CODER.md, and then no AGENTS.md (audit M-f-06, 2026-11-22)");
+  writeFileSync(join(dir, "CODER.md"), "Claude Code's rules.");
+  assert.deepEqual(await repoNotes(dir), [{ name: "CODER.md", text: "Claude Code's rules." }], "Claude Code's CODER.md without a CODER.md, and then no AGENTS.md (audit M-f-06, 2026-11-22)");
   writeFileSync(join(dir, "CODER.md"), "Run tests with npm test." + "x".repeat(NOTES_MAX));
   const notes = await repoNotes(dir);
   // (CLAUDE.md beside CODER.md since 2026-12-04; here CODER.md took the whole budget, so it only says to read it.)
-  assert.deepEqual(notes.map((n) => n.name), ["CODER.md", "CLAUDE.md"]);
+  assert.deepEqual(notes.map((n) => n.name), ["CODER.md"]);
   assert.equal(notes[0].text.slice(0, NOTES_MAX), ("Run tests with npm test." + "x".repeat(NOTES_MAX)).slice(0, NOTES_MAX), "capped");
   assert.equal(notes[0].text.slice(NOTES_MAX), "\n[CODER.md goes on: read the rest of it with the read tool, from line 1]", "with a note to read the rest");
   const ctx = contextText(notes, "/work/.memory/p/MEMORY.md", "- tests: npm test");

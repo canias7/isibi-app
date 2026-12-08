@@ -18,7 +18,7 @@ const call = (name, args, id) => ({ id, type: "function", function: { name, argu
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 const isSub = (req) => (req.messages || []).some((m) => m.role === "system" && /You are an agent for Coder|You run as a subagent of Coder/.test(String(m.content)));
 const sys = (req) => String(((req.messages || []).find((m) => m.role === "system") || {}).content || "");
-const skill = (text, name = "x", dir = ROOT + "/.claude/skills/" + name) => ({ ...K.skillFrom(text, name, dir) });
+const skill = (text, name = "x", dir = ROOT + "/.coder/skills/" + name) => ({ ...K.skillFrom(text, name, dir) });
 
 async function job(steps, { text = "go", skills = [], rules = null, mode = "acceptEdits", exec = null, deps = {}, opts = {}, sub = null } = {}) {
   const events = [], seen = [], cmds = [];
@@ -73,7 +73,7 @@ test("S2 the listing: description + when_to_use capped at 1,536 characters, < an
 test("S3 substitutions: $ARGUMENTS, $ARGUMENTS[N], $N, $name, ${CLAUDE_*}, \\$ escapes, quoting, ARGUMENTS: when nothing took them", () => {
   const s = skill("---\narguments: [issue, branch]\n---\nFix $issue on $branch. $0|$1|$2|$ARGUMENTS[1]|$ARGUMENTS. Costs \\$1.00, \\\\$0. ${CLAUDE_SKILL_DIR} ${CLAUDE_SESSION_ID} ${CLAUDE_EFFORT} ${CLAUDE_PROJECT_DIR} $HOME", "fix");
   const out = K.skillLoaded(s, "\"big bug\" main", { sessionId: "sess", effort: "low", projectDir: ROOT });
-  assert.match(out, /Fix big bug on main\. big bug\|main\|\$2\|main\|"big bug" main\. Costs \$1\.00, \\\\big bug\. \/work\/shop\/\.claude\/skills\/fix sess low \/work\/shop \$HOME$/);
+  assert.match(out, /Fix big bug on main\. big bug\|main\|\$2\|main\|"big bug" main\. Costs \$1\.00, \\\\big bug\. \/work\/shop\/\.coder\/skills\/fix sess low \/work\/shop \$HOME$/);
   // (A named placeholder with no argument is empty; a value holding $1 stays literal.)
   assert.match(K.skillLoaded(s, ""), /^Base directory[^\n]*\n\nFix  on \./);
   const p = skill("---\n---\nSummarize $0", "sum");
@@ -119,7 +119,7 @@ test("S6 allowed-tools asks before loading (tools audit 2026-11-29), then pre-ap
   assert.equal(K.skillAsks({ "allowed-tools": "Read" }), "allowed-tools");
   const sk = { ...skill("---\ndescription: d\nallowed-tools: Bash(npm publish *)\ndisallowed-tools: Write, Bash(rm *)\n---\nGo", "rel") };
   assert.deepEqual(K.skillDenied(sk), ["Write", "Bash"]);
-  assert.deepEqual(K.skillGrant({ ...sk, allowed: ["Bash(${CLAUDE_SKILL_DIR}/run.sh *)"] }), ["Bash(" + ROOT + "/.claude/skills/rel/run.sh *)"]);
+  assert.deepEqual(K.skillGrant({ ...sk, allowed: ["Bash(${CLAUDE_SKILL_DIR}/run.sh *)"] }), ["Bash(" + ROOT + "/.coder/skills/rel/run.sh *)"]);
   let asked = 0;
   const t = await job([say("", [call("skill", { skill: "rel" }, "s1")]), say("", [call("write", { path: "a.txt", content: "x" }, "w1")]), say("done")], { skills: [sk], mode: "default", deps: { ask: async () => { asked++; return { choice: "yes" }; } } });
   assert.equal(asked, 1, "loading a skill that sets allowed-tools/disallowed-tools asks once");
@@ -142,19 +142,19 @@ test("S7 context: fork runs the skill as a subagent of its agent type, with the 
   assert.match(JSON.stringify(t2.seen.find((r) => !isSub(r)).messages), /<command-name>\/bgjob<\/command-name>\\nAsync agent launched successfully/);
 });
 
-test("S8 nested skills load when a file there is touched, dir:skill on a clash; .claude/commands subfolders are dir:name", () => {
+test("S8 nested skills load when a file there is touched, dir:skill on a clash; .coder/commands subfolders are dir:name", () => {
   const d = mkdtempSync(join(tmpdir(), "coder-skills-1128-"));
   try {
-    mkdirSync(join(d, ".claude/skills/deploy"), { recursive: true });
-    writeFileSync(join(d, ".claude/skills/deploy/SKILL.md"), "---\ndescription: Root deploy\n---\nroot");
-    mkdirSync(join(d, ".claude/commands/frontend"), { recursive: true });
-    writeFileSync(join(d, ".claude/commands/frontend/component.md"), "Make a component");
-    mkdirSync(join(d, "apps/web/.claude/skills/deploy"), { recursive: true });
-    writeFileSync(join(d, "apps/web/.claude/skills/deploy/SKILL.md"), "---\ndescription: Web deploy\n---\nweb");
-    mkdirSync(join(d, "apps/web/.claude/skills/lint"), { recursive: true });
-    writeFileSync(join(d, "apps/web/.claude/skills/lint/SKILL.md"), "---\ndescription: Web lint\n---\nlint");
-    mkdirSync(join(d, "node_modules/x/.claude/skills/bad"), { recursive: true });
-    writeFileSync(join(d, "node_modules/x/.claude/skills/bad/SKILL.md"), "bad");
+    mkdirSync(join(d, ".coder/skills/deploy"), { recursive: true });
+    writeFileSync(join(d, ".coder/skills/deploy/SKILL.md"), "---\ndescription: Root deploy\n---\nroot");
+    mkdirSync(join(d, ".coder/commands/frontend"), { recursive: true });
+    writeFileSync(join(d, ".coder/commands/frontend/component.md"), "Make a component");
+    mkdirSync(join(d, "apps/web/.coder/skills/deploy"), { recursive: true });
+    writeFileSync(join(d, "apps/web/.coder/skills/deploy/SKILL.md"), "---\ndescription: Web deploy\n---\nweb");
+    mkdirSync(join(d, "apps/web/.coder/skills/lint"), { recursive: true });
+    writeFileSync(join(d, "apps/web/.coder/skills/lint/SKILL.md"), "---\ndescription: Web lint\n---\nlint");
+    mkdirSync(join(d, "node_modules/x/.coder/skills/bad"), { recursive: true });
+    writeFileSync(join(d, "node_modules/x/.coder/skills/bad/SKILL.md"), "bad");
     const root = K.readSkills(d);
     assert.deepEqual(root.map((s) => s.name), ["deploy", "frontend:component"]);
     assert.ok(K.slashSkill("/frontend:component x", root));
@@ -178,7 +178,7 @@ test("S9 argument-hint goes to the page's / menu; the page shows it and takes ne
   const sk = { ...skill("---\ndescription: Fix\nargument-hint: [issue-number]\n---\nFix $0", "fix-issue") };
   const t = await job([say("done")], { skills: [sk] });
   const ev = t.events.find((e) => e.type === "skills");
-  assert.deepEqual(ev.list[0], { name: "fix-issue", description: "Fix", hint: "[issue-number]", source: "folder", file: ".claude/skills/fix-issue/SKILL.md", text: "Fix $0" });
+  assert.deepEqual(ev.list[0], { name: "fix-issue", description: "Fix", hint: "[issue-number]", source: "folder", file: ".coder/skills/fix-issue/SKILL.md", text: "Fix $0" });
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /x\.hint \? String\(x\.hint\)\.slice\(0, 100\) \+ ' · ' : ''/);
 });
@@ -192,8 +192,8 @@ test("S10 agent files: YAML frontmatter with skills, memory, omitClaudeMd, initi
   assert.equal(p.def.mcpServers[0], "github"); assert.equal(p.def.mcpServers[1].playwright.command, "npx");
   assert.equal(p.def.background, true);
   assert.equal(G.parseAgentFile("---\nname: x\n\tdescription: y\n---\n").skip, "its YAML doesn't parse");
-  assert.match(G.agentFilesScript(), /find \.claude\/agents -type f -name '\*\.md'.*LC_ALL=C sort/); // (from each folder up to the top since 2026-11-28: subagents-cc-1128b SR10)
-  const { defs } = G.customAgentsFrom([{ file: ".claude/agents/review/explore.md", text: "---\nname: Explore\ndescription: Mine\nmodel: grok-4.7\n---\nMy explorer." }]);
+  assert.match(G.agentFilesScript(), /find \.coder\/agents -type f -name '\*\.md'.*LC_ALL=C sort/); // (from each folder up to the top since 2026-11-28: subagents-cc-1128b SR10)
+  const { defs } = G.customAgentsFrom([{ file: ".coder/agents/review/explore.md", text: "---\nname: Explore\ndescription: Mine\nmodel: grok-4.7\n---\nMy explorer." }]);
   assert.equal(defs[0].name, "Explore");
 });
 
@@ -209,44 +209,44 @@ test("S11 permissionMode follows Claude Code's rules against the chat's mode", (
   assert.equal(G.agentModeOf("default", null), "default");
 });
 
-test("S12 what a subagent starts with: Explore, Plan and web-fetch skip CLAUDE.md (and the first two the git status); omitClaudeMd; never the chat's memory", () => {
+test("S12 what a subagent starts with: Explore, Plan and web-fetch skip CODER.md (and the first two the git status); omitClaudeMd; never the chat's memory", () => {
   const ctx = [
-    { key: "i:CLAUDE.md", text: "THE REPO'S OWN INSTRUCTIONS (CLAUDE.md), from the repository's files." },
+    { key: "i:CODER.md", text: "THE REPO'S OWN INSTRUCTIONS (CODER.md), from the repository's files." },
     { key: "i:MORE OF THE REPO'S INSTRUCTIONS", text: "\n\nMORE OF THE REPO'S INSTRUCTIONS load when …" },
     { key: "i:YOUR MEMORY FOR THIS REPO", text: "YOUR MEMORY FOR THIS REPO …" },
     { key: "i:GIT STATUS", text: "GIT STATUS …" },
     { key: "s:GIT", text: "GIT notes" },
   ];
   const keys = (c) => c.map((p) => p.key);
-  assert.deepEqual(keys(G.subagentContext(ctx, "general-purpose")), ["i:CLAUDE.md", "i:MORE OF THE REPO'S INSTRUCTIONS", "i:GIT STATUS", "s:GIT"]);
+  assert.deepEqual(keys(G.subagentContext(ctx, "general-purpose")), ["i:CODER.md", "i:MORE OF THE REPO'S INSTRUCTIONS", "i:GIT STATUS", "s:GIT"]);
   assert.deepEqual(keys(G.subagentContext(ctx, "Explore")), ["s:GIT"]);
   assert.deepEqual(keys(G.subagentContext(ctx, "Plan")), ["s:GIT"]);
   assert.deepEqual(keys(G.subagentContext(ctx, "mine", { name: "mine", omitClaudeMd: true })), ["i:GIT STATUS", "s:GIT"]);
-  assert.deepEqual(keys(G.subagentContext(ctx, "Explore", { name: "Explore" })), ["i:CLAUDE.md", "i:MORE OF THE REPO'S INSTRUCTIONS", "i:GIT STATUS", "s:GIT"], "a custom Explore loads them");
+  assert.deepEqual(keys(G.subagentContext(ctx, "Explore", { name: "Explore" })), ["i:CODER.md", "i:MORE OF THE REPO'S INSTRUCTIONS", "i:GIT STATUS", "s:GIT"], "a custom Explore loads them");
 });
 
 test("S13 agent memory: user, project and local folders; the first 200 lines or 25KB of MEMORY.md", () => {
-  assert.equal(G.agentMemoryDir({ name: "rev", memory: "project" }, { root: ROOT }), ROOT + "/.claude/agent-memory/rev");
-  assert.equal(G.agentMemoryDir({ name: "rev", memory: "local" }, { root: ROOT }), ROOT + "/.claude/agent-memory-local/rev");
-  assert.equal(G.agentMemoryDir({ name: "rev", memory: "user" }, { home: "/home/dev" }), "/home/dev/.claude/agent-memory/rev");
+  assert.equal(G.agentMemoryDir({ name: "rev", memory: "project" }, { root: ROOT }), ROOT + "/.coder/agent-memory/rev");
+  assert.equal(G.agentMemoryDir({ name: "rev", memory: "local" }, { root: ROOT }), ROOT + "/.coder/agent-memory-local/rev");
+  assert.equal(G.agentMemoryDir({ name: "rev", memory: "user" }, { home: "/home/dev" }), "/home/dev/.coder/agent-memory/rev");
   assert.equal(G.memoryHead(Array.from({ length: 300 }, (_, i) => "l" + i).join("\n")).split("\n").length, 200);
   assert.ok(Buffer.byteLength(G.memoryHead("x".repeat(40_000))) <= 25_000);
   assert.match(G.memoryPrompt("/m", "- [a](a.md)"), /YOUR AGENT MEMORY[\s\S]*MEMORY\.md:\n- \[a\]\(a\.md\)/);
 });
 
 test("S14 a custom agent's preloaded skills and memory reach its system prompt; memory turns on read, write and edit", async () => {
-  const agents = [{ file: ".claude/agents/api.md", text: "---\nname: api\ndescription: APIs\ntools: Bash\nskills: [conv, quiet]\nmemory: project\n---\nYou build APIs." }];
+  const agents = [{ file: ".coder/agents/api.md", text: "---\nname: api\ndescription: APIs\ntools: Bash\nskills: [conv, quiet]\nmemory: project\n---\nYou build APIs." }];
   const conv = { ...skill("---\ndescription: Conventions\n---\nUse REST in ${CLAUDE_SKILL_DIR}.", "conv") };
   const quiet = { ...skill("---\ndescription: q\ndisable-model-invocation: true\n---\nSECRET", "quiet") };
   let system = "", tools = [];
   await job([say("", [call("agent", { description: "api", prompt: "build", subagent_type: "api", run_in_background: false }, "a1")]), say("done")], {
     skills: [conv, quiet], mode: "auto",
-    exec: async (x) => (x.command.includes("find .claude/agents") ? { code: 0, output: G.AGENT_FILES_MARK + agents[0].file + "\n" + agents[0].text + "\n" } : /MEMORY\.md/.test(x.command) ? { code: 0, output: "- [style](style.md)\n" } : null),
+    exec: async (x) => (x.command.includes("find .coder/agents") ? { code: 0, output: G.AGENT_FILES_MARK + agents[0].file + "\n" + agents[0].text + "\n" } : /MEMORY\.md/.test(x.command) ? { code: 0, output: "- [style](style.md)\n" } : null),
     sub: (req) => { system = sys(req); tools = (req.tools || []).map((t) => t.function.name); return say("", [call("subagent_handback", { message: "ok" }, "h")]); },
   });
-  assert.match(system, /<preloaded-skill name="conv">\nBase directory for this skill: \/work\/shop\/\.claude\/skills\/conv\n\nUse REST in \/work\/shop\/\.claude\/skills\/conv\.\n<\/preloaded-skill>/);
+  assert.match(system, /<preloaded-skill name="conv">\nBase directory for this skill: \/work\/shop\/\.coder\/skills\/conv\n\nUse REST in \/work\/shop\/\.coder\/skills\/conv\.\n<\/preloaded-skill>/);
   assert.doesNotMatch(system, /SECRET/, "a disable-model-invocation skill isn't preloaded");
-  assert.match(system, /YOUR AGENT MEMORY \(persistent, kept across chats\) is the folder \/work\/shop\/\.claude\/agent-memory\/api\/[\s\S]*- \[style\]\(style\.md\)/);
+  assert.match(system, /YOUR AGENT MEMORY \(persistent, kept across chats\) is the folder \/work\/shop\/\.coder\/agent-memory\/api\/[\s\S]*- \[style\]\(style\.md\)/);
   for (const n of ["bash", "read", "write", "edit"]) assert.ok(tools.includes(n), n);
 });
 

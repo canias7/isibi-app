@@ -51,8 +51,8 @@ test("WT1d-2 a new worktree skips the repository's own filter driver, and checks
   const out = sh(d, enterNewScript("one", { fresh: true }));
   assert.ok(ok(out), out);
   assert.equal(existsSync(marker), false, "the filter driver did not run");
-  assert.equal(await readFile(join(d, ".claude/worktrees/one/f.x"), "utf8"), "real\n");
-  assert.equal(await readFile(join(d, ".claude/worktrees/one/r.txt"), "utf8"), "original\n", "GIT_NO_REPLACE_OBJECTS=1");
+  assert.equal(await readFile(join(d, ".coder/worktrees/one/f.x"), "utf8"), "real\n");
+  assert.equal(await readFile(join(d, ".coder/worktrees/one/r.txt"), "utf8"), "original\n", "GIT_NO_REPLACE_OBJECTS=1");
 });
 
 test("WT1d-3 an includeIf or an LFS program key in the repository's own config stops the worktree, nothing made", async () => {
@@ -61,7 +61,7 @@ test("WT1d-3 an includeIf or an LFS program key in the repository's own config s
     await writeFile(join(d, ".git", "config"), (await readFile(join(d, ".git", "config"), "utf8")) + extra);
     const out = sh(d, enterNewScript("two", { fresh: true }));
     assert.match(out, new RegExp("@@CODER-WT ERR " + want.replace(/[().]/g, "\\$&")));
-    assert.equal(existsSync(join(d, ".claude/worktrees/two")), false);
+    assert.equal(existsSync(join(d, ".coder/worktrees/two")), false);
   }
 });
 
@@ -72,25 +72,25 @@ test("WT1d-4 reusing a name opens the worktree; with the fresh base a clean one 
   const out = sh(d, enterNewScript("re", { fresh: true }));
   const m = ok(out); assert.ok(m, out);
   assert.deepEqual(m[1].split("|").slice(1), ["worktree-re", d, "0", "reopened"]);
-  assert.equal(execFileSync("git", ["-C", join(d, ".claude/worktrees/re"), "rev-parse", "HEAD"], { encoding: "utf8" }), g("rev-parse", "HEAD"));
+  assert.equal(execFileSync("git", ["-C", join(d, ".coder/worktrees/re"), "rev-parse", "HEAD"], { encoding: "utf8" }), g("rev-parse", "HEAD"));
   // (Untracked file: reopened at its old tip.)
   const before = g("rev-parse", "HEAD");
-  await writeFile(join(d, ".claude/worktrees/re/new.txt"), "n\n");
+  await writeFile(join(d, ".coder/worktrees/re/new.txt"), "n\n");
   await writeFile(join(d, "c.txt"), "c\n"); g("add", "c.txt"); g("commit", "-q", "-m", "more"); g("update-ref", "refs/remotes/origin/main", "HEAD");
   assert.match(sh(d, enterNewScript("re", { fresh: true })), /reopened/);
-  assert.equal(execFileSync("git", ["-C", join(d, ".claude/worktrees/re"), "rev-parse", "HEAD"], { encoding: "utf8" }), before);
+  assert.equal(execFileSync("git", ["-C", join(d, ".coder/worktrees/re"), "rev-parse", "HEAD"], { encoding: "utf8" }), before);
   // (baseRef "head": never reset.)
-  await writeFile(join(d, ".claude/worktrees/re/new.txt"), "").then(() => execFileSync("rm", [join(d, ".claude/worktrees/re/new.txt")]));
+  await writeFile(join(d, ".coder/worktrees/re/new.txt"), "").then(() => execFileSync("rm", [join(d, ".coder/worktrees/re/new.txt")]));
   assert.match(sh(d, enterNewScript("re", { fresh: false })), /reopened/);
-  assert.equal(execFileSync("git", ["-C", join(d, ".claude/worktrees/re"), "rev-parse", "HEAD"], { encoding: "utf8" }), before);
+  assert.equal(execFileSync("git", ["-C", join(d, ".coder/worktrees/re"), "rev-parse", "HEAD"], { encoding: "utf8" }), before);
 });
 
 test("WT1d-5 a folder of that name git does not list belongs to a different repository; a worktree pointing at the main .git is refused", async () => {
   const { d } = await repo();
-  await mkdir(join(d, ".claude/worktrees/odd"), { recursive: true });
+  await mkdir(join(d, ".coder/worktrees/odd"), { recursive: true });
   assert.match(sh(d, enterNewScript("odd")), /ERR The worktree directory .*odd belongs to a different repository/);
   assert.ok(ok(sh(d, enterNewScript("bad"))));
-  const p = join(d, ".claude/worktrees/bad");
+  const p = join(d, ".coder/worktrees/bad");
   await writeFile(join(p, ".git"), "gitdir: " + join(d, ".git") + "\n");
   const want = "@@CODER-WT ERR Refusing to use " + p + " as an isolation worktree: its .git file points at the main repository's own .git directory";
   assert.ok(sh(d, enterNewScript("bad")).includes(want), "reuse");
@@ -109,8 +109,8 @@ test("WT1d-6 a WorktreeCreate hook's directory inside the repository, or one tha
 });
 
 test("WT1d-7 the service's reopened worktree is entered without copying again and says so", () => {
-  assert.match(enterMadeScript({ path: "/r/.claude/worktrees/x", branch: "worktree-x", main: "/r", reopened: true }), /\|0\|reopened/);
-  assert.doesNotMatch(enterMadeScript({ path: "/r/.claude/worktrees/x", branch: "worktree-x", main: "/r" }), /reopened/);
+  assert.match(enterMadeScript({ path: "/r/.coder/worktrees/x", branch: "worktree-x", main: "/r", reopened: true }), /\|0\|reopened/);
+  assert.doesNotMatch(enterMadeScript({ path: "/r/.coder/worktrees/x", branch: "worktree-x", main: "/r" }), /reopened/);
 });
 
 test("WT1d-8 Coder's service (worktreeNow): filter driver skipped, includeIf refused, a name reused and reset to the default branch", async () => {
@@ -131,8 +131,8 @@ test("WT1d-8 Coder's service (worktreeNow): filter driver skipped, includeIf ref
   assert.equal(a.ok, true, a.why); assert.equal(existsSync(marker), false);
   await writeFile(join(d, "b.txt"), "b\n"); g("add", "b.txt"); g("commit", "-q", "-m", "two"); g("update-ref", "refs/remotes/origin/main", "HEAD");
   const b = await worktreeNow({ ...o, op: "add", main: d, name: "s1" });
-  assert.deepEqual([b.ok, b.reopened, b.branch, b.path], [true, true, "worktree-s1", join(d, ".claude/worktrees/s1")]);
-  assert.ok(existsSync(join(d, ".claude/worktrees/s1/b.txt")), "reset to the default branch");
+  assert.deepEqual([b.ok, b.reopened, b.branch, b.path], [true, true, "worktree-s1", join(d, ".coder/worktrees/s1")]);
+  assert.ok(existsSync(join(d, ".coder/worktrees/s1/b.txt")), "reset to the default branch");
   await writeFile(cfg, plain + "[includeIf \"gitdir:/nowhere/\"]\n\tpath = x\n");
   const c = await worktreeNow({ ...o, op: "add", main: d, name: "s2" });
   assert.deepEqual([c.ok, c.why], [false, "The repository git config has a conditional include (includeIf)"]);

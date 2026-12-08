@@ -30,7 +30,7 @@ const which = (name) => { for (const d of String(process.env.PATH || "").split(d
 const FAKE_REAL = "ghp_TESTONLYnotarealtoken0000000000001";
 const FAKE_REAL2 = "npm_TESTONLYnotarealtoken000000000002";
 const HOME = "/h", PROJ = "/p";
-const files = (user, project = null) => (f) => (f === join(HOME, ".claude", "settings.json") ? user : f === join(PROJ, ".claude", "settings.json") ? project : null);
+const files = (user, project = null) => (f) => (f === join(HOME, ".coder", "settings.json") ? user : f === join(PROJ, ".coder", "settings.json") ? project : null);
 const cfgOf = (user, project) => sandboxConfig({ home: HOME, folder: PROJ, read: files(user, project), trust: true, rules: null, extraDirs: [], platform: "linux" });
 const said = (cfg) => cfg.problems.map((p) => p.said).join("\n");
 

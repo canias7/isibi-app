@@ -17,11 +17,11 @@ test("RE1 a new or changed name applies now; the owner's own wins; a removed one
 
 test("RE2 the repository's settings file read again mid-job gives the new value of its env", async () => {
   const dir = await mkdtemp(join(tmpdir(), "coder-re-"));
-  await mkdir(join(dir, ".claude"));
-  await writeFile(join(dir, ".claude", "settings.json"), JSON.stringify({ env: { FOO: "1" } }));
+  await mkdir(join(dir, ".coder"));
+  await writeFile(join(dir, ".coder", "settings.json"), JSON.stringify({ env: { FOO: "1" } }));
   const a = repoSettings(dir, { trust: true });
   const target = { FOO: a.env.FOO };
-  await writeFile(join(dir, ".claude", "settings.json"), JSON.stringify({ env: { FOO: "2", BASH_MAX_OUTPUT_LENGTH: "50000" } }));
+  await writeFile(join(dir, ".coder", "settings.json"), JSON.stringify({ env: { FOO: "2", BASH_MAX_OUTPUT_LENGTH: "50000" } }));
   const b = repoSettings(dir, { trust: true });
   repoEnvMidJob({ was: a.env, now: b.env, ownerVars: {}, target });
   assert.equal(target.FOO, "2");

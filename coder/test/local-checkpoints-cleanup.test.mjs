@@ -54,11 +54,11 @@ test("cleanupPeriodDays is read from the person's and the folder's settings, lat
   const home = tmp(), folder = tmp();
   try {
     assert.equal(cleanupDaysFrom({ home, folder }), null);
-    mkdirSync(join(home, ".claude")); writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ cleanupPeriodDays: 90 }));
+    mkdirSync(join(home, ".coder")); writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify({ cleanupPeriodDays: 90 }));
     assert.equal(cleanupDaysFrom({ home, folder }), 90);
-    mkdirSync(join(folder, ".claude")); writeFileSync(join(folder, ".claude", "settings.local.json"), JSON.stringify({ cleanupPeriodDays: 7 }));
+    mkdirSync(join(folder, ".coder")); writeFileSync(join(folder, ".coder", "settings.local.json"), JSON.stringify({ cleanupPeriodDays: 7 }));
     assert.equal(cleanupDaysFrom({ home, folder }), 7);
-    writeFileSync(join(folder, ".claude", "settings.local.json"), JSON.stringify({ cleanupPeriodDays: 0 }));
+    writeFileSync(join(folder, ".coder", "settings.local.json"), JSON.stringify({ cleanupPeriodDays: 0 }));
     assert.equal(cleanupDaysFrom({ home, folder }), 90);
   } finally { rmSync(home, { recursive: true, force: true }); rmSync(folder, { recursive: true, force: true }); }
 });

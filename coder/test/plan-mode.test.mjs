@@ -849,8 +849,8 @@ test("PM25 Coder's machine with a repository's plansDirectory: the chat's plan f
   const run = async (plansDirectory, turns = 1) => {
     const r = { root: await tmp("root"), gitRoot: await tmp("git"), memRoot: await tmp("mem"), bgRoot: await tmp("bg"), home: await tmp("home") };
     const project = "pm-dir-" + Math.random().toString(36).slice(2, 8);
-    await mkdir(join(r.root, project, ".claude"), { recursive: true });
-    await writeFile(join(r.root, project, ".claude", "settings.json"), JSON.stringify({ plansDirectory }));
+    await mkdir(join(r.root, project, ".coder"), { recursive: true });
+    await writeFile(join(r.root, project, ".coder", "settings.json"), JSON.stringify({ plansDirectory }));
     const seen = [];
     let n = 0, file = "";
     const app = S.createApp({ ...r, send: async (req) => {
@@ -903,10 +903,10 @@ test("PM25 Coder's machine with a repository's plansDirectory: the chat's plan f
   assert.ok(!x.sts.some((st) => st.events.some((e) => /plansDirectory/.test(String(e.text || "")))), "not in the chat");
   // The repository's setting as read: the later file's (settings.local.json over settings.json).
   const proj = await tmp("proj");
-  await mkdir(join(proj, ".claude"));
-  await writeFile(join(proj, ".claude", "settings.json"), JSON.stringify({ plansDirectory: "a" }));
+  await mkdir(join(proj, ".coder"));
+  await writeFile(join(proj, ".coder", "settings.json"), JSON.stringify({ plansDirectory: "a" }));
   assert.equal(S.repoSettings(proj).plansDir, "a");
-  await writeFile(join(proj, ".claude", "settings.local.json"), JSON.stringify({ plansDirectory: "b" }));
+  await writeFile(join(proj, ".coder", "settings.local.json"), JSON.stringify({ plansDirectory: "b" }));
   assert.equal(S.repoSettings(proj).plansDir, "b");
   assert.equal(S.repoSettings(proj, { github: true }).plansDir, "", "none in a job from GitHub");
 });

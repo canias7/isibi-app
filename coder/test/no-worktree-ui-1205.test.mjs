@@ -57,23 +57,23 @@ const sh = (cwd, script) => { const r = spawnSync("bash", ["-c", script], { cwd,
 const exclude = (d) => { try { return readFileSync(join(d, ".git", "info", "exclude"), "utf8"); } catch { return ""; } };
 const count = (text, line) => text.split("\n").filter((l) => l === line).length;
 
-test("NW2 a worktree the AI makes (.claude/worktrees/): its folder goes in .git/info/exclude once, and git status stays clean", () => {
+test("NW2 a worktree the AI makes (.coder/worktrees/): its folder goes in .git/info/exclude once, and git status stays clean", () => {
   const d = repo("ai");
   assert.match(sh(d, enterNewScript("one")), /@@CODER-WT OK /);
-  assert.equal(existsSync(join(d, ".claude", "worktrees", "one", "a.txt")), true);
-  assert.equal(count(exclude(d), "/.claude/worktrees/"), 1);
+  assert.equal(existsSync(join(d, ".coder", "worktrees", "one", "a.txt")), true);
+  assert.equal(count(exclude(d), "/.coder/worktrees/"), 1);
   assert.equal(git(d, "status", "--porcelain").stdout, "", "nothing untracked in the person's checkout");
   assert.equal(existsSync(join(d, ".gitignore")), false, "the person's .gitignore is not written");
   // A second one, and a helper's: still one line.
   assert.match(sh(d, enterNewScript("two")), /@@CODER-WT OK /);
   assert.match(sh(d, agentWorktreeScript("agent-abc123")), /@@CODER-WT OK /);
-  assert.equal(count(exclude(d), "/.claude/worktrees/"), 1);
+  assert.equal(count(exclude(d), "/.coder/worktrees/"), 1);
   assert.equal(git(d, "status", "--porcelain").stdout, "");
   // An exclude file with no newline at its end keeps its last line whole.
   const e = repo("ai2");
   mkdirSync(join(e, ".git", "info"), { recursive: true }); writeFileSync(join(e, ".git", "info", "exclude"), "mine.txt");
   assert.match(sh(e, enterNewScript("one")), /@@CODER-WT OK /);
-  assert.deepEqual(exclude(e).split("\n").filter((l) => l && !l.startsWith("#")), ["mine.txt", "/.claude/worktrees/"]);
+  assert.deepEqual(exclude(e).split("\n").filter((l) => l && !l.startsWith("#")), ["mine.txt", "/.coder/worktrees/"]);
   // A git folder the shell cannot write: the worktree is still made and nothing is said.
   assert.match(EXCLUDE_WORKTREES, /2>\/dev\/null \|\| true$/);
 });
@@ -145,7 +145,7 @@ const bridge = (opt = {}) => `(() => { const F = [{ path: '${SHOP}', label: '~/p
     stop: async () => ({ ok: true }),
     call: async (o) => { window.__calls.push(['call', o.chat, o.method, o.path.split('?')[0]]); const l = ev[o.chat] = ev[o.chat] || [];
       if (o.path === '/turn') { l.length = 0; l.push({ type: 'user', text: o.body.text });
-        if (o.chat === 'local-ai1') l.push({ type: 'worktree', name: 'fix-nav', branch: 'worktree-fix-nav', path: '${SHOP}/.claude/worktrees/fix-nav', originalCwd: '${SHOP}' });
+        if (o.chat === 'local-ai1') l.push({ type: 'worktree', name: 'fix-nav', branch: 'worktree-fix-nav', path: '${SHOP}/.coder/worktrees/fix-nav', originalCwd: '${SHOP}' });
         return { status: 200, body: { ok: true } }; }
       if (o.path.startsWith('/state')) { if (!l.some((x) => x.type === 'done')) l.push({ type: 'done', text: 'Done here.' }); return { status: 200, body: { running: false, events: l.slice(0), next: l.length, result: { status: 'done', messages: [] } } }; }
       return { status: 200, body: { ok: true } }; } } }; })();`;
@@ -267,7 +267,7 @@ test("NW7 the indicator stays: an older chat started in a worktree, and a chat w
     await say(p, "fix the nav in a worktree");
     await p.waitForSelector(".cd-branch-wt");
     assert.match(await p.textContent(".cd-branch-wt"), /worktree-fix-navworktree/);
-    assert.match(await p.getAttribute(".cd-branch-wt", "title"), /Worktree fix-nav at \/Users\/ana\/projects\/shop\/\.claude\/worktrees\/fix-nav, on branch worktree-fix-nav/);
+    assert.match(await p.getAttribute(".cd-branch-wt", "title"), /Worktree fix-nav at \/Users\/ana\/projects\/shop\/\.coder\/worktrees\/fix-nav, on branch worktree-fix-nav/);
     await shot(p, "after-chat-in-worktree");
     // A plain chat: none.
     await openChat(p, "local-plain1");
@@ -291,7 +291,7 @@ test("NW8 the remove window of a chat in a worktree says its copy at <path> on b
     // The open chat whose AI entered a worktree: the top bar's own.
     await openChat(p, "local-ai1");
     await say(p, "fix the nav in a worktree");
-    assert.equal(await ask("local-ai1"), "The chat is removed. Your files in its folder on Ana’s MacBook stay as they are. This chat worked in a worktree: its copy at " + SHOP + "/.claude/worktrees/fix-nav on branch worktree-fix-nav stays on disk.");
+    assert.equal(await ask("local-ai1"), "The chat is removed. Your files in its folder on Ana’s MacBook stay as they are. This chat worked in a worktree: its copy at " + SHOP + "/.coder/worktrees/fix-nav on branch worktree-fix-nav stays on disk.");
     await p.click(".cd-sure-no");
     assert.equal(api.some((c) => c[0] === "DELETE"), false, "Cancel removes nothing");
     assert.deepEqual(errors, []);

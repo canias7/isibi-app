@@ -24,7 +24,7 @@ const call = (name, args, id) => ({ id, type: "function", function: { name, argu
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** The context Coder's machine gives each message (coder-context.mjs pieces): the instruction file, the chat's state, the date. */
-const CONTEXT = [{ key: "i:CLAUDE.md", text: "\n\nCONTENTS OF CLAUDE.md: be brief.\n" }, { key: "s:WORKING FOLDER", text: "\n\nWORKING FOLDER: /work/shop\n" }, { key: "d:DATE", text: "\n\nToday's date is 2026-11-14.\n" }];
+const CONTEXT = [{ key: "i:CODER.md", text: "\n\nCONTENTS OF CODER.md: be brief.\n" }, { key: "s:WORKING FOLDER", text: "\n\nWORKING FOLDER: /work/shop\n" }, { key: "d:DATE", text: "\n\nToday's date is 2026-11-14.\n" }];
 const connector = (i, extra = {}) => ({ name: "mcp__linear__tool_" + i, label: "Linear: tool " + i, description: "From the Linear connector (MCP). Tool " + i + " of Linear.", parameters: { type: "object", properties: { id: { type: "string" } } }, readOnly: true, perm: "allow", ...extra });
 /** A request as xAI gets it: its instructions, each tool's JSON, each input item's JSON. */
 const asSent = (req) => { const { instructions, input } = M.toResponsesInput(req.messages); return { instructions, tools: M.toResponsesTools(req.tools).map((t) => JSON.stringify(t)), names: req.tools.map((t) => t.function.name), input: input.map((x) => JSON.stringify(x)) }; };

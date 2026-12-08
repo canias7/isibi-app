@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ALLOW = /\.claude\b|CLAUDE\.(?:local\.)?md|CLAUDE_[A-Z_]+|claude-in-chrome|mcp__claude[\w-]*|claudeDir|claudeDownload|claudeMdExcludes/g;
+const ALLOW = /\.coder\b|CLAUDE\.(?:local\.)?md|CLAUDE_[A-Z_]+|claude-in-chrome|mcp__claude[\w-]*|claudeDir|claudeDownload|claudeMdExcludes/g;
 const BAD = /claude|anthropic/i;
 
 /** The string and template literals of a script, comments left out. */

@@ -282,7 +282,7 @@ const bridge = ({ memory = true } = {}) => `(() => {
         if (p === '/git/changes') return { status: 200, body: { ok: true, repo: false } };
         if (p === '/git/prstatus') return { status: 200, body: { ok: true, pr: null } };
         if (p === '/memory' && o.method === 'POST') { window.__memSaved.push(o.body); return { status: 200, body: { ok: true } }; }
-        if (p === '/memory') return { status: 200, body: { ok: true, files: [{ key: 'user', scope: 'User', label: '~/.claude/CLAUDE.md', path: '/Users/ana/.claude/CLAUDE.md', exists: false, text: '' }, { key: 'auto:MEMORY.md', scope: 'Auto memory', label: 'MEMORY.md', path: 'x', exists: true, text: MEM['MEMORY.md'] }, { key: 'auto:tests.md', scope: 'Auto memory', label: 'tests.md', path: 'x', exists: true, text: MEM['tests.md'] }] } };
+        if (p === '/memory') return { status: 200, body: { ok: true, files: [{ key: 'user', scope: 'User', label: '~/.coder/CODER.md', path: '/Users/ana/.coder/CODER.md', exists: false, text: '' }, { key: 'auto:MEMORY.md', scope: 'Auto memory', label: 'MEMORY.md', path: 'x', exists: true, text: MEM['MEMORY.md'] }, { key: 'auto:tests.md', scope: 'Auto memory', label: 'tests.md', path: 'x', exists: true, text: MEM['tests.md'] }] } };
         if (p === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
         return { status: 200, body: { ok: true } }; } },
     scheduled: { list: async () => JSON.parse(JSON.stringify(T)),

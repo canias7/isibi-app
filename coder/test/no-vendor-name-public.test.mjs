@@ -13,7 +13,7 @@ const files = (dir) => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n);
   return statSync(p).isDirectory() ? files(p) : [p];
 });
-const ALLOWED = /CLAUDE\.md|\.claude\b|CLAUDE_CODE_\w*|claude\.ai/g;
+const ALLOWED = /CODER\.md|\.coder\b|CLAUDE_CODE_\w*|claude\.ai/g;
 
 test("NV1: no file under coder/public names Claude or Anthropic, outside the functional names", () => {
   const text = files(ROOT).filter((p) => /\.(js|mjs|css|html|json|webmanifest|svg|txt)$/.test(p));
@@ -29,5 +29,5 @@ test("NV1: no file under coder/public names Claude or Anthropic, outside the fun
 
 test("NV2: the check itself catches a comment that names it", () => {
   assert.ok(/Claude|Anthropic/.test("/* like Claude Code's */".replace(ALLOWED, "")));
-  assert.ok(!/Claude|Anthropic/.test("// see CLAUDE.md and .claude/skills".replace(ALLOWED, "")));
+  assert.ok(!/Claude|Anthropic/.test("// see CODER.md and .coder/skills".replace(ALLOWED, "")));
 });

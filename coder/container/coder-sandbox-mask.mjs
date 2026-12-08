@@ -303,7 +303,7 @@ export function makeMasker({ dataDir, platform = process.platform, read = (f) =>
           }
           if (!found.length) {
             const how = e.onExtractNoMatch || "warn";
-            if (how === "error") { r.refuse = "Sandbox credentials: the extract pattern for " + e.name + " matched nothing (onExtractNoMatch is \"error\"). Fix the entry in your ~/.claude/settings.json, or set onExtractNoMatch to \"warn\" or \"deny\"."; return r; }
+            if (how === "error") { r.refuse = "Sandbox credentials: the extract pattern for " + e.name + " matched nothing (onExtractNoMatch is \"error\"). Fix the entry in your ~/.coder/settings.json, or set onExtractNoMatch to \"warn\" or \"deny\"."; return r; }
             if (how === "deny") r.unset.push(e.name); else r.notes.push("Sandbox credentials: the extract pattern for " + e.name + " matched nothing, so it passes through unmasked.");
             continue;
           }
@@ -361,7 +361,7 @@ export function makeMasker({ dataDir, platform = process.platform, read = (f) =>
           const how = e.onExtractNoMatch || "warn";
           // ("Claude Code treats deny as error when the read block wouldn't be enforced".)
           const unenforced = !mac && (cfg.fsDisabled || (cfg.allowRead || []).some((p) => typeof p === "string" && (e.path === p || e.path.startsWith(p.endsWith("/") ? p : p + "/"))));
-          if (how === "error" || (how === "deny" && unenforced)) { r.refuse = "Sandbox credentials: nothing to mask was found in " + e.raw + " (onExtractNoMatch is \"" + how + "\"" + (how === "deny" ? ", and its read block wouldn't be enforced" : "") + "). Fix the entry in your ~/.claude/settings.json."; return r; }
+          if (how === "error" || (how === "deny" && unenforced)) { r.refuse = "Sandbox credentials: nothing to mask was found in " + e.raw + " (onExtractNoMatch is \"" + how + "\"" + (how === "deny" ? ", and its read block wouldn't be enforced" : "") + "). Fix the entry in your ~/.coder/settings.json."; return r; }
           if (how === "deny") r.deny.push(e.path); else r.notes.push("Sandbox credentials: nothing to mask was found in " + e.raw + ", so sandboxed commands read it as it is.");
           continue;
         }

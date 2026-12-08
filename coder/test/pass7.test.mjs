@@ -203,11 +203,11 @@ test("CD401 Remove-Item (Claude Code's \"Remove-Item in PowerShell\"): a system 
       assert.deepEqual([d.verdict, d.why], ["deny", DENY(target)], cmd + " in " + m);
     }
   }
-  const W = "Remove-Item -Recurse targeting '.' would delete the working directory including .git and .claude — requires manual approval";
+  const W = "Remove-Item -Recurse targeting '.' would delete the working directory including .git and .coder — requires manual approval";
   assert.deepEqual([decide("Remove-Item . -Recurse", fakeParse("Remove-Item . -Recurse"), "acceptEdits").verdict, decide("Remove-Item . -Recurse", fakeParse("Remove-Item . -Recurse"), "acceptEdits").why], ["ask", W]);
   assert.equal(decide("Remove-Item .. -Recurse", fakeParse("Remove-Item .. -Recurse"), "plan").why, DENY(".."), "from /work/shop, .. is /work: a top-level folder");
   const deeper = { ...where, cwd: ROOT + "/app", pathAbs: (p) => join(ROOT + "/app", p).replace(/\/+$/, "") };
-  assert.equal(P.psDecision("Remove-Item .. -Recurse", { mode: "plan", parsed: fakeParse("Remove-Item .. -Recurse"), ...deeper }).why, "Remove-Item -Recurse targeting '..' would delete the working directory including .git and .claude \u2014 requires manual approval");
+  assert.equal(P.psDecision("Remove-Item .. -Recurse", { mode: "plan", parsed: fakeParse("Remove-Item .. -Recurse"), ...deeper }).why, "Remove-Item -Recurse targeting '..' would delete the working directory including .git and .coder \u2014 requires manual approval");
   assert.equal(decide("Remove-Item . -Recurse", fakeParse("Remove-Item . -Recurse"), "auto").verdict, "allow", "Auto: the checker (Claude Code: \"sends it to the classifier in auto mode\")");
   assert.equal(decide("Remove-Item build", fakeParse("Remove-Item build"), "acceptEdits").verdict, "allow");
   assert.equal(Q.psRecurse({ args: ["-r"] }), true, "Claude Code: two characters or more, the dash included");
@@ -402,7 +402,7 @@ test("CD407 the \"don't ask again\" rule on a PowerShell card is Claude Code's (
   assert.equal(decide("Get-ChildItem (", Q.psParseFail("Get-ChildItem (", "Missing closing ')' in expression.", "MissingEndParenthesisInExpression"), "plan").suggest, null);
   for (const cmd of ["Set-Location ..; git status", "Expand-Archive a.zip; npm test", "Set-Content .git/hooks/pre-commit x"]) assert.deepEqual([ro(cmd).verdict, ro(cmd).suggest], ["ask", null], cmd);
   const wd = ro("Remove-Item -Recurse .");
-  assert.deepEqual([wd.verdict, wd.why, wd.suggest], ["ask", "Remove-Item -Recurse targeting '.' would delete the working directory including .git and .claude — requires manual approval", null]);
+  assert.deepEqual([wd.verdict, wd.why, wd.suggest], ["ask", "Remove-Item -Recurse targeting '.' would delete the working directory including .git and .coder — requires manual approval", null]);
   // The last question: each command that needs approval, exactly; a reading one beside it gets none; each once.
   assert.deepEqual(ro("Remove-Item build").suggest, ["PowerShell(Remove-Item build)"]);
   assert.deepEqual(ro("Get-ChildItem; Remove-Item build").suggest, ["PowerShell(Remove-Item build)"]);

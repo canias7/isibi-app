@@ -860,7 +860,7 @@ export const NOT_REGULAR = "exists but is not a regular file (a device, FIFO or 
 /** Edit's read-first rule, Claude Code 2.1.325's words. */
 export const EDIT_NOT_READ = "File has not been read yet. Read it first before writing to it.";
 /** A Claude Code settings file of a repository's (.claude/settings.json, .claude/settings.local.json), by its full path. */
-const settingsFile = (p) => /(^|\/)\.claude\/settings(\.local)?\.json$/.test(String(p || ""));
+const settingsFile = (p) => /(^|\/)\.coder\/settings(\.local)?\.json$/.test(String(p || ""));
 /**
  * A CLAUDE CODE SETTINGS FILE AFTER AN EDIT (round 6's follow-up; Claude Code 2.1.325's Edit, its EMo and ssi): an edit that
  * leaves one invalid, when it was valid before, is refused in its words, the problems listed as it lists them ("Invalid JSON:

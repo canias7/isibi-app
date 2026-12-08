@@ -56,11 +56,11 @@ test("WP1 worktree settings: baseRef fresh|head, the two lists merge across file
   assert.deepEqual(W.freshRefs("x/../y"), ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"]);
 });
 
-test("WP2 repoSettings reads worktree from .claude/settings.json and settings.local.json", async () => {
+test("WP2 repoSettings reads worktree from .coder/settings.json and settings.local.json", async () => {
   const { d } = await plainRepo();
-  await mkdir(join(d, ".claude"), { recursive: true });
-  await writeFile(join(d, ".claude/settings.json"), JSON.stringify({ worktree: { symlinkDirectories: ["node_modules"] } }));
-  await writeFile(join(d, ".claude/settings.local.json"), JSON.stringify({ worktree: { baseRef: "head", symlinkDirectories: [".cache"] } }));
+  await mkdir(join(d, ".coder"), { recursive: true });
+  await writeFile(join(d, ".coder/settings.json"), JSON.stringify({ worktree: { symlinkDirectories: ["node_modules"] } }));
+  await writeFile(join(d, ".coder/settings.local.json"), JSON.stringify({ worktree: { baseRef: "head", symlinkDirectories: [".cache"] } }));
   const s = repoSettings(d);
   assert.equal(s.worktree.baseRef, "head");
   assert.deepEqual([...s.worktree.symlinkDirectories].sort(), [".cache", "node_modules"]);

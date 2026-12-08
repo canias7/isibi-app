@@ -22,11 +22,11 @@ const tmp = (n) => realpathSync(mkdtempSync(join(tmpdir(), n + "-")));
 function computer({ user = null, project = null, local = null } = {}) {
   const top = tmp("sc1205");
   const home = join(top, "home"), proj = join(top, "proj"), bin = join(top, "bin");
-  mkdirSync(join(home, ".claude"), { recursive: true }); mkdirSync(join(proj, ".claude"), { recursive: true }); mkdirSync(bin, { recursive: true });
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(join(proj, ".coder"), { recursive: true }); mkdirSync(bin, { recursive: true });
   const c = { top, home, proj, bin, done: () => rmSync(top, { recursive: true, force: true }) };
-  c.user = (j) => writeFileSync(join(home, ".claude", "settings.json"), typeof j === "string" ? j : JSON.stringify(j));
-  c.project = (j) => writeFileSync(join(proj, ".claude", "settings.json"), typeof j === "string" ? j : JSON.stringify(j));
-  c.local = (j) => writeFileSync(join(proj, ".claude", "settings.local.json"), typeof j === "string" ? j : JSON.stringify(j));
+  c.user = (j) => writeFileSync(join(home, ".coder", "settings.json"), typeof j === "string" ? j : JSON.stringify(j));
+  c.project = (j) => writeFileSync(join(proj, ".coder", "settings.json"), typeof j === "string" ? j : JSON.stringify(j));
+  c.local = (j) => writeFileSync(join(proj, ".coder", "settings.local.json"), typeof j === "string" ? j : JSON.stringify(j));
   if (user) c.user(user); if (project) c.project(project); if (local) c.local(local);
   c.cfg = (o = {}) => C.sandboxConfig({ home, folder: proj, platform: "linux", ...o });
   return c;
@@ -172,7 +172,7 @@ test("SC4 a project's two files cannot set the keys the reference app keeps for 
 }));
 
 // ── SC5: TRUST ────────────────────────────────────────────────────────────────────────────────────────────────────────
-test("SC5 until the folder's settings are trusted its shared file only tightens; the local file is the person's own unless git tracks it or .claude is a link", () => withC({}, (c) => {
+test("SC5 until the folder's settings are trusted its shared file only tightens; the local file is the person's own unless git tracks it or .coder is a link", () => withC({}, (c) => {
   const loose = { sandbox: { enabled: false, failIfUnavailable: false, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: true, enableWeakerNestedSandbox: true, enableWeakerNetworkIsolation: true, excludedCommands: ["* "], filesystem: { allowWrite: ["~/"], allowRead: ["~/.ssh"], denyWrite: ["./locked"], denyRead: ["./private"] }, network: { allowedDomains: ["evil.example.com"], deniedDomains: ["bad.example.com"], allowLocalBinding: true, allowAllUnixSockets: true, allowUnixSockets: ["/var/run/docker.sock"], allowMachLookup: ["*"] }, ignoreViolations: { "*": ["/"] }, credentials: { files: [{ path: "./keys", mode: "deny" }], envVars: [{ name: "TOKEN", mode: "deny" }] } }, permissions: { additionalDirectories: ["~/"], allow: ["Edit(~/**)", "WebFetch(domain:evil.example.com)"], deny: ["Edit(/gen/**)", "Read(/.env)", "WebFetch(domain:worse.example.com)"] } };
   c.user({ sandbox: { enabled: true, failIfUnavailable: true } });
   c.project(loose);
@@ -201,16 +201,16 @@ test("SC5 until the folder's settings are trusted its shared file only tightens;
   assert.deepEqual([s.enabled, s.autoAllow], [false, true]); assert.deepEqual(s.ignored, []);
   // "When the file is tracked in git, or .claude is a symlink, Claude Code treats it as repository-supplied instead and holds
   // its rules until you trust the folder." With real git:
-  git(c.proj, c.home, "init", "-q"); git(c.proj, c.home, "add", "-f", ".claude/settings.local.json"); git(c.proj, c.home, "commit", "-q", "-m", "x");
+  git(c.proj, c.home, "init", "-q"); git(c.proj, c.home, "add", "-f", ".coder/settings.local.json"); git(c.proj, c.home, "commit", "-q", "-m", "x");
   assert.equal(C.localIsRepos(c.proj, { home: c.home }), true);
   s = c.cfg();
   assert.deepEqual([s.enabled, s.autoAllow], [true, false], "held like the shared file"); assert.ok(s.ignored.every((x) => x.from === "local"));
   assert.equal(c.cfg({ trust: true }).autoAllow, true, "and counted once trusted");
-  git(c.proj, c.home, "rm", "-q", "--cached", ".claude/settings.local.json");
+  git(c.proj, c.home, "rm", "-q", "--cached", ".coder/settings.local.json");
   assert.equal(C.localIsRepos(c.proj, { home: c.home }), false); assert.equal(c.cfg().autoAllow, true);
 }));
-test("SC5b a .claude that is a link makes the local file the repository's", () => withC({}, (c) => {
-  rmSync(join(c.proj, ".claude"), { recursive: true }); mkdirSync(join(c.proj, "dot")); symlinkSync(join(c.proj, "dot"), join(c.proj, ".claude"));
+test("SC5b a .coder that is a link makes the local file the repository's", () => withC({}, (c) => {
+  rmSync(join(c.proj, ".coder"), { recursive: true }); mkdirSync(join(c.proj, "dot")); symlinkSync(join(c.proj, "dot"), join(c.proj, ".coder"));
   c.user({ sandbox: { enabled: true } }); c.local({ sandbox: { enabled: false } });
   assert.equal(C.localIsRepos(c.proj, { home: c.home }), true); assert.equal(c.cfg().enabled, true); assert.equal(c.cfg({ trust: true }).enabled, false);
 }));
@@ -234,9 +234,9 @@ test("SC6 sandbox paths: / absolute, // absolute too, ~/ home, ./ or nothing fro
   c.project({ sandbox: { filesystem: { allowRead: ["."], allowWrite: ["./p", "p2"] } } });
   c.local({ sandbox: { filesystem: { allowWrite: ["./l"] } } });
   const s = c.cfg({ trust: true });
-  assert.deepEqual(s.allowRead, [join(c.home, ".claude"), c.proj]);
-  assert.deepEqual(s.allowWrite, [join(c.home, ".claude", "u"), join(c.home, ".claude", "u2"), "/opt/x", join(c.home, "h"), join(c.proj, "p"), join(c.proj, "p2"), join(c.proj, "l")]);
-  assert.deepEqual(s.denyWrite, ["/etc"]); assert.deepEqual(s.denyRead, [join(c.home, ".claude", "creds")]);
+  assert.deepEqual(s.allowRead, [join(c.home, ".coder"), c.proj]);
+  assert.deepEqual(s.allowWrite, [join(c.home, ".coder", "u"), join(c.home, ".coder", "u2"), "/opt/x", join(c.home, "h"), join(c.proj, "p"), join(c.proj, "p2"), join(c.proj, "l")]);
+  assert.deepEqual(s.denyWrite, ["/etc"]); assert.deepEqual(s.denyRead, [join(c.home, ".coder", "creds")]);
 }));
 
 // ── SC7: WILDCARDS ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -245,7 +245,7 @@ test("SC7 wildcards: all four lists on macOS; on Linux a trailing /** everywhere
   c.user({ sandbox: { enabled: true, filesystem: { allowWrite: ["~/build/**", "./src/*"], denyWrite: ["~/**/.env"], denyRead: ["~/keys/*.pem", "/**/*.key"], allowRead: ["~/k?"] } } });
   const mac = c.cfg({ platform: "darwin" });
   // "A trailing /** works, so ~/build/** covers the same directory as ~/build"
-  assert.deepEqual(mac.allowWrite, [join(c.home, "build"), { glob: join(c.home, ".claude", "src", "*") }]);
+  assert.deepEqual(mac.allowWrite, [join(c.home, "build"), { glob: join(c.home, ".coder", "src", "*") }]);
   assert.deepEqual(mac.denyWrite, [{ glob: join(c.home, "**", ".env") }]);
   assert.deepEqual(mac.denyRead, [{ glob: join(c.home, "keys", "*.pem") }, { glob: "/**/*.key" }]);
   assert.deepEqual(mac.allowRead, [{ glob: join(c.home, "k?") }]);
@@ -263,7 +263,7 @@ test("SC7 wildcards: all four lists on macOS; on Linux a trailing /** everywhere
   // "/**/*.pem in denyRead covers nothing, so it blocks no reads" — and here that is said.
   assert.ok(lin.problems.some((p) => p.key === "sandbox.filesystem.denyRead" && /"\/\*\*\/\*\.key": a wildcard before the first folder name covers nothing/.test(p.said)), JSON.stringify(lin.problems));
   // "allowWrite, denyWrite | Only a trailing /** works"; "./src/* covers only a file or directory in src that is itself named *"
-  assert.deepEqual(lin.allowWrite, [join(c.home, "build"), join(c.home, ".claude", "src", "*")]);
+  assert.deepEqual(lin.allowWrite, [join(c.home, "build"), join(c.home, ".coder", "src", "*")]);
   assert.deepEqual(lin.denyWrite, [join(c.home, "**", ".env")]);
   assert.equal(lin.problems.filter((p) => /a wildcard does not work for what sandboxed commands may change on Linux/.test(p.said)).length, 2);
   // "When a wildcard denyRead entry such as ~/**/.env matches a directory, Claude Code blocks reads of its contents as well."
@@ -310,14 +310,14 @@ test("SC8 Edit, Read and WebFetch rules join the sandbox's lists, spelled the ru
   c.user({ permissions: { allow: ["Edit(//opt/out/**)", "Edit(/drafts)", "WebFetch(domain:Docs.Example.com.)", "Read(~/notes)", "Bash(ls *)", "Edit", "Write(//x)"], deny: ["Edit(~/.zshrc)", "Read(/secrets/**)", "Read(~/.ssh/**)", "WebFetch(domain:*.tracker.example.com)", "Read(!/secrets/ok)", "Read(offset:5)", "WebFetch"] } });
   c.project({ permissions: { allow: ["Edit(/dist/**)", "WebFetch(domain:registry.npmjs.org)"], deny: ["Edit(/vendor/**)", "Read(.env)"] } });
   let s = c.cfg({ trust: true });
-  assert.deepEqual(s.allowWrite, ["/opt/out", join(c.home, ".claude", "drafts"), join(c.proj, "dist")], "a user rule's /path is from ~/.claude; a project's from the folder");
+  assert.deepEqual(s.allowWrite, ["/opt/out", join(c.home, ".coder", "drafts"), join(c.proj, "dist")], "a user rule's /path is from ~/.coder; a project's from the folder");
   assert.deepEqual(s.denyWrite, [join(c.home, ".zshrc"), join(c.proj, "vendor")]);
-  assert.deepEqual(s.denyRead, [join(c.home, ".claude", "secrets"), join(c.home, ".ssh"), join(c.proj, ".env")], "a Read allow rule adds nothing; a `!` rule and a rule on an input name no path");
+  assert.deepEqual(s.denyRead, [join(c.home, ".coder", "secrets"), join(c.home, ".ssh"), join(c.proj, ".env")], "a Read allow rule adds nothing; a `!` rule and a rule on an input name no path");
   assert.deepEqual(s.allowedDomains, ["docs.example.com", "registry.npmjs.org"]); assert.deepEqual(s.deniedDomains, ["*.tracker.example.com"]);
   assert.deepEqual(s.problems, []);
   // Untrusted: the project's allow rules wait, its deny rules count (Coder's existing gate).
   s = c.cfg();
-  assert.deepEqual(s.allowWrite, ["/opt/out", join(c.home, ".claude", "drafts")]); assert.deepEqual(s.allowedDomains, ["docs.example.com"]);
+  assert.deepEqual(s.allowWrite, ["/opt/out", join(c.home, ".coder", "drafts")]); assert.deepEqual(s.allowedDomains, ["docs.example.com"]);
   assert.deepEqual(s.denyWrite, [join(c.home, ".zshrc"), join(c.proj, "vendor")]);
   assert.deepEqual(s.ignored, [{ key: "permissions.allow", from: "project", why: "this folder's settings are not trusted yet, and this would loosen the sandbox" }]);
   // The chat's own rules (the Permission rules page; a `/path` there is from the chat's folder: "CLI flags or session rules |
@@ -343,9 +343,9 @@ test("SC8 Edit, Read and WebFetch rules join the sandbox's lists, spelled the ru
   // Wildcards in rules: macOS takes them; Linux says an Edit rule's wildcard does not work for sandboxed commands ("warns about
   // Edit permission rules that contain a wildcard other than a trailing /**").
   c.project({}); c.user({ sandbox: { enabled: true }, permissions: { allow: ["Edit(/src/**/*.ts)"], deny: ["Edit(//etc/*.conf)"] } });
-  assert.deepEqual(c.cfg({ platform: "darwin" }).allowWrite, [{ glob: join(c.home, ".claude", "src", "**", "*.ts") }]);
+  assert.deepEqual(c.cfg({ platform: "darwin" }).allowWrite, [{ glob: join(c.home, ".coder", "src", "**", "*.ts") }]);
   const lin = c.cfg({ platform: "linux" });
-  assert.equal(lin.problems.length, 2); assert.match(lin.problems[0].said, /^The rule Edit\(\/src\/\*\*\/\*\.ts\) in your ~\/\.claude\/settings\.json: a wildcard does not work/);
+  assert.equal(lin.problems.length, 2); assert.match(lin.problems[0].said, /^The rule Edit\(\/src\/\*\*\/\*\.ts\) in your ~\/\.coder\/settings\.json: a wildcard does not work/);
   // A WebFetch wildcard the site lists cannot hold: an allow adds nothing; a deny is said, since commands are not held by it.
   c.user({ sandbox: { enabled: true }, permissions: { allow: ["WebFetch(domain:*)", "WebFetch(domain:example.*)"], deny: ["WebFetch(domain:example.*)"] } });
   s = c.cfg();
@@ -385,17 +385,17 @@ test("SC10 a value Coder can't use is left at its default and said in a plain se
   const bad = (sandbox, key, rx, where = c.user) => { c.user({}); c.project({}); c.local({}); where({ sandbox }); const s = c.cfg({ trust: true }); const p = s.problems.filter((x) => x.key === key); assert.equal(p.length, 1, key + ": " + JSON.stringify(s.problems)); assert.match(p[0].said, rx, key); return s; };
   // Every on/off key with a value that is neither.
   for (const [key, name, dflt] of [["enabled", "enabled", false], ["failIfUnavailable", "failIfUnavailable", false], ["autoAllowBashIfSandboxed", "autoAllow", false], ["allowUnsandboxedCommands", "allowUnsandboxed", true], ["enableWeakerNestedSandbox", "weakerNested", false], ["enableWeakerNetworkIsolation", "weakerNetwork", false], ["allowAppleEvents", "allowAppleEvents", false], ["allowNestedUserNamespaces", "allowNestedUserns", false]]) {
-    const s = bad({ [key]: "yes" }, "sandbox." + key, new RegExp("^sandbox\\." + key + " is set to \"yes\" in your ~/\\.claude/settings\\.json, which is neither true nor false, so it is ignored\\.$"));
+    const s = bad({ [key]: "yes" }, "sandbox." + key, new RegExp("^sandbox\\." + key + " is set to \"yes\" in your ~/\\.coder/settings\\.json, which is neither true nor false, so it is ignored\\.$"));
     assert.equal(s[name], dflt, key); assert.equal(s.sources[name], undefined);
   }
   for (const [part, key, name] of [["filesystem", "disabled", "fsDisabled"], ["network", "strictAllowlist", "strictAllowlist"], ["network", "allowLocalBinding", "allowLocalBinding"], ["network", "allowAllUnixSockets", "allowAllUnixSockets"]]) {
-    assert.equal(bad({ [part]: { [key]: 1 } }, "sandbox." + part + "." + key, /is set to 1 in your ~\/\.claude\/settings\.json, which is neither true nor false/)[name], false);
+    assert.equal(bad({ [part]: { [key]: 1 } }, "sandbox." + part + "." + key, /is set to 1 in your ~\/\.coder\/settings\.json, which is neither true nor false/)[name], false);
   }
   // Every list with a value that is not a list, or an entry that is not text.
   for (const [path, name] of [["excludedCommands", "excludedCommands"], ["filesystem.allowWrite", "allowWrite"], ["filesystem.denyWrite", "denyWrite"], ["filesystem.denyRead", "denyRead"], ["filesystem.allowRead", "allowRead"], ["network.allowedDomains", "allowedDomains"], ["network.deniedDomains", "deniedDomains"], ["network.allowUnixSockets", "allowUnixSockets"], ["network.allowMachLookup", "allowMachLookup"]]) {
     const [a, b] = path.split(".");
     const wrap = (v) => (b ? { [a]: { [b]: v } } : { [a]: v });
-    assert.deepEqual(bad(wrap("/tmp"), "sandbox." + path, /is set to "\/tmp" in your ~\/\.claude\/settings\.json, which is not a list, so it is ignored\.$/)[name], [], path);
+    assert.deepEqual(bad(wrap("/tmp"), "sandbox." + path, /is set to "\/tmp" in your ~\/\.coder\/settings\.json, which is not a list, so it is ignored\.$/)[name], [], path);
     const s = bad(wrap([5, null, name === "allowedDomains" || name === "deniedDomains" ? "ok.example.com" : name === "allowMachLookup" ? "com.x" : "/ok"]), "sandbox." + path, /has 2 entries that are not text/);
     assert.equal(s[name].length, 1, path + " keeps the good entry");
   }
@@ -408,35 +408,35 @@ test("SC10 a value Coder can't use is left at its default and said in a plain se
   bad({ credentials: { envVars: [{ name: "BAD NAME", mode: "deny" }] } }, "sandbox.credentials.envVars", /which is not \{ "name": …, "mode": "deny" \}/);
   bad({ credentials: { envVars: [{ name: "OK", mode: "hide" }] } }, "sandbox.credentials.envVars", /so it is skipped/);
   // The file is named as the person knows it, whichever of the three it is.
-  bad({ enabled: 0 }, "sandbox.enabled", /in this project's \.claude\/settings\.json, which/, c.project);
-  bad({ enabled: 0 }, "sandbox.enabled", /in this project's \.claude\/settings\.local\.json, which/, c.local);
+  bad({ enabled: 0 }, "sandbox.enabled", /in this project's \.coder\/settings\.json, which/, c.project);
+  bad({ enabled: 0 }, "sandbox.enabled", /in this project's \.coder\/settings\.local\.json, which/, c.local);
   // The whole block is not a block.
   c.user({ sandbox: true }); c.project({}); c.local({});
-  assert.match(c.cfg().problems[0].said, /^sandbox is set to true in your ~\/\.claude\/settings\.json, which is not a block of settings, so it is ignored\.$/);
+  assert.match(c.cfg().problems[0].said, /^sandbox is set to true in your ~\/\.coder\/settings\.json, which is not a block of settings, so it is ignored\.$/);
   // A settings file that is not JSON, with a sandbox block in it: "a user, project, or local file has invalid JSON ... continue
   // without the broken settings". Said, since the sandbox it asked for is then off.
   c.user('{ "sandbox": { "enabled": true, } }');
   let s = c.cfg();
-  assert.equal(s.enabled, false); assert.match(s.problems[0].said, /^Your ~\/\.claude\/settings\.json could not be read as JSON \(.+\), so its sandbox settings are not used\.$/);
+  assert.equal(s.enabled, false); assert.match(s.problems[0].said, /^Your ~\/\.coder\/settings\.json could not be read as JSON \(.+\), so its sandbox settings are not used\.$/);
   c.user('{ "model": oops }'); assert.deepEqual(c.cfg().problems, [], "a broken file with no sandbox block is not this module's to report");
   // What the chat is told: only while the sandbox is on, or when the value that turns it on is the wrong one.
   c.user({ sandbox: { enabled: false, autoAllowBashIfSandboxed: "yes" } }); assert.deepEqual(C.sandboxNotes(c.cfg()), []);
   c.user({ sandbox: { enabled: true, autoAllowBashIfSandboxed: "yes" } });
-  assert.deepEqual(C.sandboxNotes(c.cfg()), ['Sandbox settings: sandbox.autoAllowBashIfSandboxed is set to "yes" in your ~/.claude/settings.json, which is neither true nor false, so it is ignored.']);
+  assert.deepEqual(C.sandboxNotes(c.cfg()), ['Sandbox settings: sandbox.autoAllowBashIfSandboxed is set to "yes" in your ~/.coder/settings.json, which is neither true nor false, so it is ignored.']);
   c.user({ sandbox: { enabled: "on" } }); assert.equal(C.sandboxNotes(c.cfg()).length, 1);
   // Nothing the chat is told names the reference app (owner rule, 2026-11-30).
   c.user({ sandbox: { enabled: true, autoAllowBashIfSandboxed: 2, excludedCommands: 3, filesystem: { allowWrite: ["./x/*"], denyRead: ["/**/a"] }, network: { allowedDomains: ["bad host"] }, credentials: { envVars: [{ name: "T", mode: "mask" }] } }, permissions: { allow: ["Edit(/a/*)"], deny: ["WebFetch(domain:a.*)"] } });
   s = c.cfg();
   assert.ok(s.problems.length >= 8, JSON.stringify(s.problems));
-  for (const p of s.problems) assert.doesNotMatch(p.said.replace(/~\/\.claude\//g, ""), /claude|anthropic/i, p.said);
+  for (const p of s.problems) assert.doesNotMatch(p.said.replace(/~\/\.coder\//g, ""), /claude|anthropic/i, p.said);
 }));
 
 // ── SC11: SAVING A SWITCH ─────────────────────────────────────────────────────────────────────────────────────────────
-test("SC11 a switch is saved to the project's .claude/settings.local.json, the rest of the file kept; a save that can't be made says why and changes nothing", () => withC({}, (c) => {
-  const file = join(c.proj, ".claude", "settings.local.json");
+test("SC11 a switch is saved to the project's .coder/settings.local.json, the rest of the file kept; a save that can't be made says why and changes nothing", () => withC({}, (c) => {
+  const file = join(c.proj, ".coder", "settings.local.json");
   const save = (choice, o = {}) => C.saveSandboxChoice({ folder: c.proj, home: c.home, choice, env: { PATH: process.env.PATH }, ...o });
   // "When you select a mode in the panel, Claude Code saves it to your project's local settings at .claude/settings.local.json"
-  rmSync(join(c.proj, ".claude"), { recursive: true });
+  rmSync(join(c.proj, ".coder"), { recursive: true });
   let r = save({ enabled: true, autoAllow: true });
   assert.deepEqual(r, { ok: true, file, gitignore: "none" }, "no git repository here: nothing to keep out of commits");
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { sandbox: { enabled: true, autoAllowBashIfSandboxed: true } });
@@ -459,10 +459,10 @@ test("SC11 a switch is saved to the project's .claude/settings.local.json, the r
   c.local({ sandbox: "on" }); assert.match(save({ enabled: true }).said, /Invalid JSON syntax in settings file: "sandbox" is not a block of settings/);
   // "✗ Sandbox settings not changed: /home/you/project/.claude/settings.local.json couldn't be updated (EACCES). Start Claude
   // Code in a project directory you can write to." A folder that can't be written, for real: .claude is a file.
-  rmSync(join(c.proj, ".claude"), { recursive: true }); writeFileSync(join(c.proj, ".claude"), "not a folder");
+  rmSync(join(c.proj, ".coder"), { recursive: true }); writeFileSync(join(c.proj, ".coder"), "not a folder");
   r = save({ enabled: true });
   assert.equal(r.ok, false); assert.match(r.said, /couldn't be updated \((ENOTDIR|EEXIST)\)\. Choose a project folder you can write to\.$/);
-  rmSync(join(c.proj, ".claude")); mkdirSync(join(c.proj, ".claude"));
+  rmSync(join(c.proj, ".coder")); mkdirSync(join(c.proj, ".coder"));
   // A read-only file (not as root, which may write anything).
   if (typeof process.getuid === "function" && process.getuid() !== 0) {
     c.local({ sandbox: { enabled: false } }); chmodSync(file, 0o444);
@@ -477,7 +477,7 @@ test("SC11 a switch is saved to the project's .claude/settings.local.json, the r
   assert.equal(save({ allowUnsandboxed: false }).ok, true, "tightening is always possible");
 }));
 test("SC11c removing the last allowed site leaves no empty key behind; everything else in the file stays as the person wrote it", () => withC({}, (c) => {
-  const file = join(c.proj, ".claude", "settings.local.json");
+  const file = join(c.proj, ".coder", "settings.local.json");
   const save = (choice) => C.saveSandboxChoice({ folder: c.proj, home: c.home, choice, env: { PATH: process.env.PATH } });
   const read = () => JSON.parse(readFileSync(file, "utf8"));
   // The live test's case (2026-12-05): one site added, then removed. `network` held only the list, so it goes too.
@@ -510,20 +510,20 @@ test("SC11b saving in a git repository keeps the local file out of commits: the 
   // ~/.config/git/ignore when XDG_CONFIG_HOME is unset."
   assert.equal(C.globalIgnoreFile({ home: c.home, env }), join(c.home, ".config", "git", "ignore"));
   assert.equal(save().gitignore, "added");
-  assert.equal(readFileSync(join(c.home, ".config", "git", "ignore"), "utf8"), "**/.claude/settings.local.json\n");
+  assert.equal(readFileSync(join(c.home, ".config", "git", "ignore"), "utf8"), "**/.coder/settings.local.json\n");
   assert.equal(git(c.proj, c.home, "status", "--porcelain", "--untracked-files=all").includes("settings.local.json"), false, "git no longer offers the file");
-  assert.equal(save().gitignore, "already"); assert.equal(readFileSync(join(c.home, ".config", "git", "ignore"), "utf8"), "**/.claude/settings.local.json\n", "not added twice");
+  assert.equal(save().gitignore, "already"); assert.equal(readFileSync(join(c.home, ".config", "git", "ignore"), "utf8"), "**/.coder/settings.local.json\n", "not added twice");
   // "That file is core.excludesFile when your global git config sets it to an absolute or ~-prefixed path"
   rmSync(join(c.home, ".config"), { recursive: true });
   writeFileSync(join(c.home, ".gitconfig"), "[core]\n\texcludesFile = ~/my-ignore\n"); writeFileSync(join(c.home, "my-ignore"), "*.log");
   assert.equal(C.globalIgnoreFile({ home: c.home, env }), join(c.home, "my-ignore"));
-  assert.equal(save().gitignore, "added"); assert.equal(readFileSync(join(c.home, "my-ignore"), "utf8"), "*.log\n**/.claude/settings.local.json\n", "the person's own lines are kept");
+  assert.equal(save().gitignore, "added"); assert.equal(readFileSync(join(c.home, "my-ignore"), "utf8"), "*.log\n**/.coder/settings.local.json\n", "the person's own lines are kept");
   assert.equal(existsSync(join(c.home, ".config")), false);
   // $XDG_CONFIG_HOME, when the git config names no file.
   rmSync(join(c.home, ".gitconfig"));
   assert.equal(C.globalIgnoreFile({ home: c.home, env: { ...env, XDG_CONFIG_HOME: join(c.top, "xdg") } }), join(c.top, "xdg", "git", "ignore"));
   // A repository that already ignores it: nothing is added.
-  writeFileSync(join(c.proj, ".gitignore"), ".claude/settings.local.json\n");
+  writeFileSync(join(c.proj, ".gitignore"), ".coder/settings.local.json\n");
   assert.equal(save({ env: { ...env, XDG_CONFIG_HOME: join(c.top, "xdg2") } }).gitignore, "already"); assert.equal(existsSync(join(c.top, "xdg2")), false);
 }));
 
@@ -562,7 +562,7 @@ test("SC12 in a real local chat: the chat's rules, its added folders and the tru
     assert.equal(args().includes(shared), false, "the project's own allowWrite waits for the trust tick");
     // Said once, in plain words, as a note in the chat.
     const notes = (s) => s.events.filter((e) => e.type === "note" && /^Sandbox settings: /.test(String(e.text || ""))).map((e) => e.text);
-    assert.deepEqual(notes(st), ['Sandbox settings: sandbox.autoAllowBashIfSandboxed is set to "yes" in your ~/.claude/settings.json, which is neither true nor false, so it is ignored.']);
+    assert.deepEqual(notes(st), ['Sandbox settings: sandbox.autoAllowBashIfSandboxed is set to "yes" in your ~/.coder/settings.json, which is neither true nor false, so it is ignored.']);
     // The next turn, with the tick on: the project's entry counts, and the note is not said again.
     const st2 = await turn(r, { text: "again", mode: "bypassPermissions", allowBypass: true, project: "local-sc12", rules: { ...rules, trust: true } });
     assert.ok(args().includes("--bind " + shared + " " + shared), "trusted: " + args());

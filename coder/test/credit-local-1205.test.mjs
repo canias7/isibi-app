@@ -33,14 +33,14 @@ const ENV = { PATH: process.env.PATH, HOME: "/wrong/home", SHELL: "/bin/bash", U
 function computer({ user = null, shared = null, mine = null } = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "cr1205-")));
   const home = join(top, "home"), proj = join(top, "proj");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(proj, ".claude"), { recursive: true });
-  if (user) writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify(user));
+  mkdirSync(join(home, ".coder"), { recursive: true });
+  mkdirSync(join(proj, ".coder"), { recursive: true });
+  if (user) writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(user));
   writeFileSync(join(proj, "a.txt"), "one\n");
   git(proj, "init", "-q", "-b", "trunk"); git(proj, "add", "a.txt"); git(proj, "commit", "-q", "-m", "First commit of the shop");
   // (Written after the first commit, and left out of the commits below, which add a.txt by name.)
-  if (shared) writeFileSync(join(proj, ".claude", "settings.json"), JSON.stringify(shared));
-  if (mine) writeFileSync(join(proj, ".claude", "settings.local.json"), JSON.stringify(mine));
+  if (shared) writeFileSync(join(proj, ".coder", "settings.json"), JSON.stringify(shared));
+  if (mine) writeFileSync(join(proj, ".coder", "settings.local.json"), JSON.stringify(mine));
   return { top, home, proj, done: () => rmSync(top, { recursive: true, force: true }) };
 }
 /** Everything one request told the model. */
@@ -91,18 +91,18 @@ test("CR1 by default Coder is told to end its commit messages with its own co-au
   assert.deepEqual(d.co, ["Coder (Grok 4.7) <coder@gofarther.dev>"], "git reads it as a trailer, and it is there once");
   assert.deepEqual(d.chat, [LINK]);
   assert.match(d.told, /CREDIT RULES: these lines go only on commits and pull requests you create yourself, once each: never add a line that is already there/);
-  assert.match(d.told, /The owner's own instructions about credit lines \(in CODER\.md, CLAUDE\.md, AGENTS\.md or their memory\) come before these\./);
+  assert.match(d.told, /The owner's own instructions about credit lines \(in CODER\.md, CODER\.md, AGENTS\.md or their memory\) come before these\./);
 });
 
 // ── CR2 ──────────────────────────────────────────────────────────────────────
 test("CR2 the person changes the line or switches it off with `attribution` or includeCoAuthoredBy: false, from their own file or the project's two", async () => {
   // Off, three ways (the reference: `attribution: false`; empty strings and sessionUrl: false; the older includeCoAuthoredBy).
   for (const [what, files] of [
-    ["attribution: false in ~/.claude/settings.json", { user: { attribution: false } }],
-    ["includeCoAuthoredBy: false in ~/.claude/settings.json", { user: { includeCoAuthoredBy: false } }],
-    ["empty strings and no link, in ~/.claude/settings.json", { user: { attribution: { commit: "", pr: "", sessionUrl: false } } }],
-    ["attribution: false in the project's .claude/settings.json", { shared: { attribution: false } }],
-    ["attribution: false in the project's .claude/settings.local.json", { mine: { attribution: false } }],
+    ["attribution: false in ~/.coder/settings.json", { user: { attribution: false } }],
+    ["includeCoAuthoredBy: false in ~/.coder/settings.json", { user: { includeCoAuthoredBy: false } }],
+    ["empty strings and no link, in ~/.coder/settings.json", { user: { attribution: { commit: "", pr: "", sessionUrl: false } } }],
+    ["attribution: false in the project's .coder/settings.json", { shared: { attribution: false } }],
+    ["attribution: false in the project's .coder/settings.local.json", { mine: { attribution: false } }],
   ]) {
     const d = await commitWith(files, "local-cr2-off");
     assert.equal(d.commit, "", what);
@@ -142,7 +142,7 @@ test("CR2 the person changes the line or switches it off with `attribution` or i
   try {
     await turn(r, { project: "local-cr2-live", text: "hi" });
     assert.equal(creditTold(sent[0]), RUN_DEFAULT + "\nCoder-Chat: " + LINK);
-    writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ attribution: false }));
+    writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify({ attribution: false }));
     await turn(r, { project: "local-cr2-live", text: "hi again" });
     assert.equal(creditTold(sent[sent.length - 1]), "", "the next message follows the file as it is now");
   } finally { await r.close(); c.done(); }

@@ -213,7 +213,7 @@ const SCALE = SHOTS ? 2 : 1;
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "rt1204-")));
   const home = join(top, "home"), proj = join(top, "shop");
-  mkdirSync(join(home, ".claude"), { recursive: true }); mkdirSync(proj);
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj);
   writeFileSync(join(proj, "cart.js"), "export const total = (a, b) => a - b;\n");
   spawnSync("git", ["init", "-q", "-b", "trunk"], { cwd: proj });
   return { top, home, proj, env: { PATH: process.env.PATH, HOME: home, SHELL: "/bin/bash", USER: "ana", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, done: () => rmSync(top, { recursive: true, force: true }) };

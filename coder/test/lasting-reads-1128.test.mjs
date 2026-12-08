@@ -70,6 +70,6 @@ test("LR4 a saved skill with no folder is loaded without a made-up base director
   const t = K.skillLoaded(saved, "");
   assert.ok(t.startsWith(K.NO_FOLDER_SKILL + "\n\n"), t);
   assert.doesNotMatch(t, /Base directory|no folder\)/);
-  assert.match(K.skillLoaded({ name: "x", body: "Hi.", dir: "/work/shop/.claude/skills/x" }), /^Base directory for this skill: \/work\/shop\/\.claude\/skills\/x\n\nHi\.$/);
+  assert.match(K.skillLoaded({ name: "x", body: "Hi.", dir: "/work/shop/.coder/skills/x" }), /^Base directory for this skill: \/work\/shop\/\.coder\/skills\/x\n\nHi\.$/);
   assert.ok((await K.renderSkill(saved, "")).text.startsWith(K.NO_FOLDER_SKILL));
 });

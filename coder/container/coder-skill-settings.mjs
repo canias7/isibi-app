@@ -66,7 +66,7 @@ export function applySkillSettings(skills, { overrides = null, bundledOff = fals
   return out;
 }
 /** What the owner's /name of a skill set "off" answers. */
-export const overrideOffText = (name) => "/" + name + " is turned off by skillOverrides (\"" + name + "\": \"off\") in the settings, so it did not run. Set it to \"on\" in .claude/settings.local.json to use it.";
+export const overrideOffText = (name) => "/" + name + " is turned off by skillOverrides (\"" + name + "\": \"off\") in the settings, so it did not run. Set it to \"on\" in .coder/settings.local.json to use it.";
 
 /** The skills named verify or simplify whose check runs before each commit: project or personal ones Coder may invoke. */
 export function preCommitSkills(skills) {
@@ -134,7 +134,7 @@ export function skillDoctorReport(skills, usage = {}, now = Date.now()) {
   const unused = rows.filter((r) => r.s.model && r.uses === 0);
   if (unused.length) {
     lines.push("", "Never invoked, highest cost first:");
-    for (const r of unused) lines.push("- " + r.s.name + " (~" + r.cost.toLocaleString("en-US") + " tokens): " + (r.s.plugin ? "a plugin's skill; turn off the plugin " + r.s.plugin + " in the plugins settings" : "set \"" + r.s.name + "\": \"off\" (or \"name-only\") under skillOverrides in .claude/settings.local.json"));
+    for (const r of unused) lines.push("- " + r.s.name + " (~" + r.cost.toLocaleString("en-US") + " tokens): " + (r.s.plugin ? "a plugin's skill; turn off the plugin " + r.s.plugin + " in the plugins settings" : "set \"" + r.s.name + "\": \"off\" (or \"name-only\") under skillOverrides in .coder/settings.local.json"));
   }
   return lines.join("\n");
 }

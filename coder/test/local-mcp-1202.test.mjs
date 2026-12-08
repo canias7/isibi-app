@@ -43,7 +43,7 @@ rl.on("line", (l) => {
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "lmcp1202-")));
   const home = join(top, "home"), proj = join(top, "proj"), other = join(top, "other");
-  mkdirSync(join(home, ".claude"), { recursive: true });
+  mkdirSync(join(home, ".coder"), { recursive: true });
   mkdirSync(proj, { recursive: true }); mkdirSync(other, { recursive: true });
   const server = join(top, "server.cjs");
   writeFileSync(server, SERVER_JS);
@@ -54,7 +54,7 @@ const env0 = (c) => ({ PATH: process.env.PATH, HOME: c.home, API_KEY: "k-123", A
 test("MC1 the scopes and their precedence: local over project over user by name, plugins by endpoint; the same name twice is said", () => {
   const c = computer();
   try {
-    writeFileSync(join(c.home, ".claude.json"), JSON.stringify({
+    writeFileSync(join(c.home, ".coder.json"), JSON.stringify({
       mcpServers: { shared: { type: "http", url: "https://user.example/mcp" }, onlyuser: { command: "node", args: ["x.js"] } },
       projects: { [c.proj]: { mcpServers: { shared: { type: "http", url: "https://local.example/mcp" } } }, [c.other]: { mcpServers: { elsewhere: { command: "x" } } } },
     }));
@@ -80,15 +80,15 @@ test("MC2 .mcp.json approvals: enableAllProjectMcpServers, enabledMcpjsonServers
   const c = computer();
   try {
     writeFileSync(join(c.proj, ".mcp.json"), JSON.stringify({ mcpServers: { a: { command: "a" }, b: { command: "b" }, d: { command: "d" }, e: { command: "e" } } }));
-    mkdirSync(join(c.proj, ".claude"));
-    writeFileSync(join(c.proj, ".claude", "settings.local.json"), JSON.stringify({ enabledMcpjsonServers: ["a"], disabledMcpjsonServers: ["b"] }));
+    mkdirSync(join(c.proj, ".coder"));
+    writeFileSync(join(c.proj, ".coder", "settings.local.json"), JSON.stringify({ enabledMcpjsonServers: ["a"], disabledMcpjsonServers: ["b"] }));
     let st = Object.fromEntries(M.readServers({ home: c.home, folder: c.proj }).map((r) => [r.name, r.status]));
     assert.deepEqual(st, { a: "ready", b: "rejected", d: "pending", e: "pending" });
     st = Object.fromEntries(M.readServers({ home: c.home, folder: c.proj, choices: { approved: ["d", "b"], rejected: ["e"], disabled: [], enabled: [] } }).map((r) => [r.name, r.status]));
     assert.equal(st.d, "ready");
     assert.equal(st.b, "rejected", "a disabledMcpjsonServers entry in any settings file still rejects the server");
     assert.equal(st.e, "rejected");
-    writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ enableAllProjectMcpServers: true }));
+    writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify({ enableAllProjectMcpServers: true }));
     st = Object.fromEntries(M.readServers({ home: c.home, folder: c.proj }).map((r) => [r.name, r.status]));
     assert.equal(st.e, "ready");
     assert.equal(st.b, "rejected");
@@ -104,7 +104,7 @@ test("MC3 ${VAR} expansion, credential names read as empty toward a remote serve
   assert.equal(M.expandVars("${ANTHROPIC_API_KEY}", { ANTHROPIC_API_KEY: "s" }), "s", "not toward a remote server");
   const c = computer();
   try {
-    writeFileSync(join(c.home, ".claude.json"), JSON.stringify({ mcpServers: {
+    writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: {
       api: { type: "http", url: "${BASE:-https://api.example.com}/mcp", headers: { Authorization: "Bearer ${API_KEY}", "X-Other": "${ANTHROPIC_API_KEY}", "X-Missing": "${NOPE}" } },
       ws1: { type: "http", url: " https://x.example/mcp\n" },
       workspace: { command: "x" }, sdk1: { type: "sdk" }, sock: { type: "ws", url: "wss://x" }, empty: { type: "http", url: "" },
@@ -128,7 +128,7 @@ test("MC4 a stdio server runs on the computer from the folder: its tools in Code
   const c = computer();
   const stop = join(c.top, "stopped.txt");
   try {
-    writeFileSync(join(c.home, ".claude.json"), JSON.stringify({ projects: { [c.proj]: { mcpServers: { "My.Echo": { command: process.execPath, args: [c.server], env: { MY_VAR: "${MY_VAR}", STOP_FILE: stop } } } } } }));
+    writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ projects: { [c.proj]: { mcpServers: { "My.Echo": { command: process.execPath, args: [c.server], env: { MY_VAR: "${MY_VAR}", STOP_FILE: stop } } } } } }));
     writeFileSync(join(c.proj, ".mcp.json"), JSON.stringify({ mcpServers: { teamecho: { command: process.execPath, args: [c.server] } } }));
     const mcp = M.makeLocalMcp({ home: c.home, folder: c.proj, env: env0(c), choicesFile: join(c.top, "choices.json") });
     const st = await mcp.sync();
@@ -160,10 +160,10 @@ test("MC4 a stdio server runs on the computer from the folder: its tools in Code
   } finally { c.done(); }
 });
 
-test("MC5 a server that fails is said, with its reason, and not started again before each message; a disabledMcpServers entry in ~/.claude.json", async () => {
+test("MC5 a server that fails is said, with its reason, and not started again before each message; a disabledMcpServers entry in ~/.coder.json", async () => {
   const c = computer();
   try {
-    writeFileSync(join(c.home, ".claude.json"), JSON.stringify({ mcpServers: { broken: { command: join(c.top, "no-such-program") }, off: { command: "x" } }, projects: { [c.proj]: { disabledMcpServers: ["off"] } } }));
+    writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { broken: { command: join(c.top, "no-such-program") }, off: { command: "x" } }, projects: { [c.proj]: { disabledMcpServers: ["off"] } } }));
     let n = 0;
     const spawn = (...a) => { n++; return nodeSpawn(...a); };
     const mcp = M.makeLocalMcp({ home: c.home, folder: c.proj, env: { ...env0(c), MCP_TIMEOUT: "3000" }, spawn });
@@ -202,7 +202,7 @@ test("MC6 http (http:// on this computer too) and sse servers, with their header
   const c = computer();
   const s = await mcpHttp();
   try {
-    writeFileSync(join(c.home, ".claude.json"), JSON.stringify({ mcpServers: { calc: { type: "http", url: s.url + "/mcp", headers: { Authorization: "Bearer ${API_KEY}" } }, old: { type: "sse", url: s.url + "/sse" } } }));
+    writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { calc: { type: "http", url: s.url + "/mcp", headers: { Authorization: "Bearer ${API_KEY}" } }, old: { type: "sse", url: s.url + "/sse" } } }));
     const mcp = M.makeLocalMcp({ home: c.home, folder: c.proj, env: env0(c) });
     const st = await mcp.sync();
     assert.deepEqual(st.map((x) => x.status), ["connected", "connected"], JSON.stringify(st));
@@ -216,7 +216,7 @@ test("MC6 http (http:// on this computer too) and sse servers, with their header
 
 /** An installed plugin on the person's computer, as Claude Code records it. */
 function plugin(c, { id = "kit@market", scope = "user", projectPath = undefined, on = true } = {}) {
-  const root = join(c.home, ".claude", "plugins", "cache", "market", id.split("@")[0], "1.0.0");
+  const root = join(c.home, ".coder", "plugins", "cache", "market", id.split("@")[0], "1.0.0");
   mkdirSync(join(root, ".claude-plugin"), { recursive: true });
   mkdirSync(join(root, "skills", "lint-it"), { recursive: true });
   mkdirSync(join(root, "commands"), { recursive: true });
@@ -230,11 +230,11 @@ function plugin(c, { id = "kit@market", scope = "user", projectPath = undefined,
   writeFileSync(join(root, "hooks", "hooks.json"), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo \"$CLAUDE_PLUGIN_ROOT\" > \"$HOME/plugin-hook.txt\"" }] }] } }));
   writeFileSync(join(root, "bin", "kit-tool"), "#!/bin/sh\necho KIT-BIN-9940\n"); chmodSync(join(root, "bin", "kit-tool"), 0o755);
   writeFileSync(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { echo: { command: process.execPath, args: [c.server, "--from-plugin"] } } }));
-  const f = join(c.home, ".claude", "plugins", "installed_plugins.json");
+  const f = join(c.home, ".coder", "plugins", "installed_plugins.json");
   const j = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { version: 2, plugins: {} };
   j.plugins[id] = [{ scope, installPath: root, version: "1.0.0", ...(projectPath ? { projectPath } : {}) }];
   writeFileSync(f, JSON.stringify(j));
-  const sf = join(c.home, ".claude", "settings.json");
+  const sf = join(c.home, ".coder", "settings.json");
   const s = existsSync(sf) ? JSON.parse(readFileSync(sf, "utf8")) : {};
   s.enabledPlugins = { ...(s.enabledPlugins || {}), [id]: on };
   writeFileSync(sf, JSON.stringify(s));
@@ -254,12 +254,12 @@ test("MC7 the person's installed plugins: enabled ones only (the project's setti
     assert.ok(got.ownerSkills[0].body.includes(root + "/bin/lint"), "${CLAUDE_PLUGIN_ROOT} in its text");
     assert.equal(got.pluginAgents[0].plugin, "kit");
     assert.equal(got.pluginHooks[0].root, root);
-    assert.equal(got.pluginHooks[0].data, join(c.home, ".claude", "plugins", "data", "kit-market"));
+    assert.equal(got.pluginHooks[0].data, join(c.home, ".coder", "plugins", "data", "kit-market"));
     assert.ok(existsSync(got.pluginHooks[0].data), "its data folder, made on first use");
     assert.deepEqual(Object.keys(got.plugins[0].servers), ["echo"]);
     // The project turns it off.
-    mkdirSync(join(c.proj, ".claude"));
-    writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "kit@market": false, "offkit@market": true } }));
+    mkdirSync(join(c.proj, ".coder"));
+    writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify({ enabledPlugins: { "kit@market": false, "offkit@market": true } }));
     assert.deepEqual(P.localPlugins(c.home, c.proj).plugins.map((p) => p.id), ["offkit@market"]);
     // Its folder is accepted as a plugin folder in this chat, nothing else outside /opt/coder-plugins.
     setLocalPluginHomes(got.roots);
@@ -298,7 +298,7 @@ test("MC8 a local turn: the plugin's skills, the servers' tools and instructions
   const c = computer();
   try {
     plugin(c);
-    writeFileSync(join(c.home, ".claude.json"), JSON.stringify({ mcpServers: { echo: { command: process.execPath, args: [c.server], env: { MY_VAR: "${MY_VAR}" } } } }));
+    writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { echo: { command: process.execPath, args: [c.server], env: { MY_VAR: "${MY_VAR}" } } } }));
     const { r, sent } = await runner(c, [callTool("mcp__echo__echo", { text: "one" }), say("Done.")]);
     try {
       const { st, cards } = await turn(r, { text: "use echo", mode: "default" });

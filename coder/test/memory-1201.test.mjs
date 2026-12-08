@@ -114,22 +114,22 @@ test("MEM6 \"Saved N memories\" and \"Recalled N memories\": one line after a ru
 });
 
 // ── 4. EACH INSTRUCTION FILE WHOLE UP TO 4 MiB ──
-test("MEM7 a CLAUDE.md loads whole past the old 100,000 characters, and one over 4 MiB loads none of it", async () => {
+test("MEM7 a CODER.md loads whole past the old 100,000 characters, and one over 4 MiB loads none of it", async () => {
   assert.equal(CLAUDE_MD_MAX_BYTES, 4194304);
   assert.equal(NOTES_MAX, 1_000_000);
   const dir = mkdtempSync(join(tmpdir(), "mem1201-"));
   try {
     const big = "Rule: keep it short.\n".repeat(10_000); // 210,000 characters
-    writeFileSync(join(dir, "CLAUDE.md"), big);
+    writeFileSync(join(dir, "CODER.md"), big);
     let ins = await repoInstructions(dir);
     assert.equal(ins.notes[0].text, big.slice(0, -1) === ins.notes[0].text ? big.slice(0, -1) : big, "whole");
-    assert.equal(ins.sizes["CLAUDE.md"], big.length);
-    writeFileSync(join(dir, "CLAUDE.md"), "x".repeat(CLAUDE_MD_MAX_BYTES + 1));
-    writeFileSync(join(dir, "CLAUDE.local.md"), "Local note.");
+    assert.equal(ins.sizes["CODER.md"], big.length);
+    writeFileSync(join(dir, "CODER.md"), "x".repeat(CLAUDE_MD_MAX_BYTES + 1));
+    writeFileSync(join(dir, "CODER.local.md"), "Local note.");
     ins = await repoInstructions(dir);
-    assert.deepEqual(ins.tooBig, ["CLAUDE.md"]);
-    assert.deepEqual(ins.notes.map((x) => x.name), ["CLAUDE.local.md"]);
-    assert.equal(tooBigNote("CLAUDE.md"), "Not loaded: CLAUDE.md is over 4 MiB, so none of it loads. Trim it, or split it into path-scoped rules.");
+    assert.deepEqual(ins.tooBig, ["CODER.md"]);
+    assert.deepEqual(ins.notes.map((x) => x.name), ["CODER.local.md"]);
+    assert.equal(tooBigNote("CODER.md"), "Not loaded: CODER.md is over 4 MiB, so none of it loads. Trim it, or split it into path-scoped rules.");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -150,8 +150,8 @@ test("MEM8 MEMORY.md loads its first 200 lines (and 25KB, as before), saying how
 // ── 6. THE WARNING FOR A LONG INSTRUCTION FILE ──
 test("MEM9 an instruction file over 40,000 characters is warned about at the chat's start", () => {
   assert.equal(INSTRUCTION_WARN_CHARS, 40_000);
-  const w = largeInstructionNotes([{ name: "CLAUDE.md", text: "…" }, { name: "CODER.md", text: "short" }], { "CLAUDE.md": 52_300 });
-  assert.deepEqual(w, ["Large instruction file: CLAUDE.md is 52,300 characters (over 40,000). A file this long takes more of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules."]);
+  const w = largeInstructionNotes([{ name: "CODER.md", text: "…" }, { name: ".coder/CODER.md", text: "short" }], { "CODER.md": 52_300 });
+  assert.deepEqual(w, ["Large instruction file: CODER.md is 52,300 characters (over 40,000). A file this long takes more of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules."]);
   assert.doesNotMatch(w[0], /Claude(?!\.md)|Anthropic/);
   assert.match(server, /if \(!gloopy && \(!Array\.isArray\(body\.messages\) \|\| body\.messages\.length <= 1\)\) for \(const text of largeInstructionNotes\(ins\.notes, ins\.sizes\)\)/);
 });

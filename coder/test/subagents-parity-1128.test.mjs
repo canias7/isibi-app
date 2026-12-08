@@ -16,7 +16,7 @@ const call = (name, args, id) => ({ id, type: "function", function: { name, argu
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 const isSub = (req) => (req.messages || []).some((m) => m.role === "system" && /You are an agent for Coder|You run as a subagent of Coder/.test(String(m.content)));
 const sys = (req) => String(((req.messages || []).find((m) => m.role === "system") || {}).content || "");
-const skill = (text, name = "x") => ({ ...K.skillFrom(text, name, ROOT + "/.claude/skills/" + name) });
+const skill = (text, name = "x") => ({ ...K.skillFrom(text, name, ROOT + "/.coder/skills/" + name) });
 const agentExec = (files) => async (x) => (x.command === G.agentFilesScript() ? { code: 0, output: files.map((f) => G.AGENT_FILES_MARK + f.file + "\n" + f.text + "\n").join("") } : null);
 
 async function job(steps, { text = "go", skills = [], rules = null, mode = "auto", exec = null, deps = {}, opts = {}, sub = null } = {}) {
@@ -62,7 +62,7 @@ test("P2 a subagent gets the chat's connector tools and calls them; a custom age
   const tl = subTools(t)[0];
   assert.ok(tl.includes("mcp__linear__search") && tl.includes("mcp__github__issues"), tl.join(","));
   assert.deepEqual(called, ["mcp__github__issues"]);
-  const files = [{ file: ".claude/agents/gh.md", text: "---\nname: gh\ndescription: GitHub only\ntools: Read, mcp__github__*\n---\nYou read GitHub." }];
+  const files = [{ file: ".coder/agents/gh.md", text: "---\nname: gh\ndescription: GitHub only\ntools: Read, mcp__github__*\n---\nYou read GitHub." }];
   const t2 = await job([say("", [call("agent", { description: "gh", prompt: "go", subagent_type: "gh", run_in_background: false }, "a1")]), say("done")], {
     deps: { mcp }, opts: { connectors: CONN }, exec: agentExec(files), sub: () => say("", [call("subagent_handback", { message: "ok" }, "h")]),
   });
@@ -83,7 +83,7 @@ test("P3 mcpServers: an inline http server connects when the agent starts (trust
     if (body.method === "tools/call") return json({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: "pic taken" }] } });
     return json({ jsonrpc: "2.0", id: body.id, error: { message: "no" } });
   };
-  const files = [{ file: ".claude/agents/web.md", text: "---\nname: web\ndescription: Browser\nmcpServers:\n  - browser:\n      type: http\n      url: https://mcp.example.com/mcp\n  - linear\n---\nYou browse." }];
+  const files = [{ file: ".coder/agents/web.md", text: "---\nname: web\ndescription: Browser\nmcpServers:\n  - browser:\n      type: http\n      url: https://mcp.example.com/mcp\n  - linear\n---\nYou browse." }];
   let result = "";
   const t = await job([say("", [call("agent", { description: "web", prompt: "shoot", subagent_type: "web", run_in_background: false }, "a1")]), say("done")], {
     deps: { fetch: fetchFn, mcp: async () => ({ text: "x" }) }, opts: { connectors: CONN, repoTrusted: true }, exec: agentExec(files),
@@ -114,7 +114,7 @@ test("P4 subagents have the Skill tool and load skills; disallowedTools: Skill t
   assert.ok(subTools(t)[0].includes("skill"));
   assert.match(loaded, /^Launching skill: conv[\s\S]*Use REST\./);
   assert.ok(!t.events.some((e) => e.type === "skills" && /-/.test(String(e.id || ""))), "the / menu list comes from the chat only");
-  const files = [{ file: ".claude/agents/ns.md", text: "---\nname: ns\ndescription: d\ndisallowedTools: Skill\n---\nNo skills." }];
+  const files = [{ file: ".coder/agents/ns.md", text: "---\nname: ns\ndescription: d\ndisallowedTools: Skill\n---\nNo skills." }];
   const t2 = await job([say("", [call("agent", { description: "x", prompt: "go", subagent_type: "ns", run_in_background: false }, "a1")]), say("done")], { skills: [sk], exec: agentExec(files), sub: () => say("", [call("subagent_handback", { message: "ok" }, "h")]) });
   assert.ok(!subTools(t2)[0].includes("skill"));
 });
@@ -132,7 +132,7 @@ test("P5 a forked skill's step is named by the agent type it runs as", async () 
 test("P6 agent memory in plan mode: read, write and edit are given, as Claude Code's (plan mode's own write handling decides)", async () => {
   assert.deepEqual(G.memoryToolsFor("plan"), ["read", "write", "edit"]);
   assert.deepEqual(G.memoryToolsFor("auto"), ["read", "write", "edit"]);
-  const files = [{ file: ".claude/agents/rev.md", text: "---\nname: rev\ndescription: Reviews\ntools: Grep\nmemory: project\n---\nYou review." }];
+  const files = [{ file: ".coder/agents/rev.md", text: "---\nname: rev\ndescription: Reviews\ntools: Grep\nmemory: project\n---\nYou review." }];
   let system = "", tools = [];
   await job([say("", [call("agent", { description: "rev", prompt: "review", subagent_type: "rev", run_in_background: false }, "a1")]), say("done")], {
     mode: "plan", exec: agentExec(files), sub: (req) => { system = sys(req); tools = (req.tools || []).map((x) => x.function.name); return say("done reviewing"); },
@@ -141,7 +141,7 @@ test("P6 agent memory in plan mode: read, write and edit are given, as Claude Co
   assert.match(system, /YOUR AGENT MEMORY/);
   assert.doesNotMatch(system, /You are in plan mode, which is read-only: read your memory/);
   // (Outside plan mode, as before: read, write and edit; disallowedTools still wins.)
-  const files2 = [{ file: ".claude/agents/rev.md", text: "---\nname: rev\ndescription: Reviews\ntools: Grep\ndisallowedTools: Write\nmemory: project\n---\nYou review." }];
+  const files2 = [{ file: ".coder/agents/rev.md", text: "---\nname: rev\ndescription: Reviews\ntools: Grep\ndisallowedTools: Write\nmemory: project\n---\nYou review." }];
   await job([say("", [call("agent", { description: "rev", prompt: "review", subagent_type: "rev", run_in_background: false }, "a1")]), say("done")], {
     exec: agentExec(files2), sub: (req) => { tools = (req.tools || []).map((x) => x.function.name); return say("", [call("subagent_handback", { message: "ok" }, "h")]); },
   });
@@ -150,10 +150,10 @@ test("P6 agent memory in plan mode: read, write and edit are given, as Claude Co
 
 test("P7 a new chat's / menu: the repository's skills read from GitHub (skills, then commands; user-invocable: false left out)", async () => {
   const files = {
-    ".claude/skills/deploy/SKILL.md": "---\ndescription: Deploy it\nargument-hint: [env]\n---\nGo",
-    ".claude/skills/hidden/SKILL.md": "---\ndescription: h\nuser-invocable: false\n---\nx",
-    ".claude/commands/ops/fix.md": "# Fix the build\nsteps",
-    ".claude/commands/deploy.md": "dup",
+    ".coder/skills/deploy/SKILL.md": "---\ndescription: Deploy it\nargument-hint: [env]\n---\nGo",
+    ".coder/skills/hidden/SKILL.md": "---\ndescription: h\nuser-invocable: false\n---\nx",
+    ".coder/commands/ops/fix.md": "# Fix the build\nsteps",
+    ".coder/commands/deploy.md": "dup",
   };
   const gh = async (p) => {
     if (p.includes("/git/trees/")) return { ok: true, data: { tree: [...Object.keys(files), "src/a.js"].map((path) => ({ path, type: "blob" })) } };
@@ -179,8 +179,8 @@ test("P8 allowed-tools grants last for the turn that loaded the skill: the next 
   assert.equal(asked, 2, "the next message's turn asks: the grant cleared");
 });
 
-test("P9 Explore and Plan start without CLAUDE.md; general-purpose has it", async () => {
-  const context = [{ key: "i:CLAUDE.md", text: "THE REPO'S OWN INSTRUCTIONS (CLAUDE.md): ZEBRA-RULE" }];
+test("P9 Explore and Plan start without CODER.md; general-purpose has it", async () => {
+  const context = [{ key: "i:CODER.md", text: "THE REPO'S OWN INSTRUCTIONS (CODER.md): ZEBRA-RULE" }];
   for (const [type, has] of [["Explore", false], ["Plan", false], ["general-purpose", true]]) {
     let body = "";
     await job([say("", [call("agent", { description: "x", prompt: "go", subagent_type: type, run_in_background: false }, "a1")]), say("done")], {

@@ -162,8 +162,8 @@ test("CD161b (audit M-e-43) a repository rule's regex is read as the Python patt
   assert.deepEqual([bad.map((r) => r.rule_name), bad.unreadable], [["repo:fine"], ["repo:possessive"]]);
   const S = await import("../container/server.mjs");
   const dir = await mkdtemp(join(tmpdir(), "coder-sec-py-"));
-  await mkdir(join(dir, ".claude"), { recursive: true });
-  await writeFile(join(dir, ".claude", "security-patterns.json"), JSON.stringify({ patterns: [{ rule_name: "atomic", regex: "(?>ab)c", reminder: "x" }] }));
+  await mkdir(join(dir, ".coder"), { recursive: true });
+  await writeFile(join(dir, ".coder", "security-patterns.json"), JSON.stringify({ patterns: [{ rule_name: "atomic", regex: "(?>ab)c", reminder: "x" }] }));
   const got = await S.repoSecurityRules(dir);
   assert.deepEqual([got.length, got.unreadable], [0, ["repo:atomic"]]);
   assert.equal(S.securityUnreadableNote(got.unreadable), "This repository's security rules could not all be read: atomic (written for Python's patterns).");

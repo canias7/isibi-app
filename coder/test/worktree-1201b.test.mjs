@@ -27,18 +27,18 @@ async function repo() {
 }
 const shell = (d) => { const st = { cwd: d }; st.exec = async ({ command }) => { const r = sh(st.cwd, command + "\necho \"@@PWD $(pwd -P)\""); const p = /@@PWD (.*)/.exec(r.output); if (p) st.cwd = p[1].trim(); return { code: r.code, output: r.output.replace(/@@PWD .*\n?/, "") }; }; return st; };
 
-const W = "/r/.claude/worktrees/x", M = ["/r"];
+const W = "/r/.coder/worktrees/x", M = ["/r"];
 
 test("WT1b-1 a session in a worktree: an edit aimed at the main checkout is refused, one in the worktree is not", () => {
   for (const n of ["write", "edit", "multi_edit", "notebook_edit"]) {
     const no = sessionIsolationCheck(n, { file_path: "/r/src/a.js", path: "/r/src/a.js", notebook_path: "/r/n.ipynb" }, { wt: W, mains: M });
-    assert.match(no, /^This session is isolated in the worktree \/r\/\.claude\/worktrees\/x, but this edit targets \/r\/.* in the main checkout \/r\./, n);
+    assert.match(no, /^This session is isolated in the worktree \/r\/\.coder\/worktrees\/x, but this edit targets \/r\/.* in the main checkout \/r\./, n);
   }
   assert.equal(sessionIsolationCheck("write", { path: W + "/src/a.js" }, { wt: W, mains: M }), null);
   assert.equal(sessionIsolationCheck("write", { path: "src/a.js" }, { wt: W, mains: M }), null, "a short path counts from the worktree");
   assert.equal(sessionIsolationCheck("write", { path: "/tmp/a.js" }, { wt: W, mains: M }), null, "outside the repository: not this check's business");
   assert.equal(sessionIsolationCheck("read", { path: "/r/a.js" }, { wt: W, mains: M }), null, "reads are not edits");
-  assert.equal(sessionIsolationCheck("write", { path: "/r/.claude/worktrees/x/../../../a.js" }, { wt: W, mains: M }) !== null, true, "a .. path out of the worktree");
+  assert.equal(sessionIsolationCheck("write", { path: "/r/.coder/worktrees/x/../../../a.js" }, { wt: W, mains: M }) !== null, true, "a .. path out of the worktree");
 });
 
 test("WT1b-2 the command's working directory: a cd into the main checkout, or one that can't be verified, is refused", () => {
@@ -79,7 +79,7 @@ test("WT1b-4 live loop: after enter_worktree the chat's edit, cd and git into th
   const out = tools.join("\n");
   assert.equal(sh(d, "test -e main-only.txt").code, 1, "the edit into the main checkout did not happen: " + out);
   assert.equal(sh(d, "test -e from-cd.txt").code, 1, "the cd into the main checkout did not run");
-  assert.equal(tools.filter((t) => /This session is isolated in the worktree .*\.claude\/worktrees\/iso, but/.test(t)).length, 3, out);
-  assert.equal(readFileSync(join(d, ".claude/worktrees/iso/inside.txt"), "utf8"), "w\n", "work inside the worktree runs");
+  assert.equal(tools.filter((t) => /This session is isolated in the worktree .*\.coder\/worktrees\/iso, but/.test(t)).length, 3, out);
+  assert.equal(readFileSync(join(d, ".coder/worktrees/iso/inside.txt"), "utf8"), "w\n", "work inside the worktree runs");
   assert.equal(sh(d, "test -e after-exit.txt").code, 0, "after exit_worktree the chat is no longer isolated: " + out);
 });

@@ -28,7 +28,7 @@ test("B1 the startup file is the shell's own, and a change to it takes the snaps
 });
 
 test("B2 exit_worktree counts processes running in the worktree, and a job whose command names it", () => {
-  const top = "/r/.claude/worktrees/x";
+  const top = "/r/.coder/worktrees/x";
   const sc = W.busyScript(top);
   assert.match(sc, /^\( cd \//);
   assert.match(sc, /BUSY/);

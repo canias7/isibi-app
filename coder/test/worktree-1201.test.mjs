@@ -54,9 +54,9 @@ test("WT1201-2 a subagent in its own worktree may not rewrite branches shared wi
     assert.equal(isolationBlockedGit(c, "session"), null, c);
   }
   for (const c of ["git branch", "git branch -a", "git branch --list", "git branch new-one", "git checkout -b mine", "git switch -c mine", "git rebase main", "git push origin HEAD", "git symbolic-ref HEAD", "git commit -m x"]) assert.equal(isolationBlockedGit(c, "subagent"), null, c);
-  const w = "/r/.claude/worktrees/agent-1";
+  const w = "/r/.coder/worktrees/agent-1";
   const said = worktreeCommandCheck("git branch -D main", { wt: w, mains: ["/r"] });
-  assert.match(said, /^This subagent is isolated in the worktree \/r\/\.claude\/worktrees\/agent-1, but this command can rewrite branches shared with your checkout \(git branch -D\)\. Refusing to run it — /);
+  assert.match(said, /^This subagent is isolated in the worktree \/r\/\.coder\/worktrees\/agent-1, but this command can rewrite branches shared with your checkout \(git branch -D\)\. Refusing to run it — /);
   assert.equal(sessionIsolationCheck("bash", { command: "git branch -D main" }, { wt: w, mains: ["/r"] }), null);
   assert.match(sessionIsolationCheck("bash", { command: "git bisect run make" }, { wt: w, mains: ["/r"] }), /^This session is isolated in the worktree .*git bisect run/);
 });
@@ -66,7 +66,7 @@ test("WT1201-3 a base commit that doesn't resolve: Failed to resolve base branch
   execFileSync("git", ["-C", d, "init", "-q", "-b", "main"]);
   const out = sh(d, enterNewScript("n1"));
   assert.match(out, /@@CODER-WT ERR Failed to resolve base branch "HEAD": git found no commit for it\. Likely reasons: the repository has no commit yet/);
-  assert.equal(existsSync(join(d, ".claude/worktrees/n1")), false);
+  assert.equal(existsSync(join(d, ".coder/worktrees/n1")), false);
   assert.match(baseUnresolvedText(), /^Failed to resolve base branch "HEAD"/);
   const s = await src("container/server.mjs");
   assert.match(s, /return no\(baseUnresolvedText\("HEAD"\)\)/);
@@ -95,41 +95,41 @@ test("WT1201-5 a WorktreeCreate hook path through a symlink inside the project i
   await rm(d, { recursive: true, force: true }); await rm(other, { recursive: true, force: true });
 });
 
-test("WT1201-6 entering a path outside .claude/worktrees/: only bypassPermissions skips the question", async () => {
+test("WT1201-6 entering a path outside .coder/worktrees/: only bypassPermissions skips the question", async () => {
   const s = await src("container/coder-agent.mjs");
   assert.match(s, /const a = modeNow\(\) === "bypassPermissions" \? \{ choice: "yes" \} : await askOwner\(\{ tool: "enter_worktree"/);
 });
 
 test("WT1201-7 resuming: a gone worktree, and one that fails the identity check", async () => {
-  assert.deepEqual(worktreeRootOf("/p/.claude/worktrees/a/src"), { wt: "/p/.claude/worktrees/a", main: "/p" });
+  assert.deepEqual(worktreeRootOf("/p/.coder/worktrees/a/src"), { wt: "/p/.coder/worktrees/a", main: "/p" });
   assert.equal(worktreeRootOf("/p/src"), null);
-  assert.match(worktreeGoneText("/p/.claude/worktrees/a", "/p"), /^Your worktree \/p\/\.claude\/worktrees\/a no longer exists\./);
-  assert.match(notReenteredText("/p/.claude/worktrees/a", "x."), /^Did not re-enter your worktree \/p\/\.claude\/worktrees\/a: x\./);
+  assert.match(worktreeGoneText("/p/.coder/worktrees/a", "/p"), /^Your worktree \/p\/\.coder\/worktrees\/a no longer exists\./);
+  assert.match(notReenteredText("/p/.coder/worktrees/a", "x."), /^Did not re-enter your worktree \/p\/\.coder\/worktrees\/a: x\./);
   const s = await src("container/server.mjs");
   assert.match(s, /t\.events\.push\(\{ at: Date\.now\(\), type: "note", text: worktreeGoneText\(wr\.wt, home0\) \}\)/);
   const a = await src("container/coder-agent.mjs");
   assert.match(a, /emit\(\{ type: "note", text: notReenteredText\(rw, why\.join\("\|"\)\) \}\)/);
   // (A folder under .claude/worktrees/ whose .git points at the main repository's own .git: refused.)
   const { d, g } = await repo();
-  const bad = join(d, ".claude/worktrees/bad");
+  const bad = join(d, ".coder/worktrees/bad");
   await mkdir(bad, { recursive: true });
   await writeFile(join(bad, ".git"), "gitdir: " + join(d, ".git") + "\n");
   const out = sh(bad, reenterCheckScript());
-  assert.match(out, /@@CODER-WT REFUSED .*\/\.claude\/worktrees\/bad\|.*\|its \.git file points at the main repository's own \.git directory/);
+  assert.match(out, /@@CODER-WT REFUSED .*\/\.coder\/worktrees\/bad\|.*\|its \.git file points at the main repository's own \.git directory/);
   // (A real worktree: fine.)
-  g("worktree", "add", "-q", "-b", "worktree-ok", join(d, ".claude/worktrees/ok"));
-  assert.match(sh(join(d, ".claude/worktrees/ok"), reenterCheckScript()), /@@CODER-WT FINE/);
+  g("worktree", "add", "-q", "-b", "worktree-ok", join(d, ".coder/worktrees/ok"));
+  assert.match(sh(join(d, ".coder/worktrees/ok"), reenterCheckScript()), /@@CODER-WT FINE/);
   assert.match(sh(d, reenterCheckScript()), /@@CODER-WT FINE/);
   await rm(d, { recursive: true, force: true });
 });
 
 test("WT1201-8 a subagent in its own worktree is shown that worktree's git status, not the chat's", async () => {
-  const ctx = [{ key: "i:CLAUDE.md", text: "x" }, { key: "i:GIT STATUS", text: "GIT STATUS chat" }];
+  const ctx = [{ key: "i:CODER.md", text: "x" }, { key: "i:GIT STATUS", text: "GIT STATUS chat" }];
   assert.equal(withOwnGit(ctx, undefined), ctx);
   assert.deepEqual(withOwnGit(ctx, "GIT STATUS own").map((p) => p.text), ["x", "GIT STATUS own"]);
-  assert.deepEqual(withOwnGit(ctx, "").map((p) => p.key), ["i:CLAUDE.md"]);
+  assert.deepEqual(withOwnGit(ctx, "").map((p) => p.key), ["i:CODER.md"]);
   const { d, g } = await repo();
-  const w = join(d, ".claude/worktrees/agent-x");
+  const w = join(d, ".coder/worktrees/agent-x");
   g("worktree", "add", "-q", "-b", "worktree-agent-x", w);
   await writeFile(join(w, "new.txt"), "n\n");
   const out = sh("/", worktreeGitSnapshotScript(w));
@@ -144,20 +144,20 @@ test("WT1201-8 a subagent in its own worktree is shown that worktree's git statu
 
 test("WT1201-9 .worktreeinclude: a **/ pattern reaches a wholly ignored folder only by its first name or the folder itself", async () => {
   const { d, g } = await repo();
-  await writeFile(join(d, ".gitignore"), "vendor/\n.claude/\n.env\nlogs/\n");
-  for (const [f, t] of [["vendor/a/config.json", "v"], [".claude/skills/x.md", "s"], [".env", "e"], ["logs/app.log", "l"]]) { await mkdir(join(d, f, ".."), { recursive: true }); await writeFile(join(d, f), t); }
+  await writeFile(join(d, ".gitignore"), "vendor/\n.coder/\n.env\nlogs/\n");
+  for (const [f, t] of [["vendor/a/config.json", "v"], [".coder/skills/x.md", "s"], [".env", "e"], ["logs/app.log", "l"]]) { await mkdir(join(d, f, ".."), { recursive: true }); await writeFile(join(d, f), t); }
   g("add", ".gitignore"); g("commit", "-q", "-m", "ignore");
   const make = async (name, include) => {
     await writeFile(join(d, ".worktreeinclude"), include);
-    const w = join(d, ".claude/worktrees", name);
+    const w = join(d, ".coder/worktrees", name);
     g("worktree", "add", "-q", "-b", "worktree-" + name, w);
     const out = sh(d, enterMadeScript({ path: w, branch: "worktree-" + name, main: d }));
     assert.match(out, /@@CODER-WT OK /);
     return w;
   };
-  const w1 = await make("one", "**/config.json\n**/.claude/skills/*.md\n.env\n**/logs\n");
+  const w1 = await make("one", "**/config.json\n**/.coder/skills/*.md\n.env\n**/logs\n");
   assert.equal(existsSync(join(w1, "vendor/a/config.json")), false, "**/config.json does not reach into the wholly ignored vendor/");
-  assert.equal(existsSync(join(w1, ".claude/skills/x.md")), true, "the first name after **/ is .claude");
+  assert.equal(existsSync(join(w1, ".coder/skills/x.md")), true, "the first name after **/ is .coder");
   assert.equal(existsSync(join(w1, ".env")), true);
   assert.equal(existsSync(join(w1, "logs/app.log")), true, "the folder itself matches **/logs");
   const w2 = await make("two", "vendor/**/config.json\n");
@@ -165,16 +165,16 @@ test("WT1201-9 .worktreeinclude: a **/ pattern reaches a wholly ignored folder o
   await rm(d, { recursive: true, force: true });
 });
 
-test("WT1201-10 after a move outside .claude/worktrees/, project instructions and settings are read from that worktree", async () => {
+test("WT1201-10 after a move outside .coder/worktrees/, project instructions and settings are read from that worktree", async () => {
   const { configDirFor } = await import("../container/server.mjs");
   const { d, g } = await repo();
   const out = realpathSync(await mkdtemp(join(tmpdir(), "coder-wt1201-out-")));
   const w = join(out, "wt");
   g("worktree", "add", "-q", "-b", "outside", w);
   await mkdir(join(w, "src"));
-  assert.equal(await configDirFor(d, join(w, "src")), w, "a linked worktree outside .claude/worktrees/");
-  g("worktree", "add", "-q", "-b", "inside", join(d, ".claude/worktrees/in"));
-  assert.equal(await configDirFor(d, join(d, ".claude/worktrees/in")), d, "under .claude/worktrees/: the repository's");
+  assert.equal(await configDirFor(d, join(w, "src")), w, "a linked worktree outside .coder/worktrees/");
+  g("worktree", "add", "-q", "-b", "inside", join(d, ".coder/worktrees/in"));
+  assert.equal(await configDirFor(d, join(d, ".coder/worktrees/in")), d, "under .coder/worktrees/: the repository's");
   assert.equal(await configDirFor(d, d), d);
   assert.equal(await configDirFor(d, out), d, "not a worktree");
   assert.equal(await configDirFor(d, ""), d);

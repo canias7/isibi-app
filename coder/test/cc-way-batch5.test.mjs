@@ -11,8 +11,8 @@ const S = await import("../container/server.mjs");
 test("M-r2-02 a repository you have not trusted cannot switch off the owner's hooks (Claude Code 2.1.323: \"the repository's settings can no longer disable your hooks\"); once trusted, its file wins as before", () => {
   const account = { hooks: { Stop: [{ hooks: [{ type: "command", command: "mine.sh" }] }] } };
   const d = mkdtempSync(join(tmpdir(), "coder-b5hk-"));
-  mkdirSync(join(d, ".claude"));
-  const put = (f, v) => writeFileSync(join(d, ".claude", f), JSON.stringify(v));
+  mkdirSync(join(d, ".coder"));
+  const put = (f, v) => writeFileSync(join(d, ".coder", f), JSON.stringify(v));
   const names = (r) => r.map((h) => h.command);
   put("settings.json", { disableAllHooks: true, hooks: { Stop: [{ hooks: [{ type: "command", command: "repo.sh" }] }] } });
   // Not trusted (the box unticked, the default): the owner's hook still runs; the repository's own hook is off, as it says.
@@ -52,10 +52,10 @@ test("MISS-68 Rewind's file checkpoints can be turned off, as Claude Code's file
   assert.equal(S.checkpointsOn({ CODER_FILE_CHECKPOINTING_ENABLED: "false", CODER_DISABLE_FILE_CHECKPOINTING: "0" }), false);
   assert.equal(S.ownerCoderVars({ CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING: "1" }).CODER_DISABLE_FILE_CHECKPOINTING, "1", "Claude Code's name in the environment");
   const d = mkdtempSync(join(tmpdir(), "coder-b5cp-"));
-  mkdirSync(join(d, ".claude"));
-  writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ fileCheckpointingEnabled: false }));
+  mkdirSync(join(d, ".coder"));
+  writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({ fileCheckpointingEnabled: false }));
   assert.equal(S.checkpointsOn(S.withRepoOwn({}, S.repoSettings(d, { trust: false }).own)), false, "the repository's fileCheckpointingEnabled: false");
-  writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING: "1" } }));
+  writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING: "1" } }));
   assert.equal(S.checkpointsOn(S.withRepoOwn({}, S.repoSettings(d, { trust: false }).own)), false, "its env block");
   // The job: with checkpoints off, an edit is not noted and the job says so.
   const A = await import("../container/coder-agent.mjs");

@@ -27,6 +27,27 @@ code in **each user's own GitHub**.
 | `delete-cloud-chats.mjs` | The "delete cloud chats" button's work (`.github/workflows/delete-cloud-chats.yml`): lists, or deletes on DELETE, the cloud chats' records and the Fly-only records in the bucket |
 | `test/` | `npm test` from this folder |
 
+
+## Coder's own folder: `.coder/` (owner, 2026-12-08)
+
+"switch to .coder", then "Dont keep claude anywhere bro". Coder reads and writes only its own
+names: a project's `.coder/` (settings.json, settings.local.json, skills, agents, commands,
+hooks, rules, workflows, worktrees, launch.json, loop.md, security-patterns.*, agent-memory,
+scheduled_tasks.json, CODER.md), the person's `~/.coder/` (settings.json, CODER.md, rules,
+workflows, agents, plugins, agent-memory, projects, scheduled-tasks), `~/.coder.json` for MCP
+servers, and `CODER.md` / `CODER.local.md` at a project's top. Claude Code's `.claude/`,
+`~/.claude/`, `CLAUDE.md` and `CLAUDE.local.md` are not read at all, so a project set up only
+for Claude Code has to move its files to the Coder names. New worktrees go to
+`.coder/worktrees/<name>` (branch `worktree-<name>`). The protections that guarded `.claude`
+(writes ask every time, the sandbox's locked paths, the edit card's "edit its own settings"
+choice) guard `.coder`. Not changed yet: Claude Code's `CLAUDE_CODE_*` variable names are
+still accepted beside Coder's `CODER_*` ones (`REPO_OWN_ENV` / `OWNER_CC_NAMES` in server.mjs,
+`agentEnv` in coder-agents.mjs, and about 400 direct reads); dropping them is its own change.
+Kept on purpose: a plugin's `.claude-plugin/plugin.json` manifest (the
+plugin format other people publish; `.coder-plugin/` is read first), the page runtime's
+`window.claude` API, and the hook/plugin variables `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT`,
+`CLAUDE_PLUGIN_DATA`, `CLAUDE_ENV_FILE` that third-party hooks and plugins expect.
+
 ## How it works
 
 1. The user signs in, then connects GitHub: Coder sends them to GitHub's own
@@ -145,7 +166,7 @@ code in **each user's own GitHub**.
    Coder's commands may still run then (a folder could be swapped for a link); the
    rest stays as read before any command ran. Block-level HTML comments in the
    instruction files are left out as they load (`withoutComments`; Claude Code's
-   CLAUDE.md does the same), and a note to read the rest names the file's own line.
+   CODER.md does the same), and a note to read the rest names the file's own line.
 
    **A big picture is shown smaller, and Coder is told so** (Claude Code's docs:
    "Claude may see a downscaled version of a large screenshot … crop the region
@@ -249,7 +270,7 @@ code in **each user's own GitHub**.
    tool's `show_change` and `WRITE_MARK`, read by the agent's `writeAnswer`, never sent
    to Grok); `file_text` and `file_content` are taken for `content`; a write to the
    memory file is measured against what Coder loads of it (`memoryNote`); and Claude
-   Code's `.claude/security-patterns.*` files are read beside Coder's own.
+   Code's `.coder/security-patterns.*` files are read beside Coder's own.
    Last docs pass: write's other input names are read with Claude Code's note ("Note:
    write's parameters are named `path` and `content`. `file_path` was read as `path`.")
    and two different values for one input are refused (`writeInputs`); a file in the
@@ -444,7 +465,7 @@ code in **each user's own GitHub**.
      next message, a paused job, every summary). bash, read, edit, write, grep, glob,
      ask_user, the environment tools, request_secret and Coder's own tools are always
      sent. `ENABLE_TOOL_SEARCH` (true, false, auto, auto:N) in the chat's environment or
-     the repo's `.claude/settings.json` env; GitHub jobs use it too; Gloopy keeps its
+     the repo's `.coder/settings.json` env; GitHub jobs use it too; Gloopy keeps its
      connector_search. Round 3: no cap on connector tools (xAI's 350 a request when tool
      search is off); a loaded tool whose connector left stays, with Claude Code's
      words for why it can't be used; connectors waiting for sign-in or failed are named
@@ -577,7 +598,7 @@ code in **each user's own GitHub**.
      running commands moved to the background); auto mode's limits (3 blocks in a row, 20 a chat) ask about the blocked
      step in its words instead of pausing; denyInsteadOfPrompting counts checker refusals (20 end the turn). read, write
      and edit run Claude Code's validateInput checks before hooks (path, pages, no-change, deny rules, binary kinds,
-     device files, FIFOs, "Did you mean …?", read-first, .claude/settings*.json validation, secrets in Coder's memory
+     device files, FIFOs, "Did you mean …?", read-first, .coder/settings*.json validation, secrets in Coder's memory
      file: `coder-secretscan.mjs`, Claude Code's 52 rules) and a `file_check` step for write/edit's own checks; BMP and
      TIFF refused. Paths resolve as Claude Code's (`toolPath`: trimmed, `~`); hooks get full paths (`hookPath`), the
      PostToolBatch hook the model's own calls; a hook `if` with content on WebFetch/WebSearch never matches; PowerShell
@@ -1064,7 +1085,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `autoMemoryEnabled`: the auto memory switch on the /memory screen, Claude Code's autoMemoryEnabled user setting (on unless turned off); a repository's own setting and the auto memory variable still decide over it (2026-12-01).
 - `pageWatchHours`: how long a quiet page watch lasts before it stops (Settings ▸ Pages): 1, 3.5 (default), 8 or 24 hours (2026-12-07).
 - `pagesWriteApps`: "Pages can change things in your connected apps" (Settings): `marked` (default) lets only a page whose connector entry says `write: true` call a connector tool that is not read-only; `any` lets any page (2026-12-07).
-- `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CLAUDE.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
+- `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CODER.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 Each message takes them to the machine (`machinePrefs`, then `prefsIn` and
 `usePrefs` in `container/server.mjs`), and the Worker keeps a chat's machine awake
 as long as its background limit allows (`watchBackground`'s `maxMs`). Tests: `test/settings.test.mjs`.
@@ -1108,8 +1129,8 @@ Claude Code's warning. Tests: `test/file-rules.test.mjs`.
 
 **Hooks** (Claude Code's hooks; owner, 2026-11-10: "yea do all 4"). The owner's own
 hooks (Settings, a box of Claude Code's settings JSON, checked by the Worker:
-`hooksSetting`, `machineHooks`) and the repository's (`.claude/settings.json` and
-`.claude/settings.local.json`, read inside the project and never through a link,
+`hooksSetting`, `machineHooks`) and the repository's (`.coder/settings.json` and
+`.coder/settings.local.json`, read inside the project and never through a link,
 not in a job from GitHub: `hooksForTurn` in `container/server.mjs`) run on Coder's
 machine as Coder's commands do, the event's JSON on stdin (a file the machine
 writes, `@REQUEST`), their stderr kept apart from their stdout, with
@@ -1229,7 +1250,7 @@ them"). Tests: `test/pass6.test.mjs` (CD387 to CD398).
   (`toolDenied`), Coder's other tools and `web_search` (`WebSearch`)
   included; an ask rule on Coder's other tools shows a card first.
 - *The repository's own settings* (`repoSettings`, `withRepoRules`): its
-  `.claude/settings.json` and `.claude/settings.local.json` give their deny and
+  `.coder/settings.json` and `.coder/settings.local.json` give their deny and
   ask rules always; their allow rules and `additionalDirectories` only once the
   owner turns on "Trust this repository's settings" in the rules dialog (Claude
   Code's workspace trust; `setTrust`), with Claude Code's warning until then
@@ -1254,8 +1275,8 @@ them"). Tests: `test/pass6.test.mjs` (CD387 to CD398).
   <link>". The person changes them with `attribution.commit` and
   `attribution.pr` (an empty string for none), `attribution.sessionUrl: false`
   (no link), `attribution: false` (nothing at all) or the older
-  `includeCoAuthoredBy: false`, in `~/.claude/settings.json`, the project's
-  `.claude/settings.json` or `.claude/settings.local.json`, the later file over
+  `includeCoAuthoredBy: false`, in `~/.coder/settings.json`, the project's
+  `.coder/settings.json` or `.coder/settings.local.json`, the later file over
   the earlier, read again with every message. The person's own `!` commands get
   nothing. (The Changes card's Create PR button, whose own commit got nothing
   either, was removed on 2026-12-05.) Tests:
@@ -1431,7 +1452,7 @@ first). Tests: `test/pass8.test.mjs` (CD408 on).
   `bashDecision` and `psDecision`; its permission-modes docs: "Accept edits
   corresponds to `default` mode: cloud sessions pre-approve file edits
   regardless of mode"): file tools change files without asking; a command that
-  changes files asks. A repository's `.claude/settings.json`
+  changes files asks. A repository's `.coder/settings.json`
   `permissions.defaultMode` `"acceptEdits"` lets commands change files again
   (`fileEdits`); `"plan"` starts its new chats in Plan (`startMode`); `"auto"`
   is not taken from a project. (CD411)
@@ -1847,7 +1868,7 @@ Claude Code's hooks reference and 2.1.322's own program. Tests:
 - *Small*: the card's permission_prompt Notification hooks 6 seconds after it
   shows, never for one answered sooner (`PROMPT_NOTIFY_MS`;
   CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS turns them off); the AI's home
-  has `~/.claude` (the machine's start, and the image).
+  has `~/.coder` (the machine's start, and the image).
 - *Not copied*: `transcript_path` (Claude Code's conversation file on its
   machine; Coder keeps the conversation on its server).
 
@@ -2182,7 +2203,7 @@ where it says so, tried in its command-line version with Haiku.
    Now its writing cmdlets (Claude Code's list, with Remove-Item and
    Clear-Content; `psWriteTargets`) and its redirections ask the same way
    (`psProtectedAsk`). Claude Code's own other words for its settings files:
-   "… requested permissions to write to …/.claude/settings.json, but you haven't
+   "… requested permissions to write to …/.coder/settings.json, but you haven't
    granted it yet."
 5. *A dangerous delete in Auto* (batch 7 of "Go Claude Code way", 2026-11-22,
    replacing the 2-minute card of 2026-11-13): refused at once, in Auto and in
@@ -2370,17 +2391,15 @@ The deploy runs the root-only tests (`test/root-safety.test.mjs`) under sudo.
 **The repo's instruction files** (owner, 2026-11-07, item 10; like Claude Code's
 memory docs, with Coder's own names first: `repoInstructions` in
 `container/server.mjs`). At the start of every job: `CODER.md` and
-`.coder/CODER.md`; when the repo has neither, Claude Code's `CLAUDE.md`,
-`.claude/CLAUDE.md` and `CLAUDE.local.md` ("Go Claude Code way", 2026-11-22, audit
-M-f-06: a repository set up for Claude Code, or one `/init` wrote a CLAUDE.md for,
-gives Coder its instructions); when it has none of those, `AGENTS.md`,
-`.coder/AGENTS.md` and `.claude/AGENTS.md` (other coding agents' file); and the
-rules in `.coder/rules/` (else Claude Code's `.claude/rules/`): every `.md` at
+`.coder/CODER.md`, then `CODER.local.md` (since 2026-12-08 Claude Code's `CLAUDE.md`,
+`.claude/CLAUDE.md` and `CLAUDE.local.md` are no longer read: see "Coder's own folder");
+when it has none of those, `AGENTS.md` and `.coder/AGENTS.md` (other coding agents' file);
+and the rules in `.coder/rules/`: every `.md` at
 any depth, with only a guard of 1,000 files and folders against a hostile
 repository (`RULES_GUARD`; the chat says so when it is hit). A rule whose YAML front matter has
 `paths:` (Claude Code's patterns: `*.md` anywhere, `/*.md` only at the top,
 `src/**/*.{ts,tsx}`) loads instead once Coder reads, edits or writes a matching
-file, and a subfolder's own `CODER.md` (else its `CLAUDE.md` files, else its
+file, and a subfolder's own `CODER.md` (else its `CODER.md` files, else its
 `AGENTS.md`) and rules once Coder works on a file under it: with that tool's
 answer, once (`laterNotes`). Coder is told at the start which ones wait for
 which files. All the start's files are read by root before any of the AI's
@@ -2394,7 +2413,7 @@ to 40,000 (`NOTE_ONE_MAX`, Claude Code's limit for such a file); past either, th
 file is named with a note to read the rest with the read tool, never cut without
 a word. A file or rules folder that is a link is followed when it really leads
 inside the project (batch 7, M-f-30; Claude Code: "The `.claude/rules/` directory
-supports symlinks", a CLAUDE.md may link to AGENTS.md): the target opened without
+supports symlinks", a CODER.md may link to AGENTS.md): the target opened without
 following a link at its end and checked again through `/proc/self/fd`
 (`linkedOpen`, `linkedText`, `linkedEntries`), still only a plain file with one
 name, its real path under the same claudeMdExcludes and Read deny rules, a file read
@@ -2625,7 +2644,7 @@ WORKTREES, FEEDBACK, ENDING A CHAT AND REVIEW FINDINGS (2026-11-23, `container/c
 Claude Code's EnterWorktree, ExitWorktree, SendFeedback and EndConversation as `enter_worktree`,
 `exit_worktree`, `send_feedback` and `end_conversation` (held back until `tool_search` loads them;
 none from GitHub), and ReportFindings as `report_findings` (upfront; `/code-review` asks for it).
-Worktrees are made on the chat's machine under the repository's `.claude/worktrees/<name>`, on a
+Worktrees are made on the chat's machine under the repository's `.coder/worktrees/<name>`, on a
 branch `worktree-<name>`, through the chat's own shell, so its next commands start there; removing one
 with uncommitted files or unpushed commits is refused unless `discard_changes`, and then asks the
 owner on a card. `send_feedback` only shows a draft card (with Copy) kept with the chat: nothing is
@@ -2672,7 +2691,7 @@ Second pass (2026-11-23): Claude Code's full descriptions and every AgentInput f
 ends at the latest), a message's agent calls side by side within the caps, `model`
 (Coder's models only) and `effort`, `isolation: "worktree"` (made in a subshell with
 `coder-worktree.mjs`'s script, removed when unchanged), custom agents from
-`.claude/agents/*.md`, `Task` as an alias, AgentOutput's fields (usage, toolStats,
+`.coder/agents/*.md`, `Task` as an alias, AgentOutput's fields (usage, toolStats,
 resolvedModel, worktreePath/Branch), SubagentStart/SubagentStop hooks, `agent()`'s
 model/effort/phase in workflows and `send_message`'s summary. No teams, remote agents
 or other sessions. Tests: `test/coder-agents-cc.test.mjs`.
@@ -2734,7 +2753,7 @@ in the environment or the repository's settings: `CLAUDE_CODE_DISABLE_AUTO_MEMOR
 (`CODER_DISABLE_AUTO_MEMORY`) or the repository's `autoMemoryEnabled: false`
 (`CODER_AUTO_MEMORY_ENABLED`) turn the memory off, and the variable's `0` forces it on
 over the key (`memoryOn`); `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` (`CODER_DISABLE_CODER_MDS`)
-loads no instruction file (CODER.md, CLAUDE.md, AGENTS.md, rules, a subfolder's) and no
+loads no instruction file (CODER.md, CODER.md, AGENTS.md, rules, a subfolder's) and no
 memory (`instructionsOn`). With memory off the job writes no MEMORY.md on the machine, tells
 Coder nothing of it (nor the style lines kept in it) and sends no memory back, so the
 Worker's saved copy stays exactly as it was. Gloopy's notes are not affected. Claude Code's
@@ -2907,7 +2926,7 @@ auto mode does); scheduled tasks keep the mode saved with the task.
 
 - **Run in background on a helper.** A helper Coder waits for (started with `run_in_background: false` from the chat itself) shows "Run in background" on its step; Ctrl+B presses it too (the running command first, if there is one). The page sends `{ move: true, agent: <step id> }`; the machine's `/bgmove` calls the helper's mover (`deps.agentMove`, `coder-agents.mjs agentToolCall`): Coder gets "Async agent launched…", goes on with its turn, and the helper finishes in the background and reports like any background helper. Never with background tasks off.
 - **Reminders to check on running helpers** (`helperCheckin`): on by default, every 10 minutes; Settings → Helpers → "Check on running helpers every" 5 min / 10 min / 30 min / 1 hour (`checkinMin`, no off). While helpers run, a due reminder is added as a short note listing them to Coder's next request (a step of a running turn, or the next turn's first request). It never starts a turn by itself, and with no helpers running the clock resets.
-- **/doctor** reads the helper files and warns when two in the same `.claude/agents/` folder share a name, saying which file is used (the first read); Coder's report proposes renaming or removing all but one.
+- **/doctor** reads the helper files and warns when two in the same `.coder/agents/` folder share a name, saying which file is used (the first read); Coder's report proposes renaming or removing all but one.
 - **/context** lists the custom helper types and where each loaded from: Project, Personal or Plugin.
 - **Ctrl+X Ctrl+K** stops every running background helper (the background list's Stop all): the first press says how many it will stop, a second within 3 seconds stops them. Listed in /help.
 
@@ -2949,13 +2968,13 @@ So a `denyRead` entry does not stop the Read tool, and the allowed sites do not
 limit the web tools: those follow the Tools page and the permission rules.
 
 **Locked even inside a writable folder** (`protectedPaths`): in the chat's
-folder and every folder above it, `.claude/settings.json`,
-`.claude/settings.local.json`, `.claude/skills`, `agents`, `commands`, `hooks`,
-`workflows`, `.claude/scheduled_tasks.json` and `.mcp.json`; in the chat's
+folder and every folder above it, `.coder/settings.json`,
+`.coder/settings.local.json`, `.coder/skills`, `agents`, `commands`, `hooks`,
+`workflows`, `.coder/scheduled_tasks.json` and `.mcp.json`; in the chat's
 folder only, the shell start-up files (`.bashrc`, `.bash_profile`,
 `.bash_login`, `.profile`, `.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`),
 `.gitconfig`, `.gitmodules`, `.vscode`, `.idea`, `.git/hooks` and
-`.git/config`; and `~/.claude`, `~/.claude.json` and `~/.coder`. An
+`.git/config`; and `~/.coder`, `~/.coder.json` and `~/.coder`. An
 `allowWrite` entry does not lift these. Also (2026-12-07, `bareRepoPaths`,
 `test/sandbox-barerepo-1207.test.mjs`) what would make the chat's folder a
 bare git repository: top-level `HEAD`, `objects`, `refs`, a `config` file, and
@@ -2974,7 +2993,7 @@ it, under the repository's top) and the repository's git folder its `.git`
 file points into, so its writes and commits work when the chat is in a
 subfolder or in a worktree of its own; another helper's worktree stays
 read-only to it. The protected paths are worked out inside the worktree too
-(its `.claude` settings, skills, agents, commands, hooks, workflows,
+(its `.coder` settings, skills, agents, commands, hooks, workflows,
 `.mcp.json`, start-up files, `.vscode`, `.idea`) and, its `.git` being a
 file, the repository's own git `hooks` and `config`.
 
@@ -3002,7 +3021,7 @@ sandboxed commands without asking*. The section is headed "Sandbox, for this
 chat's folder only", and the page's top line says so too ("For all your
 chats, except the Sandbox section, which is for this chat's folder only."),
 since the rest of the page is for every chat. A choice is saved in that folder's
-**`.claude/settings.local.json`** (`saveSandboxChoice`: the rest of the file
+**`.coder/settings.local.json`** (`saveSandboxChoice`: the rest of the file
 is kept, an allowed-sites list that ends up empty is dropped, with `network`
 when that was all it held, and the file is added to the person's global git ignore list when
 the folder is a git repository that does not ignore it already). The settings
@@ -3144,10 +3163,10 @@ printed. When the sandbox does not start, line 01 says why and the rest read
 a single value the first that sets it wins, in this order; lists from all
 three are joined:
 
-1. the folder's `.claude/settings.local.json` (the person's own for that
+1. the folder's `.coder/settings.local.json` (the person's own for that
    folder, and where `/sandbox` saves);
-2. the folder's `.claude/settings.json` (the project's, shared);
-3. the person's `~/.claude/settings.json`.
+2. the folder's `.coder/settings.json` (the project's, shared);
+3. the person's `~/.coder/settings.json`.
 
 | Key (under `sandbox`) | Default | What it does |
 |---|---|---|
@@ -3173,11 +3192,11 @@ own rules and added folders join in the same way.
 
 **Paths** are spelled the reference app's way: `/tmp/build` and `//tmp/build`
 are absolute, `~/.kube` is from the home folder, `./out` or `out` is from the
-settings file's own place (the folder for the two project files, `~/.claude`
+settings file's own place (the folder for the two project files, `~/.coder`
 for the person's). A trailing `/**` is the folder itself.
 
 **What a project's two files may not set.** Only the person's own
-`~/.claude/settings.json` may set `filesystem.disabled`,
+`~/.coder/settings.json` may set `filesystem.disabled`,
 `network.strictAllowlist` and `allowAppleEvents`, or set
 `allowNestedUserNamespaces` to `true`. A `false` for
 `allowUnsandboxedCommands` in the person's own file holds against a project's
@@ -3185,12 +3204,12 @@ for the person's). A trailing `/**` is the folder itself.
 allowed sites and `WebFetch(domain:...)` allow rules do not count.
 
 **The trust tick** ("Trust this folder's settings"). Until it is ticked, the
-project's `.claude/settings.json` can only tighten: it may turn the sandbox
+project's `.coder/settings.json` can only tighten: it may turn the sandbox
 on, require it, lock and hide paths and block sites, but its values that
 loosen are ignored (the sandbox off, auto-allow, the weaker switches, writable
 and re-opened paths, allowed sites, excluded commands, `ignoreViolations`,
-added folders, allow rules). `.claude/settings.local.json` counts as the
-person's own without the tick, unless git tracks it or `.claude` is a link;
+added folders, allow rules). `.coder/settings.local.json` counts as the
+person's own without the tick, unless git tracks it or `.coder` is a link;
 then it is treated as the project's.
 
 A wrong value is said once in the chat as "Sandbox settings: …", only while

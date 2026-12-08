@@ -115,9 +115,9 @@ export function instructionFiles(pieces, root, reason = "session_start") {
 export function isInstructionFile(name) {
   const n = String(name || "");
   if (!/[./]/.test(n) || /(^|\/)AGENTS\.md$/i.test(n)) return false;
-  return /(^|\/)(CODER|CLAUDE|CLAUDE\.local)\.md$/i.test(n) || /(^|\/)\.(coder|claude)\/rules\/.+\.md$/i.test(n) || /(^|\/)\.(coder|claude)\/(CODER|CLAUDE)\.md$/i.test(n);
+  return /(^|\/)(CODER|CODER\.local)\.md$/i.test(n) || /(^|\/)\.coder\/rules\/.+\.md$/i.test(n) || /(^|\/)\.coder\/CODER\.md$/i.test(n);
 }
-const memoryType = (name) => (/CLAUDE\.local\.md$/i.test(name) ? "Local" : "Project");
+const memoryType = (name) => (/CODER\.local\.md$/i.test(name) ? "Local" : "Project");
 const fullPath = (name, root) => (String(name).startsWith("/") ? String(name) : String(root || "").replace(/\/+$/, "") + "/" + String(name).replace(/^\.?\/+/, ""));
 /**
  * THE INSTRUCTION FILES A TOOL'S ANSWER BROUGHT (server.mjs laterNotes: "THE REPO'S INSTRUCTIONS FOR THIS FILE" and a "— <name>:"
@@ -133,7 +133,7 @@ export function lazyInstructionFiles(content, root, trigger = "") {
   for (const m of t.slice(at).matchAll(/^— (.+):$/gm)) {
     const name = m[1].trim();
     if (!isInstructionFile(name)) continue;
-    const rule = /(^|\/)\.(coder|claude)\/rules\//i.test(name);
+    const rule = /(^|\/)\.coder\/rules\//i.test(name);
     out.push({ file_path: fullPath(name, root), memory_type: memoryType(name), load_reason: rule ? "path_glob_match" : "nested_traversal", ...(trigger ? { trigger_file_path: String(trigger) } : {}) });
   }
   return out;

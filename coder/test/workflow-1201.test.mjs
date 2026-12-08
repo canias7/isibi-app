@@ -39,7 +39,7 @@ test("WF1201-2 /<workflow>: built-in, saved and plugin names; the rest is the in
   assert.equal(workflowSlashNote(null), "");
 });
 
-test("WF1201-3 saved names come from .claude/workflows/*.js; plugin ones are <plugin>:<meta.name>", () => {
+test("WF1201-3 saved names come from .coder/workflows/*.js; plugin ones are <plugin>:<meta.name>", () => {
   assert.deepEqual(savedWorkflowNames(() => ["b.js", "a.js", "notes.md", "../x.js", "bad name.js"]), ["a", "b"]);
   assert.deepEqual(savedWorkflowNames(() => { throw new Error("no dir"); }), []);
   const files = { "/opt/coder-plugins/acme/workflows/r.js": "export const meta = { name: 'release-audit', description: 'x' }\nreturn 1", "/opt/coder-plugins/acme/workflows/s.js": "no meta" };
@@ -47,13 +47,13 @@ test("WF1201-3 saved names come from .claude/workflows/*.js; plugin ones are <pl
   assert.deepEqual(pluginWorkflowNames([{ plugin: "acme", root: "/opt/coder-plugins/acme" }, { plugin: "evil", root: "/etc" }], fsx), ["acme:release-audit", "acme:s"]);
 });
 
-test("WF1201-4 save a run's script: .claude/workflows/<meta.name>.js, never through a symlink, no built-in names", () => {
+test("WF1201-4 save a run's script: .coder/workflows/<meta.name>.js, never through a symlink, no built-in names", () => {
   const dir = mkdtempSync(join(tmpdir(), "wf1201-"));
   try {
     const fsx = { lstat: (f) => { try { return { symlink: lstatSync(f).isSymbolicLink() }; } catch { return null; } }, mkdir: (f) => mkdirSync(f, { recursive: true }), write: (f, t) => writeFileSync(f, t) };
     const script = "export const meta = { name: 'audit-routes', description: 'Audit every route' }\nreturn await agent('x')";
-    assert.deepEqual(saveWorkflowScript(dir, script, fsx), { name: "audit-routes", path: ".claude/workflows/audit-routes.js" });
-    assert.equal(readFileSync(join(dir, ".claude/workflows/audit-routes.js"), "utf8"), script + "\n");
+    assert.deepEqual(saveWorkflowScript(dir, script, fsx), { name: "audit-routes", path: ".coder/workflows/audit-routes.js" });
+    assert.equal(readFileSync(join(dir, ".coder/workflows/audit-routes.js"), "utf8"), script + "\n");
     assert.match(saveWorkflowScript(dir, "export const meta = { name: 'deep-research', description: 'x' }\n", fsx).error, /built-in/);
     assert.match(saveWorkflowScript(dir, "return 1", fsx).error, /can't be saved/);
     assert.match(saveWorkflowScript(dir, "export const meta = { name: 'a b', description: 'x' }\n", fsx).error, /command name/);
@@ -61,12 +61,12 @@ test("WF1201-4 save a run's script: .claude/workflows/<meta.name>.js, never thro
     const d2 = mkdtempSync(join(tmpdir(), "wf1201b-"));
     try {
       mkdirSync(join(d2, "real"));
-      symlinkSync(join(d2, "real"), join(d2, ".claude"));
-      assert.match(saveWorkflowScript(d2, script, fsx).error, /\.claude is a symlink/);
+      symlinkSync(join(d2, "real"), join(d2, ".coder"));
+      assert.match(saveWorkflowScript(d2, script, fsx).error, /\.coder is a symlink/);
     } finally { rmSync(d2, { recursive: true, force: true }); }
     mkdirSync(join(dir, "other"));
     writeFileSync(join(dir, "other/t.js"), "");
-    symlinkSync(join(dir, "other/t.js"), join(dir, ".claude/workflows/linked.js"));
+    symlinkSync(join(dir, "other/t.js"), join(dir, ".coder/workflows/linked.js"));
     assert.match(saveWorkflowScript(dir, "export const meta = { name: 'linked', description: 'x' }\n", fsx).error, /linked\.js is a symlink/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -119,7 +119,7 @@ test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter
   ], result: "2 findings" };
   const posts = [];
   const api = (m, p, body) => {
-    if (m === "POST" && p === "/api/coder/projects/c1/background") { const b = JSON.parse(body); if (b.save) return { ok: true, name: "audit-routes", path: ".claude/workflows/audit-routes.js" }; return { ok: true }; }
+    if (m === "POST" && p === "/api/coder/projects/c1/background") { const b = JSON.parse(body); if (b.save) return { ok: true, name: "audit-routes", path: ".coder/workflows/audit-routes.js" }; return { ok: true }; }
     return ({
       "GET /api/coder/github": { connected: true, login: "ana" },
       "GET /api/coder/projects": { projects: [project] },
@@ -154,7 +154,7 @@ test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter
     await pg.fill("#cdIn", "/a");
     await pg.waitForFunction(() => /audit-routes/.test(document.body.textContent));
     const menu = await pg.textContent("body");
-    assert.ok(menu.includes("Workflow · .claude/workflows/audit-routes.js"));
+    assert.ok(menu.includes("Workflow · .coder/workflows/audit-routes.js"));
     await pg.fill("#cdIn", "/de");
     await pg.waitForFunction(() => /deep-research/.test(document.body.textContent));
     await shot("slash");

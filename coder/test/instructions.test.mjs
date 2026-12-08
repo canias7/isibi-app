@@ -11,15 +11,15 @@ import { join, dirname } from "node:path";
 const S = await import("../container/server.mjs");
 const put = async (dir, rel, text) => { await mkdir(dirname(join(dir, rel)), { recursive: true }); await writeFile(join(dir, rel), text); };
 
-test("CD157 which instruction files load at the start and which later: CODER.md and .coder/CODER.md; else Claude Code's CLAUDE.md (audit M-f-06, 2026-11-22); AGENTS.md only without them; .coder/rules/ (with paths: later); a subfolder's CODER.md (else AGENTS.md) later; never through a link or a hard link, never in node_modules", async () => {
+test("CD157 which instruction files load at the start and which later: CODER.md and .coder/CODER.md; else Claude Code's CODER.md (audit M-f-06, 2026-11-22); AGENTS.md only without them; .coder/rules/ (with paths: later); a subfolder's CODER.md (else AGENTS.md) later; never through a link or a hard link, never in node_modules", async () => {
   const dir = await mkdtemp(join(tmpdir(), "coder-ins-"));
-  await put(dir, "CLAUDE.md", "Claude's.");
+  await put(dir, "CODER.md", "Claude's.");
   await put(dir, "AGENTS.md", "Agents' file.");
   await put(dir, ".coder/AGENTS.md", "Agents' second file.");
   let r = await S.repoInstructions(dir);
   // (Since "Go Claude Code way", 2026-11-22: a CLAUDE.md is read when there is no CODER.md, and then AGENTS.md is not, as in
   // Claude Code. Before, CLAUDE.md was never read.)
-  assert.deepEqual(r.notes, [{ name: "CLAUDE.md", text: "Claude's." }], "no CODER.md: Claude Code's CLAUDE.md, not AGENTS.md");
+  assert.deepEqual(r.notes, [{ name: "CODER.md", text: "Claude's." }], "no CODER.md: Claude Code's CODER.md, not AGENTS.md");
   await put(dir, ".coder/CODER.md", "Coder's second file.");
   await put(dir, "CODER.md", "Coder's file.");
   await put(dir, ".coder/rules/testing.md", "Run npm test.");
@@ -31,7 +31,7 @@ test("CD157 which instruction files load at the start and which later: CODER.md 
   await put(dir, "lib/AGENTS.md", "Lib: pure functions.");
   await put(dir, "node_modules/x/CODER.md", "Someone else's.");
   r = await S.repoInstructions(dir);
-  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", ".coder/CODER.md", "CLAUDE.md", ".coder/rules/testing.md"], "CODER.md replaces AGENTS.md, and CLAUDE.md loads beside it (2026-12-04); a rule without paths loads at the start");
+  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", ".coder/CODER.md", ".coder/rules/testing.md"], "CODER.md replaces AGENTS.md, and CODER.md loads beside it (2026-12-04); a rule without paths loads at the start");
   assert.deepEqual(r.later.map((x) => [x.name, x.globs || x.dir]), [
     [".coder/rules/api/ts.md", ["src/api/**/*.ts", "lib/*.ts"]],
     [".coder/rules/docs.md", ["*.md", "/docs/**"]],
@@ -134,8 +134,8 @@ test("M-f-14 claudeMdExcludes (and coderMdExcludes) from the repository's settin
   let r = await S.repoInstructions(d);
   assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", ".coder/rules/a.md"]);
   assert.deepEqual(r.later.map((x) => x.name), ["src/CODER.md"]);
-  await put(d, ".claude/settings.json", JSON.stringify({ claudeMdExcludes: [d + "/CODER.md"] }));
-  await put(d, ".claude/settings.local.json", JSON.stringify({ coderMdExcludes: [".coder/rules/**", "**/src/CODER.md"] }));
+  await put(d, ".coder/settings.json", JSON.stringify({ coderMdExcludes: [d + "/CODER.md"] }));
+  await put(d, ".coder/settings.local.json", JSON.stringify({ coderMdExcludes: [".coder/rules/**", "**/src/CODER.md"] }));
   const ex = S.repoSettings(d).mdExcludes;
   assert.deepEqual(ex, [d + "/CODER.md", ".coder/rules/**", "**/src/CODER.md"]);
   r = await S.repoInstructions(d, { excludes: ex });

@@ -587,17 +587,17 @@ test("FV5 the tools script, for real: a pipe in the project refused by write and
     assert.equal(chk("write", { path: "c.txt" }), "ok");
     assert.equal(chk("write", { path: "new.txt" }, true), "ok", "a new file needs no read");
     // A settings file left invalid (Claude Code: "settings.json validation failed after edit: …").
-    mkdirSync(join(dir, ".claude"));
-    writeFileSync(join(dir, ".claude", "settings.json"), '{\n  "permissions": { "allow": ["Bash(ls)"] }\n}\n');
-    tool("read", { path: ".claude/settings.json" });
-    const bad = chk("edit", { path: ".claude/settings.json", old_string: '["Bash(ls)"]', new_string: '"Bash(ls)"' });
+    mkdirSync(join(dir, ".coder"));
+    writeFileSync(join(dir, ".coder", "settings.json"), '{\n  "permissions": { "allow": ["Bash(ls)"] }\n}\n');
+    tool("read", { path: ".coder/settings.json" });
+    const bad = chk("edit", { path: ".coder/settings.json", old_string: '["Bash(ls)"]', new_string: '"Bash(ls)"' });
     assert.ok(bad.startsWith("error: settings.json validation failed after edit:\nSettings validation failed:\n- permissions.allow: Expected array, but received string\n\nFull schema:\n{"), bad.slice(0, 200));
     assert.ok(bad.endsWith("\nIMPORTANT: Do not update the env unless explicitly instructed to do so."));
-    assert.match(chk("edit", { path: ".claude/settings.json", old_string: '"Bash(ls)"]', new_string: '"Bash(ls)",' }), /^error: settings\.json validation failed after edit:\nInvalid JSON: /);
-    assert.equal(chk("edit", { path: ".claude/settings.json", old_string: "Bash(ls)", new_string: "Bash(npm test)" }), "ok");
-    writeFileSync(join(dir, ".claude", "settings.local.json"), "{ not json");
-    tool("read", { path: ".claude/settings.local.json" });
-    assert.equal(chk("edit", { path: ".claude/settings.local.json", old_string: "not", new_string: "still not" }), "ok", "invalid before: not checked, as Claude Code");
+    assert.match(chk("edit", { path: ".coder/settings.json", old_string: '"Bash(ls)"]', new_string: '"Bash(ls)",' }), /^error: settings\.json validation failed after edit:\nInvalid JSON: /);
+    assert.equal(chk("edit", { path: ".coder/settings.json", old_string: "Bash(ls)", new_string: "Bash(npm test)" }), "ok");
+    writeFileSync(join(dir, ".coder", "settings.local.json"), "{ not json");
+    tool("read", { path: ".coder/settings.local.json" });
+    assert.equal(chk("edit", { path: ".coder/settings.local.json", old_string: "not", new_string: "still not" }), "ok", "invalid before: not checked, as Claude Code");
     // A secret written to Coder's memory file (Claude Code's words for its memory, synced to the account).
     assert.equal(tool("write", { path: memFile, content: "Style: short answers\ntoken ghp_" + "a".repeat(36) + "\n" }), "error: Content contains potential secrets (GitHub PAT) and cannot be written to memory. Memory is synced to your account. Remove the sensitive content and try again.");
     assert.match(tool("write", { path: memFile, content: "Style: short answers\n" }), /^File created successfully at: /);

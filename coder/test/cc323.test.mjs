@@ -109,14 +109,14 @@ async function loop(calls, { mode = "acceptEdits", rules = {}, answer = "yes", p
   return { cards, ran };
 }
 
-test("CD554 a bash command that writes into .git, .claude or another protected place asks every time, as Claude Code 2.1.323 does (\"Fixed Bash permission prompts offering \\\"don't ask again\\\" for commands that write to sensitive paths such as .git or .claude, where the saved rule did not stop the next prompt\"): only a one-time Yes, and no rule of the owner's passes it", async () => {
+test("CD554 a bash command that writes into .git, .coder or another protected place asks every time, as Claude Code 2.1.323 does (\"Fixed Bash permission prompts offering \\\"don't ask again\\\" for commands that write to sensitive paths such as .git or .coder, where the saved rule did not stop the next prompt\"): only a one-time Yes, and no rule of the owner's passes it", async () => {
   for (const [sh, why] of [
     ["echo x > .git/config", "Coder requested permissions to edit /work/shop/.git/config which is a sensitive file."],
-    ["echo x >> .claude/notes.md", "Coder requested permissions to edit /work/shop/.claude/notes.md which is a sensitive file."],
+    ["echo x >> .coder/notes.md", "Coder requested permissions to edit /work/shop/.coder/notes.md which is a sensitive file."],
     // (Claude Code's own other words for its settings file, tried with Haiku: "Claude requested permissions to write to
     // /tmp/cc-danger/work/.claude/settings.json, but you haven't granted it yet.")
-    ["echo '{}' >> .claude/settings.json", "Coder requested permissions to write to /work/shop/.claude/settings.json, but you haven't granted it yet."],
-    ["touch .claude/settings.local.json", "Coder requested permissions to write to /work/shop/.claude/settings.local.json, but you haven't granted it yet."],
+    ["echo '{}' >> .coder/settings.json", "Coder requested permissions to write to /work/shop/.coder/settings.json, but you haven't granted it yet."],
+    ["touch .coder/settings.local.json", "Coder requested permissions to write to /work/shop/.coder/settings.local.json, but you haven't granted it yet."],
     ["echo x | tee .husky/pre-commit", "Coder requested permissions to edit /work/shop/.husky/pre-commit which is a sensitive file."],
     ["cp a .git/hooks/pre-commit", "Coder requested permissions to edit /work/shop/.git/hooks/pre-commit which is a sensitive file."],
   ]) {
@@ -147,8 +147,8 @@ test("CD555 a PowerShell command that writes a protected file asks first in ever
   for (const [ps, why] of [
     ["Add-Content .bashrc x", sens(".bashrc")],
     ["Remove-Item .husky/pre-commit", sens(".husky/pre-commit")],
-    ["Set-Content -Path .claude/settings.json -Value x", "Coder requested permissions to write to /work/shop/.claude/settings.json, but you haven't granted it yet."],
-    ["Set-Content -LiteralPath '.claude/notes.md' -Value x", sens(".claude/notes.md")],
+    ["Set-Content -Path .coder/settings.json -Value x", "Coder requested permissions to write to /work/shop/.coder/settings.json, but you haven't granted it yet."],
+    ["Set-Content -LiteralPath '.coder/notes.md' -Value x", sens(".coder/notes.md")],
     ["Copy-Item x.txt -Destination .husky/pre-commit", sens(".husky/pre-commit")],
     ["Move-Item .bashrc old.txt", sens(".bashrc")],
     ["Rename-Item notes.txt .bashrc", sens(".bashrc")],

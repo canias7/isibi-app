@@ -194,9 +194,9 @@ test("P4 the on/off switch and defaultEnabled; the repository's enabledPlugins o
   // (The repository's settings: settings.local.json over settings.json, over the owner's switch; only when trusted.)
   const dir = mkdtempSync(path.join(tmpdir(), "p4-"));
   try {
-    mkdirSync(path.join(dir, ".claude"));
-    writeFileSync(path.join(dir, ".claude/settings.json"), JSON.stringify({ enabledPlugins: { "deploy@acme-tools": false, "x@y": true }, extraKnownMarketplaces: { y: { source: { source: "github", repo: "y/y" } } } }));
-    writeFileSync(path.join(dir, ".claude/settings.local.json"), JSON.stringify({ enabledPlugins: { "deploy@acme-tools": true } }));
+    mkdirSync(path.join(dir, ".coder"));
+    writeFileSync(path.join(dir, ".coder/settings.json"), JSON.stringify({ enabledPlugins: { "deploy@acme-tools": false, "x@y": true }, extraKnownMarketplaces: { y: { source: { source: "github", repo: "y/y" } } } }));
+    writeFileSync(path.join(dir, ".coder/settings.local.json"), JSON.stringify({ enabledPlugins: { "deploy@acme-tools": true } }));
     assert.deepEqual(PF.repoEnabledPlugins(dir, false), {});
     assert.deepEqual(PF.repoEnabledPlugins(dir, true), { "deploy@acme-tools": true, "x@y": true });
     const body = { pluginHooks: parts.hooks, pluginAgents: parts.agents, pluginFiles: parts.files, ownerSkills: await PL.ownerSkills(b, "u1"), pluginSkillsOff: await PL.ownerSkills(b, "u1", { off: true }) };

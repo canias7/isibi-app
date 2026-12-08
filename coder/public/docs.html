@@ -137,7 +137,7 @@
         <ul>
           <li>A file it has seen only part of, or a notebook it hasn't read.</li>
           <li>A file that changed since Coder read it, whether one of its own commands or something running in the background changed it. Coder looks at the change before writing over it.</li>
-          <li>A big instruction file (<code>CODER.md</code>, <code>CLAUDE.md</code>, <code>AGENTS.md</code> or a rules file) it was shown only the start of: Coder reads all of it, or changes part of it with edit.</li>
+          <li>A big instruction file (<code>CODER.md</code>, <code>AGENTS.md</code> or a rules file) it was shown only the start of: Coder reads all of it, or changes part of it with edit.</li>
         </ul>
 
         <h3 id="write-asks">Files Coder asks you about</h3>
@@ -167,7 +167,7 @@
         <ul>
           <li>Under each edit, what changed: lines taken out in red, lines added in green, with the counts on the step, such as <code>+3 &minus;2</code>. The first lines show; tap for the rest.</li>
           <li>For JavaScript, TypeScript and Python files, a language server checks the file after the edit, as after a write. New mistakes show as <code>Found 1 new diagnostic issue in 1 file</code>, and Coder is told about them at its next step, so it can fix them.</li>
-          <li>After an edit in a folder with its own <code>CODER.md</code> (or <code>CLAUDE.md</code>, or <code>AGENTS.md</code>), Coder is shown that file, so it follows that folder's instructions. It is looked up at that moment, so one made during the job counts too.</li>
+          <li>After an edit in a folder with its own <code>CODER.md</code> (or <code>AGENTS.md</code>), Coder is shown that file, so it follows that folder's instructions. It is looked up at that moment, so one made during the job counts too.</li>
         </ul>
 
         <h3 id="edit-finds">How edit finds the text</h3>
@@ -259,7 +259,7 @@
         <ul>
           <li>In the sidebar, under <b>More</b>, <b>Permission rules</b> (or type <code>/permissions</code> in a chat) lists your rules: <b>Allow</b>, <b>Ask</b> and <b>Deny</b>, such as <code>Bash(npm test *)</code> or <code>WebFetch(domain:docs.example.com)</code>. A Deny wins over an Ask, and an Ask over an Allow.</li>
           <li><b>Yes, and don't ask again</b> adds an Allow rule for you. Rules are kept per folder on your computer.</li>
-          <li>A project's own <code>.claude/settings.json</code> rules count too.</li>
+          <li>A project's own <code>.coder/settings.json</code> rules count too.</li>
         </ul>
 
         <h3 id="bash-settings">Settings and hooks</h3>
@@ -336,7 +336,7 @@
 
         <h3 id="ts-settings">Settings</h3>
         <ul>
-          <li><code>ENABLE_TOOL_SEARCH</code>, in the repository's <code>.claude/settings.json</code>: unset or <code>true</code> keeps it on; <code>false</code> gives Coder every tool at the start; <code>auto</code> turns it on once the waiting tools would take up 10% of what Grok can read at once (<code>auto:5</code> for 5%).</li>
+          <li><code>ENABLE_TOOL_SEARCH</code>, in the repository's <code>.coder/settings.json</code>: unset or <code>true</code> keeps it on; <code>false</code> gives Coder every tool at the start; <code>auto</code> turns it on once the waiting tools would take up 10% of what Grok can read at once (<code>auto:5</code> for 5%).</li>
           <li>A deny rule on <code>ToolSearch</code>, or <code>ToolSearch(*)</code>, turns it off too. With it off, a request carries at most 350 tools, Grok's limit.</li>
           <li><code>CODER_MAX_MCP_DESCRIPTION_LENGTH</code> (or <code>CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH</code> in a repository's settings) sets how much of a connector tool's description Coder gets. Without it: 4,096 characters at the start, 16,384 once loaded.</li>
         </ul>

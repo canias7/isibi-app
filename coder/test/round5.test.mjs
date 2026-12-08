@@ -273,7 +273,7 @@ test("CD529 working folders are looked up where Coder's commands run (round 5: `
   assert.deepEqual(here.missing, [join(top, "file.txt"), join(top, "nope")]);
   // The note in the chat.
   assert.equal(S.missingDirsSaid(["/tmp/r40-gone"], "your rules", true), "The working folder /tmp/r40-gone (your rules) is not used in this message: it is not a folder where Coder's commands run (their sandbox, whose /tmp is its own).");
-  assert.equal(S.missingDirsSaid(["/a", "~/b"], "this repository's .claude/settings.json"), "The working folders /a, ~/b (this repository's .claude/settings.json) are not used in this message: they are not folders where Coder's commands run.");
+  assert.equal(S.missingDirsSaid(["/a", "~/b"], "this repository's .coder/settings.json"), "The working folders /a, ~/b (this repository's .coder/settings.json) are not used in this message: they are not folders where Coder's commands run.");
   assert.equal(S.missingDirsSaid([], "your rules"), "");
   // A cd into the sandbox's /tmp folder carries over: checked in the sandbox's view.
   const roots = ["/home/dev/projects/shop", "/tmp/r40-extra"];

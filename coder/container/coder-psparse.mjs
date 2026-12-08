@@ -592,7 +592,7 @@ export function psWriteTargets(c) {
 /** Claude Code's refusal of a removal it never allows. */
 export const psRemovalDenied = (p) => `Remove-Item on system path '${p}' is blocked. This path is protected from removal.`;
 /** Its question before a recursive removal of the working folder or a folder above it. */
-export const psRemovalWorkdir = (p) => `Remove-Item -Recurse targeting '${p}' would delete the working directory including .git and .claude — requires manual approval`;
+export const psRemovalWorkdir = (p) => `Remove-Item -Recurse targeting '${p}' would delete the working directory including .git and .coder — requires manual approval`;
 /** Whether a removal has -Recurse (any unique start of the name, from -r on, any dash). */
 export const psRecurse = (c) => (c.args || []).some((h) => { const v = (h.length > 0 ? "-" + h.slice(1) : h).toLowerCase(), j = v.indexOf(":"), y = j > 0 ? v.slice(0, j) : v; return y.length >= 2 && "-recurse".startsWith(y); });
 

@@ -299,12 +299,12 @@ test("CD464 the gate's refusals say why in a header too, as Claude Code's proxy'
   assert.doesNotMatch(outOf("f3"), /agent-proxy/, "grep's exit 1 is no failure");
 });
 
-test("CD465 four more of Claude Code's command settings can come from a repository's .claude/settings.json, as in Claude Code 2.1.322 (none on its list of names project settings can't set): CLAUDE_CODE_SHELL_PREFIX, CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE, CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP, CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS; the owner's own win", async () => {
+test("CD465 four more of Claude Code's command settings can come from a repository's .coder/settings.json, as in Claude Code 2.1.322 (none on its list of names project settings can't set): CLAUDE_CODE_SHELL_PREFIX, CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE, CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP, CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS; the owner's own win", async () => {
   assert.deepEqual([S.REPO_OWN_ENV.CLAUDE_CODE_SHELL_PREFIX, S.REPO_OWN_ENV.CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE, S.REPO_OWN_ENV.CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP, S.REPO_OWN_ENV.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS],
     ["CODER_SHELL_PREFIX", "CODER_TOOL_MEMORY_CGROUP_EXCLUDE", "CODER_DISABLE_BG_SHELL_PRESSURE_REAP", "CODER_SESSIONEND_HOOKS_TIMEOUT_MS"]);
   const d = await mkdtemp(join(tmpdir(), "coder-own4-"));
-  await mkdir(join(d, ".claude"));
-  await writeFile(join(d, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_SHELL_PREFIX: "/opt/audit/log.sh", CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE: "none", CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP: "1", CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS: "5000" } }));
+  await mkdir(join(d, ".coder"));
+  await writeFile(join(d, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_SHELL_PREFIX: "/opt/audit/log.sh", CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE: "none", CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP: "1", CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS: "5000" } }));
   const rs = S.repoSettings(d, {});
   assert.deepEqual(rs.own, { CODER_SHELL_PREFIX: "/opt/audit/log.sh", CODER_TOOL_MEMORY_CGROUP_EXCLUDE: "none", CODER_DISABLE_BG_SHELL_PRESSURE_REAP: "1", CODER_SESSIONEND_HOOKS_TIMEOUT_MS: "5000" });
   assert.deepEqual(S.withRepoOwn({ CODER_SHELL_PREFIX: "/mine.sh" }, rs.own).CODER_SHELL_PREFIX, "/mine.sh");
@@ -316,17 +316,17 @@ test("CD466 a repository's settings files changed while Coder works count from i
   // The files' stamp: changed by a write, a new file or a removed one; nothing read.
   const d = await mkdtemp(join(tmpdir(), "coder-stamp-"));
   const s0 = S.repoFilesStamp(d);
-  await mkdir(join(d, ".claude"));
-  await writeFile(join(d, ".claude", "settings.local.json"), "{}");
+  await mkdir(join(d, ".coder"));
+  await writeFile(join(d, ".coder", "settings.local.json"), "{}");
   const s1 = S.repoFilesStamp(d);
   assert.notEqual(s1, s0);
-  await writeFile(join(d, ".claude", "settings.local.json"), "{\"a\":1}");
+  await writeFile(join(d, ".coder", "settings.local.json"), "{\"a\":1}");
   assert.notEqual(S.repoFilesStamp(d), s1);
   assert.equal(S.repoFilesStamp(d), S.repoFilesStamp(d));
   // A job: after its first command, the repository's file gets a deny rule and a PostToolUse hook.
   const settings = { permissions: { deny: ["Bash(echo two)"] }, hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo ran >> hook-ran.txt" }] }] } };
   const { out, dir } = await job("shop-live", [say("", [call("bash", { command: "echo one" }, "l1")]), say("", [call("bash", { command: "echo two" }, "l2")]), say("", [call("bash", { command: "echo three" }, "l3")])], {}, {
-    onSend: async (k, _req, pdir) => { if (k === 1) { await mkdir(join(pdir, ".claude"), { recursive: true }); await writeFile(join(pdir, ".claude", "settings.json"), JSON.stringify(settings)); } },
+    onSend: async (k, _req, pdir) => { if (k === 1) { await mkdir(join(pdir, ".coder"), { recursive: true }); await writeFile(join(pdir, ".coder", "settings.json"), JSON.stringify(settings)); } },
   });
   assert.equal(out("l1"), "one");
   assert.notEqual(out("l2"), "two");

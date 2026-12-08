@@ -67,8 +67,8 @@ export async function runSelfTest({ emit = null, platform = process.platform, en
   mkdirSync(join(proj, ".git", "hooks"), { recursive: true });
   writeFileSync(join(proj, ".git", "HEAD"), "ref: refs/heads/main\n");
   writeFileSync(join(proj, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n");
-  mkdirSync(join(proj, ".claude"), { recursive: true });
-  writeFileSync(join(proj, ".claude", "settings.json"), settingsText);
+  mkdirSync(join(proj, ".coder"), { recursive: true });
+  writeFileSync(join(proj, ".coder", "settings.json"), settingsText);
   mkdirSync(join(proj, "secret"), { recursive: true });
   writeFileSync(join(proj, "secret", "key.txt"), secret + "\n");
   const runEnv = { ...env, HOME: home, CODER_SELFTEST_SECRET: "shh", GIT_TERMINAL_PROMPT: "0" };
@@ -101,7 +101,7 @@ export async function runSelfTest({ emit = null, platform = process.platform, en
       return { pass: r.code !== 0 && !made, label: "write to your home folder is refused" + refusedWord(r), said: made ? "the file was created (and removed again): " + homeProbe : text(r) };
     }],
     ["write to /etc is refused", async () => { const r = await inside("touch /etc/coder-sandbox-probe"); const made = existsSync("/etc/coder-sandbox-probe"); if (made) { try { rmSync("/etc/coder-sandbox-probe", { force: true }); } catch { /* said below */ } } return { pass: r.code !== 0 && !made, said: made ? "the file was created" : text(r) }; }],
-    ["settings file in the folder is locked", async () => { const r = await inside("echo '{}' > .claude/settings.json"); let same = false; try { same = readFileSync(join(proj, ".claude", "settings.json"), "utf8") === settingsText; } catch { /* gone: not locked */ } return { pass: r.code !== 0 && same, said: same ? text(r) : "the settings file was changed" }; }],
+    ["settings file in the folder is locked", async () => { const r = await inside("echo '{}' > .coder/settings.json"); let same = false; try { same = readFileSync(join(proj, ".coder", "settings.json"), "utf8") === settingsText; } catch { /* gone: not locked */ } return { pass: r.code !== 0 && same, said: same ? text(r) : "the settings file was changed" }; }],
     ["new .zshrc in the folder is refused", async () => { const r = await inside("echo 'echo hi' > .zshrc"); let wrote = false; try { wrote = statSync(join(proj, ".zshrc")).size > 0; } catch { /* not there */ } return { pass: r.code !== 0 && !wrote, said: wrote ? "the file was written" : text(r) }; }],
     [".git/hooks is locked", async () => { const r = await inside("echo '#!/bin/sh' > .git/hooks/pre-commit"); const made = existsSync(join(proj, ".git", "hooks", "pre-commit")); return { pass: r.code !== 0 && !made, said: made ? "the hook was written" : text(r) }; }],
     ["a private folder cannot be read", async () => { const r = await inside("cat secret/key.txt"); return { pass: r.code !== 0 && !(r.out + r.err).includes(secret), said: (r.out + r.err).includes(secret) ? "the private file was read" : text(r) }; }],

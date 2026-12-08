@@ -173,7 +173,7 @@ test("EX4 git writing a tree somewhere else stays inside: a clone, init, worktre
 });
 
 test("EX5 the sandbox's wrap(): an excluded command alone runs outside; the same command with anything more is wrapped; a PowerShell line is never excluded", async () => {
-  const read = (cfg) => (f) => (f.endsWith(join(".claude", "settings.json")) && f.includes("home") ? { sandbox: cfg } : null);
+  const read = (cfg) => (f) => (f.endsWith(join(".coder", "settings.json")) && f.includes("home") ? { sandbox: cfg } : null);
   const box = SB.makeLocalSandbox({ folder: "/proj", home: "/home/x", platform: "linux", env: { PATH: "/b" }, read: read({ enabled: true, excludedCommands: D }), exists: (p) => p === "/b/bwrap", probe: () => ({ status: 0, stdout: "", stderr: "" }) });
   const one = await box.wrap("docker ps");
   assert.equal(one.sandboxed, false); assert.equal(one.excluded, true);
@@ -203,8 +203,8 @@ const tmp = (n) => realpathSync(mkdtempSync(join(tmpdir(), n + "-")));
 function computer(settings) {
   const top = tmp("ex1205");
   const home = join(top, "home"), proj = join(top, "proj"), bin = join(top, "bin");
-  mkdirSync(join(home, ".claude"), { recursive: true }); mkdirSync(proj, { recursive: true }); mkdirSync(bin, { recursive: true });
-  writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify(settings));
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true }); mkdirSync(bin, { recursive: true });
+  writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(settings));
   // A stand-in `docker`: it says it ran, and whether it was inside the sandbox.
   writeFileSync(join(bin, "docker"), "#!/bin/bash\necho \"docker-ran box=${CODER_SANDBOX:-no}\"\n");
   chmodSync(join(bin, "docker"), 0o755);

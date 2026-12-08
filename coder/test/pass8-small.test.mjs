@@ -209,11 +209,11 @@ test("CD435 a note goes with Yes and No only (Claude Code: \"don't ask again\" a
   assert.ok(!always.join("\n").includes("use the lockfile"));
 });
 
-test("CD436 a chat with several repositories reads no repository's .claude settings: rules, env, command settings or hooks (Claude Code's cloud session then works from a folder outside all of them)", () => {
+test("CD436 a chat with several repositories reads no repository's .coder settings: rules, env, command settings or hooks (Claude Code's cloud session then works from a folder outside all of them)", () => {
   const d = mkdtempSync(join(tmpdir(), "coder-several-"));
   try {
-    mkdirSync(join(d, ".claude"));
-    writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(curl *)"] }, env: { FOO: "1" }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }] } }));
+    mkdirSync(join(d, ".coder"));
+    writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(curl *)"] }, env: { FOO: "1" }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }] } }));
     const one = S.repoSettings(d, {}), many = S.repoSettings(d, { several: true });
     assert.deepEqual([one.deny, one.env], [["Bash(curl *)"], { FOO: "1" }], "one repository: its settings");
     assert.deepEqual([many.deny, many.env], [[], {}], "several: none");

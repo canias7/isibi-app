@@ -214,7 +214,7 @@ test("TS8 in a chat (ENABLE_TOOL_SEARCH unset): the first request leaves the def
   assert.ok(!JSON.stringify(toResponsesInput(next.seen[0].messages)).includes("toolDefs"));
 });
 
-test("TS9 ENABLE_TOOL_SEARCH from the chat's environment, or the repository's .claude/settings.json env (one of the variables Claude Code applies from any settings file); false sends every tool, connectors included (no cap of 80 since 2026-11-14), with no connector_search", async () => {
+test("TS9 ENABLE_TOOL_SEARCH from the chat's environment, or the repository's .coder/settings.json env (one of the variables Claude Code applies from any settings file); false sends every tool, connectors included (no cap of 80 since 2026-11-14), with no connector_search", async () => {
   assert.equal(S.REPO_OWN_ENV.ENABLE_TOOL_SEARCH, "ENABLE_TOOL_SEARCH");
   assert.match(read("container/server.mjs"), /toolSearch: rawVars\.ENABLE_TOOL_SEARCH,/);
   const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
@@ -222,8 +222,8 @@ test("TS9 ENABLE_TOOL_SEARCH from the chat's environment, or the repository's .c
   const { join } = await import("node:path");
   const dir = mkdtempSync(join(tmpdir(), "coder-ts-"));
   try {
-    mkdirSync(join(dir, ".claude"));
-    writeFileSync(join(dir, ".claude", "settings.json"), JSON.stringify({ env: { ENABLE_TOOL_SEARCH: "false" } }));
+    mkdirSync(join(dir, ".coder"));
+    writeFileSync(join(dir, ".coder", "settings.json"), JSON.stringify({ env: { ENABLE_TOOL_SEARCH: "false" } }));
     const own = S.repoSettings(dir).own;
     assert.equal(S.withRepoOwn({}, own).ENABLE_TOOL_SEARCH, "false", "the repository's");
     assert.equal(S.withRepoOwn({ ENABLE_TOOL_SEARCH: "auto" }, own).ENABLE_TOOL_SEARCH, "auto", "the chat's environment wins");

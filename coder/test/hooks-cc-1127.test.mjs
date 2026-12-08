@@ -68,17 +68,17 @@ test("HK6 WorktreeRemove: non-zero with the folder still there fails; a hook tha
 });
 
 test("HK7 InstructionsLoaded: the instruction files at session start and lazy loads; never AGENTS.md", () => {
-  const pieces = [{ key: "i:CLAUDE.md" }, { key: "i:CLAUDE.local.md" }, { key: "i:AGENTS.md" }, { key: "i:.claude/rules/ts.md" }, { key: "i:YOUR MEMORY FOR THIS REPO" }, { key: "s:X" }];
+  const pieces = [{ key: "i:CODER.md" }, { key: "i:CODER.local.md" }, { key: "i:AGENTS.md" }, { key: "i:.coder/rules/ts.md" }, { key: "i:YOUR MEMORY FOR THIS REPO" }, { key: "s:X" }];
   assert.deepEqual(E.instructionFiles(pieces, "/repo"), [
-    { file_path: "/repo/CLAUDE.md", memory_type: "Project", load_reason: "session_start" },
-    { file_path: "/repo/CLAUDE.local.md", memory_type: "Local", load_reason: "session_start" },
-    { file_path: "/repo/.claude/rules/ts.md", memory_type: "Project", load_reason: "session_start" },
+    { file_path: "/repo/CODER.md", memory_type: "Project", load_reason: "session_start" },
+    { file_path: "/repo/CODER.local.md", memory_type: "Local", load_reason: "session_start" },
+    { file_path: "/repo/.coder/rules/ts.md", memory_type: "Project", load_reason: "session_start" },
   ]);
   assert.equal(E.instructionFiles(pieces, "/repo", "compact")[0].load_reason, "compact");
-  const out = "file text\n\n" + E.LAZY_HEAD + ", from…:\n— .claude/rules/api.md:\nrule\n\n— src/CLAUDE.md:\nnested";
+  const out = "file text\n\n" + E.LAZY_HEAD + ", from…:\n— .coder/rules/api.md:\nrule\n\n— src/CODER.md:\nnested";
   assert.deepEqual(E.lazyInstructionFiles(out, "/repo", "/repo/src/a.ts"), [
-    { file_path: "/repo/.claude/rules/api.md", memory_type: "Project", load_reason: "path_glob_match", trigger_file_path: "/repo/src/a.ts" },
-    { file_path: "/repo/src/CLAUDE.md", memory_type: "Project", load_reason: "nested_traversal", trigger_file_path: "/repo/src/a.ts" },
+    { file_path: "/repo/.coder/rules/api.md", memory_type: "Project", load_reason: "path_glob_match", trigger_file_path: "/repo/src/a.ts" },
+    { file_path: "/repo/src/CODER.md", memory_type: "Project", load_reason: "nested_traversal", trigger_file_path: "/repo/src/a.ts" },
   ]);
   assert.equal(H.hooksOutcome("InstructionsLoaded", [{ hook: { type: "command" }, result: { kind: "ok", json: { systemMessage: "x", continue: false } } }]).messages.length, 0);
 });

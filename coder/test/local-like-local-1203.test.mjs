@@ -27,19 +27,19 @@ const callTool = (name, args, id = "c1") => ({ message: { role: "assistant", con
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "ll1203-")));
   const home = join(top, "home"), proj = join(top, "proj");
-  mkdirSync(join(home, ".claude", "rules"), { recursive: true });
-  mkdirSync(join(home, ".claude", "skills", "my-helper"), { recursive: true });
+  mkdirSync(join(home, ".coder", "rules"), { recursive: true });
+  mkdirSync(join(home, ".coder", "skills", "my-helper"), { recursive: true });
   mkdirSync(proj, { recursive: true });
-  writeFileSync(join(home, ".claude", "CLAUDE.md"), "USER-LEVEL-INSTRUCTION-7781: always say hello.\n");
-  writeFileSync(join(home, ".claude", "rules", "style.md"), "USER-RULE-5521: tabs, not spaces.\n");
+  writeFileSync(join(home, ".coder", "CODER.md"), "USER-LEVEL-INSTRUCTION-7781: always say hello.\n");
+  writeFileSync(join(home, ".coder", "rules", "style.md"), "USER-RULE-5521: tabs, not spaces.\n");
   writeFileSync(join(home, "notes.md"), "HOME-IMPORT-9932: imported from the home folder.\n");
-  writeFileSync(join(home, ".claude", "skills", "my-helper", "SKILL.md"), "---\nname: my-helper\ndescription: USER-SKILL-4410 helps with things\n---\nDo the thing.\n");
-  writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({
+  writeFileSync(join(home, ".coder", "skills", "my-helper", "SKILL.md"), "---\nname: my-helper\ndescription: USER-SKILL-4410 helps with things\n---\nDo the thing.\n");
+  writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify({
     env: { FROM_USER_SETTINGS: "yes", SSH_AUTH_SOCK: "/should/not/win" },
     permissions: { deny: ["Bash(rm -rf /)"] },
     hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo \"remote=${CLAUDE_CODE_REMOTE:-unset}\" > \"$HOME/hook-ran.txt\"" }] }] },
   }));
-  writeFileSync(join(proj, "CLAUDE.md"), "Project notes.\n@~/notes.md\n");
+  writeFileSync(join(proj, "CODER.md"), "Project notes.\n@~/notes.md\n");
   spawnSync("git", ["init", "-q"], { cwd: proj });
   return { top, home, proj, done: () => rmSync(top, { recursive: true, force: true }) };
 }
@@ -88,7 +88,7 @@ test("LL1b the login shell's variables are read once from the person's own shell
   assert.deepEqual(RUN.loginShellEnv({ shell: "/bin/zsh", platform: "darwin", run: () => ({ status: 1, stdout: "" }) }), {});
 });
 
-test("LL1c LL2 LL3 LL4 a local turn: commands see the person's environment, no NETWORK line, the local framing, the person's ~/.claude files and @~/ imports", async () => {
+test("LL1c LL2 LL3 LL4 a local turn: commands see the person's environment, no NETWORK line, the local framing, the person's ~/.coder files and @~/ imports", async () => {
   const c = computer();
   try {
     const { r, sent } = await runner(c, [callTool("bash", { command: "env | LC_ALL=C sort; echo PWD=$(pwd)" }), say("Done.")]);
@@ -98,7 +98,7 @@ test("LL1c LL2 LL3 LL4 a local turn: commands see the person's environment, no N
     assert.match(out, new RegExp("^HOME=" + c.home + "$", "m"), "the real home");
     assert.match(out, /^PATH=(.*:)?\/opt\/homebrew\/bin:\/usr\/bin:\/bin/m, "the login shell's PATH: " + (out.match(/^PATH=.*$/m) || [""])[0]);
     assert.match(out, /^SSH_AUTH_SOCK=\/tmp\/ssh-agent\.sock$/m);
-    assert.match(out, /^FROM_USER_SETTINGS=yes$/m, "~/.claude/settings.json env");
+    assert.match(out, /^FROM_USER_SETTINGS=yes$/m, "~/.coder/settings.json env");
     assert.match(out, /^CODER_LOCAL=1$/m);
     for (const bad of ["CODER_CONTROL_KEY", "XAI_API_KEY", "secret-xai", "ELECTRON_RUN_AS_NODE", "IS_SANDBOX=", "proxy-injected", "GIT_CONFIG_COUNT", "GIT_TERMINAL_PROMPT", "CLAUDE_CODE_REMOTE", "TERM=linux", "/opt/node22", "HTTPS_PROXY"]) assert.equal(out.includes(bad), false, bad);
     // The hook from ~/.claude/settings.json ran, without the cloud's mark.
@@ -116,10 +116,10 @@ test("LL1c LL2 LL3 LL4 a local turn: commands see the person's environment, no N
     assert.match(prompt, /Platform: linux/);
     assert.match(prompt, /Shell: bash/);
     assert.match(prompt, /Only create a commit when the owner asks you to; never push unless they ask/);
-    assert.match(prompt, /USER-LEVEL-INSTRUCTION-7781/, "~/.claude/CLAUDE.md");
-    assert.match(prompt, /USER-RULE-5521/, "~/.claude/rules");
-    assert.match(prompt, /HOME-IMPORT-9932/, "@~/notes.md from the project's CLAUDE.md");
-    assert.match(prompt, /my-helper/, "~/.claude/skills");
+    assert.match(prompt, /USER-LEVEL-INSTRUCTION-7781/, "~/.coder/CODER.md");
+    assert.match(prompt, /USER-RULE-5521/, "~/.coder/rules");
+    assert.match(prompt, /HOME-IMPORT-9932/, "@~/notes.md from the project's CODER.md");
+    assert.match(prompt, /my-helper/, "~/.coder/skills");
     // Tools: no cloud-only GitHub or environment tools; worktrees stay.
     // (Most tools are offered through tool_search, named in a message: the whole request is looked at.)
     for (const n of ["pull_request", "push_branch", "auto_fix", "get_environment", "update_environment"]) assert.equal(prompt.includes(n), false, n);
@@ -158,10 +158,10 @@ test("LL4b user-level rules, agents and hook marks", () => {
   // ~/.claude/agents after the project's, only in a local chat's commands.
   const c = computer();
   try {
-    mkdirSync(join(c.home, ".claude", "agents"), { recursive: true });
-    writeFileSync(join(c.home, ".claude", "agents", "helper.md"), "---\nname: home-helper\ndescription: from home\n---\nHi.\n");
+    mkdirSync(join(c.home, ".coder", "agents"), { recursive: true });
+    writeFileSync(join(c.home, ".coder", "agents", "helper.md"), "---\nname: home-helper\ndescription: from home\n---\nHi.\n");
     const run = (local) => agentFilesOf(spawnSync("bash", ["-c", agentFilesScript()], { cwd: c.proj, env: { PATH: process.env.PATH, HOME: c.home, ...(local ? { CODER_LOCAL: "1" } : {}) }, encoding: "utf8" }).stdout);
-    assert.ok(run(true).some((f) => /home-helper/.test(f.text)), "a local chat reads ~/.claude/agents");
+    assert.ok(run(true).some((f) => /home-helper/.test(f.text)), "a local chat reads ~/.coder/agents");
     assert.equal(run(false).length, 0, "the cloud doesn't");
   } finally { c.done(); }
   // A hook in a local chat has no CLAUDE_CODE_REMOTE; in the cloud it still has it.

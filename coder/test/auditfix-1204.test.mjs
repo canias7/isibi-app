@@ -530,7 +530,7 @@ test("AX8 browser: /permissions opens the Permission rules page in a local chat 
 }));
 
 test("AX8b browser: the 'Trust this folder?' window says what really applies: hooks once trusted, allow rules and extra folders only after the box on the Permission rules page", skip, () => withBrowser(async (browser) => {
-  const grants = { allow: ["Bash(npm test *)"], dirs: ["/Users/ana/notes"], mode: "acceptEdits", hooks: ["PreToolUse: ./check.sh"], files: [".claude/settings.json"], bad: [] };
+  const grants = { allow: ["Bash(npm test *)"], dirs: ["/Users/ana/notes"], mode: "acceptEdits", hooks: ["PreToolUse: ./check.sh"], files: [".coder/settings.json"], bad: [] };
   const { p, errors } = await site(browser, { bridgeOpts: { grants } });
   await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
   await p.evaluate(() => { window.__choose = "/Users/ana/blog"; });
@@ -557,7 +557,7 @@ test("AX8c the words match: the box named in the trust window is the one on the 
   const run = async (trust) => {
     const c = computer();
     try {
-      mkdirSync(join(c.proj, ".claude")); writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(npm run *)"] } }));
+      mkdirSync(join(c.proj, ".coder")); writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(npm run *)"] } }));
       const r = await runner(c, [callTool("bash", { command: "npm run build" }), say("Done.")]);
       const project = "local-ax8" + (trust ? "t" : "n");
       await r.call("POST", "/turn", { project, messages: [], rules: { allow: [], ...(trust ? { trust: true } : {}) }, text: "go", mode: "default" });

@@ -1335,11 +1335,11 @@ export function hooksForTurn(root, account, { github = false, several = false, t
   // outside all of them: Bash docs pass 8.)
   if (!github && !several && root) {
     let inside = false;
-    try { const rr = realpathSync(root), cd = realpathSync(join(root, ".claude")); inside = cd.startsWith(rr + sep); } catch { inside = false; }
+    try { const rr = realpathSync(root), cd = realpathSync(join(root, ".coder")); inside = cd.startsWith(rr + sep); } catch { inside = false; }
     for (const f of inside ? ["settings.json", "settings.local.json"] : []) {
       let fd = null;
       try {
-        fd = openSync(join(root, ".claude", f), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); // never waits on a pipe (I52)
+        fd = openSync(join(root, ".coder", f), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); // never waits on a pipe (I52)
         const st = fstatSync(fd);
         if (!st.isFile() || st.size > 1_000_000) continue;
         const buf = Buffer.alloc(st.size);
@@ -1377,17 +1377,17 @@ export function hooksForTurn(root, account, { github = false, several = false, t
  */
 export function repoFilesStamp(root) {
   if (!root) return "";
-  return ["settings.json", "settings.local.json"].map((f) => { try { const st = lstatSync(join(root, ".claude", f)); return st.ino + ":" + st.size + ":" + st.mtimeMs + ":" + st.ctimeMs; } catch { return "-"; } }).join("|");
+  return ["settings.json", "settings.local.json"].map((f) => { try { const st = lstatSync(join(root, ".coder", f)); return st.ino + ":" + st.size + ":" + st.mtimeMs + ":" + st.ctimeMs; } catch { return "-"; } }).join("|");
 }
 export function repoSettingsFiles(root) {
   const out = [];
   if (!root) return out;
   let inside = false;
-  try { const rr = realpathSync(root), cd = realpathSync(join(root, ".claude")); inside = cd.startsWith(rr + sep); } catch { inside = false; }
+  try { const rr = realpathSync(root), cd = realpathSync(join(root, ".coder")); inside = cd.startsWith(rr + sep); } catch { inside = false; }
   for (const f of inside ? ["settings.json", "settings.local.json"] : []) {
     let fd = null;
     try {
-      fd = openSync(join(root, ".claude", f), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); // never waits on a pipe (I52)
+      fd = openSync(join(root, ".coder", f), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); // never waits on a pipe (I52)
       const st = fstatSync(fd);
       if (!st.isFile() || st.size > 1_000_000) continue;
       const buf = Buffer.alloc(st.size);
@@ -1732,8 +1732,8 @@ export function repoSettings(root, { trust = false, github = false, several = fa
     const allow = list("allow"), dirs = (Array.isArray(p.additionalDirectories) ? p.additionalDirectories : []).filter((x) => typeof x === "string" && x.trim() && x.length <= 400).map((x) => x.trim());
     if (trust) { out.allow.push(...allow); out.dirs.push(...dirs); }
     else {
-      if (allow.length) out.held.push({ file: ".claude/" + file, key: "permissions.allow", n: allow.length });
-      if (dirs.length) out.held.push({ file: ".claude/" + file, key: "additionalDirectories", n: dirs.length });
+      if (allow.length) out.held.push({ file: ".coder/" + file, key: "permissions.allow", n: allow.length });
+      if (dirs.length) out.held.push({ file: ".coder/" + file, key: "additionalDirectories", n: dirs.length });
     }
     if (j.env && typeof j.env === "object" && !Array.isArray(j.env)) {
       for (const [k, v] of Object.entries(j.env).slice(0, 50)) {
@@ -1780,7 +1780,7 @@ export function repoSettings(root, { trust = false, github = false, several = fa
     if (typeof j.maxEffortLevel === "string" && EFFORT_ORDER.includes(j.maxEffortLevel)) out.maxEffort = j.maxEffortLevel;
     // (Claude Code's attribution and includeCoAuthoredBy, the later file over the earlier. M-c-40.)
     out.attribution = attributionFrom(j, out.attribution);
-    for (const k of ["claudeMdExcludes", "coderMdExcludes"]) for (const x of Array.isArray(j[k]) ? j[k] : []) if (typeof x === "string" && x.trim() && x.length <= 400) out.mdExcludes.push(x.trim());
+    for (const k of ["coderMdExcludes"]) for (const x of Array.isArray(j[k]) ? j[k] : []) if (typeof x === "string" && x.trim() && x.length <= 400) out.mdExcludes.push(x.trim());
   }
   const cap = (a, n) => [...new Set(a)].slice(0, n);
   out.deny = cap(out.deny, 200); out.ask = cap(out.ask, 200); out.allow = cap(out.allow, 200); out.dirs = cap(out.dirs, 20); out.mdExcludes = cap(out.mdExcludes, 100);
@@ -3453,7 +3453,7 @@ async function excludeJunk(dir, gitRoot) {
   if (text !== old) await writeFile(file, text);
 }
 const SECRET_MARK = "# files that likely hold secrets (Coder)";
-export const LIKELY_SECRET = [".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "id_ecdsa*", "credentials.json", ".claude/settings.local.json", ".coder/settings.local.json"];
+export const LIKELY_SECRET = [".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "id_ecdsa*", "credentials.json", ".coder/settings.local.json"];
 /**
  * WHAT A SAVE LEAVES OUT IS SAID, AND A SUBMODULE MOVED TO ANOTHER COMMIT IS
  * STILL SAVED (the audit, 2026-11-06: keeping root's git out of those folders
@@ -3656,7 +3656,7 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
   if (!top) return no("that folder is not one of this chat's repositories");
   const o = { gitDir: gitDirFor(top, gitRoot), remote: DEFAULT_REMOTE, root };
   if (!(await stat(join(o.gitDir, "HEAD")).then(() => true, () => false))) return no("not in a git repository");
-  const base = join(top, ".claude", "worktrees");
+  const base = join(top, ".coder", "worktrees");
   const go = await quiet({ midTurn: true });
   if (!go) return no(NOT_STOPPED);
   try {
@@ -3803,7 +3803,7 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
       // (THE HELPER-WORKTREE LOCK, 2026-12-01: Claude Code "takes a git worktree lock on the worktree it creates for an agent";
       // only Coder's own reason shape, only a worktree git lists under .claude/worktrees/ of this repository.)
       const p = resolve(String(path || ""));
-      if (!p.startsWith(base + "/")) return no("only a worktree under .claude/worktrees/ of this repository");
+      if (!p.startsWith(base + "/")) return no("only a worktree under .coder/worktrees/ of this repository");
       const list = await gitIn(top, ["worktree", "list", "--porcelain"], o);
       if (!String(list.stdout || "").split("\n").includes("worktree " + p)) return no(p + " is not a worktree of this repository");
       if (op === "lock" && !parseLockReason(reason)) return no("not Coder's lock reason");
@@ -3812,7 +3812,7 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
     }
     if (op === "remove") {
       const p = resolve(String(path || ""));
-      if (!p.startsWith(base + "/")) return no("only a worktree under .claude/worktrees/ of this repository is removed");
+      if (!p.startsWith(base + "/")) return no("only a worktree under .coder/worktrees/ of this repository is removed");
       const list = await gitIn(top, ["worktree", "list", "--porcelain"], o);
       const listed = String(list.stdout || "").split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9));
       if (!listed.includes(p)) return no(p + " is not a worktree of this repository");
@@ -4170,7 +4170,7 @@ export const combinedInstructionNote = (total, count) => "Instruction files are 
  * THE PROJECT FILES /memory LISTS BEFORE THEY EXIST (2026-12-01; memory.md: "The list includes user and project CLAUDE.md
  * entries for files that don't exist yet"; the user one is the account's personal instructions): the project's CLAUDE.md.
  */
-export const MEMORY_NEW_FILES = Object.freeze(["CLAUDE.md"]);
+export const MEMORY_NEW_FILES = Object.freeze(["CODER.md"]);
 /**
  * A NEW RULES FILE FROM /memory (owner, 2026-12-01): .claude/rules/<name>.md, its name lower-case letters, digits, dots,
  * dashes and underscores (".md" added when missing). The rule file's path, or "" when the name can't be one.
@@ -4179,9 +4179,9 @@ export function ruleFileName(name) {
   let n = String(name || "").trim();
   if (n.toLowerCase().endsWith(".md")) n = n.slice(0, -3);
   if (!/^[a-z0-9][a-z0-9._-]{0,59}$/.test(n) || n.includes("..")) return "";
-  return ".claude/rules/" + n + ".md";
+  return ".coder/rules/" + n + ".md";
 }
-export const isMemoryNewFile = (name) => MEMORY_NEW_FILES.includes(name) || (typeof name === "string" && name.startsWith(".claude/rules/") && ruleFileName(name.slice(14)) === name);
+export const isMemoryNewFile = (name) => MEMORY_NEW_FILES.includes(name) || (typeof name === "string" && name.startsWith(".coder/rules/") && ruleFileName(name.slice(".coder/rules/".length)) === name);
 /**
  * Makes `name` (MEMORY_NEW_FILES) empty at the project's top, handed to the folder's owner: `{ ok, made }`, or `{ ok: false,
  * why }` when the folder fails its check, or the project already has a CLAUDE.md, .claude/CLAUDE.md or anything by that name
@@ -4191,15 +4191,15 @@ export async function newMemoryFile(dir, name, { root = PROJECT_ROOT } = {}) {
   if (!isMemoryNewFile(name)) return { ok: false, why: "not a file /memory can create" };
   const bad = await projectDirProblem(dir, root);
   if (bad) return { ok: false, why: bad };
-  if (name.startsWith(".claude/rules/")) {
+  if (name.startsWith(".coder/rules/")) {
     // (Its folders made as real folders: a link at .claude or .claude/rules, or a file there, is refused.)
-    for (const d of [".claude", ".claude/rules"]) {
+    for (const d of [".coder", ".coder/rules"]) {
       const st = await lstat(join(dir, d)).catch(() => null);
       if (st && !st.isDirectory()) return { ok: false, why: d + " is not a plain folder" };
       if (!st) { try { await mkdir(join(dir, d), { mode: 0o755 }); const o = await stat(dir); await chown(join(dir, d), o.uid, o.gid).catch(() => {}); } catch { return { ok: false, why: "could not create " + d }; } }
     }
   }
-  for (const f of name.startsWith(".claude/") ? [name] : [name, ".claude/" + name]) if (await lstat(join(dir, f)).then(() => true, () => false)) return { ok: false, why: f + " is already in the repository" };
+  for (const f of name.startsWith(".coder/") ? [name] : [name, ".coder/" + name]) if (await lstat(join(dir, f)).then(() => true, () => false)) return { ok: false, why: f + " is already in the repository" };
   let fh;
   try {
     fh = await open(join(dir, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
@@ -4214,7 +4214,7 @@ export async function newMemoryFile(dir, name, { root = PROJECT_ROOT } = {}) {
  * as a new plain file renamed into place) or "delete". Never through a link: .claude and .claude/rules must be plain folders,
  * the file a plain file with one name; anything else is refused. The Worker then saves the change to the chat's branch.
  */
-export const isRepoInstructionFile = (name) => name === "CLAUDE.md" || name === ".claude/CLAUDE.md" || isMemoryNewFile(name);
+export const isRepoInstructionFile = (name) => name === "CODER.md" || name === ".coder/CODER.md" || isMemoryNewFile(name);
 export async function repoMemoryFile(dir, op, name = "", text = "", { root = PROJECT_ROOT } = {}) {
   const bad = await projectDirProblem(dir, root);
   if (bad) return { ok: false, why: bad };
@@ -4235,17 +4235,17 @@ export async function repoMemoryFile(dir, op, name = "", text = "", { root = PRO
   };
   if (op === "list") {
     const files = {};
-    const names = ["CLAUDE.md"];
-    if ((await plainDir(".claude", false)) === "") {
-      names.push(".claude/CLAUDE.md");
-      if ((await plainDir(".claude/rules", false)) === "") for (const n of (await readdir(join(dir, ".claude/rules")).catch(() => [])).sort()) if (isMemoryNewFile(".claude/rules/" + n)) names.push(".claude/rules/" + n);
+    const names = ["CODER.md"];
+    if ((await plainDir(".coder", false)) === "") {
+      names.push(".coder/CODER.md");
+      if ((await plainDir(".coder/rules", false)) === "") for (const n of (await readdir(join(dir, ".coder/rules")).catch(() => [])).sort()) if (isMemoryNewFile(".coder/rules/" + n)) names.push(".coder/rules/" + n);
     }
     for (const f of names) { const t = await readPlain(f); if (typeof t === "string") files[f] = t; }
     return { ok: true, files };
   }
   if (!isRepoInstructionFile(name)) return { ok: false, why: "not a file /memory can change" };
   if (typeof text !== "string" || Buffer.byteLength(text) > CLAUDE_MD_MAX_BYTES) return { ok: false, why: "the text is over 4 MiB" };
-  for (const d of name.startsWith(".claude/rules/") ? [".claude", ".claude/rules"] : name.startsWith(".claude/") ? [".claude"] : []) {
+  for (const d of name.startsWith(".coder/rules/") ? [".coder", ".coder/rules"] : name.startsWith(".coder/") ? [".coder"] : []) {
     const why = await plainDir(d, op === "write");
     if (why === "none") return { ok: false, why: name + " is not in the repository" };
     if (why) return { ok: false, why };
@@ -4325,7 +4325,7 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
       const top = String(dir || "").replace(/\/+$/, "") + "/";
       return dir && t.startsWith(top) && importTarget(dir, "", t) ? { repo: importTarget(dir, "", t) } : { why: "it is outside the repository, and only the repository is on Coder's machine" };
     } else v = join(dirname(from), t);
-    v = v.replace(/\/\.claude\//, "/.coder/").replace(/\/\.coder\/CLAUDE\.md$/, "/.coder/CODER.md");
+    v = v.replace(/\/\.coder\//, "/.coder/").replace(/\/\.coder\/CODER\.md$/, "/.coder/CODER.md");
     if (v === PFILE) return { personal: true };
     if (v.startsWith(RDIR + "/") && names.includes(v.slice(RDIR.length + 1))) return { rule: v.slice(RDIR.length + 1) };
     // (In a local chat, any other file in the person's real home: homeImportText. 2026-12-03.)
@@ -4415,10 +4415,10 @@ export const RULES_CUT_NOTE = "Some of this repository's rule files were not loa
  * other agents' AGENTS.md (Claude Code: "every AGENTS.md and .claude/AGENTS.md" when there is no CLAUDE.md).
  */
 export const CODER_FILES = ["CODER.md", ".coder/CODER.md"];
-export const CLAUDE_FILES = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"];
-export const AGENTS_FILES = ["AGENTS.md", ".coder/AGENTS.md", ".claude/AGENTS.md"];
+export const CLAUDE_FILES = ["CODER.local.md"]; // (Claude Code's CLAUDE.md files are no longer read: owner, 2026-12-08.)
+export const AGENTS_FILES = ["AGENTS.md", ".coder/AGENTS.md"];
 /** A folder's rules: its .coder/rules, else Claude Code's .claude/rules. */
-const RULE_DIRS = [".coder/rules", ".claude/rules"];
+const RULE_DIRS = [".coder/rules"];
 
 /**
  * ONE OF THE REPO'S FILES, READ BY ROOT AS THE AI'S PLAIN FILE (the audit, 2026-11-05/06): never
@@ -4643,7 +4643,7 @@ export async function topNotes(dir, notes) {
   let left = NOTES_MAX;
   for (const n of Array.isArray(notes) ? notes : []) {
     let text = n.text;
-    if (/^(CODER|AGENTS|CLAUDE|CLAUDE\.local)\.md$/.test(n.name)) {
+    if (/^(CODER|AGENTS|CODER\.local)\.md$/.test(n.name)) {
       // (One that is a link inside the project is read through it, as at the job's start: M-f-30.)
       let raw = await plainText(dir, n.name, (NOTES_MAX + 1) * 4);
       if (raw === null) { const l = linkedText(dir, n.name, (NOTES_MAX + 1) * 4); raw = l ? l.text : null; }
@@ -4814,7 +4814,7 @@ export const instructionMode = (v) => (INSTRUCTION_FILE_MODES.includes(v) ? v : 
 /** Whether a folder's AGENTS.md loads: `mine`, the folder (or the project's top) has a CODER.md or CLAUDE.md of its own. */
 export const agentsLoad = (mode, mine) => (mode === "claude-md-and-agents-md" ? true : mode === "claude-md" ? false : !mine);
 /** The chat's line when the project's top has no CLAUDE.md and its AGENTS.md loaded (memory.md's own words). */
-export const agentsLoadedNote = (names) => "no CLAUDE.md found; AGENTS.md loaded: " + names.join(", ");
+export const agentsLoadedNote = (names) => "no CODER.md found; AGENTS.md loaded: " + names.join(", ");
 export async function repoInstructions(dir, { excludes = [], extra = false, withhold = null, mode = INSTRUCTION_FILE_MODES[0] } = {}) {
   mode = instructionMode(mode);
   const notes = [], later = [];
@@ -4875,15 +4875,15 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
       // when the project's top has no instructions of its own, as Claude Code reads AGENTS.md only with no CLAUDE.md, and it
       // loads only on a read, laterNotes. M-f-10.)
       if (later.filter((x) => x.dir !== undefined).length < NESTED_MAX) {
-        const inClaude = list0.some((e) => e.dir && e.name === ".claude") ? await list(rel + "/.claude") : [];
-        const mine = [...(has("CODER.md") ? ["CODER.md"] : []), ...CLAUDE_FILES.filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)))];
+        const inClaude = list0.some((e) => e.dir && e.name === ".coder") ? await list(rel + "/.coder") : [];
+        const mine = [...CODER_FILES, ...CLAUDE_FILES].filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)));
         for (const f of mine) await one(rel, f);
         if ((mode === "claude-md-or-agents-md" ? !mine.length && !found : agentsLoad(mode, true)) && has("AGENTS.md")) await one(rel, "AGENTS.md", true);
       }
       // A SUBFOLDER'S OWN .coder/rules (audit M-f-11; Claude Code's memory.md: "Rules files in a subdirectory's
       // `.claude/rules/`" load on demand, like its CLAUDE.md), else its .claude/rules: each .md file loads once a file under
       // the subfolder is touched; one with `paths:` only for matching files, its globs read from that subfolder.
-      if (list0.some((e) => e.dir && (e.name === ".coder" || e.name === ".claude"))) {
+      if (list0.some((e) => e.dir && (e.name === ".coder"))) {
         const sub = await ruleFiles(list, await rulesDirOf(list, rel), realFolder(dir));
         if (sub.cut) rulesCut = true;
         linkedOut.push(...sub.out);
@@ -4924,7 +4924,7 @@ export async function folderNotes(dir, path, shown, { tool = "read", found = fal
   const rel = projectRel(dir, path);
   if (!rel || !(shown instanceof Set)) return [];
   const parts = rel.split("/");
-  if (parts.length < 2 || [".git", ".coder", ".claude"].includes(parts[0])) return [];
+  if (parts.length < 2 || [".git", ".coder"].includes(parts[0])) return [];
   const { load } = instructionLoader(dir, { excludes, withhold, read: heldText });
   const list = (r) => linkedEntries(dir, r, (x) => heldEntries(dir, x));
   const out = [];
@@ -4945,11 +4945,11 @@ export async function folderNotes(dir, path, shown, { tool = "read", found = fal
     const here = await list(folder);
     if (!here.length) break;
     const has = (n) => here.some((e) => e.file && e.name === n);
-    const inClaude = here.some((e) => e.dir && e.name === ".claude") ? await list(folder + "/.claude") : [];
-    const mine = [...(has("CODER.md") ? ["CODER.md"] : []), ...CLAUDE_FILES.filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)))];
+    const inClaude = here.some((e) => e.dir && e.name === ".coder") ? await list(folder + "/.coder") : [];
+    const mine = [...CODER_FILES, ...CLAUDE_FILES].filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)));
     for (const f of mine) await take(folder + "/" + f);
     if ((mode === "claude-md-or-agents-md" ? !mine.length && !found : agentsLoad(mode, true)) && tool === "read" && has("AGENTS.md")) await take(folder + "/AGENTS.md");
-    if (here.some((e) => e.dir && (e.name === ".coder" || e.name === ".claude"))) {
+    if (here.some((e) => e.dir && (e.name === ".coder"))) {
       const rules = await ruleFiles(list, await rulesDirOf(list, folder));
       for (const r of rules.files) await take(r, folder);
     }
@@ -5031,7 +5031,7 @@ export async function configDirFor(dir, cwd, { gitRoot = GIT_ROOT } = {}) {
       const m = /^gitdir:\s*(.+)$/m.exec(g);
       const rec = m ? resolve(at, m[1].trim()) + "/" : "";
       if (!rec || !recs.some((r) => rec.startsWith(r))) return dir;
-      if (at === dir || at.startsWith(join(dir, ".claude", "worktrees") + "/")) return dir;
+      if (at === dir || at.startsWith(join(dir, ".coder", "worktrees") + "/")) return dir;
       const st = await lstat(at).catch(() => null);
       return st && st.isDirectory() && !st.isSymbolicLink() ? at : dir;
     }
@@ -5110,7 +5110,7 @@ export async function repoSecurityRules(dir) {
   // And Claude Code's own (the owner, 2026-11-09: "Go ahead and do those"; its security-guidance docs: ".claude/security-patterns.yaml
   // … also reads .claude/security-patterns.yml and .claude/security-patterns.json with the same schema"), so a repo set
   // up for Claude Code gets its checks here too. Up to 50 rules in all, as before.
-  for (const [f, kind] of [[".coder/security-patterns.json", "json"], [".coder/security-patterns.yaml", "yaml"], [".coder/security-patterns.yml", "yaml"], [".claude/security-patterns.json", "json"], [".claude/security-patterns.yaml", "yaml"], [".claude/security-patterns.yml", "yaml"]]) {
+  for (const [f, kind] of [[".coder/security-patterns.json", "json"], [".coder/security-patterns.yaml", "yaml"], [".coder/security-patterns.yml", "yaml"]]) {
     const text = await plainText(dir, f, 65536);
     if (text !== null) { const got = parseRulesFile(text, kind); out.push(...got); skipped.push(...(got.skipped || [])); unreadable.push(...(got.unreadable || [])); }
   }
@@ -5502,7 +5502,7 @@ export function dataDirs(data, { setupRoot = SETUP_ROOT, owner = 0, dev = DEV } 
   chmodSync(d.home, 0o755);
   // ITS ~/.claude, as a Claude Code machine has one (Bash docs pass 9: the hooks guide's examples write to ~/.claude/…, which
   // failed here). Made only when nothing is there (never through a link the AI left), then the AI's.
-  try { mkdirSync(join(d.home, ".claude"), { mode: 0o755 }); if (dev) lchownSync(join(d.home, ".claude"), dev.uid, dev.gid); } catch { /* there already */ }
+  try { mkdirSync(join(d.home, ".coder"), { mode: 0o755 }); if (dev) lchownSync(join(d.home, ".coder"), dev.uid, dev.gid); } catch { /* there already */ }
   return d;
 }
 
@@ -6657,9 +6657,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const fromRepo = (n) => !Object.hasOwn(ownerRaw, n) && Object.hasOwn(repoSet.own, n);
     const fromUser = (n) => !Object.hasOwn(ownerRaw, n) && !Object.hasOwn(repoSet.own, n) && Object.hasOwn(mine.user, n);
     const fromLaunch = (n) => !Object.hasOwn(typedRaw, n) && Object.hasOwn(mine.launch, n);
-    const setBy = (n) => (fromRepo(n) ? "this repository's .claude/settings.json sets " + REPO_OWN_FROM[n] : fromUser(n) ? "the owner's ~/.claude/settings.json sets " + mine.userNames[n] : fromLaunch(n) ? "the owner's own environment sets " + mine.names[n] : "this chat's environment sets " + ownerNameFor(ownerTyped, n));
+    const setBy = (n) => (fromRepo(n) ? "this repository's .coder/settings.json sets " + REPO_OWN_FROM[n] : fromUser(n) ? "the owner's ~/.coder/settings.json sets " + mine.userNames[n] : fromLaunch(n) ? "the owner's own environment sets " + mine.names[n] : "this chat's environment sets " + ownerNameFor(ownerTyped, n));
     // (Where a switch was set and under which name, in the owner's words, for a note in the chat: switchProblems.)
-    const switchAt = (n) => (fromRepo(n) ? { name: REPO_OWN_FROM[n], place: "this project's .claude/settings.json" } : fromUser(n) ? { name: mine.userNames[n], place: "your ~/.claude/settings.json" } : fromLaunch(n) ? { name: mine.names[n], place: "your computer's environment" } : { name: ownerNameFor(ownerTyped, n), place: "this chat's environment" });
+    const switchAt = (n) => (fromRepo(n) ? { name: REPO_OWN_FROM[n], place: "this project's .coder/settings.json" } : fromUser(n) ? { name: mine.userNames[n], place: "your ~/.coder/settings.json" } : fromLaunch(n) ? { name: mine.names[n], place: "your computer's environment" } : { name: ownerNameFor(ownerTyped, n), place: "this chat's environment" });
     // THE POWERSHELL TOOL (coder-ps.mjs; Claude Code's CLAUDE_CODE_USE_POWERSHELL_TOOL, opt-in on Linux), on a machine with pwsh;
     // without one, the owner is told (Claude Code: "the tool requires PowerShell 7 or later: install pwsh").
     const psWanted = varOn(rawVars.CODER_USE_POWERSHELL_TOOL);
@@ -6701,7 +6701,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (ev) SBX_SAID.set(project, { on: ev.on, said: ev.on && !ev.available ? ev.why : null });
       if (ev && ev.on && ev.available) { const st = sbxCfg(LOCAL_SANDBOX); t.sbxNote = sandboxNote(ev, st && st.cfg, { folder: LOCAL_DIR || "", ps: !!psOn }); }
     }
-    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .claude/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." });
+    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .coder/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." });
     const keepHome = /^(1|true|yes|on)$/i.test(String(rawVars.CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR ?? "").trim());
     // A POWERSHELL COMMAND STARTED DIRECTLY (2026-12-05, Windows without Git Bash): the program that was found (pwsh.exe, else
     // powershell.exe), the reference app's flags, the command in its script (coder-ps.mjs psScript, with Windows' output line),
@@ -6876,7 +6876,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     if (LOCAL) netNote = "";
     else if (!net.limited) netNote = "\n\nNETWORK: FULL. This chat's environment allows any site on the internet (the owner can limit it in Environment, Network access).";
     // THE COMMANDS' TIMEOUTS, when the environment's variables change them (Claude Code: BASH_DEFAULT_TIMEOUT_MS, BASH_MAX_TIMEOUT_MS).
-    if (t.tmo.defaultMs !== 120_000 || t.tmo.maxMs !== 600_000 || (!t.bgForever && t.tmo.bgDefaultMs !== BG_LIMIT_MS)) netNote += "\n\nCOMMAND TIMEOUTS (" + (fromRepo("BASH_DEFAULT_TIMEOUT_MS") || fromRepo("BASH_MAX_TIMEOUT_MS") ? "this repository's .claude/settings.json" : (LOCAL ? "the owner's settings" : "this chat's environment")) + " sets BASH_DEFAULT_TIMEOUT_MS or BASH_MAX_TIMEOUT_MS): a command's timeout is " + t.tmo.defaultMs + " ms by default, at most " + t.tmo.maxMs + " ms" + (t.bgForever ? "." : "; a background command's time limit is " + Math.round(t.tmo.bgDefaultMs / 60000) + " minutes by default, at most " + Math.round(t.tmo.bgMaxMs / 60000) + " minutes.");
+    if (t.tmo.defaultMs !== 120_000 || t.tmo.maxMs !== 600_000 || (!t.bgForever && t.tmo.bgDefaultMs !== BG_LIMIT_MS)) netNote += "\n\nCOMMAND TIMEOUTS (" + (fromRepo("BASH_DEFAULT_TIMEOUT_MS") || fromRepo("BASH_MAX_TIMEOUT_MS") ? "this repository's .coder/settings.json" : (LOCAL ? "the owner's settings" : "this chat's environment")) + " sets BASH_DEFAULT_TIMEOUT_MS or BASH_MAX_TIMEOUT_MS): a command's timeout is " + t.tmo.defaultMs + " ms by default, at most " + t.tmo.maxMs + " ms" + (t.bgForever ? "." : "; a background command's time limit is " + Math.round(t.tmo.bgDefaultMs / 60000) + " minutes by default, at most " + Math.round(t.tmo.bgMaxMs / 60000) + " minutes.");
     // BACKGROUND COMMANDS OFF, AND OUTPUT SIZES, when the environment sets them (see bashOutputLimits and t.noBg).
     if (t.noBg) netNote += "\n\nBACKGROUND COMMANDS ARE OFF (" + setBy("CODER_DISABLE_BACKGROUND_TASKS") + "): bash has no run_in_background, and a command still running at its timeout is stopped, not moved to the background. Start a server or watcher only for a bounded check (for example `timeout 20 npm run dev`), never to keep it running.";
     if (t.outLimits.inlineMax !== OUT_INLINE || t.outLimits.readBack !== OUT_INLINE) netNote += "\n\nCOMMAND OUTPUT SIZES (" + setBy(t.outLimits.inlineMax !== OUT_INLINE ? "CODER_BASH_OUTPUT_MAX_CHARS" : "BASH_MAX_OUTPUT_LENGTH") + "): output of a command that worked comes back inline up to " + Math.min(t.outLimits.inlineMax, t.outLimits.readBack).toLocaleString("en-US") + " characters, past that as a file and a preview; a failure's excerpt is cut from its first " + t.outLimits.readBack.toLocaleString("en-US") + " characters.";
@@ -6921,7 +6921,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const otherRoots = workRoots.slice(1);
     // ONE THAT IS NOT THERE IS SAID, not left out without a word (round 5).
     t.dirsMissingSaid = new Set(ownAdded.missing);
-    for (const said of [missingDirsSaid(ownAdded.missing, "your rules", !!t.box), missingDirsSaid(repoAdded.missing, "this repository's .claude/settings.json", !!t.box)]) if (said) t.events.push({ at: Date.now(), type: "note", text: said });
+    for (const said of [missingDirsSaid(ownAdded.missing, "your rules", !!t.box), missingDirsSaid(repoAdded.missing, "this repository's .coder/settings.json", !!t.box)]) if (said) t.events.push({ at: Date.now(), type: "note", text: said });
     // THE WORKING FOLDERS' OWN INSTRUCTIONS, with CODER_ADDITIONAL_DIRECTORIES_CODER_MD on (see extraInstructions): read by root
     // only from a folder the sandbox shares with the machine (the chat's folders, dev's home); one of the sandbox's own (its
     // /tmp) is the AI's alone, so Coder is told to read its instructions itself.
@@ -6930,7 +6930,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const more = await extraInstructions(addDirs.filter(shared), notes);
       notes.push(...more.notes);
       later.push(...more.later);
-      for (const d of addDirs.filter((x) => !shared(x))) notes.push({ name: d + "/CODER.md", text: "[The working folder " + d + " is in your commands' own space (their sandbox), so its instructions (CODER.md, CLAUDE.md or AGENTS.md there, and .coder/rules) are not loaded here. Read them with the read tool if it has any.]" });
+      for (const d of addDirs.filter((x) => !shared(x))) notes.push({ name: d + "/CODER.md", text: "[The working folder " + d + " is in your commands' own space (their sandbox), so its instructions (CODER.md or AGENTS.md there, and .coder/rules) are not loaded here. Read them with the read tool if it has any.]" });
     }
     // WHERE THE LAST MESSAGE'S COMMANDS LEFT OFF (see above), in the commands' own view.
     const askedCwd = typeof body.cwd === "string" ? body.cwd.slice(0, 4096) : "";
@@ -7069,7 +7069,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       piece("s:THE SANDBOX", t.sbxNote || ""),
       piece("s:WHERE YOUR COMMANDS RUN", "\n\nWHERE YOUR COMMANDS RUN: the project is in " + home0 + ". "),
       piece("s:WHERE YOUR NEXT COMMAND STARTS", keepHome
-        ? "Every command starts there (" + (fromRepo("CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR") ? "this repository's .claude/settings.json sets CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR" : "the owner's variables set CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR") + "): a cd lasts for that one command only."
+        ? "Every command starts there (" + (fromRepo("CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR") ? "this repository's .coder/settings.json sets CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR" : "the owner's variables set CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR") + "): a cd lasts for that one command only."
         : "Your next command starts in " + saidDir(t.cwd) + (t.cwd !== home0 ? " (where an earlier cd left it)" : t.cwdWas ? " (an earlier cd had left it in " + saidDir(t.cwdWas) + ", which is gone or not inside the project now)" : "") + "."),
       piece("s:HOW A CD CARRIES OVER", (keepHome ? "" : " A cd carries over to your later commands, in this message and the next ones, when the command succeeds and stays inside the project or this chat's other repositories; if it leaves them, the next command starts back in " + home0 + " (\"Shell cwd was reset to\" says so). A command in the background never moves it.") +
         " Give the file tools full paths (a short path counts from where your commands start); grep and glob search from there when given no path."),
@@ -8361,7 +8361,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         try {
           r = saveWorkflowScript(dir, script, {
             lstat: (f) => { try { return { symlink: lstatSync(f).isSymbolicLink() }; } catch { return null; } },
-            mkdir: (f) => { mkdirSync(f, { recursive: true }); if (owner) { try { chownSync(join(dir, ".claude"), owner.uid, owner.gid); chownSync(f, owner.uid, owner.gid); } catch { /* not ours to change */ } } },
+            mkdir: (f) => { mkdirSync(f, { recursive: true }); if (owner) { try { chownSync(join(dir, ".coder"), owner.uid, owner.gid); chownSync(f, owner.uid, owner.gid); } catch { /* not ours to change */ } } },
             write: (f, text) => { writeFileSync(f, text); if (owner) { try { chownSync(f, owner.uid, owner.gid); } catch { /* not ours to change */ } } },
           });
         } catch (e) { r = { error: "it could not be written: " + String(e && e.message || e).slice(0, 200) }; }

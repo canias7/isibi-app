@@ -21,7 +21,7 @@ const agentExec = (files) => async (x) => (x.command === G.agentFilesScript() ? 
 async function job(steps, sub, { opts = {}, ask = null } = {}) {
   const events = [];
   let n = 0, m = 0;
-  const exec = agentExec([{ file: ".claude/agents/reviewer.md", text: REVIEWER }]);
+  const exec = agentExec([{ file: ".coder/agents/reviewer.md", text: REVIEWER }]);
   const r = await A.runCoder({
     send: async (req) => (isSub(req) ? sub[Math.min(m++, sub.length - 1)] : steps[Math.min(n++, steps.length - 1)]),
     exec: async (x) => { const g = await exec(x); if (g) return g; return /--porcelain=v1/.test(x.command) ? { code: 0, output: "__git_rc=128\n" } : { code: 0, output: "ok\n" }; },

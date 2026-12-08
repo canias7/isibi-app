@@ -97,7 +97,7 @@ test("MP3 in the browser: tabs, a rule and the instructions open read-only, the 
     await pg.waitForSelector(".cd-memory .cd-mem-item");
     const side = await pg.textContent(".cd-mem-side");
     for (const w of ["Instructions / Rules", "Auto memory", "Personal instructions", "Always", "Commit style", "Api errors", "src/api/**", "Tests", "test/**"]) assert.ok(side.includes(w), w + " in " + side);
-    assert.ok(!/CLAUDE\.md|CODER\.md|Repository|New rule/.test(side), "no repository files, selector or + New on this tab");
+    assert.ok(!/CODER\.md|CODER\.md|Repository|New rule/.test(side), "no repository files, selector or + New on this tab");
     await pg.click('[data-mem="rule:api-errors.md"]');
     assert.equal(await pg.textContent(".cd-mem-head h2"), "Api errors");
     assert.equal(await pg.textContent(".cd-mem-info"), "Rule \u00b7 Applies to src/api/** \u00b7 Edited 3h ago \u00b7 Saved in rules.json as api-errors.md");

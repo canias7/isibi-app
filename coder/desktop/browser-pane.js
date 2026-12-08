@@ -162,7 +162,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           if (c) {
             const r = await desk.previewStart({ folder, name: c.name, open: false });
             if (r.moved) { const u = new URL(url); u.port = String(r.port); url = u.href; did = "Started " + c.name + " on port " + r.port + " (its port was in use) and opened " + url; }
-            else did = "Started " + c.name + " (.claude/launch.json) and opened " + url;
+            else did = "Started " + c.name + " (.coder/launch.json) and opened " + url;
           }
           await wc.loadURL(url).catch(() => {});
           return look(v, did);

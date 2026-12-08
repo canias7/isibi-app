@@ -295,9 +295,9 @@ test("BL6 /sandbox, Config: Locked shows each name once (about a hundred paths b
     const mode = await rectOf(p, ".cd-sbx");
     await tab(p, "config");
     const locked = await until(p, () => { const k = document.querySelector('.cd-sbx [data-sbx-list="locked"]'); return k ? { up: [...k.querySelectorAll('[data-sbx-lk="up"] code')].map((c) => c.textContent), here: [...k.querySelectorAll('[data-sbx-lk="here"] code')].map((c) => c.textContent), rest: [...k.querySelectorAll('[data-sbx-lk="rest"] code')].map((c) => c.textContent), heads: [...k.querySelectorAll(".cd-sbx-lk-h")].map((h) => h.textContent), tip: (k.querySelector('[data-sbx-lk="up"] code') || {}).title } : false; });
-    assert.deepEqual(locked.up, [".claude/settings.json", ".claude/settings.local.json", ".claude/skills", ".claude/agents", ".claude/commands", ".claude/hooks", ".claude/workflows", ".claude/scheduled_tasks.json", ".mcp.json"]);
+    assert.deepEqual(locked.up, [".coder/settings.json", ".coder/settings.local.json", ".coder/skills", ".coder/agents", ".coder/commands", ".coder/hooks", ".coder/workflows", ".coder/scheduled_tasks.json", ".mcp.json"]);
     assert.ok(locked.here.includes(".git/hooks") && locked.here.includes(".zshrc") && locked.here.includes(".git/config"));
-    assert.deepEqual(locked.rest, ["/Users/ana/.claude", "/Users/ana/.claude.json", "/Users/ana/.coder"]);
+    assert.deepEqual(locked.rest, ["/Users/ana/.coder", "/Users/ana/.coder.json"]);
     assert.deepEqual(locked.heads, ["In this folder and the folders above it", "In this folder", "Elsewhere"]);
     assert.equal(locked.tip, "Locked in " + (FOLDER.split("/").length) + " folders");
     assert.equal(new Set([...locked.up, ...locked.here, ...locked.rest]).size, locked.up.length + locked.here.length + locked.rest.length, "nothing twice");

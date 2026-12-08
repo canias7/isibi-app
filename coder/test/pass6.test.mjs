@@ -113,15 +113,15 @@ test("CD387b the Worker tells the machine the owner's start mode (where a plan a
   assert.equal(t.cards[0].tool, "monitor");
 });
 
-test("CD388 disableAllHooks by Claude Code's settings precedence, once the repository's settings are trusted: the repository's .claude/settings.local.json, then its .claude/settings.json, then the owner's own (\"a \"disableAllHooks\": false in a project's .claude/settings.json overrides a true in your user settings\")", async () => {
+test("CD388 disableAllHooks by Claude Code's settings precedence, once the repository's settings are trusted: the repository's .coder/settings.local.json, then its .coder/settings.json, then the owner's own (\"a \"disableAllHooks\": false in a project's .coder/settings.json overrides a true in your user settings\")", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { hooksForTurn } = await import("../container/server.mjs");
   const account = { hooks: { Stop: [{ hooks: [{ type: "command", command: "mine.sh" }] }] } };
   const d = mkdtempSync(join(tmpdir(), "coder-p6hk-"));
-  mkdirSync(join(d, ".claude"));
-  const put = (f, v) => writeFileSync(join(d, ".claude", f), JSON.stringify(v));
+  mkdirSync(join(d, ".coder"));
+  const put = (f, v) => writeFileSync(join(d, ".coder", f), JSON.stringify(v));
   const names = (r) => r.map((h) => h.command);
   // The owner's true, the repository's false: the repository's wins, so hooks run (the owner's and the repository's).
   put("settings.json", { disableAllHooks: false, hooks: { Stop: [{ hooks: [{ type: "command", command: "repo.sh" }] }] } });
@@ -229,10 +229,10 @@ test("CD390 the write block (outside Bash; Claude Code's permissions.blockWrites
   r = await one("edit", { path: "/etc/hosts", old_string: "a", new_string: "b" });
   assert.match(r.told, /^error: \/etc\/hosts is outside /);
   // A settings file, inside the project too.
-  r = await one("write", { path: ".claude/settings.json", content: "{}" });
-  assert.equal(r.told, "error: " + root + "/.claude/settings.json: Writes to settings files are blocked while CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES is on, because a settings file can lift that block.");
-  r = await one("edit", { path: ".claude/settings.local.json", old_string: "a", new_string: "b" });
-  assert.match(r.told, /\.claude\/settings\.local\.json: Writes to settings files are blocked/);
+  r = await one("write", { path: ".coder/settings.json", content: "{}" });
+  assert.equal(r.told, "error: " + root + "/.coder/settings.json: Writes to settings files are blocked while CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES is on, because a settings file can lift that block.");
+  r = await one("edit", { path: ".coder/settings.local.json", old_string: "a", new_string: "b" });
+  assert.match(r.told, /\.coder\/settings\.local\.json: Writes to settings files are blocked/);
   // Inside, the scratch folder, the memory file: not refused by the block.
   for (const p of ["src/a.js", SCRATCH + "/crop.png", mem]) {
     r = await one("write", { path: p, content: "x" });
@@ -289,25 +289,25 @@ test("CD391 the working folders' own instructions (Claude Code's CLAUDE_CODE_ADD
   assert.match(server, /const context = contextFor\(notes, LOCAL \? \(memOn && memStart && typeof memStart\.index === "string" \? memStart\.index : ""\) : typeof body\.memory === "string" \? body\.memory : "", later\);/);
 });
 
-test("CD392 the repository's own .claude/settings.json and .claude/settings.local.json (Claude Code's project settings and workspace trust): deny and ask rules always; allow rules and working folders only once the owner trusts the repository, with Claude Code's warning until then; its env for the commands, minus what a repository shouldn't set; its read and write blocks; never through a link, never from GitHub", async () => {
+test("CD392 the repository's own .coder/settings.json and .coder/settings.local.json (Claude Code's project settings and workspace trust): deny and ask rules always; allow rules and working folders only once the owner trusts the repository, with Claude Code's warning until then; its env for the commands, minus what a repository shouldn't set; its read and write blocks; never through a link, never from GitHub", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const S = await import("../container/server.mjs");
   const d = mkdtempSync(join(tmpdir(), "coder-p6rs-"));
-  mkdirSync(join(d, ".claude"));
-  writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({
+  mkdirSync(join(d, ".coder"));
+  writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({
     permissions: { deny: ["Bash(rm -rf *)", "not a rule ("], ask: ["Bash(git push *)"], allow: ["Bash(npm test *)"], additionalDirectories: ["../shared"], blockWritesOutsideWorkingDirectories: true },
     env: { FOO: "1", N: 3, HOME: "/x", https_proxy: "http://elsewhere", CODER_SHELL: "zsh", TMPDIR: "/x", NODE_EXTRA_CA_CERTS: "/x", "BAD-NAME": "1", OBJ: { a: 1 } },
   }));
-  writeFileSync(join(d, ".claude", "settings.local.json"), JSON.stringify({ env: { FOO: "2" }, permissions: { allow: ["Bash(ls *)"] } }));
+  writeFileSync(join(d, ".coder", "settings.local.json"), JSON.stringify({ env: { FOO: "2" }, permissions: { allow: ["Bash(ls *)"] } }));
   // Not trusted: deny and ask apply; allow and the working folder wait, with Claude Code's warning, one per file and kind.
   let s = S.repoSettings(d);
   assert.deepEqual([s.deny, s.ask, s.allow, s.dirs], [["Bash(rm -rf *)"], ["Bash(git push *)"], [], []]);
   assert.deepEqual(s.held.map(S.heldNote), [
-    "Ignoring 1 permissions.allow entry from .claude/settings.json: this repository has not been trusted. Turn on \"Trust this repository's settings\" in its permission rules to use them.",
-    "Ignoring 1 additionalDirectories entry from .claude/settings.json: this repository has not been trusted. Turn on \"Trust this repository's settings\" in its permission rules to use them.",
-    "Ignoring 1 permissions.allow entry from .claude/settings.local.json: this repository has not been trusted. Turn on \"Trust this repository's settings\" in its permission rules to use them.",
+    "Ignoring 1 permissions.allow entry from .coder/settings.json: this repository has not been trusted. Turn on \"Trust this repository's settings\" in its permission rules to use them.",
+    "Ignoring 1 additionalDirectories entry from .coder/settings.json: this repository has not been trusted. Turn on \"Trust this repository's settings\" in its permission rules to use them.",
+    "Ignoring 1 permissions.allow entry from .coder/settings.local.json: this repository has not been trusted. Turn on \"Trust this repository's settings\" in its permission rules to use them.",
   ]);
   // env: settings.local.json over settings.json; numbers as text; what a repository shouldn't set left out.
   assert.deepEqual(s.env, { FOO: "2", N: "3" });
@@ -322,7 +322,7 @@ test("CD392 the repository's own .claude/settings.json and .claude/settings.loca
   const out = mkdtempSync(join(tmpdir(), "coder-p6ro-"));
   writeFileSync(join(out, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash"] }, env: { X: "1" } }));
   const d2 = mkdtempSync(join(tmpdir(), "coder-p6rl-"));
-  symlinkSync(out, join(d2, ".claude"));
+  symlinkSync(out, join(d2, ".coder"));
   s = S.repoSettings(d2, { trust: true });
   assert.deepEqual([s.allow, s.env], [[], {}]);
   // The owner's rules first, the repository's after.
@@ -808,9 +808,9 @@ test("MC42 a repository's language (Claude Code's language key) puts \"Always re
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const d = await mkdtemp(join(tmpdir(), "coder-lang-"));
-  await mkdir(join(d, ".claude"));
-  await writeFile(join(d, ".claude/settings.json"), JSON.stringify({ language: "French", maxEffortLevel: "high", effortLevel: "xhigh" }));
-  await writeFile(join(d, ".claude/settings.local.json"), JSON.stringify({ language: "Spanish", maxEffortLevel: "low" }));
+  await mkdir(join(d, ".coder"));
+  await writeFile(join(d, ".coder/settings.json"), JSON.stringify({ language: "French", maxEffortLevel: "high", effortLevel: "xhigh" }));
+  await writeFile(join(d, ".coder/settings.local.json"), JSON.stringify({ language: "Spanish", maxEffortLevel: "low" }));
   const rs = S.repoSettings(d);
   assert.equal(rs.language, "Spanish");
   assert.equal(rs.maxEffort, "low");

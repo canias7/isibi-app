@@ -212,7 +212,7 @@ function homeJson(file) {
   try { const st = statSync(file); if (!st.isFile() || st.size > 1_000_000) return null; const j = JSON.parse(readFileSync(file, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; }
 }
 /** The person's user settings (Claude Code's "User settings are defined in ~/.claude/settings.json"), {} when there are none. */
-export function userSettings(home) { return (home && homeJson(join(home, ".claude", "settings.json"))) || {}; }
+export function userSettings(home) { return (home && homeJson(join(home, ".coder", "settings.json"))) || {}; }
 /**
  * The person's own instructions (Claude Code's user instructions: ~/.claude/CLAUDE.md, "personal preferences for all projects",
  * and ~/.claude/rules/*.md), as the turn's personal instructions and rules, which Coder reads the same way as the project's.
@@ -221,10 +221,10 @@ export function userInstructions(home) {
   const out = { personal: "", rules: {} };
   if (!home) return out;
   const text = (f) => { try { const st = statSync(f); return st.isFile() && st.size <= 4 * 1024 * 1024 ? readFileSync(f, "utf8") : null; } catch { return null; } };
-  out.personal = text(join(home, ".claude", "CLAUDE.md")) || "";
+  out.personal = text(join(home, ".coder", "CODER.md")) || "";
   let names = [];
-  try { names = readdirSync(join(home, ".claude", "rules")).filter((n) => /^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n)).sort().slice(0, 200); } catch { names = []; }
-  for (const n of names) { const t = text(join(home, ".claude", "rules", n)); if (typeof t === "string") out.rules[n] = t; }
+  try { names = readdirSync(join(home, ".coder", "rules")).filter((n) => /^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n)).sort().slice(0, 200); } catch { names = []; }
+  for (const n of names) { const t = text(join(home, ".coder", "rules", n)); if (typeof t === "string") out.rules[n] = t; }
   return out;
 }
 /**
@@ -236,7 +236,7 @@ export function userInstructions(home) {
 export function personalWorkflowsOf(home) {
   const out = {};
   if (!home) return out;
-  const dir = join(home, ".claude", "workflows");
+  const dir = join(home, ".coder", "workflows");
   let names = [];
   try { if (lstatSync(dir).isSymbolicLink()) return out; names = readdirSync(dir).filter((n) => /^[A-Za-z0-9][\w-]{0,79}\.js$/.test(n)).sort().slice(0, 100); } catch { return out; }
   for (const n of names) {
@@ -591,7 +591,7 @@ export function withEnvVars(cmdEnv, vars) {
  * person's project listed `.coder/`). The folder's line goes in the repository's own .git/info/exclude, never in the person's
  * .gitignore, once; only the worktrees folder, so a `.coder/settings.json` they want to commit is still seen. Best effort.
  */
-export const WORKTREE_EXCLUDES = ["/.coder/worktrees/", "/.claude/worktrees/"];
+export const WORKTREE_EXCLUDES = ["/.coder/worktrees/"];
 export function excludeWorktreeDir(root, line, { run = spawnSync, env = process.env } = {}) {
   if (!WORKTREE_EXCLUDES.includes(line)) return false;
   try {
@@ -817,14 +817,12 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
 export const MEMORY_FILE_MAX = 200_000;
 export function memoryFiles({ home, folder, memRoot }) {
   const list = [
-    { key: "user", scope: "User", label: "~/.claude/CLAUDE.md", path: home ? join(home, ".claude", "CLAUDE.md") : "" },
+    { key: "user", scope: "User", label: "~/.coder/CODER.md", path: home ? join(home, ".coder", "CODER.md") : "" },
     // (CODER.md, Coder's own name for the project's instructions, 2026-12-04: it is loaded first, and /memory did not list it,
     // so the file in use could not be seen or edited here.)
     { key: "coder", scope: "Project", label: "CODER.md", path: join(folder, "CODER.md") },
     { key: "coder-dot", scope: "Project", label: ".coder/CODER.md", path: join(folder, ".coder", "CODER.md") },
-    { key: "project", scope: "Project", label: "CLAUDE.md", path: join(folder, "CLAUDE.md") },
-    { key: "project-dot", scope: "Project", label: ".claude/CLAUDE.md", path: join(folder, ".claude", "CLAUDE.md") },
-    { key: "local", scope: "Local", label: "CLAUDE.local.md", path: join(folder, "CLAUDE.local.md") },
+    { key: "local", scope: "Local", label: "CODER.local.md", path: join(folder, "CODER.local.md") },
     { key: "auto:MEMORY.md", scope: "Auto memory", label: "MEMORY.md", path: join(memRoot, "memory", "MEMORY.md") },
   ].filter((x) => x.path);
   let topics = [];

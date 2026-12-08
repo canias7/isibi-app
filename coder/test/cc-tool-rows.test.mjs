@@ -79,10 +79,10 @@ test("CT4 bashEditDiffEnabled: the environment variable beats the key; a reposit
   // A repository's settings file: only false counts.
   const dir = mkdtempSync(join(tmpdir(), "ct4-"));
   try {
-    mkdirSync(join(dir, ".claude"));
-    writeFileSync(join(dir, ".claude", "settings.json"), JSON.stringify({ bashEditDiffEnabled: false }));
+    mkdirSync(join(dir, ".coder"));
+    writeFileSync(join(dir, ".coder", "settings.json"), JSON.stringify({ bashEditDiffEnabled: false }));
     assert.equal(S.repoSettings(dir).editDiffOff, true);
-    writeFileSync(join(dir, ".claude", "settings.json"), JSON.stringify({ bashEditDiffEnabled: true }));
+    writeFileSync(join(dir, ".coder", "settings.json"), JSON.stringify({ bashEditDiffEnabled: true }));
     assert.equal(S.repoSettings(dir).editDiffOff, false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

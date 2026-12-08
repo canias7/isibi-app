@@ -216,10 +216,10 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   const relOf = (e) => e.name.slice(base.length);
   let manifest = {};
   const mf = find(".claude-plugin/plugin.json");
-  if (mf) { try { manifest = JSON.parse(await text(mf)); } catch { return { error: "the plugin's .claude-plugin/plugin.json is not valid JSON" }; } }
+  if (mf) { try { manifest = JSON.parse(await text(mf)); } catch { return { error: "the plugin's manifest (plugin.json) is not valid JSON" }; } }
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) manifest = {};
   const name = String(manifest.name || wantName || "").trim().toLowerCase();
-  if (!NAME_RE.test(name)) return { error: "the plugin has no valid name (its .claude-plugin/plugin.json name)" };
+  if (!NAME_RE.test(name)) return { error: "the plugin has no valid name (its manifest's name)" };
   const skipped = [];
   const plugin = { name, manifestName: name, description: clip(manifest.description, 300), category: clip(manifest.category, 40), skills: [], commands: [], agents: [], connectors: [], files: all.length,
     ...(typeof manifest.version === "string" && manifest.version.trim() ? { manifestVersion: clip(manifest.version.trim(), 64) } : {}),

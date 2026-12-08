@@ -85,7 +85,7 @@ Write makes a new file, or replaces a whole file with new content. For a change 
 
 - A file that changed since Coder read it, whether one of its own commands or something running in the background changed it. Coder looks at the change before writing over it.
 
-- A big instruction file (CODER.md, CLAUDE.md, AGENTS.md or a rules file) it was shown only the start of: Coder reads all of it, or changes part of it with edit.
+- A big instruction file (CODER.md, AGENTS.md or a rules file) it was shown only the start of: Coder reads all of it, or changes part of it with edit.
 
 ### Files Coder asks you about
 
@@ -115,7 +115,7 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - For JavaScript, TypeScript and Python files, a language server checks the file after the edit, as after a write. New mistakes show as Found 1 new diagnostic issue in 1 file, and Coder is told about them at its next step, so it can fix them.
 
-- After an edit in a folder with its own CODER.md (or CLAUDE.md, or AGENTS.md), Coder is shown that file, so it follows that folder's instructions. It is looked up at that moment, so one made during the job counts too.
+- After an edit in a folder with its own CODER.md (or AGENTS.md), Coder is shown that file, so it follows that folder's instructions. It is looked up at that moment, so one made during the job counts too.
 
 ### How edit finds the text
 
@@ -215,7 +215,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Yes, and don't ask again adds an Allow rule for you. Rules are kept per folder on your computer.
 
-- A project's own .claude/settings.json rules count too.
+- A project's own .coder/settings.json rules count too.
 
 ### Settings and hooks
 
@@ -297,7 +297,7 @@ Coder doesn't get every tool's full instructions at the start of a chat. Some to
 
 ### Settings
 
-- ENABLE_TOOL_SEARCH, in the repository's .claude/settings.json: unset or true keeps it on; false gives Coder every tool at the start; auto turns it on once the waiting tools would take up 10% of what Grok can read at once (auto:5 for 5%).
+- ENABLE_TOOL_SEARCH, in the repository's .coder/settings.json: unset or true keeps it on; false gives Coder every tool at the start; auto turns it on once the waiting tools would take up 10% of what Grok can read at once (auto:5 for 5%).
 
 - A deny rule on ToolSearch, or ToolSearch(*), turns it off too. With it off, a request carries at most 350 tools, Grok's limit.
 

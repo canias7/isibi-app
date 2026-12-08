@@ -50,7 +50,7 @@ test("I68: PowerShell short settings (-rf, -r -fo) no longer hide the target; a 
   const where = { cwd: ROOT, home: "/home/dev", pathAbs: (p) => { const t = p === "~" || p.startsWith("~/") ? "/home/dev" + p.slice(1) : p; return (t.startsWith("/") ? t : join(ROOT, t)).replace(/\/+$/, "") || "/"; }, inside: (p) => { const abs = p.startsWith("/") ? p : join(ROOT, p); return abs === ROOT || abs.startsWith(ROOT + "/"); } };
   const decide = (cmd) => P.psDecision(cmd, { mode: "acceptEdits", rules: {}, parsed: fakeParse(cmd), nativeReadOnly: () => false, ...where });
   assert.deepEqual(Q.psPathArgs({ name: "Remove-Item", args: ["-rf", "*"] }), ["*"]);
-  assert.deepEqual(Q.psPathArgs({ name: "Remove-Item", args: ["-r", "-fo", ".claude"] }), [".claude"]);
+  assert.deepEqual(Q.psPathArgs({ name: "Remove-Item", args: ["-r", "-fo", ".coder"] }), [".coder"]);
   assert.deepEqual(Q.psWriteTargets({ name: "Remove-Item", args: ["-r", "-fo", ".husky"] }), [".husky"]);
   assert.equal(decide("Remove-Item -rf *").verdict, "deny");
   assert.equal(decide("Remove-Item -rf ~").verdict, "deny");

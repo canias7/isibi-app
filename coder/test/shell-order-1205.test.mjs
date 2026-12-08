@@ -28,7 +28,7 @@ const hostZsh = () => { for (const d of [...String(process.env.PATH || "").split
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "so1205-")));
   const home = join(top, "home"), proj = join(top, "proj"), log = join(top, "shells.log");
-  mkdirSync(join(home, ".claude"), { recursive: true });
+  mkdirSync(join(home, ".coder"), { recursive: true });
   mkdirSync(proj, { recursive: true });
   writeFileSync(join(proj, "a.txt"), "one\n");
   /**
@@ -212,8 +212,8 @@ test("SO13 CODER_SHELL set to the path of a bash: it wins over $SHELL (in the pe
     const zsh = c.shell("a", "zsh"), bash = c.shell("homebrew/bin", "bash");
     assert.equal((await runOne(c, { env: { SHELL: zsh }, vars: { CODER_SHELL: bash }, project: "local-so13a" })).ran, bash);
     assert.equal((await runOne(c, { env: { SHELL: bash, CLAUDE_CODE_SHELL: zsh }, project: "local-so13b" })).ran, zsh);
-    mkdirSync(join(c.proj, ".claude"), { recursive: true });
-    writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_SHELL: bash } }));
+    mkdirSync(join(c.proj, ".coder"), { recursive: true });
+    writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_SHELL: bash } }));
     assert.equal((await runOne(c, { env: { SHELL: zsh }, project: "local-so13c" })).ran, bash, "the project's own settings");
   } finally { c.done(); }
 });
