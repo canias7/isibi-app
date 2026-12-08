@@ -1415,6 +1415,10 @@
           '<select id="cdSetPagesWrite" aria-label="Pages can change things in your connected apps">' + [['marked', 'Only marked pages (default)'], ['any', 'Any page']].map(([v, l]) => opt(v, l, (prefs.pagesWriteApps || 'marked') === v)).join('') + '</select></label>' +
         '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
+        // SKILL DESCRIPTION LENGTH (2026-12-09; the reference app's skillListingMaxDescChars, default 1536). A settings.json in
+        // ~/.coder or the project that sets it counts over this.
+        '<label class="cd-set-row"><span><b>Skill description length</b> (skillListingMaxDescChars)<br>How many characters of each skill\u2019s description Coder sees in its list of skills. A settings.json in ~/.coder or the project that sets it counts over this.</span>' +
+          '<input type="number" id="cdSetSkillDesc" min="1" max="100000" step="1" inputmode="numeric" aria-label="Skill description length in characters" value="' + (Number(prefs.skillListingMaxDescChars) || 1536) + '"></label>' +
         // PROJECT INSTRUCTIONS (2026-12-01; the memory docs' setting of that name): which of a repository's CLAUDE.md and AGENTS.md load.
         '<label class="cd-set-row"><span><b>Project instructions</b><br>Which of a project’s CODER.md and AGENTS.md files Coder reads.</span>' +
           '<select id="cdSetInsFiles" aria-label="Project instructions">' + [['or', 'CODER.md, or AGENTS.md when there is none (default)'], ['and', 'CODER.md and AGENTS.md'], ['only', 'CODER.md only']].map(([v, l]) => opt(v, l, insShort(prefs.instructionFiles) === v)).join('') + '</select></label>' +
@@ -1451,6 +1455,7 @@
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
+      $('cdSetSkillDesc').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
     };
     paint();
     { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }

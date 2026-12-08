@@ -34,6 +34,12 @@ export function budgetFractionFrom(json, prev = null) {
   const n = json ? json.skillListingBudgetFraction : undefined;
   return typeof n === "number" && Number.isFinite(n) && n > 0 && n <= 1 ? n : prev;
 }
+/** skillListingMaxDescChars ("Default: `1536`", "a positive integer"): each skill's description cap in the listing, else prev. */
+export const DESC_CHARS_DEFAULT = 1536;
+export function descCharsFrom(json, prev = null) {
+  const n = json ? json.skillListingMaxDescChars : undefined;
+  return Number.isInteger(n) && n > 0 ? Math.min(n, 100_000) : prev;
+}
 /** CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET: a whole number of characters, else 0. */
 export function charBudgetOf(v) {
   const n = Number(String(v ?? "").trim());

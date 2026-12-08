@@ -274,7 +274,7 @@ export function userTurnSettings(settings) {
   const j = settings && typeof settings === "object" ? settings : {}, out = {};
   // (And, 2026-12-05, what sets the commands' switches from the person's own file: its `env` block and the three command
   // keys, read again with every message. server.mjs personOwn picks the names it knows and their order.)
-  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled"]) if (k in j) out[k] = j[k];
+  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled", "skillListingMaxDescChars"]) if (k in j) out[k] = j[k];
   // (2026-12-08: the three permission switches Claude Code reads from this file too, server.mjs homeSwitches; only a true counts.)
   const p = j.permissions && typeof j.permissions === "object" && !Array.isArray(j.permissions) ? j.permissions : {};
   const sw0 = Object.fromEntries(["blockReadsOutsideWorkingDirectories", "blockWritesOutsideWorkingDirectories", "denyInsteadOfPrompting"].filter((k) => p[k] === true).map((k) => [k, true]));

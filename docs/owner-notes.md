@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: the skills list leaves out hidden skills, and a setting for description length
+
+Your decision, to match Claude Code's list of skills:
+- When Coder lists your skills, skills it may not use itself (marked not for Coder, or turned off in skill settings) are left out, and a skill set to "name only" shows just its name.
+- Filtering the list by keywords now works in any language and with one-letter words. A filter with no real words in it finds nothing, where before it listed everything.
+- A saved skill with the same name as a project skill is now caught even when the names differ only by spaces, invisible characters or full-width letters.
+- New setting, "Skill description length" (skillListingMaxDescChars, Claude Code's name, default 1536): how many characters of each skill's description Coder sees. It's in Settings, and a settings.json in ~/.coder or in the project can set it too (the project's file wins, then ~/.coder, then Settings).
+
 ## 2026-12-09: list_agents says who "you" are, and long lists come in pages
 
 Your decision, to match Claude Code's list of agents:
