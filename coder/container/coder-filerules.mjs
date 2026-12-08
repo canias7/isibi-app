@@ -176,7 +176,24 @@ function igTest(rules, path) {
 const igPathValid = (p) => typeof p === "string" && !!p && !/^\.{0,2}\/|^\.{1,2}$/.test(p);
 /** The test node-ignore can't make of a pattern (Claude Code's `rKn`): its error, or null. */
 function igCompileError(e) {
+  if (igUnclosedBracket(e)) return "Invalid regular expression: unterminated character class";
   try { igRules([e]); return null; } catch (x) { return x instanceof Error ? x.message : String(x); }
+}
+/**
+ * Whether a pattern has a `[` (not escaped) with no `]` after it in the same folder name, as `/src/[a.js`. The library quietly
+ * makes that a test nothing passes; Claude Code counts it a pattern it can't compile, so a deny or ask rule spelled so guards
+ * the literal path it spells instead (its changelog: "such a deny rule now guards the literal path it spells").
+ */
+function igUnclosedBracket(e) {
+  for (let i = 0; i < e.length; i++) {
+    if (e[i] === "\\") { i++; continue; }
+    if (e[i] !== "[") continue;
+    let j = i + 1, closed = false;
+    for (; j < e.length && e[j] !== "/"; j++) { if (e[j] === "\\") { j++; continue; } if (e[j] === "]") { closed = true; break; } }
+    if (!closed) return true;
+    i = j;
+  }
+  return false;
 }
 /** Why a pattern is no use to node-ignore (Claude Code's `br`): skipped by it, or a test it can't make; null when it is fine. */
 const igProblem = (e) => (/^\s*$|^#|(?:^|[^\\])\\$/.test(e) ? "skipped by the ignore library (blank, comment, or trailing backslash)" : igCompileError(e));

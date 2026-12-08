@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: A file rule with a broken pattern now guards the exact path it spells
+
+A Read, Edit or Write rule whose path isn't a valid pattern, such as `Edit(/src/[a.js)` with a `[` that is never closed, used to block nothing: Coder turned it into a test no file could pass. Now, as in Claude Code ("such a deny rule now guards the literal path it spells"), a deny rule like that blocks the file literally named `src/[a.js`, and an ask rule asks before it. An allow rule like that still approves nothing. Rules with proper brackets, like `[ab]`, or an escaped `\[`, work as before.
+
 ## 2026-12-07: The Ctrl+X Ctrl+K test no longer fails on the deploy machine
 
 The deploy check failed twice on the test for "Ctrl+X Ctrl+K twice stops every helper". The page was fine and the new scheduled-task code was not involved: the test takes a screenshot between the two presses, and on the slow deploy machine that took longer than the 3-second window, so the second press only asked again. The test now waits for the window to run out, checks that a press then asks again and stops nothing, and presses the second one straight away. It still checks the same things, plus that an expired press stops nothing.
