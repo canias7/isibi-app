@@ -876,7 +876,10 @@ export function monitorSaid(n) {
       : "stream ended.";
     // (Stopped for flooding: Claude Code's own notice, as an event of the monitor's.)
     if (e.why === "flood" && typeof e.note === "string" && e.note) parts.push("Monitor event: " + name + "\n" + e.note);
-    else parts.push("Monitor " + name + " " + why + (n.errLog && e.why !== "stopped" && e.why !== "coder" ? " Its stderr is in " + n.errLog + "." : ""));
+    // (Its stderr file is named only for a watch that expired with no events, as Claude Code's: "when a watch expires with no
+    // events and its command wrote to stderr, Claude is now told so and told which file holds the output". The machine sends
+    // `errLog` only when the file has something in it. 2026-12-09.)
+    else parts.push("Monitor " + name + " " + why + (n.errLog && e.why === "limit" && Number(e.events) === 0 ? " Its stderr is in " + n.errLog + "." : ""));
   }
   return parts.join("\n\n");
 }
@@ -3577,6 +3580,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   let hookList = [...okHooks(hooks), ...skillHooks];
   /** A skill just invoked: its frontmatter hooks join the chat's (once per skill), within Claude Code's limits per source. */
   const skillInvoked = (sk) => {
+    // (A plugin monitor with `when: on-skill-invoke:<skill>` starts the first time that skill runs: server.mjs
+    // startPluginMonitors, 2026-12-09.)
+    try { if (sk && sk.name && typeof deps.pluginSkillRan === "function") deps.pluginSkillRan(String(sk.name)); } catch { /* not started */ }
     // (How often each skill is used, for /skill-doctor. 2026-12-03.)
     try { if (sk && !subagent && deps.skillUsage && typeof deps.skillUsage.bump === "function") deps.skillUsage.bump(sk.name); } catch { /* not counted */ }
     skillTurn(sk);
@@ -4142,7 +4148,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // { taskId, timeoutMs }; another tool's, its result object; one with none (a connector's, as an MCP tool's answer, and
     // Coder's own tools'), its answer as text.
     const facts = toolFacts.get(c.id);
-    const response = c.name === "bash" && c.monitor ? { taskId: String((bashFacts.get(c.id) || {}).backgroundTaskId || ""), timeoutMs: Number(c.args && c.args.timeout) || 0, persistent: !!(c.args && c.args.persistent === true), keptInSandboxByCheck: false }
+    const response = c.name === "bash" && c.monitor ? { taskId: String((bashFacts.get(c.id) || {}).backgroundTaskId || ""), timeoutMs: Number(c.args && c.args.timeout) || 0, persistent: false, keptInSandboxByCheck: false }
       : c.name === "bash" ? { stdout: content, stderr: bashErr.get(c.id) || "", interrupted: false, isImage: Array.isArray(res.thumbs) && res.thumbs.length > 0, ...(bashFacts.get(c.id) || {}), ...(c.args && c.args.dangerouslyDisableSandbox === true ? { dangerouslyDisableSandbox: true } : {}), ...(diff ? { bashEditDiff: diff } : {}) }
       : facts && typeof facts === "object" ? facts : typeof c.keepHead === "string" && content.startsWith(c.keepHead) ? content.slice(c.keepHead.length) : content;
     // (A hook's new output, checked against the tool's output shape and shown through the tool's own text: coder-hookcheck.mjs.)

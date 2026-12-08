@@ -3581,8 +3581,19 @@
   function monitorHTML(m) {
     const lines = Array.isArray(m.lines) ? m.lines.filter((l) => typeof l === 'string').slice(-40) : [];
     const end = m.end && typeof m.end === 'object' ? (MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
-    return '<div class="cd-monev"><div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span><b>' + (lines.length ? 'Monitor event' : 'Monitor') + '</b> · ' + esc(String(m.desc || '')) + (end ? ' · ' + end : '') + '</span></div>' +
-      (lines.length ? '<pre class="cd-monev-lines">' + esc(noColor(lines.join('\n'))) + (Number(m.dropped) > 0 ? '\n(' + esc(String(m.dropped)) + ' more left out)' : '') + '</pre>' : '') + '</div>';
+    // (EACH EVENT ITS OWN ROW, SHOWING THE LINE IT CAUGHT, 2026-12-09: the reference app's "monitor events show the line caught"
+    // and "Monitor event rows … show what each event printed instead of repeating the description". The description stays as
+    // the row's tooltip and on the end row; an event's further lines go under its row.)
+    const desc = String(m.desc || '');
+    const rows = lines.map((ev) => {
+      const all = noColor(ev).split('\n');
+      const k = Math.max(0, all.findIndex((l) => l.trim()));
+      const rest = all.slice(k + 1).join('\n');
+      return '<div class="cd-monev-head" title="' + esc(desc) + '">' + stepIcon({ monitor: true }) + '<span><b>Monitor event</b> · <span class="cd-monev-caught">' + esc(all[k] || '') + '</span></span></div>' +
+        (rest.trim() ? '<pre class="cd-monev-lines">' + esc(rest) + '</pre>' : '');
+    }).join('');
+    return '<div class="cd-monev">' + rows + (Number(m.dropped) > 0 ? '<div class="cd-monev-more">(' + esc(String(m.dropped)) + ' more left out)</div>' : '') +
+      (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span><b>Monitor</b> · ' + esc(desc) + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
   }
   function stepIcon(e) {
     const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';

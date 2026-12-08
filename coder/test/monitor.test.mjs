@@ -127,8 +127,11 @@ test("CD381c the page shows a monitor's step with the eye, and each event with t
   const STEP_ICON = { bash: "b", monitor_job: "m" };
   const { monitorHTML } = new Function("esc", "STEP_ICON", ends + grab("noColor") + grab("stepIcon") + grab("monitorHTML") + "return { monitorHTML };")(esc, STEP_ICON);
   const h = monitorHTML({ job: "job7", desc: "The <server>'s log", lines: ["GET /api 500", "<b>x</b>"], dropped: 2, end: { why: "exit", code: 0 } });
-  assert.match(h, /<b>Monitor event<\/b> · The &lt;server&gt;&#39;s log · ended \(exit 0\)/);
-  assert.match(h, /<pre class="cd-monev-lines">GET \/api 500\n&lt;b&gt;x&lt;\/b&gt;\n\(2 more left out\)<\/pre>/);
+  // (Since 2026-12-09 each event is its own row showing the line it caught, as Claude Code's; the description is on the end row.)
+  assert.match(h, /<b>Monitor event<\/b> · <span class="cd-monev-caught">GET \/api 500<\/span>/);
+  assert.match(h, /<b>Monitor event<\/b> · <span class="cd-monev-caught">&lt;b&gt;x&lt;\/b&gt;<\/span>/);
+  assert.match(h, /\(2 more left out\)/);
+  assert.match(h, /<b>Monitor<\/b> · The &lt;server&gt;&#39;s log · ended \(exit 0\)/);
   assert.match(h, /<path d="m"\/>/, "the eye");
   assert.match(monitorHTML({ desc: "Deploy", lines: [], end: { why: "limit" } }), /<b>Monitor<\/b> · Deploy · reached its deadline<\/span><\/div><\/div>$/);
   assert.match(src, /else if \(e\.type === 'note'\) out\.push\(e\.monitor && typeof e\.monitor === 'object' \? monitorHTML\(e\.monitor\) : /);

@@ -14,6 +14,7 @@
 // The same shapes the cloud's plugins take (src/coder-plugins.mjs ownerSkills, ownerPluginParts), so the agent loads them the same way.
 import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, isAbsolute, basename } from "node:path";
+import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const readText = (f, max = 1_000_000) => { try { const st = statSync(f); return st.isFile() && st.size <= max ? readFileSync(f, "utf8") : null; } catch { return null; } };
@@ -117,6 +118,10 @@ export function readPlugin(home, id, root) {
   if (manifest.mcpServers && typeof manifest.mcpServers === "object" && !Array.isArray(manifest.mcpServers)) Object.assign(servers, manifest.mcpServers);
   else for (const f of manifestPaths(root, manifest.mcpServers)) { const j = readJson(f) || {}; Object.assign(servers, obj(j.mcpServers || j)); }
   p.servers = servers;
+  // (Monitors: experimental.monitors, else a top-level monitors, else monitors/monitors.json. coder-pluginmonitors.mjs, 2026-12-09.)
+  const mon = pluginMonitorsOf(root, manifest, readJson, ns);
+  p.monitors = mon.monitors;
+  p.monitorErrors = mon.errors;
   return p;
 }
 
@@ -140,6 +145,7 @@ export function localPlugins(home, folder) {
     ownerSkills: plugins.flatMap((p) => p.skills),
     pluginHooks: plugins.filter((p) => p.hooks).map((p) => ({ plugin: p.plugin, id: p.id, enabled: true, root: p.root, data: p.data, options: {}, hooks: p.hooks })),
     pluginAgents: plugins.flatMap((p) => p.agents).slice(0, 30),
+    pluginMonitors: plugins.filter((p) => (p.monitors && p.monitors.length) || (p.monitorErrors && p.monitorErrors.length)).map((p) => ({ plugin: p.plugin, id: p.id, root: p.root, data: p.data, monitors: p.monitors, errors: p.monitorErrors })),
     pluginFiles: plugins.map((p) => ({ id: p.id, enabled: true, root: p.root, data: p.data })),
     roots: [join(home, ".coder", "plugins"), ...plugins.map((p) => p.root)],
   };
@@ -206,7 +212,7 @@ export function toSyncedPaths(x, home) {
  * files to unpack), names }. Only those on for the account and on for this computer, never one whose name a plugin of this
  * computer has. Each id becomes "<name>@synced". `readUnpacked(root)` → the servers in the unpacked folder (readPlugin's).
  */
-export function syncedParts(parts, { home, sync, localNames = [], readUnpacked = null } = {}) {
+export function syncedParts(parts, { home, sync, localNames = [], readUnpacked = null, readMonitors = null } = {}) {
   const P = obj(parts), taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
   const ok = (x) => x && typeof x.id === "string" && x.enabled !== false && syncedOn(syncedName(x.id), sync) && !taken.has(syncedName(x.id)) && !taken.has(String(x.plugin || "").toLowerCase());
   const re = (x) => ({ ...toSyncedPaths(x, home), id: syncedName(x.id) + "@" + SYNCED, synced: true });
@@ -216,6 +222,14 @@ export function syncedParts(parts, { home, sync, localNames = [], readUnpacked =
   const unpack = (Array.isArray(P.files) ? P.files : []).filter((f) => f && typeof f.id === "string" && f.enabled !== false).map((f) => ({ ...f, id: syncedName(f.id) + "@" + SYNCED }));
   const pluginFiles = (Array.isArray(P.files) ? P.files : []).filter(ok).map((f) => { const r = re(f); delete r.key; delete r.base; return { ...r, enabled: true }; });
   const plugins = [];
+  // (Their monitors, from the unpacked folder: `readMonitors(root)` → readPlugin's { monitors, errors }. 2026-12-09.)
+  const pluginMonitors = [];
+  if (typeof readMonitors === "function") for (const f of pluginFiles) {
+    let got = null;
+    try { got = readMonitors(f.root); } catch { got = null; }
+    const ns = (pluginHooks.find((h) => h.id === f.id) || pluginAgents.find((a) => a.id === f.id) || {}).plugin || syncedName(f.id);
+    if (got && ((Array.isArray(got.monitors) && got.monitors.length) || (Array.isArray(got.errors) && got.errors.length))) pluginMonitors.push({ plugin: ns, id: f.id, root: f.root, data: f.data, monitors: got.monitors || [], errors: got.errors || [] });
+  }
   if (typeof readUnpacked === "function") for (const f of pluginFiles) {
     const servers = {};
     // (Remote servers already come as the account's connectors: only the ones that run a command here.)
@@ -223,7 +237,7 @@ export function syncedParts(parts, { home, sync, localNames = [], readUnpacked =
     const ns = (pluginHooks.find((h) => h.id === f.id) || pluginAgents.find((a) => a.id === f.id) || {}).plugin || syncedName(f.id);
     if (Object.keys(servers).length) plugins.push({ id: f.id, plugin: ns, root: f.root, data: f.data, servers });
   }
-  return { pluginHooks, pluginAgents, pluginFiles, plugins, unpack, names: [...new Set([...pluginHooks, ...pluginAgents, ...pluginFiles].map((x) => syncedName(x.id)))] };
+  return { pluginHooks, pluginAgents, pluginFiles, pluginMonitors, plugins, unpack, names: [...new Set([...pluginHooks, ...pluginAgents, ...pluginFiles].map((x) => syncedName(x.id)))] };
 }
 
 /** This computer's installed plugins, on and off, for list_plugins: [{ id, name, description, on, contents }]. */

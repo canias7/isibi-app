@@ -192,6 +192,8 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-ctx-warn { color: #e3af8f }
 .cd-monev { border: 1px solid #4a4743; background: #2a2927; color: #abb1ba }
 .cd-monev-head b { color: #ecebeb }
+.cd-monev-caught { color: #ecebeb }
+.cd-monev-more { color: #8a919d }
 .cd-monev-lines { color: #ecebeb }
 .cd-sure { background: rgba(229, 229, 228, 0.35) }
 .cd-sure-box { background: #252525; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18) }

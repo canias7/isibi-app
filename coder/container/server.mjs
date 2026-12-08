@@ -86,6 +86,7 @@ import { checkinMsOf } from "./coder-agents.mjs";
 import { pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
+import { monitorsToStart, monitorCommand, pluginMonitorsAllowed } from "./coder-pluginmonitors.mjs";
 import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText } from "./coder-security.mjs";
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
@@ -550,6 +551,53 @@ export const JOBS = new Map();
 /** Per chat: the files its FileChanged hooks watch (watchPaths) and how they were when last looked at. */
 /** Each chat's registered skill hooks (coder-fmhooks.mjs), kept between its messages while this machine runs. */
 export const SKILL_HOOKS = new Map();
+/**
+ * THE PLUGIN MONITORS STARTED IN EACH CHAT (coder-pluginmonitors.mjs, 2026-12-09): chat → the keys started, so each starts once
+ * while this machine runs, as Claude Code's once per session; and the errors already shown on the page.
+ */
+export const PLUGIN_MONITORS = new Map();
+/**
+ * Starts the plugin monitors `trigger` names ("always", or { skill }) in this chat: each as a monitor with no deadline, outside
+ * the sandbox, in the chat's folder, its stderr in a file of its own. `run(command, env)` → execIn's answer (one second, then
+ * the background). → the jobs started: [{ id, name }].
+ */
+export async function startPluginMonitors(project, plugins, trigger, { run, cwd = "", note = null, noReap = false, home = "", bgDir = "" } = {}) {
+  const st = PLUGIN_MONITORS.get(project) || { started: new Set(), errors: new Set() };
+  PLUGIN_MONITORS.set(project, st);
+  if (trigger === "always" && typeof note === "function") for (const p of Array.isArray(plugins) ? plugins : []) for (const e of (p && Array.isArray(p.errors) ? p.errors : []).slice(0, 10)) {
+    const k = String((p && p.id) || "") + "\u0000" + e;
+    if (!st.errors.has(k)) { st.errors.add(k); try { note(String(e)); } catch { /* not shown */ } }
+  }
+  const out = [];
+  for (const { plugin, monitor, key } of monitorsToStart(plugins, trigger, st.started)) {
+    st.started.add(key);
+    const mark = newMark();
+    const errLog = home ? join(home, ".coder-monitors", mark + ".err") : "";
+    const cmd = monitorCommand(monitor, plugin);
+    const wrapped = (errLog ? "mkdir -p \"$HOME/.coder-monitors\" 2>/dev/null; exec 2>>\"$HOME/.coder-monitors/" + mark + ".err\"\n" : "") + cmd;
+    const startedAt = Date.now();
+    let r = null;
+    try { r = await run(wrapped, { CLAUDE_PLUGIN_ROOT: String(plugin.root || ""), CLAUDE_PLUGIN_DATA: String(plugin.data || ""), [TASK_MARK]: mark }); } catch { r = null; }
+    const id = "job" + (1 + Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project).map((j) => Number(String(j.id).slice(3)) || 0)));
+    const base = { project, id, command: cmd, desc: monitor.description, cwd, at: startedAt, mark, moved: false, box: false, told: false, stopping: "", noReap, monitor: true, readAt: 0, part: "", pending: [], dropped: 0, plugin: { id: String(plugin.id || ""), name: monitor.name }, ...(errLog ? { errLog } : {}) };
+    if (r && r.background && r.pid) {
+      JOBS.set(r.pid, { ...base, pid: r.pid, log: r.log, deadline: Infinity, end: null, ...(r.inBox ? { box: true } : {}) });
+      out.push({ id, name: monitor.name });
+    } else if (r && typeof r.output === "string" && bgDir) {
+      // (Ended in its first second: its lines are still its events, then its end, as for one that ran longer.)
+      const key2 = "ended:" + project + ":" + id;
+      const log = join(bgDir, "bg-" + (++bgCount) + ".log");
+      const code = Number.isInteger(r.code) ? r.code : -1;
+      try {
+        mkdirSync(bgDir, { recursive: true });
+        writeFileSync(log, (r.output ? r.output.replace(/\n?$/, "\n") : "") + "[finished, exit code " + code + "]\n", { mode: 0o644, flag: "wx" });
+        JOBS.set(key2, { ...base, pid: key2, log, deadline: Date.now(), end: { code, why: "exit", at: Date.now() } });
+        out.push({ id, name: monitor.name });
+      } catch { /* not kept */ }
+    }
+  }
+  return out;
+}
 export const HOOK_WATCH = new Map();
 export const BG_LIMIT_MS = 30 * 60 * 1000, BG_LIMIT_MAX_MS = 2 * 60 * 60 * 1000;
 /** How long an ended background command is remembered after Coder was told (its log goes with it). */
@@ -1851,7 +1899,9 @@ export function monitorNews(project) {
     // was stopped for flooding, Claude Code's words for that.)
     const end = j.end && !j.told ? { code: Number.isInteger(j.end.code) ? j.end.code : Number.isInteger(j.logExit) ? j.logExit : null, why: j.end.why || "", ...(j.wsEnd ? { ws: j.wsEnd } : {}), events: j.events || 0, ...(Number(j.limitMs) > 0 ? { ms: Number(j.limitMs) } : Number.isFinite(Number(j.deadline)) && Number(j.deadline) > Number(j.at) ? { ms: Number(j.deadline) - Number(j.at) } : {}), ...(j.floodNote ? { note: j.floodNote } : {}) } : null;
     if (end) j.told = true;
-    if (lines.length || end) out.push({ id: j.id, desc: j.desc, lines, dropped, ...(end ? { end } : {}), ...(j.errLog ? { errLog: j.errLog } : {}) });
+    // (Its stderr file, only with a watch that expired with no events and wrote to stderr: Claude Code's rule, 2026-12-09.)
+    const errSaid = !!(end && j.errLog && end.why === "limit" && !end.events && (() => { try { return statSync(j.errLog).size > 0; } catch { return false; } })());
+    if (lines.length || end) out.push({ id: j.id, desc: j.desc, lines, dropped, ...(end ? { end } : {}), ...(errSaid ? { errLog: j.errLog } : {}) });
   }
   return out;
 }
@@ -7365,8 +7415,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // (The job's first look at the hooks is these, so a settings file Coder edits mid-job is a change: its ConfigChange hooks run
       // and the new hooks apply. 2026-11-27, the live test: the first edit was taken as the first look, and nothing fired.)
       t.hooksNext = turnHooks;
+      // THE CHAT'S PLUGIN MONITORS (coder-pluginmonitors.mjs, 2026-12-09): `when: always` ones start before the first answer (and
+      // a plugin's turned on since, at its next message); `on-skill-invoke:<skill>` ones the first time that skill runs. Never
+      // in a job from GitHub (Claude Code's -p) or Gloopy's. Outside the sandbox: execIn without the sandbox's wrap.
+      const pluginMons = LOCAL && pluginMonitorsAllowed({ github: body.github === true, gloopy }) && Array.isArray(body.pluginMonitors) ? body.pluginMonitors.filter((p) => p && typeof p === "object" && pluginPathOk(String(p.root || ""))).slice(0, 30) : [];
+      const monStart = (trigger) => (!pluginMons.length ? Promise.resolve([]) : startPluginMonitors(project, pluginMons, trigger, { run: (command, env) => execIn(dir, command, 1, { bgDir, kill: false, home, room: t.room, box: t.box, prefix: "", extraEnv: env, ...(t.cwd && t.cwd !== home0 ? { start: t.cwd } : {}) }), cwd: t.cwd, home, bgDir, noReap: t.noReap === true, note: (text) => t.events.push({ at: Date.now(), type: "note", text, warn: true }) }).catch(() => []));
+      void monStart("always");
       const turnDeps = {
         send: timedSend(t.timing, via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars))),
+        pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
         // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
         // local-checkpoints.mjs, for /rewind's Restore code. Not on a Coder machine, whose checkpoints are its commits.)
         ...(LOCAL && !gloopy && typeof localCheckpoints === "function" ? { beforeEdit: (rel) => { const c = localCheckpoints(project); return c ? c.beforeEdit(rel) : false; } } : {}),

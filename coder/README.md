@@ -1091,6 +1091,12 @@ Each message takes them to the machine (`machinePrefs`, then `prefsIn` and
 `usePrefs` in `container/server.mjs`), and the Worker keeps a chat's machine awake
 as long as its background limit allows (`watchBackground`'s `maxMs`). Tests: `test/settings.test.mjs`.
 
+**Plugin monitors** (2026-12-09, `container/coder-pluginmonitors.mjs`): a plugin's
+`monitors/monitors.json` (or its manifest's `experimental.monitors`) starts in a local
+chat as monitors with no deadline: `when: always` before the first answer,
+`on-skill-invoke:<skill>` the first time that skill runs; outside the sandbox, never
+in a job from GitHub or Gloopy's; one naming `${user_config.*}` does not start.
+
 **The monitor** (Claude Code's Monitor tool; owner, 2026-11-10: "yea do all 4").
 `monitor` runs a command in the background the bash way (the same checks, rules
 and questions), and each line it prints on stdout comes to Coder as an event:
