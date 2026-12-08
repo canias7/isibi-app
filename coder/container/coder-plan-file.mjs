@@ -170,14 +170,14 @@ export function planStore({ dir, stateFile, uid = null, gid = null, rand = Math.
 
 /**
  * CLAUDE CODE'S showClearContextOnPlanAccept ("Scope: Any file"; default false), 2026-12-08: read from the person's
- * ~/.claude/settings.json and ~/.coder/settings.json, then the folder's .claude and .coder settings.json and
+ * ~/.coder/settings.json, then the folder's .coder settings.json and
  * settings.local.json, a later file over an earlier one. -> true or false as the last file that sets it says, or null when
  * none does (the Settings page's toggle decides then). Files that are missing or not JSON are skipped.
  */
 export function planClearSetting({ home = "", folder = "", read = (f) => readFileSync(f, "utf8") } = {}) {
   const files = [];
-  if (home) files.push(join(home, ".claude", "settings.json"), join(home, ".coder", "settings.json"));
-  if (folder) for (const f of ["settings.json", "settings.local.json"]) files.push(join(folder, ".claude", f), join(folder, ".coder", f));
+  if (home) files.push(join(home, ".coder", "settings.json"));
+  if (folder) for (const f of ["settings.json", "settings.local.json"]) files.push(join(folder, ".coder", f));
   let v = null;
   for (const f of files) {
     try { const j = JSON.parse(read(f)); if (j && typeof j === "object" && typeof j.showClearContextOnPlanAccept === "boolean") v = j.showClearContextOnPlanAccept; } catch { /* none here, or not JSON */ }
