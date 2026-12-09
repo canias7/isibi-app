@@ -83,7 +83,7 @@ test("AD2 a message that comes as the helper finishes is not dropped: the helper
   release();
   const out = await k.agents.get("agent-1").promise;
   assert.equal(n, 2, "resumed once with the message it had not read");
-  assert.match(prompts[1], /^A message from main \(Coder's chat, which started you\) arrived while you were working:\nLook at docs too\n\nIt comes from an agent, not the owner\./);
+  assert.match(prompts[1], /^A message from main \(Coder's chat, which started you\) arrived while you were working:\nLook at docs too\n\nIt comes from an agent, not the owner:/);
   assert.match(out.text, /report 2/);
 });
 

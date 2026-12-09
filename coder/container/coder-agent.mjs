@@ -96,7 +96,7 @@ import { connectAgentServers } from "./coder-agentmcp.mjs";
 import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
-import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED } from "./coder-agents.mjs";
+import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -4443,7 +4443,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     for (const q of got.filter((x) => x && typeof x.text === "string" && x.text.trim()).slice(0, 20)) {
       // (A MESSAGE FROM AN AGENT to this helper while it works (send_message, coder-agents.mjs deliverMidRun): not the owner's,
       // so no owner bubble and no UserPromptSubmit hooks; read at this step, as Claude Code's 2.1.317.)
-      if (typeof q.from === "string") { emit({ type: "note", text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", content: midRunNote(q.from, q.text.trim()) }); continue; }
+      if (typeof q.from === "string") { emit({ type: "note", text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", agentNote: true, content: midRunNote(q.from, q.text.trim()) }); continue; }
       emit({ type: "user", text: q.text.trim(), queued: true, ...(q.qid ? { qid: String(q.qid) } : {}) });
       // (Claude Code runs UserPromptSubmit hooks on a message sent while it works too, and one can block it: audit M-c-05.)
       const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: q.text.trim(), ...titleOn() }) : null;
@@ -5378,6 +5378,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (EARLIER IN THIS SESSION: the chat's agents from earlier messages, finished, that send_message can resume; the job's map
   // is handed back so the machine keeps this job's finished ones too. background-1201d.)
   if (earlier && typeof earlier === "object") { seedEarlier(agentsStarted, earlier.list); earlier.agents = agentsStarted; }
+  // (AFTER A RESTART THE MODEL IS TOLD WHICH STOPPED AGENTS IT CAN RESUME, by id and name (2026-12-09): once, while the list
+  // is the same.)
+  if (earlier && typeof earlier === "object" && !(subagent && typeof subagent === "object")) { const en = earlierAgentsNote(earlier.list); if (en && !convo.some((m) => m && m.content === en)) convo.push({ role: "user", appNote: true, content: en }); }
+  // (MESSAGES TO THE MAIN CHAT FROM ITS AGENTS (send_message, to: "main"; 2026-12-09): kept here until its next step reads
+  // them, and a wait for helpers wakes for one. The machine may keep the list across turns (deps.mainInbox).)
+  const mainInbox = Array.isArray(deps.mainInbox) ? deps.mainInbox : [];
+  let mainWake = null;
+  const mainDeliver = typeof deps.mainDeliver === "function" ? deps.mainDeliver : (t, from) => { mainInbox.push({ text: String(t), from: String(from || "an agent") }); if (mainWake) { const w = mainWake; mainWake = null; w(); } };
   // (Agents in the background, their notifications to come; a message's agent calls started together; the repository's
   // custom agents (.claude/agents/*.md), read once a job. 2026-11-23, Claude Code's way.)
   const agentBg = new Map();
@@ -5487,7 +5495,19 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A workflow's launch object too, Claude Code's Workflow Output for PostToolUse: tools audit 2026-11-29.)
     const emitK = (e) => { const o = e && e.type === "result" && e.id ? (e.agentResult && typeof e.agentResult === "object" ? e.agentResult : e.workflowResult && typeof e.workflowResult === "object" ? e.workflowResult : null) : null; if (o) toolFacts.set(e.id, o); return emit(e); };
     return {
-      emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), ...(isSubHere() && subagent && typeof subagent === "object" ? { self: { id: String(subagent.id || ""), type: String(subagent.type || "") } } : {}), stopped, now,
+      emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), ...(isSubHere() && subagent && typeof subagent === "object" ? { self: { id: String(subagent.id || ""), name: String((deps.selfRef && deps.selfRef.name) || ""), type: String(subagent.type || "") } } : {}), stopped, now,
+      // (send_message to main or to the agent that started this one; a message that came too late told back to its sender;
+      // Auto mode's check of each message before delivery. 2026-12-09.)
+      toMain: isSubHere() ? mainDeliver : null, parent: isSubHere() ? deps.parentRef || null : null,
+      tellBack: isSubHere() ? (t) => { if (deps.selfRef && typeof deps.selfRef.deliver === "function") deps.selfRef.deliver(t, "Coder's app"); } : (t) => mainDeliver(t, "Coder's app"),
+      reviewMessage: async ({ to, message }) => {
+        if (!helperChecks()) return null;
+        const v = await checkAction(deps, { model, convo, context, notes: checkerNotes, action: actionShown("send_message", { to, message }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+        if (v && v.usage) usage.push(v.usage);
+        if (!v || v.error) return v && v.kind === "hard" ? { block: "the safety check refused to review it" } : { prefix: MESSAGE_UNCHECKED };
+        if (v.decision === "block") { emit({ type: "note", text: "Auto mode blocked an agent's message: " + blockedShown(v.rule, v.reason).replace(/^Blocked by auto mode · /, ""), warn: true }); return { block: "[" + v.rule + "]" + (v.reason ? " " + v.reason : "") }; }
+        return null;
+      },
       // (A local chat's helpers are told how git and pull requests work there: coder-agents.mjs localGitFor. 2026-12-04.)
       ...(onLocal ? { localGit: LOCAL_GIT_RECIPES } : {}),
       // (AUTO MODE REVIEWS A HELPER'S REPORT before Coder reads it, 2026-12-07: one checker call, its use counted with the job's;
@@ -5566,7 +5586,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (o.decision === "block") return o.blocks.join("\n") || o.reason || "";
         return o.context.length ? "SubagentStop hook feedback:\n" + o.context.join("\n") : "";
       },
-      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder }) => {
+      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
         const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}) }).catch(() => null) : null;
@@ -5587,7 +5607,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -5610,6 +5630,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     };
   };
   /** The background agents that have finished: their notifications for Grok (Claude Code's task notifications), counted. */
+  // (A BACKGROUND AGENT'S REPORT REACHING THE CHAT FIRES UserPromptSubmit HOOKS, as the reference's task notification does
+  // (2026-12-09): one can add context or block it. Marked agentNote, so a summary made before it is read keeps it.)
+  const pushAgentNotes = async (notes) => {
+    if (!notes.length) return false;
+    const up = hookList.length && !isSubHere() ? await runHooks("UserPromptSubmit", "", { prompt: notes.join("\n\n"), ...titleOn() }) : null;
+    if (up && (up.stop || up.decision === "block")) { const why = up.stop ? up.stop.reason : up.reason; emit({ type: "note", text: "UserPromptSubmit operation blocked by hook:\n" + scrub(String(why || "")).slice(0, 2000), hook: "UserPromptSubmit" }); return false; }
+    convo.push({ role: "user", appNote: true, agentNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + notes.join("\n\n") + ")" });
+    if (up && up.context.length) convo.push({ role: "user", appNote: true, content: hookNote("UserPromptSubmit", up.context) });
+    return true;
+  };
+  const takeMainInbox = () => {
+    if (isSubHere() || !mainInbox.length) return false;
+    for (const m of mainInbox.splice(0, 20)) { emit({ type: "note", text: "Message from " + String(m.from).split(" (")[0] + ": " + scrub(String(m.text)).slice(0, 400) }); convo.push({ role: "user", appNote: true, agentNote: true, content: midRunNote(m.from, m.text) }); }
+    return true;
+  };
   const takeAgentNotes = () => { const out = takeBgAgents(agentBg); for (const n of out) { for (const u of n.usage) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + n.id + (n.status === "killed" ? " was stopped." : n.ok ? " finished." : " failed."), ...(n.card ? { card: n.card } : {}) }); } return out.map((n) => n.text); };
   // GLOOPY'S PAGES published in this turn (the Worker keeps them when the turn ends).
   const pageRequests = [];
@@ -6006,6 +6041,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const files = new Map(filesTouched(part).map((p, i) => [normPath(p), i + 1]));
     for (const [p, n] of touched) { files.delete(p); files.set(p, 100000 + n); }
     convo.splice(0, convo.length, { ...summaryMessage(scrub(text), "the conversation so far", [], part, { auto: true, headCut: made.headCut }), compactBoundary: compactBoundary(L.chars ? Math.ceil(before / CHARS_PER_TOKEN) : before) });
+    // (AGENT REPORTS AND MESSAGES NOT YET READ stay whole after the summary, 2026-12-09.)
+    for (const m of unreadAgentNotes(part)) convo.push(m);
     // (The skills invoked before it, re-attached after the summary: coder-compact.mjs skillsReattached.)
     if (!offered) for (const m of skillsReattached(part)) convo.push(m);
     jobStart = 0;
@@ -6100,9 +6137,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         let text = "";
         try { const r = await deps.send({ model, ...summaryRequest(convo.slice(jobStart + 1, cutAt), preC && preC.context.length ? scrub(preC.context.join("\n")).slice(0, 4000) : "", { gloopy: true }), webSearch: false }); text = String((r && r.message && r.message.content) || "").trim(); if (r && r.usage) usage.push(r.usage); } catch { text = ""; }
         if (text) {
+          const keepUnread = unreadAgentNotes(convo).filter((m) => { const i = convo.indexOf(m); return i > jobStart && i < cutAt; });
           convo.splice(jobStart + 1, cutAt - jobStart - 1, { ...summaryMessage(scrub(text), "the earlier steps of this job, summarized to make room", [], convo.slice(jobStart + 1, cutAt), { gloopy: true }), ...(subagent ? { compactBoundary: compactBoundary(Math.ceil(sizeNow / CHARS_PER_TOKEN)) } : {}) });
           // (A subagent's transcript logs it at once, Claude Code's compact_boundary entry.)
           if (subagent) transcriptNow();
+          if (keepUnread.length) convo.splice(jobStart + 2, 0, ...keepUnread);
           compactions++;
           if (typeof deps.compacted === "function") { try { deps.compacted(); } catch { /* the service's own business */ } }
           emit({ type: "note", text: "Compacted: the earlier steps of this job are now a summary for " + who + ", to make room. The chat still shows them all." });
@@ -6376,10 +6415,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (stale) { const last = convo[convo.length - 1]; if (last && last.role === "assistant" && !last.tool_calls) convo.pop(); }
       const left = timerMs(maxMs - (now() - started)); // (setTimeout past 2^31-1 ms fires at once: a local turn has no limit)
       let waitT;
-      await Promise.race([Promise.race([...agentBg.values()].map((b) => b.promise)), new Promise((r) => { waitT = setTimeout(r, left); })]);
-      clearTimeout(waitT);
+      await Promise.race([Promise.race([...agentBg.values()].map((b) => b.promise)), new Promise((r) => { waitT = setTimeout(r, left); }), ...(isSubHere() ? [] : [new Promise((r) => { if (mainInbox.length) r(); else mainWake = r; })])]);
+      clearTimeout(waitT); mainWake = null;
       const notes = takeAgentNotes();
-      if (notes.length) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + notes.join("\n\n") + ")" }); continue; }
+      const msgs = mainInbox.length > 0 && !isSubHere();
+      if (notes.length || msgs) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } await pushAgentNotes(notes); takeMainInbox(); continue; }
     }
     // A SUBAGENT THAT ENDS IN WORDS WITHOUT ITS HANDBACK (the live test of 2026-11-23: in Auto mode the helper answered in words
     // and no handback was shown). Claude Code tells a subagent that has SubagentHandback "Only a SubagentHandback call reaches
@@ -9870,7 +9910,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     roundDoneAt = now();
     // BACKGROUND AGENTS THAT FINISHED during this round: their notifications, before Grok's next answer (Claude Code's task
     // notification arrives as a message of its own).
-    { const an = takeAgentNotes(); if (an.length) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + an.join("\n\n") + ")" }); }
+    { const an = takeAgentNotes(); if (an.length) await pushAgentNotes(an); takeMainInbox(); }
     // (SKILLS A TOUCHED FILE BROUGHT: nested ones, and `paths` ones it turned on; the listing again, and the page's / menu.)
     if (skillsNews) { skillsNews = false; const ls = !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget(), descChars: skillSet && skillSet.descChars }) : ""; if (ls) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); if (skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub, { home: local && local.home }) }); }
     // (A round that ended early: the job ends as its No, Stop or pause ends it, every call of the round answered or, for a
