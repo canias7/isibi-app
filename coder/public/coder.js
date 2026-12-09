@@ -9518,7 +9518,7 @@
   // (THE OWNER'S PICK, 2026-12-08: the switch touched in this chat or on the new-chat screen, the folder's remembered mode, a
   // kept Plan or a scheduled task's mode. It outranks the repository's defaultMode, as the reference app's desktop does.)
   const modePickedFor = (p, on) => !!(chatPlanKept(p) || schedModeOf(p) || (on && ((S.project && S.project.localModeSet) || folderMode())));
-  // /code-review --max-findings <n|all|default> (Claude Code's, 2026-12-09): "Later reviews reuse the value you typed until you
+  // /code-review --max-findings <n|all|default> (the reference app's, 2026-12-09): "Later reviews reuse the value you typed until you
   // pass --max-findings default". Kept in this computer's local settings and added back to a review typed without it.
   const MAXF_KEY = 'coder.reviewMaxFindings';
   function withMaxFindings(t) {
