@@ -36,7 +36,7 @@ test("CD351 the read block: what makes a command ask (Claude Code: \"recognized 
   for (const c of ["cat README.md", "ls", "grep -r foo src", "cd src && cat a.js", "head -5 /work/shop/a.txt", "cat /data/out/long.txt", "npm test", "git diff", "git status", "python3 script.py", "python3 --version", "find . -name '*.js'", "rg foo", "jq . package.json", "sed -n 1p README.md"]) assert.equal(why(c), "", c);
   // Outside the project, by each command's own rule for its paths: Claude Code 2.1.322's words (cat /etc/hostname, cd /tmp,
   // cat ~/.bashrc, cat < /etc/hostname and cat /etc/*.conf all said this), with Coder's setting.
-  const OUT = "Reads outside the working directories are blocked (CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES). Remove that setting to allow them.";
+  const OUT = "Reads outside the working directories are blocked (CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES). Ask the owner to add the directory with /add-dir, or to remove that setting.";
   assert.equal(P.RB_OUTSIDE, OUT);
   for (const c of ["cat /etc/passwd", "ls /", "grep foo /etc/hosts", "cat ~/.bashrc", "find / -name x", "awk -f /etc/prog.awk a", "jq . /etc/x.json", "sed -n 1p /etc/passwd", "git diff -- /etc/passwd", "git -C /tmp status", "rg foo /etc", "cd /tmp", "cat < /etc/passwd", "cat /etc/*.conf", "cat $HOME/.bashrc"]) assert.equal(why(c), OUT, c);
   // A wildcard inside the project is checked by its folder (Claude Code read `cat /etc/*.conf` as a read in /etc).
@@ -107,7 +107,7 @@ test("CD352 the read block in Coder's loop: a command that reads outside asks in
     // (Claude Code 2.1.322's words: "/etc/hostname is outside /home/user/cc-live-bash; the permissions.blockReadsOutsideWorkingDirectories
     // setting blocks reads outside the working directories. Ask the user to add the directory with /add-dir, or to remove
     // that setting.", with Coder's setting and no /add-dir; through a link, where it leads.)
-    const said = (p) => "error: " + p + " is outside " + work + "; the CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES setting blocks reads outside the working directories. Ask the owner to remove that setting.";
+    const said = (p) => "error: " + p + " is outside " + work + "; the CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES setting blocks reads outside the working directories. Ask the owner to add the directory with /add-dir, or to remove that setting.";
     assert.equal(A.READ_BLOCKED("/etc/hostname", [work]), said("/etc/hostname"));
     for (const [id, p] of [["r0", "/etc/hostname"], ["r1", "/etc"], ["r2", "/etc"], ["r3", "/etc/hostname"]]) assert.equal(tools.result(id).output, said(p), id);
     assert.deepEqual(tools.toolsRan.map((x) => x.split(" ")[0]), ["read", "grep"], "only the reads inside ran");

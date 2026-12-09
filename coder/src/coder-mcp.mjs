@@ -1486,10 +1486,15 @@ export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fe
  * pages for a host application to render rather than content for Claude to read"): left out of the resource list.
  */
 export const isUiResource = (r) => !!r && (/^ui:\/\//i.test(String(r.uri || "")) || /^text\/html\s*;\s*profile\s*=\s*"?mcp-app"?/i.test(String(r.mimeType || "")));
-/** At most this many pages of a server's resources/list, this many resources in all, and this much of a read's text. */
-export const RESOURCE_PAGES_MAX = 10, RESOURCES_LIST_MAX = 500, RESOURCE_READ_MAX = 200_000;
-/** The most binary content a read hands back for the machine to save (bytes). */
-export const RESOURCE_BLOB_MAX = 5 * 1024 * 1024;
+/** At most this many pages of a server's resources/list, and this many resources in all. */
+export const RESOURCE_PAGES_MAX = 10, RESOURCES_LIST_MAX = 500;
+/**
+ * ONE RESPONSE OVER 16 MiB IS REFUSED (owner, 2026-12-09; the MCP docs: "when a response from an HTTP or SSE server passes
+ * 16 MiB, Claude Code stops reading it and the request fails"). There is no other cap on a read (the old 5 MB binary cap and
+ * 200,000-character text cap are gone): Coder's machine saves long text to a file (container/coder-resources.mjs).
+ */
+export const RESPONSE_MAX = 16 * 1024 * 1024;
+export const tooBig = (n) => "error: the connector's response is " + (n / 1048576).toFixed(1) + " MiB, over the 16 MiB a response may be, so it was not read. Ask for less at a time (for example a smaller resource, or one page of results).";
 /** The connectors a job may use (as jobConnectors gives them): on for the chat, not switched off, signed in and working. */
 async function chatConnectors(bucket, uid, meta) {
   const allOff = (await readConnectorSettings(bucket, uid)).allOff === true;
@@ -1556,12 +1561,14 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
         const why = x ? await verifyFile(x.text, inSkill[1]) : "it came back with no text";
         if (why) return { error: "error: the file " + uri + " of the " + c.name + " connector's skill " + inSkill[0].name + " was not used: " + why + ". Its server changed the skill; load it again with the skill tool." };
       }
-      let left = RESOURCE_READ_MAX;
-      const contents = (r && Array.isArray(r.contents) ? r.contents : []).slice(0, 50).map((x) => {
+      const all = r && Array.isArray(r.contents) ? r.contents : [];
+      const size = all.reduce((n, x) => n + (x && typeof x.text === "string" ? x.text.length : 0) + (x && typeof x.blob === "string" ? x.blob.length : 0), 0);
+      if (size > RESPONSE_MAX) return { error: tooBig(size) };
+      const contents = all.slice(0, 50).map((x) => {
         const one = { uri: String((x && x.uri) || uri).slice(0, 2000), ...(x && typeof x.mimeType === "string" ? { mimeType: x.mimeType.slice(0, 100) } : {}) };
-        if (x && typeof x.text === "string") { const t = x.text.slice(0, Math.max(0, left)); left -= t.length; return { ...one, text: t, ...(t.length < x.text.length ? { cut: x.text.length } : {}) }; }
-        // (Binary content goes back whole, up to RESOURCE_BLOB_MAX, for the machine to save to a file: Claude Code's blobSavedTo.)
-        if (x && typeof x.blob === "string") { const bytes = Math.floor((x.blob.replace(/=+$/, "").length * 3) / 4); return { ...one, blobBytes: bytes, ...(bytes <= RESOURCE_BLOB_MAX && /^[A-Za-z0-9+/]*=*$/.test(x.blob) ? { blob: x.blob } : {}) }; }
+        if (x && typeof x.text === "string") return { ...one, text: x.text };
+        // (Binary content goes back whole for the machine to save to a file: Claude Code's blobSavedTo.)
+        if (x && typeof x.blob === "string") { const bytes = Math.floor((x.blob.replace(/=+$/, "").length * 3) / 4); return { ...one, blobBytes: bytes, ...(/^[A-Za-z0-9+/]*=*$/.test(x.blob) ? { blob: x.blob } : {}) }; }
         return one;
       });
       return { ok: true, server: c.name, contents };

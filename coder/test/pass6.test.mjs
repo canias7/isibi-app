@@ -225,7 +225,7 @@ test("CD390 the write block (outside Bash; Claude Code's permissions.blockWrites
   // Outside: refused, in Claude Code's words with Coder's setting.
   let r = await one("write", { path: "/etc/coder-x.conf", content: "x" });
   assert.equal(r.told, A.WRITE_BLOCKED("/etc/coder-x.conf", [root]));
-  assert.equal(r.told, "error: /etc/coder-x.conf is outside " + root + "; the CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES setting blocks writes outside the working directories. Ask the owner to add the directory as a working folder (the rules' Working folders), or to remove that setting.");
+  assert.equal(r.told, "error: /etc/coder-x.conf is outside " + root + "; the CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES setting blocks writes outside the working directories. Ask the owner to add the directory with /add-dir, or to remove that setting.");
   r = await one("edit", { path: "/etc/hosts", old_string: "a", new_string: "b" });
   assert.match(r.told, /^error: \/etc\/hosts is outside /);
   // A settings file, inside the project too.

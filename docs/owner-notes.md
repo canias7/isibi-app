@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Reading outside the folder, /add-dir, network drives, connector files
+
+- Coder now reads, searches and lists files outside the chat's folder without asking, as the desktop reference app does. Writing there still asks. The "block reads outside" setting still refuses them, and your Read deny rules still win.
+- New: `/add-dir <path>`, and "Add another folder…" in the folder button under the message box. Only you can add folders. A folder you have not trusted asks "Trust this folder?" first. Added folders show in the side panel with ✕ to remove them, and count for this chat only.
+- Fixed: the Enter that sent `/add-dir` was also answering the "Trust this folder?" box with Yes. A key pressed before a box opens no longer answers it.
+- New setting: "Reading from network drives": Ask (default) or Always allow.
+- The block messages now say "add the directory with /add-dir".
+- Tools page: "Connector files" is shown, with Ask, Always allow or Never.
+- Connector files: no more 5 MB cap. Long text (over 50,000 characters, or over the token limit, CODER_MAX_MCP_OUTPUT_TOKENS, 25,000 by default) is saved to a file and Coder is told where to read it. A response over 16 MiB is refused. Connector tool answers follow the same limit.
+- Checked: a `ui://` resource reads by its address; a PDF pages list like "6,9" is refused; one failed read in a batch leaves the others.
+- Screenshots: docs/screens/add-dir-1209.png, docs/screens/tools-connector-files-1209.png.
+
 ## 2026-12-09: PushNotification tells the truth about whether it showed
 
 - **What was wrong:** when Coder used its notify tool (PushNotification) in a chat on your computer, it always told itself

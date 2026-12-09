@@ -176,7 +176,7 @@ test("CD368 the read block checks every program's words that name a file that is
   const P = await import("../container/coder-perms.mjs");
   const files = new Set(["/etc/passwd", "/etc", "/etc/hosts", "/tmp", "/home/dev/.ssh", "/home/dev/.ssh/id_rsa", W, W + "/README.md", W + "/src", W + "/src/a.js", "/data/out", "/data/out/log.txt"]);
   const why = (c, o = {}) => P.readBlockWhy(c, { cwd: W, workdirs: [W], home: "/home/dev", ownDirs: ["/data/out"], exists: (p) => files.has(p), ...o });
-  const OUT = (prog, p) => prog + " names '" + p + "', outside the working directories, which the read block does not allow without asking (CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES). Remove that setting to allow them.";
+  const OUT = (prog, p) => prog + " names '" + p + "', outside the working directories, which the read block does not allow without asking (CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES). Ask the owner to add the directory with /add-dir, or to remove that setting.";
   const COMPUTED = (prog) => prog + " names a path that is computed at run time, which cannot be checked against the read block (CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES)";
   // A program not on the path list, naming a file outside that is there: asks, in Claude Code's words.
   assert.equal(why("less /etc/passwd"), OUT("less", "/etc/passwd"));

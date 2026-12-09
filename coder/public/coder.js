@@ -1297,7 +1297,9 @@
       const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes'; ok.textContent = yes;
       row.append(no, ok); box.append(h, p, row); wrap.append(box); document.body.append(wrap);
       const end = (v) => { document.removeEventListener('keydown', key); wrap.remove(); done(v); };
-      const key = (e) => { if (e.key === 'Escape') end(false); if (e.key === 'Enter') end(true); };
+      // (A key pressed before the dialog opened, such as the Enter that sent /add-dir, never answers it. 2026-12-09.)
+      const opened = performance.now();
+      const key = (e) => { if (e.timeStamp && e.timeStamp < opened) return; if (e.key === 'Escape') end(false); if (e.key === 'Enter') end(true); };
       no.onclick = () => end(false); ok.onclick = () => end(true);
       wrap.onclick = (e) => { if (e.target === wrap) end(false); };
       document.addEventListener('keydown', key); ok.focus();
@@ -1420,6 +1422,9 @@
         sbxRows() +
         '<div class="cd-set-head">Permissions</div>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
+        // READING FROM NETWORK DRIVES (owner, 2026-12-09; the reference app asks before a read of a network path).
+        '<label class="cd-set-row"><span><b>Reading from network drives</b><br>Before Coder reads or searches a network path (\\\\server\\share, //server/share, /net/\u2026), it asks you first, or always goes ahead.</span>' +
+          '<select id="cdSetNetReads" aria-label="Reading from network drives">' + [['ask', 'Ask (default)'], ['allow', 'Always allow']].map(([v, l]) => opt(v, l, (prefs.netReads || 'ask') === v)).join('') + '</select></label>' +
         // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
@@ -1464,6 +1469,7 @@
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
+      $('cdSetNetReads').onchange = (e) => save('netReads', e.currentTarget.value);
       if ($('cdSetPlugSync')) $('cdSetPlugSync').onchange = (e) => plugSyncSet({ all: e.currentTarget.checked });
       box.querySelectorAll('[data-plug-sync]').forEach((b) => { b.onchange = () => plugSyncSet({ name: b.dataset.plugSync, on: b.checked }); });
       if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
@@ -8410,6 +8416,8 @@
         (S.project && !GLOOPY ? modeHTML() : '') +
         // THE "Sandboxed" MARK of a local chat whose commands run inside the sandbox (2026-12-05).
         (S.project && !GLOOPY ? sbxChipHTML() : '') +
+        // THE CHAT'S FOLDER, with "Add another folder…" (2026-12-09).
+        (S.project && !GLOOPY ? dirChipHTML() : '') +
         // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
@@ -9019,14 +9027,54 @@
   // this chat on this computer and sent with each turn as a working folder (the permission rules' additionalDirectories).
   const localDirsKey = (id) => 'gf_localdirs:' + id;
   const localDirs = (id) => { try { const v = JSON.parse(devGet(localDirsKey(id)) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : []; } catch (er) { return []; } };
-  function localAddDir(arg) {
+  // (2026-12-09, owner: as the reference app: only you add folders (Coder cannot); a folder you have not trusted asks "Trust this
+  // folder?" first; an added folder is a working folder of this chat only, for reads and, as the mode allows, edits, like the
+  // chat's own folder; the side panel lists them, each with ✕ to remove it. "Add another folder…" in the folder menu opens the
+  // folder dialog. A settings file's additionalDirectories still count as before.)
+  const trustedDirs = async () => { try { return ((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted).map((x) => x.path); } catch (er) { return []; } };
+  async function localAddDir(arg, { trusted = false } = {}) {
     const p = S.project;
-    const dir = String(arg || '').trim().replace(/^(["'])(.*)\1$/, '$2');
+    if (!p) return;
+    const dir = String(arg || '').trim().replace(/^(["'])(.*)\1$/, '$2').replace(/[\\/]+$/, '') || String(arg || '').trim();
     if (!dir) return note('Usage: /add-dir <path> (a full path, or ~/ for your home folder)');
     if (!/^(\/|~\/|[A-Za-z]:[\\/])/.test(dir)) return note('Give the folder\'s full path, like /Users/you/shared or ~/shared.');
     const now = localDirs(p.id);
-    if (!now.includes(dir)) devSet(localDirsKey(p.id), JSON.stringify([...now, dir]));
+    if (now.includes(dir) || dir === p.folder) return note(dir + ' is already a working directory of this chat.');
+    if (!trusted && !(await trustedDirs()).includes(dir)) {
+      const ok = await askSure('Trust this folder?', dir + ': ' + TRUST_TEXT, 'Trust folder');
+      if (!ok) return note('Not added: ' + dir + ' was not trusted.');
+    }
+    if (!S.project || S.project.id !== p.id) return;
+    devSet(localDirsKey(p.id), JSON.stringify([...localDirs(p.id), dir]));
     note('Added ' + dir + ' as a working directory. Coder can work there from your next message.');
+    draw();
+  }
+  function localRemoveDir(dir) {
+    const p = S.project;
+    if (!p) return;
+    devSet(localDirsKey(p.id), JSON.stringify(localDirs(p.id).filter((x) => x !== dir)));
+    note('Removed ' + dir + ' from this chat\'s working directories.');
+    draw();
+  }
+  async function localAddDirPick() {
+    let f = null;
+    try { f = await DESKTOP_LOCAL.choose(); } catch (er) { return note('The folder could not be opened.'); }
+    if (!f || !f.path) return;
+    if (!f.trusted) {
+      const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder');
+      if (!ok) return note('Not added: ' + f.path + ' was not trusted.');
+      let t = false; try { t = await DESKTOP_LOCAL.trust(f.path); } catch (er) { t = false; }
+      if (!t) return note('That folder can\u2019t be trusted. Choose a folder inside your home folder instead.');
+    }
+    return localAddDir(f.path, { trusted: true });
+  }
+  /** The folder chip of a local chat, under the box: the chat's folder, and its menu (Add another folder…). */
+  function dirChipHTML() {
+    if (!isLocalChat() || !S.project.folder || !DESKTOP_LOCAL) return '';
+    const f = S.project.folder, n = localDirs(S.project.id).length;
+    const name = String(f).split(/[\\/]/).filter(Boolean).pop() || f;
+    return '<div class="cd-dir-wrap"><button type="button" class="cd-pick cd-dir-chip" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + ICON.doc + '<span>' + esc(name) + (n ? ' +' + n : '') + '</span></button>' +
+      (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu"><button type="button" role="menuitem" id="cdDirAdd"><b aria-hidden="true">+</b>Add another folder\u2026</button></div>' : '') + '</div>';
   }
   // LOCAL CRONS: A LOCAL CHAT'S SESSION-SCOPED SCHEDULED TASKS (2026-12-07, owner: "we gotta match claude code"; the reference
   // app's scheduled-tasks docs). Coder's cron_create, cron_delete, cron_list and schedule_wakeup are a local chat's tools again
@@ -9933,7 +9981,7 @@
     const L = S.lpr, br = L && L.changes && L.changes.branch;
     const row = (icon, text) => '<span class="cd-rp-row">' + icon + '<span class="cd-ell">' + esc(text) + '</span></span>';
     return '<aside class="cd-rpanel cd-rp-local" aria-label="Session details">' +
-      '<div class="cd-rp-sec"><span class="cd-rp-h">Environment</span>' + row(ICON.term, 'Local' + (p.computer ? ' · ' + p.computer : '')) + row(ICON.doc, p.folder || p.name || '') + (br ? row(ICON.branch, br) : '') + '</div>' +
+      '<div class="cd-rp-sec"><span class="cd-rp-h">Environment</span>' + row(ICON.term, 'Local' + (p.computer ? ' · ' + p.computer : '')) + row(ICON.doc, p.folder || p.name || '') + localDirs(p.id).map((d) => '<span class="cd-rp-row cd-rp-dir">' + ICON.doc + '<span class="cd-ell" title="' + esc(d) + '">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '" title="Remove this folder from the chat">\u2715</button></span>').join('') + (br ? row(ICON.branch, br) : '') + '</div>' +
       (card ? '<div class="cd-rp-sec cd-rp-ch">' + card + '</div>' : '') +
       // PANES (the docs: "Show side panel … then pick a pane from the panel's list or + menu").
       (desk ? deskPanesCardHTML() : '') +
@@ -11292,6 +11340,12 @@
       if (S.attachMenu) { const off = (ev) => { if (ev.target.closest && ev.target.closest('#cdAttachMenu, #cdAttach')) return; document.removeEventListener('click', off, true); if (S.attachMenu) { S.attachMenu = false; draw(); } }; document.addEventListener('click', off, true); }
     });
     on('#cdAttachFile', 'click', () => { S.attachMenu = false; draw(); pickFile(); });
+    on('#cdDirChip', 'click', (e) => {
+      e.stopPropagation(); S.dirMenu = !S.dirMenu; draw();
+      if (S.dirMenu) { const off = (ev) => { if (ev.target.closest && ev.target.closest('#cdDirMenu, #cdDirChip')) return; document.removeEventListener('click', off, true); if (S.dirMenu) { S.dirMenu = false; draw(); } }; document.addEventListener('click', off, true); }
+    });
+    on('#cdDirAdd', 'click', () => { S.dirMenu = false; draw(); localAddDirPick(); });
+    on('[data-rmdir]', 'click', (e) => localRemoveDir(e.currentTarget.dataset.rmdir));
     // (The mic button: click to start, click again to stop; the words go in at the cursor, unsent.)
     on('#cdMic', 'mousedown', (e) => e.preventDefault());
     on('#cdMic', 'click', () => { if (S.voice.phase === 'rec') voiceStop({}); else if (S.voice.phase === 'idle') voiceStart('button'); });

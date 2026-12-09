@@ -101,7 +101,7 @@ import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGEN
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
 import { headersHelperFor, withHeadersHelper } from "./coder-mcphelper.mjs";
-import { RESOURCE_TOOL_NAMES, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
+import { RESOURCE_TOOL_NAMES, mcpInlineMax, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
 import { CC_TOOL as RESOURCE_CC_TOOL } from "./coder-hooks.mjs";
 Object.assign(RESOURCE_CC_TOOL, RESOURCE_CC_NAMES);
 // (Claude Code's ArtifactComments, group B 2026-11-30: coder-artifact-comments.mjs.)
@@ -911,7 +911,7 @@ export const helperKeepsSearch = (name, { chatHas = false, toolNames = null } = 
 };
 /** Coder's file tools the owner's Read and Edit rules (and whole-tool Write, Grep, Glob, LSP rules) apply to. */
 const FILE_RULE_TOOLS_HERE = new Set(["read", "grep", "glob", "lsp", "write", "edit", "notebook_edit"]);
-/** The file tools' refusal under the read block (Claude Code 2.1.322's words: "/etc/hostname is outside /home/user/cc-live-bash; the permissions.blockReadsOutsideWorkingDirectories setting blocks reads outside the working directories. Ask the user to add the directory with /add-dir, or to remove that setting."), with Coder's setting; Coder has no /add-dir. */
+
 /** The file tools that may work outside the working folders once the owner allows it on a card (Claude Code's ask). */
 export const OUTSIDE_TOOLS = new Set(["read", "grep", "glob", "write", "edit", "notebook_edit"]);
 const OUTSIDE_EDITS = new Set(["write", "edit", "notebook_edit"]);
@@ -929,7 +929,7 @@ export const networkPath = (p) => { const s = String(p ?? "").trim(); return /^[
 export const networkPathOf = (tool, args) => { if (!args || typeof args !== "object" || !(tool === "read" || tool === "grep" || tool === "glob")) return ""; for (const v of [args.path, args.file_path, tool === "glob" ? args.pattern : undefined]) if (typeof v === "string" && networkPath(v)) return v.trim(); return ""; };
 /** The card's line for a network path (the outside card, its own words). */
 export const networkWhy = (tool, path) => "Coder wants to " + (tool === "read" ? "read" : "search") + " " + path + ", which is a network path. Looking it up can contact the computer it names.";
-export const READ_BLOCKED = (path, dirs) => "error: " + path + " is outside " + (Array.isArray(dirs) ? dirs : []).filter((x) => typeof x === "string" && x).join(", ") + "; the CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES setting blocks reads outside the working directories. Ask the owner to remove that setting.";
+export const READ_BLOCKED = (path, dirs) => "error: " + path + " is outside " + (Array.isArray(dirs) ? dirs : []).filter((x) => typeof x === "string" && x).join(", ") + "; the CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES setting blocks reads outside the working directories. Ask the owner to add the directory with /add-dir, or to remove that setting.";
 /**
  * The file tools' refusals under the write block (Bash docs pass 6, the owner, 2026-11-10: "yea do all of them"; Claude Code
  * 2.1.322's words: "<path> is outside <dirs>; the permissions.blockWritesOutsideWorkingDirectories setting blocks writes
@@ -937,7 +937,7 @@ export const READ_BLOCKED = (path, dirs) => "error: " + path + " is outside " + 
  * settings files "<path>: Writes to settings files are blocked while permissions.blockWritesOutsideWorkingDirectories
  * is on, because a settings file can lift that block."), with Coder's setting; Coder's /add-dir is the owner's working folders.
  */
-export const WRITE_BLOCKED = (path, dirs) => "error: " + path + " is outside " + (Array.isArray(dirs) ? dirs : []).filter((x) => typeof x === "string" && x).join(", ") + "; the CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES setting blocks writes outside the working directories. Ask the owner to add the directory as a working folder (the rules' Working folders), or to remove that setting.";
+export const WRITE_BLOCKED = (path, dirs) => "error: " + path + " is outside " + (Array.isArray(dirs) ? dirs : []).filter((x) => typeof x === "string" && x).join(", ") + "; the CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES setting blocks writes outside the working directories. Ask the owner to add the directory with /add-dir, or to remove that setting.";
 export const SETTINGS_WRITE_BLOCKED = (path) => "error: " + path + ": Writes to settings files are blocked while CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES is on, because a settings file can lift that block.";
 /** A Claude Code settings file a repository has (.claude/settings.json, .claude/settings.local.json), by its full path. */
 export const settingsFile = (p) => /(^|\/)\.coder\/settings(\.local)?\.json$/.test(String(p || ""));
@@ -2760,7 +2760,7 @@ export const idleWatchedSend = (send, idleMs, onIdle) => async (req) => {
 
 /** A turn cut off while in Plan, taken up after the chat left Plan: stopped, not carried out (2026-12-08). */
 export const PLAN_CUT_NOTE = "This turn was cut off while the chat was in Plan, and the chat is no longer in Plan, so Coder did not carry it out in another mode. Send a message to go on.";
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null } = {}) {
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
@@ -8872,7 +8872,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             const where = scrub(visibleChars(np)).slice(0, 300);
             const told = outsideTold(c.name, where);
             const m0 = modeNow();
-            if (m0 !== "bypassPermissions") {
+            if (m0 !== "bypassPermissions" && !netReadsOk) {
               if (github || offered || m0 === "dontAsk") { emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
               const card = { tool: c.name, id: c.id, path: where, why: networkWhy(c.name, where), told };
               const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
@@ -8903,7 +8903,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Bypass permissions skips the card, as Claude Code's does. Never in Gloopy's runs nor a job from GitHub.
         if (r && r.code !== 0 && !offered && !github && OUTSIDE_TOOLS.has(c.name) && /^(error: )?that path is outside the project\b/.test(String(r.output || "").trim())) {
           const where = scrub(visibleChars(String(targetFor(c.name, args) || ""))).slice(0, 300);
-          let ok = modeNow() === "bypassPermissions" || netOk;
+          // (READS RUN WITH NO CARD, owner 2026-12-09, as the reference desktop app does: read, grep and glob outside the working
+          // folders go ahead; the read block above and Read deny rules still refuse first. Writes and edits still ask.)
+          let ok = modeNow() === "bypassPermissions" || netOk || !OUTSIDE_EDITS.has(c.name);
           if (!ok) {
             const card = { tool: c.name, id: c.id, path: where, why: outsideWhy(c.name, where), told: outsideTold(c.name, where) };
             const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
@@ -9755,7 +9757,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // PICTURES THE TOOL GAVE are shown to Grok, as read's are.
         if (Array.isArray(r.images) && r.images.length) roundPics.push({ path: "the " + t.label + " connector's answer", urls: r.images.map((x) => "data:" + x.type + ";base64," + x.data), id: c.id });
         let told = out;
-        const inlineMax = Math.max(CONNECTOR_INLINE_MAX, t.maxChars || 0);
+        // (A tool's own maxResultSizeChars counts over both limits; otherwise 50,000 characters or the token limit,
+        // CODER_MAX_MCP_OUTPUT_TOKENS, whichever is lower: the MCP docs' output limits, 2026-12-09.)
+        const inlineMax = t.maxChars ? Math.max(CONNECTOR_INLINE_MAX, t.maxChars) : mcpInlineMax(process.env);
         // A LONG ERROR keeps its start and its end (Claude Code: "the first and last 5,000").
         if (r.isError && out.length > CONNECTOR_ERROR_MAX) told = out.slice(0, CONNECTOR_ERROR_KEEP) + "\n…(" + (out.length - 2 * CONNECTOR_ERROR_KEEP).toLocaleString("en-US") + " characters left out)…\n" + out.slice(-CONNECTOR_ERROR_KEEP);
         else if (out.length > inlineMax) {

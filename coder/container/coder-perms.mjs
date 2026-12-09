@@ -2949,17 +2949,17 @@ export function rbEnvSafe(name, value, computed = false) {
   return false;
 }
 // THE READ BLOCK'S OWN WORDS (the owner, 2026-11-10: "ok do that": Claude Code's exactly), from Claude Code 2.1.322 run with
-// permissions.blockReadsOutsideWorkingDirectories on (its nF, Q3 and dw), with Coder's name for the setting; Coder has no
-// /add-dir, so only the setting is named.
+// permissions.blockReadsOutsideWorkingDirectories on (its nF, Q3 and dw), with Coder's name for the setting and /add-dir
+// (Coder has it since 2026-12-09).
 export const RB_SETTING = "CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES";
-export const RB_OUTSIDE = "Reads outside the working directories are blocked (" + RB_SETTING + "). Remove that setting to allow them.";
+export const RB_OUTSIDE = "Reads outside the working directories are blocked (" + RB_SETTING + "). Ask the owner to add the directory with /add-dir, or to remove that setting.";
 /** A command the parser can't trace (Claude Code's Q3: its reason, then "; under the read block (…) a command the shell parser cannot analyze asks the person"). */
 export const rbUnsure = (why) => why + "; under the read block (" + RB_SETTING + ") a command the shell parser cannot analyze asks the person";
 export const RB_SED = "This sed script is not on the allowlist and can read or write any file, which cannot be checked against the read block (" + RB_SETTING + ")";
 /** A word whose path is known only when the command runs (Claude Code's dw). */
 export const rbComputed = (prog) => prog + " names a path that is computed at run time, which cannot be checked against the read block (" + RB_SETTING + ")";
 /** A word naming a file or folder outside (Claude Code's per and ger). */
-export const rbNamesOutside = (prog, path) => prog + " names '" + path + "', outside the working directories, which the read block does not allow without asking (" + RB_SETTING + "). Remove that setting to allow them.";
+export const rbNamesOutside = (prog, path) => prog + " names '" + path + "', outside the working directories, which the read block does not allow without asking (" + RB_SETTING + "). Ask the owner to add the directory with /add-dir, or to remove that setting.";
 /** Whether a path climbs with `..` after a name (Claude Code's S0e: such a word is checked even when nothing is there). */
 const climbs = (p) => { let seen = false; for (const t of String(p).split("/")) { if (!t || t === ".") continue; if (t === "..") { if (seen) return true; } else seen = true; } return false; };
 /** Whether a wildcard path could lead up with `..` (Claude Code's qEe and mNn): a part that matches "..", or ".." after a wildcard. */

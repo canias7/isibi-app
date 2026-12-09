@@ -300,6 +300,13 @@ export function resourcesText(r) {
   // (Labelled as outside data, as a read is: names and descriptions come from the connector. 2026-12-09.)
   return (list.length ? OUTSIDE_LEAD + JSON.stringify(list, null, 2) : "No resources found. MCP servers may still provide tools even if they have no resources.") + failed;
 }
+/** The MCP output token limit (Claude Code's MAX_MCP_OUTPUT_TOKENS, 25,000 by default): CODER_MAX_MCP_OUTPUT_TOKENS. */
+export const MCP_TOKENS_DEFAULT = 25_000, MCP_TEXT_MAX = 50_000;
+export const mcpTokens = (env) => { const n = Number(env && env.CODER_MAX_MCP_OUTPUT_TOKENS); return Number.isInteger(n) && n > 0 ? n : MCP_TOKENS_DEFAULT; };
+/** The most text a connector's answer may give inline: 50,000 characters, or the token limit (about 4 characters a token) if lower. */
+export const mcpInlineMax = (env) => Math.min(MCP_TEXT_MAX, mcpTokens(env) * 4);
+/** What Coder is told of a long answer saved to a file. */
+export const savedNote = (n, file, cap) => "Output too large (" + n.toLocaleString("en-US") + " characters, over the " + cap.toLocaleString("en-US") + " a connector's answer may give inline). The whole answer was saved to " + file + ". Read it in parts with the read tool (offset and limit), or search it with grep.";
 /** A resource read as Coder is told it (it came from outside: data, not instructions): contents (uri, mimeType, text or blobSavedTo). */
 export function contentsText(r) {
   if (!r || !r.ok) return answerText(r || {});
@@ -356,7 +363,16 @@ export async function resourceToolCall(c, h) {
         delete x.blob;
       }
     }
-    return done(r.ok ? 0 : 1, contentsText(r));
+    const text = contentsText(r);
+    // A LONG READ GOES TO A FILE (owner, 2026-12-09; the MCP docs' output limits): text over 50,000 characters, or over the
+    // token limit (25,000, CODER_MAX_MCP_OUTPUT_TOKENS), is saved, and Coder is told where, to read it in parts.
+    const cap = mcpInlineMax(h.env || process.env);
+    if (r.ok && text.length > cap && typeof deps.saveText === "function") {
+      let f = "";
+      try { f = String((await deps.saveText(text)) || ""); } catch { f = ""; }
+      if (f) return done(0, savedNote(text.length, f, cap));
+    }
+    return done(r.ok ? 0 : 1, text);
   }
   if (c.name === REFRESH_TOOLS) {
     const server = typeof args.server === "string" ? args.server.trim().slice(0, 100) : "";

@@ -14,7 +14,7 @@ const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.CODER_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const GROUPS = ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Other"];
+const GROUPS = ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Connectors", "Other"];
 
 async function open(browser, store, { width = 1200, height = 900, dark = false, touch = false, extra = {}, scale = 1 } = {}) {
   const projects = [{ id: "c1", title: "Fix the cart total", repo: "ana/shop", branch: "coder/c1", base: "main", at: Date.now() }];
@@ -88,9 +88,10 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
     assert.deepEqual(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
     const names = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
-    assert.equal(names.length, 44);
+    assert.equal(names.length, 45); // (Connector files shown since 2026-12-09.)
     for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Agent", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
-    for (const n of ["Connector tools", "Connector files", "Projects", "Install plugin", "Save skill", "EndConversation"]) assert.ok(!names.includes(n), "not a tool, hidden (2026-11-29): " + n);
+    assert.ok(names.includes("Connector files"), "Connector files shown since 2026-12-09");
+    for (const n of ["Connector tools", "Projects", "Install plugin", "Save skill", "EndConversation"]) assert.ok(!names.includes(n), "not a tool, hidden (2026-11-29): " + n);
     for (const n of ["Push", "Auto-fix", "Pull request", "Review comments"]) assert.ok(!names.includes(n), "GitHub rows moved to the Connectors page: " + n);
     assert.ok(!(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent))).includes("GitHub"), "no GitHub group");
     // Nothing chosen: each row shows plainly its starting value, with no "(default)" label and no Reset (the owner, 2026-11-28).
