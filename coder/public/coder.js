@@ -4573,7 +4573,7 @@
   // "Initialized session ›", folded; open, each start-up step and how long it took. (The Worker's own part, getting the machine
   // from the message's sending, is counted in "Set up a cloud container" when this page saw the message sent.)
   /**
-   * ReportFindings' list card (2026-11-23; as Claude Code's desktop "Code review" card, 2026-12-09): the level the review ran at
+   * ReportFindings' list card (2026-11-23; as the reference app's desktop "Code review" card, 2026-12-09): the level the review ran at
    * (from the turn, never the model's), each finding as a compact row (short_summary, else the summary) that opens to the full
    * summary and failure scenario, with its severity (Important, Nit, Pre-existing), verdict (Confirmed, Plausible), category
    * and outcome; its file:line opens the file in the changes view. On the chat's latest card: Walk through in changes, Fix this
