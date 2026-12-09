@@ -1235,7 +1235,7 @@ function cardOf(entry, emit, t0, k) {
     send(status, extra = {}) { if (timer) { clearTimeout(timer); timer = null; } last = nowOf(k); emit({ ...head(), status, toolUses, tokens, ms: Math.max(0, nowOf(k) - t0), ...(status === "running" && card.summary ? { summary: card.summary } : {}), ...extra }); },
     on(e) {
       if (!e) return;
-      if (e.type === "bash" && !e.parent && e.tool !== "agent_handback" && !/^Handed back/.test(String(e.verb || ""))) { toolUses++; card.noteCount++; notes.push(oneLine((e.verb || e.tool || "step") + (e.command ? ": " + e.command : ""), 200)); if (notes.length > PROGRESS_NOTES_MAX) notes.splice(0, notes.length - PROGRESS_NOTES_MAX); }
+      if (e.type === "bash" && !e.parent && !(e.tool === "agent" && /^Handed back/.test(String(e.verb || "")))) { toolUses++; card.noteCount++; notes.push(oneLine((e.verb || e.tool || "step") + (e.command ? ": " + e.command : ""), 200)); if (notes.length > PROGRESS_NOTES_MAX) notes.splice(0, notes.length - PROGRESS_NOTES_MAX); }
       else if (e.type === "subusage") tokens = (Number(e.in) || 0) + (Number(e.out) || 0);
       else return;
       if (entry.status !== "running") return;
@@ -1301,6 +1301,15 @@ const lastWords = (r) => { const m = ((r && r.messages) || []).filter((x) => x &
  */
 /** The Agent call's content for a subagent that handed its report back with subagent_handback (read it from that call's PreToolUse or PostToolUse hook, tool_input.message). */
 export const HANDBACK_CONTENT = "The subagent delivered its report through SubagentHandback.";
+/** A subagent whose subagent_handback a PreToolUse hook kept denying (the reference's hooks docs: "Claude Code then tells the
+ * subagent, up to three times, that its report wasn't delivered and to call the tool again. If your hook keeps denying, the
+ * subagent ends without delivering a report through this tool, and the conversation waiting on it gets a note saying so"). */
+export const HANDBACK_DENY_TELLS = 3;
+export const handbackDeniedTell = (why) => "Your report was not delivered: a PreToolUse hook denied subagent_handback" + (why ? " (" + String(why).slice(0, 500) + ")" : "") + ". Call subagent_handback again with your full report.";
+export const HANDBACK_DENIED_NOTE = "The subagent ended without delivering its report: a PreToolUse hook kept denying its subagent_handback call.";
+/** The report of a subagent that handed it back, as the separate message its caller gets (the reference's Agent SDK: "Claude
+ * receives the report as a separate message from the subagent"). */
+export const handbackMessage = (from, report) => "A report from the agent " + String(from || "that you started") + ", delivered through subagent_handback:\n" + frameReport(String(report));
 /** What the chat is told about a helper stopped for a stall (the reference: "fail with a clear error"). */
 export const stallReport = (ms) => "Agent stalled: no progress for " + (ms % 60_000 === 0 ? ms / 60_000 + " minute" + (ms === 60_000 ? "" : "s") : Math.round(ms / 1000) + " s") + ", so Coder stopped it (" + STALL_VAR + " changes the time). Its changes so far stay. Run it again, or do the work yourself.";
 /** A run that hit its turn limit: its output so far, marked partial, with how to go on (Claude Code's maxTurns). */
@@ -1479,7 +1488,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     }
   }
   const apiErr = res.status === "send" ? apiErrorReport(res, entry.background === true) : null;
-  const said = reportOf(res);
+  const said = res && res.handbackDenied ? HANDBACK_DENIED_NOTE : reportOf(res);
   const stoppedNow = res.status === "stopped" || entry.stopReq === true;
   let report = scanReport((apiErr ? apiErr.report : res.status === "stalled" ? stallReport(stallMs) + (said ? "\n\nIts last output:\n" + said : "") : stoppedNow ? stoppedReport(res, said) : res.status === "rounds" ? partialReport(entry, said || noAnswerReport(res)) : said || noAnswerReport(res)).slice(0, SUBAGENT_REPORT_MAX)).text;
   // AUTO MODE REVIEWS THE HELPER'S REPORT (Claude Code, permission-modes.md: "When a subagent … finishes, the classifier reviews
@@ -1512,7 +1521,11 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     + (kept ? "\nworktreePath: " + kept.path + (kept.branch ? "\nworktreeBranch: " + kept.branch : "") : "")
     + (waiting ? "\n" + WT_WAIT_NOTE : "")
     + "\n<usage>model: " + entry.model + (entry.effort ? " (" + entry.effort + ")" : "") + "\ntotal_tokens: " + u.totalTokens + "\ntool_uses: " + toolUses + "\nduration_ms: " + result.totalDurationMs + "</usage>";
-  return { code: apiErr ? apiErr.code : res.status === "done" ? 0 : 1, text, label: (apiErr && apiErr.code ? "Agent failed: " : entry.sends ? "Agent answered: " : "Agent finished: ") + label, usage: Array.isArray(res.usage) ? res.usage : [], stop: res.status === "stopped", result };
+  // (HANDED BACK: the call's result holds the short note, and the report goes to the caller as a message of its own, when the
+  // caller's loop takes one (k.deliverReport); 2026-12-09.)
+  const handed = !apiErr && res && typeof res.handback === "string" && res.handback.trim() ? { from: (entry.name || entry.description || entry.id) + " (" + entry.id + ")", report } : null;
+  const noteText = handed ? text.replace(report, HANDBACK_CONTENT + " Its report follows as a separate message.") : "";
+  return { code: apiErr ? apiErr.code : res.status === "done" ? 0 : 1, text, ...(handed ? { handed, noteText } : {}), label: (apiErr && apiErr.code ? "Agent failed: " : entry.sends ? "Agent answered: " : "Agent finished: ") + label, usage: Array.isArray(res.usage) ? res.usage : [], stop: res.status === "stopped", result };
 }
 
 /** Claude Code's nesting limit: CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH layers below the main conversation (default 3; 1 turns nesting off). */
@@ -1850,6 +1863,16 @@ export async function agentToolCall(c, k) {
   let sayColor = "";
   const say = (code, out, label, extra) => { emit({ type: "result", id: c.id, code, ...(sayColor ? { color: sayColor } : {}), output: String(out).slice(0, 20_000), ...(label ? { label } : {}), ...(extra || {}) }); k.reply(out); };
   const no = (m) => { say(1, m); return { usage }; };
+  // (A helper's result: the page shows the report without the frame's internal preamble (the reference's "hand-back messages
+  // showing an internal provenance preamble" fix); Grok gets it framed. Handed back: the note in the result, the report as its
+  // own message. 2026-12-09.)
+  const sayAgent = (out, extra) => {
+    const sep = out.handed && typeof k.deliverReport === "function";
+    const body = sep ? out.noteText : out.text;
+    emit({ type: "result", id: c.id, code: out.code, ...(sayColor ? { color: sayColor } : {}), output: String(body).slice(0, 20_000), ...(out.label ? { label: out.label } : {}), ...(extra || {}) });
+    k.reply(sep ? body : frameReport(body));
+    if (sep) k.deliverReport(out.handed.from, out.handed.report);
+  };
 
   if (c.name === "subagent_handback") {
     if (!k.isSub) return no("error: only a subagent hands back a report; you are the main conversation, so answer the owner in words");
@@ -1931,7 +1954,7 @@ export async function agentToolCall(c, k) {
     }
     const out = movedOut !== undefined ? movedOut : await entry.promise;
     for (const u of out.usage || []) usage.push(u);
-    say(out.code, frameReport(out.text), out.label, out.result ? { agentResult: out.result } : null);
+    sayAgent(out, out.result ? { agentResult: out.result } : null);
     return { usage, ...(out.stop ? { stop: true } : {}) };
   }
 
@@ -1981,7 +2004,7 @@ export async function agentToolCall(c, k) {
     if (k.bg instanceof Map) k.bg.delete(a.id);
     const out = await a.promise;
     for (const u of out.usage || []) usage.push(u);
-    say(out.code, frameReport(out.text), out.label, out.result ? { agentResult: out.result, summary } : { summary });
+    sayAgent(out, out.result ? { agentResult: out.result, summary } : { summary });
     return { usage, ...(out.stop ? { stop: true } : {}) };
   }
 
@@ -2302,7 +2325,7 @@ export function takeBgAgents(bg) {
     const o = b.out || { code: 1, text: "(no report)", usage: [] };
     const st = b.entry.stopReq || o.killed ? "killed" : o.code === 0 ? "completed" : "failed";
     const what = b.kind === "workflow" ? "Workflow " + (b.entry.record && b.entry.record.runId ? b.entry.record.runId : id) : "Agent “" + (b.entry.name || b.entry.description) + "”";
-    out.push({ id, kind: b.kind || "agent", usage: o.usage || [], ok: o.code === 0, text: "<task-notification>\n<task-id>" + id + "</task-id>\n" + (b.kind === "workflow" ? "<task-type>local_workflow</task-type>\n" : "") + "<status>" + st + "</status>\n<summary>" + what + " " + (st === "killed" ? "was stopped" : st) + "</summary>\n" + (b.entry.outputFile ? "<output-file>" + b.entry.outputFile + "</output-file>\n" : "") + "<result>\n" + (b.kind === "workflow" ? o.text : frameReport(o.text)) + "\n</result>\n</task-notification>" });
+    out.push({ id, ...(b.kind !== "workflow" && b.entry && (b.entry.name || b.entry.description) ? { name: String(b.entry.name || b.entry.description) } : {}), kind: b.kind || "agent", usage: o.usage || [], ok: o.code === 0, text: "<task-notification>\n<task-id>" + id + "</task-id>\n" + (b.kind === "workflow" ? "<task-type>local_workflow</task-type>\n" : "") + "<status>" + st + "</status>\n<summary>" + what + " " + (st === "killed" ? "was stopped" : st) + "</summary>\n" + (b.entry.outputFile ? "<output-file>" + b.entry.outputFile + "</output-file>\n" : "") + "<result>\n" + (b.kind === "workflow" ? o.text : frameReport(o.text)) + "\n</result>\n</task-notification>" });
   }
   return out;
 }

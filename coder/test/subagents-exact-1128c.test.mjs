@@ -32,7 +32,8 @@ async function job(steps, { mode = "auto", exec = null, deps = {}, opts = {}, su
     ask: async (pid) => { cards.push(events.find((e) => e.type === "permission" && e.pid === pid)); const a = answers[k++]; return typeof a === "function" ? a() : a || { choice: "yes" }; },
     toolSearch: "false", nestedSkills: false, ...deps,
   }, { text: "go", mode, ...opts });
-  const told = (id) => { for (const req of seen) for (const m of req.messages) if (m.role === "tool" && m.tool_call_id === id) return String(m.content); return ""; };
+  // (A handed-back report: its own message after the call's result, 2026-12-09; framed there.)
+  const told = (id) => { for (const req of seen) { const i = req.messages.findIndex((m) => m.role === "tool" && m.tool_call_id === id); if (i < 0) continue; const c = String(req.messages[i].content); if (!c.startsWith("The subagent delivered its report through SubagentHandback.")) return c; const h = req.messages.slice(i + 1).find((m) => m.role === "user" && String(m.content).startsWith("A report from the agent ")); return h ? String(h.content).replace(/^[^\n]*\n/, "") : c; } return ""; };
   return { r, events, seen, told, cards, ran };
 }
 

@@ -17,7 +17,9 @@ const isSub = (req) => (req.messages || []).some((m) => m.role === "system" && S
 const sysOf = (req) => String(((req.messages || []).find((m) => m.role === "system") || {}).content || "");
 const base = (send, extra = {}) => ({ send, exec: async () => ({ code: 0, output: "" }), emit: () => {}, here: () => ROOT, root: ROOT, home: "/home/dev", chatId: "owner1207", where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p), toolSearch: "false", ...extra });
 const opts = (text) => ({ text, mode: "auto", rules: { allow: [], ask: [], deny: [] } });
-const toolAnswer = (r, id) => String((r.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content || "").replace(/^\[Subagent hand-back\][^\n]*\n/, "").replace(/^  /gm, "");
+// (A handed-back report arrives as its own message after the call's result, 2026-12-09: put back in place of the note.)
+const handedIn = (msgs, at, t) => { const id = (/agentId: (\S+)/.exec(t) || [])[1]; if (!id || !t.startsWith("The subagent delivered its report through SubagentHandback.")) return t; const h = msgs.slice(at + 1).find((m) => m.role === "user" && typeof m.content === "string" && m.content.startsWith("A report from the agent ") && m.content.split("\n")[0].includes("(" + id + ")")); return h ? t.replace(/^[^\n]*/, h.content.replace(/^[^\n]*\n/, "").replace(/^\[Subagent hand-back\][^\n]*\n/, "").replace(/^  /gm, "")) : t; };
+const toolAnswer = (r, id) => { const at = r.messages.findIndex((m) => m.role === "tool" && m.tool_call_id === id); return handedIn(r.messages, at, String((r.messages[at] || {}).content || "").replace(/^\[Subagent hand-back\][^\n]*\n/, "").replace(/^  /gm, "")); };
 const reviewer = () => G.parseAgentFile("---\nname: code-reviewer\ndescription: Reviews code\ntools: Read, Grep\n---\nYou review code.\n", ".coder/agents/code-reviewer.md").def;
 
 /** One main turn that makes the given agent calls, then answers; helpers answer "done <their system's first words>". */

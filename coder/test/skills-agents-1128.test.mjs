@@ -30,7 +30,9 @@ async function job(steps, { text = "go", skills = [], rules = null, mode = "acce
     here: () => ROOT, root: ROOT, home: "/home/dev", chatId: "shop-1128", where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p),
     ask: async () => ({ choice: "yes" }), toolSearch: "false", nestedSkills: false, ...deps,
   }, { text, mode, skills, rules, ...opts });
-  const told = (id) => { for (const req of seen) for (const m of req.messages) if (m.role === "tool" && m.tool_call_id === id) return typeof m.content === "string" ? m.content.replace(/^\[Subagent hand-back\][^\n]*\n/, "").replace(/^  /gm, "") : m.content; return ""; };
+  // (A handed-back report: its own message after the call's result, 2026-12-09; put back in place of the note.)
+  const handed = (msgs, i) => { const c = msgs[i].content; if (typeof c !== "string" || !c.startsWith("The subagent delivered its report through SubagentHandback.")) return c; const h = msgs.slice(i + 1).find((m) => m.role === "user" && String(m.content).startsWith("A report from the agent ")); return h ? String(h.content).replace(/^[^\n]*\n/, "") + c.replace(/^[^\n]*/, "") : c; };
+  const told = (id) => { for (const req of seen) { const i = req.messages.findIndex((m) => m.role === "tool" && m.tool_call_id === id); if (i < 0) continue; const c = handed(req.messages, i); return typeof c === "string" ? c.replace(/^\[Subagent hand-back\][^\n]*\n/, "").replace(/^  /gm, "") : c; } return ""; };
   return { events, seen, told, cmds };
 }
 
