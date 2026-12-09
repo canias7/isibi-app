@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: four fixes from the live check of Code Mode and plugin language servers
+
+- **Code Mode's glob() and grep() give lists.** `glob()` gives the matching paths as a list (empty when none); `grep()`
+  gives the matching files, or the matching lines with `output_mode: 'content'`, or `{ path, count }` with `'count'`. Grok
+  had looped over glob's text one letter at a time. The tool's description now says what each gives.
+- **Language servers from a plugin installed on the Plugins page.** Those plugins load in local chats as `name@synced`,
+  like their skills and connectors; now their language servers do too, including the servers an official `*-lsp` plugin
+  keeps in its marketplace entry (gopls-lsp and the like). A plugin of the computer with the same name still wins.
+- **The installed list counts LSP servers.** An LSP-only plugin showed "no skills or connectors"; it now shows "1 LSP server".
+- **Adding our own marketplace works.** Adding `https://test.gofarther.dev/plugins/marketplace.json` (or the live one) failed
+  with 522/523, because the site can't download from its own address. The site now answers its own marketplace itself.
+- Tests: `coder/test/livefix-1209b.test.mjs`.
+
 ## 2026-12-09: Code Mode (the REPL tool), off by default
 
 - **What it does.** With Code Mode on, in a local chat Coder can write a piece of JavaScript that makes several tool calls

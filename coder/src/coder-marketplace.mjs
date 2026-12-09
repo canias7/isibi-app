@@ -370,6 +370,18 @@ export function declaredOf(entry) {
   }
   return out;
 }
+/**
+ * THE ENTRY'S OWN LANGUAGE SERVERS (2026-12-09): a `"strict": false` entry (the official *-lsp plugins) carries its servers'
+ * configs in the entry itself, not in the plugin's files, so they are kept with the entry (an inline map, or an array holding
+ * maps and paths), to go with the install. At most 20,000 characters of JSON. -> { lspServers } or {}.
+ */
+export function entryLspOf(p) {
+  const v = p && p.lspServers;
+  const okMap = (x) => x && typeof x === "object" && !Array.isArray(x);
+  if (!(okMap(v) || (Array.isArray(v) && v.some(okMap)))) return {};
+  let t; try { t = JSON.stringify(v); } catch { return {}; }
+  return t.length <= 20_000 ? { lspServers: JSON.parse(t) } : {};
+}
 /** A marketplace.json read and checked: { name, owner, plugins: [{ name, description, category, source }] } or { error }. */
 export function readMarketplace(text) {
   let j; try { j = JSON.parse(text); } catch { return { error: "marketplace.json is not valid JSON" }; }
@@ -379,7 +391,7 @@ export function readMarketplace(text) {
   if (!Array.isArray(j.plugins)) return { error: "marketplace.json needs a plugins list" };
   const plugins = j.plugins.slice(0, 200).filter((p) => p && NAME_RE.test(String(p.name || "")) && (typeof p.source === "string" || (p.source && typeof p.source === "object"))).map((p) => ({ name: String(p.name).toLowerCase(), description: clip(p.description, 300), category: clip(p.category, 40), source: typeof p.source === "string" ? clip(p.source, 300) : JSON.parse(JSON.stringify(p.source)), ...(typeof p.version === "string" && p.version.trim() ? { version: clip(p.version.trim(), 64) } : {}), ...(typeof p.defaultEnabled === "boolean" ? { defaultEnabled: p.defaultEnabled } : {}), ...(typeof p.homepage === "string" && /^https?:\/\//.test(p.homepage) ? { homepage: clip(p.homepage, 300) } : {}),
     ...(typeof p.repository === "string" && /^https:\/\//.test(p.repository) ? { repository: clip(p.repository, 300) } : {}), ...(typeof p.displayName === "string" && p.displayName.trim() ? { displayName: clip(p.displayName.trim(), 80) } : {}),
-    ...(typeof p.lastUpdated === "string" && !Number.isNaN(Date.parse(p.lastUpdated)) ? { lastUpdated: clip(p.lastUpdated, 40) } : {}), ...(Object.keys(declaredOf(p)).length ? { declared: declaredOf(p) } : {}) }));
+    ...(typeof p.lastUpdated === "string" && !Number.isNaN(Date.parse(p.lastUpdated)) ? { lastUpdated: clip(p.lastUpdated, 40) } : {}), ...(Object.keys(declaredOf(p)).length ? { declared: declaredOf(p) } : {}), ...entryLspOf(p) }));
   return { name: name.toLowerCase(), owner: clip(j.owner && j.owner.name, 100), plugins };
 }
 

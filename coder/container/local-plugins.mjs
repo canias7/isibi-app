@@ -283,6 +283,24 @@ export function syncedParts(parts, { home, sync, localNames = [], readUnpacked =
   return { pluginHooks, pluginAgents, pluginFiles, pluginMonitors, plugins, unpack, names: [...new Set([...pluginHooks, ...pluginAgents, ...pluginFiles].map((x) => syncedName(x.id)))] };
 }
 
+/**
+ * THE ACCOUNT PLUGINS' LANGUAGE SERVERS ON THIS COMPUTER (2026-12-09): the synced plugins that load here (syncedParts'
+ * pluginFiles), each with its marketplace entry's servers (`lsp`, a strict:false entry's), written to
+ * ~/.coder/plugins/synced/lsp-plugins.json each time they are read, so the language-server keeper, which has no sign-in, finds
+ * them (coder-lsp-plugins.mjs pluginLspFor). -> the list written.
+ */
+export const SYNCED_LSP_FILE = "lsp-plugins.json";
+export function writeSyncedLspIndex(home, pluginFiles) {
+  const list = (Array.isArray(pluginFiles) ? pluginFiles : []).filter((f) => f && typeof f.id === "string" && typeof f.root === "string" && isAbsolute(f.root)).slice(0, 30).map((f) => ({ id: f.id, root: f.root, ...(typeof f.data === "string" ? { data: f.data } : {}), ...(f.lsp !== undefined ? { lsp: f.lsp } : {}) }));
+  try { mkdirSync(syncedHome(home), { recursive: true }); writeFileSync(join(syncedHome(home), SYNCED_LSP_FILE), JSON.stringify({ plugins: list }) + "\n"); } catch { /* best effort */ }
+  return list;
+}
+/** The list writeSyncedLspIndex last wrote, or []. */
+export function syncedLspIndex(home) {
+  const j = readJson(join(syncedHome(home), SYNCED_LSP_FILE));
+  return j && Array.isArray(j.plugins) ? j.plugins.filter((f) => f && typeof f.id === "string" && /@synced$/.test(f.id) && typeof f.root === "string" && isAbsolute(f.root)).slice(0, 30) : [];
+}
+
 /** This computer's installed plugins, on and off, for list_plugins: [{ id, name, description, on, contents }]. */
 export function localPluginRows(home, folder) {
   const on = enabledPluginsFor(home, folder), out = [];

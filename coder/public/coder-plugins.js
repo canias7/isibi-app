@@ -168,8 +168,9 @@
   // WHAT A PLUGIN CONTAINS, ON THE PAGE (owner, 2026-11-28): only skills (slash commands count as skills) and connectors,
   // "2 skills · 1 connector"; its helpers and hooks are not shown.
   function shownContents(p) {
-    const n = (p.skills || []).length + (p.commands || []).length, c = (p.connectors || []).length;
-    return [n ? n + ' skill' + (n === 1 ? '' : 's') : '', c ? c + ' connector' + (c === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || 'no skills or connectors';
+    const n = (p.skills || []).length + (p.commands || []).length, c = (p.connectors || []).length, l = (p.lspServers || []).length;
+    // (Its language servers count too: an LSP-only plugin read "no skills or connectors". 2026-12-09.)
+    return [n ? n + ' skill' + (n === 1 ? '' : 's') : '', c ? c + ' connector' + (c === 1 ? '' : 's') : '', l ? l + ' LSP server' + (l === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || 'no skills or connectors';
   }
   // ── THE PLUGINS PAGE's PIECES (2026-12-09, "match the reference app") ───────
   /** A plugin's shown name: its displayName, else its name. */

@@ -22,6 +22,7 @@
 import { readConnectors, writeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
 import { seal, unseal } from "./coder-github.mjs";
+import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 
 export const SAVED_SKILLS_MAX = 50;
 export const PLUGINS_MAX = 30;
@@ -305,6 +306,8 @@ function serverConnectors(p, id, now) {
  * servers added to the owner's Connectors. `accepted`: the owner saw Claude Code's trust warning ("Make sure you trust a plugin
  * before installing, updating, or using it"), which the page shows before every marketplace install. → { ok, plugin, added }.
  */
+/** The server names in a marketplace entry's lspServers (inline maps only). */
+const lspNamesOf = (v) => (Array.isArray(v) ? v : [v]).flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x) : [])).filter((k) => /^[\w.-]{1,64}$/.test(k));
 export async function installFromMarketplace(bucket, uid, name, market, { fetchFn = fetch, now = Date.now(), accepted = true, update = false } = {}) {
   let mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === String(market || "").toLowerCase());
   if (!mk) return { error: "No marketplace called \"" + clip(market, 64) + "\" has been added." };
@@ -334,7 +337,9 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   for (const c of out) if (!conns.some((x) => x.fromPlugin === id && x.name === c.name) && conns.length < CONNECTORS_MAX) { conns.push(c); added.push(c.name); }
   if (added.length) await writeConnectors(bucket, uid, conns);
   // (Its description: the marketplace entry's first, else its plugin.json's. 2026-12-09.)
-  const rec = { ...got.plugin, description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
+  // (A strict:false entry's own language servers go with the install, for local chats; their names join the details. 2026-12-09.)
+  const entryLsp = entry.lspServers !== undefined ? { entryLsp: entry.lspServers, lspServers: [...new Set([...(Array.isArray(got.plugin.lspServers) ? got.plugin.lspServers : []), ...lspNamesOf(entry.lspServers)])].slice(0, 30) } : {};
+  const rec = { ...got.plugin, ...entryLsp, description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
     ...(was && typeof was.enabled === "boolean" ? { enabled: was.enabled } : {}), ...(was && was.config ? { config: was.config } : {}) };
   await putJson(bucket, pluginsKey(uid), [...list.filter((x) => pluginId(x) !== id), rec]);
   if (was && was.zip && was.zip.key !== zipKey) await bucket.delete(was.zip.key).catch(() => {});
@@ -562,7 +567,7 @@ export async function ownerPluginParts(bucket, uid, env = null) {
     if (p.notLoaded) continue;
     const id = pluginId(p), on = isEnabled(p);
     const where = p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(id) } : {};
-    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where });
+    if (p.marketplace && p.zip && p.zip.key) out.files.push({ id, enabled: on, key: p.zip.key, base: String(p.zip.base || ""), ...where, ...(p.entryLsp !== undefined ? { lsp: p.entryLsp } : {}) });
     if (hookCount(p.hooks) && !p.hooksLeftOut) out.hooks.push({ plugin: nsOf(p), id, enabled: on, ...where, ...(p.marketplace ? { options: optionValues(p, secrets[id], true) } : {}), hooks: p.hooks.hooks && typeof p.hooks.hooks === "object" ? p.hooks.hooks : p.hooks });
     for (const a of Array.isArray(p.agents) ? p.agents : []) if (a && typeof a.text === "string") out.agents.push({ plugin: nsOf(p), id, enabled: on, file: clip(a.file, 120), ...(a.sub ? { sub: clip(a.sub, 120) } : {}), text: clip(withPluginVars(p, a.text), 20_000) });
   }
@@ -783,6 +788,8 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
 export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env = null } = {}) {
   if (parts[0] !== "plugins" && parts[0] !== "owner-skills" && parts[0] !== "feedback") return null;
   if (!bucket) return json({ error: "storage is not available" }, 503);
+  // (This Worker's own marketplace is served from here, never fetched from its own hostname. 2026-12-09.)
+  try { fetchFn = selfMarketplaceFetch(new URL(request.url).origin, fetchFn); } catch { /* no URL: as given */ }
   const m = request.method;
   // (Claude Code's /feedback queue: GET lists the drafts, newest first; DELETE /feedback/<id> discards one.)
   if (parts[0] === "feedback") {

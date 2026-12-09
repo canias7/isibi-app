@@ -49,7 +49,8 @@ export const REPL_DESCRIPTION = [
   "- $`command` runs a shell command (as bash). Interpolated values are quoted for you (an array becomes several quoted words). `await $`...`` gives { stdout, exitCode } and throws when the exit code is not 0; .text() gives the output as a string, .lines() its lines, .json() it parsed; .nothrow() never throws (check exitCode).",
   "- read(path, { offset, limit }) gives a file's text as read shows it (with line numbers).",
   "- write(path, content) writes a whole file; edit(path, old_string, new_string, { replace_all }) changes part of one.",
-  "- grep(pattern, { path, glob, output_mode, '-i', ... }) and glob(pattern, { path }) search the project.",
+  "- glob(pattern, { path }) gives an array of the matching paths ([] when none), e.g. for (const f of await glob('src/**/*.ts')).",
+  "- grep(pattern, { path, glob, output_mode, '-i', ... }) gives an array: with output_mode 'files_with_matches' (the default) the matching files' paths; with 'content' the matching lines as grep shows them (strings); with 'count' { path, count } objects. [] when nothing matches.",
   "- webFetch(url, prompt) and webSearch(query) use the web tools.",
   "- tool(name, args) calls any of your other tools by its name with its arguments, and gives its answer as text.",
   "- console.log(...) adds to the output; sleep(ms) waits.",
@@ -83,6 +84,21 @@ const HELPERS = { read: "read", write: "write", edit: "edit", grep: "grep", glob
 export function refusedAnswer(content) {
   const s = String(content ?? "");
   return /^(error|Error)\b/.test(s) || /denied by your permission settings|has been denied|was denied|Permission for this action was denied|requires confirmation/i.test(s.slice(0, 600)) || /^Permission to use .* has been denied/.test(s) || /^The user doesn't want to proceed/.test(s) || /^not run\b/i.test(s) || /has been denied\.?$/.test(s) || /^\[Request interrupted/.test(s) || /^Tool call skipped/.test(s);
+}
+
+/** Glob's text as an array of paths (no notes, [] for "No files found"). */
+export function globList(text) {
+  return String(text ?? "").split("\n").map((x) => x.replace(/\r$/, "")).filter((x) => x && x !== "No files found" && !/^\(Showing /.test(x) && !/^The search (stopped|took)|^Search stopped/i.test(x));
+}
+
+/** Grep's text as an array, by output_mode: paths, lines (content), or { path, count } (count). */
+export function grepList(text, mode) {
+  const m = mode === "content" || mode === "count" ? mode : "files_with_matches";
+  let lines = String(text ?? "").split("\n").map((x) => x.replace(/\r$/, ""));
+  lines = lines.filter((x) => x !== "" && !/^(No matches found|No files found|No entries at this offset)/.test(x) && !/^\[Showing results with pagination/.test(x) && !/^The search (stopped|took)|^Search stopped/i.test(x));
+  if (m === "files_with_matches") return lines.filter((x) => !/^Found \d+ files?\b/.test(x));
+  if (m === "count") return lines.filter((x) => !/^Found \d+ total occurrences?/.test(x)).map((x) => { const k = x.lastIndexOf(":"); return k > 0 && /^\d+$/.test(x.slice(k + 1)) ? { path: x.slice(0, k), count: Number(x.slice(k + 1)) } : null; }).filter(Boolean);
+  return lines;
 }
 
 /** A shell word, single-quoted. */
@@ -176,6 +192,8 @@ const answerOf = async (name, args) => {
 };
 const quote = (v) => { const s = String(v ?? ""); return /^[A-Za-z0-9_\-./=:@%+,]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'"; };
 const shellCommand = (strings, values) => { let o = ""; for (let k = 0; k < strings.length; k++) { o += strings[k]; if (k < values.length) { const v = values[k]; o += Array.isArray(v) ? v.map(quote).join(" ") : v && typeof v === "object" && typeof v.raw === "string" ? v.raw : quote(v); } } return o; };
+const globList = __GLOBLIST__;
+const grepList = __GREPLIST__;
 class ShellError extends Error {}
 const shell = (command, opts) => {
   let ran = null;
@@ -204,8 +222,8 @@ Object.assign(sandbox, {
   read: (path, o = {}) => answerOf("read", { path, ...(o || {}) }),
   write: (path, content) => answerOf("write", { path, content: String(content ?? "") }),
   edit: (path, old_string, new_string, o = {}) => answerOf("edit", { path, old_string, new_string, ...(o || {}) }),
-  grep: (pattern, o = {}) => answerOf("grep", { pattern, ...(o || {}) }),
-  glob: (pattern, o = {}) => answerOf("glob", { pattern, ...(o || {}) }),
+  grep: (pattern, o = {}) => answerOf("grep", { pattern, ...(o || {}) }).then((t) => grepList(t, (o && o.output_mode) || "files_with_matches")),
+  glob: (pattern, o = {}) => answerOf("glob", { pattern, ...(o || {}) }).then(globList),
   webFetch: (url, prompt = "") => answerOf("web_fetch", { url, prompt }),
   webSearch: (query, o = {}) => answerOf("web_search", { query, ...(o || {}) }),
   tool: (name, args = {}) => answerOf(String(name), args && typeof args === "object" ? args : {}),
@@ -252,7 +270,7 @@ export function startRepl(code, { limitMs = REPL_LIMIT_MS, now = Date.now, batch
   const started = now();
   const settle = (d) => { if (done) return; done = d; if (wake) { const w = wake; wake = null; w(); } try { worker && worker.terminate(); } catch { /* gone */ } };
   try {
-    worker = new Worker(WORKER_SRC, { eval: true, workerData: { body }, resourceLimits: { maxOldGenerationSizeMb: 512 } });
+    worker = new Worker(WORKER_SRC.replace("__GLOBLIST__", () => globList.toString()).replace("__GREPLIST__", () => grepList.toString()), { eval: true, workerData: { body }, resourceLimits: { maxOldGenerationSizeMb: 512 } });
   } catch (e) {
     done = { result: "", stdout: "", stderr: "", error: "the code could not start: " + String((e && e.message) || e), toolsUsed: [] };
   }

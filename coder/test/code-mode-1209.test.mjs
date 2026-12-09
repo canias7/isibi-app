@@ -100,10 +100,10 @@ test("CM5 a No with a comment refuses that call only; the code goes on", async (
 
 test("CM6 a deny rule on Read applies to the code's read; grep and glob work from code", async () => {
   const rules = { allow: [], ask: [], deny: ["Read(./secrets/**)"] };
-  const code = 'let r; try { await read("secrets/key.txt"); r = "read"; } catch (e) { r = "denied"; }\nconst g = await grep("TODO");\n({ r, g: typeof g })';
+  const code = 'let r; try { await read("secrets/key.txt"); r = "read"; } catch (e) { r = "denied"; }\nconst g = await grep("TODO");\n({ r, g: Array.isArray(g) })';
   const a = await job([say("", [call("repl", { code }, "r1")]), say("Done.")], { rules });
   assert.match(a.told("r1"), /"r": "denied"/);
-  assert.match(a.told("r1"), /"g": "string"/);
+  assert.match(a.told("r1"), /"g": true/);
   assert.ok(!/No such tool/.test(a.told("r1")));
 });
 

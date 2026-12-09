@@ -20,7 +20,7 @@
 // Only in a local chat: "In cloud sessions, Claude Code doesn't start plugin language servers".
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve, isAbsolute, sep } from "node:path";
-import { installedFor, enabledPluginsFor, pluginDataDir, pluginOptionValues } from "./local-plugins.mjs";
+import { installedFor, enabledPluginsFor, pluginDataDir, pluginOptionValues, syncedLspIndex } from "./local-plugins.mjs";
 
 /** The fields a server config may have (the manifest reference's table); any other key fails it. */
 export const LSP_CONFIG_KEYS = Object.freeze(["command", "extensionToLanguage", "args", "transport", "env", "initializationOptions", "settings", "workspaceFolder", "startupTimeout", "shutdownTimeout", "requestTimeout", "restartOnCrash", "maxRestarts", "diagnostics"]);
@@ -123,14 +123,19 @@ export function pluginLspFor(folder, { home = process.env.HOME, local = process.
   if (!local || typeof home !== "string" || !isAbsolute(home) || typeof folder !== "string" || !folder) return out;
   let on, list;
   try { on = enabledPluginsFor(home, folder); list = installedFor(home, folder); } catch { return out; }
-  for (const x of list.slice(0, 30)) {
-    if (on[x.id.toLowerCase()] !== true) continue;
+  // (The account's plugins loaded here as name@synced come after this computer's, as their skills and connectors do: those the
+  // runner last loaded, local-plugins.mjs writeSyncedLspIndex; a plugin of this computer with the same name wins. 2026-12-09.)
+  const mine = new Set(list.map((x) => x.id.split("@")[0].toLowerCase()));
+  let acct = [];
+  try { acct = syncedLspIndex(home).filter((x) => !mine.has(x.id.split("@")[0].toLowerCase())).map((x) => ({ ...x, synced: true })); } catch { acct = []; }
+  for (const x of [...list, ...acct].slice(0, 60)) {
+    if (!x.synced && on[x.id.toLowerCase()] !== true) continue;
     try { if (!statSync(x.root).isDirectory()) continue; } catch { continue; }
     const m = readJsonFile(join(x.root, ".coder-plugin", "plugin.json"));
     const m2 = m.json ? m : readJsonFile(join(x.root, ".claude-plugin", "plugin.json"));
     const manifest = isObj(m2.json) ? m2.json : {};
     const plugin = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : x.id.split("@")[0];
-    const vars = { CLAUDE_PLUGIN_ROOT: x.root, CLAUDE_PLUGIN_DATA: pluginDataDir(home, x.id), CLAUDE_PROJECT_DIR: resolve(folder) };
+    const vars = { CLAUDE_PLUGIN_ROOT: x.root, CLAUDE_PLUGIN_DATA: x.synced && typeof x.data === "string" ? x.data : pluginDataDir(home, x.id), CLAUDE_PROJECT_DIR: resolve(folder) };
     let opts = {};
     try { opts = pluginOptionValues(home, x.id, manifest); } catch { opts = {}; }
     const r = pluginLspServers(x.root, { manifest, entry: x.lsp, vars, opts });

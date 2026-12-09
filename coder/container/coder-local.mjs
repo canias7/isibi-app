@@ -32,7 +32,7 @@ import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills } from "./local-mcp.mjs";
-import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, toSyncedPaths, pluginSyncFor, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
+import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
 import { readSkills, skillEventList, skillIssues, skillIssueText } from "./coder-skills.mjs";
@@ -736,6 +736,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       const pre = syncedParts(parts, opts);
       if (pre.unpack.length) await ensurePluginFiles(pre.unpack, zipFetcher(via, fetchFn), { home: syncedHome(realHome), map: (x) => toSyncedPaths(x, realHome), keep: parts && parts.keepData }).catch(() => []);
       synced = syncedParts(parts, { ...opts, readUnpacked: (root) => { try { return readPlugin(realHome, "synced", root).servers; } catch { return {}; } }, readMonitors: (root) => { try { const p = readPlugin(realHome, "synced", root); return { monitors: p.monitors, errors: p.monitorErrors }; } catch { return null; } } });
+      // (Their language servers, for the keeper: local-plugins.mjs writeSyncedLspIndex. 2026-12-09.)
+      writeSyncedLspIndex(realHome, synced.pluginFiles);
     } catch { /* as before */ }
     return synced;
   };
