@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Connectors: reset choices, import from another app, answer size setting
+
+- **Reset choices:** /mcp has a "Reset choices" button (when the folder has shared .mcp.json connectors), and
+  `/mcp reset-project-choices` does the same. Your Approve/Reject answers for that folder's shared connectors are
+  forgotten, so each asks again. Approvals written in .coder settings files stay. (Matches the reference app's
+  `mcp reset-project-choices`.)
+- **Import from another app's settings:** the Connectors page's "On this computer" (desktop app) has a new button. It reads
+  the other desktop app's connector settings file from its usual place on a Mac or Windows, lists its connectors, and you
+  tick which to add (this project just you, or all your projects). A name with spaces or odd characters can't be
+  imported and says so; a name you already have gets "_1". Not on Linux, like the reference app.
+- **Largest connector answer:** already capped at 25,000 tokens (bigger answers saved to a file, a note in the chat over
+  10,000). New: Settings has "Largest connector answer before saving to a file" (default 25,000) to change it. The
+  CODER_MAX_MCP_OUTPUT_TOKENS variable on the computer still wins if set.
+- Fixed a code comment in local-mcp.mjs that named the wrong settings file (it reads ~/.coder.json).
+- Tests: coder/test/mcp-small-1209.test.mjs. Screenshots: docs/screens/mcp-import-*, mcp-reset-*, mcp-output-setting-*.
+
 ## 2026-12-09: Add and manage connectors on your computer from the page
 
 - **What was wrong:** a connector (MCP server) for chats on your computer could only be added by editing a settings file by hand.

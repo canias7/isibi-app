@@ -302,7 +302,10 @@ export function resourcesText(r) {
 }
 /** The MCP output token limit (Claude Code's MAX_MCP_OUTPUT_TOKENS, 25,000 by default): CODER_MAX_MCP_OUTPUT_TOKENS. */
 export const MCP_TOKENS_DEFAULT = 25_000, MCP_TEXT_MAX = 50_000;
-export const mcpTokens = (env) => { const n = Number(env && env.CODER_MAX_MCP_OUTPUT_TOKENS); return Number.isInteger(n) && n > 0 ? n : MCP_TOKENS_DEFAULT; };
+// (The Settings page's "Largest connector answer before saving to a file", set with each turn's prefs; the variable wins. 2026-12-09.)
+let PREF_TOKENS = 0;
+export const setMcpTokensPref = (n) => { PREF_TOKENS = Number.isInteger(n) && n > 0 ? n : 0; };
+export const mcpTokens = (env) => { const n = Number(env && env.CODER_MAX_MCP_OUTPUT_TOKENS); return Number.isInteger(n) && n > 0 ? n : PREF_TOKENS || MCP_TOKENS_DEFAULT; };
 /** The most text a connector's answer may give inline: 50,000 characters, or the token limit (about 4 characters a token) if lower. */
 export const mcpInlineMax = (env) => Math.min(MCP_TEXT_MAX, mcpTokens(env) * 4);
 /** What Coder is told of a long answer saved to a file. */

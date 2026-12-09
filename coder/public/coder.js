@@ -1442,6 +1442,9 @@
         // ~/.coder or the project that sets it counts over this.
         '<label class="cd-set-row"><span><b>Skill description length</b> (skillListingMaxDescChars)<br>How many characters of each skill\u2019s description Coder sees in its list of skills. A settings.json in ~/.coder or the project that sets it counts over this.</span>' +
           '<input type="number" id="cdSetSkillDesc" min="1" max="100000" step="1" inputmode="numeric" aria-label="Skill description length in characters" value="' + (Number(prefs.skillListingMaxDescChars) || 1536) + '"></label>' +
+        // LARGEST CONNECTOR ANSWER (owner, 2026-12-09; the reference app's MAX_MCP_OUTPUT_TOKENS, default 25,000).
+        '<label class="cd-set-row"><span><b>Largest connector answer before saving to a file</b><br>In tokens (about 4 characters each). A connector answer over this is saved to a file that Coder reads in parts. Default 25,000. CODER_MAX_MCP_OUTPUT_TOKENS on the computer counts over this.</span>' +
+          '<input type="number" id="cdSetMcpTokens" min="1000" max="1000000" step="1000" inputmode="numeric" aria-label="Largest connector answer in tokens" value="' + (Number(prefs.mcpOutputTokens) || 25000) + '"></label>' +
         // PROJECT INSTRUCTIONS (2026-12-01; the memory docs' setting of that name): which of a repository's CLAUDE.md and AGENTS.md load.
         '<label class="cd-set-row"><span><b>Project instructions</b><br>Which of a project’s CODER.md and AGENTS.md files Coder reads.</span>' +
           '<select id="cdSetInsFiles" aria-label="Project instructions">' + [['or', 'CODER.md, or AGENTS.md when there is none (default)'], ['and', 'CODER.md and AGENTS.md'], ['only', 'CODER.md only']].map(([v, l]) => opt(v, l, insShort(prefs.instructionFiles) === v)).join('') + '</select></label>' +
@@ -1481,7 +1484,8 @@
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
-      $('cdSetSkillDesc').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
+      $('cdSetMcpTokens').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); save('mcpOutputTokens', n >= 1000 ? Math.min(n, 1000000) : 25000); };
+      $('cdSetSkillDesc').onchange =(e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
     };
     paint();
     { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
@@ -1727,7 +1731,7 @@
     const localSection = () => {
       if (!DESKTOP_LOCAL) return '';
       const p = st.lm.p;
-      const head = '<div class="cx-lm-head"><div><div class="cx-ph">On this computer</div><div class="cx-sub cx-lm-sub">' + (p ? 'Connectors that run on ' + esc(p.computer || 'this computer') + ' for chats in <b>' + esc(String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '') + '</b>. Only local chats use them.' : 'Connectors that run on this computer, for chats here.') + '</div></div>' + (p ? '<button type="button" class="cx-btn" data-act="ladd">+ Add a connector</button>' : '') + '</div>';
+      const head = '<div class="cx-lm-head"><div><div class="cx-ph">On this computer</div><div class="cx-sub cx-lm-sub">' + (p ? 'Connectors that run on ' + esc(p.computer || 'this computer') + ' for chats in <b>' + esc(String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '') + '</b>. Only local chats use them.' : 'Connectors that run on this computer, for chats here.') + '</div></div>' + (p ? '<div class="cx-lm-btns"><button type="button" class="cx-btn" data-act="limport">Import from another app’s settings</button><button type="button" class="cx-btn" data-act="ladd">+ Add a connector</button></div>' : '') + '</div>';
       if (!p) return head + '<div class="cx-empty">Start a chat on this computer to add its connectors.</div>';
       if (st.lm.err) return head + '<div class="cx-empty">' + esc(st.lm.err) + '</div>';
       if (!st.lm.servers) return head + '<div class="cx-empty">Reading this computer’s connectors…</div>';
@@ -1940,6 +1944,7 @@
       if (what === 'back') { st.open = ''; st.note = ''; return paint(); }
       if (what === 'add') return addForm();
       // (This computer's connectors: Add, Sign in, Clear sign-in, Reconnect and Remove, through the chat's runner.)
+      if (what === 'limport') return mcpImportForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
       if (what === 'ladd') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
       if (/^l(signin|signout|reconnect|remove)$/.test(what)) {
         const x = lmRows()[Number(b.getAttribute('data-li'))];
@@ -5855,7 +5860,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Open the newest feedback draft Coder wrote, to review and send it'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Open the newest feedback draft Coder wrote, to review and send it'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -6225,6 +6230,41 @@
   // connector's type is said as "Web" (a web address) or "This computer" (a command run here).
   const MCP_KIND = { web: 'Web', computer: 'This computer' };
   const MCP_SAVE_FOR = [['local', 'This project (just me)'], ['project', 'This project (shared, a file in the folder)'], ['user', 'All my projects']];
+  const MCP_RESET_SAID = 'Choices reset: this folder’s shared connectors will ask for approval again.';
+  /** "Import from another app's settings" (2026-12-09): the servers in that app's settings file, ticked to import. `done(servers, said)`. */
+  async function mcpImportForm(p, done) {
+    if (!p) return;
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmimp'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Import from another app’s settings');
+    box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Reading the connectors saved in another desktop app on ' + esc(p.computer || 'this computer') + '…</div>';
+    wrap.append(box); document.body.append(wrap);
+    const end = () => wrap.remove();
+    wrap.onclick = (e) => { if (e.target === wrap) end(); };
+    const r = await mcpAsk(p, 'GET', null, '/mcp?importable=1');
+    const b = r && r.status === 200 && r.body ? r.body : null;
+    const list = b && Array.isArray(b.servers) ? b.servers : [];
+    const foot = (ok) => '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">' + (ok ? 'Cancel' : 'Close') + '</button>' + (ok ? '<button type="submit" class="cx-btn cx-btn-dark">Import</button>' : '') + '</div>';
+    if (!b || !b.ok || !list.length) {
+      box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">' + esc(!b ? 'The desktop app did not answer.' : !b.ok ? (b.why || 'The other app’s settings could not be read.') : 'No connectors were found in another app’s settings on this computer.') + '</div>' + foot(false);
+      box.querySelector('.cd-sure-no').onclick = end;
+      return;
+    }
+    box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Pick the connectors to add. They run on ' + esc(p.computer || 'this computer') + '.</div>' +
+      '<ul class="cx-lm-pend cx-lm-imp">' + list.map((x, i) => '<li><label><input type="checkbox" data-imp="' + i + '"' + (x.ok ? ' checked' : ' disabled') + '> <b>' + esc(x.name) + '</b><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span></label>' + (x.shown ? '<code>' + esc(x.shown) + '</code>' : '') + (x.why ? '<div class="cd-mcp-warn">⚠ ' + esc(x.why) + '</div>' : '') + '</li>').join('') + '</ul>' +
+      '<label class="cx-lab" for="lmImpScope">Save for</label><select class="cd-sure-in" id="lmImpScope">' + MCP_SAVE_FOR.filter(([v]) => v !== 'project').map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select>' + foot(true);
+    box.querySelector('.cd-sure-no').onclick = end;
+    box.onsubmit = async (e) => {
+      e.preventDefault();
+      const names = [...box.querySelectorAll('[data-imp]:checked')].map((c) => list[Number(c.dataset.imp)].name);
+      if (!names.length) { box.querySelector('.cx-addnote').textContent = 'Tick at least one connector.'; return; }
+      const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Importing…';
+      const x = await mcpAsk(p, 'POST', { action: 'import', names, scope: box.querySelector('#lmImpScope').value });
+      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Import'; box.querySelector('.cx-addnote').textContent = (x && x.body && x.body.why) || 'The desktop app did not answer.'; return; }
+      end();
+      const added = x.body.added || [], skipped = x.body.skipped || [];
+      done(x.body.servers || null, (added.length ? 'Imported ' + added.join(', ') + '.' : 'Nothing was imported.') + (skipped.length ? ' Not imported: ' + skipped.map((s) => s.name + ' (' + s.why + ')').join('; ') : ''));
+    };
+  }
   /** The chat whose folder's connectors are shown: the open local chat on this computer, else the latest one here. */
   function mcpTarget() {
     if (S.project && localHere(S.project)) return S.project;
@@ -6320,8 +6360,14 @@
       const s = (r.body.servers || []).find((y) => y.name === r.body.added);
       return note('Added ' + r.body.added + ' (' + ((MCP_SAVE_FOR.find(([v]) => v === r.body.scope) || [, r.body.scope])[1]) + ')' + (s ? ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() : '') + '. Type /mcp to see it.');
     }
+    // (`/mcp reset-project-choices`, 2026-12-09: the folder's shared connectors wait for approval again.)
+    if (/^reset-project-choices$/i.test(arg.trim())) {
+      const r = await mcpAsk(S.project, 'POST', { action: 'reset-project-choices' });
+      if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
+      return note(MCP_RESET_SAID);
+    }
     const m = /^(reconnect|enable|disable)\s+(.+)$/i.exec(arg.trim());
-    if (arg.trim() && !m) return note('Use /mcp, /mcp add <name> <web address or command>, or /mcp reconnect, enable or disable with a server name or all.');
+    if (arg.trim() && !m) return note('Use /mcp, /mcp add <name> <web address or command>, /mcp reset-project-choices, or /mcp reconnect, enable or disable with a server name or all.');
     if (m) {
       const r = await localCall('POST', '/mcp', { action: m[1].toLowerCase(), server: m[2].trim() }).catch(() => null);
       if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
@@ -6358,7 +6404,7 @@
         + (all ? '<div class="cd-mcp-acts">' + all + '</div>' : '') + '</li>';
     };
     const paint = () => {
-      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
+      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button>' + (list.some((x) => x.scope === 'project') ? '<button type="button" class="cd-mcp-btn" data-mcpreset="1" title="Forget your approvals and rejections of this folder’s shared connectors">Reset choices</button>' : '') + '<button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
         + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
         + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. + Add a connector runs one here, or type /mcp add &lt;name&gt; &lt;web address or command&gt;.</p>') + '</div>';
     };
@@ -6366,6 +6412,12 @@
     wrap.addEventListener('click', async (e) => {
       if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
       if (e.target.closest('[data-mcpadd]')) return mcpAddForm(S.project, (servers) => { if (servers) list = servers; paint(); });
+      if (e.target.closest('[data-mcpreset]')) {
+        if (!(await askSure('Reset choices?', 'Your approvals and rejections of this folder’s shared connectors (.mcp.json) are forgotten, and each asks for approval again.', 'Reset'))) return;
+        const r = await mcpAsk(S.project, 'POST', { action: 'reset-project-choices' });
+        if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
+        return paint();
+      }
       const b = e.target.closest('[data-mcpa]');
       if (!b) return;
       const x = list[Number(b.dataset.mcpi)];

@@ -1,16 +1,17 @@
 // A LOCAL CHAT'S MCP SERVERS (2026-12-02; Claude Code's MCP docs, mcp.md, and its desktop docs, desktop.md). A local chat runs
 // on the person's own computer, so, as Claude Code's local sessions do, it reads the person's own MCP configuration and starts
 // their servers there:
-//   - THE SCOPES ("Scope hierarchy and precedence"): local (~/.claude.json, under the project's path), project (.mcp.json at
-//     the folder's root), user (~/.claude.json's own mcpServers), then the enabled plugins' servers (local-plugins.mjs). "When
+//   - THE SCOPES ("Scope hierarchy and precedence"): local (~/.coder.json, under the project's path), project (.mcp.json at
+//     the folder's root), user (~/.coder.json's own mcpServers), then the enabled plugins' servers (local-plugins.mjs). "When
 //     the same server is defined in more than one place, Claude Code connects to it once, using the definition from the
 //     highest-precedence source"; the three scopes match by name, plugins "by endpoint".
 //   - PROJECT SERVERS WAIT FOR APPROVAL ("Claude Code prompts for approval in interactive sessions before using project-scoped
 //     servers from .mcp.json files"): enableAllProjectMcpServers or enabledMcpjsonServers in the settings files approve one,
 //     disabledMcpjsonServers rejects it ("A disabledMcpjsonServers entry in any settings file still rejects the server"); the
 //     rest show "Pending approval" in /mcp, where the person approves or rejects them (kept in Coder's own folder for the
-//     project, ~/.coder/projects/<project>/mcp-choices.json, never in their ~/.claude files).
-//   - A SERVER TURNED OFF ("Disable a server without removing it"): the project's disabledMcpServers in ~/.claude.json, or
+//     project, ~/.coder/projects/<project>/mcp-choices.json); "Reset choices" in /mcp or `/mcp reset-project-choices` clears
+//     them (`claude mcp reset-project-choices`), so each waits for approval again. Approvals in the .coder settings files stay.
+//   - A SERVER TURNED OFF ("Disable a server without removing it"): the project's disabledMcpServers in ~/.coder.json, or
 //     Disable in /mcp (kept in the same file of Coder's).
 //   - ${VAR} AND ${VAR:-default} ("Environment variable expansion"), in command, args, env, url and headers; a variable that
 //     isn't set and has no default stays as written, with a warning; in a remote server's url and headers, credential
@@ -26,7 +27,7 @@ import { readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { connectInline } from "./coder-agentmcp.mjs";
-import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN } from "./local-mcp-manage.mjs";
+import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN, importableServers, importServers } from "./local-mcp-manage.mjs";
 import { authStore as makeAuthStore, startSignIn, tokenFor } from "./local-mcp-oauth.mjs";
 
 /** Built-in servers' names, which a configuration may not use ("Claude Code skips it at load time"). */
@@ -357,6 +358,11 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const pl = typeof plugins === "function" ? plugins() : plugins;
       return readServers({ home, folder, env, plugins: pl, choices: choices() }).filter((r) => r.scope === "project" && r.status === "pending").map((r) => ({ name: r.name, kind: r.type === "stdio" ? "computer" : "web", shown: r.shown }));
     },
+    /** The other app's servers that can be imported (its settings file read now): { ok, why?, servers: [{ name, kind, shown, ok, why? }] }. */
+    importable() {
+      const r = importableServers({ home, platform, env });
+      return { ok: r.ok, ...(r.why ? { why: r.why } : {}), servers: r.servers.map(({ config, ...x }) => x) };
+    },
     status() {
       const list = rows.map((r) => {
         const l = live.get(r.key);
@@ -393,6 +399,22 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (scope === "project") { c.rejected = c.rejected.filter((y) => y !== n); if (!c.approved.includes(n)) c.approved.push(n); writeChoices(choicesFile, c); }
         await this.sync();
         return { ok: true, added: n, scope, file: w.file };
+      }
+      // RESET CHOICES (`claude mcp reset-project-choices`, 2026-12-09): this project's approvals and rejections of the
+      // folder's shared (.mcp.json) servers are forgotten, so each waits for approval again.
+      if (a === "reset-project-choices") {
+        c.approved = []; c.rejected = [];
+        writeChoices(choicesFile, c);
+        await this.sync();
+        return { ok: true };
+      }
+      // IMPORT FROM ANOTHER APP'S SETTINGS (`claude mcp add-from-claude-desktop`, 2026-12-09): the picked names.
+      if (a === "import") {
+        const scope = ["local", "user"].includes(String(body.scope || "local")) ? String(body.scope || "local") : "local";
+        const r = importServers({ home, folder, scope, names: body.names, platform, env });
+        if (!r.ok) return r;
+        await this.sync();
+        return { ok: true, added: r.added, skipped: r.skipped, scope };
       }
       const named = name === "all" ? rows : rows.filter((r) => r.name === name);
       if (!named.length) return { ok: false, why: "No MCP server named " + name };

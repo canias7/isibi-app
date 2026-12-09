@@ -2595,3 +2595,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 .cx-lmask { max-width: 480px; }
 #gfApp .cd-mcp-head .cd-mcp-add { margin-left: auto; margin-right: 10px; }
 @media (max-width: 600px) { .cx-lm-head { flex-direction: column; align-items: stretch; } }
+.cx-lm-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.cx-lm-imp li label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.cx-lm-imp li .cd-mcp-warn { flex-basis: 100%; }

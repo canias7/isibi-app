@@ -19,6 +19,7 @@
 // the repository's settings.
 import { applyToolChoices } from "./coder-toolchoices.mjs";
 import http from "node:http";
+import { setMcpTokensPref } from "./coder-resources.mjs";
 import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut, memoryFilesBase } from "./memory-files.mjs";
 import os from "node:os";
 import { spawn, spawnSync, execFile } from "node:child_process";
@@ -676,6 +677,8 @@ export function prefsIn(p) {
     ...(x.browserDefault === true ? { browserDefault: true } : {}),
     // (Settings: Claude Code's skillListingMaxDescChars, each skill's description cap in the skill listing. 2026-12-09.)
     ...(Number.isInteger(x.skillListingMaxDescChars) && x.skillListingMaxDescChars > 0 ? { skillListingMaxDescChars: Math.min(x.skillListingMaxDescChars, 100_000) } : {}),
+    // (Settings: "Largest connector answer before saving to a file", tokens; CODER_MAX_MCP_OUTPUT_TOKENS wins. 2026-12-09.)
+    ...(Number.isInteger(x.mcpOutputTokens) && x.mcpOutputTokens > 0 ? { mcpOutputTokens: Math.min(x.mcpOutputTokens, 1_000_000) } : {}),
   };
 }
 /**
@@ -771,7 +774,7 @@ export async function boxRealDirs(box, paths, { exec = null, timeoutMs = 5000 } 
 }
 /** This machine's settings, from the last message it was given (one chat to a machine). */
 let PREFS = prefsIn({});
-export function usePrefs(p) { PREFS = prefsIn(p); return PREFS; }
+export function usePrefs(p) { PREFS = prefsIn(p); setMcpTokensPref(PREFS.mcpOutputTokens); return PREFS; }
 /** The marks of stopped commands whose own background processes the owner lets go on (Settings: Stop's choice off). */
 export const KEPT_MARKS = new Set();
 /** The time limit a background command gets: its timeout given with run_in_background, up to 2 hours; else the default (30 minutes). */
