@@ -819,6 +819,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       if (p === "/mcp") {
         readPlugins();
         await readSynced();
+        // (The folder's trust when the caller says it, as a turn does; else the last turn's.)
+        { const tq = /[?&]trust=([01])(?:&|$)/.exec(String(path || "")); if (body && typeof body.trust === "boolean") mcp.setTrusted(body.trust); else if (tq) mcp.setTrusted(tq[1] === "1"); }
         if (method === "POST") { const r = await mcp.act(body || {}); return { status: r.ok ? 200 : 400, body: { ...r, servers: mcp.status() } }; }
         // (?pending=1: only the folder's shared servers still waiting for approval, read without starting any, for the
         // question a chat asks once before its first message. 2026-12-09.)
@@ -834,6 +836,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (The person's plugins and MCP servers, as they are now: their tools, notes and failures go with the turn.)
         readPlugins();
         await readSynced();
+        // (Folder trust for the folder's connector approvals and headersHelper: "Trust this folder's settings", 2026-12-09.)
+        mcp.setTrusted(!!(body.rules && body.rules.trust === true));
         await mcp.sync().catch(() => null);
         const acct = mcp.account() || {};
         const ownSkills = await ownerSkillsNow();

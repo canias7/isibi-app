@@ -966,7 +966,16 @@ export async function discover(url, wwwAuth, { fetchFn = fetch } = {}) {
   // refresh token comes back and the connector stays signed in.)
   const scopes = prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [];
   if (Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access") && scopes.length && !scopes.includes("offline_access")) scopes.push("offline_access");
-  return { resource: prm && prm.resource ? String(prm.resource) : url, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" ") };
+  // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
+  if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
+  return { resource: prm && prm.resource ? String(prm.resource) : url, authorize: String(as.authorization_endpoint), token: String(as.token_endpoint), register: as.registration_endpoint ? String(as.registration_endpoint) : "", cimd: as.client_id_metadata_document_supported === true, scopes: scopes.join(" "), issuer: as.issuer ? String(as.issuer) : issuer, issParam: as.authorization_response_iss_parameter_supported === true };
+}
+
+/** RFC 9207: the sign-in's answer must name its issuer when it names one (and must name it when the server promised to). */
+export function issMismatch(where, iss) {
+  const got = String(iss || "");
+  if (got && where && where.issuer && got !== where.issuer) return true;
+  return !got && !!(where && where.issParam);
 }
 
 export function redirectUri(env) { return String((env && env.CODER_PUBLIC_URL) || "https://coder.gofarther.dev").replace(/\/+$/, "") + CALLBACK_PATH; }
@@ -1030,7 +1039,10 @@ async function tokenCall(endpoint, form, client, fetchFn) {
   if (client.secret) headers.authorization = "Basic " + btoa(client.id + ":" + client.secret);
   else form.client_id = client.id;
   let r;
-  try { r = await fetchFn(endpoint, { method: "POST", headers, body: new URLSearchParams(form).toString() }); } catch { throw new Error("the sign-in server could not be reached"); }
+  if (!/^https:\/\//i.test(String(endpoint))) throw new Error("the sign-in server's token address is not https");
+  // (No redirects on a token call: the code and secrets go only where the server's settings said.)
+  try { r = await fetchFn(endpoint, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(form).toString() }); } catch { throw new Error("the sign-in server could not be reached"); }
+  if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") throw new Error("the sign-in server answered with a redirect, which Go Farther does not follow");
   const j = await r.json().catch(() => null);
   if (!r.ok || !j || !j.access_token) throw new Error("the sign-in server refused (" + r.status + (j && j.error ? ": " + String(j.error).slice(0, 60) : "") + ")");
   return j;
@@ -1038,7 +1050,7 @@ async function tokenCall(endpoint, form, client, fetchFn) {
 const tokenRecord = (j, now, old = {}) => ({ access: String(j.access_token), refresh: j.refresh_token ? String(j.refresh_token) : old.refresh || "", expires: Number(j.expires_in) > 0 ? now + Number(j.expires_in) * 1000 : 0 });
 
 /** The sign-in's return: the code for a token. Gives { uid, id } of the connector now signed in, or throws. */
-export async function finishSignIn(env, bucket, { state, code, nonce, fetchFn = fetch, now = Date.now() }) {
+export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", fetchFn = fetch, now = Date.now() }) {
   if (!/^[\w-]{20,64}$/.test(String(state || "")) || !code) throw new Error("not a sign-in");
   const raw = await getJson(bucket, pendingKey(state), null);
   if (typeof bucket.delete === "function") await bucket.delete(pendingKey(state)).catch(() => {});
@@ -1047,6 +1059,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, fetchFn = 
   if (!p || p.until < now) throw new Error("that sign-in has ended; try again");
   // The browser that started it (its cookie), so a sign-in link made by someone else cannot attach your account to theirs.
   if (!p.nonce || p.nonce !== nonce) throw new Error("finish the sign-in in the browser that started it");
+  if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
   const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
   const list = await readConnectors(bucket, p.uid);
   const c = list.find((x) => x.id === p.id);
@@ -1071,7 +1084,16 @@ export async function noteAuth(bucket, uid, n) {
 export async function authNotesOf(bucket, uid) { const v = await getJson(bucket, authNotesKey(uid), []); return Array.isArray(v) ? v : []; }
 
 /** A connector's token now (refreshed when it ends within a minute), or "" for none. Saves a refreshed one. */
-export async function tokenOf(env, bucket, uid, c, { fetchFn = fetch, now = Date.now(), force = false } = {}) {
+// (One refresh at a time for each connector in this Worker: a second caller waits for the first's answer. 2026-12-09.)
+const refreshingTokens = new Map();
+export async function tokenOf(env, bucket, uid, c, opts = {}) {
+  const k = uid + "\n" + (c && c.id);
+  if (refreshingTokens.has(k)) return refreshingTokens.get(k);
+  const run = tokenOfOnce(env, bucket, uid, c, opts);
+  refreshingTokens.set(k, run);
+  try { return await run; } finally { refreshingTokens.delete(k); }
+}
+async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.now(), force = false } = {}) {
   if (!c.box) return "";
   let s;
   try { s = await unseal(env, c.box); } catch { return ""; }
