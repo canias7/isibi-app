@@ -32,7 +32,8 @@ import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills } from "./local-mcp.mjs";
-import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, toSyncedPaths, pluginSyncFor, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
+import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, toSyncedPaths, pluginSyncFor, localPluginRows, setLocalPluginList, setPluginUseNoter, pluginIdsUsed } from "./local-plugins.mjs";
+import { notePluginUsed } from "./local-plugin-install.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
 import { readSkills, skillEventList } from "./coder-skills.mjs";
@@ -741,6 +742,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   };
   // (list_plugins in this chat: this computer's plugins, on and off, and its switches for the account's.)
   setLocalPluginList(() => ({ local: localPluginRows(realHome, real), sync: pluginSyncFor(realHome), loaded: synced.names }));
+  // (When a chat uses one of these plugins' skills, commands, helpers or connectors: its lastUsed, for the Plugins page.)
+  setPluginUseNoter((refs) => notePluginUsed(realHome, pluginIdsUsed(refs, [...plugins.plugins, ...synced.plugins])));
   const { connectorCaller, connectorHookCaller } = await import("./coder-agent.mjs");
   const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null });
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,

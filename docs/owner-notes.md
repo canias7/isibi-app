@@ -4,6 +4,23 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: The Plugins page installs on your computer, plus /plugin install and /plugin validate
+
+- **What changed:** in the desktop app, the Plugins page now does its work on your computer: adding, updating and
+  removing marketplaces, installing, updating, turning on or off and uninstalling plugins (with "Keep data"), and the
+  favourite star. Marketplaces shows this computer's marketplaces. Your account's plugins still show and sync as before.
+  In a browser the page works as it did.
+- **New commands:** `/plugin` opens the page. `/plugin install kit@acme` goes straight to the install question;
+  `/plugin install <git address>` asks to add it as a marketplace. `/plugin validate [folder]` checks a marketplace or
+  plugin folder and lists its errors and warnings.
+- **"Not used recently" works:** when a chat uses a plugin's skill, command, helper or connector, the time is saved on
+  your computer, so plugins unused for a while drop into that group.
+- **Suggested for this directory:** opening the page from a local chat reads that folder's settings: its marketplaces are
+  added and its suggested plugins are pinned on top of Discover.
+- **Errors:** a plugin whose marketplace is stopped (a reserved or look-alike name) is listed with what to do.
+- **Tests:** `coder/test/plugins-wire-1209.test.mjs` (real Chromium). Screenshots: `docs/screens/plugins-wire-1209-*.png`.
+- **Still to do:** the suggestion card from the other helper was not on GitHub yet, so `/plugin install` here works on its own.
+
 ## 2026-12-09: Plugins install on your computer, with the reference app's marketplace and safety rules
 
 - **What changed:** on the desktop app, adding a marketplace and installing, updating and removing plugins now happens on

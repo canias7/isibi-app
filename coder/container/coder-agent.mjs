@@ -110,6 +110,7 @@ RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
+import { notePluginCalls } from "./local-plugins.mjs";
 import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
 // THE TOOLS (owner, 2026-11-05: "you can add all of this"): besides bash, the
@@ -6329,6 +6330,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const calls = readCalls(msg);
     // (A helper in a worktree: its file tools' full paths into the chat's checkout are its worktree's, inFolder's mapArgs.)
     if (typeof deps.mapArgs === "function") for (const c of calls) c.args = deps.mapArgs(c.name, c.args);
+    // (On a computer: when a plugin was last used, for the Plugins page's "Not used recently". local-plugins.mjs.)
+    notePluginCalls(calls);
     calls0 = calls;
     // (And, in Coder's chats, what that request really used, as Claude Code keeps each answer's usage: what it read and the
     // answer it wrote, its reasoning left out, as Grok is not sent that again. Auto-compact counts from it: autoCompact.)

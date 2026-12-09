@@ -295,3 +295,38 @@ export const syncedSkills = (skills, sync, localNames = []) => {
 let LOCAL_LIST = null;
 export function setLocalPluginList(fn) { LOCAL_LIST = typeof fn === "function" ? fn : null; }
 export function localPluginListNow() { try { return LOCAL_LIST ? LOCAL_LIST() : null; } catch { return null; } }
+
+// ── WHEN A CHAT USES A PLUGIN (2026-12-09, for the Plugins page's "Not used recently") ─────────────────────────────────────
+// The runner names a noter (coder-local.mjs: it maps a plugin's name to its installed ids and writes lastUsed, local-plugin-
+// install.mjs notePluginUsed); the agent loop hands it each answer's tool calls. A call uses a plugin when it is a skill or
+// command "<plugin>:<name>", a helper of type "<plugin>:<agent>", or a connector tool "mcp__plugin_<plugin>_<server>__<tool>".
+let USE_NOTER = null;
+export function setPluginUseNoter(fn) { USE_NOTER = typeof fn === "function" ? fn : null; }
+/** The plugin names (lower case) and connector tool names one tool call points at. */
+export function pluginRefsOfCall(c) {
+  const out = { names: [], tools: [] };
+  if (!c || typeof c !== "object") return out;
+  const a = c.args && typeof c.args === "object" ? c.args : {};
+  const pre = (x) => { const m = /^\/?([a-z0-9][a-z0-9_.-]{0,63}):[\w.-]+/i.exec(String(x || "").trim()); if (m) out.names.push(m[1].toLowerCase()); };
+  if (c.name === "skill") pre(a.skill);
+  if (c.name === "agent") pre(a.subagent_type);
+  if (/^mcp__plugin_/.test(String(c.name || ""))) out.tools.push(String(c.name));
+  return out;
+}
+/** Hands an answer's tool calls to the runner's noter. Never throws. */
+export function notePluginCalls(calls) {
+  if (!USE_NOTER || !Array.isArray(calls) || !calls.length) return;
+  try { const refs = calls.map(pluginRefsOfCall).filter((r) => r.names.length || r.tools.length); if (refs.length) USE_NOTER(refs); } catch { /* not this time */ }
+}
+/**
+ * The installed ids a batch of refs points at, from the loaded plugins ({ id, plugin }): a name matches a plugin's own name or
+ * its id's name; a connector tool matches "mcp__plugin_<name>_". → ["<name>@<mk>", ...].
+ */
+export function pluginIdsUsed(refs, loaded) {
+  const out = new Set(), key = (n) => String(n || "").replace(/[^A-Za-z0-9_-]/g, "_").toLowerCase();
+  for (const p of loaded || []) {
+    const names = [String(p.plugin || "").toLowerCase(), String(p.id || "").split("@")[0].toLowerCase()].filter(Boolean);
+    for (const r of refs || []) if (r.names.some((n) => names.includes(n)) || r.tools.some((t) => names.some((n) => t.toLowerCase().startsWith("mcp__plugin_" + key(n) + "_")))) out.add(String(p.id));
+  }
+  return [...out];
+}
