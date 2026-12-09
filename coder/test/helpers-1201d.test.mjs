@@ -58,18 +58,19 @@ test("HL5 the sibling roster: main and the other named agents, only with send_me
   assert.equal(A.siblingRoster({ toolNames: ["send_message"], fork: {} }, agents), "");
 });
 
-test("HL6 a new helper starts with the roster in its system prompt; one started first has none", async () => {
+test("HL6 the roster is no longer in a helper's system prompt, and lists only running agents (changed 2026-12-09, sendmsg-1209)", async () => {
   const systems = [];
   const kit = { emit: () => {}, reply: () => {}, budget: A.subagentBudget({ atOnce: 2, total: 5 }), agents: new Map(), runs: new Map(), customAgents: async () => [],
     startSub: async (o) => { systems.push(o.system); return { status: "done", handback: "ok", messages: [], usage: [] }; } };
   await A.agentToolCall({ id: "a1", name: "agent", args: { subagent_type: "general-purpose", description: "scout", prompt: "look", name: "scout", run_in_background: false } }, kit);
   await A.agentToolCall({ id: "a2", name: "agent", args: { subagent_type: "general-purpose", description: "second", prompt: "do", run_in_background: false } }, kit);
   assert.doesNotMatch(systems[0], /system-reminder/);
-  assert.match(systems[1], /<system-reminder>[\s\S]*- scout \(general-purpose, completed\)/);
-  // A subagent's send_message to main is told its report reaches the chat.
-  const said = [];
-  await A.agentToolCall({ id: "m1", name: "send_message", args: { to: "main", message: "hi" } }, { ...kit, isSub: true, emit: () => {}, reply: (t) => said.push(t) });
-  assert.match(said[0], /main is Coder's chat, which started you/);
+  assert.doesNotMatch(systems[1], /system-reminder/, "scout had finished, so no roster");
+  // A subagent's send_message to main is delivered now.
+  const said = [], got = [];
+  await A.agentToolCall({ id: "m1", name: "send_message", args: { to: "main", message: "hi" } }, { ...kit, isSub: true, toMain: (t, f) => got.push([t, f]), emit: () => {}, reply: (t) => said.push(t) });
+  assert.match(said[0], /Message sent to main/);
+  assert.equal(got[0][0], "hi");
 });
 
 test("HL7 a summary's answer is one short line", () => {

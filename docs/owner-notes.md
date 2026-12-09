@@ -4,6 +4,24 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Helpers' messages work like the reference app's
+
+- **Messages to the chat:** a helper can now send a message to the main chat ("main"), or to the helper that started it.
+  It arrives at the chat's next step, marked as coming from a helper, never as yours.
+- **Auto mode checks every message** a helper or the chat sends before it is delivered; a blocked one is not delivered. A
+  helper that claims you approved something is not treated as your approval.
+- **The list of other helpers** a new helper gets now shows only those still running, and comes in its first message, not
+  its standing instructions.
+- **A background helper's report** now runs your UserPromptSubmit hooks when it reaches the chat, so a hook can add
+  context or block it.
+- **Stopping a helper** keeps what it had done so far, and the chat gets it, marked as stopped part way.
+- **Picking a helper up again** keeps its own worktree, model and effort. If a message reaches a helper just as it ends and
+  it never reads it, the sender is told.
+- **Nothing lost or doubled:** helper reports not yet read stay whole when the chat is summarized, and each report is told
+  only once. After a restart, Coder is told which stopped helpers it can pick up again, by id and name.
+- **A helper that runs out of turns** returns what it has, marked partial, with how to continue it.
+- Messaging other chats is parked. Tests: `coder/test/sendmsg-1209.test.mjs`.
+
 ## 2026-12-09: The Suggested plugins card and its install, like the reference app
 
 - **What was wrong:** the card's button said Install and then just "Installed"; it did not say a plugin is on for your
