@@ -4,6 +4,23 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Plugins install on your computer, with the reference app's marketplace and safety rules
+
+- **What changed:** on the desktop app, adding a marketplace and installing, updating and removing plugins now happens on
+  your computer (git and downloads from here), not through the Worker. Your account's plugins still sync as before.
+- **Marketplaces** can come from GitHub, any git host, a marketplace.json link (with headers or a headersHelper, which may
+  not use a plugin's options), a file or folder on your computer, or inline in settings. A trusted folder's
+  extraKnownMarketplaces are added once.
+- **Safety:** reserved and look-alike names (like "claude-plugins-v2") are refused when added and stop loading if one is
+  already there; the same name from a different source is refused; entry paths that are absolute, use backslashes, point to
+  the network or leave the marketplace are refused; symlinks that leave a plugin are skipped.
+- **Dependencies:** installed and turned on for you, listed as auto-installed, can't be turned off while another plugin needs
+  them, version ranges checked, and "prune" removes ones nothing needs. Also: commit pins (sha), git submodules a plugin
+  needs, renames, an engines range for Coder's version, and a validate check.
+- **New switch:** this computer can stop syncing your account's saved skills.
+- **Still to do:** the Plugins page buttons that call these (another helper's part), archive (zip) sources on the computer,
+  connector duplicates and the 15-minute retry wait.
+
 ## 2026-12-09: The Plugins page matches the reference app
 
 - **What was wrong:** the Plugins page's install view always said the same "Will install" line, had no homepage or GitHub

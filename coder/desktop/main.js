@@ -144,6 +144,22 @@ ipcMain.handle("local:setSettings", allowed((o) => envList().setSettings(o || {}
 const plugSync = () => require("./plugin-sync.js").makePluginSync({ home: os.homedir() });
 ipcMain.handle("local:pluginSync", allowed(() => plugSync().get()));
 ipcMain.handle("local:setPluginSync", allowed((o) => plugSync().set(o || {})));
+// (Plugins installed on this computer, as the reference app does: marketplaces added and plugins installed, updated and removed
+// with git and downloads from here, not through the Worker; container/local-plugin-install.mjs. 2026-12-09.)
+let plugStore = null;
+const plugLocal = async () => plugStore || (plugStore = (await import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "local-plugin-install.mjs")).href)).makeLocalPlugins({ home: os.homedir(), coderVersion: app.getVersion() }));
+const plugCall = (fn) => allowed(async (o) => { try { return await fn(await plugLocal(), o && typeof o === "object" ? o : {}); } catch (e) { return { error: String((e && e.message) || e).slice(0, 500) }; } });
+ipcMain.handle("local:plugins", plugCall((p) => ({ marketplaces: p.listMarketplaces(), installed: p.listInstalled() })));
+ipcMain.handle("local:pluginMarketAdd", plugCall((p, o) => p.addMarketplace(String(o.source || ""))));
+ipcMain.handle("local:pluginMarketRefresh", plugCall((p, o) => p.refreshMarketplace(String(o.name || ""))));
+ipcMain.handle("local:pluginMarketRemove", plugCall((p, o) => p.removeMarketplace(String(o.name || ""))));
+ipcMain.handle("local:pluginProjectMarkets", plugCall((p, o) => (!fold().isTrusted(String(o.folder || "")) ?{ error: "Trust this folder first." } : p.projectMarketplaces(String(o.folder || "")))));
+ipcMain.handle("local:pluginInstall", plugCall((p, o) => p.installPlugin(String(o.id || ""))));
+ipcMain.handle("local:pluginUpdate", plugCall((p, o) => p.updatePlugin(String(o.id || ""))));
+ipcMain.handle("local:pluginRemove", plugCall((p, o) => p.removePlugin(String(o.id || ""))));
+ipcMain.handle("local:pluginEnable", plugCall((p, o) => p.setPluginEnabled(String(o.id || ""), !!o.on)));
+ipcMain.handle("local:pluginPrune", plugCall((p) => p.prune()));
+ipcMain.handle("local:pluginValidate", plugCall(async (p, o) => (await import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "local-plugin-install.mjs")).href)).validateFolder(String(o.folder || ""))));
 ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
 // (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)
 ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));

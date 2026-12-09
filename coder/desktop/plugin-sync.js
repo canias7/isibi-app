@@ -21,15 +21,17 @@ function makePluginSync({ home }) {
   const view = (j) => {
     const off = [];
     for (const [k, v] of Object.entries(obj(j.enabledPlugins))) if (v === false && /^[a-z0-9][a-z0-9_.-]{0,63}@synced$/i.test(k)) off.push(k.slice(0, -7).toLowerCase());
-    return { all: j.syncAccountPlugins !== false, off: [...new Set(off)].sort() };
+    return { all: j.syncAccountPlugins !== false, skills: j.syncAccountSkills !== false, off: [...new Set(off)].sort() };
   };
   return {
     /** → { all, off: [names] } */
-    get() { try { return view(read()); } catch (e) { return { all: true, off: [], error: String(e.message || e) }; } },
+    get() { try { return view(read()); } catch (e) { return { all: true, skills: true, off: [], error: String(e.message || e) }; } },
     /** `{ all: boolean }` or `{ name, on: boolean }` → the switches now. */
     set(change) {
       const c = obj(change), j = read();
       if (typeof c.all === "boolean") { if (c.all) delete j.syncAccountPlugins; else j.syncAccountPlugins = false; }
+      // (The account's saved skills on this computer: `syncAccountSkills: false` stops them. 2026-12-09.)
+      if (typeof c.skills === "boolean") { if (c.skills) delete j.syncAccountSkills; else j.syncAccountSkills = false; }
       if (typeof c.name === "string" && typeof c.on === "boolean") {
         const n = c.name.trim().toLowerCase().replace(/@synced$/, "");
         if (!NAME.test(n)) throw new Error("That is not a plugin name.");
