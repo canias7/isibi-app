@@ -492,7 +492,7 @@ test("LR12 /autocompact and /loop in a local chat: the window is kept and goes w
     await shift(3 * 60000);
     await until(() => turns(calls, "local-shop1").length === 2, 9000, "the wake-up off screen");
     const t2 = turns(calls, "local-shop1")[1];
-    assert.equal(t2.shown, "/loop");
+    assert.equal(t2.shown, "Coder resuming /loop wake-up: all quiet");
     assert.equal(t2.text, "(Self-paced /loop wake-up: all quiet)\n\n" + P);
     assert.equal(t2.messages.at(-1).content, "Nothing pending.", "with the conversation so far");
     world.finish("local-shop1", "Everything is merged.", { wakeup: { stop: true } });

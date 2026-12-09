@@ -9265,7 +9265,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (github) { reply("error: scheduling is set from the chat on gofarther.dev, not from GitHub"); continue; }
         const said = cronTool(cronSt, c.name, c.args);
         if (c.name !== "cron_list") {
-          emit({ type: "bash", id: c.id, tool: "schedule", verb: { cron_create: "Scheduled a prompt", cron_delete: "Cancelled a scheduled prompt", schedule_wakeup: "Scheduled a wake-up", remote_trigger: "Cloud scheduled task" }[c.name] || "Schedule", command: plain(said.split("\n")[0]).slice(0, 200) });
+          emit({ type: "bash", id: c.id, tool: "schedule", verb: { cron_create: "Scheduled a prompt", cron_delete: "Cancelled a scheduled prompt", schedule_wakeup: "Scheduled a wake-up", remote_trigger: "Cloud scheduled task" }[c.name] || "Schedule", command: plain(said.split("\n")[0]).slice(0, 200), ...(c.name === "schedule_wakeup" && c.args && c.args.noop === true && c.args.stop !== true && !said.startsWith("Error") ? { noop: true } : {}) });
           emit({ type: "result", id: c.id, code: said.startsWith("Error") ? 1 : 0, output: said.slice(0, 2000) });
         }
         reply(said);

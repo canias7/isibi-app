@@ -589,7 +589,7 @@ export const LOCAL_CRON_DESCRIPTIONS = Object.freeze({
   cron_create: CRON_CREATE_DESCRIPTION.replace(/## Durability\n\n[^\n]*/, LOCAL_DURABILITY).replace(capWords(CRON_DEFAULTS) + " (The owner can change these.)", LOCAL_CAPS).replace("Each run is a new message in this chat with the prompt.", "Each run is a new message in this chat with the prompt, sent by the open app between turns."),
   cron_delete: "Cancel a cron job previously scheduled with cron_create. Removes it from this chat's scheduled tasks.",
   cron_list: "List all cron jobs scheduled via cron_create in this chat (they live while the desktop app is open): id, cron, humanSchedule, prompt, recurring, durable and nextFireAt (epoch ms, jitter included, never earlier than now), and the pending wake-up of a self-paced loop, if any.",
-  schedule_wakeup: SCHEDULE_WAKEUP_DESCRIPTION.replace("\n\n" + capWords(CRON_DEFAULTS), "\n\nThe wake-up lives only while the desktop app is open. The owner can cancel it by pressing Esc on an empty message box (\"Pending wakeup cancelled\")."),
+  schedule_wakeup: SCHEDULE_WAKEUP_DESCRIPTION.replace("\n\n" + capWords(CRON_DEFAULTS), "\n\nThe wake-up lives only while the desktop app is open. The owner can cancel it by pressing Esc on an empty message box, or Ctrl+C while Coder is idle (\"Pending wakeup cancelled\")."),
 });
 /** One scheduling tool as a local chat is given it (coder-agent.mjs localTool). */
 export function localCronTool(t) {

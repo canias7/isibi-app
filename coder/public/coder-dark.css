@@ -1362,6 +1362,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cx-lm-pend { border-top: 1px solid #4d4b46 }
 .cx-lm-pend li { border-bottom: 1px solid #4d4b46 }
 .cx-lm-pend code { color: #a1a09e }
+.cd-usage-list span, .cd-usage-none { color: #8a919d }
+#gfApp .cd-wakefold { color: #8a919d }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
