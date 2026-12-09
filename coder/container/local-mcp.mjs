@@ -287,12 +287,25 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       if (s.error && row.type === "stdio") s.error = startError(s.error);
       if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true); return; }
       rec.session = s;
-      // (Coder's tool names are lower case: each tool's own name is kept for its call.)
-      rec.tools = s.tools.map((t) => ({ ...t, name: t.name.toLowerCase(), orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key }));
+      watch(rec, s);
     })().finally(() => { rec.connecting = null; });
     return rec.connecting;
   }
   // (A call bounded by the idle window; a remote server lost mid-call reconnected, up to five tries, then the call made again.)
+  // (A server's tools in Coder's form, read again when it says its list changed: watch. 2026-12-09.)
+  const toolsOf = (row, s) => s.tools.map((t) => ({ ...t, name: t.name.toLowerCase(), orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key }));
+  function watch(rec, s) {
+    rec.tools = toolsOf(rec.row, s);
+    s.onChange = (kind) => { if (rec.session !== s) return; if (kind === "tools") rec.tools = toolsOf(rec.row, s); rec.listChanged = (rec.listChanged || 0) + 1; };
+  }
+  /**
+   * A CALL LOST WITH ITS CONNECTION (Claude Code's MCP docs, "Mark tools that are safe to call twice": a call pending when
+   * a connection closed is repeated once, on a new connection, only for a tool marked idempotentHint or readOnlyHint; "A
+   * call Claude Code doesn't repeat can fail with `connection closed before the tool call was answered`"). A call that
+   * never reached the server (`unsent`: a refused connection, a session the server no longer knows, a server already
+   * ended) is sent again too: it cannot run twice. 2026-12-09.
+   */
+  const safeAgain = (t, out) => !!(out && out.unsent) || !!(t && (t.readOnly === true || t.idempotent === true));
   async function callOn(r, t, args) {
     const idle = idleMsFor(r.row, env);
     const once = (sess) => { let timer = null; const late = idle ? new Promise((ok) => { timer = setTimeout(() => ok({ text: "error: the MCP server " + r.row.name + " gave no answer for " + Math.round(idle / 1000) + " seconds", isError: true }), idle); }) : null; return Promise.race([sess.call(t.orig, args), ...(late ? [late] : [])]).finally(() => clearTimeout(timer)); };
@@ -305,7 +318,11 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       await wait(BACKOFF_MS * 2 ** i);
       if (live.get(r.row.key) !== r) return out;
       let s; try { s = await connectInline(r.row.name, r.row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key }); } catch (e) { s = { error: String((e && e.message) || e) }; }
-      if (!s.error) { r.session = s; r.pending = false; r.error = ""; return once(s); }
+      if (!s.error) {
+        r.session = s; r.pending = false; r.error = ""; watch(r, s);
+        if (safeAgain(t, out)) return once(s);
+        return { text: "error: connection closed before the tool call was answered. The connection to " + r.row.name + " was made again, but " + t.tool + " is not marked safe to call twice, so it was not sent again: it may or may not have run. Check before calling it again.", isError: true };
+      }
       if (authError(s.error) && !hasAuthHeader(r.row.config)) { r.auth = true; r.error = s.error; break; }
       r.error = s.error;
     }
@@ -342,6 +359,31 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       if (account && typeof account.call === "function") return account.call(name, args, opts);
       return { text: "error: No such tool available: " + name, isError: true };
     },
+    /** This computer's servers' prompts, as slash commands (Claude Code: "/mcp__servername__promptname"; Coder's own form, as the account's: /<server>:<prompt>). */
+    prompts() {
+      return [...live.values()].filter((r) => r.session && Array.isArray(r.session.prompts)).flatMap((r) => r.session.prompts.map((x) => ({ server: r.row.name, key: r.row.key, name: x.name, description: x.description, arguments: x.arguments, command: "/" + r.row.key + ":" + x.name })));
+    },
+    /**
+     * A MESSAGE THAT IS ONE OF THOSE COMMANDS (/<server>:<prompt> or /mcp__<server>__<prompt>, then its arguments, words in
+     * order, the last one taking the rest): { text } the prompt's messages, { error }, or null when it is not one.
+     */
+    async runPrompt(said) {
+      const m = /^\/(?:mcp__([a-z0-9_-]+?)__([\w.-]+)|([a-z0-9_-]+):([\w.-]+))(?:\s+([\s\S]*))?$/i.exec(String(said || "").trim());
+      if (!m) return null;
+      const key = String(m[1] || m[3]).toLowerCase(), name = m[2] || m[4];
+      const r = [...live.values()].find((x) => x.session && x.row.key === key);
+      const p = r && (r.session.prompts || []).find((x) => x.name === name);
+      if (!p) return null;
+      const words = String(m[5] || "").trim().split(/\s+/).filter(Boolean);
+      const args = {};
+      p.arguments.forEach((a, i) => { if (i < words.length) args[a.name] = i === p.arguments.length - 1 ? words.slice(i).join(" ") : words[i]; });
+      const missing = p.arguments.filter((a) => a.required && !(a.name in args)).map((a) => a.name);
+      if (missing.length) return { error: "/" + key + ":" + p.name + " needs: " + missing.join(", ") };
+      let said2 = "";
+      try { said2 = await r.session.prompt(p.name, args); } catch (e) { return { error: "the " + r.row.name + " server's prompt could not be had: " + String((e && e.message) || e).slice(0, 200) }; }
+      if (!said2) return { error: "the " + r.row.name + " server's prompt " + p.name + " came back empty" };
+      return { text: "(The " + r.row.name + " server's prompt /" + key + ":" + p.name + ")\n\n" + said2.slice(0, 50_000) };
+    },
     notes() {
       const local = [...live.values()].filter((r) => r.session && r.session.instructions).map((r) => ({ name: r.row.name, instructions: String(r.session.instructions).slice(0, 4096) }));
       return [...local, ...(Array.isArray(acct.connectorNotes) ? acct.connectorNotes : [])].slice(0, 10);
@@ -364,6 +406,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const web = r.type === "http" || r.type === "sse";
         return { name: r.name, scope: r.scope, type: r.type, kind: web || r.type === "ws" ? "web" : r.type === "stdio" ? "computer" : r.type, saved: SAVED_IN[r.scope] || "", shown: r.shown, status, why: r.status !== "ready" ? r.why : l && l.error ? l.error : "", warnings: r.warnings, tools: l && l.session ? l.tools.length : 0, toolNames: l && l.session ? l.tools.map((t) => t.tool).slice(0, 100) : [],
           toolList: l && l.session ? l.tools.slice(0, 200).map((t) => ({ tool: t.tool, description: String(t.description || "").slice(0, 300), readOnly: t.readOnly === true, perm: permOf(l, t) || "ask" })) : [],
+          prompts: l && l.session && Array.isArray(l.session.prompts) ? l.session.prompts.slice(0, 50).map((x) => ({ name: x.name, description: x.description, command: "/" + r.key + ":" + x.name })) : [],
           signedIn: web && !!auths.get(endpointOf(r.config)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope) };
       });
       // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)

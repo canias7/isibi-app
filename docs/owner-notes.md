@@ -4,6 +4,28 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Connectors on your computer: safer retries, pictures, background, list changes, prompts
+
+- **What was wrong:** when a web connector on your computer lost its connection in the middle of a call, Coder reconnected
+  and made the call again for any tool, so something that writes (sends, creates, deletes) could happen twice. Pictures a
+  connector on your computer sent back became "[image]", and its structured data was dropped when it also sent text. A
+  connector that added tools or prompts while running was not noticed, and its prompts could not be used as commands.
+- **What changed (as the reference app does):**
+  - After a lost connection, Coder only makes the call again when it is safe: the tool says it only reads or is safe to
+    repeat, or the call never reached the connector. Otherwise it reconnects and tells Coder "connection closed before
+    the tool call was answered", so it checks before trying again.
+  - Pictures (PNG, JPEG) from connectors on your computer are shown to Coder; other picture kinds and links are named;
+    structured data is kept and added after the text.
+  - A connector call still running after 2 minutes already moved to the background; now CODER_MCP_AUTO_BACKGROUND_MS
+    changes that wait (0 turns it off), CODER_DISABLE_BACKGROUND_TASKS=1 turns it off, and calls from helper agents are
+    never moved.
+  - When a connector on your computer says its tools or prompts changed, Coder reads the list again straight away.
+  - Its prompts work as commands: type `/<connector>:<prompt>` (or `/mcp__<connector>__<prompt>`) with what it asks for
+    after it. /mcp lists each connector's prompts.
+- **Not done yet:** the page does not yet show a computer connector's prompts in its command list (the data is there in
+  /mcp's answer); waiting for your design call.
+- **Tests:** `coder/test/mcp-conn-1209.test.mjs`.
+
 ## 2026-12-09: Add and manage connectors on your computer from the page
 
 - **What was wrong:** a connector (MCP server) for chats on your computer could only be added by editing a settings file by hand.

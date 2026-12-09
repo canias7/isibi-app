@@ -845,6 +845,13 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
         b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String).slice(0, 20) : [], ownerSkills: ownSkills, pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
+        // (A MESSAGE THAT IS ONE OF THIS COMPUTER'S SERVERS' PROMPTS, /<server>:<prompt> or /mcp__<server>__<prompt>: the
+        // prompt's messages are the turn's words, the person's own shown, as the account's connectors' prompts are. 2026-12-09.)
+        if (typeof body.text === "string" && body.text.trim().startsWith("/") && typeof mcp.runPrompt === "function") {
+          const pr = await mcp.runPrompt(body.text).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) }));
+          if (pr && pr.error) return { status: 400, body: { ok: false, error: pr.error } };
+          if (pr && pr.text) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : body.text; b.text = pr.text; }
+        }
         // (ITS PICTURES AND FILES: saved on this computer outside the project folder, and Coder told where. keepAttached.)
         delete b.localFiles; delete b.attached; delete b.attachedLeft;
         if (CHAT_ID.test(String(body.project || "")) && ((Array.isArray(body.images) && body.images.length) || (Array.isArray(body.localFiles) && body.localFiles.length))) {
