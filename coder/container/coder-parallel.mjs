@@ -12,7 +12,7 @@
  * one runs alone, in order (seen in this session too, a Claude Code 2.1.325 cloud session: three read-only commands started
  * within 3 ms of each other; a `touch` between two of them started only once the first had ended, and the third only once
  * the `touch` had). Nothing caps how many run together there: CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY (10 when unset) caps
- * only its older batch runner, which it uses to take up a deferred call again, and code mode's own calls. Each call goes
+ * only its older batch runner, which it uses to take up a deferred call again. Each call goes
  * through its own input check, PreToolUse hooks, permission check and card while the others run, and gives its own result:
  * a refused or failed call cancels none of the others (its changelog: "Parallel tool calls: a failed Bash command no longer
  * cancels other calls in the same batch — each tool returns its own result independently"). Its PostToolUse hooks run as
