@@ -1364,6 +1364,19 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cx-lm-pend code { color: #a1a09e }
 .cd-usage-list span, .cd-usage-none { color: #8a919d }
 #gfApp .cd-wakefold { color: #8a919d }
+#gfApp .cd-fbcard-f { color: #b9b5ae }
+#gfApp .cd-fbcard-f input, #gfApp .cd-fbcard-f textarea, #gfApp .cd-fbcard-scope { color: #d5d3cf; border: 1px solid #595550; background: #252525 }
+#gfApp .cd-fbcard-err { color: #da746c }
+.cd-fbq .cd-fbq-h span { color: #8e887f }
+.cd-fbq .cd-fbq-list li { border: 1px solid #494642 }
+.cd-fbq .cd-fbq-d { color: #b9b5ae }
+.cd-fbq .cd-fbq-off { color: #b9b5ae; background: #2b2a27; border: 1px solid #494642 }
+.cd-fbq .cd-fbq-none { color: #8e887f }
+#gfApp .cd-fbq .cd-fbcard-t small, .cd-fbq .cd-fbcard-t small { color: #8e887f }
+#gfApp .cd-fbq .cd-fbcard-f, .cd-fbq .cd-fbcard-f { color: #b9b5ae }
+#gfApp .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f textarea, .cd-fbq .cd-fbcard-scope { border: 1px solid #595550 }
+#gfApp .cd-fbq .cd-fbcard-tr, .cd-fbq .cd-fbcard-tr { color: #b9b5ae }
+#gfApp .cd-fbq .cd-fbcard-err, .cd-fbq .cd-fbcard-err { color: #da746c }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

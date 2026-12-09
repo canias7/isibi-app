@@ -22,6 +22,111 @@ log (81,000 lines) is in git history.
 - **Joined with the suggestion card (helper-plugins-card-1209):** its `/plugin` command is the one used; in the desktop app it
   now installs on your computer, and in a browser it works as that helper made it.
 
+## 2026-12-09: Task list fixes, and suggestion cards wait while you type
+
+- **Task list (Grok keeps it, your choice):** linking a task to one that does not exist is no longer reported as done;
+  a "task completed" hook now sees the new title and description when the same change renames the task; looking up a
+  task no longer lists finished tasks as blocking it; the "task created" result now holds only the id and title; a
+  task hook that says "stop" no longer stops Coder (blocking still works). Helpers that run in front (not in the
+  background) now get the chat's task list and change the same list, so nothing is lost between them. The old note in
+  the code that said every chat is a cloud chat now says Grok keeps the task tools because you chose that.
+- **Suggestion cards:** a "Suggested plugins" or "Suggested skills" card now waits until you send or clear what you are
+  typing, so the Enter you press to send cannot hit the card.
+- Tests: coder/test/tasks-1209.test.mjs.
+
+## 2026-12-09: Skills now work the way the reference app's do (batch 6)
+
+- **A /name that is neither a command nor a skill** now goes to Coder as an ordinary message, shown as you typed it, with a
+  note that nothing ran for it (it used to stop with "Unknown command"). A built-in command a local chat doesn't have says
+  "/x isn’t available in this environment."
+- **When Coder asks for a skill it can't load**, it is told why: the full name you probably meant (a plugin skill's bare
+  name, a wrong anthropic-skills: prefix); "only the owner can run this, ask them to run /name" for skills marked
+  disable-model-invocation; or "the plugin could not be loaded" when the skill's plugin failed.
+- **Skill files with problems are reported** once when a chat starts and on the Skills page: names with characters the
+  reference refuses (zero-width, control, private-use, odd spaces, < >; a plain single space and non-English letters are
+  now fine), two skills with one name (both files named, the first is used), descriptions cut at 1,536 characters, and files
+  that did not load (bad frontmatter, over 256 KB). A skill folder linked from several places loads once.
+- **Nested skill folders** inside folders your .gitignore ignores are no longer picked up.
+- **@path imports** in a skill's text bring in those files (from the skill's folder or the project), as in CLAUDE.md.
+- **A skill file changed while Coder works** is noticed before its next answer: ConfigChange hooks run with source "skills"
+  (a block keeps the old skills), otherwise the skills are read again.
+- **Skill ! commands**: one holding a raw control character is refused with where it is; Windows line endings in ```!
+  blocks work; in Auto they follow the normal rules and one needing approval waits for Coder to run it; on a first load, in
+  a helper or a fork, they run without the skill's own hooks.
+- **Frontmatter**: display-name, default-enabled (false = off until turned on), fallback and metadata, in any of
+  kebab-case, snake_case or camelCase; up to 64 argument names of 64 characters.
+- **Smaller ones**: a skill's allowed-tools never auto-approves a question to you; a forked skill with background: false
+  has no "Run in background"; a fork started by a helper returns to that helper; /skill names typed mid-message are named to
+  Coder as skills; the listing budget is 8,000 characters when the model's window is unknown; a plugin may list "." as
+  its skills folder; a helper's preloaded skill that is missing gets a note.
+- **Not done yet:** a skill's model lasting only while it runs; allowed-tools after leaving Auto/Plan mid-turn; the
+  compaction reminder; /context's skill count; a commands file replacing a bundled skill; plugin ${user_config} defaults.
+- Tests: coder/test/skills-match-1209.test.mjs. Screens: docs/screens/skills-match-1209-*.png.
+
+## 2026-12-09: Two tests fixed after the merges
+
+- **What was wrong:** a merge put back the old line for /feedback in the / menu ("Open the newest feedback draft"), so the
+  menu no longer said it lists every draft; and the check of the / list did not know about /usage.
+- **What changed:** the / menu says again "See every feedback draft, from all chats, to send or discard"; the check of the
+  / list now includes /usage, in its place after /subtask.
+
+## 2026-12-09: Feedback drafts: Review edits, /feedback list, /bug, history choice, the "AI-drafted feedback" switch
+
+- **What was wrong:** Send on a draft card sent the conversation unless you had opened Review and unticked it. Review could
+  not change anything. /feedback only opened the newest draft in this chat, with no Discard. You could not write a report
+  yourself. A failed send just said "could not be sent".
+- **What changed:**
+  - Send from the card never sends the conversation. Only Review can add it, with "Add the conversation to the report"
+    and a choice: this chat only (default), this project's chats from the last 24 hours, or from the last 7 days. The
+    conversation includes what came before a compaction.
+  - Review lets you edit the title, area and details before sending.
+  - /feedback opens a list of every draft from all chats (dismissed ones too), each with Send and Discard, plus "Write a
+    report". `/feedback <text>`, `/bug` and `/share` open a form to write your own report.
+  - Settings, Feedback: "AI-drafted feedback" (on by default). Off: the chat has no send_feedback tool at all (not in
+    tool_search's list either). /feedback stays in the / menu and says it's off and how to turn it on.
+  - A report too big to send with its conversation goes without it, and the chat says so.
+  - A failed send says why (not signed in, timed out, can't reach the server, refused), what to do, and that the draft is
+    still saved to send again.
+  - send_feedback is told to draft less often for small slips that cost you nothing.
+  - Kept private: no GitHub issue, no save-to-file.
+- **Tests:** coder/test/feedback-1209.test.mjs (Chromium). Screens: docs/screens/feedback-1209-*.png.
+
+## 2026-12-09: Helpers' messages work like the reference app's
+
+- **Messages to the chat:** a helper can now send a message to the main chat ("main"), or to the helper that started it.
+  It arrives at the chat's next step, marked as coming from a helper, never as yours.
+- **Auto mode checks every message** a helper or the chat sends before it is delivered; a blocked one is not delivered. A
+  helper that claims you approved something is not treated as your approval.
+- **The list of other helpers** a new helper gets now shows only those still running, and comes in its first message, not
+  its standing instructions.
+- **A background helper's report** now runs your UserPromptSubmit hooks when it reaches the chat, so a hook can add
+  context or block it.
+- **Stopping a helper** keeps what it had done so far, and the chat gets it, marked as stopped part way.
+- **Picking a helper up again** keeps its own worktree, model and effort. If a message reaches a helper just as it ends and
+  it never reads it, the sender is told.
+- **Nothing lost or doubled:** helper reports not yet read stay whole when the chat is summarized, and each report is told
+  only once. After a restart, Coder is told which stopped helpers it can pick up again, by id and name.
+- **A helper that runs out of turns** returns what it has, marked partial, with how to continue it.
+- Messaging other chats is parked. Tests: `coder/test/sendmsg-1209.test.mjs`.
+
+## 2026-12-09: The Suggested plugins card and its install, like the reference app
+
+- **What was wrong:** the card's button said Install and then just "Installed"; it did not say a plugin is on for your
+  whole account and stays on, and had no warning that plugins run code. A plugin from a marketplace could not be installed
+  from the card at all. A failed install gave a bare error. Installing one you already had downloaded it again. A plugin
+  added to a marketplace after you added the marketplace was "not found". `/plugin` did nothing in a chat. The Skills page
+  hid two skills with the same name, and said nothing when a plugin failed to load.
+- **What changed:** the card's button is **Add**; once added it is **Manage**, which opens the plugin on the Plugins page.
+  The card says adding turns it on for your account, in every chat, and it stays on, and warns that plugins can run code
+  with access to your files and shell. A marketplace plugin's Add opens its details with the trust warning; Install there
+  sends your yes. A failure reads "Couldn't install: <plugin> (<reason>)" with **See details**. Installing one already
+  installed downloads nothing and says to use Update (naming a newer version when the marketplace lists one). A plugin not
+  found makes Coder read its marketplace again once first. An installed plugin's description is the marketplace's, else
+  its plugin.json's (also shown in Discover). Typing `/plugin` opens the Plugins page; `/plugin install name@marketplace`
+  opens that plugin's trust view; `/plugin install <git address>` adds the marketplace and opens its plugin. The Skills page
+  warns when two skills share a name (which one is used) and when a plugin failed to load (its skills are not available).
+- **Tests:** coder/test/plugins-card-1209.test.mjs (in a real browser). Screenshots: docs/screens/plugins-card-1209-*.png.
+
 ## 2026-12-09: Plugins install on your computer, with the reference app's marketplace and safety rules
 
 - **What changed:** on the desktop app, adding a marketplace and installing, updating and removing plugins now happens on
@@ -57,23 +162,6 @@ log (81,000 lines) is in git history.
 - **Still to do:** nothing records when a plugin was last used yet, so "Not used recently" stays empty; the folder's
   suggestions need the chat to pass them in; the page itself is still off the side menu (owner, 2026-11-29).
 - **Tests:** `coder/test/plugins-page-1209.test.mjs` (real Chromium). Screenshots: `docs/screens/plugins-page-1209-*.png`.
-## 2026-12-09: The Suggested plugins card and its install, like the reference app
-
-- **What was wrong:** the card's button said Install and then just "Installed"; it did not say a plugin is on for your
-  whole account and stays on, and had no warning that plugins run code. A plugin from a marketplace could not be installed
-  from the card at all. A failed install gave a bare error. Installing one you already had downloaded it again. A plugin
-  added to a marketplace after you added the marketplace was "not found". `/plugin` did nothing in a chat. The Skills page
-  hid two skills with the same name, and said nothing when a plugin failed to load.
-- **What changed:** the card's button is **Add**; once added it is **Manage**, which opens the plugin on the Plugins page.
-  The card says adding turns it on for your account, in every chat, and it stays on, and warns that plugins can run code
-  with access to your files and shell. A marketplace plugin's Add opens its details with the trust warning; Install there
-  sends your yes. A failure reads "Couldn't install: <plugin> (<reason>)" with **See details**. Installing one already
-  installed downloads nothing and says to use Update (naming a newer version when the marketplace lists one). A plugin not
-  found makes Coder read its marketplace again once first. An installed plugin's description is the marketplace's, else
-  its plugin.json's (also shown in Discover). Typing `/plugin` opens the Plugins page; `/plugin install name@marketplace`
-  opens that plugin's trust view; `/plugin install <git address>` adds the marketplace and opens its plugin. The Skills page
-  warns when two skills share a name (which one is used) and when a plugin failed to load (its skills are not available).
-- **Tests:** coder/test/plugins-card-1209.test.mjs (in a real browser). Screenshots: docs/screens/plugins-card-1209-*.png.
 
 ## 2026-12-09: Safer connector sign-ins, real sign-out, headersHelper per connector, folder trust
 

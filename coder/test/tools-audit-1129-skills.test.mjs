@@ -119,7 +119,7 @@ test("SK11 '/name' after plain text, as a separate word, lets Coder invoke even 
   const ok = await job([say("", [call("skill", { skill: "deploy" }, "s1")]), say("done")], { text: "go ahead and /deploy to staging", skills: [sk] });
   assert.match(ok.told("s1"), /^Launching skill: deploy\n\n[\s\S]*Ship steps\./);
   const no = await job([say("", [call("skill", { skill: "deploy" }, "s1")]), say("done")], { text: "go ahead and deploy to staging", skills: [sk] });
-  assert.match(no.told("s1"), /^Unknown skill: deploy/);
+  assert.match(no.told("s1"), /^The skill deploy can only be run by the owner/); // (2026-12-09, skills-match-1209 S3)
 });
 
 test("SK12 stacked skills: '/write-tests /fix-issue 123' loads both, each with 123; at most the first plus five; a forked one ends it", async () => {

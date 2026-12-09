@@ -148,7 +148,7 @@ test("TK3 the list's rules and Claude Code's answers: ids from 1, never used twi
   const t3 = K.createTask(st, { subject: "Ship", description: "Push it", metadata: { _internal: true } });
   assert.deepEqual([t1.id, t2.id, t3.id], ["1", "2", "3"]);
   assert.equal(K.createdText(t1), "Task #1 created successfully: Add tests");
-  assert.deepEqual(K.createdFacts(t1), { task: { id: "1", subject: "Add tests", description: "Cart tests" } });
+  assert.deepEqual(K.createdFacts(t1), { task: { id: "1", subject: "Add tests" } });
   const up = (input, o) => K.updateTask(st, input, o);
   let r = await up({ taskId: "1", status: "in_progress" });
   assert.deepEqual(r, { data: { success: true, taskId: "1", updatedFields: ["status"], statusChange: { from: "pending", to: "in_progress" } }, changed: true });
@@ -176,8 +176,8 @@ test("TK3 the list's rules and Claude Code's answers: ids from 1, never used twi
   assert.match(K.getText(K.findTask(st, "2")), /\nBlocked by: #1$/);
   // A TaskCompleted hook that blocks: nothing changes, its words are the answer.
   r = await up({ taskId: "2", status: "completed", subject: "Other" }, { beforeComplete: async (t) => [K.taskHookFeedback("TaskCompleted", "[command hook]: tests fail on " + t.subject)] });
-  assert.deepEqual(r, { data: { success: false, taskId: "2", updatedFields: [], error: "TaskCompleted hook feedback:\n[command hook]: tests fail on Run the tests" }, changed: false });
-  assert.equal(K.updateText(r.data), "TaskCompleted hook feedback:\n[command hook]: tests fail on Run the tests");
+  assert.deepEqual(r, { data: { success: false, taskId: "2", updatedFields: [], error: "TaskCompleted hook feedback:\n[command hook]: tests fail on Other" }, changed: false });
+  assert.equal(K.updateText(r.data), "TaskCompleted hook feedback:\n[command hook]: tests fail on Other");
   assert.equal(K.findTask(st, "2").subject, "Run the tests");
   // Deleted: gone, its id off the others' links, and never given again.
   r = await up({ taskId: "1", status: "deleted", subject: "ignored" });
@@ -230,7 +230,7 @@ test("TK5 hooks see the calls as Claude Code's: TaskCreate and the rest by name,
   let t = await job([say("", [call("task_create", { title: "Add tests", content: "Cart" }, "c1"), call("task_update", { taskId: "1", status: "in_progress" }, "u1"), call("task_get", { taskId: "1" }, "g1"), call("task_list", {}, "l1"), call("task_create", { tasks: [] }, "bad")]), say("ok")], { hooks, store: memoryStore() });
   const ev = (name, tool) => t.hookCalls.filter((h) => h.hook_event_name === name && h.tool_name === tool);
   assert.deepEqual(ev("PreToolUse", "TaskCreate").map((h) => h.tool_input), [{ subject: "Add tests", description: "Cart" }], "the fixed input; the refused call fired none");
-  assert.deepEqual(ev("PostToolUse", "TaskCreate")[0].tool_response, { task: { id: "1", subject: "Add tests", description: "Cart" } });
+  assert.deepEqual(ev("PostToolUse", "TaskCreate")[0].tool_response, { task: { id: "1", subject: "Add tests" } });
   assert.deepEqual(ev("PostToolUse", "TaskUpdate")[0].tool_response, { success: true, taskId: "1", updatedFields: ["status"], statusChange: { from: "pending", to: "in_progress" } });
   assert.deepEqual(ev("PostToolUse", "TaskGet")[0].tool_response, { task: { id: "1", subject: "Add tests", description: "Cart", status: "in_progress", blocks: [], blockedBy: [] } });
   assert.deepEqual(ev("PostToolUse", "TaskList")[0].tool_response, { tasks: [{ id: "1", subject: "Add tests", status: "in_progress", blockedBy: [] }] });
@@ -251,7 +251,7 @@ test("TK5 hooks see the calls as Claude Code's: TaskCreate and the rest by name,
   const created = t.hookCalls.find((h) => h.hook_event_name === "TaskCreated");
   assert.deepEqual([created.task_id, created.task_subject, created.task_description, "permission_mode" in created, created.session_id], ["1", "Add tests", "d", false, "shop-tk"]);
   const done = t.hookCalls.find((h) => h.hook_event_name === "TaskCompleted");
-  assert.deepEqual([done.task_id, done.task_subject, done.task_description, "permission_mode" in done], ["2", "[T-1] Add tests", "d", true]);
+  assert.deepEqual([done.task_id, done.task_subject, done.task_description, "permission_mode" in done], ["2", "New", "d", true], "the hook sees the subject this update gives (2026-12-09)");
   const failed = t.hookCalls.filter((h) => h.hook_event_name === "PostToolUseFailure");
   assert.deepEqual(failed.map((h) => [h.tool_name, h.tool_use_id, h.error]), [["TaskCreate", "c1", "error: TaskCreated hook feedback:\n[command hook]: Task subject must start with a ticket number, e.g. '[TICKET-123] Add feature'"]]);
   assert.deepEqual(t.hookCalls.filter((h) => h.hook_event_name === "PostToolUse").map((h) => h.tool_use_id), ["c2"], "the rolled-back call is a failure, not a success");

@@ -47,8 +47,29 @@
   function rowHTML(icon, name, desc, extra, btn) {
     return '<div class="cpx-row">' + '<span class="cpx-ic">' + icon + '</span><div class="cpx-name"><b>' + esc(name) + '</b><span>' + esc(desc) + '</span>' + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div>' + btn + '</div>';
   }
+  // (A SUGGESTION WAITS WHILE THE OWNER IS TYPING, 2026-12-09, as the reference app's install suggestions: the card shows once
+  // what is in the box is sent or cleared, so the Enter that sends it can't answer the card. Once shown, it stays.)
+  const SUGGEST = new Set(['plugins_suggest', 'skills_suggest', 'skills_propose']);
+  st.shown = {};
+  let held = false;
+  const boxText = () => { const b = typeof document !== 'undefined' && document.getElementById('cdIn'); return b ? String(b.value || '') : ''; };
+  function holdCard(key) {
+    if (st.shown[key]) return false;
+    if (boxText().trim()) {
+      if (!held && typeof document !== 'undefined') {
+        held = true;
+        const wake = () => { if (boxText().trim()) return; held = false; document.removeEventListener('input', wake, true); document.removeEventListener('keyup', wake, true); redraw(); };
+        document.addEventListener('input', wake, true);
+        document.addEventListener('keyup', wake, true);
+      }
+      return true;
+    }
+    st.shown[key] = true;
+    return false;
+  }
   function cardHTML(e) {
     const key = String(e.id || '');
+    if (SUGGEST.has(e.type) && holdCard(key)) return '';
     const closed = st.done[key] === 'closed';
     const said = st.said[key] ? '<div class="cpx-note" role="status">' + esc(st.said[key]) + (st.failed && st.failed[key] ? ' <button type="button" class="cpx-link" data-cpx="details" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(st.failed[key]) + '">See details</button>' : '') + '</div>' : '';
     const foot = closed ? '' : '<div class="cpx-foot"><button type="button" class="cpx-later" data-cpx="close" data-cpx-id="' + esc(key) + '">Not now</button></div>';
@@ -469,7 +490,7 @@
           const d = (r && r.data) || {};
           // (Update on a marketplace updates its installed plugins too, and says which it left for you: the reference app's.)
           v.note = r && r.status === 200 ? (c ? (!LOC && d.note) || pn + '@' + mk + (LOC ? ' is installed on this computer and on in your local chats.' + (d.autoInstalled && d.autoInstalled.length ? ' Also installed for it: ' + d.autoInstalled.join(', ') + '.' : '') + (d.warnings && d.warnings.length ? ' ' + d.warnings.join(' ') : '') : ' is installed for all your chats.') + (d.added && d.added.length ? ' Sign in to ' + d.added.join(' and ') + ' in Connectors.' : '') :
-            'Updated the marketplace ' + mk + '.' + (d.updated && d.updated.length ? ' Updated ' + d.updated.join(', ') + '.' : '') + (d.same && d.same.length ? ' Already up to date: ' + d.same.join(', ') + '.' : '') + (d.left && d.left.length ? ' Left for you: ' + d.left.map((x) => x.id + ' (' + x.reason + ')').join(', ') + '.' : '')) : d.error || 'That did not work. Try again.';
+            'Updated the marketplace ' + mk + '.' + (d.updated && d.updated.length ? ' Updated ' + d.updated.join(', ') + '.' : '') + (d.same && d.same.length ? ' Already up to date: ' + d.same.join(', ') + '.' : '') + (d.left && d.left.length ? ' Left for you: ' + d.left.map((x) => x.id + ' (' + x.reason + ')').join(', ') + '.' : '')) : (c && !LOC ? failText(pn + '@' + mk, r) : d.error || 'That did not work. Try again.');
           if (c && typeof o.onDone === 'function') o.onDone(!!(r && r.status === 200));
           await load(); paint(); redraw();
           return;
@@ -486,8 +507,8 @@
         v.busy = name; paint();
         const r = act === 'install' ? await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name }) }) : await X.call('/plugins/' + encodeURIComponent(name), { method: 'DELETE' });
         v.busy = '';
-        if (r && r.status === 200) v.note = b.dataset.pp === 'install' ? (r.data && r.data.note) || name + ' is installed.' + (r.data && r.data.added && r.data.added.length ? ' Sign in to ' + r.data.added.join(' and ') + ' in Connectors.' : '') : name + ' is removed.';
-        else v.note = b.dataset.pp === 'install' ? failText(name, r) : (r && r.data && r.data.error) || 'That did not work. Try again.';
+        if (r && r.status === 200) v.note = act === 'install' ? (r.data && r.data.note) || name + ' is installed.' + (r.data && r.data.added && r.data.added.length ? ' Sign in to ' + r.data.added.join(' and ') + ' in Connectors.' : '') : name + ' is removed.';
+        else v.note = act === 'install' ? failText(name, r) : (r && r.data && r.data.error) || 'That did not work. Try again.';
         await load(); paint(); redraw();
       }; });
     };
@@ -602,6 +623,7 @@
         '<button type="button" class="cx-btn cx-add" data-sk="discover">+ Add</button></div>' +
         (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cx-note cpx-err">' + esc(v.err) + '</div>' : '') +
         (v.tab === 'yours' ? (v.dupes || []).map((d) => '<div class="cx-note sk-dupe" role="status">Two skills are named /' + esc(d.name) + ' (' + esc(srcName(d.used)) + ' and ' + esc(srcName(d.other)) + '). The one from ' + esc(srcName(d.used)) + ' is used; rename the other to use both.</div>').join('') +
+          (chat && typeof chat.issues === 'function' ? chat.issues() || [] : []).map((t) => '<div class="cx-note cpx-err sk-issue" role="status">' + esc(t) + '</div>').join('') +
           (v.failed || []).map((f) => '<div class="cx-note cpx-err sk-failed" role="status">The plugin ' + esc(f.plugin) + ' failed to load (' + esc(f.reason) + '), so its skills are not available' + (f.skills.length ? ': ' + esc(f.skills.map((n) => '/' + n).join(', ')) : '') + '.</div>').join('') : '') +
         (v.tab === 'yours' && (!chat || chat.noChat) ? '<div class="cx-note">Open a chat to see its folder’s own skills too.</div>' : '') +
         '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Skill</div><div class="cx-tcol">From</div><div class="cx-scol"></div></div>' + (rows || (v.loaded ? '<div class="cx-empty sk-empty">' + esc(none) + '</div>' : '<div class="cx-empty">Loading…</div>')) + '</div>';

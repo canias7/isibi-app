@@ -2604,3 +2604,29 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 .cd-usage-list span, .cd-usage-none { color: #6b7280; }
 .cd-usage-total, .cd-usage-none { margin: 0; }
 #gfApp .cd-wakefold { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; font: 13px Inter, system-ui, sans-serif; color: #6b7280; }
+
+/* Feedback review form, drafts list and report form (2026-12-09) */
+#gfApp .cd-fbcard-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#gfApp .cd-fbcard-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #5c574f; }
+#gfApp .cd-fbcard-f input, #gfApp .cd-fbcard-f textarea, #gfApp .cd-fbcard-scope { font: inherit; font-size: 13px; color: #3b3833; border: 1px solid #d9d4cc; border-radius: 6px; padding: 5px 7px; background: #fff; }
+#gfApp .cd-fbcard-f textarea { resize: vertical; min-height: 80px; }
+#gfApp .cd-fbcard-scope { align-self: flex-start; font-size: 12px; }
+#gfApp .cd-fbcard-err { margin-top: 8px; font-size: 12px; color: #b42318; }
+.cd-sure-box.cd-fbq { width: min(560px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; }
+.cd-fbq .cd-fbq-h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.cd-fbq .cd-fbq-h span { color: #8a847b; font-size: 12px; }
+.cd-fbq .cd-fbq-h .cd-btn-2 { margin-left: auto; }
+.cd-fbq .cd-fbq-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cd-fbq .cd-fbq-list li { border: 1px solid #ece8e1; border-radius: 8px; padding: 8px 10px; }
+.cd-fbq .cd-fbq-d { font-size: 12px; color: #5c574f; margin-top: 2px; white-space: pre-wrap; }
+.cd-fbq .cd-fbq-off { font-size: 12px; color: #5c574f; background: #faf9f7; border: 1px solid #ece8e1; border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
+.cd-fbq .cd-fbq-none { font-size: 13px; color: #8a847b; }
+.cd-fbq .cd-fbq-foot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+#gfApp .cd-fbq .cd-fbcard-t, .cd-fbq .cd-fbcard-t { font-weight: 600; font-size: 13px; }
+#gfApp .cd-fbq .cd-fbcard-t small, .cd-fbq .cd-fbcard-t small { font-weight: 400; color: #8a847b; margin-left: 4px; }
+#gfApp .cd-fbq .cd-fbcard-keys, .cd-fbq .cd-fbcard-keys { display: flex; gap: 6px; margin-top: 6px; }
+#gfApp .cd-fbq .cd-fbcard-form, .cd-fbq .cd-fbcard-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#gfApp .cd-fbq .cd-fbcard-f, .cd-fbq .cd-fbcard-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #5c574f; }
+#gfApp .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f textarea, .cd-fbq .cd-fbcard-scope { font: inherit; font-size: 13px; border: 1px solid #d9d4cc; border-radius: 6px; padding: 5px 7px; }
+#gfApp .cd-fbq .cd-fbcard-tr, .cd-fbq .cd-fbcard-tr { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5c574f; }
+#gfApp .cd-fbq .cd-fbcard-err, .cd-fbq .cd-fbcard-err { margin-top: 8px; font-size: 12px; color: #b42318; }

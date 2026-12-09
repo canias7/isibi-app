@@ -50,7 +50,7 @@ import { WEB_SEARCH_TOOL, WEB_SEARCH_MODE_TOOL, WEB_SEARCH_NAME, SEARCH_UNGRANTE
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf } from "./coder-hookevents.mjs";
-import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
+import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, openBlockers, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
 import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS } from "./coder-webfetch.mjs";
@@ -71,7 +71,7 @@ import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, p
 import { posix as pathPosix } from "node:path";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
 import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
-import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
+import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
@@ -96,7 +96,7 @@ import { connectAgentServers } from "./coder-agentmcp.mjs";
 import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
-import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED } from "./coder-agents.mjs";
+import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -2772,7 +2772,7 @@ export const idleWatchedSend = (send, idleMs, onIdle) => async (req) => {
 
 /** A turn cut off while in Plan, taken up after the chat left Plan: stopped, not carried out (2026-12-08). */
 export const PLAN_CUT_NOTE = "This turn was cut off while the chat was in Plan, and the chat is no longer in Plan, so Coder did not carry it out in another mode. Send a message to go on.";
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, reviewLevel = "" } = {}) {
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, reviewLevel = "" } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
@@ -2835,6 +2835,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   try { nestedRoots = skillList.length || (Array.isArray(skills) && !Array.isArray(tools) && !github && typeof deps.root === "string" && deps.root && deps.nestedSkills !== false) ? (Array.isArray(deps.nestedSkillRoots) ? deps.nestedSkillRoots : nestedSkillRoots(deps.root)) : []; } catch { nestedRoots = []; }
   const nestedLoaded = new Set();
   let skillsNews = false;
+  // (The skill files as this turn found them, for the live change check before each answer: local chats only. 2026-12-09.)
+  let skillSigSeen = null;
+  try { skillSigSeen = local && !subagent && !github && !Array.isArray(tools) && typeof deps.root === "string" && deps.root ? skillFilesSig(deps.root) : null; } catch { skillSigSeen = null; }
   // (A plugin's skill also has ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA}, in its text and its allowed-tools' rules; the
   // data folder is made when the plugin is unpacked, coder-pluginfiles.mjs. 2026-11-29.)
   const skillVars = (sk) => ({ skillDir: sk && sk.dir, sessionId: String(deps.chatId || ""), effort: String(effort || ""), projectDir: String(deps.root || ""), ...(sk && sk.plugin && sk.pluginRoot ? { pluginRoot: sk.pluginRoot } : {}), ...(sk && sk.plugin && sk.pluginData ? { pluginData: sk.pluginData } : {}) });
@@ -2968,7 +2971,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (deps.tasks), and written back after each change, as Claude Code keeps a session's list between turns; a job with no file
   // keeps it for itself. Each change shows in the chat's checklist.
   let taskState = null;
-  const tasksNow = async () => { if (!taskState) { try { taskState = readTasks(deps.tasks && typeof deps.tasks.load === "function" ? await deps.tasks.load() : null); } catch { taskState = emptyTasks(); } } return taskState; };
+  const tasksNow = async () => { if (!taskState) { try { const got = deps.tasks && typeof deps.tasks.load === "function" ? await deps.tasks.load() : null; taskState = deps.tasks && deps.tasks.shared && got && Array.isArray(got.tasks) ? got : readTasks(got); } catch { taskState = emptyTasks(); } } return taskState; };
   const saveTasks = async () => { try { if (taskState && deps.tasks && typeof deps.tasks.save === "function") await deps.tasks.save(taskState); } catch { /* kept for this job */ } };
   const showTasks = () => emit({ type: "todo", items: pageItems(taskState, scrub) });
   // CLAUDE CODE'S TodoWrite IN THEIR PLACE (CLAUDE_CODE_ENABLE_TASKS=0, Coder's CODER_ENABLE_TASKS: `tasksOff`; 2026-11-14): the
@@ -3645,7 +3648,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
    * does, 2 minutes at most; a failed command aborts the whole invocation (exit code 1 from a search or a diff is a result).
    * disableSkillShellExecution puts Claude Code's placeholder in each command's place. → { text } | { error }.
    */
+  // (A skill's @path imports, put in as an instruction file's are: coder-skills.mjs withSkillImports. Not a connector's skill or a
+  // saved one, which have no folder here. 2026-12-09.)
   async function skillText(sk, args, by = "other") {
+    const r = await skillText0(sk, args, by);
+    if (!r || typeof r.text !== "string" || (sk && sk.mcp)) return r;
+    try { return { ...r, text: withSkillImports(r.text, sk, { root: String(deps.root || "") }) }; } catch { return r; }
+  }
+  async function skillText0(sk, args, by = "other") {
     // (A CONNECTOR'S SKILL, Skills over MCP: its SKILL.md read now, from its own server, and verified there against the
     // manifest and the version it was listed (and approved) with; no shell commands, hooks or allowed-tools of its own run.)
     if (sk && sk.mcp) {
@@ -3661,12 +3671,15 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (powershell && powershell.direct === true && sk.shell !== "powershell") sk = { ...sk, shell: "powershell" };
     const psSkill = sk.shell === "powershell";
     const root0 = deps.root || "/";
+    // (The reference's changelog: "in auto mode ... a skill's or slash command's inline ! shell commands follow default-mode
+    // permission rules instead of the classifier; a command no rule decides runs as a reviewed tool call". 2026-12-09.)
+    const skMode = () => (modeNow() === "auto" ? "default" : modeNow());
     const verdictOf = async (cmd) => {
       let d = null;
       try {
         d = psSkill
-          ? psDecision(cmd, { mode: modeNow(), rules: ownRules, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
-          : bashDecision(cmd, { mode: modeNow(), rules: ownRules, cwd: root0, workdirs: [root0], home: deps.home || "" });
+          ? psDecision(cmd, { mode: skMode(), rules: ownRules, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
+          : bashDecision(cmd, { mode: skMode(), rules: ownRules, cwd: root0, workdirs: [root0], home: deps.home || "" });
       } catch { d = null; }
       return d && d.verdict;
     };
@@ -3676,7 +3689,15 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // hook can't run there and blocks each command it matches.
     const hookTool = psSkill ? "PowerShell" : "Bash";
     const blockedBy = [];
-    if (skillShellOff !== true && !(psSkill && !powershell) && hookList.some((h) => h && h.event === "PreSkillShellCommand")) {
+    // (The reference's hooks docs: "A skill's injected commands run without the hooks in its own frontmatter on its first load in
+    // a session and on loads inside a subagent. A forked skill's injected commands run without the hooks in its own frontmatter
+    // or in its subagent's definition." 2026-12-09.)
+    let loadedBefore = false;
+    try { loadedBefore = (Array.isArray(convo) ? convo : []).some((m) => m && typeof m.content === "string" && (m.content.startsWith("Launching skill: " + sk.name + "\n") || m.content.startsWith("<command-name>/" + sk.name + "</command-name>") || m.skillLoad === sk.name)); } catch { loadedBefore = false; }
+    const withoutOwn = !loadedBefore || !!subagent || !!sk.fork;
+    const skipOwn = withoutOwn ? (h) => !!(h && (h.skill === sk.name || (sk.fork && h.agent))) : null;
+    const preList = skipOwn ? hookList.filter((h) => !skipOwn(h)) : hookList;
+    if (skillShellOff !== true && !(psSkill && !powershell) && preList.some((h) => h && h.event === "PreSkillShellCommand")) {
       const cmds = [];
       await renderSkill(sk, args, { vars, run: async (cmd) => { cmds.push(cmd); return { output: "" }; } });
       const source = sk.builtin ? "builtin" : sk.plugin ? "plugin" : sk.owner ? "userSettings" : "projectSettings";
@@ -3684,10 +3705,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         blockedBy.push("");
         if ((await verdictOf(cmd)) !== "allow") continue;
         const call = { tool: hookTool, input: { command: cmd }, ctx: { cwd: hookCtx().cwd, root: root0, home: deps.home || "" } };
-        const hs = hooksFor(hookList, "PreSkillShellCommand", hookTool, call);
+        const hs = hooksFor(preList, "PreSkillShellCommand", hookTool, call);
         if (!hs.length) continue;
         if (hs.some((h) => h.type === "prompt" || h.type === "agent")) { blockedBy[blockedBy.length - 1] = "a prompt or agent hook can't run on PreSkillShellCommand"; continue; }
-        const o = await runHooks("PreSkillShellCommand", hookTool, { tool_name: hookTool, tool_input: { command: cmd }, tool_use_id: "toolu_skill_" + randomUUID().replace(/-/g, "").slice(0, 20), command_name: sk.name, command_source: source, invoked_by: by }, call);
+        const o = await runHooks("PreSkillShellCommand", hookTool, { tool_name: hookTool, tool_input: { command: cmd }, tool_use_id: "toolu_skill_" + randomUUID().replace(/-/g, "").slice(0, 20), command_name: sk.name, command_source: source, invoked_by: by }, call, null, skipOwn);
         if (o && o.stop) return { error: "Operation stopped by hook: " + String(o.stop.reason || "") };
         if (o && o.decision === "deny") blockedBy[blockedBy.length - 1] = o.reason || "Blocked by hook";
       }
@@ -3727,7 +3748,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const workflowRawScript = (c) => (c && c.name === "workflow" && c.args && typeof c.args.script === "string" && c.args.script.trim() ? { script: scrub(c.args.script).slice(0, WORKFLOW_RAW_MAX) } : {});
   /** A forked skill's Agent call (Claude Code: "starts a new subagent of the type set in the agent field and gives it the skill content as its prompt"; in the background unless background: false). */
   // (Shown as the agent type it runs as, Claude Code's Explore(...) step for a skill with agent: Explore. 2026-11-28.)
-  const forkCall = (sk, id, text) => ({ id: id + "-fork", name: "agent", args: { description: forkLabel(sk), prompt: text, subagent_type: sk.agent || "general-purpose", run_in_background: sk.background !== false, ...(sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName) ? { model: sk.modelName } : {}), ...(skillEffort(sk) ? { effort: skillEffort(sk) } : {}) } });
+  // (Started inside a subagent, its result returns to that subagent, not the main conversation: the reference's changelog,
+  // "forked skills invoked from ... subagents delivering their results to the main conversation instead of the invoking
+  // agent". 2026-12-09.)
+  const forkCall = (sk, id, text) => ({ id: id + "-fork", name: "agent", args: { description: forkLabel(sk), prompt: text, subagent_type: sk.agent || "general-purpose", run_in_background: !subagent && sk.background !== false, ...(sk.background === false ? { keep_in_chat: true } : {}), ...(sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName) ? { model: sk.modelName } : {}), ...(skillEffort(sk) ? { effort: skillEffort(sk) } : {}) } });
   let pendingFork = null, pendingSubtask = null;
   /** A `once` skill hook that ran successfully: removed (Claude Code: "removes the hook after its first successful run"). */
   const onceRan = (h) => { skillHooks = withoutHook(skillHooks, h); hookList = withoutHook(hookList, h); keepSkillHooks(); };
@@ -3902,11 +3926,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (What hooks see as a call's input: a monitor's own, never the background bash call Coder makes of it; Bash docs pass 9.)
   // (A file tool's path in full, as Claude Code gives its tool events; `at` null: as Grok gave it, for PostToolBatch. Round 6.)
   const callInput = (c, at = pathAt(), asSent = false) => (c.monitor && c.monitorArgs ? hookToolInput("monitor", c.monitorArgs) : hookToolInput(c.name, c.args, at, { asSent }));
-  const runHooks = async (event, value, extra, call = null, more = null) => {
+  const runHooks = async (event, value, extra, call = null, more = null, skip = null) => {
     // (The call taken up again after its job paused ran its PreToolUse hooks before its card showed: not twice.)
     if (event === "PreToolUse" && taking && !taking.used && extra && extra.tool_use_id === taking.callId) return null;
     // (`more`: hooks for this one run, a subagent's frontmatter SubagentStop hooks.)
-    const list = [...(hookList.length ? hooksFor(hookList, event, value, call) : []), ...(Array.isArray(more) && more.length ? hooksFor(more, event, value, call) : [])];
+    const list = [...(hookList.length ? hooksFor(typeof skip === "function" ? hookList.filter((h) => !skip(h)) : hookList, event, value, call) : []), ...(Array.isArray(more) && more.length ? hooksFor(more, event, value, call) : [])];
     if (!list.length) return null;
     // (An MCP tool's server, as Claude Code's tool events carry it: mcp_server, coder-hooks.mjs withMcpServer. D2 of recheck 3.)
     const input = hookInput(event, { ...hookCtx(), transcript: transcriptNow() }, withMcpServer(event, extra, (n) => (mcpByName.get(n) || {}).connector));
@@ -4444,7 +4468,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     for (const q of got.filter((x) => x && typeof x.text === "string" && x.text.trim()).slice(0, 20)) {
       // (A MESSAGE FROM AN AGENT to this helper while it works (send_message, coder-agents.mjs deliverMidRun): not the owner's,
       // so no owner bubble and no UserPromptSubmit hooks; read at this step, as Claude Code's 2.1.317.)
-      if (typeof q.from === "string") { emit({ type: "note", text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", content: midRunNote(q.from, q.text.trim()) }); continue; }
+      if (typeof q.from === "string") { emit({ type: "note", text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", agentNote: true, content: midRunNote(q.from, q.text.trim()) }); continue; }
       emit({ type: "user", text: q.text.trim(), queued: true, ...(q.qid ? { qid: String(q.qid) } : {}) });
       // (Claude Code runs UserPromptSubmit hooks on a message sent while it works too, and one can block it: audit M-c-05.)
       const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: q.text.trim(), ...titleOn() }) : null;
@@ -4575,7 +4599,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const cronHeld = !!(schedule && typeof schedule === "object" && ((Array.isArray(schedule.crons) && schedule.crons.length) || schedule.wake));
   const localCronGone = (n) => !!(schedule && schedule.off === true) && LOCAL_CRON_TOOLS.includes(n) && ((n !== "cron_list" && n !== "cron_delete") || !cronHeld);
   const ownOffered = (t) => { if (t && t.function) tsCatalog.set(t.function.name, t); return !(t && t.function && (toolDenied(t.function.name) || (denyInstead === true && PROMPT_TOOLS.includes(t.function.name)))); };
-  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && LOCAL_OFF_TOOLS.includes(t.function.name))), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
+  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && LOCAL_OFF_TOOLS.includes(t.function.name))), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).filter((t) => !(feedbackOff === true && t && t.function && t.function.name === "send_feedback")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
   // (WebFetch turned off, or its cache's own time: webFetchTools. 2026-11-14.)
   chatTools.splice(0, chatTools.length, ...webFetchTools(chatTools, webFetch));
   /** Whether the chat's tools include `name` (grep and glob are no longer among them: SEARCH_TOOLS). */
@@ -4910,6 +4934,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (And the page's / menu: the skills the owner may run, Claude Code's "/skill-name".)
       // (And the workflows the owner may run as /<name>, for the page's / menu: the built-in ones and the repository's saved ones.)
       if (!subagent && !workflowsOff && !github && Array.isArray(savedWorkflows) && (savedWorkflows.length || personalWorkflowNames(personalWorkflows).length)) emit({ type: "workflows", list: ["deep-research", ...(Array.isArray(savedWorkflows) ? savedWorkflows : []), ...personalWorkflowNames(personalWorkflows)].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
+      // (WHAT IS WRONG WITH THE SKILL FILES, said once as a chat starts, the reference's startup notices: names refused, two
+      // files with one name, descriptions cut at 1,536 characters, files that did not load. coder-skills.mjs skillIssues.)
+      if (!subagent && !hadChat && !github && !Array.isArray(tools) && typeof deps.root === "string" && deps.root) {
+        let iss = [];
+        try { iss = skillIssues(deps.root, { home: local && local.home ? String(local.home) : "" }); } catch { iss = []; }
+        for (const x of iss.slice(0, 10)) { const t = skillIssueText(x); if (t) emit({ type: "note", text: scrub(t).slice(0, 600), warn: true, skillIssue: true }); }
+      }
       if (!subagent && skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub, { home: local && local.home }) });
       { const ls = skillList.length && !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget(), descChars: skillSet && skillSet.descChars }) : ""; const told = [...convo].reverse().find((m) => m && typeof m.skillsList === "string"); if (ls && (!told || told.skillsList !== ls)) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); }
       convo.push({ role: "user", content: text.trim() + picNote, ...(fitted.send.length ? { images: fitted.send.map((x) => "data:" + x.type + ";base64," + x.data) } : {}) });
@@ -4949,6 +4980,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (stk && !stk.task) { emit({ type: "note", text: SUBTASK_USAGE }); convo.push({ role: "user", appNote: true, content: "(Note from Coder's app: the owner typed /subtask with no task, and was shown its usage. Do nothing else; say nothing.)" }); }
       else if (stk) pendingSubtask = stk;
       // (A scheduled fire's /skill, "/loop 20m /review-pr 1234": run as that skill when Coder may load it itself; scheduledSlash.)
+      // (/skill names typed after other words: Coder is told they are skills, those only the owner may run too. 2026-12-09.)
+      if (!subagent && !turnScheduled && opening !== "note" && !github && skillList.length && typeof text === "string" && !toolDenied("skill")) { const mn = mentionedSkillsNote(text, skillList); if (mn) convo.push({ role: "user", appNote: true, content: mn }); }
       const slFire = !subagent && turnScheduled && skillList.length ? scheduledSlash(text, skillList) : null;
       const sl = slFire || (skillList.length ? slashSkill(text, skillList) : null);
       // (Stacked, Claude Code's "/write-tests /fix-issue 123": the first skill and up to five more, each with the trailing text
@@ -4964,7 +4997,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
           if (!a || answerOutcome(a) !== "go") { emit({ type: "note", text: "The skill " + sk.name + " was not run for this scheduled task." }); break; }
         }
-        if (sk.override === "off") { const m = overrideOffText(sk.name); emit({ type: "note", text: m, warn: true }); convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: " + m + ")" }); break; }
+        if (sk.override === "off") { const m = overrideOffText(sk.name, sk.defaultOff === true); emit({ type: "note", text: m, warn: true }); convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: " + m + ")" }); break; }
         // (Claude Code's model: "Model for the turn when you run this skill with /name"; inherit, or a model Coder doesn't
         // have, keeps the chat's. A forked skill's is its subagent's.)
         if (!sk.fork && sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName)) model = sk.modelName;
@@ -5379,6 +5412,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (EARLIER IN THIS SESSION: the chat's agents from earlier messages, finished, that send_message can resume; the job's map
   // is handed back so the machine keeps this job's finished ones too. background-1201d.)
   if (earlier && typeof earlier === "object") { seedEarlier(agentsStarted, earlier.list); earlier.agents = agentsStarted; }
+  // (AFTER A RESTART THE MODEL IS TOLD WHICH STOPPED AGENTS IT CAN RESUME, by id and name (2026-12-09): once, while the list
+  // is the same.)
+  if (earlier && typeof earlier === "object" && !(subagent && typeof subagent === "object")) { const en = earlierAgentsNote(earlier.list); if (en && !convo.some((m) => m && m.content === en)) convo.push({ role: "user", appNote: true, content: en }); }
+  // (MESSAGES TO THE MAIN CHAT FROM ITS AGENTS (send_message, to: "main"; 2026-12-09): kept here until its next step reads
+  // them, and a wait for helpers wakes for one. The machine may keep the list across turns (deps.mainInbox).)
+  const mainInbox = Array.isArray(deps.mainInbox) ? deps.mainInbox : [];
+  let mainWake = null;
+  const mainDeliver = typeof deps.mainDeliver === "function" ? deps.mainDeliver : (t, from) => { mainInbox.push({ text: String(t), from: String(from || "an agent") }); if (mainWake) { const w = mainWake; mainWake = null; w(); } };
   // (Agents in the background, their notifications to come; a message's agent calls started together; the repository's
   // custom agents (.claude/agents/*.md), read once a job. 2026-11-23, Claude Code's way.)
   const agentBg = new Map();
@@ -5488,7 +5529,19 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A workflow's launch object too, Claude Code's Workflow Output for PostToolUse: tools audit 2026-11-29.)
     const emitK = (e) => { const o = e && e.type === "result" && e.id ? (e.agentResult && typeof e.agentResult === "object" ? e.agentResult : e.workflowResult && typeof e.workflowResult === "object" ? e.workflowResult : null) : null; if (o) toolFacts.set(e.id, o); return emit(e); };
     return {
-      emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), ...(isSubHere() && subagent && typeof subagent === "object" ? { self: { id: String(subagent.id || ""), type: String(subagent.type || "") } } : {}), stopped, now,
+      emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), ...(isSubHere() && subagent && typeof subagent === "object" ? { self: { id: String(subagent.id || ""), name: String((deps.selfRef && deps.selfRef.name) || ""), type: String(subagent.type || "") } } : {}), stopped, now,
+      // (send_message to main or to the agent that started this one; a message that came too late told back to its sender;
+      // Auto mode's check of each message before delivery. 2026-12-09.)
+      toMain: isSubHere() ? mainDeliver : null, parent: isSubHere() ? deps.parentRef || null : null,
+      tellBack: isSubHere() ? (t) => { if (deps.selfRef && typeof deps.selfRef.deliver === "function") deps.selfRef.deliver(t, "Coder's app"); } : (t) => mainDeliver(t, "Coder's app"),
+      reviewMessage: async ({ to, message }) => {
+        if (!helperChecks()) return null;
+        const v = await checkAction(deps, { model, convo, context, notes: checkerNotes, action: actionShown("send_message", { to, message }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+        if (v && v.usage) usage.push(v.usage);
+        if (!v || v.error) return v && v.kind === "hard" ? { block: "the safety check refused to review it" } : { prefix: MESSAGE_UNCHECKED };
+        if (v.decision === "block") { emit({ type: "note", text: "Auto mode blocked an agent's message: " + blockedShown(v.rule, v.reason).replace(/^Blocked by auto mode · /, ""), warn: true }); return { block: "[" + v.rule + "]" + (v.reason ? " " + v.reason : "") }; }
+        return null;
+      },
       // (A local chat's helpers are told how git and pull requests work there: coder-agents.mjs localGitFor. 2026-12-04.)
       ...(onLocal ? { localGit: LOCAL_GIT_RECIPES } : {}),
       // (AUTO MODE REVIEWS A HELPER'S REPORT before Coder reads it, 2026-12-07: one checker call, its use counted with the job's;
@@ -5567,7 +5620,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (o.decision === "block") return o.blocks.join("\n") || o.reason || "";
         return o.context.length ? "SubagentStop hook feedback:\n" + o.context.join("\n") : "";
       },
-      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder }) => {
+      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
         const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}) }).catch(() => null) : null;
@@ -5588,7 +5641,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), tasks: { load: tasksNow, save: saveTasks, shared: true }, queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: subBg === true ? true : tasksOff, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -5611,6 +5664,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     };
   };
   /** The background agents that have finished: their notifications for Grok (Claude Code's task notifications), counted. */
+  // (A BACKGROUND AGENT'S REPORT REACHING THE CHAT FIRES UserPromptSubmit HOOKS, as the reference's task notification does
+  // (2026-12-09): one can add context or block it. Marked agentNote, so a summary made before it is read keeps it.)
+  const pushAgentNotes = async (notes) => {
+    if (!notes.length) return false;
+    const up = hookList.length && !isSubHere() ? await runHooks("UserPromptSubmit", "", { prompt: notes.join("\n\n"), ...titleOn() }) : null;
+    if (up && (up.stop || up.decision === "block")) { const why = up.stop ? up.stop.reason : up.reason; emit({ type: "note", text: "UserPromptSubmit operation blocked by hook:\n" + scrub(String(why || "")).slice(0, 2000), hook: "UserPromptSubmit" }); return false; }
+    convo.push({ role: "user", appNote: true, agentNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + notes.join("\n\n") + ")" });
+    if (up && up.context.length) convo.push({ role: "user", appNote: true, content: hookNote("UserPromptSubmit", up.context) });
+    return true;
+  };
+  const takeMainInbox = () => {
+    if (isSubHere() || !mainInbox.length) return false;
+    for (const m of mainInbox.splice(0, 20)) { emit({ type: "note", text: "Message from " + String(m.from).split(" (")[0] + ": " + scrub(String(m.text)).slice(0, 400) }); convo.push({ role: "user", appNote: true, agentNote: true, content: midRunNote(m.from, m.text) }); }
+    return true;
+  };
   const takeAgentNotes = () => { const out = takeBgAgents(agentBg); for (const n of out) { for (const u of n.usage) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + n.id + (n.status === "killed" ? " was stopped." : n.ok ? " finished." : " failed."), ...(n.card ? { card: n.card } : {}) }); } return out.map((n) => n.text); };
   // GLOOPY'S PAGES published in this turn (the Worker keeps them when the turn ends).
   const pageRequests = [];
@@ -6007,6 +6075,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const files = new Map(filesTouched(part).map((p, i) => [normPath(p), i + 1]));
     for (const [p, n] of touched) { files.delete(p); files.set(p, 100000 + n); }
     convo.splice(0, convo.length, { ...summaryMessage(scrub(text), "the conversation so far", [], part, { auto: true, headCut: made.headCut }), compactBoundary: compactBoundary(L.chars ? Math.ceil(before / CHARS_PER_TOKEN) : before) });
+    // (AGENT REPORTS AND MESSAGES NOT YET READ stay whole after the summary, 2026-12-09.)
+    for (const m of unreadAgentNotes(part)) convo.push(m);
     // (The skills invoked before it, re-attached after the summary: coder-compact.mjs skillsReattached.)
     if (!offered) for (const m of skillsReattached(part)) convo.push(m);
     jobStart = 0;
@@ -6101,9 +6171,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         let text = "";
         try { const r = await deps.send({ model, ...summaryRequest(convo.slice(jobStart + 1, cutAt), preC && preC.context.length ? scrub(preC.context.join("\n")).slice(0, 4000) : "", { gloopy: true }), webSearch: false }); text = String((r && r.message && r.message.content) || "").trim(); if (r && r.usage) usage.push(r.usage); } catch { text = ""; }
         if (text) {
+          const keepUnread = unreadAgentNotes(convo).filter((m) => { const i = convo.indexOf(m); return i > jobStart && i < cutAt; });
           convo.splice(jobStart + 1, cutAt - jobStart - 1, { ...summaryMessage(scrub(text), "the earlier steps of this job, summarized to make room", [], convo.slice(jobStart + 1, cutAt), { gloopy: true }), ...(subagent ? { compactBoundary: compactBoundary(Math.ceil(sizeNow / CHARS_PER_TOKEN)) } : {}) });
           // (A subagent's transcript logs it at once, Claude Code's compact_boundary entry.)
           if (subagent) transcriptNow();
+          if (keepUnread.length) convo.splice(jobStart + 2, 0, ...keepUnread);
           compactions++;
           if (typeof deps.compacted === "function") { try { deps.compacted(); } catch { /* the service's own business */ } }
           emit({ type: "note", text: "Compacted: the earlier steps of this job are now a summary for " + who + ", to make room. The chat still shows them all." });
@@ -6379,10 +6451,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (stale) { const last = convo[convo.length - 1]; if (last && last.role === "assistant" && !last.tool_calls) convo.pop(); }
       const left = timerMs(maxMs - (now() - started)); // (setTimeout past 2^31-1 ms fires at once: a local turn has no limit)
       let waitT;
-      await Promise.race([Promise.race([...agentBg.values()].map((b) => b.promise)), new Promise((r) => { waitT = setTimeout(r, left); })]);
-      clearTimeout(waitT);
+      await Promise.race([Promise.race([...agentBg.values()].map((b) => b.promise)), new Promise((r) => { waitT = setTimeout(r, left); }), ...(isSubHere() ? [] : [new Promise((r) => { if (mainInbox.length) r(); else mainWake = r; })])]);
+      clearTimeout(waitT); mainWake = null;
       const notes = takeAgentNotes();
-      if (notes.length) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + notes.join("\n\n") + ")" }); continue; }
+      const msgs = mainInbox.length > 0 && !isSubHere();
+      if (notes.length || msgs) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } await pushAgentNotes(notes); takeMainInbox(); continue; }
     }
     // A SUBAGENT THAT ENDS IN WORDS WITHOUT ITS HANDBACK (the live test of 2026-11-23: in Auto mode the helper answered in words
     // and no handback was shown). Claude Code tells a subagent that has SubagentHandback "Only a SubagentHandback call reaches
@@ -9133,7 +9206,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           toolFacts.set(c.id, createdFacts(task));
           reply(createdText(task));
         } else if (c.name === "task_get") {
-          const t = findTask(st, a.taskId);
+          const t = openBlockers(findTask(st, a.taskId), st);
           toolFacts.set(c.id, getFacts(t));
           reply(getText(t));
         } else if (c.name === "task_list") {
@@ -9197,7 +9270,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (Claude Code: the owner's "/name" after plain text, as a separate word, "counts as your permission for that message",
         // even for a skill marked disable-model-invocation. Not in a subagent: its prompt is not the owner's message.)
         const ownerNamed = !!sk && !subagent && typeof text === "string" && skillsMentioned(text, skillList).has(sk.name.toLowerCase());
-        if (!sk || sk.override === "off" || (!sk.model && !ownerNamed)) { const m = "Unknown skill: " + nm.slice(0, 80); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+        // (Why it can't load, the reference's way: a failed plugin's skill, one only the owner may run, or the full name of the
+        // one meant. coder-skills.mjs skillMissText, 2026-12-09.)
+        if (!sk || sk.override === "off" || (!sk.model && !ownerNamed)) { const m = skillMissText(nm, skillList, { found: sk, failed: skillSet && Array.isArray(skillSet.failedPlugins) ? skillSet.failedPlugins : [] }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
         if (skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) { const m = "Permission to use Skill with skill " + sk.name + " has been denied."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
         if (sk.mcp) {
           // A CONNECTOR'S SKILL (Skills over MCP, coder-mcpskills.mjs mcpSkillDecision): no card in Auto; a card in Plan, and
@@ -9873,7 +9948,22 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     roundDoneAt = now();
     // BACKGROUND AGENTS THAT FINISHED during this round: their notifications, before Grok's next answer (Claude Code's task
     // notification arrives as a message of its own).
-    { const an = takeAgentNotes(); if (an.length) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + an.join("\n\n") + ")" }); }
+    { const an = takeAgentNotes(); if (an.length) await pushAgentNotes(an); takeMainInbox(); }
+    // (A SKILL FILE CHANGED WHILE CODER WORKS, the reference's live change detection: its ConfigChange hooks (source "skills")
+    // run first, and a block keeps the skills as they were ("To block the ... skill reload that follows a change, have your
+    // ConfigChange hook exit with code 2"); else the skills are read again and listed anew. 2026-12-09.)
+    if (skillSigSeen && !subagent && !github && typeof deps.reloadSkills === "function") {
+      let now2 = null;
+      try { now2 = skillFilesSig(deps.root); } catch { now2 = null; }
+      if (now2 && now2.sig !== skillSigSeen.sig) {
+        const f = changedSkillFile(skillSigSeen, now2);
+        skillSigSeen = now2;
+        let blocked = false;
+        if (hookList.some((h) => h && h.event === "ConfigChange")) { const o = await runHooks("ConfigChange", "skills", { source: "skills", ...(f ? { file_path: f.slice(0, 500) } : {}) }).catch(() => null); blocked = !!(o && o.decision === "block"); }
+        if (blocked) emit({ type: "note", text: scrub("A ConfigChange hook blocked reloading the skills after " + (f || "a skill file") + " changed.").slice(0, 600), warn: true });
+        else { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { const keep = new Map(skillList.map((x) => [x.name, x])); skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length).map((x) => (keep.has(x.name) && keep.get(x.name).active ? { ...x, active: true } : x)); skillsNews = true; } } catch { /* the skills as they were */ } }
+      }
+    }
     // (SKILLS A TOUCHED FILE BROUGHT: nested ones, and `paths` ones it turned on; the listing again, and the page's / menu.)
     if (skillsNews) { skillsNews = false; const ls = !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget(), descChars: skillSet && skillSet.descChars }) : ""; if (ls) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); if (skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub, { home: local && local.home }) }); }
     // (A round that ended early: the job ends as its No, Stop or pause ends it, every call of the round answered or, for a
