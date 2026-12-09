@@ -982,7 +982,7 @@ export function jobEnded(pid, code, why = "") {
   // A BACKGROUND HOOK: what it said waits for Coder's next step or message (hookNews); only an asyncRewake one that exited 2
   // wakes the chat, as a background command that ended does.
   if (j.hook) { j.hookPending = true; j.told = !(j.hook.rewake && j.end.code === 2); }
-  else finishedAdd(j.project, { id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 ? "completed" : "failed", endedAt: j.end.at });
+  else finishedAdd(j.project, { id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 ? "completed" : "failed", endedAt: j.end.at });
 }
 /**
  * THE CHAT'S FINISHED SHELLS AND MONITORS (live fixes 1130b; the owner's Claude Code screenshot, "Finished 317" with its
@@ -1024,7 +1024,9 @@ export const rewakeHooksOf = (project) => [...JOBS.values()].filter((j) => j.pro
 /** What the page, the Worker and Coder see of the running ones: newest last. */
 // (A monitor is marked as one, as Claude Code lists a Monitor as `monitor`, not `shell` (changelog: "Changed Stop and SubagentStop
 // hooks to list a Monitor's script as `monitor`"), so the chat's list can name it: background-1130.)
-export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, deadline: j.deadline, ...(j.monitor ? { monitor: true } : {}) }));
+// (`by`: the helper that started it, its label, as the reference's /tasks names the subagent behind each background command;
+// none for the chat's own. Batch 7, 2026-12-09.)
+export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, deadline: j.deadline, ...(j.monitor ? { monitor: true } : {}), ...(j.by ? { by: j.by } : {}) }));
 /**
  * BACKGROUND HELPERS AFTER CODER'S ANSWER (2026-11-30; Claude Code's sub-agents docs: "Background subagents run concurrently
  * while you continue working", and "A background subagent's results reach Claude as a completion notification in a later
@@ -7804,7 +7806,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (r && r.background && r.pid && !tool) {
             const id = "job" + (1 + Math.max(0, ...[...JOBS.values()].filter((j) => j.project === project).map((j) => Number(String(j.id).slice(3)) || 0)));
             // (`at`: when the command started, for "running for"; its time limit counts from the move to the background.)
-            JOBS.set(r.pid, { project, id, pid: r.pid, log: r.log, command: String(asked), desc: String(desc || "").slice(0, 200), cwd: startedIn, at: startedAt, mark, moved: !inBg, ...(pass ? { closePass: () => px.closeFor(pass) } : {}), deadline: monitor ? Date.now() + monitorMs(limitMs) : t.bgForever ? Infinity : Date.now() + (inBg ? bgLimitMs(limitMs, t.tmo) : t.tmo.bgDefaultMs), ...(monitor ? { limitMs: monitorMs(limitMs) } : {}), box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, ...(monitor ? { monitor: true, readAt: 0, part: "", pending: [], dropped: 0, ...(errLog ? { errLog } : {}), ...(ws ? { ws: true } : {}) } : {}) });
+            JOBS.set(r.pid, { project, id, pid: r.pid, log: r.log, command: String(asked), desc: String(desc || "").slice(0, 200), ...(typeof asker === "string" && asker ? { by: asker.slice(0, 120) } : {}), cwd: startedIn, at: startedAt, mark, moved: !inBg, ...(pass ? { closePass: () => px.closeFor(pass) } : {}), deadline: monitor ? Date.now() + monitorMs(limitMs) : t.bgForever ? Infinity : Date.now() + (inBg ? bgLimitMs(limitMs, t.tmo) : t.tmo.bgDefaultMs), ...(monitor ? { limitMs: monitorMs(limitMs) } : {}), box: !!r.inBox, end: null, told: false, stopping: "", noReap: t.noReap === true, ...(monitor ? { monitor: true, readAt: 0, part: "", pending: [], dropped: 0, ...(errLog ? { errLog } : {}), ...(ws ? { ws: true } : {}) } : {}) });
             r.jobId = id;
           }
           // ONE ASKED TO RUN IN THE BACKGROUND THAT ENDED IN ITS FIRST SECOND (Bash docs pass 9; Claude Code answers at once with
@@ -7820,7 +7822,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
               if (typeof r.file === "string" && r.file && !r.truncatedAt) whole = await readFile(r.file, "utf8").catch(() => whole);
               const code = Number.isInteger(r.code) ? r.code : -1;
               await writeFile(log, (whole ? whole.replace(/\n?$/, "\n") : "") + "[finished, exit code " + code + "]\n", { mode: 0o644, flag: "wx" });
-              JOBS.set(key, { project, id, pid: key, log, command: String(asked), desc: String(desc || "").slice(0, 200), cwd: startedIn, at: startedAt, mark, moved: false, deadline: Date.now(), box: false, end: { code, why: "exit", at: Date.now() }, told: false, stopping: "", noReap: t.noReap });
+              JOBS.set(key, { project, id, pid: key, log, command: String(asked), desc: String(desc || "").slice(0, 200), ...(typeof asker === "string" && asker ? { by: asker.slice(0, 120) } : {}), cwd: startedIn, at: startedAt, mark, moved: false, deadline: Date.now(), box: false, end: { code, why: "exit", at: Date.now() }, told: false, stopping: "", noReap: t.noReap });
               Object.assign(r, { background: true, pid: key, log, jobId: id, output: "", endedAtStart: true });
             } catch { /* answered as it was, with its output */ }
           }

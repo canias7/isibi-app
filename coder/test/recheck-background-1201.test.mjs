@@ -45,7 +45,7 @@ test("RB1201d stopSubJobs stops the live ones through Coder's service and skips 
 test("RB1201e the subagent run is wired to them", () => {
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(src, /runCoder\(subExec\(subStarted, \{ \.\.\.deps/);
-  assert.match(src, /await stopSubJobs\(deps\.bg, subJobsToStop\(subStarted, \{ background: subBg === true, stopped: typeof stopReq === "function" && stopReq\(\) === true \}\)\)/);
+  assert.match(src, /await stopSubJobs\(deps\.bg, subJobsToStop\(subStarted, \{ background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq\(\) === true \}\)\)/);
 });
 
 // STOP ALL in the Background tasks panel (Claude Code's Ctrl+X Ctrl+K: "Stop all running background subagents in this

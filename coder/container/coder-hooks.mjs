@@ -732,8 +732,9 @@ export function hookResult(event, run, hook = {}) {
   }
   const text = json || bad ? "" : stdout;
   const firstErr = crashLine(stderr) + (event === "PreToolUse" && code === 127 ? " (the hook's command was not found, so its check may not have run)" : "");
-  // (Stop and TaskCompleted: exit 2, nothing on stdout and a missing file in stderr is a hook that never ran: non-blocking.)
-  if (code === 2 && (event === "Stop" || event === "SubagentStop" || event === "TaskCompleted") && !stdout.trim() && /No such file or directory/i.test(stderr)) return { kind: "error", json: null, text: "", reason: "", notice: "Failed with non-blocking status code: " + firstErr };
+  // (Stop and TaskCompleted: exit 2, nothing on stdout and a missing file in stderr (`No such file` or `can't open`,
+  // in any case, the reference's two words: sh says "can't open" for a script it can't open) is a hook that never ran: non-blocking.)
+  if (code === 2 && (event === "Stop" || event === "SubagentStop" || event === "TaskCompleted") && !stdout.trim() && /No such file|can't open/i.test(stderr)) return { kind: "error", json: null, text: "", reason: "", notice: "Failed with non-blocking status code: " + firstErr };
   if (code === 2) return { kind: "block", json: badShape(event, json) ? null : json, text: "", reason: cap(stderr.trim()), notice: "" };
   if (bad) return fail("failed", notJson(bad)) || { kind: "error", json: null, text: "", reason: "", notice: notJson(bad) };
   // (An answer naming another event is no answer: Claude Code's hookEventName check.)

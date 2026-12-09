@@ -10,7 +10,7 @@ const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
 
 test("BG1130a the machine's list marks a monitor", () => {
-  assert.match(server, /export const jobsOf = [^\n]*deadline: j\.deadline, \.\.\.\(j\.monitor \? \{ monitor: true \} : \{\}\) \}\)\);/);
+  assert.match(server, /export const jobsOf = [^\n]*deadline: j\.deadline, \.\.\.\(j\.monitor \? \{ monitor: true \} : \{\}\), \.\.\.\(j\.by \? \{ by: j\.by \} : \{\}\) \}\)\);/);
 });
 
 test("BG1130b the Worker keeps the monitor mark, and only a real true", async () => {

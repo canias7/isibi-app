@@ -612,6 +612,8 @@ export function taskStore(file) {
   return { load: async () => readTasks(await raw.load()), save: (st) => raw.save({ mark: st.mark, tasks: st.tasks }) };
 }
 /** One JSON file of root's, read never through a link, written whole through a new file renamed over it (its folder made first). */
+// (Each save its own new file: two saves in one millisecond no longer meet on one name. Batch 7, 2026-12-09.)
+let tmpN = 0;
 function taskStoreRaw(file) {
   return {
     load: async () => {
@@ -621,7 +623,7 @@ function taskStoreRaw(file) {
     },
     save: async (value) => {
       await mkdir(dirname(file), { recursive: true, mode: 0o700 }).catch(() => {});
-      const tmp = join(dirname(file), "." + basename(file) + "." + process.pid + "." + Date.now() + ".tmp");
+      const tmp = join(dirname(file), "." + basename(file) + "." + process.pid + "." + Date.now() + "." + ++tmpN + ".tmp");
       const fh = await openFile(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
       try { await fh.writeFile(JSON.stringify(value)); } finally { await fh.close(); }
       await rename(tmp, file);

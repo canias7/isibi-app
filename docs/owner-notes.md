@@ -4,6 +4,38 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Background tasks, stop_job and the task list match the reference app (batch 7)
+
+- **Stopping one agent of a workflow.** stop_job can now stop a single agent of a running workflow (its id, like
+  wf-3-2) while the other agents keep going.
+- **A workflow agent cleans up after itself.** When a workflow's agent hands back its report, the background commands
+  and monitors it started stop, and its own connectors close.
+- **/clear leaves background work alone.** Clearing the conversation stops nothing that runs in the background:
+  commands, helpers and workflows keep going, and the new conversation is told they are still running.
+- **Clearer helper notices.** When a background helper has answered but commands it started are still running, its
+  notice says it is only waiting on its own background work. A message that reached a helper after it had finished is
+  now named in its notice as "arrived too late for its result".
+- **Background helpers wake up for their own commands.** A background helper that answers while its own background
+  commands still run now waits (up to 4 minutes) and, when the last one ends, is told and carries on.
+- **Hung or on purpose.** A command moved to the background because it hit its timeout now says so: Coder did not ask
+  for it to run there, and it may be stuck or just slow. A command Coder sent to the background on purpose is not
+  described that way. (A cd in a background command was already said not to change the folder.)
+- **No made-up results.** When Coder starts a background helper or workflow, it is now told never to guess its result
+  and to wait for the real one.
+- **stop_job names what it stopped.** Its answer gives the command's description ("Serve the folder"), and the command
+  itself only when there is no description.
+- **Old tool names in permission rules.** A rule naming TaskOutput or BashOutput (tools the reference app removed) is now
+  kept quietly: no warning and no refusal. It never matches anything.
+- **A TaskCompleted or Stop hook whose script can't be opened** no longer keeps the task open (the "can't open" message
+  from sh now counts, as well as "No such file").
+- **The Background tasks list says which helper started a command** ("started by check the API").
+- **Fixes.** A background command that finishes at once keeps its output (now tested). A helper Coder stopped can be
+  resumed by messaging it again (before, the old stop ended the resumed run at once), and a stop that comes while it is
+  being resumed still holds. Several task updates in one step no longer lose changes (the list was read twice and one
+  read replaced the other's changes); saves now go out one after another.
+- The in-progress task already shows its "Running tests…" form in the task card (tested now).
+- Tests: coder/test/batch7-1209.test.mjs.
+
 ## 2026-12-09: Coder has its own plugin marketplace
 
 - Coder now serves its own plugin marketplace at /plugins/marketplace.json (on gofarther.dev, test. and jessica.). It is

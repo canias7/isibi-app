@@ -1369,9 +1369,16 @@ function ruleParts(text) {
  * WHETHER CODER KEEPS A RULE IT CAN'T APPLY, as Claude Code keeps it (the owner, 2026-11-10: "ok do that"): a rule on the
  * command itself, Bash(command:…), which "will not match", and one naming no known tool. Neither ever matches.
  */
+/**
+ * TOOLS THE REFERENCE APP REMOVED (TaskOutput in 2.1.277, and BashOutput before it): "A disallowed_tools entry or deny rule
+ * naming TaskOutput or BashOutput is ignored without a warning". A rule naming one is kept, never matches, and gets no word.
+ * Batch 7, 2026-12-09.
+ */
+export const GONE_TOOLS = new Set(["TaskOutput", "BashOutput"]);
 export function ruleKept(text) {
   const r = ruleParts(text);
   if (!r) return false;
+  if (GONE_TOOLS.has(r.tool)) return true;
   if ((r.tool === "Bash" || r.tool === "PowerShell") && r.content !== null) { const sp = settingSpec(r.content); return !!sp && sp.name === "command"; }
   // A FILE RULE CLAUDE CODE KEEPS BUT NEVER MATCHES: a path in a Write, NotebookEdit, MultiEdit, Glob or Grep rule (its
   // docs: "It checks file permissions against Edit and Read rules only, so it never consults a path rule that names one of the
@@ -1527,6 +1534,7 @@ function ruleWarningOf(kind, text) {
   // matches no known tool — check for typos."). An allow one is kept without a word, as Claude Code keeps it.
   if (ruleKept(t)) {
     const r = ruleParts(t);
+    if (GONE_TOOLS.has(r.tool)) return null;
     // (A file tool's path rule: Claude Code's warning for every kind, its row for deny and ask: "Write(docs/**) is not matched
     // by file permission checks — only Edit(path) rules are. Use Edit(docs/**) instead (Edit rules cover all file-editing
     // tools)", "⚠ Deny rule Write(docs/**) never matches · use Edit(docs/**)".)

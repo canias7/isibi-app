@@ -96,7 +96,7 @@ import { connectAgentServers } from "./coder-agentmcp.mjs";
 import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
-import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote, HANDBACK_DENY_TELLS, handbackDeniedTell, handbackMessage } from "./coder-agents.mjs";
+import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, stopWorkflowAgent, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote, HANDBACK_DENY_TELLS, handbackDeniedTell, handbackMessage } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -949,16 +949,21 @@ export const settingsFile = (p) => /(^|\/)\.coder\/settings(\.local)?\.json$/.te
  * run in the background, a monitor, or one that starts with sleep), and only with a timeout past the 3 minutes.
  */
 export const BG_AGENT_MOVE_S = 180;
+/** How long a background helper that answered waits for the last of its own background commands (batch 7): 4 minutes, under the 10-minute stall watch. */
+export const OWN_JOB_WAIT_MS = 240_000;
 /**
  * A SUBAGENT'S OWN BACKGROUND WORK AT ITS END (recheck 1201). Claude Code: "A command that a foreground subagent started stops
  * when that subagent's run ends, whether it finished, failed, or was interrupted. A command that the main conversation or a
  * background subagent started keeps running after a final response" (tools-reference, When a background command stops), and
  * "When you stop a subagent that started monitors, for example from /tasks, those monitors stop with it" (Monitor tool).
  * started: [{ pid, monitor }] -> the ones to stop.
+ * (A WORKFLOW'S AGENT, batch 7 2026-12-09: the reference "Fixed a Workflow agent's background shells and MCP servers sometimes
+ * being left running after it handed back its report": once a workflow agent hands back, everything it started stops, as for
+ * a foreground subagent; its own connectors close in startSub's finally.)
  */
-export function subJobsToStop(started, { background = false, stopped = false } = {}) {
+export function subJobsToStop(started, { background = false, stopped = false, workflow = false } = {}) {
   const list = (Array.isArray(started) ? started : []).filter((x) => x && x.pid);
-  if (!background) return list;
+  if (!background || workflow) return list;
   return stopped ? list.filter((x) => x.monitor === true) : [];
 }
 /** The deps for a subagent's run with its exec noting each background command or monitor it starts (into `started`). */
@@ -1010,6 +1015,8 @@ export const durWords = (ms) => { const m = Math.max(1, Math.round(Number(ms) / 
  */
 export const lostNote = (list) => "The machine running this chat was restarted before background work reported back: " + list.map((b) => "\"" + (b.desc || "(no description)") + "\" (task " + b.id + ")").join(", ") + ". That work is lost — no result or further notification will arrive for it. Re-create it if still needed (a long-running server or watcher that nothing is waiting on does not need restarting now), or tell the owner what was lost.";
 /** Said of one moved at its timeout that had printed nothing yet (Claude Code's words). */
+/** Said of one moved at its timeout, never of one asked to run in the background: whether it hung, or only runs long. */
+export const BG_TIMEOUT_NOTE = "You did not ask for this command to run in the background: it was moved there only because it was still running at its timeout. It may be hung (waiting for input it will never get, or stuck), or it may just need more time; look at its output file to tell which, and stop it with stop_job if it is stuck.";
 export const BG_NO_OUTPUT = "No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes.";
 /** What Coder is told with one stopped at its time limit (Claude Code's words). */
 export const BG_DEADLINE = "If the work in progress still needs it, start it again with `run_in_background` and a longer `timeout`. If it already had the longest `timeout` allowed, do not restart it. Either way, report that it was stopped. The longest `timeout` allowed in this session is 7200000 ms (120 minutes).";
@@ -1657,7 +1664,7 @@ export const CODER_TOOLS = Object.freeze([
   // mid-conversation"). It took the place of Coder's old monitor, which looked at a background command's output: Claude Code
   // dropped that tool (TaskOutput, 2.1.277), and Claude reads output files with Read.
   fn("monitor", "Start a monitor: a shell command that runs in the background and whose every stdout line comes to you as an event while you work, so you can react when something happens (a server's ready line, an error in a log, a build or deploy that finishes, a file that changes, a status you poll in a loop) instead of checking again and again. Lines that come close together arrive together. Stderr goes to a file of its own and is no event. Or, for a server that already pushes events, a WebSocket (ws) instead of a command: each text message is one event, a binary one comes as a placeholder line, a message over 1 MiB ends the watch, and when the socket closes the watch ends and you are told its close code. It ends when its command exits, at its deadline (timeout_ms: default 300000, 5 minutes; at most 1800000, 30 minutes; you are told once, so you can start it again if you still need it), or with stop_job. One that prints too many lines is stopped, so filter what it prints (grep --line-buffered, awk with fflush()). A command is checked like a bash command (the same rules and questions); a WebSocket is asked about first, or judged by auto mode's checker. To read a background command's output, read its output file.", { command: { type: "string", description: "Shell command or script. Each stdout line is an event; exit ends the watch. Not with ws." }, ws: { type: "object", description: "WebSocket to open. Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends the watch. Cannot be combined with command.", properties: { url: { type: "string", description: "A ws:// or wss:// URL, ASCII only, with no user name or password" }, protocols: { type: "array", items: { type: "string" }, description: "WebSocket subprotocols to offer (RFC 6455 tokens, each once)" } }, required: ["url"] }, description: { type: "string", description: "What it watches, in a few words (shown with each event)" }, timeout_ms: { type: "integer", description: "Its deadline in milliseconds (default 300000, at most 1800000)" } }, ["description"]),
-  fn("stop_job", "Stop a background command by its id, when it is no longer needed; also a background agent (its id or name) or a background workflow (its taskId).", { task_id: { type: "string", description: "The id of the background command, monitor, agent or workflow to stop (an agent also by its name)" }, shell_id: { type: "string", description: "Deprecated: use task_id" }, job: { type: "string", description: "Coder's older name for task_id" } }, []),
+  fn("stop_job", "Stop a background command by its id, when it is no longer needed; also a background agent (its id or name) or a background workflow (its taskId), or one agent of a running workflow (its agent id, the taskId then -<n>), which stops while the others go on.", { task_id: { type: "string", description: "The id of the background command, monitor, agent or workflow to stop (an agent also by its name)" }, shell_id: { type: "string", description: "Deprecated: use task_id" }, job: { type: "string", description: "Coder's older name for task_id" } }, []),
   // (Claude Code's request_credential: SECRET_WORDS and SECRET_INPUTS, above. The owner, 2026-11-14.)
   fn("request_secret", SECRET_WORDS, SECRET_INPUTS, ["host", "reason"]),
   fn("review", "Review the changes on this chat's branch (against the base branch, plus anything not saved yet): returns the diff and the checklist to follow. kind code: bugs, edge cases, missing tests. kind security: injection, secrets, auth, XSS, SSRF... Use it when the owner asks for a review or a security review; then answer with findings only and change nothing.", { kind: { type: "string", enum: ["code", "security"] } }, ["kind"]),
@@ -2975,8 +2982,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (deps.tasks), and written back after each change, as Claude Code keeps a session's list between turns; a job with no file
   // keeps it for itself. Each change shows in the chat's checklist.
   let taskState = null;
-  const tasksNow = async () => { if (!taskState) { try { taskState = readTasks(deps.tasks && typeof deps.tasks.load === "function" ? await deps.tasks.load() : null); } catch { taskState = emptyTasks(); } } return taskState; };
-  const saveTasks = async () => { try { if (taskState && deps.tasks && typeof deps.tasks.save === "function") await deps.tasks.save(taskState); } catch { /* kept for this job */ } };
+  // (PARALLEL UPDATES LOSE NOTHING, batch 7 2026-12-09; the reference fixed task dependencies or metadata lost when several
+  // updates ran at once: two task calls in one round both found the list unread, each read it, and the second read replaced
+  // the list the first had already changed. The list is read once, by one shared promise, and saves go out one after another.)
+  let taskLoading = null, taskSaving = Promise.resolve();
+  const tasksNow = async () => {
+    if (taskState) return taskState;
+    if (!taskLoading) taskLoading = (async () => { let st; try { st = readTasks(deps.tasks && typeof deps.tasks.load === "function" ? await deps.tasks.load() : null); } catch { st = emptyTasks(); } if (!taskState) taskState = st; return taskState; })();
+    return taskLoading;
+  };
+  const saveTasks = () => (taskSaving = taskSaving.then(async () => { try { if (taskState && deps.tasks && typeof deps.tasks.save === "function") await deps.tasks.save(taskState); } catch { /* kept for this job */ } }));
   const showTasks = () => emit({ type: "todo", items: pageItems(taskState, scrub) });
   // CLAUDE CODE'S TodoWrite IN THEIR PLACE (CLAUDE_CODE_ENABLE_TASKS=0, Coder's CODER_ENABLE_TASKS: `tasksOff`; 2026-11-14): the
   // chat's todo list, read once a job when first needed (deps.todos), written back after each call.
@@ -4465,6 +4480,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // can look at them, stop them, and is told when they end.
   const jobs = new Map();
   try { if (deps.bg && typeof deps.bg.kept === "function") for (const k of (await deps.bg.kept()) || []) if (k && typeof k.id === "string" && k.pid) jobs.set(k.id, { pid: k.pid, log: String(k.log || ""), command: String(k.command || ""), desc: String(k.desc || ""), at: Number(k.at) || now(), moved: !!k.moved, cwd: String(k.cwd || ""), done: false, ...(k.monitor === true ? { monitor: true } : {}) }); } catch { /* none */ }
+  // (The ones from before this run: a background helper waits only on those it started itself; ownJobWait below.)
+  const keptJobIds = new Set(jobs.keys());
   // THE OWNER'S MESSAGES SENT WHILE CODER WORKS (deps.queued, from Coder's machine): each taken once.
   const takeQueued = async () => {
     let got = [];
@@ -5624,7 +5641,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (o.decision === "block") return o.blocks.join("\n") || o.reason || "";
         return o.context.length ? "SubagentStop hook feedback:\n" + o.context.join("\n") : "";
       },
-      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf }) => {
+      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf, workflow: subWf }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
         const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}) }).catch(() => null) : null;
@@ -5645,7 +5662,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -6459,6 +6476,41 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       const notes = takeAgentNotes();
       const msgs = mainInbox.length > 0 && !isSubHere();
       if (notes.length || msgs) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } await pushAgentNotes(notes); takeMainInbox(); continue; }
+    }
+    // A BACKGROUND HELPER WAKES WHEN ITS LAST BACKGROUND COMMAND ENDS (batch 7, 2026-12-09; the reference fixed "background
+    // subagents not woken when their last background Bash finishes"): one that answers while commands it started itself still
+    // run waits for them (not for a monitor, and not a workflow's agent, whose commands stop when it hands back), and once the
+    // last has ended it is told of each, as after a round, and goes on. Past OWN_JOB_WAIT_MS it ends, and its notification says
+    // it is only waiting on its own background work (coder-agents.mjs ownWorkNote).
+    if (!calls.length && subagent && subagent.background === true && subagent.workflow !== true) {
+      const own = () => [...jobs.entries()].filter(([id, j]) => j && !j.done && !j.monitor && !keptJobIds.has(id));
+      if (own().length) {
+        const until = now() + (Number(deps.ownJobWaitMs) >= 0 && deps.ownJobWaitMs !== undefined ? Number(deps.ownJobWaitMs) : OWN_JOB_WAIT_MS);
+        const poll = Number(deps.ownJobPollMs) > 0 ? Number(deps.ownJobPollMs) : 2000;
+        let ended = [];
+        for (;;) {
+          ended = [];
+          let left = 0;
+          for (const [id, j] of own()) { const st = await jobState(deps, j); if (st.alive) left++; else ended.push([id, j, st]); }
+          if (!left || now() >= until || (await stopped())) break;
+          await new Promise((r) => setTimeout(r, Math.min(poll, Math.max(1, until - now()))));
+        }
+        if (ended.length && ended.length === own().length) {
+          const notes = [];
+          for (const [id, j, st] of ended) {
+            j.done = true;
+            const why = typeof st.why === "string" && st.why ? st.why : "exit";
+            const ec = Number.isInteger(st.code) ? st.code : why === "exit" ? await exitFromLog(deps, j.log) : null;
+            const n = bgEndNotice({ id, desc: j.desc, command: j.command, log: j.log, code: ec, why, bgMaxMs });
+            emit({ type: "note", text: n.said, job: id, end: n.end });
+            notes.push(n.note);
+            try { if (deps.bg && typeof deps.bg.told === "function") await deps.bg.told(j.pid); } catch { /* best effort */ }
+          }
+          if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); }
+          convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the last of your own background commands ended, so you are woken to go on.\n" + notes.join("\n\n") + ")" });
+          continue;
+        }
+      }
     }
     // A SUBAGENT THAT ENDS IN WORDS WITHOUT ITS HANDBACK (the live test of 2026-11-23: in Auto mode the helper answered in words
     // and no handback was shown). Claude Code tells a subagent that has SubagentHandback "Only a SubagentHandback call reaches
@@ -7635,6 +7687,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           if (!inBg && !isLocal) parts.push(movedLimit);
           if (!inBg && !byUser) parts.push("It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with stop_job.");
           if (!inBg && !byUser && !byTurn && !(Number(r.size) > 0) && !sofarText) parts.push(BG_NO_OUTPUT);
+          // (HUNG OR ON PURPOSE, batch 7 2026-12-09: the reference's message lets the AI tell a command that hit its timeout from
+          // one it sent to the background itself.)
+          if (!inBg && !byUser && !byTurn && !c.monitor && !(Number(r.movedAfterS) > 0)) parts.push(BG_TIMEOUT_NOTE);
           if (!byUser && !c.monitor) parts.push("To check interim output, use read on that file path.");
           text = sofar + parts.join(" ");
         } else {
@@ -7703,7 +7758,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (Claude Code 2.1.322's words for TaskStop: "No task found with ID: …", "Task … is not running (status: …)", and when it
         // stopped one, its JSON, {"message":"Successfully stopped task: … (…)", …}; Bash docs pass 9.)
         // (A background agent or workflow, by its id or an agent's name: Claude Code's TaskStop from v2.1.198. 2026-11-23.)
-        const sa = !j ? stopBgTask(agentBg, asText(c.args.job)) || stopAnyBgTask(bgAll, asText(c.args.job)) : null;
+        const sa = !j ? stopBgTask(agentBg, asText(c.args.job)) || stopAnyBgTask(bgAll, asText(c.args.job)) || stopWorkflowAgent(deps.wfLive, asText(c.args.job)) : null;
         if (sa) { let shown = sa.text; try { const o = JSON.parse(sa.text); shown = o.message; toolFacts.set(c.id, o); } catch { /* not JSON */ } emit({ type: "result", id: c.id, code: sa.code, output: shown }); reply(sa.text); continue; }
         if (!j) { const m = noTaskFound(asText(c.args.job).slice(0, 40), bgAll, agentBg); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
         const name = asText(c.args.job);
@@ -7712,7 +7767,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // missed it). Without the service's help (a machine made in a test), the commands of before.
         const svc = deps.bg && typeof deps.bg.alive === "function" && typeof deps.bg.stop === "function" ? deps.bg : null;
         let r, stoppedNow = false;
-        const stoppedJson = () => JSON.stringify({ message: "Successfully stopped task: " + name + " (" + scrub(String(j.command || "").split("\n")[0]).slice(0, 200) + ")", task_id: name, task_type: "local_bash", command: commandEnds(scrub(String(j.command || ""))) });
+        // (The stopped task's description in its line, as the reference's TaskStop result names the command's description, the
+        // command itself when it has none; batch 7, 2026-12-09.)
+        const stoppedJson = () => JSON.stringify({ message: "Successfully stopped task: " + name + " (" + scrub(String(j.desc || "").trim() && !String(j.desc).startsWith("! ") ? String(j.desc).trim() : String(j.command || "").split("\n")[0]).slice(0, 200) + ")", task_id: name, task_type: "local_bash", command: commandEnds(scrub(String(j.command || ""))) });
         if (svc) {
           const was = await svc.alive(j.pid).catch(() => false);
           const gone = was ? await svc.stop(j.pid).catch(() => false) : true;
