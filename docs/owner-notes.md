@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Two tests fixed after the merges
+
+- **What was wrong:** a merge put back the old line for /feedback in the / menu ("Open the newest feedback draft"), so the
+  menu no longer said it lists every draft; and the check of the / list did not know about /usage.
+- **What changed:** the / menu says again "See every feedback draft, from all chats, to send or discard"; the check of the
+  / list now includes /usage, in its place after /subtask.
+
 ## 2026-12-09: Feedback drafts: Review edits, /feedback list, /bug, history choice, the "AI-drafted feedback" switch
 
 - **What was wrong:** Send on a draft card sent the conversation unless you had opened Review and unticked it. Review could
