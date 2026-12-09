@@ -1439,6 +1439,9 @@
         // showClearContextOnPlanAccept on this computer, when one sets it, counts over this switch.)
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b> (showClearContextOnPlanAccept)<br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
+        // (CODE MODE, 2026-12-09: the reference app's Code Mode, experimental and off by default. CODER_EXPERIMENTAL_CODE_MODE on
+        // the computer decides over this switch: 0 keeps it off, 1 on.)
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Tools page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step, in Manual and in Plan. Off, they are not shown.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
@@ -1493,6 +1496,7 @@
       if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
       if ($('cdSetSbxStrict')) $('cdSetSbxStrict').onchange = (e) => { const on = e.currentTarget.checked; sbxSet({ allowUnsandboxed: !on }, (c) => (c.allowUnsandboxed === false) === on); };
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
+      $('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
       $('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
@@ -4564,6 +4568,9 @@
       // on Gloopy's last stop, while nothing came after it, a Resume button.
       else if (e.type === 'stopped') out.push('<div class="cd-note">Stopped.' + (GLOOPY && !S.running && !S.sending && i === S.events.length - 1 ? ' <button type="button" class="cd-card-no cd-resume" data-resume="1">Resume</button>' : '') + '</div>');
       // (A hook's line: its warning when it ended the turn, `warn`; its statusMessage while it ran, `hookStatus`.)
+      // (CODE MODE: the code behind the tool calls, a collapsed Code row, as the reference app's transcript view shows it.)
+      else if (e.type === 'note' && typeof e.replCode === 'string') { flush(); out.push(replCodeHTML(e, S.events)); }
+      else if (e.type === 'note' && e.replId && !e.replCode) return;
       else if (e.type === 'note' && e.ctxUsage && typeof e.ctxUsage === 'object') out.push(contextHTML(e.ctxUsage));
       else if (e.type === 'note' && Array.isArray(e.loopUse)) out.push(usageHTML(e.loopUse));
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
@@ -6213,6 +6220,13 @@
     if ((c.agents || []).length) { lines.push('', 'Custom helpers'); for (const a of c.agents) lines.push('└ ' + a.name + ' · ' + a.source); }
     if (c.warning) lines.push('', c.warning);
     return lines.join('\n');
+  }
+  /** Code Mode's Code row: collapsed, "Code" and what it does; open, the JavaScript; an error the run ended with under it. */
+  function replCodeHTML(e, events) {
+    const end = (events || []).find((x) => x && x.type === 'note' && x.replId === e.replId && !x.replCode && x.replError);
+    const err = e.replError || (end && end.replError) || '';
+    return '<details class="cd-repl-code" data-repl="' + esc(String(e.replId || '')) + '"><summary><span class="cd-repl-k">Code</span>' + (e.replWhat ? '<span class="cd-repl-what">' + esc(e.replWhat) + '</span>' : '') + '<span class="cd-repl-hint">click to expand</span></summary>' +
+      '<pre class="cd-repl-pre">' + esc(e.replCode) + '</pre></details>' + (err ? '<div class="cd-repl-err">' + esc(err) + '</div>' : '');
   }
   function contextHTML(c) {
     const cells = [];
@@ -8072,7 +8086,7 @@
     else if (e.tool === 'monitor') body = (e.desc ? '<p class="cd-perm-desc">' + esc(e.desc) + '</p>' : '') + '<pre class="cd-perm-pre">' + seeAll(e.url || '') + '</pre>';
     // A file a rule of the owner's asks about (Read(…) on a read or a search): its path.
     else if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) body = '<pre class="cd-perm-pre">' + esc(e.path || '') + '</pre>';
-    else if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) body = '<pre class="cd-perm-pre cd-wf-raw">' + esc(e.script) + '</pre>';
+    else if ((e.tool === 'workflow' || e.tool === 'repl') && typeof e.script === 'string' && e.script) body = '<pre class="cd-perm-pre cd-wf-raw">' + esc(e.script) + '</pre>';
     else body = '<p class="cd-perm-desc">' + esc(e.what || '') + '</p>' +
       // (A publish that declares capabilities lists each with what it lets the page do: pages round 2.)
       (plan || GLOOPY ? permCapsHTML(e) : '');

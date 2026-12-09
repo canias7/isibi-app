@@ -97,6 +97,7 @@ import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs"
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
 import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, stopWorkflowAgent, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote, HANDBACK_DENY_TELLS, handbackDeniedTell, handbackMessage } from "./coder-agents.mjs";
+import { REPL_TOOL, REPL_TOOL_NAME, CODE_MODE_SYSTEM, REPL_ID_PREFIX, startRepl, replAnswer, innerCall, refusedAnswer, scriptProblem } from "./coder-codemode.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -2785,7 +2786,7 @@ export const detachedText = (name, id) => "The " + name + " call " + id + " was 
 export const detachedDoneText = (name, id, text) => "(Note from Coder's app, not the owner: the " + name + " call " + id + " that was moved to the background has finished. Its result:)\n\n" + String(text || "(no result)").slice(0, 100_000);
 /** The note for connector tools left out for their schema (batch 8 TS3). */
 export const leftOutText = (list) => "CONNECTOR TOOLS LEFT OUT: " + list.map((x) => String(x.name).slice(0, 40) + ": " + String(x.tool).slice(0, 100) + " (" + String(x.why || "its input schema is not valid").slice(0, 120) + ")").join("; ") + ". These tools are not available in this chat because the model's API would refuse their definitions; if the owner's request needs one, say so.";
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, reviewLevel = "" } = {}) {
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "" } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
@@ -3774,7 +3775,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   }
   // (A WORKFLOW'S CARD CARRIES ITS SCRIPT, the workflows docs' "View raw script: read the script before deciding": an inline
   // script, as Coder wrote it, secrets hidden. 2026-12-03.)
-  const workflowRawScript = (c) => (c && c.name === "workflow" && c.args && typeof c.args.script === "string" && c.args.script.trim() ? { script: scrub(c.args.script).slice(0, WORKFLOW_RAW_MAX) } : {});
+  const workflowRawScript = (c) => (c && c.name === "workflow" && c.args && typeof c.args.script === "string" && c.args.script.trim() ? { script: scrub(c.args.script).slice(0, WORKFLOW_RAW_MAX) } : c && c.name === "repl" && c.args && typeof c.args.code === "string" && c.args.code.trim() ? { script: scrub(c.args.code).slice(0, WORKFLOW_RAW_MAX) } : {});
   /** A forked skill's Agent call (Claude Code: "starts a new subagent of the type set in the agent field and gives it the skill content as its prompt"; in the background unless background: false). */
   // (Shown as the agent type it runs as, Claude Code's Explore(...) step for a skill with agent: Explore. 2026-11-28.)
   // (Started inside a subagent, its result returns to that subagent, not the main conversation: the reference's changelog,
@@ -4658,6 +4659,20 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const localCronGone = (n) => !!(schedule && schedule.off === true) && LOCAL_CRON_TOOLS.includes(n) && ((n !== "cron_list" && n !== "cron_delete") || !cronHeld);
   const ownOffered = (t) => { if (t && t.function) tsCatalog.set(t.function.name, t); return !(t && t.function && (toolDenied(t.function.name) || (denyInstead === true && PROMPT_TOOLS.includes(t.function.name)))); };
   const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && LOCAL_OFF_TOOLS.includes(t.function.name))), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).filter((t) => !(feedbackOff === true && t && t.function && t.function.name === "send_feedback")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
+  // CODE MODE'S REPL TOOL (coder-codemode.mjs, 2026-12-09): only when Code Mode is on, in a local chat's own turns (not a
+  // helper's), and not when the Tools page or a deny rule says Never ("remove REPL from … your deny rules", the reference).
+  const replOn = codeMode === true && isLocal && !github && !offered && !subagent && !toolDenied(REPL_TOOL_NAME);
+  if (replOn) chatTools.push(REPL_TOOL);
+  // (The runs of code still going in this job, by their repl call's id, and the ids of the calls their code made.)
+  const replRuns = new Map(), replInner = new Set();
+  // (The answers of the calls code made are the code's, never Grok's own: taken out of the conversation, which has no request
+  // of Grok's for them. With `stop`, the runs still going are ended: the job is over, or the round ended before their turn.)
+  const replTidy = (stop = false) => {
+    if (!replInner.size && !replRuns.size) return;
+    for (let k = convo.length - 1; k >= 0; k--) { const m = convo[k]; if (m && m.role === "tool" && replInner.has(m.tool_call_id)) convo.splice(k, 1); }
+    if (stop) { for (const r of replRuns.values()) r.stop("the code was stopped when the turn ended"); replRuns.clear(); }
+  };
+  function replEnd() { try { replTidy(true); } catch { /* the job still ends */ } }
   // (WebFetch turned off, or its cache's own time: webFetchTools. 2026-11-14.)
   chatTools.splice(0, chatTools.length, ...webFetchTools(chatTools, webFetch));
   /** Whether the chat's tools include `name` (grep and glob are no longer among them: SEARCH_TOOLS). */
@@ -5266,7 +5281,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   };
   /** The system message of every request of the chat: Coder's instructions, and a job from GitHub's own note (its context is in the conversation: ctxOn). */
   // (A repository's language setting, as Claude Code's: "Always respond in <language>". M-c-42.)
-  const systemText = () => (sysRecorded() ?? system) + pageNeverNote() + (language ? "\n\nAlways respond in " + String(language).slice(0, 100) + "." : "") + (github ? "\n\n" + GITHUB_NOTE : "") + (!ctxOn && context ? "\n\n" + context : "");
+  const systemText = () => (sysRecorded() ?? system) + pageNeverNote() + (replOn ? "\n\n" + CODE_MODE_SYSTEM : "") + (language ? "\n\nAlways respond in " + String(language).slice(0, 100) + "." : "") + (github ? "\n\n" + GITHUB_NOTE : "") + (!ctxOn && context ? "\n\n" + context : "");
   // (The tools of this job's last request to Grok: a summary's request carries them, so its prefix is that request's.)
   let lastSentTools = null;
   /**
@@ -5844,7 +5859,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // end, as the whole conversation was.)
   // (What fills the conversation as the job ends, for the page's /context: usageNow, made once the job's limits are known.)
   const ctxUsage = () => { try { return usageNow(); } catch { return null; } };
-  const end = (status, extra = {}) => ((jobOver = true), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
+  const end = (status, extra = {}) => ((jobOver = true), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
   // sessions: the owner's No without words is its deny with "interrupt", which aborts the turn; their Stop aborts it as
   // "remote-cancel". Its executor keeps what each call of the reply had returned by then, gives a call still running its
@@ -7040,6 +7055,38 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         try { await startEarly(calls[k]); } catch { /* it runs in its turn */ }
       }
     };
+    // CODE MODE'S DRIVER (coder-codemode.mjs): the answers of the calls the code made, now in the conversation, go to the code
+    // and leave the conversation; then the code's next calls go in just before the repl call, to take their turns as any call
+    // of Grok's does (every check, rule, Tools page choice, hook and card: true, and the loop goes back to them), or, when the
+    // code ended, its answer is the repl call's.
+    const replDrive = async (c, reply, i) => {
+      const run = replRuns.get(c.id);
+      if (!run) return false;
+      for (let k = convo.length - 1; k >= 0; k--) {
+        const m = convo[k];
+        if (!(m && m.role === "tool" && replInner.has(m.tool_call_id) && run.mine && run.mine.has(m.tool_call_id))) continue;
+        const key = run.mine.get(m.tool_call_id), seen = resultsSeen.get(m.tool_call_id) || {}, content = String(m.content ?? "");
+        convo.splice(k, 1);
+        run.mine.delete(m.tool_call_id);
+        run.answer(key, content, Number.isInteger(seen.code) ? seen.code : undefined, refusedAnswer(content) && !(Number.isInteger(seen.code) && seen.code >= 0 && seen.ran !== false));
+      }
+      // (A call of the code's that got no answer in its turn: told so, as a refusal.)
+      if (run.mine) { for (const [id, key] of run.mine) run.answer(key, "not run: this call got no answer", undefined, true); run.mine.clear(); }
+      const got = await run.next();
+      if (got.calls && got.calls.length && !closing && !jobOver) {
+        run.mine = run.mine || new Map();
+        const inner = got.calls.map((x) => innerCall(x, c.id, 0));
+        for (const x of inner) { replInner.add(x.id); run.mine.set(x.id, x.replKey); }
+        calls.splice(i, 0, ...inner);
+        return true;
+      }
+      if (got.calls && got.calls.length) { for (const x of got.calls) run.answer(x.id, "not run: the turn is ending", undefined, true); run.stop("the code was stopped when the turn ended"); }
+      replRuns.delete(c.id);
+      const d = got.done || { error: "the code was stopped when the turn ended" };
+      if (d.error) emit({ type: "note", replId: c.id, replError: scrub(String(d.error)).slice(0, 500) });
+      reply(replAnswer({ ...d, toolsUsed: (d.toolsUsed || []).map((n) => ccTool(n)) }));
+      return false;
+    };
     // A REQUEST HELD FOR THE OWNER'S OK (above): the turn ends on its card, after the call that sent it.
     const heldEnd = (from) => {
       const w = writeHold;
@@ -7094,6 +7141,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // `extra`: what the chat's record keeps beside an answer, never sent to Grok (a command's exit code).
       // (`words`: the owner's own words with their Yes on this call's card, given to Grok after the round's results: yesNote.)
       const reply = (content, extra) => convo.push({ role: "tool", tool_call_id: c.id, content: String(content), ...(extra || {}), ...(yesWords.has(c.id) ? { words: yesWords.get(c.id) } : {}) });
+      // CODE MODE: a repl call taken up again once the calls its code made had their turns (replDrive).
+      if (c.name === REPL_TOOL_NAME && replRuns.has(c.id)) { if (await replDrive(c, reply, i)) { groupTo = i; i--; } continue; }
+      // (A call its code made of repl itself: code can't run code.)
+      if (c.repl && c.name === REPL_TOOL_NAME) { reply("error: code can't call repl"); continue; }
       if (c.args === null) { reply("error: the arguments were not valid JSON"); continue; }
       // (2026-11-19: a number, true, a list or an object sent as a string is refused for that call, as Claude Code refuses
       // input that fails its check, and the turn goes on.)
@@ -7119,7 +7170,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (!offered && (todosOn ? isTaskTool(c.name) : c.name === "todo_write")) { reply("error: No such tool available: " + c.name); continue; }
       // GREP AND GLOB, NOT THE CHAT'S TOOLS (batch 5, M-a-32: Claude Code on Linux searches with find and grep through Bash): a
       // call to one is refused in Claude Code's words, before any check or hook, as for any tool it doesn't have.
-      if (!offered && SEARCH_NAMES.has(c.name) && !chatHas(c.name)) { reply("Error: No such tool available: " + c.name); continue; }
+      // (Code Mode's code can search with them by default, as the reference's: "code can search with them without running a
+      // `Bash` command".)
+      if (!offered && SEARCH_NAMES.has(c.name) && !chatHas(c.name) && !c.repl) { reply("Error: No such tool available: " + c.name); continue; }
       // (A TOOL A LOCAL CHAT DOES NOT HAVE, called anyway, LOCAL_OFF_TOOLS: the same answer, instead of a cloud-only step that
       // fails halfway, such as send_user_file's "files can't be sent to the owner from this computer right now". 2026-12-04.)
       if (!offered && isLocal && (LOCAL_OFF_TOOLS.includes(c.name) || localCronGone(c.name))) { reply("Error: No such tool available: " + c.name); continue; }
@@ -10041,6 +10094,15 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         for (const u of got.usage || []) usage.push(u);
         if (got.handback !== undefined) return end("done", { handback: got.handback });
         if (got.stop) { emit({ type: "stopped" }); return end("stopped"); }
+      } else if (c.name === REPL_TOOL_NAME && replOn) {
+        // CODE MODE: the code starts in its own worker; its calls take their turns before this one's next turn (replDrive).
+        const bad = scriptProblem(c.args.code);
+        if (bad) { emit({ type: "note", replCode: scrub(String(c.args.code || "")).slice(0, 20_000), replId: c.id, replError: bad.replace(/^error: /, "") }); reply(bad); }
+        else {
+          emit({ type: "note", replCode: scrub(String(c.args.code)).slice(0, 20_000), replId: c.id, ...(typeof c.args.description === "string" && c.args.description.trim() ? { replWhat: scrub(c.args.description.trim()).slice(0, 200) } : {}) });
+          replRuns.set(c.id, startRepl(String(c.args.code)));
+          if (await replDrive(c, reply, i)) { groupTo = i; i--; }
+        }
       } else reply("Error: No such tool available: " + c.name.slice(0, 40) + " (the tools are bash, read, edit, write, notebook_edit, lsp, web_fetch, web_search, monitor, stop_job, ask_user, enter_plan_mode, request_secret, review, pr_comments, pr_read, pr_update, suggest_connectors, undo_last_job, task_create, task_get, task_list, task_update, notify, rename_chat, report_findings, enter_worktree, exit_worktree, send_feedback, push_branch and pull_request; to finish, answer in words)");
       } catch (e) {
         // (ROUND 5: a round that ends early in Coder's own runs. The call whose turn ended it has its answer (one its turn could
@@ -10064,6 +10126,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         continue;
       }
     }
+    // (Code Mode: a run its round left behind is ended, and its calls' answers leave the conversation.)
+    replTidy(true);
+    for (let k = calls.length - 1; k >= 0; k--) if (calls[k] && calls[k].repl) calls.splice(k, 1);
     // (The call taken up again is done: the mode is the chat's own again.)
     modePin = ""; if (taking) taking.used = true;
     await runPost();

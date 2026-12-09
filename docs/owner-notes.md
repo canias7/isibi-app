@@ -4,6 +4,29 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Code Mode (the REPL tool), off by default
+
+- **What it does.** With Code Mode on, in a local chat Coder can write a piece of JavaScript that makes several tool calls
+  in one step, as the reference app's Code Mode does: run commands in parallel, use one result in the next call, and
+  return only what it needs to read. In the code it has `$`command`` (as bash; `.text()`, `.lines()`, `.json()`,
+  `.nothrow()`), `read`, `write`, `edit`, `grep`, `glob`, `webFetch`, `webSearch` and `tool(name, args)` for its other tools.
+- **Off by default.** Turn it on with the new Settings switch "Code Mode (experimental)", or `CODER_EXPERIMENTAL_CODE_MODE=1`
+  (the reference's `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` works too) in your own environment or settings. A `0` keeps it off
+  even with the switch on. A project's own settings files can't turn it on, as in the reference.
+- **Same checks as a direct call.** Every call the code makes goes through Coder's normal path: deny and ask rules, the
+  Tools page's Ask / Always allow / Never, hooks and cards. So with Bash on Ask a command from code still shows its card;
+  No stops the code (what already ran stays), No with a comment refuses only that call and the code goes on. The Tools
+  page has a new REPL row (Always allow by default): Ask shows the code on a card before it starts; Never takes it away.
+- **What you see.** The chat shows the calls themselves (diffs, command output), not the code. The code is a collapsed
+  "Code" row above them; click to expand. An error or the time limit shows in red under it.
+- **Limits.** The code runs in its own worker with no `require`, `import` or `eval`, and stops after 10 minutes.
+- **Differences from the reference.** Coder has no transcript viewer (Ctrl+O), so the Code row sits in the chat. Calls the
+  code makes at the same time take their turns one after another (each still with its card). Auto mode's checker looks at
+  each call, not the code as a whole (stricter). Helpers don't get Code Mode, nothing carries over between two pieces of
+  code, there is no background code (two-hour runs), and a hook on REPL doesn't get the reference's code/result fields; time at a card counts toward
+  the 10 minutes. No "is on" line at the top of the chat and no confirm step the first time.
+- **Tests.** `coder/test/code-mode-1209.test.mjs`.
+
 ## 2026-12-09: Language servers from installed code intelligence plugins
 
 - **What it does.** In a local chat, a plugin you installed and turned on that declares language servers (its

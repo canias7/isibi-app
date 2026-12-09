@@ -41,12 +41,14 @@ const ROW_TOOL = {
   // (Added 2026-12-07: a local chat's session-scoped scheduling tools, local-cron-1207.)
   croncreate: "cron_create", cronlist: "cron_list", crondelete: "cron_delete", schedulewakeup: "schedule_wakeup",
   suggestconnectors: "suggest_connectors", renamechat: "rename_chat",
-  // (Added 2026-12-09, the owner: "Connector files" is shown, with Ask, Always allow or Never.)
+  "connector-files": "list_mcp_resources",
+  // (Added 2026-12-09: REPL, offered in a local chat only when Code Mode is on.)
+  repl: "repl",
   "connector-files": "list_mcp_resources",
 };
 const LOCAL_TOOLS = new Set([...CODER_TOOLS.map((t) => t.function.name).filter((n) => !LOCAL_OFF_TOOLS.includes(n)), "powershell", SKILL_TOOL.function.name,
   // (list_mcp_resources: offered in a local chat only when a connector shares files, so not in CODER_TOOLS; 2026-12-09.)
-  "list_mcp_resources"]);
+  "list_mcp_resources", "repl"]);
 const SKILLS = [
   { name: "batch", hint: "<instruction>", description: "Make a large change across the codebase in parallel.", source: "builtin" },
   { name: "simplify", description: "Review the changed code for reuse, simplification and efficiency.", source: "builtin" },
@@ -80,7 +82,7 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
   assert.equal(s.def, "allow");
   // A saved choice on a hidden or GitHub row is kept as it was (nothing dropped).
   assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask" });
-  assert.equal(TOOL_ROWS.length, 52);
+  assert.equal(TOOL_ROWS.length, 53);
   assert.equal(SHOWN_TOOL_ROWS.find((r) => r.id === "skill").group, "Loading skills");
   assert.ok(!SHOWN_TOOL_GROUPS.includes("Skills"));
 });

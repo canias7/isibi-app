@@ -322,7 +322,7 @@ export function withUserRules(rules, settings) {
  *   - choices (prefs): the page's, with what this computer set for the folder (auto memory off) over them.
  * `account`: { personal, personalRules, hooks: { hooks, disableAllHooks }, prefs }. -> { personal, personalRules, hooks, prefs }.
  */
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");

@@ -88,7 +88,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
     assert.deepEqual(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
     const names = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
-    assert.equal(names.length, 45); // (Connector files shown since 2026-12-09.)
+    assert.equal(names.length, 46); // (Connector files shown since 2026-12-09; REPL since 2026-12-09.)
     for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Agent", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
     assert.ok(names.includes("Connector files"), "Connector files shown since 2026-12-09");
     for (const n of ["Connector tools", "Projects", "Install plugin", "Save skill", "EndConversation"]) assert.ok(!names.includes(n), "not a tool, hidden (2026-11-29): " + n);
