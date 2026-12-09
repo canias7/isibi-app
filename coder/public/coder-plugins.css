@@ -127,3 +127,6 @@
 .cpx-modal .cpx-stale { margin: 6px 0; font-size: 12.5px; }
 .cpx-modal .cpx-errs .cpx-name span.cpx-err { color: #b3261e; }
 .cpx-modal .cpx-empty-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0; }
+/* The suggestion card's warning and its See details link (2026-12-09). */
+#gfApp .cpx-cardwarn { margin: 4px 16px 2px; font-size: 12.5px; color: #6b5a3a; background: #fbf6ec; border: 1px solid #efe2c8; border-radius: 8px; padding: 6px 10px; }
+#gfApp .cpx-note .cpx-link { border: 0; background: none; font: inherit; font-size: 13px; color: #4a4741; text-decoration: underline; padding: 0; cursor: pointer; }

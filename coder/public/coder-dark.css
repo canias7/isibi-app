@@ -1413,6 +1413,14 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cpx-modal .cpx-warn { background: #302e2c; border: 1px solid #56534e; color: #ccc8c1 !important }
 .cpx-modal .cpx-go { background: #e1e0df; color: #212121; border-color: #e2e1e0 }
 .cpx-modal .cpx-go:hover { background: #d9d8d5 }
+.cpx-modal .cpx-grp { color: #a9a59f }
+.cpx-modal .cpx-grp i { color: #8d887f }
+.cpx-modal .cpx-star { color: #898276 }
+.cpx-modal .cpx-star.on { color: #d8ae64 }
+.cpx-modal .cpx-sug { color: #b6c3b8; border-color: #565f57 }
+.cpx-modal .cpx-errs .cpx-name span.cpx-err { color: #d96e68 }
+#gfApp .cpx-cardwarn { color: #beb9af; background: #2e2d2a; border: 1px solid #524f4a }
+#gfApp .cpx-note .cpx-link { color: #c8c5c0 }
 }
 /* The hand-made dark rules, last. */
 @media (prefers-color-scheme: dark) {
@@ -1500,9 +1508,3 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cpx-modal .cpx-go { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 .cpx-modal .cpx-panel .cd-notify-done { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 }
-.cpx-modal .cpx-grp { color: #c8c5c0 }
-.cpx-modal .cpx-grp i { color: #8d887f }
-.cpx-modal .cpx-star { color: #8d887f }
-.cpx-modal .cpx-star.on { color: #e0a63a }
-.cpx-modal .cpx-sug { color: #9fd4a8; border-color: #3f5a43 }
-.cpx-modal .cpx-errs .cpx-name span.cpx-err { color: #f2877e }
