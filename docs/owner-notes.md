@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: two bugs from the live test (plan "Yes, and use Auto"; the waiting edit drawn twice)
+
+- **"Yes, and use Auto" went back to Manual.** The card said "Approved · Auto", but the switch showed Manual and the
+  plan's first edit asked. Why: when Coder left Plan, the page always put a chat on your computer back to Manual and told
+  Coder so, which was only right for "Yes, manually approve edits". Now Auto stays Auto and the plan's edits run with Auto's
+  checks only; "Yes, manually approve edits" still lands in Manual.
+- **A waiting edit was shown three times.** While an edit waited for your Yes, the chat showed the card, then a second
+  "Edit app.py · waiting for you" row, then "Edited app.py 36s", as if it was already done. Now only the card shows while
+  it waits; after Yes there is one "Edited app.py +3 −0" row. The running line also says "Editing", not "Edited".
+- Tests: `coder/test/live-bugs-1209.test.mjs` (real browser, real local runner, scripted model). Screenshot of the waiting state: `docs/screens/edit-waiting-1209.png`.
+
 ## 2026-12-09: Add and manage connectors on your computer from the page
 
 - **What was wrong:** a connector (MCP server) for chats on your computer could only be added by editing a settings file by hand.
