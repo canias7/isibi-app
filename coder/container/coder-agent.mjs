@@ -96,7 +96,7 @@ import { connectAgentServers } from "./coder-agentmcp.mjs";
 import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
-import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote } from "./coder-agents.mjs";
+import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote, HANDBACK_DENY_TELLS, handbackDeniedTell, handbackMessage } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -5533,7 +5533,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A workflow's launch object too, Claude Code's Workflow Output for PostToolUse: tools audit 2026-11-29.)
     const emitK = (e) => { const o = e && e.type === "result" && e.id ? (e.agentResult && typeof e.agentResult === "object" ? e.agentResult : e.workflowResult && typeof e.workflowResult === "object" ? e.workflowResult : null) : null; if (o) toolFacts.set(e.id, o); return emit(e); };
     return {
-      emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), ...(isSubHere() && subagent && typeof subagent === "object" ? { self: { id: String(subagent.id || ""), name: String((deps.selfRef && deps.selfRef.name) || ""), type: String(subagent.type || "") } } : {}), stopped, now,
+      emit: emitK, reply, deliverReport: (from, report) => { handedReports.push({ from, report }); }, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), ...(isSubHere() && subagent && typeof subagent === "object" ? { self: { id: String(subagent.id || ""), name: String((deps.selfRef && deps.selfRef.name) || ""), type: String(subagent.type || "") } } : {}), stopped, now,
       // (send_message to main or to the agent that started this one; a message that came too late told back to its sender;
       // Auto mode's check of each message before delivery. 2026-12-09.)
       toMain: isSubHere() ? mainDeliver : null, parent: isSubHere() ? deps.parentRef || null : null,
@@ -5683,7 +5683,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     for (const m of mainInbox.splice(0, 20)) { emit({ type: "note", text: "Message from " + String(m.from).split(" (")[0] + ": " + scrub(String(m.text)).slice(0, 400) }); convo.push({ role: "user", appNote: true, agentNote: true, content: midRunNote(m.from, m.text) }); }
     return true;
   };
-  const takeAgentNotes = () => { const out = takeBgAgents(agentBg); for (const n of out) { for (const u of n.usage) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + n.id + (n.status === "killed" ? " was stopped." : n.ok ? " finished." : " failed."), ...(n.card ? { card: n.card } : {}) }); } return out.map((n) => n.text); };
+  const takeAgentNotes = () => { const out = takeBgAgents(agentBg); for (const n of out) { for (const u of n.usage) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + (n.name ? "“" + n.name + "”" : n.id) + (n.status === "killed" ? " was stopped." : n.ok ? " finished." : " failed."), ...(n.card ? { card: n.card } : {}) }); } return out.map((n) => n.text); };
   // GLOOPY'S PAGES published in this turn (the Worker keeps them when the turn ends).
   const pageRequests = [];
   // Gloopy's schedules it stopped in this turn, and the wake-ups it set (the Worker keeps the schedules; it applies these
@@ -5757,7 +5757,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // Like the installs above, it is reminded once, before it finishes, to say
   // which command failed and to propose a fix on the card.
   let setupNudged = false, saidAll = "", actNudged = false;
-  let handbackNudged = false;
+  let handbackNudged = false, handbackDenied = 0;
+  const handedReports = [];
   // The saved history keeps a note in place of each picture.
   const noPics = (m) => (m.images ? { role: m.role, content: m.content + "\n[" + m.images.length + " picture" + (m.images.length > 1 ? "s" : "") + " attached]", ...(m.appNote === true ? { appNote: true } : {}) } : m);
   /** A message as a job's size counts it: no pictures, and not the record of its request's tools (`toolLocks`, never sent). */
@@ -7119,6 +7120,18 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           emit({ type: "bash", id: c.id, ...(c.name === "bash" || c.name === "monitor" ? {} : { tool: c.name, verb: "Blocked" }), command: scrub(String(c.name === "bash" || c.name === "monitor" ? c.args.command || "" : c.args.path || c.args.url || c.args.pattern || c.name)).slice(0, 300) });
           emit({ type: "result", id: c.id, code: -1, ran: false, output: scrub(pre.reason).slice(0, 2000), hookBlocked: true });
           // (Its additionalContext too, as Claude Code gives it with a hook's deny: Bash docs pass 9.)
+          // (A SUBAGENT'S HANDBACK DENIED: told it was not delivered, up to three times; denied again, it ends with no report and
+          // its caller gets a note saying so. The reference's hooks docs; 2026-12-09.)
+          if (c.name === "subagent_handback" && subagent) {
+            handbackDenied++;
+            if (handbackDenied > HANDBACK_DENY_TELLS) {
+              reply("not delivered: a PreToolUse hook denied subagent_handback again; your run ends without a report");
+              for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: the run ended" });
+              return end("done", { handbackDenied: true });
+            }
+            reply(handbackDeniedTell(scrub(pre.reason)));
+            continue;
+          }
           reply(scrub(pre.reason) + (Array.isArray(pre.context) && pre.context.length ? "\n\n" + scrub(hookNote("PreToolUse:" + tool, pre.context)) : ""));
           if (pre.endTurn) { for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: a hook ended this turn" }); return endByHook(pre.endTurn); }
           continue;
@@ -9954,6 +9967,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     roundDoneAt = now();
     // BACKGROUND AGENTS THAT FINISHED during this round: their notifications, before Grok's next answer (Claude Code's task
     // notification arrives as a message of its own).
+    // (A HELPER'S HANDED-BACK REPORT: its own message after the round's results, kept through a compaction as an unread agent
+    // note is. 2026-12-09.)
+    for (const h of handedReports.splice(0)) { emit({ type: "note", text: "Report from " + String(h.from).split(" (")[0] + " (handed back)." }); convo.push({ role: "user", appNote: true, agentNote: true, content: handbackMessage(h.from, h.report) }); }
     { const an = takeAgentNotes(); if (an.length) await pushAgentNotes(an); takeMainInbox(); }
     // (A SKILL FILE CHANGED WHILE CODER WORKS, the reference's live change detection: its ConfigChange hooks (source "skills")
     // run first, and a block keeps the skills as they were ("To block the ... skill reload that follows a change, have your

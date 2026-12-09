@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: A helper's hand-back now works like the reference app's
+
+- **A hook can stop a hand-back:** if one of your PreToolUse hooks says no to a helper handing back its report, the helper
+  is told its report was not delivered and to try again, up to three times. Refused a fourth time, the helper stops with no
+  report, and Coder is told so.
+- **No questions for a hand-back:** in Auto, handing back a report never shows a card and is never blocked by the checker,
+  even under an "ask" rule. The report itself is still checked, and arrives with a warning if the checker flags it.
+- **The report comes as its own message:** the helper's result now holds a short note, and its report reaches Coder as a
+  separate message from the helper. That message is kept if the chat is compacted before Coder reads it.
+- **Cleaner rows:** a background helper's "finished" line names the helper instead of its task id, and a helper's result
+  on the page no longer shows the internal preamble meant only for Grok.
+- **Checked, already the same:** a helper stops as soon as it hands back (no extra turns, the report arrives once), and a
+  helper that hits its turn limit comes back marked partial with a hint to continue it with send_message.
+- Tests: `coder/test/handback-1209.test.mjs`; older helper tests updated to read the report from its new message.
+
 ## 2026-12-09: The rest of the skill items, done
 
 - **Run in background for a running skill:** while a skill Coder loaded is running in a local chat, its step has a "Run in

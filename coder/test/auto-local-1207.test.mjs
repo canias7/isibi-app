@@ -39,7 +39,8 @@ async function job(main, { sub = [], verdict = () => '{"decision":"allow"}', rul
     ask: async (pid) => { cards.push(events.find((e) => e.type === "permission" && e.pid === pid)); return null; },
     here: () => ROOT, root: ROOT, home: "/home/ana", chatId: "auto-t", toolSearch: "false", where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p),
   }, { text: "add a cart test and run the tests", mode, rules: rules || { allow: [], ask: [], deny: [] }, checker, checkWhere: { key: "auto-" + Math.random().toString(36).slice(2) } });
-  const told = (id) => told0(id).replace(/^\[Subagent hand-back\][^\n]*\n/, "").replace(/^  /gm, "");
+  const lastMsgs = () => (seen.length ? seen.at(-1).messages : r.messages || []);
+  const told = (id) => { const t = told0(id).replace(/^\[Subagent hand-back\][^\n]*\n/, "").replace(/^  /gm, ""); if (!t.startsWith("The subagent delivered its report")) return t; const h = lastMsgs().find((m) => m.role === "user" && String(m.content).startsWith("A report from the agent ")); return h ? String(h.content).replace(/^[^\n]*\n/, "").replace(/^\[Subagent hand-back\][^\n]*\n/, "").replace(/^  /gm, "") : t; };
   const told0 = (id) => { for (const req of seen) for (const m of req.messages) if (m.role === "tool" && m.tool_call_id === id) return String(m.content); return String((r.messages || []).find((m) => m.role === "tool" && m.tool_call_id === id)?.content || ""); };
   return { r, events, checks, ran: ran.filter((c) => !/coder-tools\.mjs|CODER-AGENT-FILE/.test(c)), cards: cards.filter(Boolean), told };
 }
