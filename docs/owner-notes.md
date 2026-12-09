@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Task list fixes, and suggestion cards wait while you type
+
+- **Task list (Grok keeps it, your choice):** linking a task to one that does not exist is no longer reported as done;
+  a "task completed" hook now sees the new title and description when the same change renames the task; looking up a
+  task no longer lists finished tasks as blocking it; the "task created" result now holds only the id and title; a
+  task hook that says "stop" no longer stops Coder (blocking still works). Helpers that run in front (not in the
+  background) now get the chat's task list and change the same list, so nothing is lost between them. The old note in
+  the code that said every chat is a cloud chat now says Grok keeps the task tools because you chose that.
+- **Suggestion cards:** a "Suggested plugins" or "Suggested skills" card now waits until you send or clear what you are
+  typing, so the Enter you press to send cannot hit the card.
+- Tests: coder/test/tasks-1209.test.mjs.
+
 ## 2026-12-09: Skills now work the way the reference app's do (batch 6)
 
 - **A /name that is neither a command nor a skill** now goes to Coder as an ordinary message, shown as you typed it, with a
