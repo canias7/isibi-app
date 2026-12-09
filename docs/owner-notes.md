@@ -4,6 +4,30 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Language servers from installed code intelligence plugins
+
+- **What it does.** In a local chat, a plugin you installed and turned on that declares language servers (its
+  `.lsp.json`, its manifest's `lspServers`, or its marketplace entry, as our 13 `*-lsp` plugins do) now gives Coder
+  that server for its file types, as in the reference app. The lsp tool (definitions, references, hover and the rest)
+  uses it, and after Coder writes or edits one of those files it gets the server's errors and warnings, with the
+  "Found N new diagnostic issues" row in the chat. Coder's own TypeScript, JavaScript and Python servers still work
+  with no plugin.
+- **You install the program.** The plugin only says which program to start. If it is not on your computer, the lsp
+  tool answers plainly which program is missing and which plugin wants it (with the install command for the common
+  ones, such as `go install golang.org/x/tools/gopls@latest`), and a warning names the server: "… wasn't found. Check
+  that it's installed and on your PATH. If you don't need it, disable the plugin that provides it."
+- **Rules from the reference.** A plugin's servers come first, then Coder's own; when two take the same file type the
+  first is used, and one that can't start gives way to the next. A server file that is invalid is skipped whole; a
+  path with `..` or an absolute path is not read. `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`,
+  `${CLAUDE_PROJECT_DIR}` and plugin options are filled in. Per-server timeouts, restarts, `workspaceFolder` and
+  `diagnostics: false` are honoured. Cloud chats start no plugin servers (as the reference app's cloud sessions).
+- **Plugin details.** A plugin's details now list its LSP servers too, and the installed-plugins list counts them.
+- **Differences from the reference.** Turning a plugin on or off takes effect at the next lsp call or edit (the
+  reference needs a restart or reload); account plugins synced from your Coder account (`name@synced`) don't bring
+  their language servers yet; there is no "LSP plugin recommendation" dialog; a bad server config skips that file
+  only (the reference may refuse the whole plugin).
+- **Tests.** `coder/test/plugin-lsp-1209.test.mjs` (a tiny fake language server, no real program needed).
+
 ## 2026-12-09: A background command that ends right away now shows under Finished
 
 - **The bug.** In the live test on gofarther.dev (desktop app, local chat), a background command that failed in its

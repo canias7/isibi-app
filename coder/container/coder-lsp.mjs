@@ -21,6 +21,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { extname, relative, resolve, basename, join, isAbsolute } from "node:path";
 import { kbSize } from "./coder-checks.mjs";
 import { issuesText } from "./coder-zodtext.mjs";
+import { pluginLspFor } from "./coder-lsp-plugins.mjs";
 
 // ── WHAT GROK IS TOLD ───────────────────────────────────────────────────────────────────────────────────────────────────
 /**
@@ -76,6 +77,34 @@ export function serverFor(path, servers = LSP_SERVERS) {
   const ext = extname(String(path || "")).toLowerCase();
   for (const [name, c] of Object.entries(servers)) if (Object.keys(c.extensionToLanguage).some((e) => e.toLowerCase() === ext)) return { name, ...c };
   return null;
+}
+const posInt = (v) => Number.isInteger(v) && v > 0;
+/** A file's language ID from a server's map: its own extension's entry, else one that differs only in case (".C"), else plaintext. */
+export function languageOf(config, path) {
+  const e = extname(String(path || "")), m = (config && config.extensionToLanguage) || {};
+  if (Object.prototype.hasOwnProperty.call(m, e)) return m[e];
+  const k = Object.keys(m).find((x) => x.toLowerCase() === e.toLowerCase());
+  return k ? m[k] : "plaintext";
+}
+/**
+ * THE SERVERS FOR A PROJECT'S CHAT (owner-approved, 2026-12-09): the language servers of the plugins on in a local chat
+ * (coder-lsp-plugins.mjs; the reference app's code intelligence plugins), first, in their install order, then Coder's own two,
+ * which keep TypeScript, JavaScript and Python working with no plugin. A file's server is the first that takes its extension
+ * (the reference: "when two enabled servers claim the same extension, the first registered handles those files"), and one
+ * that can't start gives way to the next (its changelog: "a plugin LSP server that fails to initialize preventing a valid LSP
+ * server from another plugin handling the same file extension" was fixed). Read again at most every 2 seconds.
+ */
+const SERVERS_CACHE = new Map();
+export function serversFor(root, { home = process.env.HOME, local = process.env.CODER_LOCAL === "1", fresh = false } = {}) {
+  if (!local || !root) return LSP_SERVERS;
+  const key = String(home) + "\0" + resolve(String(root)), was = SERVERS_CACHE.get(key);
+  if (!fresh && was && Date.now() - was.at < 2000) return was.servers;
+  let plug = { servers: {} };
+  try { plug = pluginLspFor(resolve(String(root)), { home, local }); } catch { /* Coder's own only */ }
+  const servers = Object.keys(plug.servers).length ? { ...plug.servers, ...LSP_SERVERS } : LSP_SERVERS;
+  if (SERVERS_CACHE.size > 50) SERVERS_CACHE.clear();
+  SERVERS_CACHE.set(key, { at: Date.now(), servers });
+  return servers;
 }
 
 // Claude Code's numbers (its 2.1.323 program and plugins reference): results up to 100,000 characters (maxResultSizeChars);
@@ -435,7 +464,11 @@ export function diagnosticsShown(files, base) {
  * shows it). Coder's servers come with its machine, not from a plugin, so its "If you don't need it, disable the plugin that
  * provides it." is left out.
  */
-export function startFailureNotice(name, command, e) {
+export function startFailureNotice(name, command, e, plugin = "") {
+  const tail = plugin ? " If you don't need it, disable the plugin that provides it." : "";
+  return startFailureText(name, command, e) + tail;
+}
+function startFailureText(name, command, e) {
   const head = 'Language server "' + visible(name) + "\" couldn't start", spaced = /\s/.test(String(command));
   const prog = spaced ? "its program" : 'its program "' + visible(basename(String(command))) + '"';
   const code = e && e.code;
@@ -451,6 +484,8 @@ const visible = (s) => String(s).replace(/[\u0000-\u001f\u007f]/g, " ");
  */
 export function noticeText(n) {
   const name = n && typeof n.name === "string" ? n.name : "";
+  // (A plugin's server, 2026-12-09: named by the keeper with its plugin and program, and the reference's last sentence.)
+  if (/^plugin:[A-Za-z0-9][\w.-]{0,63}:[A-Za-z0-9][\w.-]{0,63}$/.test(name) && typeof n.command === "string" && n.command.trim()) return startFailureNotice(name, n.command.slice(0, 300), { code: typeof n.code === "string" ? n.code : undefined, message: String(n.reason ?? "") }, name.split(":")[1]);
   if (!Object.prototype.hasOwnProperty.call(LSP_SERVERS, name)) return "";
   return startFailureNotice(name, LSP_SERVERS[name].command, { code: typeof n.code === "string" ? n.code : undefined, message: String(n.reason ?? "") });
 }
@@ -642,6 +677,13 @@ class LspClient {
  */
 export class LspServer {
   constructor(name, config, { root, requestMs = LSP_REQUEST_MS, startupMs, maxRestarts = LSP_MAX_RESTARTS, env = process.env, memCg = "" } = {}) {
+    // (A plugin's server's own timeouts, restarts and workspace folder: the manifest reference's fields. 2026-12-09.)
+    if (posInt(config.requestTimeout)) requestMs = config.requestTimeout;
+    if (posInt(config.startupTimeout)) startupMs = config.startupTimeout;
+    if (Number.isInteger(config.maxRestarts) && config.maxRestarts >= 0) maxRestarts = config.maxRestarts;
+    if (config.restartOnCrash === false) maxRestarts = 0;
+    this.project = root;
+    if (typeof config.workspaceFolder === "string" && config.workspaceFolder) root = resolve(root, config.workspaceFolder);
     this.name = name; this.config = config; this.root = root; this.requestMs = requestMs; this.startupMs = startupMs; this.maxRestarts = maxRestarts; this.env = env; this.memCg = memCg;
     this.state = "stopped"; this.lastError = null; this.crashes = 0; this.gaveUp = false; this.starting = null; this.startFailureNotice = undefined;
     this.client = new LspClient(name, (e) => { this.state = "error"; this.lastError = e; this.crashes++; });
@@ -661,7 +703,7 @@ export class LspServer {
     }
     try {
       this.state = "starting";
-      await this.client.start(this.config.command, this.config.args || [], { env: { ...this.env, CLAUDE_PROJECT_DIR: this.root, ...(this.config.env || {}) }, cwd: this.root, memCg: this.memCg });
+      await this.client.start(this.config.command, this.config.args || [], { env: { ...this.env, CLAUDE_PROJECT_DIR: this.project, ...(this.config.env || {}) }, cwd: this.root, memCg: this.memCg });
       this.client.onRequest("workspace/configuration", (p) => (Array.isArray(p && p.items) ? p.items : []).map((i) => pick(this.config.settings, i && i.section)));
       this.client.onRequest("client/registerCapability", () => null);
       this.client.onRequest("client/unregisterCapability", () => null);
@@ -741,6 +783,7 @@ function pick(settings, section) {
 export class LspManager {
   constructor(root, { servers = LSP_SERVERS, registry = new DiagnosticsRegistry(), requestMs, startupMs, maxRestarts, env, memCg = "" } = {}) {
     this.root = root; this.registry = registry;
+    this.configs = servers; this.active = new Map();
     this.servers = new Map(); this.byExt = new Map(); this.open = new Map(); this.versions = new Map(); this.noticed = new Set();
     for (const [name, config] of Object.entries(servers)) {
       const s = new LspServer(name, config, { root, requestMs, startupMs, maxRestarts, env, memCg });
@@ -763,20 +806,31 @@ export class LspManager {
    */
   takeNotices() {
     const out = [];
-    for (const [name, s] of this.servers) if (s.state === "error" && s.lastError && s.startFailureNotice !== undefined && !this.noticed.has(name)) { this.noticed.add(name); out.push({ name, code: typeof s.lastError.code === "string" ? s.lastError.code : "", reason: messageOf(s.lastError) }); }
+    for (const [name, s] of this.servers) if (s.state === "error" && s.lastError && s.startFailureNotice !== undefined && !this.noticed.has(name)) { this.noticed.add(name); out.push({ name, code: typeof s.lastError.code === "string" ? s.lastError.code : "", reason: messageOf(s.lastError), ...(s.config.plugin ? { command: String(s.config.command), plugin: String(s.config.plugin) } : {}) }); }
     return out;
   }
-  serverForFile(path) { const names = this.byExt.get(extname(path).toLowerCase()); return names && names.length ? this.servers.get(names[0]) : undefined; }
+  // (The server that took the extension last, else the first registered for it.)
+  serverForFile(path) { const k = extname(path).toLowerCase(), a = this.active.get(k); if (a) return this.servers.get(a); const names = this.byExt.get(k); return names && names.length ? this.servers.get(names[0]) : undefined; }
   /**
    * A FILE'S SERVER, STARTED IF IT IS STOPPED OR FAILED (Claude Code's ensureServerStarted): one already starting is not waited
    * for, as in Claude Code, so a call meanwhile is refused ("server is starting"). A new process has none of the old one's
    * files open.
    */
   async ensureStarted(path) {
-    const s = this.serverForFile(path);
-    if (!s) return undefined;
-    if (s.state === "stopped" || s.state === "error") { await s.start(); for (const [u, n] of this.open) if (n === s.name) this.open.delete(u); }
-    return s;
+    const k = extname(path).toLowerCase(), names = this.byExt.get(k) || [];
+    if (!names.length) return undefined;
+    // (One that can't start gives way to the next server for the extension; with none started, the first one's error.)
+    let first;
+    for (const n of names) {
+      const s = this.servers.get(n);
+      try {
+        if (s.state === "stopped" || s.state === "error") { await s.start(); for (const [u, m] of this.open) if (m === s.name) this.open.delete(u); }
+        this.active.set(k, n);
+        return s;
+      } catch (e) { if (first === undefined) first = e; if (names.length === 1) throw e; }
+    }
+    this.active.delete(k);
+    throw first;
   }
   touch(uri, name) { this.open.delete(uri); this.open.set(uri, name); }
   evict() {
@@ -801,7 +855,7 @@ export class LspManager {
     if (!s) return;
     const uri = pathToFileURL(resolve(path)).href;
     if (this.open.get(uri) === s.name) { this.touch(uri, s.name); return; }
-    try { s.notify("textDocument/didOpen", { textDocument: { uri, languageId: s.config.extensionToLanguage[extname(path).toLowerCase()] || "plaintext", version: this.nextVersion(uri), text } }); } catch (e) { throw new Error("Failed to sync file open " + path + ": " + messageOf(e)); }
+    try { s.notify("textDocument/didOpen", { textDocument: { uri, languageId: languageOf(s.config, path), version: this.nextVersion(uri), text } }); } catch (e) { throw new Error("Failed to sync file open " + path + ": " + messageOf(e)); }
     this.touch(uri, s.name);
     this.evict();
   }
@@ -897,10 +951,10 @@ export const keeperCommand = (root) => (process.env.NODE_TEST_CONTEXT ? "CODER_L
  * DOES A CALL NEED THE CHAT'S KEEPER (Coder's service starts it first, as Claude Code starts a server the first time a file it
  * handles is looked up, written or edited): a lookup, or a write or an edit, of a file one of the servers takes.
  */
-export function needsKeeper(name, args) {
+export function needsKeeper(name, args, servers = LSP_SERVERS) {
   const p = name === "lsp" ? args && args.filePath : name === "write" || name === "edit" ? args && args.path : null;
   // (Trimmed, as the tool takes its path: round 6, coder-tools.mjs toolPath.)
-  return typeof p === "string" && !!serverFor(p.trim());
+  return typeof p === "string" && !!serverFor(p.trim(), servers);
 }
 /**
  * THE KEEPER'S ANSWER, when one runs for the project, or null when none answers (no private folder, none started, or it is
@@ -931,7 +985,7 @@ export async function keeperAnswer(mgr, req) {
   }
   if (op === "sync") {
     const file = resolve(String(req.file || "")), text = String(req.text ?? "");
-    if (!serverFor(file)) return { ok: true };
+    if (!serverFor(file, mgr.configs)) return { ok: true };
     mgr.registry.clearDeliveredForFile(file);
     mgr.registry.clearPendingForFile(file);
     mgr.changeFile(file, text).catch(() => {});
@@ -946,7 +1000,20 @@ export async function keeperAnswer(mgr, req) {
  * `memCg`: the chat's memory cgroup when language servers are under its cap (Coder's service says so: CODER_LSP_MEMCG).
  */
 export async function serveKeeper(root, sock, { idle = idleMs(), exit = (c) => process.exit(c), memCg = String(process.env.CODER_LSP_MEMCG || "") } = {}) {
-  const mgr = new LspManager(root, { memCg: memCg.startsWith("/sys/fs/cgroup/") ? memCg : "" });
+  const cg = memCg.startsWith("/sys/fs/cgroup/") ? memCg : "";
+  // (The plugins' servers read again before each request: a plugin turned on or off, or installed, changes them from the next
+  // call. The servers of the old set are stopped; what they reported and not yet taken is kept. 2026-12-09.)
+  let configs = serversFor(root), sig = JSON.stringify(configs);
+  let mgr = new LspManager(root, { servers: configs, memCg: cg });
+  const current = () => {
+    const now = serversFor(root), n = JSON.stringify(now);
+    if (n === sig) return mgr;
+    const old = mgr;
+    sig = n; configs = now;
+    mgr = new LspManager(root, { servers: now, registry: old.registry, memCg: cg });
+    old.shutdown(LSP_STOP_MS).catch(() => {});
+    return mgr;
+  };
   let busy = 0, timer = null, closing = false;
   const server = createServer((c) => {
     let buf = "";
@@ -962,7 +1029,7 @@ export async function serveKeeper(root, sock, { idle = idleMs(), exit = (c) => p
       if (closing) { try { c.end(JSON.stringify({ ok: false, closing: true }) + "\n"); } catch { /* the caller left */ } return; }
       busy++; if (timer) { clearTimeout(timer); timer = null; }
       let ans;
-      try { const req = JSON.parse(line); ans = await keeperAnswer(mgr, req); if (req && req.op === "stop") setImmediate(() => close(0)); } catch (e) { ans = { ok: false, error: messageOf(e) }; }
+      try { const req = JSON.parse(line); ans = await keeperAnswer(req && req.op !== "stop" && req.op !== "ping" ? current() : mgr, req); if (req && req.op === "stop") setImmediate(() => close(0)); } catch (e) { ans = { ok: false, error: messageOf(e) }; }
       busy--; arm();
       try { c.end(JSON.stringify(ans) + "\n"); } catch { /* the caller left */ }
     });
@@ -989,7 +1056,7 @@ export async function serveKeeper(root, sock, { idle = idleMs(), exit = (c) => p
     await listen();
   }
   arm();
-  return { server, mgr, close };
+  return { server, get mgr() { return mgr; }, close };
 }
 
 // ── THE TOOL ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1015,10 +1082,27 @@ export async function persisted(text, dir) {
  */
 const NOT_FOUND = /Executable not found in \$PATH: "/;
 export const LSP_INSTALL = Object.freeze({ typescript: "npm install -g typescript-language-server typescript", pyright: "npm install -g pyright (or: pip install pyright)" });
-export function notInstalledText(path) {
-  const s = serverFor(path), ext = extname(String(path || ""));
+/**
+ * HOW TO INSTALL A PLUGIN SERVER'S PROGRAM, for the programs of the code intelligence plugins in Go Farther's marketplace whose
+ * pages give one command (the reference's code-intelligence table and the plugins' READMEs); any other program: its plugin's page.
+ */
+export const LSP_PROGRAM_INSTALL = Object.freeze({
+  "typescript-language-server": LSP_INSTALL.typescript, "pyright-langserver": LSP_INSTALL.pyright,
+  gopls: "go install golang.org/x/tools/gopls@latest", "rust-analyzer": "rustup component add rust-analyzer",
+  intelephense: "npm install -g intelephense", "ruby-lsp": "gem install ruby-lsp", "csharp-ls": "dotnet tool install --global csharp-ls",
+});
+/** `program`: the one named in the error (a plugin's server that could not start), when it is known. */
+export function notInstalledText(path, servers = LSP_SERVERS, program = "") {
+  const s = serverFor(path, servers), ext = extname(String(path || ""));
   if (!s) return "No LSP server available for file type: " + ext;
-  return "No LSP server available for file type: " + ext + ". No language server for it is installed on this computer: its program \"" + s.command + "\" was not found on the PATH. To turn code intelligence on for these files, install it (" + LSP_INSTALL[s.name] + "), then try again; until then use grep and read.";
+  const cands = Object.entries(servers).filter(([, c]) => Object.keys(c.extensionToLanguage).some((e) => e.toLowerCase() === ext.toLowerCase())).map(([name, c]) => ({ name, ...c }));
+  const x = cands.find((c) => c.command === program) || s;
+  const cmd = basename(String(x.command));
+  if (x.plugin) {
+    const how = LSP_PROGRAM_INSTALL[cmd];
+    return "No LSP server available for file type: " + ext + ". The plugin \"" + x.plugin + "\" gives a language server for it, but its program \"" + x.command + "\" was not found on the PATH of this computer. Install it" + (how ? " (" + how + ")" : " (its plugin's page says how)") + ", then try again; until then use grep and read.";
+  }
+  return "No LSP server available for file type: " + ext + ". No language server for it is installed on this computer: its program \"" + x.command + "\" was not found on the PATH. To turn code intelligence on for these files, install it (" + LSP_INSTALL[x.name] + "), then try again; until then use grep and read.";
 }
 /**
  * THE LSP TOOL (coder-tools.mjs runs it, as the AI's user in the project): `{ text, facts }`: the answer for Grok, and Claude
@@ -1038,18 +1122,19 @@ export async function runLsp(args, { root, base = root, inside = async (p) => ({
   const answer = (result, counts = {}) => ({ text: result, facts: { operation: a.operation, result, filePath: a.filePath, ...counts } });
   const req = { op: "lookup", file: abs, operation: a.operation, line: a.line, character: a.character, ...(a.query !== undefined ? { query: a.query } : {}) };
   let got;
-  if (!serverFor(abs)) {
+  const servers = serversFor(root);
+  if (!serverFor(abs, servers)) {
     // (No server takes it: Claude Code opens it all the same, so a file over 10 MB is said so first.)
     try { const fh = await open(abs, "r"); try { const st = await fh.stat(); got = st.size > LSP_FILE_MAX ? { tooLarge: Math.ceil(st.size / 1e6) } : { noServer: true }; } finally { await fh.close(); } } catch (e) { got = { error: messageOf(e) }; }
   } else {
     try { got = await keeperCall(root, req, callMs); } catch (e) { got = { ok: true, error: messageOf(e) }; }
     if (!got) {
       // NO KEEPER HERE: the server for this one call, started, asked and stopped.
-      const mgr = new LspManager(root);
+      const mgr = new LspManager(root, { servers });
       try { got = { ok: true, ...(await lookupIn(mgr, req).catch((e) => ({ error: messageOf(e) }))) }; } finally { await mgr.shutdown(LSP_STOP_MS).catch(() => {}); }
     }
   }
-  if (local && got.error !== undefined && NOT_FOUND.test(String(got.error))) return answer(notInstalledText(abs));
+  if (local && got.error !== undefined && NOT_FOUND.test(String(got.error))) return answer(notInstalledText(abs, servers, (/Executable not found in \$PATH: "([^"]*)"/.exec(String(got.error)) || [])[1] || ""));
   if (got.error !== undefined) return answer("Error performing " + a.operation + ": " + got.error);
   if (got.tooLarge) return answer("File too large for LSP analysis (" + got.tooLarge + "MB exceeds 10MB limit)");
   if (got.noServer) return answer("No LSP server available for file type: " + extname(abs));
@@ -1070,7 +1155,7 @@ export async function runLsp(args, { root, base = root, inside = async (p) => ({
  * which Coder's loop takes at its next step (takeNews). True when the keeper took it.
  */
 export async function syncAfterWrite({ abs, text }, { root } = {}) {
-  if (!serverFor(abs) || typeof text !== "string" || text.length > LSP_FILE_MAX) return false;
+  if (!serverFor(abs, serversFor(root)) || typeof text !== "string" || text.length > LSP_FILE_MAX) return false;
   // (The keeper answers at once; at most 10 seconds for one that does not, so a write never waits on it.)
   try { const got = await keeperCall(root, { op: "sync", file: abs, text }, 10_000); return !!(got && got.ok); } catch { return false; }
 }
@@ -1086,6 +1171,6 @@ export async function takeNews(root, { base = root, ms = 10_000 } = {}) {
   try { got = await keeperCall(root, { op: "take" }, ms); } catch { return null; }
   if (!got || !got.ok) return null;
   const files = (Array.isArray(got.pending) ? got.pending : []).flatMap((p) => (p && Array.isArray(p.files) ? p.files : []));
-  const notices = (Array.isArray(got.notices) ? got.notices : []).filter((n) => n && typeof n === "object").slice(0, 10).map((n) => ({ name: String(n.name ?? ""), code: String(n.code ?? ""), reason: String(n.reason ?? "").slice(0, 2000) }));
+  const notices = (Array.isArray(got.notices) ? got.notices : []).filter((n) => n && typeof n === "object").slice(0, 10).map((n) => ({ name: String(n.name ?? ""), code: String(n.code ?? ""), reason: String(n.reason ?? "").slice(0, 2000), ...(typeof n.plugin === "string" && typeof n.command === "string" ? { plugin: n.plugin.slice(0, 100), command: n.command.slice(0, 300) } : {}) }));
   return { note: files.length ? diagnosticsNote(files) : "", shown: files.length ? diagnosticsShown(files, base) : null, notices };
 }

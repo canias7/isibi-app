@@ -4186,7 +4186,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // comes from a plugin the person installs, and with none installed an edit shows no warning at all. A local chat's two
     // servers are whatever the computer has, so "its program wasn't found" there means "not installed", not "broken". A
     // server that IS there and fails to start still warns. Live test 1204, item 2.)
-    for (const n of Array.isArray(j && j.notices) ? j.notices : []) { if (onLocal && n && n.code === "ENOENT") continue; const t = noticeText(n); if (t) emit({ type: "note", text: scrub(t).slice(0, 600), warn: true }); }
+    // (A plugin's server is one the person installed a plugin for, so its missing program does warn, as in the reference. 2026-12-09.)
+    for (const n of Array.isArray(j && j.notices) ? j.notices : []) { if (onLocal && n && n.code === "ENOENT" && !n.plugin) continue; const t = noticeText(n); if (t) emit({ type: "note", text: scrub(t).slice(0, 600), warn: true }); }
     const note = j && typeof j.note === "string" && j.note.startsWith("<new-diagnostics>") ? scrub(j.note.slice(0, 5000)) : "";
     const files = note && j.shown && Array.isArray(j.shown.files) ? j.shown.files.filter((f) => f && typeof f.path === "string" && Array.isArray(f.problems)).slice(0, 30) : [];
     if (files.length) emit({ type: "diagnostics", files: files.map((f) => ({ path: scrub(String(f.path)).slice(0, 500), problems: f.problems.filter((p) => p && typeof p === "object").slice(0, 30).map((p) => ({ severity: ["error", "warning", "info", "hint"].includes(p.severity) ? p.severity : "other", line: Number(p.line) || 0, column: Number(p.column) || 0, message: scrub(String(p.message || "")).slice(0, 2000), code: scrub(String(p.code || "")).slice(0, 100), source: scrub(String(p.source || "")).slice(0, 100) })) })) });
@@ -6829,7 +6830,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A LOCAL TURN HAS NO TIME LIMIT, so "the job's time left" is Infinity there, and a timer set to Infinity fires after
     // 1 ms: every lsp lookup in a local chat was stopped at once. Capped at the longest wait a timer takes. 2026-12-04.)
     const toolRun = async (c, req, args) => {
-      if (needsKeeper(c.name, args) && deps.lsp && typeof deps.lsp.start === "function") { try { await deps.lsp.start(); } catch { /* the call goes on */ } }
+      if (needsKeeper(c.name, args, typeof deps.lsp?.servers === "function" ? deps.lsp.servers() : undefined) && deps.lsp && typeof deps.lsp.start === "function") { try { await deps.lsp.start(); } catch { /* the call goes on */ } }
       const b64 = Buffer.from(JSON.stringify(req)).toString("base64");
       const search = c.name === "grep" || c.name === "glob";
       return deps.exec({ command: TOOLS_CMD + " " + (b64.length > 100_000 ? "@REQUEST" : b64), timeoutS: c.name === "lsp" ? Math.min(TIMER_MAX_S, Math.max(LSP_EXEC_MIN_S, Math.ceil((maxMs - (now() - started)) / 1000))) : search ? searchExecS() : 60, tool: true, here: true, ...(c.name === "lsp" ? { kind: "lsp" } : {}), ...(b64.length > 100_000 ? { payload: JSON.stringify(req) } : {}) });

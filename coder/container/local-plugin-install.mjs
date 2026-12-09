@@ -458,7 +458,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       try { copied = copyPluginTree(from, dest); } catch (e) { rmSync(work, { recursive: true, force: true }); return { error: "Plugin \"" + name + "\": could not copy its files: " + String(e.message || e).slice(0, 200) }; }
       rmSync(work, { recursive: true, force: true });
       const all = installed();
-      all.plugins[fullId] = [{ scope: "user", installPath: dest, version, installedAt: new Date(now()).toISOString(), ...(commit ? { gitCommitSha: commit } : {}), ...(requiredBy ? { autoInstalled: true, requiredBy: [requiredBy] } : {}), ...(copied.skipped.length ? { skipped: copied.skipped } : {}) }];
+      all.plugins[fullId] = [{ scope: "user", installPath: dest, version, installedAt: new Date(now()).toISOString(), ...(commit ? { gitCommitSha: commit } : {}), ...(requiredBy ? { autoInstalled: true, requiredBy: [requiredBy] } : {}), ...(copied.skipped.length ? { skipped: copied.skipped } : {}), ...(entry.lspServers !== undefined ? { lspServers: entry.lspServers } : {}) }];
       writeJson(installedF, all);
       setEnabled(fullId, true);
       if (name !== name0) warnings.push("\"" + name0 + "\" is now \"" + name + "\"");

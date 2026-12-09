@@ -64,7 +64,7 @@ import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs,
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
 import { globMatch, globAny, expandBraces } from "./coder-globs.mjs";
 import { searchSettingsFrom, setRipgrep, ripgrepChoice } from "./coder-search.mjs";
-import { keeperCommand } from "./coder-lsp.mjs";
+import { keeperCommand, serversFor, LSP_SERVERS } from "./coder-lsp.mjs";
 // (The chat's task list, Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate: the owner, 2026-11-14.)
 import { taskStore, todoStore, taskFileFor, taskToolsAvailable } from "./coder-tasks.mjs";
 // (A question card's answer, as the machine takes it: Claude Code's AskUserQuestion; the owner, 2026-11-14.)
@@ -7591,6 +7591,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         lsp: {
           alive: () => keeperAlive(project),
+          // (The servers a file may need: in a local chat, the plugins' too, coder-lsp.mjs serversFor. 2026-12-09.)
+          servers: () => (LOCAL && LOCAL.home ? serversFor(dir, { home: LOCAL.home, local: true }) : LSP_SERVERS),
           start: () => {
             if (keeperAlive(project)) return Promise.resolve(true);
             if (t.lspStarting) return t.lspStarting;

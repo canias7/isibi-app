@@ -183,7 +183,7 @@
   function willInstall(p) {
     const part = (one, many, names) => names && names.length ? plural(names.length, one, many) + ': ' + names.join(', ') : '';
     if (p && p.contents !== undefined && !p.declared) {
-      const out = [part('command', 'commands', p.commands), part('agent', 'agents', p.agents), part('skill', 'skills', p.skills), part('hook', 'hooks', p.hooks), part('MCP server', 'MCP servers', p.connectors)].filter(Boolean);
+      const out = [part('command', 'commands', p.commands), part('agent', 'agents', p.agents), part('skill', 'skills', p.skills), part('hook', 'hooks', p.hooks), part('MCP server', 'MCP servers', p.connectors), part('LSP server', 'LSP servers', p.lspServers)].filter(Boolean);
       if (out.length) return out;
     }
     const d = p && p.declared;

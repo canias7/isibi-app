@@ -295,6 +295,17 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
     else if (m && typeof m === "object") addServers(m);
   }
   if (Object.keys(servers).length) plugin.mcpServers = servers;
+  // LSP SERVERS (names only, for its details: the reference's "details pane ... now show LSP servers a plugin provides"):
+  // .lsp.json, then the manifest's; a later name replaces an earlier one. 2026-12-09.
+  const lsp = new Set();
+  const addLsp = (m) => { for (const k of Object.keys(m && typeof m === "object" && !Array.isArray(m) ? m : {}).slice(0, 30)) if (/^[\w.-]{1,64}$/.test(k)) lsp.add(k); };
+  const lj = find(".lsp.json");
+  if (lj) { try { addLsp(JSON.parse(await text(lj))); } catch { skipped.push(".lsp.json"); } }
+  for (const m of asList(manifest.lspServers)) {
+    if (typeof m === "string") { const q = insidePath(m); const e = q && q.endsWith(".json") && find(q); if (!e) { skipped.push("lspServers: " + clip(m, 80)); continue; } try { addLsp(JSON.parse(await text(e))); } catch { skipped.push("lspServers: " + clip(m, 80)); } }
+    else addLsp(m);
+  }
+  if (lsp.size) plugin.lspServers = [...lsp].slice(0, 30);
   plugin.skills = plugin.skills.filter((s) => s.body && /^[a-z0-9][\w-]{0,63}$/i.test(s.name));
   plugin.commands = plugin.commands.filter((s) => s.body && okName(s.name));
   if (skipped.length) plugin.skipped = skipped.slice(0, 20);

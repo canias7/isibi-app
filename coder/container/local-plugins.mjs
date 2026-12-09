@@ -16,6 +16,7 @@ import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, writeFileSy
 import { join, resolve, isAbsolute, basename } from "node:path";
 import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
 import { marketplaceNameError } from "./local-plugin-install.mjs";
+import { lspServerNames } from "./coder-lsp-plugins.mjs";
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const readText = (f, max = 1_000_000) => { try { const st = statSync(f); return st.isFile() && st.size <= max ? readFileSync(f, "utf8") : null; } catch { return null; } };
@@ -50,7 +51,7 @@ export function installedFor(home, folder) {
     if (mk && known[mk] && marketplaceNameError(mk, obj(known[mk]).source)) continue;
     const entries = Array.isArray(v) ? v : [v];
     const pick = entries.find((e) => e && typeof e === "object" && typeof e.installPath === "string" && (!e.scope || e.scope === "user" || ((e.scope === "project" || e.scope === "local") && e.projectPath && resolve(String(e.projectPath)) === resolve(folder))));
-    if (pick && isAbsolute(pick.installPath)) out.push({ id, root: pick.installPath });
+    if (pick && isAbsolute(pick.installPath)) out.push({ id, root: pick.installPath, ...(pick.lspServers !== undefined ? { lsp: pick.lspServers } : {}) });
   }
   return out;
 }
@@ -110,7 +111,7 @@ export function readPlugin(home, id, root) {
   const ns = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : id.split("@")[0];
   const data = pluginDataDir(home, id);
   const opts = pluginOptionValues(home, id, manifest);
-  const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {}, skillIssues: [] };
+  const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {}, skillIssues: [], ...(manifest.lspServers !== undefined ? { lspDeclared: manifest.lspServers } : {}) };
   // (A "skills" path of "." is the plugin's own folder, holding one SKILL.md: the reference's changelog. 2026-12-09.)
   const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills), ...((Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills]).some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])];
   const skillOne = (dir, n) => {
@@ -290,7 +291,7 @@ export function localPluginRows(home, folder) {
     let p = null;
     try { p = statSync(x.root).isDirectory() ? readPlugin(home, x.id, x.root) : null; } catch { p = null; }
     const hooks = p && p.hooks ? Object.values(p.hooks).reduce((a, g) => a + (Array.isArray(g) ? g.reduce((b, y) => b + (y && Array.isArray(y.hooks) ? y.hooks.length : 0), 0) : 0), 0) : 0;
-    const contents = p ? [n(p.skills.length, "skill"), n(p.agents.length, "agent"), n(hooks, "hook"), n(Object.keys(p.servers).length, "connector")].filter(Boolean).join(", ") || "nothing yet" : "its folder is missing";
+    const contents = p ? [n(p.skills.length, "skill"), n(p.agents.length, "agent"), n(hooks, "hook"), n(Object.keys(p.servers).length, "connector"), n(lspServerNames(x.root, { lspServers: p.lspDeclared }, x.lsp).length, "LSP server")].filter(Boolean).join(", ") || "nothing yet" : "its folder is missing";
     out.push({ id: x.id, name: p ? p.plugin : x.id.split("@")[0], description: p ? p.description : "", on: on[x.id.toLowerCase()] === true, contents });
   }
   return out;
