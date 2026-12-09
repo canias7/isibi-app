@@ -1673,6 +1673,9 @@
     const cb = r.data.callback || '';
     const later = r.data.later || [];
     const st = { tab: 'yours', q: '', open: '', note: note || '', busy: '', shut: {}, allOff: r.data.allOff === true };
+    // THIS COMPUTER'S CONNECTORS (2026-12-09): in the desktop app, the MCP servers a chat on this computer runs, for the folder
+    // of the open chat (or the latest chat here), read from its runner: local-mcp.mjs.
+    st.lm = { p: DESKTOP_LOCAL ? mcpTarget() : null, servers: null, err: '' };
     // (The GitHub connector's tools and the owner's choices for them; no row when GitHub is not signed in.)
     const gh = { rows: [], choices: {}, busy: '' };
     if (S.github && S.github.connected) { const t = await call('/tool-choices'); if (t.status === 200 && t.data && Array.isArray(t.data.github)) { gh.rows = t.data.github; gh.choices = t.data.choices || {}; } }
@@ -1705,7 +1708,68 @@
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
         '<button type="button" class="cx-btn cx-add" data-act="add">+ Add</button></div>' +
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
-        '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (soon ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + (soon ? '<div class="cx-group-h">Coming later</div>' + soon : '') + '</div>';
+        '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (soon ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + (soon ? '<div class="cx-group-h">Coming later</div>' + soon : '') + '</div>' + (st.tab === 'yours' ? localSection() : '');
+    };
+    // ── ON THIS COMPUTER: each connector with its type (Web or This computer), where it is saved and its status. ──
+    const lmRows = () => (st.lm.servers || []).filter((x) => x.scope !== 'account');
+    const lmStatus = (x, i) => x.status === 'connected' ? '<span class="cx-ok" title="Connected">' + CX_ICON.ok + '</span><span class="cx-about">' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's') + '</span>'
+      : x.status === 'needs authentication' ? '<span class="cx-warn" title="Needs sign-in">' + CX_ICON.warn + '</span><button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>'
+      : x.status === 'pending' ? '<span class="cx-pill">Waiting for approval</span>'
+      : x.status === 'disabled' ? '<span class="cx-pill">Off</span>'
+      : x.status === 'connecting' ? '<span class="cx-pill">Connecting…</span>'
+      : x.status === 'connected' ? '' : '<span class="cx-warn" title="' + esc(x.why || 'Not working') + '">' + CX_ICON.warn + '</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
+    const localSection = () => {
+      if (!DESKTOP_LOCAL) return '';
+      const p = st.lm.p;
+      const head = '<div class="cx-lm-head"><div><div class="cx-ph">On this computer</div><div class="cx-sub cx-lm-sub">' + (p ? 'Connectors that run on ' + esc(p.computer || 'this computer') + ' for chats in <b>' + esc(String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '') + '</b>. Only local chats use them.' : 'Connectors that run on this computer, for chats here.') + '</div></div>' + (p ? '<button type="button" class="cx-btn" data-act="ladd">+ Add a connector</button>' : '') + '</div>';
+      if (!p) return head + '<div class="cx-empty">Start a chat on this computer to add its connectors.</div>';
+      if (st.lm.err) return head + '<div class="cx-empty">' + esc(st.lm.err) + '</div>';
+      if (!st.lm.servers) return head + '<div class="cx-empty">Reading this computer’s connectors…</div>';
+      const rows = lmRows();
+      return head + '<div class="cx-table cx-lm"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' +
+        (rows.length ? rows.map((x, i) => '<div class="cx-row cx-click" data-lrow="' + i + '" tabindex="0"><div class="cx-name">' + cxBadge(x.name) + '<span><span>' + esc(x.name) + '</span><span class="cx-about">' + esc(x.saved || '') + '</span></span></div><div class="cx-tcol"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span></div><div class="cx-scol">' + lmStatus(x, i) + '</div></div>').join('')
+          : '<div class="cx-empty">No connectors on this computer yet. + Add a connector runs one here: a web address, or a command on this computer.</div>') + '</div>';
+    };
+    const lmLoad = async (tries = 0) => {
+      // (The page opened at its own address reads the chats and this computer a moment later: looked for again.)
+      if (!st.lm.p && DESKTOP_LOCAL) st.lm.p = mcpTarget();
+      if (!st.lm.p && DESKTOP_LOCAL && tries < 10 && page.isConnected) { setTimeout(() => lmLoad(tries + 1), 500); return; }
+      if (!st.lm.p) return paint();
+      const p = st.lm.p;
+      const x = await mcpAsk(p, 'GET');
+      if (!page.isConnected) return;
+      if (!x || x.status !== 200 || !x.body) st.lm.err = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.';
+      else { st.lm.err = ''; st.lm.servers = Array.isArray(x.body.servers) ? x.body.servers : []; }
+      paint();
+    };
+    const lmDo = async (body, said) => {
+      const x = await mcpAsk(st.lm.p, 'POST', body);
+      if (x && x.body && Array.isArray(x.body.servers)) st.lm.servers = x.body.servers;
+      if (!x || x.status !== 200) { st.note = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return null; }
+      if (x.body.signIn) { mcpOpenSignIn(x.body.signIn); st.note = 'Finish signing in to ' + body.server + ' in your browser, then come back here.'; lmPoll(body.server); return x; }
+      if (said) st.note = said;
+      return x;
+    };
+    // (After a sign-in opened in the browser: the list read again every few seconds, for up to five minutes, until it is signed in.)
+    const lmPoll = (name) => { let n = 0; const tick = async () => { if (!page.isConnected || ++n > 60) return; const x = await mcpAsk(st.lm.p, 'GET'); if (x && x.body && Array.isArray(x.body.servers)) { st.lm.servers = x.body.servers; const s = st.lm.servers.find((y) => y.name === name); if (s && s.status === 'connected') { st.note = name + ' is signed in and connected.'; return paint(); } paint(); } setTimeout(tick, 5000); }; setTimeout(tick, 4000); };
+    const lmConn = (name) => { const x = lmRows().find((y) => y.name === name); return x ? { local: true, id: 'local:' + x.name, name: x.name, x, tools: (x.toolList || []).map((t) => ({ name: t.tool, perm: t.perm, readOnly: t.readOnly, description: t.description })) } : null; };
+    const localDetailView = (c) => {
+      const x = c.x, i = lmRows().indexOf(x), web = x.kind === 'web';
+      const st0 = MCP_STATUS[x.status] || ['·', x.status];
+      return '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
+        '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(x.name) + '<span>' + esc(x.name) + '</span></div><div class="cx-dacts">' +
+        (x.status === 'needs authentication' || (web && !x.signedIn && x.status === 'failed') ? '<button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>' : '') +
+        (web && x.signedIn ? '<button type="button" class="cx-btn" data-act="lsignout" data-li="' + i + '">Clear sign-in</button>' : '') +
+        (['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>' : '') +
+        (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
+        '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
+        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + '</p>' +
+        (x.why && x.status !== 'connected' ? '<div class="cx-warnbox">' + esc(x.why) + '</div>' : '') +
+        (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cx-warnbox">' + esc(w) + '</div>').join('') : '') +
+        (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
+        (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option>' + ['allow', 'ask', 'block'].map((p) => '<option value="' + p + '">All: ' + PERM_WORDS[p] + '</option>').join('') + '</select></div>' +
+          group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
+          : '<p class="cx-desc">No tools yet: ' + (x.status === 'connected' ? 'this server offers none.' : 'connect it to see them.') + '</p>');
     };
     const permRow = (c, t) => '<div class="cx-tool"><span class="cx-tname">' + esc(cxTitle(t)) + (t.description ? '<span class="cx-info" title="' + esc(t.description) + '">i</span>' : '') + '</span>' +
       '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" title="' + PERM_WORDS[p] + '" aria-pressed="' + (t.perm === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
@@ -1783,10 +1847,11 @@
           return;
         }
       }
-      const c = st.open && list.find((x) => x.id === st.open);
+      const c = st.open && (st.open.startsWith('local:') ? lmConn(st.open.slice(6)) : list.find((x) => x.id === st.open));
       if (st.open && !c) st.open = '';
       const qFocus = document.activeElement && document.activeElement.id === 'cxQ';
-      page.innerHTML = '<div class="cx-in">' + (c ? detailView(c) : listView()) + '</div>';
+      page.innerHTML = '<div class="cx-in">' + (c ? (c.local ? localDetailView(c) : detailView(c)) : listView()) + '</div>';
+      page.querySelectorAll('[data-lrow]').forEach((b) => { const x = lmRows()[Number(b.getAttribute('data-lrow'))]; const go = (e) => { if (e.target.closest('button') || !x) return; st.open = 'local:' + x.name; st.note = ''; paint(); page.scrollTop = 0; }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
       const q = page.querySelector('#cxQ');
       if (q) { q.oninput = () => { st.q = q.value; paint(); }; if (qFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
       page.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { st.tab = b.getAttribute('data-tab'); st.note = ''; paint(); }; });
@@ -1799,6 +1864,12 @@
       if (ao) ao.onchange = async () => { const x = await call('/connectors/settings', { method: 'POST', body: JSON.stringify({ allOff: ao.checked }) }); if (x.status === 200) { st.allOff = ao.checked; st.note = ao.checked ? 'All connectors are off.' : 'Connectors are back on.'; } else st.note = (x.data && x.data.error) || 'Not saved.'; paint(); };
     };
     const perm = async (c, body) => {
+      // (A connector on this computer: each tool's choice kept for its folder by the runner, local-mcp.mjs act "tool".)
+      if (c.local) {
+        const names = body.tool ? [body.tool] : c.tools.filter((t) => body.group === 'all' || (body.group === 'read') === !!t.readOnly).map((t) => t.name);
+        for (const t of names) await lmDo({ action: 'tool', server: c.name, tool: t, perm: body.perm });
+        return paint();
+      }
       const x = await call('/connectors/' + encodeURIComponent(c.id) + '/perms', { method: 'POST', body: JSON.stringify(body) });
       if (x.status === 200) list = list.map((y) => (y.id === c.id ? x.data.connector : y)); else st.note = (x.data && x.data.error) || 'Not saved.';
       paint();
@@ -1862,6 +1933,18 @@
       if (what === 'close') return close();
       if (what === 'back') { st.open = ''; st.note = ''; return paint(); }
       if (what === 'add') return addForm();
+      // (This computer's connectors: Add, Sign in, Clear sign-in, Reconnect and Remove, through the chat's runner.)
+      if (what === 'ladd') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
+      if (/^l(signin|signout|reconnect|remove)$/.test(what)) {
+        const x = lmRows()[Number(b.getAttribute('data-li'))];
+        if (!x) return;
+        if (what === 'lremove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
+        b.disabled = true;
+        const done2 = { lsignout: x.name + ' is signed out.', lreconnect: 'Reconnected ' + x.name + '.', lremove: x.name + ' was removed.' }[what];
+        const r2 = await lmDo({ action: what.slice(1), server: x.name }, done2);
+        if (r2 && what === 'lremove') st.open = '';
+        return paint();
+      }
       // (GitHub, built in: disconnected through the GitHub sign-in's own Disconnect, which asks first.)
       if (what === 'ghoff') { await disconnectGithub(); if (!(S.github && S.github.connected)) { st.open = ''; st.note = 'GitHub was disconnected.'; } return paint(); }
       if (what === 'connect') {
@@ -1887,6 +1970,7 @@
       done(await call('/connectors/' + encodeURIComponent(id), { method: 'POST', body: '{}' }));
     };
     paint();
+    lmLoad();
   }
   // THIS CHAT'S CONNECTORS (the reference app: "enable connectors for individual conversations", and "disable any tools that aren't
   // relevant to the current conversation"): each connector on or off here, each of its tools too; from the next message on.
@@ -5734,7 +5818,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Open the newest feedback draft Coder wrote, to review and send it'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Open the newest feedback draft Coder wrote, to review and send it'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -6097,13 +6181,110 @@
   // /mcp IN A LOCAL CHAT (2026-12-02): the chat's MCP servers (its user, project and local ones, its plugins' and the account's
   // connectors), each with its status, as the reference app's /mcp list; a project server waiting for approval has Approve and
   // Reject, the others Disable or Enable and Reconnect. container/local-mcp.mjs.
-  const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'] };
+  const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'], 'needs authentication': ['!', 'Needs sign-in'] };
   const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
+  // ADDING AND MANAGING THIS COMPUTER'S CONNECTORS (2026-12-09; the reference app's `mcp add`, its scopes and /mcp): the
+  // Connectors page's "On this computer", /mcp's buttons and `/mcp add` all go to the chat's runner (local-mcp.mjs act). A
+  // connector's type is said as "Web" (a web address) or "This computer" (a command run here).
+  const MCP_KIND = { web: 'Web', computer: 'This computer' };
+  const MCP_SAVE_FOR = [['local', 'This project (just me)'], ['project', 'This project (shared, a file in the folder)'], ['user', 'All my projects']];
+  /** The chat whose folder's connectors are shown: the open local chat on this computer, else the latest one here. */
+  function mcpTarget() {
+    if (S.project && localHere(S.project)) return S.project;
+    return (S.projects || []).find((x) => localHere(x)) || null;
+  }
+  /** One call to a chat's /mcp, its runner started first when it is not running. */
+  async function mcpAsk(p, method, body, path) {
+    if (!p || !p.id) return null;
+    const ask = () => ltCall(p.id, method, path || '/mcp', body || null).catch(() => null);
+    let r = await ask();
+    if (r && r.body && r.body.notRunning) { try { await localRunner(p); r = await ask(); } catch (er) { r = null; } }
+    return r;
+  }
+  /** A web connector's sign-in page, in the browser (the desktop app opens it outside its window). */
+  function mcpOpenSignIn(url) { try { window.open(url, '_blank', 'noopener'); } catch (e) { /* the note says where */ } }
+  /** "Add a connector" for this computer: name, Web or This computer, save for, keys. `done(servers, said)` after it is saved. */
+  function mcpAddForm(p, done) {
+    if (!p) return;
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmadd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add a connector');
+    const folder = String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '';
+    box.innerHTML = '<div class="cd-sure-title">Add a connector</div><div class="cd-sure-text">It runs on ' + esc(p.computer || 'this computer') + ', for chats in <b>' + esc(folder) + '</b>.</div>' +
+      '<label class="cx-lab" for="lmName">Name</label><input class="cd-sure-in" id="lmName" placeholder="e.g. files" maxlength="48" autocomplete="off" required>' +
+      '<div class="cx-lab">Type</div><div class="cx-seg cx-lmseg" role="radiogroup" aria-label="Type"><button type="button" data-kind="web" class="on" role="radio" aria-checked="true">Web</button><button type="button" data-kind="computer" role="radio" aria-checked="false">This computer</button></div>' +
+      '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Web address</label><input class="cd-sure-in" id="lmUrl" placeholder="https://…" autocomplete="off" inputmode="url"></div>' +
+      '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">Command</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="e.g. npx" autocomplete="off"><label class="cx-lab" for="lmArgs">Arguments</label><input class="cd-sure-in cx-mono" id="lmArgs" placeholder="e.g. -y some-mcp-server --flag" autocomplete="off"></div>' +
+      '<label class="cx-lab" for="lmScope">Save for</label><select class="cd-sure-in" id="lmScope">' + MCP_SAVE_FOR.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select>' +
+      '<details class="cx-adv"><summary>Keys (optional)</summary><p class="cx-lm-keyhelp">One per line, as <code>NAME=value</code>. They are saved in the file as typed.</p><textarea class="cd-sure-in cx-mono" id="lmKeys" rows="3" autocomplete="off" spellcheck="false"></textarea></details>' +
+      '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
+    wrap.append(box); document.body.append(wrap);
+    let kind = 'web';
+    const help = () => { const h = box.querySelector('.cx-lm-keyhelp'); if (h) h.innerHTML = kind === 'web' ? 'Headers sent with each request, one per line, as <code>Name: value</code> (e.g. <code>Authorization: Bearer …</code>). Saved in the file as typed.' : 'Environment variables for the command, one per line, as <code>NAME=value</code>. Saved in the file as typed.'; };
+    box.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.getAttribute('data-kind'); box.querySelectorAll('[data-kind]').forEach((y) => { const on = y === b; y.classList.toggle('on', on); y.setAttribute('aria-checked', String(on)); }); box.querySelector('.cx-lm-web').hidden = kind !== 'web'; box.querySelector('.cx-lm-cmd').hidden = kind === 'web'; help(); }; });
+    help();
+    const end = () => wrap.remove();
+    box.querySelector('.cd-sure-no').onclick = end;
+    wrap.onclick = (e) => { if (e.target === wrap) end(); };
+    box.querySelector('#lmName').focus();
+    box.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Adding…';
+      const keys = {};
+      for (const line of box.querySelector('#lmKeys').value.split(/\r?\n/)) { const m = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/.exec(line) : /^\s*([^=\s]+)\s*=(.*)$/.exec(line); if (m) keys[m[1]] = m[2].trim(); }
+      const body = { action: 'add', name: box.querySelector('#lmName').value.trim(), kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: box.querySelector('#lmUrl').value.trim() } : { command: box.querySelector('#lmCmd').value.trim(), argsLine: box.querySelector('#lmArgs').value }) };
+      const x = await mcpAsk(p, 'POST', body);
+      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; box.querySelector('.cx-addnote').textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return; }
+      end();
+      const s = (x.body.servers || []).find((y) => y.name === body.name);
+      done(x.body.servers || null, body.name + ' was added' + (s ? ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() : '') + '.');
+    };
+  }
+  // A FOLDER'S SHARED CONNECTORS ARE ASKED ABOUT ONCE (the reference app: "prompts for approval … before using project-scoped
+  // servers from .mcp.json files"): before a local chat's first message here, the ones not yet approved or turned down, with
+  // Use and Don't use. Closed without a choice, they stay waiting (/mcp still has Approve and Reject).
+  async function mcpApproveOnce(p) {
+    S.mcpAsked = S.mcpAsked || new Set();
+    if (!p || !p.id || S.mcpAsked.has(p.id)) return;
+    S.mcpAsked.add(p.id);
+    const r = await mcpAsk(p, 'GET', null, '/mcp?pending=1');
+    const list = r && r.status === 200 && r.body && Array.isArray(r.body.pending) ? r.body.pending : [];
+    if (!list.length) return;
+    const use = await mcpApproveAsk(p, list);
+    if (use === null) return;
+    for (const x of list) await mcpAsk(p, 'POST', { action: use ? 'approve' : 'reject', server: x.name });
+  }
+  function mcpApproveAsk(p, list) {
+    return new Promise((ok) => {
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const box = document.createElement('div'); box.className = 'cd-sure-box cx-lmask'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Use this folder’s connectors?');
+      const folder = String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '';
+      box.innerHTML = '<div class="cd-sure-title">Use this folder’s connectors?</div>' +
+        '<div class="cd-sure-text">The .mcp.json in <b>' + esc(folder) + '</b> adds ' + (list.length === 1 ? 'a connector' : list.length + ' connectors') + ' shared with the project. They run on this computer, so use them only if you trust this folder.</div>' +
+        '<ul class="cx-lm-pend">' + list.map((x) => '<li><b>' + esc(x.name) + '</b><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span>' + (x.shown ? '<code>' + esc(x.shown) + '</code>' : '') + '</li>').join('') + '</ul>' +
+        '<div class="cd-sure-row"><button type="button" class="cd-sure-no" data-use="0">Don’t use</button><button type="button" class="cx-btn cx-btn-dark" data-use="1">Use</button></div>';
+      wrap.append(box); document.body.append(wrap);
+      const end = (v) => { document.removeEventListener('keydown', key); wrap.remove(); ok(v); };
+      const key = (e) => { if (e.key === 'Escape') end(null); };
+      document.addEventListener('keydown', key);
+      box.querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => end(b.getAttribute('data-use') === '1'); });
+      wrap.onclick = (e) => { if (e.target === wrap) end(null); };
+      box.querySelector('[data-use="1"]').focus();
+    });
+  }
   async function mcpCmd(arg) {
     if (!isLocalChat()) return note('/mcp lists the MCP servers of a chat on your computer. Your connectors are on the Connectors page.');
     if (!localHere(S.project)) return note(livesOnText(S.project));
+    // (`/mcp add <name> <web address or command>`, with the reference app's --scope, --transport, -e and -H: local-mcp-manage.mjs.)
+    const add = /^add(?:\s+([\s\S]*))?$/i.exec(arg.trim());
+    if (add) {
+      if (!add[1] || !add[1].trim()) return mcpAddForm(S.project, (servers, said) => note(said));
+      const r = await mcpAsk(S.project, 'POST', { action: 'add', line: add[1].trim() });
+      if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
+      const s = (r.body.servers || []).find((y) => y.name === r.body.added);
+      return note('Added ' + r.body.added + ' (' + ((MCP_SAVE_FOR.find(([v]) => v === r.body.scope) || [, r.body.scope])[1]) + ')' + (s ? ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() : '') + '. Type /mcp to see it.');
+    }
     const m = /^(reconnect|enable|disable)\s+(.+)$/i.exec(arg.trim());
-    if (arg.trim() && !m) return note('Use /mcp, or /mcp reconnect, enable or disable with a server name or all.');
+    if (arg.trim() && !m) return note('Use /mcp, /mcp add <name> <web address or command>, or /mcp reconnect, enable or disable with a server name or all.');
     if (m) {
       const r = await localCall('POST', '/mcp', { action: m[1].toLowerCase(), server: m[2].trim() }).catch(() => null);
       if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
@@ -6129,27 +6310,38 @@
       const local = x.scope !== 'account';
       const btn = (a, t) => '<button type="button" class="cd-mcp-btn" data-mcpa="' + a + '" data-mcpi="' + i + '">' + t + '</button>';
       const acts = !local ? '' : x.status === 'pending' ? btn('approve', 'Approve') + btn('reject', 'Reject') : x.status === 'rejected' ? btn('approve', 'Approve') : x.status === 'disabled' ? btn('enable', 'Enable') : ['connected', 'failed', 'connecting'].includes(x.status) ? btn('reconnect', 'Reconnect') + (x.scope === 'project' || x.scope === 'user' || x.scope === 'local' || x.scope === 'plugin' ? btn('disable', 'Disable') : '') : '';
-      return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's') : '') + '</span></div>'
+      // (2026-12-09: Sign in and Clear sign-in for a web connector, Remove for one saved on this computer.)
+      const more = !local ? '' : (x.kind === 'web' && (x.status === 'needs authentication' || (x.status === 'failed' && !x.signedIn)) ? btn('signin', 'Sign in') : '') + (x.kind === 'web' && x.signedIn ? btn('signout', 'Clear sign-in') : '') + (x.removable ? btn('remove', 'Remove') : '');
+      const all = acts + more;
+      return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + (MCP_KIND[x.kind] ? ' · ' + MCP_KIND[x.kind] : '') + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's') : '') + '</span></div>'
         + (x.shown ? '<code class="cd-mcp-cmd">' + esc(x.shown) + '</code>' : '')
         + (x.why && x.status !== 'connected' ? '<div class="cd-mcp-why">' + esc(x.why) + '</div>' : '')
         + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">⚠ ' + esc(w) + '</div>').join('') : '')
-        + (acts ? '<div class="cd-mcp-acts">' + acts + '</div>' : '') + '</li>';
+        + (x.saved && local ? '<div class="cd-mcp-why">Saved for: ' + esc(x.saved) + '</div>' : '')
+        + (all ? '<div class="cd-mcp-acts">' + all + '</div>' : '') + '</li>';
     };
     const paint = () => {
-      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
+      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-btn cd-mcp-add" data-mcpadd="1">+ Add a connector</button><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
         + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
-        + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. Add one to your MCP settings, or to a .mcp.json at the folder\'s root.</p>') + '</div>';
+        + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. + Add a connector runs one here, or type /mcp add &lt;name&gt; &lt;web address or command&gt;.</p>') + '</div>';
     };
     paint();
     wrap.addEventListener('click', async (e) => {
       if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
+      if (e.target.closest('[data-mcpadd]')) return mcpAddForm(S.project, (servers) => { if (servers) list = servers; paint(); });
       const b = e.target.closest('[data-mcpa]');
       if (!b) return;
       const x = list[Number(b.dataset.mcpi)];
       if (!x) return;
+      if (b.dataset.mcpa === 'remove' && !(await askSure('Remove ' + x.name + '?', 'It is taken out of ' + (x.scope === 'project' ? 'the folder’s .mcp.json, for everyone who uses the folder' : 'your MCP settings in ~/.coder.json') + ', and its sign-in and tool choices are deleted.', 'Remove'))) return;
       b.disabled = true;
-      const r = await localCall('POST', '/mcp', { action: b.dataset.mcpa, server: x.name }).catch(() => null);
+      const r = await mcpAsk(S.project, 'POST', { action: b.dataset.mcpa, server: x.name });
       if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
+      if (r && r.body && r.body.signIn) {
+        mcpOpenSignIn(r.body.signIn);
+        // (Read again every few seconds until the browser's sign-in is done, up to five minutes.)
+        let n = 0; const tick = async () => { if (!wrap.isConnected || ++n > 60) return; const g = await mcpAsk(S.project, 'GET'); if (g && g.body && Array.isArray(g.body.servers)) { list = g.body.servers; paint(); const s = list.find((y) => y.name === x.name); if (s && s.status === 'connected') return; } setTimeout(tick, 5000); }; setTimeout(tick, 4000);
+      }
       paint();
     });
     const host = document.getElementById('gfApp') || document.body;
@@ -9339,6 +9531,9 @@
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
       const shown = turn ? turn.label : opts && typeof opts.shown === 'string' && opts.shown ? opts.shown : bang ? text : '';
       if (shown) me.shown = shown;
+      // (A folder's shared connectors not yet approved: asked once, before the chat's first message here. 2026-12-09.)
+      await mcpApproveOnce(p).catch(() => null);
+      if (me.stop) return localSendStopped(me);
       const body = ltBody(p, st, { text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body);

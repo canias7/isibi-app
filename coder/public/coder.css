@@ -2556,3 +2556,23 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-wfc-ln { display: none; }
   #gfApp .cd-wfc-nd { flex: 1 1 140px; max-width: none; }
 }
+
+/* THIS COMPUTER'S CONNECTORS (2026-12-09): the Connectors page's "On this computer", its Add form, the folder's question
+   and /mcp's Add, in the Connectors page's own look. */
+.cx-lm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 28px 0 12px; }
+.cx-lm-head .cx-ph { margin-top: 0; }
+.cx-lm-sub { margin-top: 4px; }
+.cx-lm .cx-scol .cx-about { margin-top: 0; }
+.cx-lmadd { max-width: 460px; width: 100%; }
+.cx-lab { display: block; font-size: 13px; color: #6b6a68; margin: 12px 0 4px; }
+.cx-lmadd .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
+.cx-lmadd select.cd-sure-in { background: #fff; }
+.cx-lmadd textarea.cd-sure-in { resize: vertical; min-height: 64px; }
+.cx-lmseg { display: inline-flex; }
+.cx-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.cx-lm-pend { list-style: none; padding: 0; margin: 12px 0 4px; border-top: 1px solid #e5e3dd; }
+.cx-lm-pend li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid #e5e3dd; font-size: 14px; }
+.cx-lm-pend code { flex-basis: 100%; font-size: 12px; color: #6b6a68; word-break: break-all; }
+.cx-lmask { max-width: 480px; }
+#gfApp .cd-mcp-head .cd-mcp-add { margin-left: auto; margin-right: 10px; }
+@media (max-width: 600px) { .cx-lm-head { flex-direction: column; align-items: stretch; } }

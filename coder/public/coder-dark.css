@@ -1348,6 +1348,11 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-wfc-ln::after { border-left: 5px solid #65625b }
 #gfApp .cd-wfc-ln.is-on { background: #d5d5d2 }
 #gfApp .cd-wfc-ln.is-on::after { border-left-color: #c9c8c5 }
+.cx-lab { color: #a1a09e }
+.cx-lmadd select.cd-sure-in { background: #252525 }
+.cx-lm-pend { border-top: 1px solid #4d4b46 }
+.cx-lm-pend li { border-bottom: 1px solid #4d4b46 }
+.cx-lm-pend code { color: #a1a09e }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

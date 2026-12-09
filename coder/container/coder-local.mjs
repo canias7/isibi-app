@@ -820,6 +820,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         readPlugins();
         await readSynced();
         if (method === "POST") { const r = await mcp.act(body || {}); return { status: r.ok ? 200 : 400, body: { ...r, servers: mcp.status() } }; }
+        // (?pending=1: only the folder's shared servers still waiting for approval, read without starting any, for the
+        // question a chat asks once before its first message. 2026-12-09.)
+        if (/[?&]pending=1(?:&|$)/.test(String(path || ""))) return { status: 200, body: { pending: mcp.pending() } };
         return { status: 200, body: { servers: await mcp.sync() } };
       }
       // (Every turn: no repository and no Coder git, but not "no repository" either: `local` turns off only the cloud-only
