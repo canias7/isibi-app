@@ -4,6 +4,27 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Add and manage connectors on your computer from the page
+
+- **What was wrong:** a connector (MCP server) for chats on your computer could only be added by editing a settings file by hand.
+- **What changed:** the Connectors page has a new "On this computer" section (desktop app). Each connector shows its type
+  ("Web" for a web address, "This computer" for a command run here), where it is saved, and its status, with Reconnect,
+  Sign in and Remove. "+ Add a connector" asks for a name, Web or This computer, what to save it for (this project just
+  you, this project shared as the folder's .mcp.json, or all your projects, both in ~/.coder.json) and optional keys.
+  Opening one shows Ask / Always allow / Never for each of its tools. Web connectors that need a sign-in open your
+  browser; the sign-in is kept in ~/.coder/mcp-auth.json on your computer, and "Clear sign-in" removes it.
+- **/mcp** has "+ Add a connector", Sign in, Clear sign-in and Remove, and you can type `/mcp add <name> <web address or command>`
+  (with --scope, -e, -H as Claude Code's `mcp add`).
+- **Shared connectors:** when a folder's .mcp.json brings connectors you haven't approved, the chat asks once before its
+  first message: Use / Don't use.
+- **Tests:** coder/test/local-mcp-1209.test.mjs (includes real-Chromium checks). Screenshots: docs/screens/local-connectors-1209-*.png,
+  local-connectors-add-1209-*.png, local-connectors-detail-1209-light.png, local-mcp-panel-1209-*.png, local-mcp-approve-1209-*.png.
+- **Follow-up (same day):** every connector's tool choices now read "Ask", "Always allow" and "Never" (they said
+  "Needs approval" and "Blocked"), on your account's connectors and on this computer's. A command connector that fails to
+  start now says "This computer's connector failed to start: <reason>" in plain words, not the technical transport name or
+  the old cloud sandbox.
+- **Not yet:** not tried live in the desktop app with Grok.
+
 ## 2026-12-09: the code review card works like Claude Code's
 
 - **What changed:** `/code-review`'s findings card now marks each finding Important, Nit or Pre-existing, says Confirmed or

@@ -856,6 +856,12 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .gf-nav.gf-subnav { color: #d6d4d0 }
 #gfApp .cd-findings, #gfApp .cd-fbcard { border: 1px solid #494642; background: #252525 }
 #gfApp .cd-findings-h span, #gfApp .cd-fbcard-h span { color: #8e887f }
+#gfApp .cd-finding-s { color: #e3e2df }
+#gfApp .cd-finding.is-done .cd-finding-s { color: #8e887f }
+#gfApp .cd-finding-file { color: #6491d8 }
+#gfApp .cd-finding.is-important .cd-sev { background: #2e2b2a; color: #d96e68 }
+#gfApp .cd-finding.is-nit .cd-sev { background: #32312e; color: #aba69f }
+#gfApp .cd-finding.is-pre_existing .cd-sev { background: #31302d; color: #e7cfa1 }
 #gfApp .cd-finding .cd-finding-why { color: #aba69f }
 #gfApp .cd-sev, #gfApp .cd-cat { background: #32312e; color: #b9b5ae }
 #gfApp .cd-finding.is-high .cd-sev { background: #2f2c2c; color: #dd8077 }
@@ -1351,6 +1357,11 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cd-dir-menu b { color: #a1a09e }
 .cd-rp-rmdir { color: #89867f }
 .cd-rp-rmdir:hover { background: #343230; color: #ecebeb }
+.cx-lab { color: #a1a09e }
+.cx-lmadd select.cd-sure-in { background: #252525 }
+.cx-lm-pend { border-top: 1px solid #4d4b46 }
+.cx-lm-pend li { border-bottom: 1px solid #4d4b46 }
+.cx-lm-pend code { color: #a1a09e }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

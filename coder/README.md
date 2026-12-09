@@ -2942,6 +2942,21 @@ auto mode does); scheduled tasks keep the mode saved with the task.
 - **/context** lists the custom helper types and where each loaded from: Project, Personal or Plugin.
 - **Ctrl+X Ctrl+K** stops every running background helper (the background list's Stop all): the first press says how many it will stop, a second within 3 seconds stops them. Listed in /help.
 
+## Connectors on this computer (2026-12-09)
+
+Local chats run MCP servers from `~/.coder.json` (scope "local": under `projects.<folder>.mcpServers`; scope "user": its own
+`mcpServers`) and the folder's `.mcp.json` (scope "project"), read by `container/local-mcp.mjs`. They can now be added and
+managed from the page, through the chat's runner (`POST /mcp` actions, so older desktop apps pass them on):
+
+- `add` (`{ name, kind: "web"|"computer", url | command + argsLine, scope, keys }` or `{ line }` for `/mcp add`),
+  `remove`, `tool` (`{ server, tool | "*", perm: allow|ask|block }`, kept in the project's `mcp-choices.json`),
+  `signin` / `signout` (OAuth with discovery, dynamic registration and PKCE, answered on `http://127.0.0.1:<port>/callback`;
+  tokens in `~/.coder/mcp-auth.json`, mode 600, refreshed when they run out), plus the old approve/reject/enable/disable/reconnect.
+- `GET /mcp?pending=1`: the folder's shared servers still waiting for approval, without starting them; the page asks
+  Use / Don't use once before a local chat's first message.
+- Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).
+- The page says "Web" or "This computer", never the transport names. Tests: `test/local-mcp-1209.test.mjs`.
+
 ## The sandbox
 
 (Built 2026-12-05 in four pieces; the reference is Claude Code's sandboxing
