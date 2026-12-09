@@ -1976,6 +1976,17 @@ export const CONNECTOR_ERROR_KEEP = 5_000;
  * after two minutes moves to a background task"): Coder goes on and is told the answer when it comes.
  */
 export const CONNECTOR_BG_MS = 2 * 60_000;
+/**
+ * HOW LONG A CONNECTOR CALL RUNS BEFORE IT MOVES (Claude Code's MCP docs, "Automatic backgrounding of long tool calls",
+ * 2026-12-09): CODER_MCP_AUTO_BACKGROUND_MS changes the wait, 0 turns it off; CODER_DISABLE_BACKGROUND_TASKS=1 turns it off;
+ * "Calls from subagents" never move. 0: the call is waited for. `given`: a test's own wait.
+ */
+export function connectorBgMsFor(env = {}, { sub = false, noBg = false, given = 0 } = {}) {
+  if (sub || noBg || String(env.CODER_DISABLE_BACKGROUND_TASKS || "") === "1") return 0;
+  const raw = env.CODER_MCP_AUTO_BACKGROUND_MS;
+  if (raw !== undefined && raw !== "" && Number.isFinite(Number(raw)) && Number(raw) >= 0) return Math.floor(Number(raw));
+  return Number(given) > 0 ? Number(given) : CONNECTOR_BG_MS;
+}
 /** Claude Code warns when an MCP answer is over 10,000 tokens: about this many characters. */
 export const CONNECTOR_WARN_CHARS = 40_000;
 /** What Grok is told with a connector's answer: it came from outside, so it is data, not the owner's instructions. */
@@ -9735,7 +9746,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Still running after two minutes: to the background; Coder goes on and is told the answer when it comes. (Not while
         // its server's question waits on its card: the move waits until the card closes, as Claude Code's. Stop on the card
         // stops the turn: coder-elicit.mjs.)
-        const later = await untilBackground(running, deps.connectorBgMs || CONNECTOR_BG_MS, asksOf(c));
+        const bgMs = connectorBgMsFor(process.env, { sub: !!subagent || asHelper === true, noBg: noBg === true, given: deps.connectorBgMs });
+        const later = bgMs > 0 ? await untilBackground(running, bgMs, asksOf(c)) : await running.then((x) => ({ x }));
         if (later && later.stop) { if (!offered) emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, offered ? "" : STOPPED_RUNNING); }
         if (!later) {
           const bgId = "connector-" + (++mcpBgN);
