@@ -643,8 +643,9 @@ export const taskFileFor = (memRoot, chat, listId = "") => (typeof listId === "s
  * WHICH MODELS GET THE TASK TOOLS (Claude Code's tools reference, "Task tool availability", 2026-11-23): on by default only
  * for Claude Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier; newer and unknown models need the opt-in
  * (CLAUDE_CODE_ENABLE_TODO_TOOLS=1, or naming a Task tool in --allowedTools / --tools); background and cloud sessions get
- * them on every model. Every Coder chat is a cloud session (it runs on Coder's machine, as Claude Code's cloud sessions do),
- * so `cloud` is true there and its task list is on with Grok too.
+ * them on every model. Coder keeps the task list on for every chat with Grok, on purpose (owner, 2026-12-09, batch 8 T1:
+ * "keep ours"): server.mjs passes `cloud: true` so the tools are on, although Coder's chats run on the person's own computer
+ * since 2026-12-03 (local only); CLAUDE_CODE_ENABLE_TODO_TOOLS is still read, and CODER_ENABLE_TASKS=0 turns them off.
  */
 export function taskToolsAvailable({ model = "", cloud = false, background = false, optIn = false, allowed = [] } = {}) {
   if (cloud || background || optIn) return true;

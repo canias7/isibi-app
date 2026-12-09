@@ -808,9 +808,12 @@ export function schemaAnswer(text, schema) {
   if (schema && typeof schema === "object") { const m = schemaMismatch(v, schema); if (m) return { error: m }; }
   return { value: v };
 }
-/** How many tries a schema-bound agent() gets (Claude Code: five; MAX_STRUCTURED_OUTPUT_RETRIES changes it). */
+/** How much of one workflow agent's transcript is written to transcriptDir (characters). Batch 8 WR4. */
+export const TRANSCRIPT_MAX = 60_000;
+/** How many tries a schema-bound agent() gets (Claude Code: five; MAX_STRUCTURED_OUTPUT_RETRIES changes it, with no upper
+ * limit: batch 8 WR5, 2026-12-09, as the reference app's env-vars page states none). */
 export const STRUCTURED_TRIES = 5;
-export const structuredTries = (env) => { const n = Number(env && env.MAX_STRUCTURED_OUTPUT_RETRIES); return Number.isInteger(n) && n >= 1 ? Math.min(n, 20) : STRUCTURED_TRIES; };
+export const structuredTries = (env) => { const n = Number(env && env.MAX_STRUCTURED_OUTPUT_RETRIES); return Number.isSafeInteger(n) && n >= 1 ? n : STRUCTURED_TRIES; };
 /** How long a workflow's agent may go without output before its attempt ends and it starts over (Claude Code's stall window). */
 export const STALL_MS = 600_000, STALL_TRIES = 6;
 // THE FAN-OUT'S PROMPT-CACHE HOLD (docs, workflows: "When a fan-out starts several matching agents at once, Claude Code holds
@@ -894,7 +897,7 @@ export function settledInOrder(record) {
   return [...head, ...record.order.filter((key) => record.done.has(key)).map((key) => [key, record.done.get(key)])];
 }
 export async function saveRun(k, record, first = false) {
-  if (typeof k.writeText !== "function" || !record || !/^wf-\d{1,6}$/.test(String(record.runId))) return false;
+  if (typeof k.writeText !== "function" || !record || !/^wf[-_]\d{1,6}$/.test(String(record.runId))) return false;
   let text = "";
   try { text = JSON.stringify({ runId: record.runId, script: record.script, scriptPath: record.scriptPath || "", args: record.args === undefined ? null : record.args, done: settledInOrder(record) }); } catch { return false; }
   try {
@@ -909,7 +912,7 @@ export async function saveRun(k, record, first = false) {
 }
 export async function loadRun(k, runId) {
   const id = String(runId || "").trim();
-  if (!/^wf-\d{1,6}$/.test(id) || typeof k.readText !== "function") return null;
+  if (!/^wf[-_]\d{1,6}$/.test(id) || typeof k.readText !== "function") return null;
   let got; try { got = await k.readText(RUNS_DIR + "/" + id + ".json"); } catch { got = null; }
   // (Not on this machine (a fresh one): the copy kept with the chat's saved history, wfRuns. 2026-12-02.)
   if (!got || got.error || typeof got.text !== "string") { const kept = cleanWfRuns(k.wfRuns).find((r) => r.run === id); got = kept ? { text: kept.data } : null; }
@@ -929,7 +932,7 @@ export async function lastRunNo(k) {
 }
 /** The saved runs a job was given back (body.wfRuns), checked: [{ run, data }], at most 20. */
 export function cleanWfRuns(list) {
-  return (Array.isArray(list) ? list : []).filter((r) => r && /^wf-\d{1,6}$/.test(String(r.run)) && typeof r.data === "string" && r.data.length <= RUN_SAVE_MAX).slice(-20).map((r) => ({ run: String(r.run), data: r.data }));
+  return (Array.isArray(list) ? list : []).filter((r) => r && /^wf[-_]\d{1,6}$/.test(String(r.run)) && typeof r.data === "string" && r.data.length <= RUN_SAVE_MAX).slice(-20).map((r) => ({ run: String(r.run), data: r.data }));
 }
 /**
  * CLAUDE CODE'S BUILT-IN WORKFLOW, /deep-research (its workflows docs, "Bundled workflows": "Fans out web searches on a question
@@ -1163,8 +1166,50 @@ export function syntaxCheck(script) {
   if (parts.error) return { error: parts.error };
   // (Claude Code: "No module loading: a script that contains import() fails before the run starts". 2026-11-29.)
   if (/\bimport\s*\(/.test(parts.body)) return { error: "the script contains import(), and a workflow can't load modules: put work that needs a library in an agent's task", meta: parts.meta };
-  try { new vm.Script("(async () => {\n" + parts.body + "\n})", { filename: "workflow.js" }); } catch (e) { return { error: String((e && e.message) || e).slice(0, 300), meta: parts.meta }; }
+  try { new vm.Script("(async () => {\n" + parts.body + "\n})", { filename: "workflow.js" }); } catch (e) { return { error: String((e && e.message) || e).slice(0, 300) + badLineOf(e, parts.body), meta: parts.meta }; }
   return { meta: parts.meta };
+}
+/**
+ * THE LINE A PARSE ERROR IS ON (batch 8 WR6, 2026-12-09; the reference app's changelog: a workflow's parse error shows the
+ * bad line): " (line N: <its text>)", the line of the script's body (the check's wrapper adds one line before it).
+ */
+export function badLineOf(e, body) {
+  const m = /workflow\.js:(\d+)/.exec(String((e && e.stack) || ""));
+  if (!m) return "";
+  const n = Number(m[1]) - 1, lines = String(body || "").split("\n");
+  if (!(n >= 1 && n <= lines.length)) return "";
+  return " (line " + n + ": " + lines[n - 1].trim().slice(0, 160) + ")";
+}
+/**
+ * WHY A JSON SCHEMA CAN NEVER BE MET ("" when it can, as far as these checks see): `false`; an empty enum; a required
+ * property that additionalProperties: false leaves out; minLength over maxLength, minimum over maximum, minItems over
+ * maxItems; each looked at in properties and items too. Batch 8 WR6.
+ */
+export function schemaUnsatisfiable(schema, at = "the schema", depth = 0) {
+  if (depth > 20) return "";
+  if (schema === false) return at + " is false";
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return "";
+  if (Array.isArray(schema.enum) && schema.enum.length === 0) return at + " has an empty enum";
+  const over = (lo, hi, what) => (Number.isFinite(schema[lo]) && Number.isFinite(schema[hi]) && schema[lo] > schema[hi] ? at + "'s " + lo + " is over its " + hi + " (" + what + ")" : "");
+  const o = over("minLength", "maxLength", "text") || over("minimum", "maximum", "number") || over("minItems", "maxItems", "list") || over("minProperties", "maxProperties", "object");
+  if (o) return o;
+  const props = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+  if (schema.additionalProperties === false && Array.isArray(schema.required)) { const miss = schema.required.find((r) => typeof r === "string" && !Object.hasOwn(props, r)); if (miss) return at + " requires \"" + miss + "\" but allows no such property"; }
+  for (const [k, v] of Object.entries(props).slice(0, 200)) { if (Array.isArray(schema.required) && schema.required.includes(k)) { const w = schemaUnsatisfiable(v, "property \"" + k + "\"", depth + 1); if (w) return w; } }
+  if (schema.items && typeof schema.items === "object" && Number(schema.minItems) > 0) { const w = schemaUnsatisfiable(schema.items, at + "'s items", depth + 1); if (w) return w; }
+  return "";
+}
+/** How deep a workflow's args may nest (batch 8 WR6; the reference app refuses nesting deeper than 28,000 levels). */
+export const ARGS_DEPTH_MAX = 28_000;
+export function nestedTooDeep(v, max = ARGS_DEPTH_MAX) {
+  const stack = [[v, 1]];
+  while (stack.length) {
+    const [x, d] = stack.pop();
+    if (!x || typeof x !== "object") continue;
+    if (d > max) return true;
+    for (const y of Array.isArray(x) ? x : Object.values(x)) if (y && typeof y === "object") stack.push([y, d + 1]);
+  }
+  return false;
 }
 
 /** The tool names this file answers (coder-agent.mjs sends their calls to agentToolCall). */
@@ -2057,6 +2102,9 @@ export async function agentToolCall(c, k) {
       if (!got.error) return { script: got.text, scriptPath: near || ".coder/workflows/" + nm + ".js" };
       const mine = personalWorkflow(k.personalWorkflows, nm);
       if (mine) return { script: mine, scriptPath: "" };
+      // (THE BUILT-IN ONES ARE OFF WITH THE BUNDLED SKILLS, batch 8 WR1, 2026-12-09: the reference app's disableBundledSkills
+      // "also hides the bundled workflows".)
+      if (k.bundledOff === true) return { error: got.error + " (no saved workflow " + nm + "; the built-in workflows are turned off by disableBundledSkills)" };
       if (Object.hasOwn(BUILTIN_WORKFLOWS, nm)) return { script: BUILTIN_WORKFLOWS[nm], scriptPath: "" };
       return { error: got.error + " (no saved workflow " + nm + "; the built-in ones: " + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ")" };
     };
@@ -2076,19 +2124,33 @@ export async function agentToolCall(c, k) {
     } else if (prev) { script = prev.script; scriptPath = prev.scriptPath || ""; }
     else return no("error: give script, name or scriptPath");
     const input = args.args === undefined && prev ? prev.args : args.args;
+    // (Batch 8 WR6: args nested deeper than the reference app's 28,000 levels are refused before the run.)
+    if (nestedTooDeep(input)) return no("error: the workflow's args nest deeper than " + ARGS_DEPTH_MAX.toLocaleString("en-US") + " levels: pass flatter data");
     // (RESUME, POSITIONAL as Claude Code's: the previous run's agents replay in the order they started, each returning its saved
     // result, only while the script calls the same agent at the same place; the first one that failed, was stopped, never
     // started or now has a different prompt runs again, and so does every agent after it, even ones that completed. 2026-11-29.)
     const replay = [];
     for (const [key, r] of prev ? settledInOrder(prev) : []) { if (!r || r.error || r.ok === undefined || r.ok === null) break; replay.push([key, { ok: r.ok }]); }
     const done = new Map();
-    const runId = "wf-" + (Math.max(k.runs.size, await lastRunNo(k)) + 1);
+    // (RUN IDS START "wf_", batch 8 WR8, 2026-12-09, as the reference app's do; runs saved as "wf-N" before still load.)
+    const runId = "wf_" + (Math.max(k.runs.size, await lastRunNo(k)) + 1);
     const taskId = runId;
     // (CLAUDE CODE SAVES AN INLINE SCRIPT (workflow-authoring: "Every invocation automatically persists its script to a file under
     // the session directory and returns the path in the tool result. To iterate on a workflow, edit that file … and re-invoke
     // Workflow with {scriptPath}"): on the chat's machine, RUNS_DIR/<runId>.js. 2026-11-30.)
     if (inline && typeof k.writeText === "function") { const f = RUNS_DIR + "/" + runId + ".js"; try { await k.writeText(f, script); scriptPath = f; } catch { /* not saved: no path */ } }
-    const record = { runId, script, scriptPath, args: input, done, order: [], replay, replayed: 0, status: "running", stopReq: false, children: {}, skip: new Set(), restart: new Set(), paused: false };
+    // (WHERE ITS AGENTS' TRANSCRIPTS ARE WRITTEN, batch 8 WR4, 2026-12-09; the reference app's workflow result has
+    // `transcriptDir`): on the chat's machine, RUNS_DIR/<runId>/agent-<n>.jsonl, one message a line, cut at TRANSCRIPT_MAX
+    // characters in all.)
+    const transcriptDir = typeof k.writeText === "function" ? RUNS_DIR + "/" + runId : "";
+    const wroteTranscript = { n: 0 };
+    const keepTranscript = async (n, r) => {
+      if (!transcriptDir || !r || !Array.isArray(r.messages) || !r.messages.length) return;
+      let t = "";
+      try { t = r.messages.map((m) => JSON.stringify(m)).join("\n") + "\n"; } catch { return; }
+      try { await k.writeText(transcriptDir + "/agent-" + Number(n) + ".jsonl", t.slice(0, TRANSCRIPT_MAX)); wroteTranscript.n++; } catch { /* not kept */ }
+    };
+    const record = { runId, script, scriptPath, args: input, done, order: [], replay, replayed: 0, status: "running", stopReq: false, children: {}, skip: new Set(), stopOne: new Set(), restart: new Set(), paused: false };
     k.runs.set(runId, record);
     await saveRun(k, record, true);
     // CLAUDE CODE'S WORKFLOW RETURNS AT ONCE (2026-11-23): status async_launched with taskId, taskType local_workflow,
@@ -2122,7 +2184,10 @@ export async function agentToolCall(c, k) {
       // (ONE AGENT OF THE RUN, stopped by stop_job with its agent id (`<runId>-<n>`) while the others go on: the reference's
       // "stop one running agent of a workflow while the others continue". Its agent() call gives null, as the owner's Skip.
       // → its label, or "" when no running agent has that id. Batch 7, 2026-12-09.)
-      stopAgent: (agentId) => { const a = view.agents.find((x) => x && x.agentId === String(agentId || "") && x.status === "running"); if (!a || record.stopReq) return ""; record.skip.add(a.n); return String(a.label || a.agentId); },
+      stopAgent: (agentId) => { const a = view.agents.find((x) => x && x.agentId === String(agentId || "") && x.status === "running"); if (!a || record.stopReq) return ""; record.skip.add(a.n); record.stopOne.add(a.n); return String(a.label || a.agentId); },
+      // (THE OWNER STOPS ONE AGENT FROM THE RUN'S CARD, batch 8 WR3, 2026-12-09: the same as the model's stop_job on it; the
+      // agent shows "Stopped" and the others go on.)
+      stopOneAgent: (n) => { const a = view.agents.find((x) => x.n === Number(n)); if (!a || a.status !== "running" || record.stopReq) return false; record.skip.add(a.n); record.stopOne.add(a.n); return true; },
       // (Claude Code's /workflows "p: Pause or resume the run" and "r: Restart the selected running agent"; "An agent restarts
       // at most five times, counting any restart you ask for with r". Paused, no new agent starts; the running ones go on.
       // recheck-workflows-1201.)
@@ -2234,6 +2299,8 @@ export async function agentToolCall(c, k) {
           row.model = o.model || (k.chat && typeof k.chat.model === "string" ? k.chat.model : "");
           // (opts.isolation: 'worktree': "runs the agent in a fresh git worktree … the worktree is auto-removed if unchanged",
           // made and finished as the agent tool's isolated agents are. 2026-11-30.)
+          // (A SCHEMA NO ANSWER CAN MEET is refused before the agent runs, batch 8 WR6; the reference app's changelog.)
+          if (p.schema) { const bad = schemaUnsatisfiable(p.schema); if (bad) { failRow({ error: "agent() was given a schema no answer can satisfy (" + bad + "), so the agent was not run" }); return; } }
           if (p.isolation === "worktree") {
             const made = k.worktree && typeof k.worktree.create === "function" ? await Promise.resolve(k.worktree.create("wf-" + runId.slice(3) + "-" + (base + j + 1))).catch((e) => ({ error: String((e && e.message) || e) })) : { error: "worktrees can't be made here" };
             if (!made || made.error || !made.path) { failRow({ error: "isolation \"worktree\": " + String((made && made.error) || "git could not create the worktree") }); return; }
@@ -2242,8 +2309,9 @@ export async function agentToolCall(c, k) {
           const finishWt = async () => { if (o.wt && k.worktree && typeof k.worktree.finish === "function") { try { await k.worktree.finish(o.wt); } catch { /* kept */ } } };
           let r;
           try { r = await runOne(o, [], prompt); } finally { await finishWt(); }
+          await keepTranscript(row.n, r);
           if (r.fail) { failRow({ error: r.fail }); return; }
-          if (r.status !== "done") { fin(record.skip.has(row.n) ? "skipped" : "failed", { ok: null }); return; }
+          if (r.status !== "done") { fin(record.stopOne instanceof Set && record.stopOne.has(row.n) ? "stopped" : record.skip.has(row.n) ? "skipped" : "failed", { ok: null }); return; }
           if (!p.schema) { fin("done", { ok: reportOf(r) }); return; }
           // (STRUCTURED OUTPUT, Claude Code's: an answer that fails the schema is sent back to the same agent with what failed,
           // up to five tries in all; then "the call fails with an error that includes the last validation failure".)
@@ -2252,8 +2320,9 @@ export async function agentToolCall(c, k) {
           for (let n = 1; v.error && n < tries; n++) {
             r = await runOne(o, Array.isArray(r.messages) ? resumable(r.messages) : [], "(Note from Coder's workflow, not the owner: your answer didn't match the JSON Schema: " + v.error + ". Answer again with only JSON matching this schema, with no other words:\n" + JSON.stringify(p.schema) + ")");
             if (r.fail) { failRow({ error: r.fail }); return; }
-            if (r.status !== "done") { fin(record.skip.has(row.n) ? "skipped" : "failed", { ok: null }); return; }
+            if (r.status !== "done") { fin(record.stopOne instanceof Set && record.stopOne.has(row.n) ? "stopped" : record.skip.has(row.n) ? "skipped" : "failed", { ok: null }); return; }
             v = schemaAnswer(reportOf(r), p.schema);
+            await keepTranscript(row.n, r);
           }
           fin(v.error ? "failed" : "done", v.error ? { error: "agent() output failed schema validation after " + tries + " attempt" + (tries === 1 ? "" : "s") + "; the last failure: " + v.error } : { ok: v.value });
         }));
@@ -2263,7 +2332,7 @@ export async function agentToolCall(c, k) {
       const nm = meta && meta.name ? meta.name : "";
       const phases = [...byPhase.entries()].filter(([p]) => p).map(([p, n]) => p + ": " + n);
       const head = "workflow" + (nm ? " “" + nm + "”" : "") + " · runId " + runId + " · " + agentsRun + " agent" + (agentsRun === 1 ? "" : "s") + " run" + (record.replayed ? " · " + record.replayed + " reused from cache" : "") + (capped ? " · " + capped + " agent() call" + (capped === 1 ? "" : "s") + " gave null: this workflow's cap of " + wcaps.total + " agents was reached" : "")
-        + (meta && meta.description ? "\nsummary: " + meta.description : "") + (phases.length ? "\nphases: " + phases.join(", ") : "") + (scriptPath ? "\nscriptPath: " + scriptPath : "");
+        + (meta && meta.description ? "\nsummary: " + meta.description : "") + (phases.length ? "\nphases: " + phases.join(", ") : "") + (scriptPath ? "\nscriptPath: " + scriptPath : "") + (transcriptDir && wroteTranscript.n ? "\ntranscriptDir: " + transcriptDir : "");
       const logText = logs.length ? "\nlog:\n" + logs.join("\n") : "";
       if (k.wfLive instanceof Map) k.wfLive.delete(runId);
       if (!pass || pass.status !== "done") {
@@ -2324,7 +2393,7 @@ export function stopBgTask(bg, idOrName) {
 export function stopWorkflowAgent(wfLive, agentId) {
   if (!(wfLive instanceof Map)) return null;
   const want = String(agentId || "").trim();
-  if (!/^wf-\d+-\d+$/.test(want)) return null;
+  if (!/^wf[-_]\d+-\d+$/.test(want)) return null;
   const c = wfLive.get(want.replace(/-\d+$/, ""));
   if (!c || typeof c.stopAgent !== "function") return null;
   const label = c.stopAgent(want);
@@ -2526,9 +2595,9 @@ export function savedWorkflowNames(list, dir = ".coder/workflows") {
  * args). `names`: the saved and plugin workflows' names; the built-in ones always count. → { name, args, lead } or null.
  * At the start of the message, the rest is its input; elsewhere as a separate word, the whole message says what to pass.
  */
-export function workflowSlash(text, names = []) {
+export function workflowSlash(text, names = [], { bundledOff = false } = {}) {
   const t = String(text || "").trim();
-  const known = new Set([...Object.keys(BUILTIN_WORKFLOWS), ...(Array.isArray(names) ? names : [])].map((x) => String(x).toLowerCase()));
+  const known = new Set([...(bundledOff ? [] : Object.keys(BUILTIN_WORKFLOWS)), ...(Array.isArray(names) ? names : [])].map((x) => String(x).toLowerCase()));
   const m = /^\/([A-Za-z0-9][\w-]{0,79}(?::[A-Za-z0-9][\w-]{0,79})?)(?:\s+([\s\S]*))?$/.exec(t);
   if (m && known.has(m[1].toLowerCase())) return { name: m[1], args: String(m[2] || "").trim(), lead: true };
   const re = /(^|\s)\/([A-Za-z0-9][\w-]{0,79}(?::[A-Za-z0-9][\w-]{0,79})?)(?=\s|$|[,.;!?])/g;
@@ -2620,13 +2689,13 @@ export function workflowFindScript(name) {
  * puts back each one its machine no longer has. → the step, or null when it is too big to keep.
  */
 export function wfRunStep(runId, text) {
-  if (!/^wf-\d{1,6}$/.test(String(runId)) || typeof text !== "string" || text.length > RUN_SAVE_MAX) return null;
+  if (!/^wf[-_]\d{1,6}$/.test(String(runId)) || typeof text !== "string" || text.length > RUN_SAVE_MAX) return null;
   return { type: "wfrun", run: String(runId), data: text };
 }
 /** The saved runs from a chat's steps, the newest of each id: [{ run, data }], at most 20. */
 export function wfRunsFrom(events) {
   const by = new Map();
-  for (const e of Array.isArray(events) ? events : []) if (e && e.type === "wfrun" && /^wf-\d{1,6}$/.test(String(e.run)) && typeof e.data === "string" && e.data.length <= RUN_SAVE_MAX) { by.delete(e.run); by.set(e.run, e.data); }
+  for (const e of Array.isArray(events) ? events : []) if (e && e.type === "wfrun" && /^wf[-_]\d{1,6}$/.test(String(e.run)) && typeof e.data === "string" && e.data.length <= RUN_SAVE_MAX) { by.delete(e.run); by.set(e.run, e.data); }
   return [...by].slice(-20).map(([run, data]) => ({ run, data }));
 }
 /**

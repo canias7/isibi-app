@@ -281,7 +281,7 @@ test("PA9 Gloopy keeps its own run-ahead (its connectors all at once, its comman
   assert.match(src, /if \(offered && !ahead\.has\(\(calls\[i\] \|\| \{\}\)\.id\) && i \+ 1 < calls\.length && await okAhead\(calls\[i\]\)/);
   assert.match(src, /if \(!offered && !closing && i >= groupTo\) await startGroup\(i\);/);
   assert.match(src, /r = \(await early\.take\(c\.id, JSON\.stringify\(req\)\)\) \|\| await toolRun\(c, req, args\);/);
-  assert.match(src, /const wf = \(await early\.take\(c\.id, "web_fetch\\n" \+ JSON\.stringify\(args\)\)\) \|\| await fetchRun\(args\);/);
+  assert.match(src, /await early\.take\(c\.id, "web_fetch\\n" \+ JSON\.stringify\(args\)\)\) \|\| await fetchRun\(args\)/);
   assert.match(src, /const searched = await early\.take\(c\.id, "web_search\\n" \+ JSON\.stringify\(chk\.args\)\);\n\s+if \(!searched && !webBudget\.tryConsume\(\)\) \{/);
   assert.match(readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8"), /COPY package\.json [^\n]* coder-parallel\.mjs [^\n]*\.\//, "copied into the image");
 });

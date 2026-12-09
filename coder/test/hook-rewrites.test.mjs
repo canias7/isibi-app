@@ -354,11 +354,11 @@ test("HR7 read, write and edit build Claude Code's result objects when Coder's l
     assert.match(r.text, /^     2\ttwo/);
     assert.equal(A.factsAnswer(run("read", { path: "a.txt" })).facts, null, "not asked: none");
     const w = A.factsAnswer(run("write", { path: "a.txt", content: "one\nTWO\nthree\n", facts: true }));
-    assert.deepEqual(w.facts, { type: "update", filePath: join(d, "a.txt"), content: "one\nTWO\nthree\n", structuredPatch: [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, lines: [" one", "-two", "+TWO", " three"] }], originalFile: "one\ntwo\nthree\n" });
+    assert.deepEqual(w.facts, { type: "update", filePath: join(d, "a.txt"), content: "one\nTWO\nthree\n", structuredPatch: [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, lines: [" one", "-two", "+TWO", " three"] }], originalFile: "one\ntwo\nthree\n", userModified: false });
     assert.equal(w.text.startsWith("The file a.txt has been updated successfully."), true);
     assert.doesNotMatch(w.text, /`facts` was ignored/);
     const n = A.factsAnswer(run("write", { path: "b.txt", content: "new\n", facts: true }));
-    assert.deepEqual(n.facts, { type: "create", filePath: join(d, "b.txt"), content: "new\n", structuredPatch: [], originalFile: null });
+    assert.deepEqual(n.facts, { type: "create", filePath: join(d, "b.txt"), content: "new\n", structuredPatch: [], originalFile: null, userModified: false });
     run("read", { path: "a.txt" });
     const e = A.factsAnswer(run("edit", { path: "a.txt", old_string: "TWO", new_string: "2", facts: true }));
     assert.deepEqual(e.facts, { filePath: join(d, "a.txt"), oldString: "TWO", newString: "2", originalFile: "one\nTWO\nthree\n", structuredPatch: [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, lines: [" one", "-TWO", "+2", " three"] }], userModified: false, replaceAll: false });

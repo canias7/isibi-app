@@ -131,6 +131,14 @@ async function listAll(rpc, method, key, max) {
  * call, prompt(name, args), refresh(kind), close } (throws when the server fails). A server's list_changed notice (Claude Code:
  * "list_changed" refreshes its tools, prompts and resources) reads that list again, in place, and calls `onChange(kind)`.
  */
+/** Why a server's tool is left out for its schema ("" when it is kept): batch 8 TS3. */
+export function badToolSchema(t) {
+  const x = t && t.inputSchema;
+  if (x === undefined || x === null) return "";
+  if (typeof x !== "object" || Array.isArray(x)) return "its input schema is not a JSON object";
+  if (x.type !== undefined && x.type !== "object") return "its input schema's type is " + String(JSON.stringify(x.type)).slice(0, 40) + ", not \"object\"";
+  return "";
+}
 async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub = null } = {}) {
   const init = await rpc("initialize", { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: "gofarther-coder", version: "1" } });
   await rpc("notifications/initialized", null, true).catch(() => null);
@@ -140,10 +148,19 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
     name: ("mcp__" + server + "__" + String(t.name).replace(/[^A-Za-z0-9_-]+/g, "_")).slice(0, 64), tool: t.name, server, label: name + ": " + t.name,
     description: String(t.description || t.name), readOnly: !!(t.annotations && t.annotations.readOnlyHint === true),
     idempotent: !!(t.annotations && t.annotations.idempotentHint === true),
+    ...(t._meta && typeof t._meta === "object" && t._meta["anthropic/alwaysLoad"] === true ? { alwaysLoad: true } : {}),
     parameters: t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} },
   });
+  // A TOOL WHOSE SCHEMA THE MODEL'S API WOULD REFUSE IS LEFT OUT, AND SAID WHY (batch 8 TS3, 2026-12-09; the reference app's
+  // changelog: such a tool is left out and the model and /mcp are told why): an inputSchema that is there but is not a JSON
+  // object schema (an array, a string, or a "type" other than "object"). A tool with no schema at all keeps the empty one.
+  const skipped = [];
+  const keep = (list) => list.filter((t) => { const why = badToolSchema(t); if (why) { if (skipped.length < 50) skipped.push({ tool: String(t.name).slice(0, 100), why }); return false; } return true; });
   const promptOf = (x) => ({ name: String(x.name).slice(0, 100), description: String(x.description || "").slice(0, 500), arguments: (Array.isArray(x.arguments) ? x.arguments : []).filter((a) => a && typeof a.name === "string").slice(0, 10).map((a) => ({ name: a.name.slice(0, 64), required: a.required === true })) });
-  const tools = await listAll(rpc, "tools/list", "tools", INLINE_TOOLS_MAX);
+  // A SERVER THAT CONNECTS BUT WHOSE tools/list FAILS (batch 8 M2, 2026-12-09; the reference app's "connected · tools fetch
+  // failed"): it stays connected, with no tools, and `toolsFailed` says why.
+  let toolsFailed = "", tools = [];
+  try { tools = keep(await listAll(rpc, "tools/list", "tools", INLINE_TOOLS_MAX)); } catch (e) { toolsFailed = String((e && e.message) || e).slice(0, 300) || "tools/list failed"; }
   const defs = tools.map(defOf).filter((d) => /^mcp__[a-z0-9_-]{1,59}$/i.test(d.name));
   const prompts = caps.prompts ? (await listAll(rpc, "prompts/list", "prompts", PROMPTS_MAX).catch(() => [])).map(promptOf) : [];
   const me = {
@@ -166,7 +183,7 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
     prompt: async (pname, args) => promptText(await rpc("prompts/get", { name: pname, arguments: args || {} })),
     /** The list again ("tools" or "prompts"), the same arrays changed in place. */
     refresh: async (kind) => {
-      if (kind === "tools") { const t = (await listAll(rpc, "tools/list", "tools", INLINE_TOOLS_MAX)).map(defOf).filter((d) => /^mcp__[a-z0-9_-]{1,59}$/i.test(d.name)); defs.splice(0, defs.length, ...t); me.count = t.length; }
+      if (kind === "tools") { skipped.length = 0; const t = keep(await listAll(rpc, "tools/list", "tools", INLINE_TOOLS_MAX)).map(defOf).filter((d) => /^mcp__[a-z0-9_-]{1,59}$/i.test(d.name)); defs.splice(0, defs.length, ...t); me.count = t.length; }
       else if (kind === "prompts") { const p = (await listAll(rpc, "prompts/list", "prompts", PROMPTS_MAX)).map(promptOf); prompts.splice(0, prompts.length, ...p); }
       else return;
       me.changed++;
@@ -175,6 +192,8 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub
     close,
     instructions: init && typeof init.instructions === "string" ? init.instructions : "",
     count: tools.length,
+    toolsFailed,
+    skipped,
   };
   if (hub) hub.fn = (m) => { const kind = LIST_CHANGED[m && m.method]; if (kind && kind !== "resources") me.refresh(kind).catch(() => null); else if (kind === "resources") { me.changed++; if (typeof me.onChange === "function") { try { me.onChange(kind); } catch { /* the owner's */ } } } };
   return me;

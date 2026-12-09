@@ -222,7 +222,7 @@ return [a, b]`;
   const next = mainLoop([say("", [call("workflow", { script }, "w1")]), say("Launched."), say("ok")]);
   const send = async (req) => { if (isSub(req)) { efforts.push(req.effort); return say("", [call("subagent_handback", { message: "ok " + userText(req) }, "h")]); } return next(); };
   const r = await A.runCoder(base(send, { workflowStep: G.workflowStep }), opts("go", { model: "grok-4.7", effort: "low" }));
-  const w = (r.messages.find((m) => /<task-id>wf-1<\/task-id>/.test(String(m.content || ""))) || {}).content || "";
+  const w = (r.messages.find((m) => /<task-id>wf_1<\/task-id>/.test(String(m.content || ""))) || {}).content || "";
   assert.match(w, /summary: audit two files\nphases: Scan: 1, Fix: 1/);
   assert.deepEqual(efforts, ["medium", "low"]);
 });

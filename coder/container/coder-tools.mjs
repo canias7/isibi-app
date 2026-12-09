@@ -208,6 +208,9 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
     }
   }
   if (gitShut && rel.split(sep)[0] === ".git") fail("the .git folder is off limits");
+  // SIGN-IN FILES ARE NEVER WRITTEN, ANYWHERE (batch 8 W3, 2026-12-09; the reference app's changelog: its file tools refuse to
+  // write to sign-in files such as .credentials.json, not only inside .git): Write, Edit and NotebookEdit.
+  if (gitGuard && CREDENTIAL_FILES.has(basename(abs).toLowerCase())) fail("Refusing to write " + rel + ": it is a sign-in (credentials) file. Change it yourself if it needs changing.");
   // (Never the .git folder of any of them that holds it: a working folder around the project, or inside another one.)
   if (gitShut && [...roots, ...work].some((r) => holds(r) && relative(r, abs).split(sep)[0] === ".git")) fail("the .git folder is off limits");
   // How the file is named in the tool's answer: from the project's folder, or by its full path when the commands are in
@@ -1178,7 +1181,9 @@ export const NOT_UTF8_NOTE = notTextNote("not_utf8");
  */
 export const notTextRefused = (kind) => NOT_TEXT_WHY[kind] + ". These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding), or ask the owner whether to convert it to UTF-8 first. To replace the whole file with new UTF-8 text anyway, delete it first, then write it.";
 // (Claude Code v2.1.296+: Edit and NotebookEdit refuse a file that is not valid UTF-8 in these words, word for word, with no
-// file name before them; Write still replaces one unless the new text holds U+FFFD, the 2026-11-23 sheet rows.)
+// file name before them; since v2.1.299 Write refuses one too, whatever the new text: batch 8 W1, 2026-12-09.)
+/** Sign-in files the file tools never write (batch 8 W3). */
+export const CREDENTIAL_FILES = new Set([".credentials.json", ".git-credentials", ".netrc", "_netrc"]);
 export const CC_NOT_UTF8 = "File is not valid UTF-8. It may use a legacy encoding such as Windows-1252, Shift-JIS or GBK, or be binary. This tool saves the whole file as UTF-8, which would replace every byte it cannot decode with U+FFFD. Nothing was written. Make the change with a shell command that reads and writes the file in its own encoding, or ask the user whether to convert the file to UTF-8 first.";
 export const NOT_UTF8_REFUSED = notTextRefused("not_utf8");
 /** The refusal for a file that is not text, named: Claude Code's own words (no name) for one that is not valid UTF-8. */
@@ -1489,10 +1494,10 @@ export async function toolWrite(args) {
     const wasAll = old.length <= WRITE_DIFF_MAX ? old : null;
     if (old.length > UTF8_HEAD) { old = old.subarray(0, UTF8_HEAD); let k = old.length; while (k > 0 && old[k - 1] >= 0x80) k--; old = old.subarray(0, k); }
     // (Not text, Claude Code 2.1.325's three kinds: refused in its words, UTF-16BE and NUL bytes too; round 4.)
-    // A file that is not valid UTF-8 is replaced (saved as UTF-8, its old encoding lost), as Claude Code's Write does, unless the
-    // new text holds U+FFFD (then it is refused in Claude Code's words: CC_NOT_UTF8).
+    // A FILE THAT IS NOT VALID UTF-8 IS NOT REPLACED (batch 8 W1, 2026-12-09; the reference app's errors page: Write has refused
+    // it since v2.1.299, "Nothing was written"), whatever the new text: refused in its words, CC_NOT_UTF8.
     const notText = notTextOf(old);
-    if (notText === "not_utf8") { if (content.includes("\ufffd")) fail(CC_NOT_UTF8); }
+    if (notText === "not_utf8") fail(CC_NOT_UTF8);
     else if (notText) fail(rel + " " + notTextRefused(notText));
     const u = utf16Of(old);
     if (u === "le") bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(content, "utf16le")]);
@@ -1520,7 +1525,9 @@ export async function toolWrite(args) {
   if (!facts) return answer;
   const before = typeof oldText === "string" && oldText.length <= FACTS_TEXT_MAX ? oldText : null;
   const gitDiff = await gitDiffOf(abs, !st, st && before !== null && Array.isArray(got.hunks) ? got.hunks : content.split("\n").length ? [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: content.replace(/\n$/, "").split("\n").length, lines: content.replace(/\n$/, "").split("\n").map((l) => "+" + l) }] : []).catch(() => null);
-  return { text: answer, facts: { type: st ? "update" : "create", filePath: abs, content, structuredPatch: st && before !== null && Array.isArray(got.hunks) ? got.hunks : [], originalFile: st ? before : null, ...(gitDiff ? { gitDiff } : {}) } };
+  // (userModified, as Edit's facts have it: batch 8 W2, the reference app's Write output has the optional field. Coder
+  // writes what the model gave, so it is false.)
+  return { text: answer, facts: { type: st ? "update" : "create", filePath: abs, content, structuredPatch: st && before !== null && Array.isArray(got.hunks) ? got.hunks : [], originalFile: st ? before : null, userModified: false, ...(gitDiff ? { gitDiff } : {}) } };
 }
 /** A write's or an edit's new text to its language server (coder-lsp.mjs): never costs the write. */
 async function lspAfterWrite(abs, text) {

@@ -4,6 +4,28 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Connectors, web fetch, workflows and the task list match the reference app (batch 8)
+
+- **The task list can be folded.** The tasks panel has a header you click (or press Ctrl+T) to hide or show it; it
+  shows the first 5 tasks and "+ N more". New: `/todos` prints the list in the chat.
+- **Stop one workflow agent from its card.** A running workflow's card lists its running agents, each with a Stop
+  button; the stopped agent shows "stopped" and the rest carry on.
+- **"Waiting for background work."** Under the last answer, a line now says how many background agents or workflows
+  Coder is waiting on, and then that they finished.
+- **Connectors whose tools could not be listed** now say "tools fetch failed" in /mcp, and tools whose input shape the
+  model cannot use are left out and named, instead of breaking the whole connector. A connector still connecting gets
+  up to 10 seconds before a call to it fails. A server can mark tools "always loaded".
+- **Web fetch** gives up on a page that sends nothing for 30 seconds, and recognises PDFs and pictures by their first
+  bytes even when the site names the wrong type.
+- **Workflows:** run ids are now like wf_3; each agent's full transcript is saved beside the run; structured answers
+  retry without a cap; a script's syntax error names the line; a schema that can never be met is refused before the
+  run; the built-in workflows can be switched off.
+- **Write refuses a file that is not valid UTF-8** (an old encoding or binary), whatever the new text, as the
+  reference app does. It also refuses to write sign-in files (.credentials.json, .git-credentials, .netrc).
+- **Checked, nothing changed:** undo after helpers' edits (it matches the reference app), helpers' task tools, tool
+  search by plain name, web fetch rules per folder, page reads retrying.
+- Fixed a flaky test of the schedule picker that read the panel before it redrew.
+
 ## 2026-12-09: Background tasks, stop_job and the task list match the reference app (batch 7)
 
 - **Stopping one agent of a workflow.** stop_job can now stop a single agent of a running workflow (its id, like

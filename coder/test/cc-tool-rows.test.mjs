@@ -19,7 +19,7 @@ const R = await import("../src/coder-routes.mjs");
 
 const inDir = (dir) => { const seen = mkdtempSync(join(tmpdir(), "ct-seen-")); return (name, args) => String(spawnSync("node", ["--no-warnings", TOOLS, Buffer.from(JSON.stringify({ tool: name, args })).toString("base64")], { cwd: dir, encoding: "utf8", env: { ...process.env, CODER_SEEN_DIR: seen } }).stdout || ""); };
 
-test("CT1 edit and notebook_edit refuse a file that is not valid UTF-8 in Claude Code's words, word for word; write replaces it unless the new text holds U+FFFD", () => {
+test("CT1 edit and notebook_edit refuse a file that is not valid UTF-8 in Claude Code's words, word for word; write refuses it too (batch 8 W1)", () => {
   assert.equal(T.CC_NOT_UTF8, "File is not valid UTF-8. It may use a legacy encoding such as Windows-1252, Shift-JIS or GBK, or be binary. This tool saves the whole file as UTF-8, which would replace every byte it cannot decode with U+FFFD. Nothing was written. Make the change with a shell command that reads and writes the file in its own encoding, or ask the user whether to convert the file to UTF-8 first.");
   const dir = mkdtempSync(join(tmpdir(), "ct1-"));
   const tool = inDir(dir);
@@ -34,8 +34,9 @@ test("CT1 edit and notebook_edit refuse a file that is not valid UTF-8 in Claude
     tool("read", { path: "l.txt" });
     assert.equal(tool("write", { path: "l.txt", content: "bad �\n" }),"error: " + T.CC_NOT_UTF8);
     assert.deepEqual(readFileSync(join(dir, "l.txt")), old, "refused with U+FFFD");
-    assert.match(tool("write", { path: "l.txt", content: "café\n" }), /^The file l\.txt has been updated successfully\./);
-    assert.equal(readFileSync(join(dir, "l.txt"), "utf8"), "café\n", "saved as UTF-8");
+    // (batch 8 W1, 2026-12-09: the reference app's Write refuses such a file whatever the new text.)
+    assert.equal(tool("write", { path: "l.txt", content: "café\n" }), "error: " + T.CC_NOT_UTF8);
+    assert.deepEqual(readFileSync(join(dir, "l.txt")), old, "never replaced");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

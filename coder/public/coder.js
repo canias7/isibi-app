@@ -540,6 +540,8 @@
     killAskedAt = Date.now();
     keyHint('Press Ctrl+X Ctrl+K again to stop ' + hs + 'Coder\u2019s replies to page comments in this chat.');
   });
+  // (Ctrl+T hides or shows the task list, as the reference app's does. Batch 8 T5.)
+  document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 't' || e.key === 'T') && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && todoToggle()) e.preventDefault(); });
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
   function firstPublishOpen(fresh) {
     const e = (fresh || []).filter((x) => x && x.type === 'page' && x.artifact && Number(x.version) === 1 && pageLinkOk(x.pageLink)).pop();
@@ -1786,13 +1788,15 @@
         (['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>' : '') +
         (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
         '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
-        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + '</p>' +
+        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
         (x.why && x.status !== 'connected' ? '<div class="cx-warnbox">' + esc(x.why) + '</div>' : '') +
+        (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox">' + esc(x.toolsFailed) + '</div>' : '') +
+        mcpSkippedHTML(x, 'cx-warnbox') +
         (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cx-warnbox">' + esc(w) + '</div>').join('') : '') +
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
         (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option>' + ['allow', 'ask', 'block'].map((p) => '<option value="' + p + '">All: ' + PERM_WORDS[p] + '</option>').join('') + '</select></div>' +
           group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
-          : '<p class="cx-desc">No tools yet: ' + (x.status === 'connected' ? 'this server offers none.' : 'connect it to see them.') + '</p>');
+          : '<p class="cx-desc">No tools yet: ' + (x.status === 'connected' ? (x.toolsFailed ? 'its list of tools could not be read. Use Reconnect to try again.' : 'this server offers none.') : 'connect it to see them.') + '</p>');
     };
     const permRow = (c, t) => '<div class="cx-tool"><span class="cx-tname">' + esc(cxTitle(t)) + (t.description ? '<span class="cx-info" title="' + esc(t.description) + '">i</span>' : '') + '</span>' +
       '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" title="' + PERM_WORDS[p] + '" aria-pressed="' + (t.perm === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
@@ -2939,6 +2943,8 @@
     if (!GLOOPY && /^\/context(?:\s+all)?$/i.test(text)) { boxEmpty(); contextCmd(); return; }
     // /usage (2026-12-09, owner approved): each /loop of this chat, its runs and the tokens they used, and the total.
     if (!GLOOPY && /^\/usage$/i.test(text)) { boxEmpty(); usageCmd(); return; }
+    // /todos (batch 8 T3, 2026-12-09; the reference app's "/todos lists the current items"): the chat's task list, in the chat.
+    if (!GLOOPY && /^\/todos$/i.test(text)) { boxEmpty(); todosCmd(); return; }
     // /memory (2026-12-01; the memory docs: "The `/memory` command lists your CLAUDE.md, CLAUDE.local.md, and other memory
     // file locations across user and project scopes … The command also lets you toggle auto memory on or off"): a screen
     // over the chat, typed by the owner only. No AI call.
@@ -3629,7 +3635,15 @@
     return '<div class="cd-wfc" data-wf-card="' + esc(run) + '" data-st="' + esc(st) + '"><div class="cd-wfc-hd">' + icon(st === 'running' ? 'run' : st === 'done' ? 'done' : 'bad') +
       '<div class="cd-wfc-tx"><div class="cd-wfc-tt">' + esc(v.name || v.description || run || 'Workflow') + '</div><div class="cd-wfc-sub">' + sub + '</div></div>' +
       '<button type="button" class="cd-wfc-chev" data-bg-tr="' + esc('wv:' + run) + '" aria-label="Open the workflow" title="Open the workflow">›</button></div>' +
-      '<div class="cd-wfc-cv"><div class="cd-wfc-flow">' + nodes.map(node).join('') + '</div></div></div>';
+      '<div class="cd-wfc-cv"><div class="cd-wfc-flow">' + nodes.map(node).join('') + '</div></div>' + wfRunningHTML(agents, st, run) + '</div>';
+  }
+  // ONE AGENT OF A RUNNING WORKFLOW STOPPED FROM ITS CARD (batch 8 WR3, 2026-12-09; the reference app: "stop one running agent
+  // of a workflow while the others continue"): under the phases, each running agent with a Stop button; the others go on.
+  function wfRunningHTML(agents, st, run) {
+    if (st !== 'running' || !run) return '';
+    const live = agents.filter((a) => a && a.status === 'running' && Number(a.n) > 0);
+    if (!live.length) return '';
+    return '<div class="cd-wfc-run">' + live.slice(0, 20).map((a) => '<div class="cd-wfc-ra"><span class="cd-wfc-sq is-r" aria-hidden="true"></span><span class="cd-wfc-rl">' + esc(String(a.label || 'agent ' + a.n)) + '</span><button type="button" class="cd-wf-skip cd-wf-stop1" data-wf-stop1="' + esc(run + ':' + a.n) + '" title="Stop this agent; the others go on" aria-label="Stop ' + esc(String(a.label || 'agent ' + a.n)) + '"><span class="cd-wf-sq" aria-hidden="true"></span>Stop</button></div>').join('') + (live.length > 20 ? '<div class="cd-wfc-rmore">+ ' + (live.length - 20) + ' more running</div>' : '') + '</div>';
   }
   // (The panel's transcript for a line's helper or workflow, from the chat itself: its prompt and its tool calls.)
   function localTranscript(want) {
@@ -3668,7 +3682,7 @@
     const groups = phases.map((x) => ({ title: x.title, detail: x.detail || '', list: agents.filter((a) => a.phase === x.title) }));
     const loose = agents.filter((a) => !phases.some((x) => x.title === a.phase));
     if (loose.length) groups.push({ title: '', detail: '', list: loose });
-    const row = (a) => '<div class="cd-wf-row" data-st="' + esc(a.status) + '"><span class="cd-wf-dot" aria-hidden="true"></span><span class="cd-wf-label">' + esc(a.label) + (a.retry ? ' (retry ' + esc(a.retry) + ')' : '') + '</span><span class="cd-wf-st">' + esc(WF_STATUS[a.status] || a.status) + '</span><span class="cd-wf-model">' + esc(a.model || '') + '</span><span class="cd-wf-tok">' + (a.tokens ? esc(wfTok(a.tokens)) + ' tokens' : '') + '</span><span class="cd-wf-time">' + esc(wfTime(a)) + '</span>' + (live && a.status === 'running' ? '<button type="button" class="cd-wf-skip" data-wf-skip="' + esc(id + ':' + a.n) + '">Skip</button>' : '') + '</div>';
+    const row = (a) => '<div class="cd-wf-row" data-st="' + esc(a.status) + '"><span class="cd-wf-dot" aria-hidden="true"></span><span class="cd-wf-label">' + esc(a.label) + (a.retry ? ' (retry ' + esc(a.retry) + ')' : '') + '</span><span class="cd-wf-st">' + esc(WF_STATUS[a.status] || a.status) + '</span><span class="cd-wf-model">' + esc(a.model || '') + '</span><span class="cd-wf-tok">' + (a.tokens ? esc(wfTok(a.tokens)) + ' tokens' : '') + '</span><span class="cd-wf-time">' + esc(wfTime(a)) + '</span>' + (live && a.status === 'running' ? '<button type="button" class="cd-wf-skip cd-wf-stop1" data-wf-stop1="' + esc(id + ':' + a.n) + '" title="Stop this agent; the others go on" aria-label="Stop ' + esc(a.label) + '"><span class="cd-wf-sq" aria-hidden="true"></span>Stop</button>' : '') + '</div>';
     const count = (l) => { const d = l.filter((a) => a.status !== 'running').length; return l.length ? d + '/' + l.length : '0'; };
     const body = (Array.isArray(v.logs) && v.logs.length ? '<div class="cd-wf-logs">' + v.logs.slice(-20).map((l) => '<div class="cd-wf-log">' + esc(l) + '</div>').join('') + '</div>' : '') +
       groups.map((g) => '<div class="cd-wf-phase"><div class="cd-wf-phead"><b>' + esc(g.title || 'Agents') + '</b>' + (g.detail ? '<span class="cd-wf-pdetail">' + esc(g.detail) + '</span>' : '') + '<span class="cd-wf-pcount">' + count(g.list) + '</span></div>' + g.list.map(row).join('') + '</div>').join('') +
@@ -3688,7 +3702,7 @@
   async function wfControl(run, what, btn) {
     const id = S.project && S.project.id;
     if (!id) return;
-    if (btn) { btn.disabled = true; btn.textContent = what.stop ? 'Stopping…' : what.pause ? 'Pausing…' : what.resume ? 'Resuming…' : what.restart ? 'Restarting…' : 'Skipping…'; }
+    if (btn) { btn.disabled = true; btn.textContent = what.stop || what.stopAgent ? 'Stopping…' : what.pause ? 'Pausing…' : what.resume ? 'Resuming…' : what.restart ? 'Restarting…' : 'Skipping…'; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, ...what }) });
     // (A STOP ON A WORKFLOW THAT HAS ENDED, live test 2026-12-02 b: "that workflow is not running" showed as an error and the
     // row stayed. Its row is cleared instead: it is already over.)
@@ -4134,7 +4148,17 @@
     // group it came in.
     let plan = '';
     // (Coder's task list titled as the reference app titles its own: "Tasks · 2/5 done". Gloopy's checklist keeps "Plan". 2026-11-14.)
-    const todoHTML = (e) => '<div class="cd-todo">' + (GLOOPY ? '<b>Plan</b>' : '<b>Tasks<span class="cd-todo-n"> · ' + (e.items || []).filter((x) => x && x.status === 'done').length + '/' + (e.items || []).length + ' done</span></b>') + (e.items || []).map((x) => '<div class="cd-todo-i is-' + esc(x.status) + '"><span class="cd-todo-box">' + (x.status === 'done' ? '✓' : x.status === 'in_progress' ? '•' : '') + '</span>' + esc(x.text) + '</div>').join('') + '</div>';
+    // THE CHECKLIST CAN BE HIDDEN AND SHOWN (batch 8 T5, 2026-12-09; the reference app's task list: Ctrl+T hides or shows it,
+    // it shows at most 5 tasks, its open or shut state is kept when the chat is opened again, and it starts shut when
+    // empty). Coder's: its title is a button (and Ctrl+T), at most 5 shown with "+ N more", the state kept per chat.
+    const todoItemHTML = (x) => '<div class="cd-todo-i is-' + esc(x.status) + '"><span class="cd-todo-box">' + (x.status === 'done' ? '✓' : x.status === 'in_progress' ? '•' : '') + '</span>' + esc(x.text) + '</div>';
+    const todoHTML = (e) => {
+      const items = e.items || [];
+      if (GLOOPY) return '<div class="cd-todo"><b>Plan</b>' + items.map(todoItemHTML).join('') + '</div>';
+      const open = todoOpen(items.length);
+      const shown = todoShown(items);
+      return '<div class="cd-todo' + (open ? '' : ' is-shut') + '"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="' + open + '" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · ' + items.filter((x) => x && x.status === 'done').length + '/' + items.length + ' done</span></b><span class="cd-caret">' + (open ? '▾' : '▸') + '</span></button>' + (open ? shown.map(todoItemHTML).join('') + (items.length > shown.length ? '<div class="cd-todo-more">+ ' + (items.length - shown.length) + ' more</div>' : '') : '') + '</div>';
+    };
     const flush = () => {
       if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       if (group.length === 1) {
@@ -4582,6 +4606,7 @@
     // reaches a tool call that needs permission, the reference app surfaces the prompt in your main session and names the subagent
     // that is asking"): from the background list's look, kept with the chat (project.lateCards), so a reload shows it too.
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
+    if (!GLOOPY && !S.running && !S.sending) out.push(bgWaitHTML());
     out.push(queueHTML());
     return out.join('');
   }
@@ -5894,7 +5919,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -6278,6 +6303,28 @@
   // /usage: THE LOOPS' RUNS AND TOKENS (2026-12-09, owner approved; the reference app's /usage has a loops breakdown). Kept by
   // this page while the app is open (LOOP_USE, filled by loopUse from each turn's result), as the loops themselves are.
   const tokWords = (n) => (Number(n) || 0).toLocaleString('en-US');
+  // /todos: THE CHAT'S TASK LIST AS IT IS NOW (batch 8 T3): the latest list Coder wrote, one line each, or that there is none.
+  const TODO_MARK = { done: '[x]', in_progress: '[~]', pending: '[ ]' };
+  function todosText(events) {
+    const last = (events || []).filter((e) => e && e.type === 'todo').at(-1);
+    const items = last && Array.isArray(last.items) ? last.items.filter((x) => x && x.text) : [];
+    if (!items.length) return 'No tasks in this chat yet.';
+    return 'Tasks · ' + items.filter((x) => x.status === 'done').length + '/' + items.length + ' done\n' + items.map((x) => (TODO_MARK[x.status] || '[ ]') + ' ' + x.text).join('\n');
+  }
+  // (T5: the checklist's open or shut state, kept per chat in this browser; with nothing saved, open when it has tasks and
+  // shut when empty. At most TODO_SHOWN tasks: from the one before the first not done, so the work at hand shows.)
+  const TODO_SHOWN = 5;
+  const todoKey = () => 'cd.todo.' + String((S.project && S.project.id) || '');
+  function todoOpen(n) { const v = devGet(todoKey()); return v === '1' ? true : v === '0' ? false : n > 0; }
+  function todoSetOpen(on) { devSet(todoKey(), on ? '1' : '0'); }
+  function todoShown(items) {
+    if (items.length <= TODO_SHOWN) return items;
+    const at = items.findIndex((x) => x && x.status !== 'done');
+    const from = Math.max(0, Math.min(items.length - TODO_SHOWN, (at < 0 ? items.length : at) - 1));
+    return items.slice(from, from + TODO_SHOWN);
+  }
+  function todoToggle() { const shut = !!(S.root && S.root.querySelector('.cd-todo.is-shut')); const any = !!(S.root && S.root.querySelector('.cd-todo-head')); if (!any) return false; todoSetOpen(shut); draw(); return true; }
+  function todosCmd() { S.events.push({ type: 'note', text: todosText(S.events), at: Date.now(), local: true }); draw(true); }
   function usageCmd() {
     const m = S.project && LOOP_USE.get(S.project.id);
     const rows = m ? [...m.entries()].map(([name, u]) => ({ name, runs: u.runs, tokens: u.tokens, last: u.last })) : [];
@@ -6337,6 +6384,10 @@
   // /mcp IN A LOCAL CHAT (2026-12-02): the chat's MCP servers (its user, project and local ones, its plugins' and the account's
   // connectors), each with its status, as the reference app's /mcp list; a project server waiting for approval has Approve and
   // Reject, the others Disable or Enable and Reconnect. container/local-mcp.mjs.
+  // CONNECTED, BUT ITS TOOLS COULD NOT BE READ (batch 8 M2, 2026-12-09; the reference app's "connected · tools fetch failed").
+  const MCP_TOOLS_FAILED = 'tools fetch failed';
+  // (Batch 8 TS3: the tools left out because the model's API would refuse their schema, each with why.)
+  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use their schema): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
   const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'], 'needs authentication': ['!', 'Needs sign-in'] };
   const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
   // ADDING AND MANAGING THIS COMPUTER'S CONNECTORS (2026-12-09; the reference app's `mcp add`, its scopes and /mcp): the
@@ -6510,9 +6561,11 @@
       // (2026-12-09: Sign in and Clear sign-in for a web connector, Remove for one saved on this computer.)
       const more = !local ? '' : (x.kind === 'web' && (x.status === 'needs authentication' || (x.status === 'failed' && !x.signedIn)) ? btn('signin', 'Sign in') : '') + (x.kind === 'web' && x.signedIn ? btn('signout', 'Clear sign-in') : '') + (x.removable ? btn('remove', 'Remove') : '');
       const all = acts + more;
-      return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + (MCP_KIND[x.kind] ? ' · ' + MCP_KIND[x.kind] : '') + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's') : '') + '</span></div>'
+      return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + (MCP_KIND[x.kind] ? ' · ' + MCP_KIND[x.kind] : '') + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? (x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's')) : '') + '</span></div>'
         + (x.shown ? '<code class="cd-mcp-cmd">' + esc(x.shown) + '</code>' : '')
         + (x.why && x.status !== 'connected' ? '<div class="cd-mcp-why">' + esc(x.why) + '</div>' : '')
+        + (x.status === 'connected' && x.toolsFailed ? '<div class="cd-mcp-why">' + esc(x.toolsFailed) + '</div>' : '')
+        + mcpSkippedHTML(x, 'cd-mcp-why')
         + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">⚠ ' + esc(w) + '</div>').join('') : '')
         + (x.saved && local ? '<div class="cd-mcp-why">Saved for: ' + esc(x.saved) + '</div>' : '')
         + (all ? '<div class="cd-mcp-acts">' + all + '</div>' : '') + '</li>';
@@ -7194,6 +7247,35 @@
   // answer said "running", so "Workflow · 2 running" stayed after it ended, and after a reload. Once the turn is over, its
   // row stays only while the machine's background list still has it running.)
   const bgOnce = (rows) => { const seen = new Set(); return rows.filter((b) => { const k = b && bgIsHelper(b) && b.agentId ? b.helper + ':' + (b.parentEv ? b.evId : b.agentId) : ''; if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); };
+  // "WAITING FOR N BACKGROUND AGENTS TO FINISH" (batch 8 WR7, 2026-12-09; the reference app's changelog: after the answer, a
+  // timer reads "Waiting for N background agents/workflows to finish", then the total time): under the chat's last answer
+  // while its helpers or workflows still run, with the time since the answer; once they are all done, how long it took. Kept
+  // per chat while the page is open (S.bgWait: chat → { at, n, kinds, doneMs }).
+  function bgWaitWords(agents, workflows) {
+    const parts = [];
+    if (agents) parts.push(agents + ' background agent' + (agents === 1 ? '' : 's'));
+    if (workflows) parts.push(workflows + ' workflow' + (workflows === 1 ? '' : 's'));
+    return 'Waiting for ' + parts.join(' and ') + ' to finish';
+  }
+  const bgWaitClock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
+  function bgWaitHTML() {
+    const id = S.project && S.project.id;
+    if (!id) return '';
+    if (!(S.bgWait instanceof Map)) S.bgWait = new Map();
+    let rows = [];
+    try { rows = bgLive().concat(chatHelperRows()).filter((b) => b && !b.ended && (b.helper === 'agent' || b.helper === 'workflow' || b.wfRun)); } catch (er) { rows = []; }
+    const seen = new Set(); rows = rows.filter((b) => { const k = String(b.wfRun || b.agentId || b.evId || b.id); if (seen.has(k)) return false; seen.add(k); return true; });
+    const workflows = rows.filter((b) => b.helper === 'workflow' || b.wfRun).length, agents = rows.length - workflows;
+    let w = S.bgWait.get(id);
+    const lastAt = Number(((S.events || []).filter((e) => e && e.type === 'done').at(-1) || {}).at) || 0;
+    if (rows.length) {
+      if (!w || w.doneMs !== undefined || w.after !== lastAt) { w = { at: Date.now(), after: lastAt }; S.bgWait.set(id, w); }
+      if (!S.bgWaitT) S.bgWaitT = setInterval(() => { const el = S.root && S.root.querySelector('.cd-bgwait[data-live] .cd-bgwait-t'); const ww = S.bgWait && S.project && S.bgWait.get(S.project.id); if (!el || !ww || ww.doneMs !== undefined) { clearInterval(S.bgWaitT); S.bgWaitT = null; return; } el.textContent = bgWaitClock(Date.now() - ww.at); }, 1000);
+      return '<div class="cd-bgwait" data-live><span class="cd-bgwait-dot" aria-hidden="true"></span>' + esc(bgWaitWords(agents, workflows)) + ' · <span class="cd-bgwait-t">' + esc(bgWaitClock(Date.now() - w.at)) + '</span></div>';
+    }
+    if (w && w.doneMs === undefined) w.doneMs = Date.now() - w.at;
+    return w && w.after === lastAt ? '<div class="cd-bgwait is-done">Background work finished · ' + esc(bgWaitClock(w.doneMs)) + '</div>' : '';
+  }
   function bgLive() {
     const wfStillLive = (w) => S.running || bgList().some((b) => b && b.helper === 'workflow' && !b.ended && b.agentId === w.wfRun);
     const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[w.wfRun]) && wfStillLive(w));
@@ -9196,7 +9278,7 @@
   // so `/mcp` typed in a local chat went to the AI as words and the MCP window, the only place with Approve for a project's
   // .mcp.json servers, never opened. And /resume (/continue), the reference's "Resume a conversation by ID or name, or open
   // the session picker": here the chats are the list on the left, so it says that instead of going to the AI as words.)
-  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|usage|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|plugin|plugins|mcp|resume|continue)(?:\s|$)/i;
+  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|usage|todos|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|plugin|plugins|mcp|resume|continue)(?:\s|$)/i;
   const LOCAL_RESUME_NOTE = '/resume · Your chats are in the list on the left, newest first: pick one to go on with it.';
   // TYPED NAMES FOR WHAT IS A BUTTON OR A PAGE (the owner, 2026-12-06: "ok start on that"), with the reference app's names:
   // /config (and /settings) opens Settings, /skills the Skills page, /hooks the hooks box in Settings (/artifacts
@@ -9378,6 +9460,7 @@
       if (/^\/compact(?:\s|$)/i.test(t)) return localSend(t, { compact: t.replace(/^\/compact\s*/i, '').trim() });
       if (/^\/context(?:\s+all)?$/i.test(t)) { boxEmpty(); contextCmd(); return; }
       if (/^\/usage$/i.test(t)) { boxEmpty(); usageCmd(); return; }
+      if (/^\/todos$/i.test(t)) { boxEmpty(); todosCmd(); return; }
       if (/^\/(tasks|bashes)$/i.test(t)) { boxEmpty(); openBgPanel(); return; }
       if (/^\/workflows$/i.test(t)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
       if (/^\/status$/i.test(t)) { boxEmpty(); statusCmd(); return; }
@@ -10259,7 +10342,7 @@
       return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true, name: r.body.name, path: r.body.path, ...(r.body.personal ? { personal: true } : {}) } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be saved.' } };
     }
     if (post && typeof b.workflow === 'string') {
-      const what = b.stop === true ? { stop: true } : b.pause === true ? { pause: true } : b.resume === true ? { resume: true } : { agent: b.agent, ...(b.restart === true ? { restart: true } : {}) };
+      const what = b.stop === true ? { stop: true } : b.pause === true ? { pause: true } : b.resume === true ? { resume: true } : { agent: b.agent, ...(b.restart === true ? { restart: true } : b.stopAgent === true ? { stopAgent: true } : {}) };
       const r = await localCall('POST', '/wfctl', { run: b.workflow, ...what }).catch(() => null);
       return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be done.' } };
     }
@@ -11340,6 +11423,8 @@
     on('[data-wf-filter]', 'click', () => { S.wfFilter = WF_FILTERS[(WF_FILTERS.indexOf(S.wfFilter || 'all') + 1) % WF_FILTERS.length]; draw(); });
     on('[data-wf-save]', 'click', (e) => { wfSave(e.currentTarget.dataset.wfSave, e.currentTarget, e.currentTarget.dataset.wfWhere); });
     on('[data-wf-skip]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfSkip).split(':'); wfControl(run, { agent: Number(n) }, e.currentTarget); });
+    // (Batch 8 WR3: Stop on one running agent of a workflow's card; the others go on.)
+    on('[data-wf-stop1]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfStop1).split(':'); wfControl(run, { agent: Number(n), stopAgent: true }, e.currentTarget); });
     on('[data-wf-toggle]', 'click', (e) => {
       const id = e.currentTarget.dataset.wfToggle, open = e.currentTarget.getAttribute('aria-expanded') === 'true';
       if (!(S.wfShut instanceof Set)) S.wfShut = new Set();
@@ -11841,6 +11926,7 @@
     on('.cd-elicit input.cd-el-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = elCard(e.currentTarget) && elCard(e.currentTarget).querySelector('[data-el-accept]'); if (b && !b.disabled) b.click(); } });
     on('#cdEarlier', 'click', () => { S.showEarlier = true; draw(); });
     on('.cd-group-head', 'click', (e) => { const k = e.currentTarget.dataset.group; S.open[k] = !S.open[k]; draw(); });
+    on('[data-todo-toggle]', 'click', () => { todoToggle(); });
     on('.cd-init-head', 'click', (e) => { const k = e.currentTarget.dataset.init; S.open[k] = !S.open[k]; draw(); });
     on('.cd-start', 'click', (e) => send(e.currentTarget.dataset.answer));
     on('#cdStop', 'click', stop);

@@ -101,7 +101,7 @@ return { found }`;
   const prompts = [];
   let mi = 0;
   // (A workflow runs in the background, as Claude Code's: the call answers at once, and its result is a task notification.)
-  const main = [say("", [call("workflow", { script, args: { files: ["a.js", "b.js", "c.js", "d.js"] } }, "w1")]), say("Launched."), say("", [call("workflow", { resumeFromRunId: "wf-1" }, "w2")]), say("Launched again."), say("ok")];
+  const main = [say("", [call("workflow", { script, args: { files: ["a.js", "b.js", "c.js", "d.js"] } }, "w1")]), say("Launched."), say("", [call("workflow", { resumeFromRunId: "wf_1" }, "w2")]), say("Launched again."), say("ok")];
   let live = 0, peak = 0;
   const send = async (req) => {
     if (isSub(req)) {
@@ -112,14 +112,14 @@ return { found }`;
     return main[Math.min(mi++, main.length - 1)];
   };
   const r = await A.runCoder(base(send, { workflowStep: G.workflowStep }), opts("review"));
-  assert.match(toolAnswer(r, "w1"), /^Workflow launched in the background\.\ntaskId: wf-1 · taskType: local_workflow · runId: wf-1\nworkflowName: review\nsummary: review files/);
-  const w1 = wfResult(r, "wf-1");
-  assert.match(w1, /^workflow “review” · runId wf-1 · 4 agents run/);
+  assert.match(toolAnswer(r, "w1"), /^Workflow launched in the background\.\ntaskId: wf_1 · taskType: local_workflow · runId: wf_1\nworkflowName: review\nsummary: review files/);
+  const w1 = wfResult(r, "wf_1");
+  assert.match(w1, /^workflow “review” · runId wf_1 · 4 agents run/);
   assert.match(w1, /## Review\nreviewed 4/);
   assert.deepEqual(JSON.parse(w1.split("result:\n")[1]), { found: [{ ok: true }, { ok: false }, { ok: true }, { ok: true }] });
   assert.ok(peak <= 3, "at most 3 at once, was " + peak);
   assert.equal(prompts.length, 4, "the resumed run reused all four");
-  assert.match(wfResult(r, "wf-2"), /runId wf-2 · 0 agents run/);
+  assert.match(wfResult(r, "wf_2"), /runId wf_2 · 0 agents run/);
   assert.match(prompts[0], /JSON Schema/);
 });
 

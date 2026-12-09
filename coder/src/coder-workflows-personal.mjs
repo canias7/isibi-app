@@ -62,6 +62,6 @@ export async function personalWorkflowsRoute(request, bucket, uid) {
 /** A chat's saved workflow runs from its steps, the newest of each run: [{ run, data }], at most 20. */
 export function wfRunsFrom(events) {
   const by = new Map();
-  for (const e of Array.isArray(events) ? events : []) if (e && e.type === "wfrun" && /^wf-\d{1,6}$/.test(String(e.run)) && typeof e.data === "string" && e.data.length <= RUN_SAVE_MAX) { by.delete(e.run); by.set(e.run, e.data); }
+  for (const e of Array.isArray(events) ? events : []) if (e && e.type === "wfrun" && /^wf[-_]\d{1,6}$/.test(String(e.run)) && typeof e.data === "string" && e.data.length <= RUN_SAVE_MAX) { by.delete(e.run); by.set(e.run, e.data); }
   return [...by].slice(-20).map(([run, data]) => ({ run, data }));
 }

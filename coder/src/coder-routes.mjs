@@ -3411,7 +3411,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     // A WORKFLOW'S AGENT SKIPPED, OR THE RUN STOPPED (the chat's workflow block and the background list). 2026-11-30.
     if (request.method === "POST" && typeof body.workflow === "string") {
-      if (!/^wf-\d{1,6}$/.test(body.workflow)) return json({ error: "no such workflow" }, 400);
+      if (!/^wf[-_]\d{1,6}$/.test(body.workflow)) return json({ error: "no such workflow" }, 400);
       // (Save the run's script as a command: the reference /workflows "s". 2026-12-01.)
       if (body.save === true) {
         // (The run's script as kept with the chat's steps: the machine's own copy is in the sandbox's /tmp. 2026-12-02.)
@@ -3429,7 +3429,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (Pause, resume and an agent's restart too: Claude Code's /workflows p and r. recheck-workflows-1201.)
       const whole = body.stop === true || body.pause === true || body.resume === true;
       if (!whole && !(Number.isInteger(body.agent) && body.agent > 0 && body.agent <= 1000)) return json({ error: "give agent or stop" }, 400);
-      const w = await post("/wfctl", { project: id, run: body.workflow, ...(body.stop === true ? { stop: true } : body.pause === true ? { pause: true } : body.resume === true ? { resume: true } : { agent: body.agent, ...(body.restart === true ? { restart: true } : {}) }) }).then((r) => r.json()).catch(() => null);
+      const w = await post("/wfctl", { project: id, run: body.workflow, ...(body.stop === true ? { stop: true } : body.pause === true ? { pause: true } : body.resume === true ? { resume: true } : { agent: body.agent, ...(body.restart === true ? { restart: true } : body.stopAgent === true ? { stopAgent: true } : {}) }) }).then((r) => r.json()).catch(() => null);
       return w && w.ok === true ? json({ ok: true }) : json({ error: (w && w.why) || "Coder's machine could not be reached" }, 409);
     }
     let stopped = null;

@@ -127,7 +127,7 @@ test("LLF2 a background workflow whose step 2 asks after the turn ended: the car
       assert.equal(AG.OUTPUT_DIR, agents);
       assert.equal(AG.RUNS_DIR, join(agents, "workflow-runs"));
       const launched = st.events.find((e) => e.type === "result" && /Workflow launched/.test(e.output || ""));
-      assert.match(launched.output, new RegExp("scriptPath: " + join(agents, "workflow-runs").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/wf-\\d+\\.js"));
+      assert.match(launched.output, new RegExp("scriptPath: " + join(agents, "workflow-runs").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/wf_\\d+\\.js"));
       assert.ok(existsSync(join(agents, "workflow-runs")));
       // The wake's turn tells Coder: the runner starts it (the page sends it with wake), and refuses one with nothing to tell.
       assert.equal((await r.call("POST", "/turn", turnBody("local-wf1", { wake: true, text: "" }))).status, 200);

@@ -46,8 +46,8 @@ test("pause holds new agents until resume; restart starts the running agent over
   }, { wfLive: live });
   const script = "export const meta = { name: 'p', description: 'd' }\nconst a = await agent('first', { label: 'one' });\nconst b = await agent('second', { label: 'two' });\nreturn [a, b];";
   const p = G.agentToolCall({ id: "w1", name: "workflow", args: { script } }, k);
-  for (let i = 0; i < 300 && !live.get("wf-1"); i++) await wait(10);
-  const c = live.get("wf-1");
+  for (let i = 0; i < 300 && !live.get("wf_1"); i++) await wait(10);
+  const c = live.get("wf_1");
   for (let i = 0; i < 300 && !(views.at(-1) && views.at(-1).agents.length); i++) await wait(10);
   assert.ok(c.pause(true));
   assert.ok(c.restart(1), "the running agent restarts");

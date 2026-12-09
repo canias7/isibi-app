@@ -1410,8 +1410,9 @@ test("CD244 write does not replace a file that is not valid UTF-8 (an old encodi
   const { CC_NOT_UTF8 } = await import("../container/coder-tools.mjs");
   assert.equal(await write("old.txt", "caf�\n"), "error: " + CC_NOT_UTF8);
   assert.deepEqual(await readFile(join(dir, "old.txt")), old, "untouched");
-  assert.match(await write("old.txt", "café\n"), /^The file old\.txt has been updated successfully\./);
-  assert.equal(await readFile(join(dir, "old.txt"), "utf8"), "café\n");
+  // (batch 8 W1, 2026-12-09: refused whatever the new text, as the reference app since v2.1.299.)
+  assert.equal(await write("old.txt", "café\n"), "error: " + CC_NOT_UTF8);
+  assert.deepEqual(await readFile(join(dir, "old.txt")), old, "still untouched");
   await unlink(join(dir, "old.txt"));
   assert.match(await write("old.txt", "café\n"), /^File created successfully at: old\.txt \(file state is current in your context — no need to Read it back\)$/, "deleted first: a new file");
   assert.equal(await readFile(join(dir, "old.txt"), "utf8"), "café\n");

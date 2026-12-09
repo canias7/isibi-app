@@ -105,7 +105,7 @@ test("WF1 the input, checked as Claude Code checks it before any hook: its schem
 });
 
 test("WF2 Claude Code's three settings under Coder's names (a repository's CLAUDE_CODE_ ones mapped to them): off, the cache's time and the deadline, plain digits only", () => {
-  assert.deepEqual(W.webFetchSettings({}), { off: "", cacheTtlMs: 900000, deadlineMs: 300000 });
+  assert.deepEqual(W.webFetchSettings({}), { off: "", cacheTtlMs: 900000, deadlineMs: 300000, silenceMs: 30000 });
   assert.equal(W.webFetchSettings({ CODER_DISABLE_WEB_FETCH: "1" }).off, "CODER_DISABLE_WEB_FETCH");
   assert.equal(W.webFetchSettings({ CODER_DISABLE_WEB_FETCH: "true" }, () => "CLAUDE_CODE_DISABLE_WEB_FETCH").off, "CLAUDE_CODE_DISABLE_WEB_FETCH");
   assert.equal(W.webFetchSettings({ CODER_DISABLE_WEB_FETCH: "0" }).off, "");

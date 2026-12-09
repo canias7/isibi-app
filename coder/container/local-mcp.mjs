@@ -142,6 +142,10 @@ export function writeChoices(file, c) {
  * "not configured" (a remote server with an empty url), "skipped" (a reserved name, type sdk, a duplicate) or "failed" (a
  * type Coder can't start). `plugins`: [{ plugin, id, root, data, servers: { name: config } }] (local-plugins.mjs).
  */
+/** How long a call waits for a server still connecting (batch 8 TS4; the reference app's 10 seconds). */
+export const CONNECTING_WAIT_MS = 10_000;
+/** Whether a server's tool loads upfront: the server's own `alwaysLoad` (true or false) over the tool's mark (batch 8 TS1). */
+export const serverAlwaysLoad = (config, t) => (config && config.alwaysLoad === true ? true : config && config.alwaysLoad === false ? false : !!(t && t.alwaysLoad === true));
 export function readServers({ home = "", folder = "", env = {}, plugins = [], choices = null, trusted = true } = {}) {
   const cj = (home && readJson(join(home, ".coder.json"))) || {};
   const proj = obj(obj(cj.projects)[folder]);
@@ -373,7 +377,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   }
   // (A call bounded by the idle window; a remote server lost mid-call reconnected, up to five tries, then the call made again.)
   // (A server's tools in Coder's form, read again when it says its list changed: watch. 2026-12-09.)
-  const toolsOf = (row, s) => s.tools.map((t) => ({ ...t, name: t.name.toLowerCase(), orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key }));
+  // (A SERVER'S OWN alwaysLoad, batch 8 TS1, 2026-12-09; the reference app's MCP docs: `"alwaysLoad": true` in a server's config
+  // loads all its tools upfront even with tool search, false defers them all, over each tool's own
+  // _meta["anthropic/alwaysLoad"]; unset, each tool's own mark.)
+  const toolsOf = (row, s) => s.tools.map((t) => { const { alwaysLoad, ...rest } = t; return { ...rest, ...(serverAlwaysLoad(row.config, t) ? { alwaysLoad: true } : {}), name: t.name.toLowerCase(), orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key }; });
   function watch(rec, s) {
     rec.tools = toolsOf(rec.row, s);
     s.onChange = (kind) => { if (rec.session !== s) return; if (kind === "tools") rec.tools = toolsOf(rec.row, s); rec.listChanged = (rec.listChanged || 0) + 1; };
@@ -431,10 +438,18 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     },
     has(name) { return [...live.values()].some((r) => r.tools.some((t) => t.name === name && permOf(r, t) !== "block")); },
     async call(name, args, opts) {
-      for (const r of live.values()) {
-        const t = r.tools.find((x) => x.name === name);
-        if (t && permOf(r, t) === "block") return { text: "error: " + r.row.name + ": " + t.tool + " is set to Never on the Connectors page", isError: true };
-        if (t && r.session) return callOn(r, t, args);
+      // (A TOOL OF A SERVER STILL CONNECTING, batch 8 TS4, 2026-12-09; the reference app's MCP docs: on resume, a call to a
+      // tool whose server is still connecting waits up to 10 seconds for it before "No such tool available".)
+      for (let held = false; ; held = true) {
+        for (const r of live.values()) {
+          const t = r.tools.find((x) => x.name === name);
+          if (t && permOf(r, t) === "block") return { text: "error: " + r.row.name + ": " + t.tool + " is set to Never on the Connectors page", isError: true };
+          if (t && r.session) return callOn(r, t, args);
+        }
+        const coming = [...live.values()].filter((r) => r.connecting && !r.session).map((r) => r.connecting);
+        if (held || !coming.length) break;
+        let timer = null;
+        await Promise.race([Promise.allSettled(coming), new Promise((ok) => { timer = setTimeout(ok, CONNECTING_WAIT_MS); })]).finally(() => clearTimeout(timer));
       }
       if (account && typeof account.call === "function") return account.call(name, args, opts);
       return { text: "error: No such tool available: " + name, isError: true };
@@ -472,6 +487,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const local = [...live.values()].filter((r) => r.error).map((r) => ({ name: r.row.name, error: r.error.slice(0, 300) }));
       return [...local, ...(Array.isArray(acct.connectorsFailed) ? acct.connectorsFailed : [])].slice(0, 20);
     },
+    /** The tools left out for a schema the model's API would refuse: [{ name, tool, why }] (batch 8 TS3). */
+    leftOut() { return [...live.values()].filter((r) => r.session && Array.isArray(r.session.skipped)).flatMap((r) => r.session.skipped.map((x) => ({ name: r.row.name, tool: x.tool, why: x.why }))).slice(0, 20); },
     waiting() { return Array.isArray(acct.connectorsWaiting) ? acct.connectorsWaiting.slice(0, 20) : []; },
     account() { return acct; },
     /** Whether the folder's settings are trusted ("Trust this folder's settings"), from each turn. */
@@ -495,6 +512,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         return { name: r.name, scope: r.scope, type: r.type, kind: web || r.type === "ws" ? "web" : r.type === "stdio" ? "computer" : r.type, saved: SAVED_IN[r.scope] || "", shown: r.shown, status, why: r.status !== "ready" ? r.why : l && l.error ? l.error : "", warnings: r.warnings, tools: l && l.session ? l.tools.length : 0, toolNames: l && l.session ? l.tools.map((t) => t.tool).slice(0, 100) : [],
           toolList: l && l.session ? l.tools.slice(0, 200).map((t) => ({ tool: t.tool, description: String(t.description || "").slice(0, 300), readOnly: t.readOnly === true, perm: permOf(l, t) || "ask" })) : [],
           prompts: l && l.session && Array.isArray(l.session.prompts) ? l.session.prompts.slice(0, 50).map((x) => ({ name: x.name, description: x.description, command: "/" + r.key + ":" + x.name })) : [],
+          ...(l && l.session && l.session.toolsFailed ? { toolsFailed: String(l.session.toolsFailed).slice(0, 300) } : {}),
+          ...(l && l.session && Array.isArray(l.session.skipped) && l.session.skipped.length ? { skipped: l.session.skipped.slice(0, 50) } : {}),
           signedIn: web && !!auths.get(endpointOf(r.config)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope) };
       });
       // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)

@@ -87,7 +87,7 @@ for (const dark of [false, true]) test("WC2 the page" + (dark ? " (dark)" : "") 
     assert.match(await run.locator(".cd-wfc-sub").textContent(), /^Workflow · 41 agents · 7m \d+s · 3 phases$/);
     const nodes = await run.locator(".cd-wfc-nd").evaluateAll((l) => l.map((n) => [n.className, n.querySelector(".cd-wfc-nt").textContent, n.querySelector(".cd-wfc-nc").textContent, n.querySelectorAll(".cd-wfc-sq").length]));
     assert.deepEqual(nodes, [["cd-wfc-nd is-done", "✓Read docs", "8 agents · 8/8", 8], ["cd-wfc-nd is-run", "Compare", "33 agents · 31/33 · 1 failed", 33], ["cd-wfc-nd is-wait", "○Report", "0 agents · 0/0", 0]]);
-    assert.equal(await run.locator(".cd-wfc-sq.is-r").count(), 2);
+    assert.equal(await run.locator(".cd-wfc-nd .cd-wfc-sq.is-r").count(), 2);
     assert.equal(await run.locator(".cd-wfc-sq.is-f").count(), 1);
     assert.equal(await run.locator(".cd-wfc-ln").count(), 2, "arrows between the phases");
     assert.equal(await done.getAttribute("data-st"), "done");

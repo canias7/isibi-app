@@ -1378,6 +1378,12 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f textarea, .cd-fbq .cd-fbcard-scope { border: 1px solid #595550 }
 #gfApp .cd-fbq .cd-fbcard-tr, .cd-fbq .cd-fbcard-tr { color: #b9b5ae }
 #gfApp .cd-fbq .cd-fbcard-err, .cd-fbq .cd-fbcard-err { color: #da746c }
+#gfApp .cd-todo-head .cd-caret { color: #85837f }
+#gfApp .cd-todo-more { color: #85837f }
+#gfApp .cd-bgwait { color: #a1a09e }
+#gfApp .cd-bgwait.is-done { color: #85837f }
+#gfApp .cd-wfc-rl { color: #cfcecc }
+#gfApp .cd-wfc-rmore { color: #85837f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

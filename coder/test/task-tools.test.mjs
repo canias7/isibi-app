@@ -340,14 +340,17 @@ test("TK8 the page: in Coder's chat a checklist update doesn't split a run of co
   assert.match(ui, /\n\s+group = \[\];\n\s+if \(plan\) \{ out\.push\(plan\); plan = ''; \}\n\s+\};/);
   assert.match(ui, /else if \(e\.type === 'todo'\) \{ if \(S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'todo'\)\) return; out\.push\(todoHTML\(e\)\); \}/);
   // The checklist itself, as before: ✓ done, • in progress.
-  const src = ui.slice(ui.indexOf("const todoHTML = (e) =>") + "const todoHTML = ".length, ui.indexOf(";\n", ui.indexOf("const todoHTML = (e) =>")));
+  // (batch 8 T5, 2026-12-09: the head folds the list; the item rows are their own function.)
+  const iStart = ui.indexOf("const todoItemHTML = (x) =>"), hStart = ui.indexOf("const todoHTML = (e) =>");
+  const src = "(() => { " + ui.slice(iStart, ui.indexOf("\n", iStart)) + "\n" + ui.slice(hStart, ui.indexOf("\n    };", hStart) + 7) + "\nreturn todoHTML; })()";
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const items = [{ text: "Add <tests>", status: "done" }, { text: "Running tests", status: "in_progress" }, { text: "Ship", status: "pending" }];
   const rows = '<div class="cd-todo-i is-done"><span class="cd-todo-box">✓</span>Add &lt;tests&gt;</div><div class="cd-todo-i is-in_progress"><span class="cd-todo-box">•</span>Running tests</div><div class="cd-todo-i is-pending"><span class="cd-todo-box"></span>Ship</div></div>';
   // Coder's task list titled as Claude Code 2.1.325 titles its own ("Tasks", then " · 1/3 done"; the docs: "Task list");
   // Gloopy's checklist keeps "Plan".
-  assert.equal(new Function("esc", "GLOOPY", "return " + src)(esc, false)({ items }), '<div class="cd-todo"><b>Tasks<span class="cd-todo-n"> · 1/3 done</span></b>' + rows);
-  assert.equal(new Function("esc", "GLOOPY", "return " + src)(esc, true)({ items }), '<div class="cd-todo"><b>Plan</b>' + rows);
+  const make = (g) => new Function("esc", "GLOOPY", "todoOpen", "todoShown", "return " + src)(esc, g, () => true, (x) => x);
+  assert.equal(make(false)({ items }), '<div class="cd-todo"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="true" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · 1/3 done</span></b><span class="cd-caret">▾</span></button>' + rows);
+  assert.equal(make(true)({ items }), '<div class="cd-todo"><b>Plan</b>' + rows);
   assert.match(read("public/coder.css"), /\n\.cd-todo-n\{font-weight:400;text-transform:none;letter-spacing:0\}\n/);
 });
 

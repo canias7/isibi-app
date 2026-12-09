@@ -198,8 +198,15 @@ export function webFetchSettings(vars, nameOf = (n) => n) {
   const off = /^(1|true|yes|on)$/i.test(String(v.CODER_DISABLE_WEB_FETCH ?? "").trim());
   const ttl = typeof v.CODER_WEBFETCH_CACHE_TTL_MS === "string" && /^\d+$/.test(v.CODER_WEBFETCH_CACHE_TTL_MS) && Number(v.CODER_WEBFETCH_CACHE_TTL_MS) > 0 ? Number(v.CODER_WEBFETCH_CACHE_TTL_MS) : WEBFETCH_CACHE_TTL_MS;
   const dl = typeof v.CODER_WEBFETCH_DEADLINE_MS === "string" && /^\d+$/.test(v.CODER_WEBFETCH_DEADLINE_MS) ? Math.min(Number(v.CODER_WEBFETCH_DEADLINE_MS), 2147483647) : WEBFETCH_DEADLINE_MS;
-  return { off: off ? String(nameOf("CODER_DISABLE_WEB_FETCH") || "CODER_DISABLE_WEB_FETCH") : "", cacheTtlMs: ttl, deadlineMs: dl };
+  // (Batch 8 WF1, 2026-12-09: CODER_WEBFETCH_SILENCE_MS, the reference app's CLAUDE_CODE_WEBFETCH_SILENCE_MS: how long a fetch
+  // may go with no data before it fails, "No data for 30s"; plain digits, 0 turns it off; the default 30000.)
+  const quiet = typeof v.CODER_WEBFETCH_SILENCE_MS === "string" && /^\d+$/.test(v.CODER_WEBFETCH_SILENCE_MS) ? Math.min(Number(v.CODER_WEBFETCH_SILENCE_MS), 2147483647) : WEBFETCH_SILENCE_MS;
+  return { off: off ? String(nameOf("CODER_DISABLE_WEB_FETCH") || "CODER_DISABLE_WEB_FETCH") : "", cacheTtlMs: ttl, deadlineMs: dl, silenceMs: quiet };
 }
+/** A fetch with no data for this long fails (batch 8 WF1; the reference app's default, 30 s). */
+export const WEBFETCH_SILENCE_MS = 30_000;
+/** Its words: "No data for 30s". */
+export const NO_DATA = (ms) => "No data for " + Math.round(ms / 1000) + "s";
 
 // ── CLAUDE CODE'S PRE-APPROVED DOCUMENTATION SITES AND ITS RULES' DOMAINS ─────
 // (coder-webfetch-sites.mjs: Coder's Worker loads them with the permission rules, and it has no Node modules.)
@@ -919,6 +926,32 @@ export function binaryType(contentType) {
   if (n === "application/x-www-form-urlencoded") return false;
   return true;
 }
+/**
+ * WHAT A GENERIC BINARY REALLY IS (batch 8 WF2): for application/octet-stream (or no type at all, with binary bytes), the
+ * file's first bytes: a PDF, PNG, JPEG, GIF, WebP, BMP or TIFF, or a zip that is a Word, Excel or PowerPoint file (its
+ * "word/", "xl/" or "ppt/" part near the start). Anything else keeps the type it came with.
+ */
+export function sniffType(contentType, body) {
+  const n = String(contentType || "").split(";")[0].trim().toLowerCase();
+  if (n && n !== "application/octet-stream" && n !== "binary/octet-stream") return contentType;
+  const b = Buffer.isBuffer(body) ? body : Buffer.from(body || "");
+  const starts = (...bytes) => bytes.every((x, i) => b[i] === x);
+  if (starts(0x25, 0x50, 0x44, 0x46, 0x2d)) return "application/pdf";
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (b.subarray(0, 6).toString("latin1") === "GIF87a" || b.subarray(0, 6).toString("latin1") === "GIF89a") return "image/gif";
+  if (b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  if (starts(0x42, 0x4d) && b.length > 26) return "image/bmp";
+  if (starts(0x49, 0x49, 0x2a, 0x00) || starts(0x4d, 0x4d, 0x00, 0x2a)) return "image/tiff";
+  if (starts(0x50, 0x4b, 0x03, 0x04)) {
+    const head = b.subarray(0, 4096).toString("latin1");
+    if (/word\//.test(head)) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    if (/xl\//.test(head)) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    if (/ppt\//.test(head)) return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    return n ? contentType : "application/zip";
+  }
+  return contentType;
+}
 /** A content type as Claude Code names it in its note ("unknown content type" when it has none). */
 export function typeShown(contentType) { return (/^[\w!#$&^.+-]{1,64}\/[\w!#$&^.+-]{1,64}/.exec(String(contentType || "")) || [])[0] || "unknown content type"; }
 const EXTENSIONS = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp", "image/tiff": "tiff", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico", "application/zip": "zip", "application/gzip": "gz", "application/x-gzip": "gz", "application/x-tar": "tar", "application/msword": "doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx", "application/vnd.ms-excel": "xls", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx", "application/vnd.ms-powerpoint": "ppt", "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/ogg": "ogg", "video/mp4": "mp4", "video/webm": "webm", "font/woff2": "woff2", "font/woff": "woff", "application/wasm": "wasm" };
@@ -940,10 +973,13 @@ export const requestError = (message, code) => Object.assign(new Error(message),
  * when the chat's network list is on (`proxy`), else straight, a name's addresses checked as it connects (`lookup`).
  * → { status, statusText, headers, body } (`body` only for a 2xx).
  */
-export function requestOnce(url, { signal = null, proxy = "", lookup = undefined, headers = {} } = {}) {
+export function requestOnce(url, { signal = null, proxy = "", lookup = undefined, headers = {}, silenceMs = 0 } = {}) {
   return new Promise((resolve, reject) => {
-    let settled = false, req = null;
-    const done = (fn, v) => { if (settled) return; settled = true; if (signal) signal.removeEventListener("abort", onAbort); fn(v); };
+    let settled = false, req = null, quietTimer = null;
+    const done = (fn, v) => { if (settled) return; settled = true; if (quietTimer) clearTimeout(quietTimer); if (signal) signal.removeEventListener("abort", onAbort); fn(v); };
+    // (NO DATA FOR silenceMs: from the start and after each piece that comes in, batch 8 WF1.)
+    const heard = () => { if (!(silenceMs > 0) || settled) return; if (quietTimer) clearTimeout(quietTimer); quietTimer = setTimeout(() => fail(requestError(NO_DATA(silenceMs), "ESILENCE")), silenceMs); if (typeof quietTimer.unref === "function") quietTimer.unref(); };
+    heard();
     const fail = (e) => { done(reject, e); try { if (req) req.destroy(); } catch { /* gone */ } };
     const onAbort = () => fail(Object.assign(new Error("aborted"), { name: "AbortError", aborted: true }));
     if (signal) { if (signal.aborted) return onAbort(); signal.addEventListener("abort", onAbort, { once: true }); }
@@ -986,6 +1022,7 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
       opts.host = viaGate.hostname; opts.port = viaGate.port || 80; opts.path = u.href; opts.headers.host = u.host;
     } else if (lookup) opts.lookup = lookup;
     const onRes = (res) => {
+      heard();
       const status = res.statusCode || 0;
       const base = { status, statusText: res.statusMessage || "", headers: res.headers };
       if (status < 200 || status >= 300) { res.resume(); done(resolve, { ...base, body: null }); try { req.destroy(); } catch { /* gone */ } return; }
@@ -999,6 +1036,7 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
       const chunks = [];
       let size = 0;
       stream.on("data", (chunk) => {
+        heard();
         size += chunk.length;
         if (size > WEBFETCH_MAX_BYTES) { fail(requestError(TOO_BIG(WEBFETCH_MAX_BYTES), "ERR_BAD_RESPONSE")); try { res.destroy(); stream.destroy(); } catch { /* gone */ } return; }
         chunks.push(chunk);
@@ -1023,7 +1061,7 @@ export function requestOnce(url, { signal = null, proxy = "", lookup = undefined
  * facts.kind "page" ({ bytes, code, codeText, contentType, cacheBytes, persistedPath?, persistedSize?, binary }),
  * "redirect" ({ originalUrl, redirectUrl, statusCode }) or "http_error" ({ statusCode, retryAfter? }); a failure throws.
  */
-export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLINE_MS } = {}, { request = requestOnce, isPrivate = () => false, lookup = undefined, proxy = "", scratch = "/tmp/coder-scratch", now = Date.now } = {}) {
+export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLINE_MS, silence_ms: silenceMs = WEBFETCH_SILENCE_MS } = {}, { request = requestOnce, isPrivate = () => false, lookup = undefined, proxy = "", scratch = "/tmp/coder-scratch", now = Date.now } = {}) {
   const asked = String(url ?? "");
   const problem = urlProblem(asked);
   if (problem) throw requestError(problem);
@@ -1043,7 +1081,8 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
       let res;
       const jarHere = jar.get(new URL(current).hostname);
       const cookie = jarHere && jarHere.size ? [...jarHere].map(([k, v]) => k + "=" + v).join("; ") : "";
-      try { res = await request(current, { signal: ac.signal, proxy, lookup, ...(cookie ? { headers: { cookie } } : {}) }); }
+      const quiet = Number.isFinite(Number(silenceMs)) && Number(silenceMs) >= 0 ? Math.min(Number(silenceMs), 2147483647) : WEBFETCH_SILENCE_MS;
+      try { res = await request(current, { signal: ac.signal, proxy, lookup, silenceMs: quiet, ...(cookie ? { headers: { cookie } } : {}) }); }
       catch (e) {
         if (ac.signal.aborted) throw requestError(DEADLINE_HIT(dl), "EDEADLINE");
         if (e && e.code === "ENOTFOUND") throw requestError(NOT_RESOLVED(String(e.message || "getaddrinfo ENOTFOUND " + host), new URL(current).hostname), "ENOTFOUND");
@@ -1053,7 +1092,9 @@ export async function fetchPage({ url, deadline_ms: deadlineMs = WEBFETCH_DEADLI
       keepCookies(jar, new URL(current).hostname, h["set-cookie"]);
       if (status >= 200 && status < 300) {
         const body = Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.body || "");
-        const contentType = String(h["content-type"] ?? "");
+        // (A PDF, picture or Office file sent as application/octet-stream is saved by what it really is, batch 8 WF2; the
+        // reference app's changelog: such files "are saved with their real type, not as .bin".)
+        const contentType = sniffType(String(h["content-type"] ?? ""), body);
         let persistedPath, persistedSize;
         const binary = binaryType(contentType);
         if (binary) {

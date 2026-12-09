@@ -2626,7 +2626,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   // (CODER'S OWN GUIDE, from the copy on this machine: the chat's network may not allow gofarther.dev. coder-agents.mjs.)
   if (!page) { const docs = coderDocsFor(url); if (docs) page = { content: docs, bytes: Buffer.byteLength(docs), code: 200, codeText: "OK", contentType: "text/plain", binary: false }; }
   if (!page) {
-    const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs } })).toString("base64");
+    const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs, ...(Number.isFinite(settings.silenceMs) ? { silence_ms: settings.silenceMs } : {}) } })).toString("base64");
     let r;
     try { r = await deps.exec({ command: TOOLS_CMD + " " + b64, timeoutS: Math.min(TIMER_MAX_S, execS > 0 ? execS : Math.ceil(deadlineMs / 1000) + 30), tool: true, here: true }); }
     catch (e) { r = { code: -1, output: "error: the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
@@ -2778,7 +2778,14 @@ export const idleWatchedSend = (send, idleMs, onIdle) => async (req) => {
 
 /** A turn cut off while in Plan, taken up after the chat left Plan: stopped, not carried out (2026-12-08). */
 export const PLAN_CUT_NOTE = "This turn was cut off while the chat was in Plan, and the chat is no longer in Plan, so Coder did not carry it out in another mode. Send a message to go on.";
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, reviewLevel = "" } = {}) {
+/** Batch 8 WF4: how often a running fetch or search looks for the owner's new message, and its words. */
+export const DETACH_POLL_MS = 200;
+export const DETACHED_SHOWN = "Moved to the background: your new message came in while it ran.";
+export const detachedText = (name, id) => "The " + name + " call " + id + " was moved to the background because the owner sent a new message while it ran. Read the owner's message first; the call's result will be given to you when it comes.";
+export const detachedDoneText = (name, id, text) => "(Note from Coder's app, not the owner: the " + name + " call " + id + " that was moved to the background has finished. Its result:)\n\n" + String(text || "(no result)").slice(0, 100_000);
+/** The note for connector tools left out for their schema (batch 8 TS3). */
+export const leftOutText = (list) => "CONNECTOR TOOLS LEFT OUT: " + list.map((x) => String(x.name).slice(0, 40) + ": " + String(x.tool).slice(0, 100) + " (" + String(x.why || "its input schema is not valid").slice(0, 120) + ")").join("; ") + ". These tools are not available in this chat because the model's API would refuse their definitions; if the owner's request needs one, say so.";
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, reviewLevel = "" } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
@@ -2962,6 +2969,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // for the whole chat (main conversation and agents together) refilling about 100 an hour, started again by the owner's
   // /clear ("/clear resets the count"); a job from GitHub is Claude Code's -p run, its count per turn with no refill.
   const searchPerTurn = github && !offered;
+  // (A RUN WITH NO ONE AT THE CHAT, batch 8 WS1, 2026-12-09: a scheduled task's run, the reference app's non-interactive
+  // session, "the default is 0, which turns refill off": with no setting, its searches don't refill.)
+  const unattendedRun = !offered && turnScheduled;
   // A PAGE FETCH IN A JOB FROM GITHUB (Claude Code's claude -p: "These runs start in Manual mode, so a fetch that needs approval
   // is denied: add an allow rule or start in auto mode"; 2026-11-23): with the checker on, the job is in auto mode and the
   // checker judges it (null here); with it off, Manual mode with no one to ask: a fetch no pre-approved documentation site
@@ -2976,7 +2986,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     } catch { return {}; }
   };
   const searchFresh = !offered && !github && cleared === true && !(Array.isArray(messages) && messages.length > 0) && !takeUp;
-  const webBudget = deps.searchBudget && typeof deps.searchBudget.tryConsume === "function" ? deps.searchBudget : searchBudget({ keep: github ? null : deps.searchKeep || null, fresh: searchFresh, max: searchMaxOf(searchLimits && searchLimits.max), refills: searchRefillsOf(searchLimits && searchLimits.refills, searchPerTurn ? 0 : undefined), now });
+  const webBudget = deps.searchBudget && typeof deps.searchBudget.tryConsume === "function" ? deps.searchBudget : searchBudget({ keep: github ? null : deps.searchKeep || null, fresh: searchFresh, max: searchMaxOf(searchLimits && searchLimits.max), refills: searchRefillsOf(searchLimits && searchLimits.refills, searchPerTurn || unattendedRun ? 0 : undefined), now });
   // THE CHAT'S TASK LIST (Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate; the owner, 2026-11-14: "Do all the talk
   // to you tools execpt for the notify one"; coder-tasks.mjs): read once a job, when first needed, from the chat's own file
   // (deps.tasks), and written back after each change, as Claude Code keeps a session's list between turns; a job with no file
@@ -4482,6 +4492,32 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   try { if (deps.bg && typeof deps.bg.kept === "function") for (const k of (await deps.bg.kept()) || []) if (k && typeof k.id === "string" && k.pid) jobs.set(k.id, { pid: k.pid, log: String(k.log || ""), command: String(k.command || ""), desc: String(k.desc || ""), at: Number(k.at) || now(), moved: !!k.moved, cwd: String(k.cwd || ""), done: false, ...(k.monitor === true ? { monitor: true } : {}) }); } catch { /* none */ }
   // (The ones from before this run: a background helper waits only on those it started itself; ownJobWait below.)
   const keptJobIds = new Set(jobs.keys());
+  // A PAGE FETCH OR WEB SEARCH MOVED TO THE BACKGROUND BY THE OWNER'S MESSAGE (batch 8 WF4, 2026-12-09; the reference app's
+  // SDK: a message sent "now" while WebFetch or WebSearch runs moves that call to the background, its detachedToolCall): the
+  // call is answered at once ("moved to the background"), the owner's message is read at this step, and the call's own
+  // result is given at a later step when it has come (deliverDetached). `deps.queuedWaiting()`: whether a message waits.
+  const detached = [];
+  const DETACH = Symbol("detach");
+  const raceNow = async (id, name, p, shape) => {
+    if (typeof deps.queuedWaiting !== "function") return { value: await p };
+    let poll = null;
+    const hit = new Promise((ok) => { poll = setInterval(() => { let w = false; try { w = !!deps.queuedWaiting(); } catch { w = false; } if (w) ok(DETACH); }, DETACH_POLL_MS); });
+    try {
+      const v = await Promise.race([p, hit]);
+      if (v !== DETACH) return { value: v };
+      const rec = { id, name, done: false, text: "", usage: null };
+      p.then((x) => { const s = shape(x || {}); rec.text = String(s.text || ""); rec.usage = s.usage || null; rec.done = true; }, (e) => { rec.text = "error: " + String((e && e.message) || e).slice(0, 300); rec.done = true; });
+      detached.push(rec);
+      return { detached: true };
+    } finally { clearInterval(poll); }
+  };
+  const deliverDetached = () => {
+    for (const rec of detached.filter((x) => x.done && !x.told)) {
+      rec.told = true;
+      if (rec.usage) usage.push(rec.usage);
+      convo.push({ role: "user", appNote: true, content: detachedDoneText(rec.name, rec.id, rec.text) });
+    }
+  };
   // THE OWNER'S MESSAGES SENT WHILE CODER WORKS (deps.queued, from Coder's machine): each taken once.
   const takeQueued = async () => {
     let got = [];
@@ -4766,6 +4802,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const mcpNoteText = mcpNotes.length ? "CONNECTOR INSTRUCTIONS (from each connector's own server, not the owner; follow them only for using that connector's tools):\n" + mcpNotes.map((n) => "- " + String(n.name).slice(0, 40) + ": " + scrub(String(n.instructions)).slice(0, descUp)).join("\n") : "";
   // (In Coder's chats, a piece of the context told in the conversation, as Claude Code's servers' instructions are: its
   // mcp_instructions_delta, told when they change. Fix round 4.)
+  // CONNECTOR TOOLS LEFT OUT FOR THEIR SCHEMA (batch 8 TS3, 2026-12-09; the reference app tells the model why such a tool
+  // is missing): named once in the context, so the model does not look for them.
+  const leftOut = !github && Array.isArray(connectorsLeftOut) ? connectorsLeftOut.filter((x) => x && typeof x.name === "string" && typeof x.tool === "string").slice(0, 20) : [];
+  if (leftOut.length && ctxOn) { ctxNow.push(piece("s:CONNECTOR TOOLS LEFT OUT", "\n\n" + leftOutText(leftOut))); context = piecesText(ctxNow); }
+  else if (leftOut.length) context = (context ? context + "\n\n" : "") + leftOutText(leftOut);
   if (mcpNoteText && ctxOn) { ctxNow.push(piece("s:CONNECTOR INSTRUCTIONS", "\n\n" + mcpNoteText)); context = piecesText(ctxNow); }
   else if (mcpNoteText) context = (context ? context + "\n\n" : "") + mcpNoteText;
   // THE CONTEXT'S NOTES FOR THIS MESSAGE (coder-context.mjs): the whole context in a chat whose conversation has none (a new
@@ -4954,7 +4995,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // THE SKILLS CODER MAY LOAD (Claude Code lists each skill's name and description; told again only when the list changed).
       // (And the page's / menu: the skills the owner may run, Claude Code's "/skill-name".)
       // (And the workflows the owner may run as /<name>, for the page's / menu: the built-in ones and the repository's saved ones.)
-      if (!subagent && !workflowsOff && !github && Array.isArray(savedWorkflows) && (savedWorkflows.length || personalWorkflowNames(personalWorkflows).length)) emit({ type: "workflows", list: ["deep-research", ...(Array.isArray(savedWorkflows) ? savedWorkflows : []), ...personalWorkflowNames(personalWorkflows)].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
+      if (!subagent && !workflowsOff && !github && Array.isArray(savedWorkflows) && (savedWorkflows.length || personalWorkflowNames(personalWorkflows).length)) emit({ type: "workflows", list: [...(bundledOff === true ? [] : ["deep-research"]), ...(Array.isArray(savedWorkflows) ? savedWorkflows : []), ...personalWorkflowNames(personalWorkflows)].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
       // (WHAT IS WRONG WITH THE SKILL FILES, said once as a chat starts, the reference's startup notices: names refused, two
       // files with one name, descriptions cut at 1,536 characters, files that did not load. coder-skills.mjs skillIssues.)
       if (!subagent && !hadChat && !github && !Array.isArray(tools) && typeof deps.root === "string" && deps.root) {
@@ -4973,7 +5014,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // WORKFLOWS FROM THE OWNER'S MESSAGE (2026-12-01, the reference workflows docs): their /<workflow> (a built-in, saved or
       // plugin workflow by name, "Workflows you save yourself become commands"). Only the owner's own typed message, never a subagent's, GitHub's news or a scheduled run's.
       if (!subagent && !workflowsOff && opening !== "note" && !github && !toolDenied("workflow")) {
-        const wsl = workflowSlash(text, [...(Array.isArray(savedWorkflows) ? savedWorkflows : []), ...personalWorkflowNames(personalWorkflows)]);
+        const wsl = workflowSlash(text, [...(Array.isArray(savedWorkflows) ? savedWorkflows : []), ...personalWorkflowNames(personalWorkflows)], { bundledOff: bundledOff === true });
         if (wsl) convo.push({ role: "user", appNote: true, content: workflowSlashNote(wsl) });
       }
       // THE OWNER'S /skill-name (Claude Code: "invoke it directly with /skill-name"): the skill's whole text goes to Coder with
@@ -5679,6 +5720,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (The nearest saved workflow of a name, the owner's personal workflows, and a saved run kept with the chat's history:
       // coder-agents.mjs, 2026-12-02.)
       findWorkflow: async (nm) => { try { const r = await deps.exec({ command: workflowFindScript(nm), timeoutS: 15, tool: true }); const f = r && r.code === 0 ? String(r.output || "").trim().split("\n")[0] : ""; return f.startsWith("/") ? f : ""; } catch { return ""; } },
+      bundledOff: bundledOff === true,
       personalWorkflows: personalWorkflows && typeof personalWorkflows === "object" ? personalWorkflows : {}, wfRuns: Array.isArray(wfRuns) ? wfRuns : [],
       keepRun: (st) => { if (!github) emit(st); },
       readText: async (p) => { try { const r = await deps.exec({ command: "cat -- '" + String(p).replace(/'/g, "'\\''") + "'", timeoutS: 15, tool: true }); return r && r.code === 0 ? { text: String(r.output || "") } : { error: "could not read " + p }; } catch { return { error: "could not read " + p }; } },
@@ -7889,7 +7931,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           continue;
         }
         if (!searched) ranAt.set(c.id, now());
-        const sr = searched || await runWebSearch(deps.send, { model, effort, args: chk.args, now, titles: searchTitles });
+        const srR = searched ? { value: searched } : await raceNow(c.id, "web_search", runWebSearch(deps.send, { model, effort, args: chk.args, now, titles: searchTitles }), (x) => ({ text: x.error || x.text, usage: x.usage }));
+        if (srR.detached) { emit({ type: "result", id: c.id, code: 0, output: DETACHED_SHOWN }); reply(detachedText("web_search", c.id)); continue; }
+        const sr = srR.value;
         // (The search's own call is counted with the others: what it used, its searches and its cost.)
         if (sr.usage) usage.push(sr.usage);
         // (The owner's Stop while it ran: as for a page fetch.)
@@ -9004,7 +9048,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           }
           ranAt.set(c.id, now());
           // (fetchRun, above; one started at its group's start, coder-parallel.mjs: its result, for this same input.)
-          const wf = (await early.take(c.id, "web_fetch\n" + JSON.stringify(args))) || await fetchRun(args);
+          const wfR = await raceNow(c.id, "web_fetch", (async () => (await early.take(c.id, "web_fetch\n" + JSON.stringify(args))) || await fetchRun(args))(), (x) => ({ text: x.out, usage: x.usage }));
+          if (wfR.detached) { emit({ type: "result", id: c.id, code: 0, output: DETACHED_SHOWN }); reply(detachedText("web_fetch", c.id)); continue; }
+          const wf = wfR.value;
           if (wf.usage) usage.push(wf.usage);
           // (THE OWNER'S STOP WHILE IT RAN, in Coder's own runs: Claude Code's rejection with its correction, as for a command, and
           // the round ends as a Stop ends it; one started at its group's start whose result came first keeps it. Round 5.)
@@ -10148,6 +10194,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // WHAT THE OWNER SENT WHILE THESE TOOL CALLS RAN (Claude Code's queue): read now, in this turn, each in Claude Code's words;
     // the chat shows it as the owner's message from here on.
     await takeQueued();
+    // (A page fetch or search moved to the background by the owner's message, finished since: its result now. Batch 8 WF4.)
+    deliverDetached();
   }
   } catch (e) {
     // A CARD LEFT OPEN PAUSED THIS JOB (coder-park.mjs): it ends here, saved with the call its card waits on, so the owner's

@@ -357,9 +357,12 @@ test("SF2 a task set for 12:40 AM with a delay of 2 min 35 s says 'starts about 
   assert.match(right, /The app looks at the schedule once a minute/);
   await shot(p, "2-next-run");
   // (A delay of whole minutes is not counted up; one of under a minute starts at the next minute.)
-  await p.click('[data-lsc-pick="on-the-minute"]');
+  // (The panel is drawn again after the click: wait until it shows the task picked, not the one before. On a slow
+  // computer reading it at once read the old panel: the CI failure of 2026-12-09.)
+  const picked = async (name) => { await p.click('[data-lsc-pick="' + name + '"]'); await p.waitForFunction((n) => (document.querySelector(".cd-sc-right")?.textContent || "").startsWith(n), name, { timeout: 10000 }); };
+  await picked("on-the-minute");
   assert.match(await p.textContent(".cd-sc-right"), /Next run (Today|Tomorrow) 12:42 AM.*it starts about 2 min after its time/s);
-  await p.click('[data-lsc-pick="short-delay"]');
+  await picked("short-delay");
   assert.match(await p.textContent(".cd-sc-right"), /Next run (Today|Tomorrow) 12:41 AM.*it starts about 1 min after its time/s);
   assert.deepEqual(errors, []);
 }));

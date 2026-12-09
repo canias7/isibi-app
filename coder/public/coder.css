@@ -2631,3 +2631,21 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f textarea, .cd-fbq .cd-fbcard-scope { font: inherit; font-size: 13px; border: 1px solid #d9d4cc; border-radius: 6px; padding: 5px 7px; }
 #gfApp .cd-fbq .cd-fbcard-tr, .cd-fbq .cd-fbcard-tr { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5c574f; }
 #gfApp .cd-fbq .cd-fbcard-err, .cd-fbq .cd-fbcard-err { margin-top: 8px; font-size: 12px; color: #b42318; }
+/* The task list can be hidden and shown (batch 8 T5, 2026-12-09). */
+#gfApp .cd-todo-head{all:unset;display:flex;align-items:center;justify-content:space-between;width:100%;cursor:pointer;box-sizing:border-box}
+#gfApp .cd-todo-head b{margin-bottom:0}
+#gfApp .cd-todo:not(.is-shut) .cd-todo-head{margin-bottom:6px}
+#gfApp .cd-todo-head .cd-caret{font-size:11px;color:#8a8884}
+#gfApp .cd-todo-more{padding:3px 0 0 24px;color:#8a8884;font-size:13px}
+/* Stop one agent of a workflow from its card (batch 8 WR3, 2026-12-09). */
+#gfApp .cd-wf-stop1 { display: inline-flex; align-items: center; gap: 5px; }
+#gfApp .cd-wf-sq { width: 7px; height: 7px; border-radius: 1px; background: currentColor; display: inline-block; }
+/* "Waiting for N background agents to finish" under the last answer (batch 8 WR7, 2026-12-09). */
+#gfApp .cd-bgwait { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 13px; color: #6b6a68; }
+#gfApp .cd-bgwait-dot { width: 7px; height: 7px; border-radius: 50%; background: #c96442; animation: cdBgWait 1.4s ease-in-out infinite; }
+#gfApp .cd-bgwait.is-done { color: #8a8884; }
+@keyframes cdBgWait { 0%, 100% { opacity: .35 } 50% { opacity: 1 } }
+#gfApp .cd-wfc-run { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+#gfApp .cd-wfc-ra { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+#gfApp .cd-wfc-rl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3d3c3a; }
+#gfApp .cd-wfc-rmore { font-size: 12px; color: #8a8884; padding-left: 16px; }

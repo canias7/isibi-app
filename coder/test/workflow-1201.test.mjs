@@ -96,7 +96,7 @@ test("WF1201-6 Workflow and Workflow(<name>) rules; the Large workflow warning",
 
 test("WF1201-7 the wiring: notes only for the owner's typed message; the / list; /wfsave", () => {
   assert.match(agent, /if \(!subagent && !workflowsOff && opening !== "note" && !github && !toolDenied\("workflow"\)\)/);
-  assert.match(agent, /emit\(\{ type: "workflows", list: \["deep-research"/);
+  assert.match(agent, /emit\(\{ type: "workflows", list: \[\.\.\.\(bundledOff === true \? \[\] : \["deep-research"\]\)/);
   assert.match(server, /personalWorkflows: [^\n]*?savedWorkflows:/);
   assert.match(server, /url\.pathname === "\/wfsave"/);
   assert.match(routes, /if \(body\.save === true\) \{\n[\s\S]{0,1200}?\n\s+const sv = await post\("\/wfsave"/);
