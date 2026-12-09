@@ -4070,7 +4070,9 @@
         // Code takes a step that needs its own row out of its group the same way (Bash docs pass 9, part F).
         // (And a step still waiting for your yes: it has not run, so it stands on its own and is not counted in "Ran 2
         // commands" either. 2026-11-20.)
-        if (stateOf(e, i) === 'wait') { flush(); group.push([e, i]); flush(); return; }
+        // (ONLY THE CARD WHILE IT WAITS, live test 2026-12-09, as the reference app shows it: the card names the step, so its own
+        // "Edit app.py · waiting for you" row is not drawn too. Once answered, the step is drawn after its card as it ran.)
+        if (stateOf(e, i) === 'wait') { if (!GLOOPY && waitingIds.has(e.id)) return; flush(); group.push([e, i]); flush(); return; }
         if (neverRan(results[e.id]) || (!GLOOPY && stateOf(e, i) === 'gone')) { flush(); group.push([e, i]); flush(); return; }
         group.push([e, i]);
         return;
@@ -4083,7 +4085,7 @@
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' : '<span class="cd-file-chip">') + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>')).join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
-      else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs) { group.push(hs); flush(); } }
+      else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { group.push(hs); flush(); } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
       // (the reference app's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
@@ -4560,7 +4562,10 @@
     if (GLOOPY || turn.some((e) => e.type === 'text' || e.type === 'done')) return '';
     const run = turn.filter((e) => e.type === 'bash' && !results[e.id]).pop();
     if (!run) return '';
-    const label = run.tool === 'setup' ? 'Running setup script' : typeof run.desc === 'string' && run.desc.trim() ? run.desc.trim() : String(run.verb || 'Running') + (run.command ? ' ' + String(run.command).split('\n')[0] : '');
+    // (A step waiting on its card has not run: no "Edited app.py 36s" line under the card. Live test, 2026-12-09.)
+    const asked = new Set(S.events.filter((x) => x.type === 'permanswer').map((x) => x.pid));
+    if (S.events.some((x) => x.type === 'permission' && x.id === run.id && !asked.has(x.pid))) return '';
+    const label = run.tool === 'setup' ? 'Running setup script' : typeof run.desc === 'string' && run.desc.trim() ? run.desc.trim() : String(run.verb || 'Running').replace(/^Edited$/, 'Editing').replace(/^Wrote$/, 'Writing').replace(/^Read$/, 'Reading').replace(/^Ran$/, 'Running') + (run.command ? ' ' + String(run.command).split('\n')[0] : '');
     const from = Number(run.at) > 0 && Number(run.at) <= Date.now() ? Number(run.at) : Date.now();
     return '<div class="cd-boot cd-boot-step" role="status"><span class="cd-boot-w">' + esc(label.slice(0, 120)) + '</span> ' + secsHTML(from) + ' <span class="cd-chev" aria-hidden="true">›</span></div>';
   }
@@ -9464,8 +9469,10 @@
     if (e.mode === 'plan') return keepChatPlan(run.id, true);
     if (e.by !== 'plan') return;
     keepChatPlan(run.id, false);
-    const want = schedModeOf(run.p) || 'default';
-    if (ltOn(run.id)) S.project = { ...S.project, mode: 'default', modeAt: Date.now(), localModeSet: true };
+    // ("YES, AND USE AUTO" STAYS AUTO, live test 2026-12-09: Coder's step leaves Plan for Auto when the plan was approved with
+    // Auto. Before, this put the chat back to Manual and told the runner so, and the plan's first edit asked.)
+    const want = e.mode === 'auto' && !S.autoOff ? 'auto' : schedModeOf(run.p) || 'default';
+    if (ltOn(run.id)) S.project = { ...S.project, mode: want === 'auto' ? 'auto' : 'default', modeAt: Date.now(), localModeSet: true };
     if (e.mode !== want) ltCall(run.id, 'POST', '/mode', { mode: want }).catch(() => null);
   }
   // (The runner ended in the middle of a turn: what the chat says.)
