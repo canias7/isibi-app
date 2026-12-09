@@ -38,8 +38,29 @@
   function rowHTML(icon, name, desc, extra, btn) {
     return '<div class="cpx-row">' + '<span class="cpx-ic">' + icon + '</span><div class="cpx-name"><b>' + esc(name) + '</b><span>' + esc(desc) + '</span>' + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div>' + btn + '</div>';
   }
+  // (A SUGGESTION WAITS WHILE THE OWNER IS TYPING, 2026-12-09, as the reference app's install suggestions: the card shows once
+  // what is in the box is sent or cleared, so the Enter that sends it can't answer the card. Once shown, it stays.)
+  const SUGGEST = new Set(['plugins_suggest', 'skills_suggest', 'skills_propose']);
+  st.shown = {};
+  let held = false;
+  const boxText = () => { const b = typeof document !== 'undefined' && document.getElementById('cdIn'); return b ? String(b.value || '') : ''; };
+  function holdCard(key) {
+    if (st.shown[key]) return false;
+    if (boxText().trim()) {
+      if (!held && typeof document !== 'undefined') {
+        held = true;
+        const wake = () => { if (boxText().trim()) return; held = false; document.removeEventListener('input', wake, true); document.removeEventListener('keyup', wake, true); redraw(); };
+        document.addEventListener('input', wake, true);
+        document.addEventListener('keyup', wake, true);
+      }
+      return true;
+    }
+    st.shown[key] = true;
+    return false;
+  }
   function cardHTML(e) {
     const key = String(e.id || '');
+    if (SUGGEST.has(e.type) && holdCard(key)) return '';
     const closed = st.done[key] === 'closed';
     const said = st.said[key] ? '<div class="cpx-note" role="status">' + esc(st.said[key]) + (st.failed && st.failed[key] ? ' <button type="button" class="cpx-link" data-cpx="details" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(st.failed[key]) + '">See details</button>' : '') + '</div>' : '';
     const foot = closed ? '' : '<div class="cpx-foot"><button type="button" class="cpx-later" data-cpx="close" data-cpx-id="' + esc(key) + '">Not now</button></div>';

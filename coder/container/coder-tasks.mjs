@@ -432,7 +432,8 @@ export async function updateTask(st, input, { beforeComplete = async () => [] } 
     }
     if (input.status !== from) {
       if (input.status === "completed") {
-        const blocks = await beforeComplete(t);
+        // (The hooks see the subject and description this same update gives: Claude Code's fix, 2026-12-09.)
+        const blocks = await beforeComplete({ ...t, ...z });
         if (Array.isArray(blocks) && blocks.length) return { data: { success: false, taskId, updatedFields: [], error: blocks.join("\n") }, changed: false };
       }
       z.status = input.status; fields.push("status");
@@ -443,13 +444,16 @@ export async function updateTask(st, input, { beforeComplete = async () => [] } 
   let linked = false;
   if (Array.isArray(input.addBlocks) && input.addBlocks.length) {
     const fresh = input.addBlocks.filter((x) => !before.blocks.includes(x));
-    for (const x of fresh) if (link(st, taskId, x)) linked = true;
-    if (fresh.length) fields.push("blocks");
+    let any = false;
+    for (const x of fresh) if (link(st, taskId, x)) any = true;
+    // (Only a link that was made is reported: a task that does not exist is not "added". Claude Code's fix, 2026-12-09.)
+    if (any) { linked = true; fields.push("blocks"); }
   }
   if (Array.isArray(input.addBlockedBy) && input.addBlockedBy.length) {
     const fresh = input.addBlockedBy.filter((x) => !before.blockedBy.includes(x));
-    for (const x of fresh) if (link(st, x, taskId)) linked = true;
-    if (fresh.length) fields.push("blockedBy");
+    let any = false;
+    for (const x of fresh) if (link(st, x, taskId)) any = true;
+    if (any) { linked = true; fields.push("blockedBy"); }
   }
   return { data: { success: true, taskId, updatedFields: fields, ...(z.status !== undefined ? { statusChange: { from, to: z.status } } : {}) }, changed: Object.keys(z).length > 0 || linked };
 }
@@ -464,7 +468,14 @@ export function listTasks(st) {
 // WHAT CODER IS ANSWERED (Claude Code's own texts), and the result objects its PostToolUse hooks get (its tool_response).
 // ---------------------------------------------------------------------------------------------------------------------
 export const createdText = (task) => "Task #" + task.id + " created successfully: " + task.subject;
-export const createdFacts = (task) => ({ task: { id: task.id, subject: task.subject, description: task.description } });
+// (TaskCreate's output is Claude Code's TaskCreateOutput: { task: { id, subject } }, no description. 2026-12-09.)
+export const createdFacts = (task) => ({ task: { id: task.id, subject: task.subject } });
+/** A task as TaskGet shows it: with the list (`st`), a blocker that is completed is left out (Claude Code's fix, 2026-12-09). */
+export function openBlockers(task, st) {
+  if (!task || !st || !Array.isArray(st.tasks)) return task;
+  const done = new Set(st.tasks.filter((t) => t.status === "completed").map((t) => t.id));
+  return { ...task, blockedBy: task.blockedBy.filter((x) => !done.has(x)) };
+}
 export const getFacts = (task) => ({ task: task ? { id: task.id, subject: task.subject, description: task.description, status: task.status, blocks: task.blocks.slice(), blockedBy: task.blockedBy.slice() } : null });
 export function getText(task) {
   if (!task) return "Task not found";
@@ -641,8 +652,8 @@ export const taskFileFor = (memRoot, chat, listId = "") => (typeof listId === "s
  * WHICH MODELS GET THE TASK TOOLS (Claude Code's tools reference, "Task tool availability", 2026-11-23): on by default only
  * for Claude Opus 4.7, Sonnet 4.6, Haiku 4.5 and earlier; newer and unknown models need the opt-in
  * (CLAUDE_CODE_ENABLE_TODO_TOOLS=1, or naming a Task tool in --allowedTools / --tools); background and cloud sessions get
- * them on every model. Every Coder chat is a cloud session (it runs on Coder's machine, as Claude Code's cloud sessions do),
- * so `cloud` is true there and its task list is on with Grok too.
+ * them on every model. Coder's chats are local, not cloud sessions; Grok gets the task tools anyway because that is the
+ * owner's choice (2026-12-09, again: keep them), so Coder's server still passes `cloud: true` here.
  */
 export function taskToolsAvailable({ model = "", cloud = false, background = false, optIn = false, allowed = [] } = {}) {
   if (cloud || background || optIn) return true;
