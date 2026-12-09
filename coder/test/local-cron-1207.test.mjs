@@ -201,7 +201,7 @@ test("LC5 the page keeps and fires them: between turns, no catch-up, one-shot go
   assert.match(P.lcRows("c3")[0].desc, /^\/loop check CI · waiting on CI$/);
   clock.t += 61000; P.lcTick();
   assert.equal(env.sent.at(-1).text, "(Self-paced /loop wake-up: waiting on CI)\n\nP");
-  assert.equal(env.sent.at(-1).shown, "/loop check CI");
+  assert.equal(env.sent.at(-1).shown, "Coder resuming /loop wake-up: waiting on CI");
   P.lcApply("c3", { wakeup: { at: clock.t + 600000, prompt: "P", reason: "idle tick" } }, "(wake)");
   assert.equal(P.LCRON.get("c3").wake.loop, "/loop check CI", "the loop keeps its name");
   assert.equal(P.lcEscWake("c3"), true);

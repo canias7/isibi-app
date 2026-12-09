@@ -2595,3 +2595,9 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 .cx-lmask { max-width: 480px; }
 #gfApp .cd-mcp-head .cd-mcp-add { margin-left: auto; margin-right: 10px; }
 @media (max-width: 600px) { .cx-lm-head { flex-direction: column; align-items: stretch; } }
+/* /usage and folded no-op loop wake-ups (2026-12-09) */
+.cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }
+.cd-usage-list b { font-weight: 600; margin-right: 8px; }
+.cd-usage-list span, .cd-usage-none { color: #6b7280; }
+.cd-usage-total, .cd-usage-none { margin: 0; }
+#gfApp .cd-wakefold { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; font: 13px Inter, system-ui, sans-serif; color: #6b7280; }

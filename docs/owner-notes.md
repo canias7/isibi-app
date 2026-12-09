@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Self-paced /loop wake-ups: folded no-change runs, Ctrl+C, monitor hint, /usage, new label
+
+The five gaps you approved, in a local chat's self-paced /loop:
+
+- Wake-ups in a row that found nothing new now show as one grey line, such as "Coder resuming /loop wake-up · checked 4 times · no change". A wake-up that found something still shows in full.
+- Ctrl+C at an idle message box now cancels a waiting wake-up, the same as Esc on an empty box ("Pending wakeup cancelled"). With text selected, Ctrl+C still copies.
+- Each self-paced round now tells Coder it may start the monitor tool instead of polling, when a command can watch for what it is waiting on.
+- New /usage command: for each loop in the chat, how many times it ran, the tokens used, about how many per run and the last run, plus a total.
+- A wake-up's message now reads "Coder resuming /loop wake-up: " and then the reason.
+
+Tests: coder/test/wakeup-1209.test.mjs (with real-browser checks). Screenshots: docs/screens/wakeup-1209-fold.png, wakeup-1209-loopline.png, wakeup-1209-usage.png.
+
 ## 2026-12-09: Connectors on your computer: safer retries, pictures, background, list changes, prompts
 
 - **What was wrong:** when a web connector on your computer lost its connection in the middle of a call, Coder reconnected
