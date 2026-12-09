@@ -93,7 +93,8 @@ Note: LSP servers must be configured for the file type. If no server is availabl
   assert.equal(L.serverFor("A.PY").name, "pyright", "extensions match whatever their case");
   // The machine's copy holds the keeper (CD78 loads every import from the copied files).
   const copy = readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8").split("\n").find((l) => /^COPY package\.json /.test(l));
-  assert.ok(copy.includes(" coder-lsp.mjs coder-lspd.mjs "));
+  assert.ok(copy.includes(" coder-lsp.mjs coder-lsp-plugins.mjs coder-lspd.mjs "), "the language servers and the plugins' servers");
+  assert.ok(copy.includes(" coder-codemode.mjs "), "Code Mode");
 });
 
 test("LS2 a call is checked as Claude Code checks its input, before any hook, card or run, refused in its words (\"InputValidationError: LSP failed due to the following issue: …\"): missing, then unexpected, then wrongly typed, then the rest; with only values wrong (line 0, an unknown operation), zod's own raw list of issues, as Claude Code 2.1.325 gives it", async () => {

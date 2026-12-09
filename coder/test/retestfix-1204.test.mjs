@@ -488,10 +488,13 @@ test("RT3b the desktop app's delay is what the page says: a task's next run is i
 });
 
 // ── RT4: THE OPEN SCHEDULE PAGE FOLLOWS A RUN ───────────────────────────────────────────────────────────────────────────────
+// (Not time-of-day flaky, 2026-12-09: the page counts to the whole minute the run starts at and rounds, so "in 4 min" needs the test
+// to start in the first 25 s of a minute: later in a minute it waits for the next one (at most 35 s).)
+const rt4Start = async () => { while (Date.now() % 60000 > 25000) await new Promise((ok) => setTimeout(ok, 500)); return Math.floor(Date.now() / 60000) * 60000; };
 const RUN1 = { id: "r1", name: "nightly-tests", prompt: "Run npm test and fix what fails.", folder: FOLDER, mode: "default", model: "", effort: "low", catchUp: false, via: "schedule" };
 test("RT4 the open Schedule page follows a run without being opened again: 'Running now' in the History when it starts, the finished run and the new next run when it ends; a change it was not told of shows within its regular look; what is being typed in the form is not touched", skip, () => withBrowser(async (browser) => {
   const R = stubRunner();
-  const { p, errors, state } = await site(browser, { runner: R.handler, tasks: [TASK({ nextRunAt: Date.now() + 4 * 60000 - 31000 })], scale: SCALE, init: "window.__lscLookMs = 400;" }); // (2026-12-05: counted up to the whole minute it starts at, so between 3.5 and 4.5 min from now)
+  const { p, errors, state } = await site(browser, { runner: R.handler, tasks: [TASK({ nextRunAt: (await rt4Start()) + 4 * 60000 })], scale: SCALE, init: "window.__lscLookMs = 400;" }); // (2026-12-05: counted up to the whole minute it starts at, so between 3.5 and 4.5 min from now)
   // The desktop app's scheduler, as far as the page sees it: a run that starts is in the History and "running"; ended, it is not.
   const task = () => state.tasks.find((t) => t.name === "nightly-tests");
   state.onSched = (op, o) => {

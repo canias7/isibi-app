@@ -1132,7 +1132,8 @@ test("CD40 lsp: Claude Code's LSP tool with its typescript-lsp and pyright-lsp p
   assert.equal(serverFor("a.rb"), null);
   const dockerfile = readFileSync(HERE("container/Dockerfile"), "utf8");
   assert.match(dockerfile, /npm install -g [^\n]*typescript@5 typescript-language-server pyright/, "the servers are on Coder's machine");
-  assert.match(dockerfile, /coder-lsp\.mjs coder-lspd\.mjs/);
+  assert.match(dockerfile, / coder-lsp\.mjs coder-lsp-plugins\.mjs coder-lspd\.mjs /);
+  assert.match(dockerfile, / coder-codemode\.mjs /);
   let has = true; try { execFileSync("typescript-language-server", ["--version"]); } catch { has = false; }
   if (!has) return;
   const dir = await mkdtemp(join(tmpdir(), "coder-lsp-"));
