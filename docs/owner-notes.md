@@ -4,6 +4,24 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: The Suggested plugins card and its install, like the reference app
+
+- **What was wrong:** the card's button said Install and then just "Installed"; it did not say a plugin is on for your
+  whole account and stays on, and had no warning that plugins run code. A plugin from a marketplace could not be installed
+  from the card at all. A failed install gave a bare error. Installing one you already had downloaded it again. A plugin
+  added to a marketplace after you added the marketplace was "not found". `/plugin` did nothing in a chat. The Skills page
+  hid two skills with the same name, and said nothing when a plugin failed to load.
+- **What changed:** the card's button is **Add**; once added it is **Manage**, which opens the plugin on the Plugins page.
+  The card says adding turns it on for your account, in every chat, and it stays on, and warns that plugins can run code
+  with access to your files and shell. A marketplace plugin's Add opens its details with the trust warning; Install there
+  sends your yes. A failure reads "Couldn't install: <plugin> (<reason>)" with **See details**. Installing one already
+  installed downloads nothing and says to use Update (naming a newer version when the marketplace lists one). A plugin not
+  found makes Coder read its marketplace again once first. An installed plugin's description is the marketplace's, else
+  its plugin.json's (also shown in Discover). Typing `/plugin` opens the Plugins page; `/plugin install name@marketplace`
+  opens that plugin's trust view; `/plugin install <git address>` adds the marketplace and opens its plugin. The Skills page
+  warns when two skills share a name (which one is used) and when a plugin failed to load (its skills are not available).
+- **Tests:** coder/test/plugins-card-1209.test.mjs (in a real browser). Screenshots: docs/screens/plugins-card-1209-*.png.
+
 ## 2026-12-09: Safer connector sign-ins, real sign-out, headersHelper per connector, folder trust
 
 - **What was wrong:** connector sign-ins did not check which server answered, would send tokens to a plain http address or

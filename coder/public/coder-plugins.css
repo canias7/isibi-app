@@ -114,3 +114,6 @@
   .cpx-modal .cpx-go { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
   .cpx-modal .cpx-panel .cd-notify-done { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 }
+/* The suggestion card's warning and its See details link (2026-12-09). */
+#gfApp .cpx-cardwarn { margin: 4px 16px 2px; font-size: 12.5px; color: #6b5a3a; background: #fbf6ec; border: 1px solid #efe2c8; border-radius: 8px; padding: 6px 10px; }
+#gfApp .cpx-note .cpx-link { border: 0; background: none; font: inherit; font-size: 13px; color: #4a4741; text-decoration: underline; padding: 0; cursor: pointer; }

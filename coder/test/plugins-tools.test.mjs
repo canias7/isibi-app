@@ -157,7 +157,7 @@ test("search_plugins and list_plugins answer from Coder's server; suggest_plugin
   const card = h.events.find((e) => e.type === "plugins_suggest");
   assert.deepEqual(card.plugins.map((p) => p.name), ["database"]);
   assert.equal(card.reason, "You asked about migrations.");
-  assert.match(h.replies[2], /^ok: the owner now sees a card suggesting database \(Install, Not now\)\. Not in the catalog, left out: nope\. Carry on/);
+  assert.match(h.replies[2], /^ok: the owner now sees a card suggesting database \(Add, Not now; a marketplace plugin shows its trust warning first\)\. Not in the catalog, left out: nope\. Carry on/);
   await h.run("suggest_plugin_install", { plugins: ["zzz"] });
   assert.match(h.replies[3], /^error: no plugin in the catalog/);
 });
@@ -285,9 +285,9 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-suggested-plugins.png") });
     // Install: Coder's Worker installs it, and the card says so.
     await cards.nth(0).locator('[data-cpx="install"][data-cpx-name="database"]').click();
-    await page.waitForFunction(() => /database is installed for all your chats\. Sign in to Neon and Supabase in Connectors\./.test((document.querySelector("#gfApp .cpx-card .cpx-note") || {}).textContent || ""));
+    await page.waitForFunction(() => /database is added for your account, in every chat\. Sign in to Neon and Supabase in Connectors\./.test((document.querySelector("#gfApp .cpx-card .cpx-note") || {}).textContent || ""));
     assert.deepEqual(posts.find((x) => x[1] === "/api/coder/plugins").slice(0, 3), ["POST", "/api/coder/plugins", '{"name":"database"}']);
-    assert.equal(await cards.nth(0).locator(".cpx-on").innerText(), "Installed");
+    assert.equal(await cards.nth(0).locator('[data-cpx="manage"][data-cpx-name="database"]').innerText(), "Manage");
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-plugin-installed.png") });
     // Not now closes the card's buttons.
     await cards.nth(0).locator('[data-cpx="close"]').click();

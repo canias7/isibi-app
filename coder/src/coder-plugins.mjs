@@ -190,7 +190,7 @@ export async function installPlugin(bucket, uid, name, { now = Date.now(), catal
   const p = catalog.find((x) => x.name === want);
   if (!p) return { error: "No plugin called \"" + clip(name, 64) + "\" is in the catalog." };
   const list = await readPlugins(bucket, uid);
-  if (list.some((x) => !x.marketplace && x.name === p.name)) return { ok: true, plugin: pluginOut(p, true), added: [], already: true };
+  if (list.some((x) => !x.marketplace && x.name === p.name)) return { ok: true, plugin: pluginOut(p, true), added: [], already: true, note: p.name + " is already installed. It is one of Coder's built-in plugins and updates with Coder." };
   if (list.length >= PLUGINS_MAX) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
   // (Its connectors: added to the owner's list as not signed in yet; Connect in Connectors signs in. One already there is kept.)
   const added = [];
@@ -269,15 +269,24 @@ function serverConnectors(p, id, now) {
  * servers added to the owner's Connectors. `accepted`: the owner saw Claude Code's trust warning ("Make sure you trust a plugin
  * before installing, updating, or using it"), which the page shows before every marketplace install. → { ok, plugin, added }.
  */
-export async function installFromMarketplace(bucket, uid, name, market, { fetchFn = fetch, now = Date.now(), accepted = true } = {}) {
-  const mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === String(market || "").toLowerCase());
+export async function installFromMarketplace(bucket, uid, name, market, { fetchFn = fetch, now = Date.now(), accepted = true, update = false } = {}) {
+  let mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === String(market || "").toLowerCase());
   if (!mk) return { error: "No marketplace called \"" + clip(market, 64) + "\" has been added." };
-  const entry = mk.plugins.find((p) => p.name === String(name || "").trim().toLowerCase());
-  if (!entry) return { error: "The marketplace " + mk.name + " has no plugin called \"" + clip(name, 64) + "\"." };
-  if (accepted !== true) return { error: "Read the trust warning and choose Install: " + TRUST_WARNING, trust: TRUST_WARNING };
+  const want = String(name || "").trim().toLowerCase();
+  let entry = mk.plugins.find((p) => p.name === want);
+  // (A stale marketplace: read again once before "not found", as the reference app does. 2026-12-09.)
+  if (!entry && !update) { const r = await refreshMarketplace(bucket, uid, mk.name, { fetchFn, now }); if (r.ok) { mk = r.marketplace; entry = mk.plugins.find((p) => p.name === want); } }
+  if (!entry) return { error: "The marketplace " + mk.name + " has no plugin called \"" + clip(name, 64) + "\"" };
   const id = entry.name + "@" + mk.name;
   const list = await readPlugins(bucket, uid);
   const was = list.find((x) => pluginId(x) === id);
+  // (Installing one already installed: nothing is downloaded; the owner is told to use Update, and whether the marketplace
+  // lists a newer version. 2026-12-09.)
+  if (was && !update) {
+    const newer = entry.version && was.version && String(entry.version) !== String(was.version);
+    return { ok: true, already: true, plugin: pluginOut(was, true), added: [], version: was.version || "", note: id + " is already installed" + (was.version ? " (version " + was.version + ")" : "") + "." + (newer ? " A newer version (" + entry.version + ") exists: use Update to get it." : " To get a newer version, use Update.") };
+  }
+  if (accepted !== true) return { error: "Read the trust warning and choose Install: " + TRUST_WARNING, trust: TRUST_WARNING };
   if (!was && list.length >= PLUGINS_MAX) return { error: "You have " + PLUGINS_MAX + " plugins, the most there can be. Remove one first." };
   const got = await downloadPlugin(mk, entry, { fetchFn });
   if (got.error) return { error: got.error };
@@ -288,7 +297,8 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
   const added = [];
   for (const c of out) if (!conns.some((x) => x.fromPlugin === id && x.name === c.name) && conns.length < CONNECTORS_MAX) { conns.push(c); added.push(c.name); }
   if (added.length) await writeConnectors(bucket, uid, conns);
-  const rec = { ...got.plugin, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
+  // (Its description: the marketplace entry's first, else its plugin.json's. 2026-12-09.)
+  const rec = { ...got.plugin, description: String(entry.description || got.plugin.description || "").trim() || "Plugin " + entry.name, zip: { key: zipKey, base: got.base }, ...(local.length ? { localServers: local } : {}), at: was ? was.at || now : now, updatedAt: now,
     ...(was && typeof was.enabled === "boolean" ? { enabled: was.enabled } : {}), ...(was && was.config ? { config: was.config } : {}) };
   await putJson(bucket, pluginsKey(uid), [...list.filter((x) => pluginId(x) !== id), rec]);
   if (was && was.zip && was.zip.key !== zipKey) await bucket.delete(was.zip.key).catch(() => {});
@@ -313,7 +323,7 @@ export async function updatePlugin(bucket, uid, id, { fetchFn = fetch, now = Dat
   const got = await downloadPlugin(mk, entry, { fetchFn });
   if (got.error) return { error: got.error };
   if (got.version === p.version && got.version !== "unknown") return { ok: true, same: true, version: got.version, note: pluginId(p) + " is already at the latest version (" + got.version + ")." };
-  const done = await installFromMarketplace(bucket, uid, p.name, p.marketplace, { fetchFn, now });
+  const done = await installFromMarketplace(bucket, uid, p.name, p.marketplace, { fetchFn, now, update: true });
   return done.ok ? { ...done, updated: true, from: p.version || "", note: "Plugin updated: " + pluginId(p) + " · " + (p.version || "?") + " → " + done.version } : done;
 }
 
@@ -640,7 +650,7 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
     const all = [...mine, ...PLUGIN_CATALOG.filter((p) => !names.has(p.name))];
     // (The owner's marketplaces' plugins too, named plugin@marketplace, as Claude Code names them.)
     const fromMarkets = [];
-    for (const mk of await readMarketplaces(bucket, uid)) for (const p of mk.plugins) if (!mine.some((x) => x.name === p.name && x.marketplace === mk.name)) fromMarkets.push({ name: p.name + "@" + mk.name, description: p.description || "Plugin " + p.name, category: p.category || "", contents: "from the " + mk.name + " marketplace", skills: [], commands: [], agents: [], hooks: [], connectors: [], installed: false });
+    for (const mk of await readMarketplaces(bucket, uid)) for (const p of mk.plugins) if (!mine.some((x) => x.name === p.name && x.marketplace === mk.name)) fromMarkets.push({ name: p.name + "@" + mk.name, description: p.description || (mine.find((x) => x.name === p.name && x.marketplace === mk.name) || {}).description || "Plugin " + p.name, category: p.category || "", contents: "from the " + mk.name + " marketplace", skills: [], commands: [], agents: [], hooks: [], connectors: [], installed: false });
     const q = keywordsQuery(body);
     const hits = [...searchRows(all, q, pluginText).map((p) => pluginOut(p, names.has(p.name))), ...searchRows(fromMarkets, q, (p) => p.description + " " + p.category + " " + p.contents)];
     return { ok: true, plugins: hits.slice(0, q.trim() ? 10 : 200) };
@@ -700,7 +710,7 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
       const mine = await readPlugins(bucket, uid), names = new Set(mine.filter((p) => !p.marketplace).map((p) => p.name));
       const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
       const order = loadOrder(mine);
-      const markets = (await readMarketplaces(bucket, uid)).map((mk) => ({ name: mk.name, owner: mk.owner, source: mk.source, tier: tierOf(mk.name), autoUpdate: autoUpdateOf(mk), ...(mk.lastUpdated ? { lastUpdated: mk.lastUpdated } : {}), plugins: mk.plugins.map((p) => ({ name: p.name, description: p.description, category: p.category, ...(p.version ? { version: p.version } : {}), ...(p.homepage ? { homepage: p.homepage } : {}), installed: mine.some((x) => x.name === p.name && x.marketplace === mk.name) })) }));
+      const markets = (await readMarketplaces(bucket, uid)).map((mk) => ({ name: mk.name, owner: mk.owner, source: mk.source, tier: tierOf(mk.name), autoUpdate: autoUpdateOf(mk), ...(mk.lastUpdated ? { lastUpdated: mk.lastUpdated } : {}), plugins: mk.plugins.map((p) => ({ name: p.name, description: p.description || (mine.find((x) => x.name === p.name && x.marketplace === mk.name) || {}).description || "", category: p.category, ...(p.version ? { version: p.version } : {}), ...(p.homepage ? { homepage: p.homepage } : {}), installed: mine.some((x) => x.name === p.name && x.marketplace === mk.name) })) }));
       return json({ ok: true, trustWarning: TRUST_WARNING, installed: order.map((p) => ({ ...pluginOut(p, true, Object.keys(secrets[pluginId(p)] || {})), ...(p.notLoaded ? { notLoaded: p.notLoaded } : {}), ...(p.hooksLeftOut ? { hooksLeftOut: p.hooksLeftOut } : {}) })), catalog: PLUGIN_CATALOG.map((p) => pluginOut(p, names.has(p.name))), marketplaces: markets });
     }
     // (Marketplaces: POST /plugins/marketplaces { source } adds one by its Git URL; POST …/<name>/refresh reads it again; POST
@@ -726,7 +736,9 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
   if (parts.length === 1 && m === "GET") {
     const saved = await readSavedSkills(bucket, uid), have = new Set(saved.map((s) => s.name.toLowerCase()));
     const plugin = (await ownerSkills(bucket, uid)).filter((s) => s.source !== "saved").map(({ body: _b, ...s }) => s);
-    return json({ ok: true, saved: saved.map(({ body: _b, ...s }) => s), plugin, catalog: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: have.has(s.name) })) });
+    // (A plugin that failed to load: its skills named, with why, so the Skills page says so. 2026-12-09.)
+    const failed = (loadOrder(await readPlugins(bucket, uid))).filter((p) => p.notLoaded).map((p) => ({ plugin: pluginId(p), reason: String(p.notLoaded), skills: [...(p.skills || []), ...(p.commands || [])].map((s) => nsOf(p) + ":" + s.name) }));
+    return json({ ok: true, saved: saved.map(({ body: _b, ...s }) => s), plugin, ...(failed.length ? { failed } : {}), catalog: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: have.has(s.name) })) });
   }
   if (parts.length === 1 && m === "POST") {
     const b = await body();

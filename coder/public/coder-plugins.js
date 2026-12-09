@@ -26,10 +26,14 @@
     st.loading = true;
     const r = await X.call('/plugins');
     st.loading = false;
-    st.installed = r && r.status === 200 && r.data && Array.isArray(r.data.installed) ? new Set(r.data.installed.map((p) => p.name)) : new Set();
+    st.installed = r && r.status === 200 && r.data && Array.isArray(r.data.installed) ? installedSet(r.data.installed) : new Set();
     redraw();
   }
 
+  // (Both names of an installed plugin: name and name@marketplace, so a card's either name finds it.)
+  const installedSet = (list) => new Set(list.flatMap((p) => [p.name, p.id].filter(Boolean)));
+  // (THE SUGGESTION CARD'S WARNING, 2026-12-09: plugins run code with access to your files and shell, as the reference app's.)
+  const CARD_WARN = 'Plugins can run code on your computer, with access to your files and shell. Add only plugins you trust.';
   // ── THE CARDS ─────────────────────────────────────────────────────────────
   function rowHTML(icon, name, desc, extra, btn) {
     return '<div class="cpx-row">' + '<span class="cpx-ic">' + icon + '</span><div class="cpx-name"><b>' + esc(name) + '</b><span>' + esc(desc) + '</span>' + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div>' + btn + '</div>';
@@ -37,15 +41,21 @@
   function cardHTML(e) {
     const key = String(e.id || '');
     const closed = st.done[key] === 'closed';
-    const said = st.said[key] ? '<div class="cpx-note" role="status">' + esc(st.said[key]) + '</div>' : '';
+    const said = st.said[key] ? '<div class="cpx-note" role="status">' + esc(st.said[key]) + (st.failed && st.failed[key] ? ' <button type="button" class="cpx-link" data-cpx="details" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(st.failed[key]) + '">See details</button>' : '') + '</div>' : '';
     const foot = closed ? '' : '<div class="cpx-foot"><button type="button" class="cpx-later" data-cpx="close" data-cpx-id="' + esc(key) + '">Not now</button></div>';
     if (e.type === 'plugins_suggest') {
       loadInstalled(false);
       const rows = (e.plugins || []).map((p) => {
+        // (Add, then Manage, as the reference app's card: Manage opens the plugin on the Plugins page. 2026-12-09.)
         const on = p.installed || (st.installed && st.installed.has(p.name)) || st.done[key + ':' + p.name] === 'ok';
-        return rowHTML(ICON.plug, p.name, p.description, p.name + ': ' + shownContents(p), on ? '<span class="cpx-on">Installed</span>' : closed ? '' : '<button type="button" class="cpx-btn" data-cpx="install" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(p.name) + '">Install</button>');
+        const busy = st.done[key + ':' + p.name] === 'busy';
+        const btn = on ? '<button type="button" class="cpx-btn" data-cpx="manage" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(p.name) + '">Manage</button>'
+          : busy ? '<button type="button" class="cpx-btn" disabled>Adding…</button>'
+          : closed ? '' : '<button type="button" class="cpx-btn" data-cpx="install" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(p.name) + '">Add</button>';
+        return rowHTML(ICON.plug, p.name, p.description, p.name + ': ' + shownContents(p), btn);
       }).join('');
-      return '<div class="cpx-card" data-cpx-card="' + esc(key) + '"><div class="cpx-head"><b>Suggested plugins</b></div>' + (e.reason ? '<p class="cpx-why">' + esc(e.reason) + '</p>' : '') + rows + said + foot + '</div>';
+      return '<div class="cpx-card" data-cpx-card="' + esc(key) + '"><div class="cpx-head"><b>Suggested plugins</b><span class="cpx-sub">Adding one turns it on for your account, in every chat, and it stays on until you turn it off.</span></div>' + (e.reason ? '<p class="cpx-why">' + esc(e.reason) + '</p>' : '') + rows +
+        '<p class="cpx-warn cpx-cardwarn">' + esc(CARD_WARN) + '</p>' + said + foot + '</div>';
     }
     if (e.type === 'skills_suggest') {
       const rows = (e.skills || []).map((s) => {
@@ -96,6 +106,8 @@
     if (!r || r.status !== 200) { delete st.roleSent[pid]; st.said[pid] = (r && r.data && r.data.error) || 'Your answer could not be sent. Try again.'; }
     redraw();
   }
+  /** "Couldn't install: <plugin> (<reason>)", as the reference app's failed-install line. */
+  function failText(name, r) { const why = String((r && r.data && r.data.error) || (r ? 'the server said ' + r.status : 'Coder\u2019s server could not be reached')).replace(/[.\s]+$/, ''); return 'Couldn\u2019t install: ' + name + ' (' + why + ')'; }
   function findEvent(id, type) { return (X && X.events ? X.events() : []).find((x) => x && String(x.id) === id && (!type || x.type === type)); }
 
   async function onClick(b) {
@@ -103,11 +115,16 @@
     if (act === 'close') { st.done[id] = 'closed'; return redraw(); }
     if (act === 'show') { const k = id + ':' + b.dataset.cpxK; st.skills[k] = !st.skills[k]; return redraw(); }
     if (act === 'copy') { try { await navigator.clipboard.writeText(b.dataset.cpxUrl); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copy failed'; } return; }
+    if (act === 'manage') return pluginsPanel({ tab: 'installed', q: b.dataset.cpxName.split('@')[0] });
+    if (act === 'details') return pluginsPanel(b.dataset.cpxName.includes('@') ? { confirm: b.dataset.cpxName } : { tab: 'catalog', q: b.dataset.cpxName });
     if (act === 'install') {
-      const name = b.dataset.cpxName; b.disabled = true; b.textContent = 'Installing…';
+      const name = b.dataset.cpxName;
+      // (A marketplace plugin: its details with the trust warning first, then Install sends the owner's yes. 2026-12-09.)
+      if (name.includes('@')) return pluginsPanel({ confirm: name, onDone: (ok) => { if (ok) { st.done[id + ':' + name] = 'ok'; st.said[id] = name + ' is added for your account, in every chat.'; if (st.failed) delete st.failed[id]; } redraw(); } });
+      st.done[id + ':' + name] = 'busy'; redraw();
       const r = await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name }) });
-      if (r && r.status === 200) { st.done[id + ':' + name] = 'ok'; if (st.installed) st.installed.add(name); st.said[id] = name + ' is installed for all your chats' + (r.data && r.data.added && r.data.added.length ? '. Sign in to ' + r.data.added.join(' and ') + ' in Connectors.' : '.'); }
-      else st.said[id] = (r && r.data && r.data.error) || name + ' could not be installed.';
+      if (r && r.status === 200) { st.done[id + ':' + name] = 'ok'; if (st.installed) st.installed.add(name); if (st.failed) delete st.failed[id]; st.said[id] = (r.data && r.data.note) || name + ' is added for your account, in every chat' + (r.data && r.data.added && r.data.added.length ? '. Sign in to ' + r.data.added.join(' and ') + ' in Connectors.' : '.'); }
+      else { delete st.done[id + ':' + name]; st.said[id] = failText(name, r); st.failed = st.failed || {}; st.failed[id] = name; }
       return redraw();
     }
     if (act === 'add-skill') {
@@ -154,14 +171,15 @@
     const n = (p.skills || []).length + (p.commands || []).length, c = (p.connectors || []).length;
     return [n ? n + ' skill' + (n === 1 ? '' : 's') : '', c ? c + ' connector' + (c === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || 'no skills or connectors';
   }
-  async function pluginsPanel() {
+  async function pluginsPanel(opts) {
+    const o = opts && typeof opts === 'object' && !(typeof Event !== 'undefined' && opts instanceof Event) ? opts : {};
     const { box, close } = modal('Plugins');
-    const v = { tab: 'installed', q: '', note: '', installed: [], catalog: [], markets: [], src: '', err: '', busy: '', trust: '', confirm: null, cfg: '' };
+    const v = { tab: o.tab || 'installed', q: o.q || '', note: o.note || '', installed: [], catalog: [], markets: [], src: '', err: '', busy: '', trust: '', confirm: null, cfg: '' };
     const load = async () => {
       // (THIS COMPUTER'S SWITCH PER PLUGIN, 2026-12-09, in the desktop app: whether chats here load it as name@synced.)
       if (HERE) { try { v.sync = await HERE.pluginSync(); } catch (e) { v.sync = null; } }
       const r = await X.call('/plugins');
-      if (r && r.status === 200 && r.data) { v.installed = r.data.installed || []; v.catalog = r.data.catalog || []; v.markets = r.data.marketplaces || []; v.trust = r.data.trustWarning || ''; v.err = ''; st.installed = new Set(v.installed.map((p) => p.name)); }
+      if (r && r.status === 200 && r.data) { v.installed = r.data.installed || []; v.catalog = r.data.catalog || []; v.markets = r.data.marketplaces || []; v.trust = r.data.trustWarning || ''; v.err = ''; st.installed = installedSet(v.installed); }
       else v.err = (r && r.data && r.data.error) || 'Plugins could not be loaded.';
     };
     const match = (p) => !v.q || (p.name + ' ' + p.description + ' ' + shownContents(p) + ' ' + (p.category || '')).toLowerCase().includes(v.q.toLowerCase());
@@ -246,7 +264,8 @@
           v.confirm = null; v.busy = c ? pn + '@' + mk : mk; paint();
           const r = c ? await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name: pn, marketplace: mk, accepted: true }) }) : b.dataset.pp === 'mk-refresh' ? await X.call('/plugins/marketplaces/' + encodeURIComponent(mk) + '/refresh', { method: 'POST' }) : await X.call('/plugins/marketplaces/' + encodeURIComponent(mk), { method: 'DELETE' });
           v.busy = '';
-          v.note = r && r.status === 200 ? (c ? pn + '@' + mk + ' is installed for all your chats.' + (r.data && r.data.added && r.data.added.length ? ' Sign in to ' + r.data.added.join(' and ') + ' in Connectors.' : '') : b.dataset.pp === 'mk-refresh' ? 'Updated the marketplace ' + mk + '.' : 'Removed the marketplace ' + mk + (r.data && r.data.removed && r.data.removed.length ? ' and uninstalled ' + r.data.removed.join(', ') : '') + '.') : (r && r.data && r.data.error) || 'That did not work. Try again.';
+          v.note = r && r.status === 200 ? (c ? (r.data && r.data.note) || pn + '@' + mk + ' is installed for all your chats.' + (r.data && r.data.added && r.data.added.length ? ' Sign in to ' + r.data.added.join(' and ') + ' in Connectors.' : '') : b.dataset.pp === 'mk-refresh' ? 'Updated the marketplace ' + mk + '.' : 'Removed the marketplace ' + mk + (r.data && r.data.removed && r.data.removed.length ? ' and uninstalled ' + r.data.removed.join(', ') : '') + '.') : c ? failText(pn + '@' + mk, r) : (r && r.data && r.data.error) || 'That did not work. Try again.';
+          if (c && typeof o.onDone === 'function') o.onDone(!!(r && r.status === 200));
           await load(); paint(); redraw();
           return;
         }
@@ -261,13 +280,26 @@
         v.busy = name; paint();
         const r = b.dataset.pp === 'install' ? await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name }) }) : await X.call('/plugins/' + encodeURIComponent(name), { method: 'DELETE' });
         v.busy = '';
-        if (r && r.status === 200) v.note = b.dataset.pp === 'install' ? name + ' is installed.' + (r.data && r.data.added && r.data.added.length ? ' Sign in to ' + r.data.added.join(' and ') + ' in Connectors.' : '') : name + ' is removed.';
-        else v.note = (r && r.data && r.data.error) || 'That did not work. Try again.';
+        if (r && r.status === 200) v.note = b.dataset.pp === 'install' ? (r.data && r.data.note) || name + ' is installed.' + (r.data && r.data.added && r.data.added.length ? ' Sign in to ' + r.data.added.join(' and ') + ' in Connectors.' : '') : name + ' is removed.';
+        else v.note = b.dataset.pp === 'install' ? failText(name, r) : (r && r.data && r.data.error) || 'That did not work. Try again.';
         await load(); paint(); redraw();
       }; });
     };
     paint();
     await load();
+    // (Opened on one marketplace plugin, from a chat's card or /plugin install name@marketplace: its details and the trust
+    // warning. A plugin not listed yet: the marketplace is read again first, as the reference app does. 2026-12-09.)
+    if (o.confirm) {
+      const m = /^([^@]+)@(.+)$/.exec(String(o.confirm));
+      const has = () => m && v.markets.some((x) => x.name === m[2].toLowerCase());
+      const find = () => { const mk = m && v.markets.find((x) => x.name === m[2].toLowerCase()); const p = mk && mk.plugins.find((x) => x.name === m[1].toLowerCase()); return mk && p ? { name: p.name, mk, p } : null; };
+      let c = find();
+      if (!c && has()) { v.note = 'Reading the marketplace ' + m[2] + ' again…'; paint(); await X.call('/plugins/marketplaces/' + encodeURIComponent(m[2].toLowerCase()) + '/refresh', { method: 'POST' }); await load(); c = find(); }
+      v.note = '';
+      if (c && c.p.installed) { v.tab = 'installed'; v.q = c.name; v.note = c.name + '@' + c.mk.name + ' is already installed. To get a newer version, use Update.'; }
+      else if (c) v.confirm = c;
+      else { v.tab = 'markets'; v.note = 'Couldn\u2019t install: ' + o.confirm + ' (' + (has() ? 'the marketplace ' + m[2] + ' has no plugin called ' + m[1] : m ? 'no marketplace called ' + m[2] + ' has been added' : 'give it as name@marketplace') + ')'; }
+    }
     paint();
   }
   /** THE SKILLS PAGE (the sidebar's Plugins ▸ Skills), redone like the Connectors page (owner, 2026-12-05: "similar to the
@@ -302,7 +334,7 @@
     document.addEventListener('keydown', key);
     const load = async () => {
       const r = await X.call('/owner-skills');
-      if (r && r.status === 200 && r.data) { v.saved = r.data.saved || []; v.plugin = r.data.plugin || []; v.catalog = r.data.catalog || []; v.err = ''; }
+      if (r && r.status === 200 && r.data) { v.saved = r.data.saved || []; v.plugin = r.data.plugin || []; v.catalog = r.data.catalog || []; v.failed = r.data.failed || []; v.err = ''; }
       else v.err = (r && r.data && r.data.error) || 'Your skills could not be loaded.';
       v.loaded = true;
     };
@@ -313,8 +345,10 @@
       const builtin = new Set(((chat && chat.builtin) || []).map(low));
       const savedSet = new Set(v.saved.map((s) => low(s.name)));
       const plugSet = new Set(v.plugin.map((s) => low(s.name)));
-      const out = [], seen = new Set();
-      const put = (s, src) => { const k = low(s.name); if (!k || seen.has(k)) return; seen.add(k); out.push({ ...s, name: String(s.name).replace(/^\//, ''), source: src }); };
+      const out = [], seen = new Map();
+      v.dupes = [];
+      // (Two skills of one name: the first one is used, and the page says so, as the reference app warns. 2026-12-09.)
+      const put = (s, src) => { const k = low(s.name); if (!k) return; if (seen.has(k)) { const first = seen.get(k); if (first !== src && !v.dupes.some((d) => d.name === k)) v.dupes.push({ name: String(s.name).replace(/^\//, ''), used: first, other: src }); return; } seen.set(k, src); out.push({ ...s, name: String(s.name).replace(/^\//, ''), source: src }); };
       for (const s of (chat && chat.skills) || []) {
         const k = low(s.name);
         // (A source the list doesn't give is never guessed to be the folder's: a chat saved before the list named it showed a
@@ -326,6 +360,7 @@
       const rank = { folder: 0, personal: 1, saved: 2, plugin: 3, connector: 4, builtin: 5, '': 0 };
       return out.map((s, i) => [s, i]).sort((a, b) => ((rank[a[0].source] || 0) - (rank[b[0].source] || 0)) || a[1] - b[1]).map(([s]) => s);
     };
+    const srcName = (src) => src === 'folder' ? (folder || 'this folder') : SK_TAG[src] || 'another place';
     const tagOf = (s) => s.source === 'folder' ? (folder || 'This folder') : SK_TAG[s.source] || '';
     const tagHTML = (s, attr) => tagOf(s) ? '<span class="sk-tag"' + (attr ? ' data-src="' + esc(s.source) + '"' : '') + '>' + esc(tagOf(s)) + '</span>' : '';
     const match = (s) => !v.q || (s.name + ' ' + (s.description || '')).toLowerCase().includes(v.q.toLowerCase());
@@ -347,6 +382,8 @@
         '<label class="cx-search">' + SK_ICON.search + '<input id="skQ" placeholder="Search" aria-label="Search skills" value="' + esc(v.q) + '" autocomplete="off"></label>' +
         '<button type="button" class="cx-btn cx-add" data-sk="discover">+ Add</button></div>' +
         (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cx-note cpx-err">' + esc(v.err) + '</div>' : '') +
+        (v.tab === 'yours' ? (v.dupes || []).map((d) => '<div class="cx-note sk-dupe" role="status">Two skills are named /' + esc(d.name) + ' (' + esc(srcName(d.used)) + ' and ' + esc(srcName(d.other)) + '). The one from ' + esc(srcName(d.used)) + ' is used; rename the other to use both.</div>').join('') +
+          (v.failed || []).map((f) => '<div class="cx-note cpx-err sk-failed" role="status">The plugin ' + esc(f.plugin) + ' failed to load (' + esc(f.reason) + '), so its skills are not available' + (f.skills.length ? ': ' + esc(f.skills.map((n) => '/' + n).join(', ')) : '') + '.</div>').join('') : '') +
         (v.tab === 'yours' && (!chat || chat.noChat) ? '<div class="cx-note">Open a chat to see its folder’s own skills too.</div>' : '') +
         '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Skill</div><div class="cx-tcol">From</div><div class="cx-scol"></div></div>' + (rows || (v.loaded ? '<div class="cx-empty sk-empty">' + esc(none) + '</div>' : '<div class="cx-empty">Loading…</div>')) + '</div>';
     };
@@ -431,7 +468,33 @@
     paint();
   }
 
+  /**
+   * /plugin TYPED IN A CHAT (2026-12-09, as the reference app's): alone, the Plugins page; `install <name>@<marketplace>` opens
+   * that plugin's details with the trust warning; `install <git address>` adds the marketplace there and opens its plugin (or
+   * its list when it has several); `install <name>` adds a built-in plugin. `say` puts a line in the chat. No AI call.
+   */
+  async function command(arg, say) {
+    const a = String(arg || '').trim();
+    if (!a) return pluginsPanel();
+    const m = /^(?:install|i)\s+(\S+)\s*$/i.exec(a);
+    if (!m) return say('Use /plugin to open the Plugins page, /plugin install <name>@<marketplace>, or /plugin install <git address>.');
+    const t = m[1];
+    if (/^[^@\s/]+@[^@\s/]+$/.test(t)) return pluginsPanel({ confirm: t });
+    if (/[/:]/.test(t)) {
+      say('Adding the marketplace ' + t + '…');
+      const r = await X.call('/plugins/marketplaces', { method: 'POST', body: JSON.stringify({ source: t }) });
+      if (!r || r.status !== 200 || !r.data || !r.data.marketplace) return say(failText(t, r));
+      const mk = r.data.marketplace;
+      if (mk.plugins.length === 1) return pluginsPanel({ confirm: mk.plugins[0].name + '@' + mk.name });
+      return pluginsPanel({ tab: 'markets', note: 'Added the marketplace ' + mk.name + ' (' + mk.plugins.length + ' plugins). Pick one to install.' });
+    }
+    const r = await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name: t }) });
+    if (r && r.status === 200) { if (st.installed) st.installed.add(t); return say((r.data && r.data.note) || t + ' is added for your account, in every chat.'); }
+    return say(failText(t, r));
+  }
+
   window.CoderPluginsUI = {
+    command,
     init(x) { X = x; },
     cardHTML,
     roleHTML,

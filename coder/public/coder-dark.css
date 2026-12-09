@@ -1413,6 +1413,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cpx-modal .cpx-warn { background: #302e2c; border: 1px solid #56534e; color: #ccc8c1 !important }
 .cpx-modal .cpx-go { background: #e1e0df; color: #212121; border-color: #e2e1e0 }
 .cpx-modal .cpx-go:hover { background: #d9d8d5 }
+#gfApp .cpx-cardwarn { color: #beb9af; background: #2e2d2a; border: 1px solid #524f4a }
+#gfApp .cpx-note .cpx-link { color: #c8c5c0 }
 }
 /* The hand-made dark rules, last. */
 @media (prefers-color-scheme: dark) {
