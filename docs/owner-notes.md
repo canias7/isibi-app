@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Coder has its own plugin marketplace
+
+- Coder now serves its own plugin marketplace at /plugins/marketplace.json (on gofarther.dev, test. and jessica.). It is
+  named "gofarther", owned by Go Farther, and lists 316 plugins, each still downloaded from its maker's own source.
+- The Plugins page's empty-state button is now "Add the Go Farther marketplace" and adds ours from the page's own address.
+  Coder's code no longer names the old default marketplace's address anywhere, and the test exception for it is gone.
+- Anyone who already added the old marketplace keeps it; nothing was deleted.
+- Picture: docs/screens/own-market-1209.png. Tests: coder/test/own-market-1209.test.mjs.
+
 ## 2026-12-09: The deploy's tests are green again
 
 The deploy button had been stopped since last night by 24 failing tests. What was wrong, and what changed:

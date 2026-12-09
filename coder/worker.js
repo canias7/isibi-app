@@ -1,6 +1,7 @@
 // CODER'S WORKER: gofarther.dev (the page and /api/coder/*) and its own storage. No cloud machines since 2026-12-03
 // (owner: "just dont use cloudfare for the vm … live the worker there"): chats run in the desktop app's Local mode.
 import { DOWNLOADS } from "./src/coder-downloads.mjs";
+import { serveMarketplace, MARKETPLACE_PATH } from "./src/gofarther-marketplace.mjs";
 import { handleCoder } from "./src/coder-routes.mjs";
 import { authUser } from "./src/coder-auth.mjs";
 import { corsHeaders, PAGE_RUNTIME_PATH } from "./src/coder-cors.mjs";
@@ -118,6 +119,9 @@ export default {
       res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop, cloudPaused: true });
       // A WEBSOCKET'S ANSWER (the desktop app's link, 2026-11-11) goes back as it is: a copy would lose its socket.
       if (res && res.status === 101) return res;
+    } else if (url.pathname === MARKETPLACE_PATH && (request.method === "GET" || request.method === "HEAD")) {
+      // CODER'S OWN PLUGIN MARKETPLACE (owner, 2026-12-09): the Plugins page's default marketplace.
+      res = serveMarketplace(request);
     } else if (DOWNLOADS[url.pathname]) {
       // THE DESKTOP APP'S DOWNLOADS (owner, 2026-12-01): a short address that sends people to the newest public installer.
       res = Response.redirect(DOWNLOADS[url.pathname], 302);

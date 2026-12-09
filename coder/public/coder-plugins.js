@@ -220,7 +220,8 @@
     for (const mk of markets || []) if (mk.refreshError) out.push({ id: mk.name, what: 'The marketplace could not be refreshed: ' + mk.refreshError, help: 'Its last saved list is shown' + (mk.lastUpdated ? ' (from ' + dayOf(mk.lastUpdated) + ')' : '') + '. Check its address, then choose Update on the Marketplaces tab.' });
     return out;
   }
-  const OFFICIAL_SOURCE = 'anthropics/claude-plugins-official';
+  // CODER'S OWN MARKETPLACE (owner, 2026-12-09): served by this copy's Worker; anyone who added another one keeps it.
+  const OFFICIAL_SOURCE = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? location.origin : 'https://gofarther.dev') + '/plugins/marketplace.json';
   async function pluginsPanel(opts) {
     const o = opts && typeof opts === 'object' && !(typeof Event !== 'undefined' && opts instanceof Event) ? opts : {};
     const { box, close } = modal('Plugins');
@@ -287,7 +288,7 @@
     const discoverHTML = () => {
       const list = discoverItems();
       const warn = v.markets.filter((mk) => mk.refreshError).map(staleHTML).join('');
-      if (!v.catalog.length && !v.markets.some((mk) => mk.plugins.length) && !v.q) return warn + '<div class="cpx-empty-box"><p class="gf-none cpx-empty">No plugins yet.</p><button type="button" class="cpx-btn cpx-go" data-pp="add-official">Add the official marketplace</button></div>';
+      if (!v.catalog.length && !v.markets.some((mk) => mk.plugins.length) && !v.q) return warn + '<div class="cpx-empty-box"><p class="gf-none cpx-empty">No plugins yet.</p><button type="button" class="cpx-btn cpx-go" data-pp="add-official">Add the Go Farther marketplace</button></div>';
       return warn + (list.length ? '<ul class="cpx-list">' + list.map(discoverRow).join('') + '</ul>' : '<p class="gf-none cpx-empty">No plugin matches.</p>');
     };
     const errorsHTML = () => {

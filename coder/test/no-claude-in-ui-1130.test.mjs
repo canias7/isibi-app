@@ -1,8 +1,8 @@
 // NOTHING A USER SEES MENTIONS CLAUDE CODE, CLAUDE OR ANTHROPIC (owner, 2026-11-30: "if we are going to make a
 // business we can't do that"). Comments may still compare to Claude Code; string literals the page shows may not.
 // Technical names users type or that must stay compatible are allowed: .claude/, CLAUDE.md, CLAUDE_CODE_*,
-// claude-in-chrome, mcp__claude..., the official plugin marketplace's Git address (anthropics/claude-plugins-official, 2026-12-09:
-// the Plugins page adds it, and a marketplace is added by its real address), and identifiers such as claudeDir / claudeDownload (not string text).
+// claude-in-chrome, mcp__claude..., and identifiers such as claudeDir / claudeDownload (not string text). Since 2026-12-09 the
+// Plugins page adds Coder's own marketplace (/plugins/marketplace.json), so no marketplace address is excepted.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ALLOW = /\banthropics\/claude-plugins-official\b|\.coder\b|CLAUDE\.(?:local\.)?md|CLAUDE_[A-Z_]+|claude-in-chrome|mcp__claude[\w-]*|claudeDir|claudeDownload|claudeMdExcludes/g;
+const ALLOW = /\.coder\b|CLAUDE\.(?:local\.)?md|CLAUDE_[A-Z_]+|claude-in-chrome|mcp__claude[\w-]*|claudeDir|claudeDownload|claudeMdExcludes/g;
 const BAD = /claude|anthropic/i;
 
 /** The string and template literals of a script, comments left out. */

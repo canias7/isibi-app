@@ -108,7 +108,7 @@ test("PP5 the page's words: no product names, .coder not .claude", () => {
   const ui = read("public/coder-plugins.js");
   const panel = ui.slice(ui.indexOf("THE PLUGINS PAGE's PIECES"), ui.indexOf("THE SKILLS PAGE"));
   assert.ok(panel.length > 1000);
-  assert.doesNotMatch(panel.replace(/anthropics\/claude-plugins-official/g, ""), /Claude|Anthropic|\.claude\b/);
+  assert.doesNotMatch(panel, /Claude|Anthropic|\.claude\b/);
 });
 
 let chromium = null;
@@ -173,7 +173,7 @@ function fixture() {
       if (m === "DELETE" && p.startsWith("/api/coder/plugins/marketplaces/")) return { ok: true, removed: ["deploy@acme", "notes@acme", "lint@acme"] };
       if (m === "DELETE") return { ok: true, keptData: /data=keep/.test(p) };
       if (p.endsWith("/favorite")) return { ok: true, favorite: true };
-      if (p === "/api/coder/plugins/marketplaces") return { ok: true, marketplace: { name: "claude-plugins-official", plugins: [{}, {}] } };
+      if (p === "/api/coder/plugins/marketplaces") return { ok: true, marketplace: { name: "gofarther", plugins: [{}, {}] } };
       return { ok: true };
     },
   };
@@ -273,17 +273,17 @@ test("PP6 page: Installed grouped, Discover with Will install and links, Errors,
       await page.click('[data-pp="ask-yes"]');
       await page.waitForFunction(() => /notes@acme is removed\. Its data folder is deleted\./.test(((document.querySelector(".cpx-panel .cpx-note") || {}).textContent || "")));
       assert.ok(calls.some((c) => c[0] === "DELETE" && c[1] === "/api/coder/plugins/notes%40acme"));
-      // EMPTY DISCOVER: "No plugins yet" and the official marketplace offered (asked first, as any add).
+      // EMPTY DISCOVER: "No plugins yet" and our own marketplace offered (asked first, as any add).
       state.catalog = []; state.markets = [];
       await page.click(".cd-page-back").catch(() => {});
       await page.evaluate(() => { document.querySelectorAll(".cpx-modal").forEach((x) => x.remove()); return window.CoderPluginsUI.pluginsPanel(); });
       await page.click('[data-pp-tab="catalog"]');
       await page.waitForSelector('[data-pp="add-official"]');
-      assert.match(await page.textContent(".cpx-panel .cpx-empty-box"), /No plugins yet\.[\s\S]*Add the official marketplace/);
+      assert.match(await page.textContent(".cpx-panel .cpx-empty-box"), /No plugins yet\.[\s\S]*Add the Go Farther marketplace/);
       await page.click('[data-pp="add-official"]');
       await page.click('[data-pp="ask-yes"]');
       await page.waitForFunction(() => /Added the marketplace/.test(((document.querySelector(".cpx-panel .cpx-note") || {}).textContent || "")));
-      assert.deepEqual(JSON.parse(calls.find((c) => c[1] === "/api/coder/plugins/marketplaces")[2]), { source: "anthropics/claude-plugins-official" });
+      assert.deepEqual(JSON.parse(calls.find((c) => c[1] === "/api/coder/plugins/marketplaces")[2]), { source: "https://gofarther.test/plugins/marketplace.json" });
       assert.deepEqual(errors, []);
       await ctx.close();
     }
