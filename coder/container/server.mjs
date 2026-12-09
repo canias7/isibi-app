@@ -592,7 +592,7 @@ export async function startPluginMonitors(project, plugins, trigger, { run, cwd 
       try {
         mkdirSync(bgDir, { recursive: true });
         writeFileSync(log, (r.output ? r.output.replace(/\n?$/, "\n") : "") + "[finished, exit code " + code + "]\n", { mode: 0o644, flag: "wx" });
-        JOBS.set(key2, { ...base, pid: key2, log, deadline: Date.now(), end: { code, why: "exit", at: Date.now() } });
+        jobEndedAtStart(key2, { ...base, pid: key2, log, deadline: Date.now(), end: { code, why: "exit", at: Date.now() } });
         out.push({ id, name: monitor.name });
       } catch { /* not kept */ }
     }
@@ -982,7 +982,17 @@ export function jobEnded(pid, code, why = "") {
   // A BACKGROUND HOOK: what it said waits for Coder's next step or message (hookNews); only an asyncRewake one that exited 2
   // wakes the chat, as a background command that ended does.
   if (j.hook) { j.hookPending = true; j.told = !(j.hook.rewake && j.end.code === 2); }
-  else finishedAdd(j.project, { id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 ? "completed" : "failed", endedAt: j.end.at });
+  else finishedAdd(j.project, finishedRowOf(j));
+}
+/** An ended job's row for the panel's Finished section. */
+export const finishedRowOf = (j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ...(j.by ? { by: j.by } : {}), ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 ? "completed" : "failed", endedAt: j.end.at });
+/**
+ * A JOB LISTED ALREADY ENDED (live 2026-12-09: a background command that exited in its first second, job1 with exit 127, never
+ * reached the Background tasks panel's Finished section, because only jobEnded added rows there): kept, and listed as finished.
+ */
+export function jobEndedAtStart(key, j) {
+  JOBS.set(key, j);
+  finishedAdd(j.project, finishedRowOf(j));
 }
 /**
  * THE CHAT'S FINISHED SHELLS AND MONITORS (live fixes 1130b; the owner's Claude Code screenshot, "Finished 317" with its
@@ -7824,7 +7834,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
               if (typeof r.file === "string" && r.file && !r.truncatedAt) whole = await readFile(r.file, "utf8").catch(() => whole);
               const code = Number.isInteger(r.code) ? r.code : -1;
               await writeFile(log, (whole ? whole.replace(/\n?$/, "\n") : "") + "[finished, exit code " + code + "]\n", { mode: 0o644, flag: "wx" });
-              JOBS.set(key, { project, id, pid: key, log, command: String(asked), desc: String(desc || "").slice(0, 200), ...(typeof asker === "string" && asker ? { by: asker.slice(0, 120) } : {}), cwd: startedIn, at: startedAt, mark, moved: false, deadline: Date.now(), box: false, end: { code, why: "exit", at: Date.now() }, told: false, stopping: "", noReap: t.noReap });
+              jobEndedAtStart(key, { project, id, pid: key, log, command: String(asked), desc: String(desc || "").slice(0, 200), ...(typeof asker === "string" && asker ? { by: asker.slice(0, 120) } : {}), cwd: startedIn, at: startedAt, mark, moved: false, deadline: Date.now(), box: false, end: { code, why: "exit", at: Date.now() }, told: false, stopping: "", noReap: t.noReap });
               Object.assign(r, { background: true, pid: key, log, jobId: id, output: "", endedAtStart: true });
             } catch { /* answered as it was, with its output */ }
           }

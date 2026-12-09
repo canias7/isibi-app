@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: A background command that ends right away now shows under Finished
+
+- **The bug.** In the live test on gofarther.dev (desktop app, local chat), a background command that failed in its
+  first second (job1, "command not found") never showed in the Background tasks panel. Only commands that ran a little
+  longer got a "Finished" row, because only those passed through the step that writes the row.
+- **The fix.** A background command that has already ended when it is listed now gets its Finished row too
+  (completed or failed, with its command), as in the reference app, where finished tasks stay listed. Coder is still
+  told it ended, as before.
+- **Tests.** `coder/test/bg-finished-1209.test.mjs`.
+
 ## 2026-12-09: Start the app in one step, ask before a new site, and a refused Write shown as failed
 
 - **preview_start.** In a local chat, Coder can start the project's dev server and open it in the Browser pane in
