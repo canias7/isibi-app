@@ -34,6 +34,8 @@ export const FINDINGS_MAX = 32;
 export const LEVELS = Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 export const VERDICTS = Object.freeze(["CONFIRMED", "PLAUSIBLE"]);
 export const OUTCOMES = Object.freeze(["fixed", "skipped", "no_change_needed"]);
+/** Each finding's severity (Claude Code's /code-review marks each finding Important, Pre-existing or Nit; 2026-12-09). */
+export const SEVERITIES = Object.freeze(["important", "nit", "pre_existing"]);
 
 // ── WHAT CODER IS TOLD ─────────────────────────────────────────────────────────────────────────────────────────────────
 // (Claude Code's own descriptions, word for word where they fit; "the user" is the owner, "session" the chat, and Coder's
@@ -122,12 +124,12 @@ export const SEND_FEEDBACK_PARAMS = Object.freeze({ type: "object", properties: 
   details: { type: "string", description: "What happened, what was expected, and how to make it happen again." },
 }, required: ["title", "details"], additionalProperties: false });
 
-export const REPORT_FINDINGS_DESCRIPTION = "Reports code-review findings as a structured list, so the owner sees them as a list card instead of text. Call it when code-review instructions tell you to (the owner's /code-review or /review), once, after you have checked each finding. Order findings most severe first, at most " + FINDINGS_MAX + "; pass an empty array when none survived. Each finding: file (repo-relative path), line (optional, 1-indexed), summary (one sentence stating the defect), failure_scenario (the concrete inputs and state that lead to the wrong output or crash), and optionally short_summary (at most 60 characters), category (a short kebab-case slug such as correctness or test-coverage), verdict (CONFIRMED or PLAUSIBLE, when a verify pass ran) and outcome (fixed, skipped or no_change_needed, only when re-reporting after applying fixes). level: optional, the effort level of the review. After it, answer in a sentence or two; don't repeat the list.";
+export const REPORT_FINDINGS_DESCRIPTION = "Reports code-review findings as a structured list, so the owner sees them as a list card instead of text. Call it when code-review instructions tell you to (the owner's /code-review or /review), once, after you have checked each finding. Order findings most severe first, at most " + FINDINGS_MAX + "; pass an empty array when none survived. Each finding: file (repo-relative path), line (optional, 1-indexed), summary (one sentence stating the defect), failure_scenario (the concrete inputs and state that lead to the wrong output or crash), and optionally short_summary (at most 60 characters), category (a short kebab-case slug such as correctness or test-coverage), severity (important, nit or pre_existing: a defect the change brings in, a minor point, or a problem that was there before the change), verdict (CONFIRMED or PLAUSIBLE, when a verify pass ran) and outcome (fixed, skipped or no_change_needed, only when re-reporting after applying fixes: after you fix reported findings, call report_findings again with every finding and its outcome). level: optional, the effort level of the review. After it, answer in a sentence or two; don't repeat the list.";
 export const REPORT_FINDINGS_PARAMS = Object.freeze({ type: "object", properties: {
   level: { type: "string", enum: LEVELS.slice() },
   findings: { type: "array", maxItems: FINDINGS_MAX, items: { type: "object", properties: {
     file: { type: "string" }, line: { type: "integer", minimum: 1 }, summary: { type: "string" }, failure_scenario: { type: "string" },
-    short_summary: { type: "string", maxLength: 60 }, category: { type: "string" },
+    short_summary: { type: "string", maxLength: 60 }, category: { type: "string" }, severity: { type: "string", enum: SEVERITIES.slice() },
     verdict: { type: "string", enum: VERDICTS.slice() }, outcome: { type: "string", enum: OUTCOMES.slice() },
   }, required: ["file", "summary", "failure_scenario"], additionalProperties: false } },
 }, required: ["findings"], additionalProperties: false });
@@ -268,6 +270,7 @@ export function cleanFinding(f, i = 0) {
   if (f.line !== undefined && f.line !== null) { if (!Number.isInteger(line) || line < 1) return "finding " + (i + 1) + ": line must be a whole number from 1"; out.line = line; }
   const short = oneLine(f.short_summary, 200); if (short) out.short_summary = short.slice(0, 60);
   const cat = oneLine(f.category, 60).toLowerCase(); if (cat) { if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cat)) return "finding " + (i + 1) + ": category must be a short kebab-case slug"; out.category = cat; }
+  if (f.severity !== undefined) { if (!SEVERITIES.includes(f.severity)) return "finding " + (i + 1) + ": severity must be important, nit or pre_existing"; out.severity = f.severity; }
   if (f.verdict !== undefined) { if (!VERDICTS.includes(f.verdict)) return "finding " + (i + 1) + ": verdict must be CONFIRMED or PLAUSIBLE"; out.verdict = f.verdict; }
   if (f.outcome !== undefined) { if (!OUTCOMES.includes(f.outcome)) return "finding " + (i + 1) + ": outcome must be fixed, skipped or no_change_needed"; out.outcome = f.outcome; }
   return out;

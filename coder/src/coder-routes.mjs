@@ -429,7 +429,21 @@ export const REVIEWS = {
  */
 export const INIT_TEXT = "Set up this repository's instructions for future sessions, in four steps, and do NOT write any file before step 4.\n\n1. Ask which to set up, with ask_user (one multi-select question): create a CODER.md file in the repository's root (project instructions), skills (.coder/skills/<name>/SKILL.md, step-by-step guides loaded when they fit a task), and hooks (commands in .coder/settings.json that run on events, such as a formatter after each edit). If the owner chooses none, stop.\n\n2. Explore the codebase with the agent tool (subagent_type Explore): the commands used most (build, lint, run the tests, run a single test), the high-level architecture that takes reading several files to understand, conventions, and the existing instruction files: CODER.md, .coder/CODER.md, .coder/rules/, README.md, AGENTS.md, .cursorrules or .cursor/rules/, .github/copilot-instructions.md, .devin/rules/, .windsurf/rules/ or .windsurfrules, and .clinerules. Bring their important parts in.\n\n3. Fill the gaps with ask_user: a few short follow-up questions about what the code can't tell you (workflow, conventions, what to avoid, which hooks or skills would help). Skip this step if nothing is unclear.\n\n4. Present the proposal before writing: each file you would create or change, with its full text (for an existing CODER.md, the improvements, keeping what is still right instead of starting over), then ask with ask_user whether to write it as shown, change something, or cancel. Write only what the owner approves.\n\nFor CODER.md: do not repeat yourself, do not list every file, and do not add generic advice or made-up sections. Begin a new one with:\n\n# CODER.md\n\nThis file provides guidance to Coder and other coding agents when working with code in this repository.";
 /** /code-review's findings as Claude Code's ReportFindings gives them: a list card (report_findings, 2026-11-23). */
-export const REPORT_WITH_FINDINGS = " When you have checked each finding, call report_findings once with them (an empty list when none survived), then answer in a sentence or two instead of repeating the list.";
+export const REPORT_WITH_FINDINGS = " When you have checked each finding, call report_findings once with them (an empty list when none survived), marking each with its severity (important, nit or pre_existing) and ending each summary with a suggested fix, then answer in a sentence or two instead of repeating the list. When you later fix reported findings, call report_findings again with every finding and its outcome (fixed, skipped or no_change_needed).";
+/** /code-review's effort levels (the first word after the command) and --max-findings <n|all|default> (Claude Code's; "Where the review
+ * reports through the findings tool, the limit is 32"). The page remembers the value between runs (local settings) and adds it back. */
+export const CR_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+export const REVIEW_FINDINGS_CAP = 32;
+export function reviewArgs(more) {
+  let rest = String(more || ""), max = "";
+  const m = /(?:^|\s)--max-findings(?:\s+|=)(\S+)/i.exec(rest);
+  if (m) { const v = m[1].toLowerCase(); max = v === "all" || v === "default" ? v : /^\d+$/.test(v) && Number(v) > 0 ? String(Math.min(Number(v), REVIEW_FINDINGS_CAP)) : ""; rest = rest.replace(m[0], " "); }
+  rest = rest.trim();
+  const first = (rest.split(/\s+/)[0] || "").toLowerCase();
+  const level = CR_LEVELS.includes(first) ? first : "";
+  return { level, max, rest };
+}
+export const maxFindingsText = (max) => (max === "all" ? " Report every finding that survives, up to " + REVIEW_FINDINGS_CAP + " (the findings list's limit)." : /^\d+$/.test(max) ? " Report at most " + max + " finding" + (max === "1" ? "" : "s") + ", the most severe." : "");
 /** /code-review --comment (Claude Code's: "Pass --comment to post findings as inline PR comments"). */
 export const REVIEW_COMMENT_TEXT = " Then post the findings that survived as inline comments on the pull request with pr_comments (one call, every finding with its path, line and body; the pull request the owner named, else this chat's). If there is no pull request, say so and post nothing.";
 /** /team-onboarding (Claude Code's: writes ONBOARDING.md for teammates, then shares it with ShareOnboardingGuide). */
@@ -485,7 +499,9 @@ export function slashTurn(text, { local = false } = {}) {
   if (cmd === "security-review") return { label, text: reviews.security.text + (more ? "\n\nThe owner added: " + more : "") };
   const comment = /(?:^|\s)--comment(?=\s|$)/.test(more);
   if (comment) more = more.replace(/(?:^|\s)--comment(?=\s|$)/g, " ").trim();
-  return { label, text: reviews.code.text + REPORT_WITH_FINDINGS + (comment ? (local ? LOCAL_REVIEW_COMMENT_TEXT : REVIEW_COMMENT_TEXT) : "") + (more ? "\n\nThe owner added (a level, a pull request number, a branch or a path to review instead): " + more : ""), ...(comment ? { comment: true } : {}) };
+  const ra = reviewArgs(more);
+  more = ra.rest;
+  return { label, text: reviews.code.text + REPORT_WITH_FINDINGS + maxFindingsText(ra.max) + (comment ? (local ? LOCAL_REVIEW_COMMENT_TEXT : REVIEW_COMMENT_TEXT) : "") + (more ? "\n\nThe owner added (a level, a pull request number, a branch or a path to review instead): " + more : ""), review: true, ...(ra.level ? { level: ra.level } : {}), ...(ra.max ? { maxFindings: ra.max } : {}), ...(comment ? { comment: true } : {}) };
 }
 // THE REPO'S ENVIRONMENT (owner, 2026-11-05, "14"): a setup script and the
 // owner's own variables, per repository, sealed like the GitHub token.
@@ -2296,7 +2312,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const mp = machinePrefs(saved), prefs = {};
       for (const kk of ["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin"]) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { personal: (await readPersonal(bucket, uid)) || "", personalRules: (await readPersonalRules(bucket, uid)) || {}, hooks: machineHooks(saved), prefs };
-      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
+      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
     if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
   }

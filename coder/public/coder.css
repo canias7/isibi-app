@@ -1534,6 +1534,16 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-findings-h span, #gfApp .cd-fbcard-h span { color: #8a847b; font-size: 12px; }
 #gfApp .cd-findings-h .cd-meta-b, #gfApp .cd-fbcard-h .cd-meta-b { margin-left: auto; }
 #gfApp .cd-findings ol { margin: 8px 0 0; padding-left: 20px; }
+#gfApp .cd-finding details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#gfApp .cd-finding details > summary::-webkit-details-marker { display: none; }
+#gfApp .cd-finding-s { font-size: 13px; color: #2b2925; }
+#gfApp .cd-finding.is-done .cd-finding-s { color: #8a847b; }
+#gfApp .cd-finding-file { border: 0; background: none; padding: 0; margin: 6px 0 0; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: #2f6fd6; cursor: pointer; text-decoration: underline; }
+#gfApp .cd-finding.is-important .cd-sev { background: #fdecea; color: #b3261e; }
+#gfApp .cd-finding.is-nit .cd-sev { background: #f1efe9; color: #6b665e; }
+#gfApp .cd-finding.is-pre_existing .cd-sev { background: #fff4de; color: #8a5a00; }
+#gfApp .cd-finding-fix { margin: 2px 0 6px; }
+#gfApp .cd-findings-a { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 #gfApp .cd-finding { margin: 0 0 10px; font-size: 13px; }
 #gfApp .cd-finding-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #gfApp .cd-finding-top code { font-size: 12px; overflow-wrap: anywhere; }

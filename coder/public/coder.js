@@ -4566,12 +4566,43 @@
   }
   // "Initialized session ›", folded; open, each start-up step and how long it took. (The Worker's own part, getting the machine
   // from the message's sending, is counted in "Set up a cloud container" when this page saw the message sent.)
-  /** ReportFindings' list card (2026-11-23): each finding's place, severity and category, summary and failure scenario. */
+  /**
+   * ReportFindings' list card (2026-11-23; as Claude Code's desktop "Code review" card, 2026-12-09): the level the review ran at
+   * (from the turn, never the model's), each finding as a compact row (short_summary, else the summary) that opens to the full
+   * summary and failure scenario, with its severity (Important, Nit, Pre-existing), verdict (Confirmed, Plausible), category
+   * and outcome; its file:line opens the file in the changes view. On the chat's latest card: Walk through in changes, Fix this
+   * one on each finding still open, and Apply fixes for all of them. After fixing, Coder reports again with each outcome.
+   */
+  const SEV_WORD = { important: 'Important', nit: 'Nit', pre_existing: 'Pre-existing' };
+  const VERDICT_WORD = { CONFIRMED: 'Confirmed', PLAUSIBLE: 'Plausible' };
+  const findingOpen = (f) => !f.outcome;
+  function findingsLatest(i) { for (let j = S.events.length - 1; j >= 0; j--) if (S.events[j] && S.events[j].type === 'findings') return j === i; return true; }
   function findingsHTML(e, i) {
-    const list = Array.isArray(e.findings) ? e.findings : [];
-    const head = '<div class="cd-findings-h"><b>' + (list.length ? list.length + ' finding' + (list.length === 1 ? '' : 's') : 'No findings') + '</b>' + (e.level ? '<span>' + esc(e.level) + ' effort</span>' : '') + (list.length ? '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' : '') + '</div>';
-    const items = list.map((f) => '<li class="cd-finding' + (f.severity ? ' is-' + esc(f.severity) : '') + '"><div class="cd-finding-top"><code>' + esc(f.file || '') + (f.line ? ':' + esc(String(f.line)) : '') + '</code>' + (f.severity ? '<span class="cd-sev">' + esc(f.severity) + '</span>' : '') + (f.category ? '<span class="cd-cat">' + esc(f.category) + '</span>' : '') + (f.outcome ? '<span class="cd-cat">' + esc(String(f.outcome).replace(/_/g, ' ')) + '</span>' : '') + '</div><p>' + esc(f.summary || '') + '</p><p class="cd-finding-why">' + esc(f.failure_scenario || '') + '</p></li>').join('');
-    return '<div class="cd-findings">' + head + (items ? '<ol>' + items + '</ol>' : '') + '</div>';
+    const list = (Array.isArray(e.findings) ? e.findings : []).slice(0, 32);
+    const live = !GLOOPY && findingsLatest(i) && !S.running && S.project && S.project.where === 'local';
+    const open = list.filter(findingOpen).length;
+    const head = '<div class="cd-findings-h"><b>' + (list.length ? 'Code review · ' + list.length + ' finding' + (list.length === 1 ? '' : 's') : 'Code review found no issues.') + '</b>' + (e.level ? '<span>' + esc(e.level) + ' effort</span>' : '') + (list.length ? '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' : '') + '</div>';
+    const items = list.map((f, n) => '<li class="cd-finding' + (f.severity ? ' is-' + esc(f.severity) : '') + (f.outcome ? ' is-done' : '') + '"><details><summary class="cd-finding-top">' +
+      (f.severity ? '<span class="cd-sev">' + esc(SEV_WORD[f.severity] || f.severity) + '</span>' : '') +
+      '<span class="cd-finding-s">' + esc(f.short_summary || f.summary || '') + '</span>' +
+      (f.verdict ? '<span class="cd-cat">' + esc(VERDICT_WORD[f.verdict] || f.verdict) + '</span>' : '') +
+      (f.category ? '<span class="cd-cat">' + esc(f.category) + '</span>' : '') +
+      (f.outcome ? '<span class="cd-cat cd-outcome">' + esc(String(f.outcome).replace(/_/g, ' ')) + '</span>' : '') + '</summary>' +
+      '<button type="button" class="cd-finding-file" data-finding-file="' + esc(f.file || '') + '" title="Open the file">' + esc(f.file || '') + (f.line ? ':' + esc(String(f.line)) : '') + '</button>' +
+      '<p>' + esc(f.summary || '') + '</p><p class="cd-finding-why">' + esc(f.failure_scenario || '') + '</p>' +
+      (live && findingOpen(f) ? '<button type="button" class="cd-card-no cd-finding-fix" data-finding-fix="' + i + ':' + n + '">Fix this one</button>' : '') + '</details></li>').join('');
+    const acts = live && list.length ? '<div class="cd-findings-a"><button type="button" class="cd-card-no" data-findings-walk="' + i + '">Walk through in changes</button>' + (open ? '<button type="button" class="cd-card-yes" data-findings-apply="' + i + '">Apply fixes</button>' : '') + '</div>' : '';
+    return '<div class="cd-findings">' + head + (items ? '<ol>' + items + '</ol>' : '') + acts + '</div>';
+  }
+  /** The message Fix this one and Apply fixes send (Claude Code: "ask Claude to fix the findings that are still open"). */
+  function findingsFixText(list) {
+    return (list.length === 1 ? 'Fix this finding from the code review:' : 'Fix the findings from the code review that are still open:') + '\n\n' + list.map((f) => '- ' + f.file + (f.line ? ':' + f.line : '') + ': ' + f.summary).join('\n') + '\n\nThen call report_findings again with every finding from the review and its outcome (fixed, skipped or no_change_needed).';
+  }
+  function findingsAct(i, n) {
+    const e = S.events[i]; if (!e || e.type !== 'findings' || S.running) return;
+    const all = Array.isArray(e.findings) ? e.findings : [];
+    const pick = n === null ? all.filter(findingOpen) : [all[n]].filter(Boolean);
+    if (pick.length) localSend(findingsFixText(pick));
   }
 
   function startupHTML(e, i, results) {
@@ -8920,7 +8951,7 @@
       if (/^\/(model|effort)(?:\s|$)/i.test(t)) { boxEmpty(); const r = pickCmd(t, MODELS, S.pick); if (r.pick) { S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
     }
     if (LOCAL_CLOUD_CMDS.test(t)) { boxEmpty(); note(t.split(/\s/)[0] + ' isn’t available in a local chat yet.'); return; }
-    if (LOCAL_TURN_CMDS.test(t)) return localSend(t, { slash: true });
+    if (LOCAL_TURN_CMDS.test(t)) return localSend(/^\/(code-review|review)(?:\s|$)/i.test(t) ? withMaxFindings(t) : t, { slash: true });
     // (A name the page doesn't know yet: its runner is asked first, and a skill it knows now goes to it as typed. 2026-12-06.)
     if (unknownSlash(t)) {
       const id = S.project && S.project.id;
@@ -9339,7 +9370,8 @@
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
       const shown = turn ? turn.label : opts && typeof opts.shown === 'string' && opts.shown ? opts.shown : bang ? text : '';
       if (shown) me.shown = shown;
-      const body = ltBody(p, st, { text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
+      // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
+      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '' } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -9438,6 +9470,15 @@
   // (THE OWNER'S PICK, 2026-12-08: the switch touched in this chat or on the new-chat screen, the folder's remembered mode, a
   // kept Plan or a scheduled task's mode. It outranks the repository's defaultMode, as the reference app's desktop does.)
   const modePickedFor = (p, on) => !!(chatPlanKept(p) || schedModeOf(p) || (on && ((S.project && S.project.localModeSet) || folderMode())));
+  // /code-review --max-findings <n|all|default> (Claude Code's, 2026-12-09): "Later reviews reuse the value you typed until you
+  // pass --max-findings default". Kept in this computer's local settings and added back to a review typed without it.
+  const MAXF_KEY = 'coder.reviewMaxFindings';
+  function withMaxFindings(t) {
+    const m = /(?:^|\s)--max-findings(?:\s+|=)(\S+)/i.exec(t);
+    if (m) { const v = m[1].toLowerCase(); if (v === 'default') devSet(MAXF_KEY, ''); else if (v === 'all' || /^\d+$/.test(v)) devSet(MAXF_KEY, v); return t; }
+    const kept = devGet(MAXF_KEY);
+    return kept ? t + ' --max-findings ' + kept : t;
+  }
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
@@ -11331,6 +11372,11 @@
     on('[data-rate]', 'click', (e) => { const k = e.currentTarget.dataset.rateK, v = e.currentTarget.dataset.rate; S.rated = S.rated || {}; S.rated[k] = S.rated[k] === v ? '' : v; draw(); });
     on('[data-files-undo]', 'click', (e) => { rewind(Number(e.currentTarget.dataset.filesUndo), 'code', { undo: true }); });
     on('[data-files-all]', 'click', () => { S.showChanges = true; loadChanges(); draw(); });
+    // (The findings card, 2026-12-09: a file opens in the local changes view; Fix this one, Apply fixes, Walk through in changes.)
+    on('[data-finding-file]', 'click', (e) => { e.preventDefault(); if (S.project && S.project.where === 'local') lprOpenDiff(e.currentTarget.dataset.findingFile || ''); });
+    on('[data-finding-fix]', 'click', (e) => { const [a, b] = String(e.currentTarget.dataset.findingFix).split(':').map(Number); findingsAct(a, b); });
+    on('[data-findings-apply]', 'click', (e) => findingsAct(Number(e.currentTarget.dataset.findingsApply), null));
+    on('[data-findings-walk]', 'click', (e) => { const ev = S.events[Number(e.currentTarget.dataset.findingsWalk)]; const f = ev && Array.isArray(ev.findings) && (ev.findings.find(findingOpen) || ev.findings[0]); lprOpenDiff((f && f.file) || ''); });
     on('[data-rewind-to]', 'click', (e) => { rewind(Number(e.currentTarget.dataset.rewindTo), null, e.currentTarget.dataset.rewindQ ? { qid: e.currentTarget.dataset.rewindQ } : {}); });
     // THE MODE MENU, AND THE CARDS A STEP WAITS ON (the permission modes): a click, or the card's number keys.
     on('#cdMode', 'click', (e) => { e.stopPropagation(); S.modeMenu = !S.modeMenu; draw(); });

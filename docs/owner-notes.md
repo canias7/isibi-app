@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: the code review card works like Claude Code's
+
+- **What changed:** `/code-review`'s findings card now marks each finding Important, Nit or Pre-existing, says Confirmed or
+  Plausible, shows a short line per finding (click it for the full text), and its file:line opens the file in the changes
+  view. It shows the effort the review really ran at, not what the AI claimed. New buttons: Walk through in changes, Fix
+  this one, and Apply fixes; after fixing, Coder reports again and each finding shows fixed, skipped or no change needed.
+- `/code-review --max-findings 5` (or `all`, or `default`) sets how many findings to report, at most 32, and is remembered.
+- Also removed a stray "code mode" comment. Tests: `coder/test/findings-1209.test.mjs`. Screenshot:
+  `docs/screens/findings-card-1209.png`.
+
 ## 2026-12-09: PushNotification tells the truth about whether it showed
 
 - **What was wrong:** when Coder used its notify tool (PushNotification) in a chat on your computer, it always told itself
