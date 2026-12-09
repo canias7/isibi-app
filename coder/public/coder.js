@@ -1639,7 +1639,7 @@
   // (then its own sign-in, or a key), see its tools, check it again, remove it. Coder (and Gloopy) can use them all.
   // THE LOOK OF CLAUDE'S CONNECTORS PAGE (owner, 2026-11-11, its screenshots: "Like this look"): a page with Yours and
   // Discover, a search, + Add; a list with each one's type and status (✓, Reconnect, Connect); a connector's own page with
-  // Disconnect and its tool permissions (Allow, Needs approval, Block), read-only tools apart from the others.
+  // Disconnect and its tool permissions (Always allow, Ask, Never), read-only tools apart from the others.
   const CX_ICON = {
     allow: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>',
     ask: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-4a2 2 0 0 0-4 0"/></svg>',
@@ -1652,7 +1652,7 @@
     // (The search box's magnifier: missing, it was written as the word "undefined" before "Search"; retest of 2026-11-24.)
     search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
   };
-  const PERM_WORDS = { allow: 'Always allow', ask: 'Needs approval', block: 'Blocked' };
+  const PERM_WORDS = { allow: 'Always allow', ask: 'Ask', block: 'Never' };
   // THE APPS' OWN LOGOS (the owner, 2026-11-15: "they dont have the actual logos"): Simple Icons' (CC0), served from
   // /logos; a connector without one keeps its letter.
   const CX_LOGOS = ['neon', 'supabase', 'cloudflare', 'railway', 'resend', 'sentry', 'linear', 'notion', 'robinhood', 'stripe', 'clerk', 'render', 'redis'];

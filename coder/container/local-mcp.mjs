@@ -234,6 +234,17 @@ export function idleMsFor(row, env = {}) {
   return Math.max(base, Number(row.timeout) || 0);
 }
 
+/**
+ * A command connector's failure in plain words for the page (the owner, 2026-12-09): "This computer's connector failed to
+ * start: <reason>", without the transport's name or the cloud machine's sandbox.
+ */
+export function startError(e) {
+  let why = String(e || "").replace(/^the stdio server \S+ /, "").replace(/^could not be reached: /, "");
+  if (/admin sandbox is not running|machine can't start it|was not started/.test(why)) why = "the command could not be started (check that it is installed and the path is right)";
+  why = why.replace(/\bstdio\b/gi, "command");
+  return "This computer's connector failed to start: " + why;
+}
+
 export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
@@ -273,6 +284,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         await wait(BACKOFF_MS * 2 ** i);
       }
       if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
+      if (s.error && row.type === "stdio") s.error = startError(s.error);
       if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true); return; }
       rec.session = s;
       // (Coder's tool names are lower case: each tool's own name is kept for its call.)

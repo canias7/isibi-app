@@ -19,6 +19,10 @@ log (81,000 lines) is in git history.
   first message: Use / Don't use.
 - **Tests:** coder/test/local-mcp-1209.test.mjs (includes real-Chromium checks). Screenshots: docs/screens/local-connectors-1209-*.png,
   local-connectors-add-1209-*.png, local-connectors-detail-1209-light.png, local-mcp-panel-1209-*.png, local-mcp-approve-1209-*.png.
+- **Follow-up (same day):** every connector's tool choices now read "Ask", "Always allow" and "Never" (they said
+  "Needs approval" and "Blocked"), on your account's connectors and on this computer's. A command connector that fails to
+  start now says "This computer's connector failed to start: <reason>" in plain words, not the technical transport name or
+  the old cloud sandbox.
 - **Not yet:** not tried live in the desktop app with Grok.
 
 ## 2026-12-09: PushNotification tells the truth about whether it showed
