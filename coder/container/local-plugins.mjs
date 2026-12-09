@@ -62,7 +62,32 @@ function front(text) {
   if (m) for (const line of m[1].split(/\r?\n/)) { const x = /^([A-Za-z_-]+):\s*(.*)$/.exec(line); if (x) f[x[1]] = x[2].replace(/^["']|["']$/g, "").trim(); }
   return f;
 }
-const withVars = (text, root, data) => String(text || "").split("${CLAUDE_PLUGIN_ROOT}").join(root).split("${CLAUDE_PLUGIN_DATA}").join(data);
+const withVars = (text, root, data, opts = null) => withUserConfig(String(text || "").split("${CLAUDE_PLUGIN_ROOT}").join(root).split("${CLAUDE_PLUGIN_DATA}").join(data), opts);
+/**
+ * A PLUGIN'S userConfig VALUES FOR ITS SKILLS AND AGENTS (the reference's manifest docs: "${user_config.KEY}: substituted in ...
+ * skill and agent content. In skill and agent content, only non-sensitive values are substituted, and a sensitive value there
+ * becomes a placeholder"; its changelog: "not using the option's declared default"): the value saved under pluginConfigs in
+ * ~/.coder/settings.json (or ~/.claude/settings.json), else the option's `default`. → { KEY: text }. 2026-12-09.
+ */
+export function pluginOptionValues(home, id, manifest) {
+  const decl = manifest && manifest.userConfig && typeof manifest.userConfig === "object" && !Array.isArray(manifest.userConfig) ? manifest.userConfig : {};
+  const saved = {};
+  for (const f of [join(String(home || ""), ".claude", "settings.json"), join(String(home || ""), ".coder", "settings.json")]) {
+    const j = readJson(f);
+    const o = j && j.pluginConfigs && j.pluginConfigs[id] && j.pluginConfigs[id].options;
+    if (o && typeof o === "object") Object.assign(saved, o);
+  }
+  const out = {};
+  for (const [k, d] of Object.entries(decl).slice(0, 100)) {
+    if (!/^[A-Za-z_]\w*$/.test(k) || !d || typeof d !== "object") continue;
+    if (d.sensitive === true) { out[k] = "[sensitive option " + k + "]"; continue; }
+    const v = Object.prototype.hasOwnProperty.call(saved, k) ? saved[k] : d.default;
+    if (v === undefined || v === null) continue;
+    out[k] = Array.isArray(v) ? v.map(String).join(",") : String(v);
+  }
+  return out;
+}
+export const withUserConfig = (text, opts) => (opts ? String(text).replace(/\$\{user_config\.([A-Za-z_]\w*)\}/g, (all, k) => (Object.prototype.hasOwnProperty.call(opts, k) ? opts[k] : all)) : String(text));
 
 /**
  * PLUGIN.JSON'S OWN COMPONENT PATHS (Claude Code's plugin manifest: "commands", "agents", "skills", "hooks", "mcpServers" may
@@ -84,6 +109,7 @@ export function readPlugin(home, id, root) {
   const manifest = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json")) || {};
   const ns = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : id.split("@")[0];
   const data = pluginDataDir(home, id);
+  const opts = pluginOptionValues(home, id, manifest);
   const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {}, skillIssues: [] };
   // (A "skills" path of "." is the plugin's own folder, holding one SKILL.md: the reference's changelog. 2026-12-09.)
   const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills), ...((Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills]).some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])];
@@ -96,7 +122,7 @@ export function readPlugin(home, id, root) {
     // "/plugin warning that names the folders". 2026-12-09.)
     const was = p.skills.find((s) => s.name.toLowerCase() === name.toLowerCase());
     if (was) { if (p.skillIssues.length < 20) p.skillIssues.push({ kind: "duplicate", name, files: [was.dir, dir] }); return; }
-    p.skills.push({ name, description: f.description || "", body: withVars(body, root, data), source: "plugin " + ns, plugin: id, root, data, dir });
+    p.skills.push({ name, description: f.description || "", body: withVars(body, root, data, opts), source: "plugin " + ns, plugin: id, root, data, dir });
   };
   for (const d of skillDirs) {
     if (existsSync(join(d, "SKILL.md"))) { skillOne(d, basename(d)); continue; }
@@ -107,11 +133,11 @@ export function readPlugin(home, id, root) {
     const body = readText(f);
     const name = basename(f, ".md");
     if (body === null || !NAME_RE.test(name) || p.skills.some((s) => s.name.toLowerCase() === (ns + ":" + name).toLowerCase())) continue;
-    p.skills.push({ name: ns + ":" + name, description: front(body).description || "", body: withVars(body, root, data), source: "plugin " + ns, plugin: id, root, data, dir: root });
+    p.skills.push({ name: ns + ":" + name, description: front(body).description || "", body: withVars(body, root, data, opts), source: "plugin " + ns, plugin: id, root, data, dir: root });
   }
   for (const f of mdFiles(join(root, "agents"), manifest.agents).slice(0, 30)) {
     const text = readText(f, 200_000);
-    if (text !== null && !p.agents.some((a) => a.file === basename(f))) p.agents.push({ plugin: ns, id, enabled: true, file: basename(f).slice(0, 120), text: withVars(text, root, data).slice(0, 20_000) });
+    if (text !== null && !p.agents.some((a) => a.file === basename(f))) p.agents.push({ plugin: ns, id, enabled: true, file: basename(f).slice(0, 120), text: withVars(text, root, data, opts).slice(0, 20_000) });
   }
   // (Hooks: hooks/hooks.json, then the manifest's: inline, or a path or paths to more hooks files; merged per event.)
   const hookSets = [readJson(join(root, "hooks", "hooks.json"))];
@@ -304,38 +330,3 @@ export const syncedSkills = (skills, sync, localNames = []) => {
 let LOCAL_LIST = null;
 export function setLocalPluginList(fn) { LOCAL_LIST = typeof fn === "function" ? fn : null; }
 export function localPluginListNow() { try { return LOCAL_LIST ? LOCAL_LIST() : null; } catch { return null; } }
-
-// ── WHEN A CHAT USES A PLUGIN (2026-12-09, for the Plugins page's "Not used recently") ─────────────────────────────────────
-// The runner names a noter (coder-local.mjs: it maps a plugin's name to its installed ids and writes lastUsed, local-plugin-
-// install.mjs notePluginUsed); the agent loop hands it each answer's tool calls. A call uses a plugin when it is a skill or
-// command "<plugin>:<name>", a helper of type "<plugin>:<agent>", or a connector tool "mcp__plugin_<plugin>_<server>__<tool>".
-let USE_NOTER = null;
-export function setPluginUseNoter(fn) { USE_NOTER = typeof fn === "function" ? fn : null; }
-/** The plugin names (lower case) and connector tool names one tool call points at. */
-export function pluginRefsOfCall(c) {
-  const out = { names: [], tools: [] };
-  if (!c || typeof c !== "object") return out;
-  const a = c.args && typeof c.args === "object" ? c.args : {};
-  const pre = (x) => { const m = /^\/?([a-z0-9][a-z0-9_.-]{0,63}):[\w.-]+/i.exec(String(x || "").trim()); if (m) out.names.push(m[1].toLowerCase()); };
-  if (c.name === "skill") pre(a.skill);
-  if (c.name === "agent") pre(a.subagent_type);
-  if (/^mcp__plugin_/.test(String(c.name || ""))) out.tools.push(String(c.name));
-  return out;
-}
-/** Hands an answer's tool calls to the runner's noter. Never throws. */
-export function notePluginCalls(calls) {
-  if (!USE_NOTER || !Array.isArray(calls) || !calls.length) return;
-  try { const refs = calls.map(pluginRefsOfCall).filter((r) => r.names.length || r.tools.length); if (refs.length) USE_NOTER(refs); } catch { /* not this time */ }
-}
-/**
- * The installed ids a batch of refs points at, from the loaded plugins ({ id, plugin }): a name matches a plugin's own name or
- * its id's name; a connector tool matches "mcp__plugin_<name>_". → ["<name>@<mk>", ...].
- */
-export function pluginIdsUsed(refs, loaded) {
-  const out = new Set(), key = (n) => String(n || "").replace(/[^A-Za-z0-9_-]/g, "_").toLowerCase();
-  for (const p of loaded || []) {
-    const names = [String(p.plugin || "").toLowerCase(), String(p.id || "").split("@")[0].toLowerCase()].filter(Boolean);
-    for (const r of refs || []) if (r.names.some((n) => names.includes(n)) || r.tools.some((t) => names.some((n) => t.toLowerCase().startsWith("mcp__plugin_" + key(n) + "_")))) out.add(String(p.id));
-  }
-  return [...out];
-}

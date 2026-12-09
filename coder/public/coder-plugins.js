@@ -13,15 +13,6 @@
   let X = null; // { call, esc, project(), draw(), running(), events(), showConnectors() }
   // (The desktop app's bridge, for this computer's switch per account plugin; none in a browser.)
   const HERE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local && typeof window.gofartherDesktop.local.pluginSync === 'function' ? window.gofartherDesktop.local : null;
-  // (THIS COMPUTER'S PLUGINS, 2026-12-09: in the desktop app the Plugins page adds marketplaces and installs, updates and
-  // removes plugins on the computer, through the bridge (desktop/preload.js, container/local-plugin-install.mjs), not the Worker.
-  // The account's own plugins still come from the Worker and sync as before.)
-  const LOC = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local && typeof window.gofartherDesktop.local.plugins === 'function' ? window.gofartherDesktop.local : null;
-  /** A bridge call, answered in the same shape as X.call's: { status, data }. */
-  async function lcall(fn) {
-    try { const d = await fn(); return d && d.error ? { status: 400, data: d } : { status: 200, data: d || {} }; }
-    catch (e) { return { status: 500, data: { error: String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'That did not work. Try again.' } }; }
-  }
   const st = { installed: null, done: {}, said: {}, skills: {}, roleSent: {}, roleOther: {}, loading: false };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON = {
@@ -47,29 +38,8 @@
   function rowHTML(icon, name, desc, extra, btn) {
     return '<div class="cpx-row">' + '<span class="cpx-ic">' + icon + '</span><div class="cpx-name"><b>' + esc(name) + '</b><span>' + esc(desc) + '</span>' + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div>' + btn + '</div>';
   }
-  // (A SUGGESTION WAITS WHILE THE OWNER IS TYPING, 2026-12-09, as the reference app's install suggestions: the card shows once
-  // what is in the box is sent or cleared, so the Enter that sends it can't answer the card. Once shown, it stays.)
-  const SUGGEST = new Set(['plugins_suggest', 'skills_suggest', 'skills_propose']);
-  st.shown = {};
-  let held = false;
-  const boxText = () => { const b = typeof document !== 'undefined' && document.getElementById('cdIn'); return b ? String(b.value || '') : ''; };
-  function holdCard(key) {
-    if (st.shown[key]) return false;
-    if (boxText().trim()) {
-      if (!held && typeof document !== 'undefined') {
-        held = true;
-        const wake = () => { if (boxText().trim()) return; held = false; document.removeEventListener('input', wake, true); document.removeEventListener('keyup', wake, true); redraw(); };
-        document.addEventListener('input', wake, true);
-        document.addEventListener('keyup', wake, true);
-      }
-      return true;
-    }
-    st.shown[key] = true;
-    return false;
-  }
   function cardHTML(e) {
     const key = String(e.id || '');
-    if (SUGGEST.has(e.type) && holdCard(key)) return '';
     const closed = st.done[key] === 'closed';
     const said = st.said[key] ? '<div class="cpx-note" role="status">' + esc(st.said[key]) + (st.failed && st.failed[key] ? ' <button type="button" class="cpx-link" data-cpx="details" data-cpx-id="' + esc(key) + '" data-cpx-name="' + esc(st.failed[key]) + '">See details</button>' : '') + '</div>' : '';
     const foot = closed ? '' : '<div class="cpx-foot"><button type="button" class="cpx-later" data-cpx="close" data-cpx-id="' + esc(key) + '">Not now</button></div>';
@@ -240,7 +210,6 @@
     const out = [];
     for (const p of installed || []) {
       const id = p.id || p.name;
-      if (p.stopped) out.push({ id, what: 'Not loaded: its marketplace ' + (p.marketplace || '') + ' is stopped (its name is reserved or looks like an official one).', help: 'Remove that marketplace on the Marketplaces tab; its plugins are uninstalled with it.' });
       if (p.notLoaded) out.push({ id, what: 'Not loaded: ' + p.notLoaded + '.', help: 'Remove one of the two plugins, or turn the other one off, then send a new message.' });
       if (p.hooksLeftOut) out.push({ id, what: 'Its hooks were not run: ' + p.hooksLeftOut + ' has the same name, and its hooks run instead.', help: 'Turn ' + p.hooksLeftOut + ' off, or remove it, to run this plugin’s hooks.' });
       if (p.localServers && p.localServers.length) out.push({ id, what: 'Not installed here: ' + plural(p.localServers.length, 'connector') + ' that run' + (p.localServers.length === 1 ? 's' : '') + ' a command on a computer (' + p.localServers.join(', ') + ').', help: 'They work in a local chat on your computer, where the plugin’s command can run.' });
@@ -255,62 +224,15 @@
   async function pluginsPanel(opts) {
     const o = opts && typeof opts === 'object' && !(typeof Event !== 'undefined' && opts instanceof Event) ? opts : {};
     const { box, close } = modal('Plugins');
-    // (`opts.suggested`: plugin ids the open folder's settings suggest, pinned on top of Discover.)
-    const v = { tab: o.tab || 'installed', q: o.q || '', note: o.note || '', installed: [], catalog: [], markets: [], src: '', err: '', busy: '', trust: '', confirm: null, ask: null, cfg: '', showOff: false, suggested: (Array.isArray(o.suggested) ? o.suggested : []).map(String), folder: o.folder || '', run: o.run || null, validate: null, folderRead: false };
+    // (`o.suggested`: plugin ids the open folder's settings suggest, pinned on top of Discover.)
+    const v = { tab: o.tab || 'installed', q: o.q || '', note: o.note || '', installed: [], catalog: [], markets: [], src: '', err: '', busy: '', trust: '', confirm: null, ask: null, cfg: '', showOff: false, suggested: (Array.isArray(o.suggested) ? o.suggested : []).map(String) };
     const load = async () => {
       // (THIS COMPUTER'S SWITCH PER PLUGIN, 2026-12-09, in the desktop app: whether chats here load it as name@synced.)
       if (HERE) { try { v.sync = await HERE.pluginSync(); } catch (e) { v.sync = null; } }
       const r = await X.call('/plugins');
       if (r && r.status === 200 && r.data) { v.installed = r.data.installed || []; v.catalog = r.data.catalog || []; v.markets = r.data.marketplaces || []; v.trust = r.data.trustWarning || ''; v.err = ''; st.installed = installedSet(v.installed); }
       else v.err = (r && r.data && r.data.error) || 'Plugins could not be loaded.';
-      if (LOC) await loadLocal();
     };
-    // THIS COMPUTER'S MARKETPLACES AND PLUGINS (the desktop app): they replace the Worker's marketplaces; the account's plugins stay.
-    // The open folder's marketplaces are added once (it must be trusted) and its suggested plugins pinned on top of Discover.
-    const loadLocal = async () => {
-      if (v.folder && !v.folderRead) {
-        v.folderRead = true;
-        const pm = await lcall(() => LOC.pluginProjectMarkets(v.folder));
-        if (pm.status === 200) { for (const s of pm.data.suggested || []) if (!v.suggested.includes(String(s))) v.suggested.push(String(s)); if (pm.data.added && pm.data.added.length) v.note = 'Added this folder\u2019s marketplace' + (pm.data.added.length === 1 ? ' ' : 's ') + pm.data.added.join(', ') + '.'; }
-      }
-      const r = await lcall(() => LOC.plugins());
-      if (r.status !== 200) { v.err = r.data.error || 'This computer\u2019s plugins could not be read.'; return; }
-      const used = r.data.lastUsed || {};
-      const mine = (r.data.installed || []).map((p) => ({ ...p, local: true, description: p.description || '', skills: p.skills || [], commands: p.commands || [] }));
-      const ids = new Set(mine.map((p) => p.id));
-      v.markets = (r.data.marketplaces || []).map((mk) => ({ name: mk.name, source: mk.source || {}, label: mk.label || '', lastUpdated: mk.lastUpdated, local: true, ...(mk.error ? { refreshError: mk.error } : {}), plugins: (mk.plugins || []).map((p) => ({ ...p, installed: ids.has(p.name + '@' + mk.name) })) }));
-      // (An account plugin was last used here as "<name>@synced".)
-      const acct = v.installed.filter((p) => !ids.has(p.id)).map((p) => { const t = Number(used[String(p.name).toLowerCase() + '@synced']) || 0; return t > (Number(p.lastUsed) || 0) ? { ...p, lastUsed: t } : p; });
-      v.installed = [...mine, ...acct];
-      st.installed = new Set(v.installed.map((p) => p.name));
-    };
-    const localOf = (id) => v.installed.find((x) => x.local && x.id === id) || null;
-    /** /plugin install <name@marketplace | name | git address> and /plugin validate [folder], run once the page has loaded. */
-    const runCmd = async (c) => {
-      if (!c) return;
-      if (c.kind === 'validate') {
-        if (!LOC) { v.note = '/plugin validate checks a folder on your computer: use it in the desktop app.'; return; }
-        if (!c.folder) { v.note = 'Name a folder: /plugin validate <folder>, or open a local chat in it.'; return; }
-        const r = await lcall(() => LOC.pluginValidate(c.folder));
-        v.validate = r.status === 200 ? { folder: c.folder, ...r.data } : { folder: c.folder, errors: [{ path: '', message: r.data.error || 'It could not be checked.' }], warnings: [] };
-        return;
-      }
-      const t = String(c.target || '').trim();
-      if (!t) { v.tab = 'catalog'; return; }
-      const m = /^([A-Za-z0-9][\w.-]{0,63})(?:@([\w.-]{1,64}))?$/.exec(t);
-      if (!m || /\.git$/.test(t)) { v.tab = 'markets'; v.src = t; v.ask = { kind: 'mk-add', src: t }; return; }
-      const mk = m[2] ? v.markets.find((x) => x.name === m[2]) : v.markets.find((x) => x.plugins.some((p) => p.name === m[1]));
-      const p = mk && mk.plugins.find((x) => x.name === m[1]);
-      if (mk && p) { v.tab = 'catalog'; if (p.installed) v.note = m[1] + '@' + mk.name + ' is already installed.'; else v.confirm = { name: m[1], mk, p }; return; }
-      if (!m[2] && v.catalog.some((x) => x.name === m[1])) { v.tab = 'catalog'; v.q = m[1]; return; }
-      v.tab = m[2] && !mk ? 'markets' : 'catalog';
-      v.note = m[2] && !mk ? 'Marketplace "' + m[2] + '" not found. Add it here first, then install ' + m[1] + '.' : 'Plugin "' + t + '" not found in any marketplace.';
-    };
-    const validateHTML = (r) => '<div class="cpx-trust cpx-val" data-pp-val><div class="cpx-trust-h"><b>Validate ' + esc(r.folder) + '</b>' + (r.kind ? '<span>' + esc(r.kind) + '</span>' : '') + '</div>' +
-      (!(r.errors || []).length && !(r.warnings || []).length ? '<p>No problems found.</p>' : '') +
-      ((r.errors || []).length ? '<p class="cpx-err">' + esc(plural(r.errors.length, 'error')) + '</p><ul class="cpx-asklist">' + r.errors.map((e) => '<li>' + (e.path ? '<code>' + esc(e.path) + '</code> ' : '') + esc(e.message) + '</li>').join('') + '</ul>' : '') +
-      ((r.warnings || []).length ? '<p>' + esc(plural(r.warnings.length, 'warning')) + '</p><ul class="cpx-asklist">' + r.warnings.map((e) => '<li>' + (e.path ? '<code>' + esc(e.path) + '</code> ' : '') + esc(e.message) + '</li>').join('') + '</ul>' : '') +
-      '<div class="cpx-trust-row"><button type="button" class="cpx-btn" data-pp="val-close">Close</button></div></div>';
     const match = (p) => !v.q || (p.name + ' ' + (p.displayName || '') + ' ' + p.description + ' ' + (p.skills ? shownContents(p) : '') + ' ' + (p.category || '')).toLowerCase().includes(v.q.toLowerCase());
     // (Installed, 2026-11-28, as the reference app's Installed tab: each plugin's id and version, its on/off switch, Update for a
     // marketplace plugin, and its userConfig options under Settings. A sensitive option shows only whether it is set.)
@@ -331,7 +253,7 @@
       (p.localServers ? '<small>Connectors that run a local command (not on Coder yet): ' + esc(p.localServers.join(', ')) + '</small>' : '') +
       (linksHTML(p) ? '<span class="cpx-links">' + linksHTML(p) + '</span>' : '') +
       (p.userConfig ? '<button type="button" class="cpx-link" data-pp="cfg" data-pp-name="' + esc(p.id) + '">' + (v.cfg === p.id ? 'Hide settings' : 'Settings') + '</button>' + (v.cfg === p.id ? cfgForm(p) : '') : '') + '</div>' +
-      (v.busy === id ? '<span class="cpx-on">…</span>' : '<span class="cpx-acts"><button type="button" class="cpx-star' + (p.favorite ? ' on' : '') + '" data-pp="fav" data-pp-name="' + esc(id) + '" aria-pressed="' + !!p.favorite + '" aria-label="' + esc((p.favorite ? 'Unpin ' : 'Pin ') + id) + '" title="' + (p.favorite ? 'Favourite: pinned on top' : 'Pin on top') + '">' + (p.favorite ? '★' : '☆') + '</button>' + (HERE && v.sync && !p.local && p.enabled !== false ? '<label class="cpx-here" title="Load ' + esc(p.name) + '@synced in chats on this computer (saved in ~/.coder/settings.json)"><input type="checkbox" data-pp-here="' + esc(p.name) + '"' + (v.sync.all !== false && !(v.sync.off || []).includes(String(p.name).toLowerCase()) ? ' checked' : '') + (v.sync.all === false ? ' disabled' : '') + '> This computer</label>' : '') + (p.marketplace ? '<button type="button" class="cpx-btn" data-pp="update" data-pp-name="' + esc(p.id) + '">Update</button>' : '') + '<label class="cx-switch" title="' + (p.enabled === false ? 'Off: turn on' : 'On: turn off') + '"><input type="checkbox" data-pp-on="' + esc(id) + '" aria-label="' + esc(id + ' on') + '"' + (p.enabled === false ? '' : ' checked') + '><span></span></label><button type="button" class="cpx-btn cpx-rm" data-pp="remove" data-pp-name="' + esc(id) + '">Remove</button></span>') + '</li>';
+      (v.busy === id ? '<span class="cpx-on">…</span>' : '<span class="cpx-acts"><button type="button" class="cpx-star' + (p.favorite ? ' on' : '') + '" data-pp="fav" data-pp-name="' + esc(id) + '" aria-pressed="' + !!p.favorite + '" aria-label="' + esc((p.favorite ? 'Unpin ' : 'Pin ') + id) + '" title="' + (p.favorite ? 'Favourite: pinned on top' : 'Pin on top') + '">' + (p.favorite ? '★' : '☆') + '</button>' + (HERE && v.sync && p.enabled !== false ? '<label class="cpx-here" title="Load ' + esc(p.name) + '@synced in chats on this computer (saved in ~/.coder/settings.json)"><input type="checkbox" data-pp-here="' + esc(p.name) + '"' + (v.sync.all !== false && !(v.sync.off || []).includes(String(p.name).toLowerCase()) ? ' checked' : '') + (v.sync.all === false ? ' disabled' : '') + '> This computer</label>' : '') + (p.marketplace ? '<button type="button" class="cpx-btn" data-pp="update" data-pp-name="' + esc(p.id) + '">Update</button>' : '') + '<label class="cx-switch" title="' + (p.enabled === false ? 'Off: turn on' : 'On: turn off') + '"><input type="checkbox" data-pp-on="' + esc(id) + '" aria-label="' + esc(id + ' on') + '"' + (p.enabled === false ? '' : ' checked') + '><span></span></label><button type="button" class="cpx-btn cpx-rm" data-pp="remove" data-pp-name="' + esc(id) + '">Remove</button></span>') + '</li>';
     };
     /** INSTALLED, GROUPED (the reference app's): favourites on top, then the rest, then "Not used recently", then the plugins switched off, folded. */
     const installedHTML = () => {
@@ -390,13 +312,12 @@
     // MARKETPLACES (the reference app's, 2026-11-23): added by Git URL (owner/repo or a GitHub address, #ref for a branch) or a
     // marketplace.json URL; each lists its plugins with Install. Downloads keep the reference app's limits (src/coder-marketplace.mjs).
     const marketsHTML = () => '<form class="cpx-mkadd" data-pp-mkform><input class="cpx-in" name="src" placeholder="Git URL: owner/repo, https://github.com/owner/repo or a marketplace.json URL" aria-label="Marketplace Git URL" value="' + esc(v.src) + '"><button type="submit" class="cpx-btn"' + (v.busy === ':add' ? ' disabled' : '') + '>' + (v.busy === ':add' ? 'Adding…' : 'Add marketplace') + '</button></form>' +
-      (v.markets.length ? v.markets.map((mk) => '<div class="cpx-mk" data-pp-mkbox="' + esc(mk.name) + '"><div class="cpx-mk-h"><b>' + esc(mk.name) + '</b><span>' + esc(mk.label || (mk.source && mk.source.repo ? mk.source.repo + (mk.source.ref ? '#' + mk.source.ref : '') : mk.source && (mk.source.url || mk.source.path) || '')) + (mk.owner ? ' · ' + esc(mk.owner) : '') + (mk.lastUpdated ? ' · updated ' + esc(dayOf(mk.lastUpdated)) : '') + '</span>' + (mk.local ? '' : '<label class="cpx-auto" title="Auto-update: refresh this marketplace and update its plugins in the background"><input type="checkbox" data-pp-auto="' + esc(mk.name) + '"' + (mk.autoUpdate ? ' checked' : '') + '> Auto-update</label>') + '<button type="button" class="cpx-btn" data-pp="mk-refresh" data-pp-name="' + esc(mk.name) + '">' + (v.busy === mk.name ? 'Updating…' : 'Update') + '</button><button type="button" class="cpx-btn cpx-rm" data-pp="mk-remove" data-pp-name="' + esc(mk.name) + '">Remove</button></div>' + staleHTML(mk) + '<ul class="cpx-list">' +
+      (v.markets.length ? v.markets.map((mk) => '<div class="cpx-mk" data-pp-mkbox="' + esc(mk.name) + '"><div class="cpx-mk-h"><b>' + esc(mk.name) + '</b><span>' + esc(mk.source && mk.source.repo ? mk.source.repo + (mk.source.ref ? '#' + mk.source.ref : '') : mk.source && mk.source.url || '') + (mk.owner ? ' · ' + esc(mk.owner) : '') + (mk.lastUpdated ? ' · updated ' + esc(dayOf(mk.lastUpdated)) : '') + '</span><label class="cpx-auto" title="Auto-update: refresh this marketplace and update its plugins in the background"><input type="checkbox" data-pp-auto="' + esc(mk.name) + '"' + (mk.autoUpdate ? ' checked' : '') + '> Auto-update</label><button type="button" class="cpx-btn" data-pp="mk-refresh" data-pp-name="' + esc(mk.name) + '">' + (v.busy === mk.name ? 'Updating…' : 'Update') + '</button><button type="button" class="cpx-btn cpx-rm" data-pp="mk-remove" data-pp-name="' + esc(mk.name) + '">Remove</button></div>' + staleHTML(mk) + '<ul class="cpx-list">' +
         mk.plugins.filter(match).map((p) => '<li class="cpx-prow"><span class="cpx-ic">' + ICON.plug + '</span><div class="cpx-name"><b>' + esc(shownName(p)) + '</b>' + (p.category ? '<i class="cpx-cat">' + esc(p.category) + '</i>' : '') + '<span>' + esc(p.description) + '</span><small>' + esc(p.name + '@' + mk.name) + '</small></div>' + (v.busy === p.name + '@' + mk.name ? '<span class="cpx-on">…</span>' : p.installed ? '<span class="cpx-on">Installed</span>' : '<button type="button" class="cpx-btn" data-pp="mk-install" data-pp-name="' + esc(p.name) + '" data-pp-mk="' + esc(mk.name) + '">Install</button>') + '</li>').join('') + '</ul></div>').join('') : '<p class="gf-none cpx-empty">No marketplaces yet. Add one by its Git URL: Coder reads its marketplace file.</p>');
     const tabBtn = (k, label, n) => '<button type="button" role="tab" data-pp-tab="' + k + '" aria-selected="' + (v.tab === k) + '"' + (v.tab === k ? ' class="on"' : '') + '>' + label + (n === null ? '' : ' <i>' + n + '</i>') + '</button>';
     const addMarket = async (src) => {
       v.busy = ':add'; v.note = ''; v.tab = 'markets'; paint();
-      const r = LOC ? await lcall(() => LOC.pluginMarketAdd(src)) : await X.call('/plugins/marketplaces', { method: 'POST', body: JSON.stringify({ source: src }) });
-      if (LOC && r.status === 200) r.data.marketplace = { name: r.data.name, plugins: r.data.plugins || [] };
+      const r = await X.call('/plugins/marketplaces', { method: 'POST', body: JSON.stringify({ source: src }) });
       v.busy = '';
       if (r && r.status === 200 && r.data && r.data.marketplace) { v.note = 'Added the marketplace ' + r.data.marketplace.name + ' (' + r.data.marketplace.plugins.length + ' plugins).'; v.src = ''; }
       else v.note = (r && r.data && r.data.error) || 'The marketplace could not be added.';
@@ -408,7 +329,7 @@
         '<div class="cpx-bar"><div class="cpx-seg" role="tablist">' + tabBtn('installed', 'Installed', v.installed.length) + tabBtn('catalog', 'Discover', null) + tabBtn('markets', 'Marketplaces', v.markets.length) + tabBtn('errors', 'Errors', nErr) + '</div>' +
         '<input type="search" class="cpx-in cpx-q" placeholder="' + (v.tab === 'installed' ? 'Filter by name or description' : 'Search plugins') + '" aria-label="Search plugins" value="' + esc(v.q) + '"></div>' +
         (v.note ? '<div class="cpx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cpx-note cpx-err">' + esc(v.err) + '</div>' : '') +
-        (v.validate ? validateHTML(v.validate) : '') + (v.ask ? askHTML(v.ask) : v.confirm ? confirmHTML(v.confirm) : v.tab === 'markets' ? marketsHTML() : v.tab === 'errors' ? errorsHTML() : v.tab === 'catalog' ? discoverHTML() : installedHTML());
+        (v.ask ? askHTML(v.ask) : v.confirm ? confirmHTML(v.confirm) : v.tab === 'markets' ? marketsHTML() : v.tab === 'errors' ? errorsHTML() : v.tab === 'catalog' ? discoverHTML() : installedHTML());
       box.querySelectorAll('[data-pp-tab]').forEach((b) => { b.onclick = () => { v.tab = b.dataset.ppTab; v.note = ''; v.ask = null; v.confirm = null; paint(); }; });
       const q = box.querySelector('.cpx-q'); q.oninput = () => { v.q = q.value; const at = q.selectionStart; paint(); const n = box.querySelector('.cpx-q'); n.focus(); try { n.setSelectionRange(at, at); } catch (e) {} };
       const form = box.querySelector('[data-pp-mkform]');
@@ -416,7 +337,7 @@
       if (form) form.onsubmit = (ev) => { ev.preventDefault(); v.src = form.elements.src.value.trim(); if (!v.src) return; v.ask = { kind: 'mk-add', src: v.src }; v.note = ''; paint(); };
       box.querySelectorAll('[data-pp-on]').forEach((b) => { b.onchange = async () => {
         const id = b.dataset.ppOn; v.busy = ''; b.disabled = true;
-        const r = localOf(id) ? await lcall(() => LOC.pluginEnable(id, b.checked)) : await X.call('/plugins/' + encodeURIComponent(id) + '/enabled', { method: 'POST', body: JSON.stringify({ enabled: b.checked }) });
+        const r = await X.call('/plugins/' + encodeURIComponent(id) + '/enabled', { method: 'POST', body: JSON.stringify({ enabled: b.checked }) });
         v.note = r && r.status === 200 ? id + (b.checked ? ' is on in your chats.' : ' is off: its skills, agents, hooks and connectors are not used until you turn it on.') : (r && r.data && r.data.error) || 'That did not work. Try again.';
         await load(); paint(); redraw();
       }; });
@@ -444,12 +365,11 @@
         if (act === 'done') return close();
         if (act === 'cfg') { v.cfg = v.cfg === name ? '' : name; paint(); return; }
         if (act === 'fold') { v.showOff = !v.showOff; paint(); return; }
-        if (act === 'val-close') { v.validate = null; paint(); return; }
         if (act === 'trust-no' || act === 'ask-no') { v.confirm = null; v.ask = null; paint(); return; }
         if (act === 'add-official') { v.ask = { kind: 'mk-add', src: OFFICIAL_SOURCE }; v.src = OFFICIAL_SOURCE; paint(); return; }
         if (act === 'fav') {
           const p = v.installed.find((x) => (x.id || x.name) === name);
-          const r = p && p.local ? await lcall(() => LOC.pluginFavorite(name, !p.favorite)) : await X.call('/plugins/' + encodeURIComponent(name) + '/favorite', { method: 'POST', body: JSON.stringify({ on: !(p && p.favorite) }) });
+          const r = await X.call('/plugins/' + encodeURIComponent(name) + '/favorite', { method: 'POST', body: JSON.stringify({ on: !(p && p.favorite) }) });
           v.note = r && r.status === 200 ? (r.data && r.data.favorite ? name + ' is pinned on top.' : name + ' is no longer pinned.') : (r && r.data && r.data.error) || 'That did not work. Try again.';
           await load(); paint(); return;
         }
@@ -466,8 +386,7 @@
           if (a.kind === 'mk-add') return addMarket(a.src);
           if (a.kind === 'mk-remove') {
             v.busy = a.name; paint();
-            const r = LOC ? await lcall(() => LOC.pluginMarketRemove(a.name)) : await X.call('/plugins/marketplaces/' + encodeURIComponent(a.name), { method: 'DELETE' });
-            if (LOC && r.status === 200) r.data.removed = a.plugins;
+            const r = await X.call('/plugins/marketplaces/' + encodeURIComponent(a.name), { method: 'DELETE' });
             v.busy = '';
             v.note = r && r.status === 200 ? 'Removed the marketplace ' + a.name + (r.data && r.data.removed && r.data.removed.length ? ' and uninstalled ' + r.data.removed.join(', ') + ' (their data, options and secrets are deleted)' : '') + '.' : (r && r.data && r.data.error) || 'That did not work. Try again.';
             await load(); paint(); redraw(); return;
@@ -475,7 +394,7 @@
           if (a.kind === 'uninstall') {
             const keep = act === 'ask-keep';
             v.busy = a.id; paint();
-            const r = localOf(a.id) ? await lcall(() => LOC.pluginRemove(a.id, { keepData: keep })) : await X.call('/plugins/' + encodeURIComponent(a.id) + (keep ? '?data=keep' : ''), { method: 'DELETE' });
+            const r = await X.call('/plugins/' + encodeURIComponent(a.id) + (keep ? '?data=keep' : ''), { method: 'DELETE' });
             v.busy = '';
             v.note = r && r.status === 200 ? a.id + ' is removed. ' + (keep ? 'Its data folder is kept.' : 'Its data folder is deleted.') : (r && r.data && r.data.error) || 'That did not work. Try again.';
             await load(); paint(); redraw(); return;
@@ -485,20 +404,19 @@
         if (act === 'trust-yes' || act === 'mk-refresh') {
           const c = v.confirm, mk = c ? c.mk.name : name, pn = c ? c.name : '';
           v.confirm = null; v.busy = c ? pn + '@' + mk : mk; paint();
-          const r = LOC ? (c ? await lcall(() => LOC.pluginInstall(pn + '@' + mk)) : await refreshHere(mk)) : c ? await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name: pn, marketplace: mk, accepted: true }) }) : await X.call('/plugins/marketplaces/' + encodeURIComponent(mk) + '/refresh', { method: 'POST' });
+          const r = c ? await X.call('/plugins', { method: 'POST', body: JSON.stringify({ name: pn, marketplace: mk, accepted: true }) }) : await X.call('/plugins/marketplaces/' + encodeURIComponent(mk) + '/refresh', { method: 'POST' });
           v.busy = '';
           const d = (r && r.data) || {};
           // (Update on a marketplace updates its installed plugins too, and says which it left for you: the reference app's.)
-          v.note = r && r.status === 200 ? (c ? (!LOC && d.note) || pn + '@' + mk + (LOC ? ' is installed on this computer and on in your local chats.' + (d.autoInstalled && d.autoInstalled.length ? ' Also installed for it: ' + d.autoInstalled.join(', ') + '.' : '') + (d.warnings && d.warnings.length ? ' ' + d.warnings.join(' ') : '') : ' is installed for all your chats.') + (d.added && d.added.length ? ' Sign in to ' + d.added.join(' and ') + ' in Connectors.' : '') :
-            'Updated the marketplace ' + mk + '.' + (d.updated && d.updated.length ? ' Updated ' + d.updated.join(', ') + '.' : '') + (d.same && d.same.length ? ' Already up to date: ' + d.same.join(', ') + '.' : '') + (d.left && d.left.length ? ' Left for you: ' + d.left.map((x) => x.id + ' (' + x.reason + ')').join(', ') + '.' : '')) : (c && !LOC ? failText(pn + '@' + mk, r) : d.error || 'That did not work. Try again.');
+          v.note = c ? (r && r.status === 200 ? d.note || pn + '@' + mk + ' is installed for all your chats.' + (d.added && d.added.length ? ' Sign in to ' + d.added.join(' and ') + ' in Connectors.' : '') : failText(pn + '@' + mk, r)) :
+            r && r.status === 200 ? 'Updated the marketplace ' + mk + '.' + (d.updated && d.updated.length ? ' Updated ' + d.updated.join(', ') + '.' : '') + (d.same && d.same.length ? ' Already up to date: ' + d.same.join(', ') + '.' : '') + (d.left && d.left.length ? ' Left for you: ' + d.left.map((x) => x.id + ' (' + x.reason + ')').join(', ') + '.' : '') : d.error || 'That did not work. Try again.';
           if (c && typeof o.onDone === 'function') o.onDone(!!(r && r.status === 200));
           await load(); paint(); redraw();
           return;
         }
         if (act === 'update') {
           v.busy = name; paint();
-          const r = localOf(name) ? await lcall(() => LOC.pluginUpdate(name)) : await X.call('/plugins/' + encodeURIComponent(name) + '/update', { method: 'POST' });
-          if (localOf(name) && r.status === 200) r.data.updated = !!r.data.version && r.data.version !== r.data.from;
+          const r = await X.call('/plugins/' + encodeURIComponent(name) + '/update', { method: 'POST' });
           v.busy = '';
           v.note = r && r.status === 200 && r.data ? (r.data.note || (r.data.updated ? name + ' is updated.' : name + ' is up to date.')) + (r.data.updated ? ' It loads in your chats’ next message.' : '') : (r && r.data && r.data.error) || 'That did not work. Try again.';
           await load(); paint(); redraw();
@@ -512,21 +430,8 @@
         await load(); paint(); redraw();
       }; });
     };
-    /** Update on a marketplace, on this computer: refresh it, then update each plugin installed from it; says which it left. */
-    const refreshHere = async (mk) => {
-      const r = await lcall(() => LOC.pluginMarketRefresh(mk));
-      if (r.status !== 200) return r;
-      const out = { updated: [], same: [], left: [] };
-      for (const p of v.installed.filter((x) => x.local && x.marketplace === mk)) {
-        const u = await lcall(() => LOC.pluginUpdate(p.id));
-        if (u.status !== 200) out.left.push({ id: p.id, reason: u.data.error || 'not updated' });
-        else (u.data.version && u.data.version !== u.data.from ? out.updated : out.same).push(p.id);
-      }
-      return { status: 200, data: out };
-    };
     paint();
     await load();
-    if (v.run) { const c = v.run; v.run = null; await runCmd(c); }
     // (Opened on one marketplace plugin, from a chat's card or /plugin install name@marketplace: its details and the trust
     // warning. A plugin not listed yet: the marketplace is read again first, as the reference app does. 2026-12-09.)
     if (o.confirm) {
@@ -534,7 +439,7 @@
       const has = () => m && v.markets.some((x) => x.name === m[2].toLowerCase());
       const find = () => { const mk = m && v.markets.find((x) => x.name === m[2].toLowerCase()); const p = mk && mk.plugins.find((x) => x.name === m[1].toLowerCase()); return mk && p ? { name: p.name, mk, p } : null; };
       let c = find();
-      if (!c && has()) { v.note = 'Reading the marketplace ' + m[2] + ' again…'; paint(); if (LOC) await lcall(() => LOC.pluginMarketRefresh(m[2].toLowerCase())); else await X.call('/plugins/marketplaces/' + encodeURIComponent(m[2].toLowerCase()) + '/refresh', { method: 'POST' }); await load(); c = find(); }
+      if (!c && has()) { v.note = 'Reading the marketplace ' + m[2] + ' again…'; paint(); await X.call('/plugins/marketplaces/' + encodeURIComponent(m[2].toLowerCase()) + '/refresh', { method: 'POST' }); await load(); c = find(); }
       v.note = '';
       if (c && c.p.installed) { v.tab = 'installed'; v.q = c.name; v.note = c.name + '@' + c.mk.name + ' is already installed. To get a newer version, use Update.'; }
       else if (c) v.confirm = c;
@@ -714,20 +619,12 @@
    * that plugin's details with the trust warning; `install <git address>` adds the marketplace there and opens its plugin (or
    * its list when it has several); `install <name>` adds a built-in plugin. `say` puts a line in the chat. No AI call.
    */
-  async function command(arg, say0) {
-    const say = typeof say0 === 'function' ? say0 : () => {};
+  async function command(arg, say) {
     const a = String(arg || '').trim();
-    // (A local chat's folder: its marketplaces and suggested plugins (desktop app), and the default for /plugin validate.)
-    const pj = X && X.project ? X.project() : null, folder = pj && pj.where === 'local' ? String(pj.folder || '') : '';
-    if (!a) return pluginsPanel({ folder });
-    // /plugin validate [folder] (2026-12-09): checks a marketplace or plugin folder on this computer.
-    const vm = /^validate(?:\s+([\s\S]+))?$/i.exec(a);
-    if (vm) return pluginsPanel({ folder, run: { kind: 'validate', folder: String(vm[1] || '').trim() || folder } });
+    if (!a) return pluginsPanel();
     const m = /^(?:install|i)\s+(\S+)\s*$/i.exec(a);
-    if (!m) return say('Use /plugin to open the Plugins page, /plugin install <name>@<marketplace>, /plugin install <git address>, or /plugin validate [folder].');
+    if (!m) return say('Use /plugin to open the Plugins page, /plugin install <name>@<marketplace>, or /plugin install <git address>.');
     const t = m[1];
-    // (In the desktop app, installs happen on this computer: a git address is asked about first, as a marketplace.)
-    if (LOC) return pluginsPanel({ folder, run: { kind: 'install', target: t } });
     if (/^[^@\s/]+@[^@\s/]+$/.test(t)) return pluginsPanel({ confirm: t });
     if (/[/:]/.test(t)) {
       say('Adding the marketplace ' + t + '…');

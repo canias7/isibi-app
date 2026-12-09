@@ -18,25 +18,6 @@ import { execFile } from "node:child_process";
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const readJson = (f) => { try { const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const writeJson = (f, j) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); };
-// (A plugin's data folder: local-plugins.mjs pluginDataDir, the same path; written here so the two files don't import each other.)
-const dataDirOf = (home, id) => join(home, ".coder", "plugins", "data", String(id).replace(/[^A-Za-z0-9_-]/g, "-"));
-// (Favourites and when each plugin was last used in a chat, for the Plugins page: plugins/plugin_prefs.json. 2026-12-09.)
-const prefsFile = (home) => join(home, ".coder", "plugins", "plugin_prefs.json");
-const readPrefs = (home) => { const j = readJson(prefsFile(home)) || {}; return { favorites: obj(j.favorites), lastUsed: obj(j.lastUsed) }; };
-/** Records that a chat used these plugins now (a skill, command, agent or connector of theirs). `ids` are "<name>@<mk>". */
-export function notePluginUsed(home, ids, now = Date.now()) {
-  const list = [...new Set((ids || []).map(String).filter((x) => /^[A-Za-z0-9][\w.-]{0,63}@[\w.-]{1,64}$/.test(x)))];
-  if (!home || !list.length) return false;
-  const p = readPrefs(home);
-  for (const id of list) p.lastUsed[id] = now;
-  try { writeJson(prefsFile(home), p); return true; } catch { return false; }
-}
-/** What a plugin's folder holds, for its row: its manifest's name, shown name and description, and its skills, commands and agents. */
-function pluginSummary(root) {
-  const m = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json")) || {};
-  const names = (d, md) => { try { return readdirSync(join(root, d), { withFileTypes: true }).filter((e) => (md ? e.isFile() && e.name.endsWith(".md") : e.isDirectory())).map((e) => (md ? e.name.slice(0, -3) : e.name)).slice(0, 100); } catch { return []; } };
-  return { ...(typeof m.name === "string" ? { ns: m.name } : {}), ...(typeof m.displayName === "string" ? { displayName: m.displayName.slice(0, 80) } : {}), description: typeof m.description === "string" ? m.description.replace(/\s+/g, " ").slice(0, 300) : "", ...(typeof m.homepage === "string" ? { homepage: m.homepage } : {}), skills: names("skills"), commands: names("commands", true), agents: names("agents", true) };
-}
 const seg = (x) => String(x || "").replace(/[^A-Za-z0-9_.-]/g, "-").replace(/^\.+/, "_").slice(0, 80) || "_";
 export const PLUGIN_NAME_RE = /^[a-z0-9][a-z0-9_.-]{0,63}$/i;
 export const MARKET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -390,7 +371,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
      * once the folder is trusted. → { added: [names], errors: [{ name, error }] }.
      */
     async projectMarketplaces(folder) {
-      const out = { added: [], errors: [], suggested: [] }, k = known();
+      const out = { added: [], errors: [] }, k = known();
       for (const f of [join(folder, ".coder", "settings.json"), join(folder, ".coder", "settings.local.json")]) {
         for (const [key, v] of Object.entries(obj((readJson(f) || {}).extraKnownMarketplaces))) {
           if (k[key] || out.added.includes(key)) continue;
@@ -399,16 +380,13 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
           if (r.error) out.errors.push({ name: key, error: r.error }); else out.added.push(r.name);
         }
       }
-      // (The folder's suggested plugins: its settings' enabledPlugins set to true, pinned on top of Discover.)
-      for (const f of [join(folder, ".coder", "settings.json"), join(folder, ".coder", "settings.local.json")]) for (const [id, on] of Object.entries(obj((readJson(f) || {}).enabledPlugins))) if (on === true && !out.suggested.includes(id)) out.suggested.push(id);
       return out;
     },
 
     /** The installs on this computer, with what was installed for another plugin. */
     listInstalled() {
       const on = enabledMap(), stopped = new Set(api.stoppedMarketplaces().map((m) => m.name));
-      const pr = readPrefs(home);
-      return Object.entries(installed().plugins).map(([id, v]) => { const e = (Array.isArray(v) ? v : [v])[0] || {}; const mk = id.split("@")[1] || ""; return { id, name: id.split("@")[0], marketplace: mk, ...(e.installPath ? pluginSummary(e.installPath) : { skills: [], commands: [], agents: [] }), version: e.version || "", installPath: e.installPath || "", updatedAt: e.lastUpdated || e.installedAt || "", enabled: on[id] === true, favorite: pr.favorites[id] === true, ...(Number(pr.lastUsed[id]) > 0 ? { lastUsed: Number(pr.lastUsed[id]) } : {}), ...(e.autoInstalled ? { autoInstalled: true, requiredBy: e.requiredBy || [] } : {}), ...(e.gitCommitSha ? { commit: e.gitCommitSha } : {}), ...(e.skipped && e.skipped.length ? { skipped: e.skipped } : {}), ...(stopped.has(mk) ? { stopped: true } : {}) }; });
+      return Object.entries(installed().plugins).map(([id, v]) => { const e = (Array.isArray(v) ? v : [v])[0] || {}; const mk = id.split("@")[1] || ""; return { id, version: e.version || "", installPath: e.installPath || "", enabled: on[id] === true, ...(e.autoInstalled ? { autoInstalled: true, requiredBy: e.requiredBy || [] } : {}), ...(e.gitCommitSha ? { commit: e.gitCommitSha } : {}), ...(e.skipped && e.skipped.length ? { skipped: e.skipped } : {}), ...(stopped.has(mk) ? { stopped: true } : {}) }; });
     },
     /**
      * Installs `<name>@<marketplace>` and the plugins it depends on (`dependencies`, then `optionalDependencies`, which may
@@ -527,18 +505,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       return { ok: true };
     },
     /** Removes a plugin (refused while another needs it, unless forced), its files and its switch. */
-    /** When each plugin (an installed one, or an account one as "<name>@synced") was last used in a chat: { id: ms }. */
-    lastUsed() { return readPrefs(home).lastUsed; },
-    /** Pins a plugin on top of the Plugins page's Installed tab (or unpins it). */
-    setFavorite(id, on) {
-      if (!installed().plugins[id]) return { error: "Plugin \"" + id + "\" is not installed" };
-      const p = readPrefs(home);
-      if (on) p.favorites[id] = true; else delete p.favorites[id];
-      writeJson(prefsFile(home), p);
-      return { ok: true, favorite: !!on };
-    },
-    /** Removes a plugin (refused while another needs it, unless forced), its files, its switch and, unless `keepData`, its data folder. */
-    removePlugin(id, { force = false, keepData = false } = {}) {
+    removePlugin(id, { force = false } = {}) {
       const all = installed(), v = all.plugins[id];
       if (!v) return { error: "Plugin \"" + id + "\" is not installed" };
       if (!force) { const need = api.dependentsOf(id); if (need.length) return { error: "Can't remove \"" + id + "\": " + need.join(", ") + " depend" + (need.length === 1 ? "s" : "") + " on it." }; }
@@ -547,10 +514,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       delete all.plugins[id];
       writeJson(installedF, all);
       try { setEnabled(id, null); } catch { /* settings unreadable: left as is */ }
-      if (!keepData) rmSync(dataDirOf(home, id), { recursive: true, force: true });
-      const p = readPrefs(home);
-      if (p.favorites[id] || p.lastUsed[id]) { delete p.favorites[id]; delete p.lastUsed[id]; try { writeJson(prefsFile(home), p); } catch { /* next time */ } }
-      return { ok: true, keptData: !!keepData };
+      return { ok: true };
     },
     /** Removes auto-installed plugins no installed plugin needs any more. → { removed: [ids] }. */
     prune() {

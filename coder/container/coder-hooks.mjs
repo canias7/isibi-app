@@ -850,8 +850,7 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
     // (CwdChanged and FileChanged: "Claude Code reads watchPaths and systemMessage from their JSON output and discards continue".)
     const observe = event === "CwdChanged" || event === "FileChanged";
     const compact = event === "PreCompact" || event === "PostCompact";
-    // (TaskCreated and TaskCompleted, fired by TaskCreate and TaskUpdate: Claude Code ignores continue: false. 2026-12-09.)
-    if (j.continue === false && !observe && !compact && event !== "Notification" && !TASK_EVENTS.has(event)) out.stop = out.stop || { reason: typeof j.stopReason === "string" ? cap(j.stopReason) : "" };
+    if (j.continue === false && !observe && !compact && event !== "Notification") out.stop = out.stop || { reason: typeof j.stopReason === "string" ? cap(j.stopReason) : "" };
     if (typeof j.systemMessage === "string" && j.systemMessage.trim() && !compact && event !== "Notification") out.messages.push(cap(j.systemMessage));
     const wp = Array.isArray(spec.watchPaths) ? spec.watchPaths : Array.isArray(j.watchPaths) ? j.watchPaths : null;
     if (wp && (event === "SessionStart" || observe)) out.watchPaths = [...(out.watchPaths || []), ...wp.filter((p) => typeof p === "string" && p.startsWith("/") && p.length < 4096)].slice(0, 200);

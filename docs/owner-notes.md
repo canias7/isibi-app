@@ -4,35 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
-## 2026-12-09: The Plugins page installs on your computer, plus /plugin install and /plugin validate
+## 2026-12-09: The rest of the skill items, done
 
-- **What changed:** in the desktop app, the Plugins page now does its work on your computer: adding, updating and
-  removing marketplaces, installing, updating, turning on or off and uninstalling plugins (with "Keep data"), and the
-  favourite star. Marketplaces shows this computer's marketplaces. Your account's plugins still show and sync as before.
-  In a browser the page works as it did.
-- **New commands:** `/plugin` opens the page. `/plugin install kit@acme` goes straight to the install question;
-  `/plugin install <git address>` asks to add it as a marketplace. `/plugin validate [folder]` checks a marketplace or
-  plugin folder and lists its errors and warnings.
-- **"Not used recently" works:** when a chat uses a plugin's skill, command, helper or connector, the time is saved on
-  your computer, so plugins unused for a while drop into that group.
-- **Suggested for this directory:** opening the page from a local chat reads that folder's settings: its marketplaces are
-  added and its suggested plugins are pinned on top of Discover.
-- **Errors:** a plugin whose marketplace is stopped (a reserved or look-alike name) is listed with what to do.
-- **Tests:** `coder/test/plugins-wire-1209.test.mjs` (real Chromium). Screenshots: `docs/screens/plugins-wire-1209-*.png`.
-- **Joined with the suggestion card (helper-plugins-card-1209):** its `/plugin` command is the one used; in the desktop app it
-  now installs on your computer, and in a browser it works as that helper made it.
-
-## 2026-12-09: Task list fixes, and suggestion cards wait while you type
-
-- **Task list (Grok keeps it, your choice):** linking a task to one that does not exist is no longer reported as done;
-  a "task completed" hook now sees the new title and description when the same change renames the task; looking up a
-  task no longer lists finished tasks as blocking it; the "task created" result now holds only the id and title; a
-  task hook that says "stop" no longer stops Coder (blocking still works). Helpers that run in front (not in the
-  background) now get the chat's task list and change the same list, so nothing is lost between them. The old note in
-  the code that said every chat is a cloud chat now says Grok keeps the task tools because you chose that.
-- **Suggestion cards:** a "Suggested plugins" or "Suggested skills" card now waits until you send or clear what you are
-  typing, so the Enter you press to send cannot hit the card.
-- Tests: coder/test/tasks-1209.test.mjs.
+- **Run in background for a running skill:** while a skill Coder loaded is running in a local chat, its step has a "Run in
+  background" button: the turn stops and a helper finishes the skill in the background, telling you when it ends. A skill
+  with background: false doesn't get the button.
+- **A skill's model lasts only while it runs:** helpers, forks and summaries stay on the chat's own model.
+- **A skill's allowed-tools stay with its turn:** they are never saved as rules, so nothing comes back in a later turn
+  (checked, and now tested).
+- **After a summary:** Coder is reminded that skills run earlier were already run with their arguments, and a /name inside a
+  summary never counts as you asking for an owner-only skill.
+- **/context** says how many skills are in Coder's listing, and how many by name only.
+- **Your own command or skill named like a built-in one** (for example /code-review) replaces it, and the / menu shows it once.
+- **Plugin options:** ${user_config.KEY} in a plugin's skills and agents uses your saved value (pluginConfigs in
+  ~/.coder/settings.json), else the option's default; a sensitive option shows as a placeholder.
+- **/status** lists the skill files with problems.
+- Tests: coder/test/skills-match2-1209.test.mjs.
 
 ## 2026-12-09: Skills now work the way the reference app's do (batch 6)
 

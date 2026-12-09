@@ -1667,6 +1667,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-ctxc-free { display: block; flex: 1; }
 #gfApp .cd-ctxc-buf { display: block; height: 100%; background: repeating-linear-gradient(135deg, #a8a6a0 0 2px, transparent 2px 4px); }
 #gfApp .cd-ctxc-n { margin: 10px 0 0; font-size: 13.5px; color: #6b6a68; font-variant-numeric: tabular-nums; }
+#gfApp .cd-ctxc-sk { margin: 10px 0 0; font-size: 13px; color: #6b6a68; }
 #gfApp .cd-ctxc-list { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid #e5e3dd; }
 #gfApp .cd-ctxc-list li { display: flex; align-items: center; gap: 12px; padding: 4px 0; font-size: 14px; }
 #gfApp .cd-ctxc-list span { flex: 1; min-width: 0; }

@@ -3810,6 +3810,7 @@
       (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
       // A HELPER CODER WAITS FOR (2026-12-07; the reference's "Run in background" below a subagent's call, and Ctrl+B): it goes
       // on in the background, Coder goes on, and is told when it ends.
+      (e.tool === 'skill' && e.skillBg && skillBgNow(e) ? '<button type="button" class="cd-bgmove" data-skill-bg="' + esc(e.skillBg) + '" title="Stop here and let a helper finish this skill in the background; you are told when it ends">Run in background</button>' : '') +
       (state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like the reference app's).
       stepAutoBlock(r) +
@@ -5893,7 +5894,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, install <git address>, or validate <folder>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -5960,7 +5961,8 @@
     // (The runner's list names the folder's, personal, saved and plugin skills; Coder's own and the connectors' stay from the step.)
     const names = fr ? new Set(fr.map((x) => String(x.name).toLowerCase())) : null;
     const list = fr ? [...fr, ...base.filter((x) => x && !names.has(String(x.name).toLowerCase()) && !['folder', 'personal', 'saved', 'plugin'].includes(x.source))] : base;
-    return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
+    const sh = ownShadows();
+    return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
   // THE ACCOUNT'S PERSONAL WORKFLOWS, FROM THE WORKER (live re-test 2026-12-03: a brand-new chat's / menu left them out until
   // the machine's first reply). The reference app's personal workflows are "available in every project", so the / list has
@@ -5980,7 +5982,15 @@
   }
   // THE / LIST'S WHOLE POOL, also what /help lists (2026-12-06), so the two can never differ.
   // (THE NEW-CHAT SCREEN, 2026-12-06: Coder's own commands; the skills and workflows are a chat's, named once it has started.)
-  function slashPool() { return S.phase === 'pick' ? SLASH : [...SLASH, ...skillsSlash(), ...workflowsSlash()]; }
+  // (A COMMANDS FILE OR SKILL OF YOUR OWN NAMED LIKE A BUILT-IN ONE REPLACES IT, the reference's "the file's command shadows the
+  // bundled skill and slash_commands lists the name once": the folder's or your personal one, by its name. 2026-12-09.)
+  function ownShadows() {
+    const evs = S.events || [];
+    const ev = [...evs].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
+    const fr = S.skillsFresh && S.project && S.skillsFresh.chat === S.project.id ? S.skillsFresh.list : null;
+    return new Set([...(ev ? ev.list : []), ...(fr || [])].filter((x) => x && (x.source === 'folder' || x.source === 'personal')).map((x) => String(x.name).toLowerCase()));
+  }
+  function slashPool() { if (S.phase === 'pick') return SLASH; const sh = ownShadows(); return [...SLASH.filter(([c]) => !sh.has(c.slice(1).toLowerCase())), ...skillsSlash(), ...workflowsSlash()]; }
   function slashMatches() {
     if (GLOOPY || S.slashOff || !/^\/[\w:./-]*$/.test(S.draft || '')) return [];
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
@@ -6159,6 +6169,11 @@
   const CTX_FMT = (n) => (n < 1000 ? String(n) : n < 100000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : Math.round(n / 1000) + 'k');
   const CTX_PCT = (n, w) => { const p = (n / Math.max(1, w)) * 100; return (p >= 10 ? p.toFixed(0) : p.toFixed(1)).replace(/\.0$/, '') + '%'; };
   const CTX_KINDS = { 'System prompt': 'sys', 'System tools': 'tools', 'MCP tools': 'mcp', 'Memory files': 'mem', Skills: 'skills', Messages: 'msgs', 'Tool results': 'res' };
+  /** How many skills made the listing Coder is given (the reference's /context line). */
+  function skillsListedLine(s) {
+    const n = Number(s.listed) || 0, d = Number(s.described) || 0;
+    return 'Skills: ' + n + ' in the listing' + (d < n ? ' (' + d + ' with their description, ' + (n - d) + ' by name only)' : '');
+  }
   function contextText(c) {
     const model = (MODELS.find((x) => x.id === c.model) || {}).name || c.model || 'Grok';
     const lines = ['Context Usage', model + ' · ' + CTX_FMT(c.used) + '/' + CTX_FMT(c.window) + ' tokens (' + CTX_PCT(c.used, c.window).replace(/\.\d+%$/, '%') + ')'];
@@ -6167,6 +6182,7 @@
     if (c.buffer > 0) lines.push('Autocompact buffer: ' + CTX_FMT(c.buffer) + ' tokens (' + CTX_PCT(c.buffer, c.window) + ')');
     if ((c.connectors || []).length) { lines.push('', 'MCP tools'); for (const t of c.connectors) lines.push('└ ' + t.name + ': ' + CTX_FMT(t.tokens) + ' tokens'); }
     if ((c.memory || []).length) { lines.push('', 'Memory files'); for (const m of c.memory) lines.push('└ ' + m.name + ': ' + CTX_FMT(m.tokens) + ' tokens'); }
+    if (c.skillsListed && c.skillsListed.listed > 0) lines.push('', skillsListedLine(c.skillsListed));
     if ((c.agents || []).length) { lines.push('', 'Custom helpers'); for (const a of c.agents) lines.push('└ ' + a.name + ' · ' + a.source); }
     if (c.warning) lines.push('', c.warning);
     return lines.join('\n');
@@ -6238,7 +6254,7 @@
     const at = Number(c.autoPct) || (c.buffer > 0 ? Math.round(((w - c.buffer) / w) * 100) : 0);
     const can = !!(S.project && S.project.turn && !S.running && !S.sending);
     const foot = '<div class="cd-ctxc-foot"><span>' + (at ? 'Coder summarises the chat at ' + at + '%, keeping your files and decisions.' : 'Auto-compact is off for this chat.') + '</span>' + (can ? '<button type="button" class="cd-ctxc-compact" id="cdCtxCompact">Compact now</button>' : '') + '</div>';
-    return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + ' tokens</p>' + (fold ? '' : list + foot) + '</div>';
+    return '<div class="cd-ctxc' + (fold ? ' is-folded' : '') + '" role="dialog" aria-label="Context window"><div class="cd-ctxc-h"><b>Context window</b><span>' + ctxPctUsed(c) + '% used</span>' + chev + '</div>' + bar + '<p class="cd-ctxc-n">' + esc(CTX_FMT(Number(c.used))) + ' of ' + esc(CTX_FMT(w)) + ' tokens</p>' + (fold ? '' : list + (c.skillsListed && c.skillsListed.listed > 0 ? '<p class="cd-ctxc-sk">' + esc(skillsListedLine(c.skillsListed)) + '</p>' : '') + foot) + '</div>';
   }
   // THE SCHEDULES VIEW (/scheduled): the Worker's list (src/coder-schedules.mjs schedulesRoute), drawn in the chat.
   const whenOf = (ms) => { try { return new Date(ms).toLocaleString(); } catch (x) { return ''; } };
@@ -6310,7 +6326,14 @@
     for (const x of mem) if (Number(x.chars) > STATUS_WARN_CHARS) lines.push('', 'Large instruction file: ' + x.name + ' is ' + Number(x.chars).toLocaleString('en-US') + ' characters (over ' + STATUS_WARN_CHARS.toLocaleString('en-US') + '). A file this long takes more of the conversation and may be followed less closely: trim what isn’t needed in every chat, or move parts into path-scoped rules.');
     return lines.join('\n');
   }
-  function statusCmd() { note(statusText()); }
+  // (/status names the skill files that did not load, or loaded with a warning: the reference's "list in /status of broken
+  // agent, skill, command ... files". A local chat's runner is asked for them now, when it is running. 2026-12-09.)
+  async function statusCmd() {
+    const p = S.project;
+    if (p && localHere(p)) await refreshChatSkills().catch(() => null);
+    const iss = S.skillIssues && p && S.skillIssues.chat === p.id ? S.skillIssues.list : [];
+    note(statusText() + (iss.length ? '\n\nSkill files with problems\n' + iss.map((t) => '└ ' + t).join('\n') : ''));
+  }
   // /mcp IN A LOCAL CHAT (2026-12-02): the chat's MCP servers (its user, project and local ones, its plugins' and the account's
   // connectors), each with its status, as the reference app's /mcp list; a project server waiting for approval has Approve and
   // Reject, the others Disable or Enable and Reconnect. container/local-mcp.mjs.
@@ -8990,7 +9013,6 @@
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
     const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
     if (/^\/(config|settings|skills|hooks|help)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
-    if (window.CoderPluginsUI && /^\/plugins?(?:\s|$)/i.test(text)) { nlEmpty(); window.CoderPluginsUI.command(text.replace(/^\/plugins?\s*/i, '')); return; }
     if (/^\/plan(?:\s|$)/i.test(text)) {
       S.nlPlan = true;
       text = text.replace(/^\/plan\s*/i, '').trim();
@@ -9357,6 +9379,8 @@
       if (/^\/workflows$/i.test(t)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
       if (/^\/status$/i.test(t)) { boxEmpty(); statusCmd(); return; }
     }
+    // (Your own file named like a built-in command runs as your skill, sent as typed: ownShadows. 2026-12-09.)
+    { const m0 = /^\/([\w:.-]+)/.exec(t); if (m0 && ownShadows().has(m0[1].toLowerCase()) && (LOCAL_TURN_CMDS.test(t) || LOCAL_PAGE_CMDS.test(t))) return localSend(t); }
     if (LOCAL_PAGE_CMDS.test(t)) {
       // (The cloud chat's own handling, with this chat's turn mode: the commands below never reach a Coder machine.)
       // (The Permission rules page, 2026-12-04: it opened the mode menu, which a chat no longer has, so nothing showed.)
@@ -10313,6 +10337,16 @@
     await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
     return ltEnd(run, null);
   }
+  // (RUN IN BACKGROUND FOR A RUNNING INLINE SKILL, 2026-12-09, the reference's "Run in background" for a running skill: the
+  // newest skill step of the turn still running, in a local chat. The turn stops, and a helper forked from the conversation
+  // finishes the skill in the background (/subtask); its result comes back when it ends.)
+  function skillBgNow(e) {
+    if (!S.running || !S.project || !localHere(S.project)) return false;
+    const evs = S.events || [];
+    for (let i = evs.length - 1; i >= 0; i--) { const x = evs[i]; if (!x) continue; if (x.type === 'user') return false; if (x.tool === 'skill') return x === e; }
+    return false;
+  }
+  const skillBgPrompt = (name) => '/subtask Finish the /' + name + ' skill that was running in the conversation, from where it stopped, following its instructions. Then report what you did.';
   async function localStop(quiet) {
     const p = S.project; if (!p) return;
     // (A look in flight sees the stopped runner as "not running": it is not one that died, `stopping`. And the rules its
@@ -11339,6 +11373,13 @@
       else { S.error = (r.data && r.data.error) || 'It could not be taken back.'; if (r.data && Array.isArray(r.data.queue)) S.queue = r.data.queue; }
       draw();
       const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    });
+    on('[data-skill-bg]', 'click', async (e) => {
+      const b = e.currentTarget, name = b.dataset.skillBg, p = S.project;
+      if (!p || !name) return;
+      b.disabled = true; b.textContent = 'Moving…';
+      await localStop(true);
+      if (S.project && S.project.id === p.id) localSend(skillBgPrompt(name), { shown: 'Run /' + name + ' in the background' });
     });
     on('[data-bg-move]', 'click', async (e) => {
       const b = e.currentTarget, id = S.project && S.project.id;
