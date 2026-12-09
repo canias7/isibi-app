@@ -33,7 +33,7 @@ test("TC2 a local chat handles each one on the page before anything goes to the 
   const body = PAGE.slice(PAGE.indexOf("  async function localSlash(text) {"), PAGE.indexOf("  const LOCAL_CLEARED_NOTE"));
   const first = body.indexOf("if (LOCAL_HERE_CMDS.test(t))");
   assert.ok(first > 0);
-  for (const s of ["if (pageCmd(t)) return;", "{ boxEmpty(); diffCmd(); return; }", "copyCmd(t.replace(", "{ boxEmpty(); feedbackCmd(); return; }", "t = t.replace(/^\\/fork/i, '/subtask');", "if (chatMode() !== 'plan') await setChatMode('plan');"]) {
+  for (const s of ["if (pageCmd(t)) return;", "{ boxEmpty(); diffCmd(); return; }", "copyCmd(t.replace(", "t = t.replace(/^\\/fork/i, '/subtask');", "if (chatMode() !== 'plan') await setChatMode('plan');"]) {
     const i = body.indexOf(s);
     assert.ok(i > 0 && i < first, s);
   }
@@ -240,14 +240,15 @@ test("TC7 /copy copies the last answer, /copy 2 the one before; no turn", skip, 
   } finally { await browser.close(); }
 });
 
-test("TC8 /feedback opens the newest feedback draft for review; /fork goes to the runner as /subtask", skip, async () => {
+test("TC8 /feedback opens the feedback drafts list; /fork goes to the runner as /subtask", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
     await p.waitForSelector("[data-fb-card]");
     assert.equal(await p.$(".cd-fbcard-d"), null);
     await cmd(p, "/feedback");
-    await p.waitForSelector(".cd-fbcard-d:has-text('The tests are slow.')");
+    // (2026-12-09: /feedback now opens the list of every draft, from all chats, with Send and Discard: feedback-1209.test.mjs.)
+    await p.waitForSelector(".cd-fbq");
     assert.equal((await turns(p)).length, 1, "no turn for /feedback");
     await cmd(p, "/fork check the docs");
     await p.waitForFunction(() => window.__calls.filter((x) => x[2] === "/turn").length === 2);

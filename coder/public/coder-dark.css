@@ -1500,3 +1500,13 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cpx-modal .cpx-go { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 .cpx-modal .cpx-panel .cd-notify-done { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 }
+/* Feedback review form, drafts list and report form (2026-12-09) */
+@media (prefers-color-scheme: dark) {
+#gfApp .cd-fbcard-f, #gfApp .cd-fbq .cd-fbcard-f, #gfApp .cd-fbcard-tr, #gfApp .cd-fbq .cd-fbcard-tr, #gfApp .cd-fbq .cd-fbq-d { color: #a1a09e }
+#gfApp .cd-fbcard-f input, #gfApp .cd-fbcard-f textarea, #gfApp .cd-fbcard-scope, #gfApp .cd-fbq .cd-fbcard-f input, #gfApp .cd-fbq .cd-fbcard-f textarea, #gfApp .cd-fbq .cd-fbcard-scope { background: #1f1f1f; color: #ecebeb; border-color: #494642 }
+#gfApp .cd-fbcard-err, #gfApp .cd-fbq .cd-fbcard-err { color: #f97066 }
+#gfApp .cd-fbq { color: #ecebeb }
+#gfApp .cd-fbq .cd-fbq-list li { border-color: #494642 }
+#gfApp .cd-fbq .cd-fbq-off { background: #2c2b29; border-color: #494642; color: #c9c6bf }
+#gfApp .cd-fbq .cd-fbcard-t small, #gfApp .cd-fbq .cd-fbq-h span, #gfApp .cd-fbq .cd-fbcard-t small { color: #8e887f }
+}

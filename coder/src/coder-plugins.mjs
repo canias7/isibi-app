@@ -553,7 +553,7 @@ export async function saveCardState(bucket, uid, pid, draftId, want, now = Date.
   if (!/^fb[0-9a-f]{10}$/.test(String(draftId || ""))) return { error: "No draft has that id." };
   const all = await readCardStates(bucket, uid, pid);
   const was = all[draftId] && typeof all[draftId] === "object" ? all[draftId] : {};
-  const st = { ...was, ...(want.review !== undefined ? { review: want.review === true } : {}), ...(want.dismissed ? { dismissed: true } : {}), ...(want.sent ? { sent: true, receipt: clip(want.receipt, 80) } : {}), at: now };
+  const st = { ...was, ...(want.review !== undefined ? { review: want.review === true } : {}), ...(want.dismissed ? { dismissed: true } : {}), ...(want.discarded ? { discarded: true } : {}), ...(want.sent ? { sent: true, receipt: clip(want.receipt, 80) } : {}), at: now };
   const keys = Object.keys(all).filter((k) => k !== draftId).sort((a, b) => (Number(all[a] && all[a].at) || 0) - (Number(all[b] && all[b].at) || 0)).slice(-49);
   const next = {}; for (const k of keys) next[k] = all[k]; next[draftId] = st;
   await putJson(bucket, feedbackCardsKey(uid, pid), next);
@@ -577,16 +577,69 @@ export async function removeFeedback(bucket, uid, id) {
 export const CODER_VERSION = "2026.11.23";
 /** The version Claude-drafted feedback needs (Claude Code: "needs Claude Code v2.1.238 or later"); Coder's first with it. */
 export const FEEDBACK_SINCE = "2026.11.23";
+// FEEDBACK HISTORY (the owner, 2026-12-09): the conversation goes with a report only when the owner adds it on the Review
+// screen or the report form, and then from this chat only (the default), or from this project's chats of the last 24 hours or
+// 7 days. Taken from the chats' shown events (events.json), which keep what came before a compaction (compaction shortens
+// only what the model is sent), so the report carries the whole conversation.
+export const FEEDBACK_SCOPES = Object.freeze(["chat", "day", "week"]);
+export const FEEDBACK_SCOPE_MS = Object.freeze({ day: 24 * 60 * 60 * 1000, week: 7 * 24 * 60 * 60 * 1000 });
+/** The largest report kept with its conversation; a bigger one is sent without it, not refused. */
+export const FEEDBACK_MAX_BYTES = 900_000;
+const SAID = new Set(["user", "done", "text", "answer"]);
+export function transcriptOf(events, chat = "") {
+  return (Array.isArray(events) ? events : []).filter((e) => e && SAID.has(e.type) && typeof e.text === "string" && e.text).map((e) => ({ ...(chat ? { chat } : {}), type: e.type, text: clip(e.text, 4000) }));
+}
+/** One report, sent: { title, area, details } and, when asked, the conversation. opts: { transcript, events, chats: [{ id, events }], scope, model, ua, maxBytes }. */
+export async function submitReport(bucket, uid, d, opts = {}, now = Date.now()) {
+  const title = clip(d && d.title, 200).trim(), details = clip(d && d.details, 8000).trim(), area = clip(d && d.area, 80).trim();
+  if (!title || !details) return { error: "Give a title and the details.", status: 400 };
+  const receipt = "fbr_" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  let transcript = null;
+  if (opts.transcript === true) transcript = Array.isArray(opts.chats) && opts.chats.length ? opts.chats.flatMap((c) => transcriptOf(c.events, c.id)) : transcriptOf(opts.events);
+  // (The chat the draft came from, its "working folder", is never sent.)
+  const rec = { receipt, uid, title, ...(area ? { area } : {}), details, env: { version: CODER_VERSION, os: clip(opts.ua, 200), model: clip(opts.model, 80) }, ...(transcript ? { transcript, scope: FEEDBACK_SCOPES.includes(opts.scope) ? opts.scope : "chat" } : {}), at: now };
+  let dropped = false;
+  const max = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : FEEDBACK_MAX_BYTES;
+  if (transcript && new TextEncoder().encode(JSON.stringify(rec)).length > max) { delete rec.transcript; delete rec.scope; rec.transcriptDropped = true; dropped = true; transcript = null; }
+  await putJson(bucket, "coder-feedback/" + receipt + ".json", rec);
+  return { ok: true, receipt, sent: true, transcript: !!transcript, ...(dropped ? { transcriptDropped: true } : {}) };
+}
 export async function sendFeedback(bucket, uid, id, opts = {}, now = Date.now()) {
   const list = await readFeedback(bucket, uid, now);
   const d = list.find((x) => x.id === id);
-  if (!d) return { error: "No draft has that id." };
-  const receipt = "fbr_" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const transcript = opts.transcript === true && Array.isArray(opts.events) ? opts.events.filter((e) => e && (e.type === "user" || e.type === "done" || e.type === "text")).slice(-200).map((e) => ({ type: e.type, text: clip(e.text, 4000) })) : null;
-  // (The chat the draft came from, its "working folder", is never sent.)
-  await putJson(bucket, "coder-feedback/" + receipt + ".json", { receipt, uid, title: d.title, ...(d.area ? { area: d.area } : {}), details: d.details, env: { version: CODER_VERSION, os: clip(opts.ua, 200), model: clip(opts.model, 80) }, ...(transcript ? { transcript } : {}), at: now });
+  if (!d) return { error: "No draft has that id.", status: 404 };
+  // (Review lets the owner change the title, area and details before sending.)
+  const e = opts.edit && typeof opts.edit === "object" ? opts.edit : {};
+  const pick = (k) => (typeof e[k] === "string" ? e[k] : d[k]);
+  const r = await submitReport(bucket, uid, { title: pick("title"), area: pick("area"), details: pick("details") }, opts, now);
+  if (!r.ok) return r;
   await putJson(bucket, feedbackKey(uid), list.filter((x) => x.id !== id));
-  return { ok: true, receipt, sent: true, transcript: !!transcript };
+  return r;
+}
+/** The chats whose conversation goes with a report: this chat, or this project's chats active in the last 24 hours or 7 days. */
+export async function chatsForScope(bucket, uid, pid, scope, now = Date.now()) {
+  const metaOf = (id) => getJson(bucket, "coder/" + uid + "/" + id + "/meta.json", null);
+  const evOf = (id) => getJson(bucket, "coder/" + uid + "/" + id + "/events.json", []);
+  if (!FEEDBACK_SCOPE_MS[scope]) return [{ id: pid, events: await evOf(pid) }];
+  const me = (await metaOf(pid)) || {};
+  const proj = (m) => String((m && (m.repo || m.folder || m.cwd || m.name)) || "");
+  const mine = proj(me);
+  const prefix = "coder/" + uid + "/", ids = [];
+  let cursor;
+  do {
+    const page = await bucket.list({ prefix, cursor });
+    for (const o of page.objects || []) { const m = /^([^/]+)\/meta\.json$/.exec(o.key.slice(prefix.length)); if (m) ids.push(m[1]); }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  if (!ids.includes(pid)) ids.push(pid);
+  const out = [];
+  for (const id of ids.slice(0, 200)) {
+    const m = id === pid ? me : await metaOf(id);
+    if (!m || m.kind === "gloopy") continue;
+    if (id !== pid && (!mine || proj(m) !== mine || now - (Number(m.at) || 0) > FEEDBACK_SCOPE_MS[scope])) continue;
+    out.push({ id, at: Number(m.at) || 0, events: await evOf(id) });
+  }
+  return out.sort((x, y) => x.at - y.at).slice(-20).map(({ id, events }) => ({ id, events }));
 }
 
 /** Claude Code's keyword phrases (1 to 8, each 1 to 64 characters) as one query; a plain query string still works. */
@@ -671,15 +724,25 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
     if (parts.length === 1 && m === "GET") return json({ ok: true, drafts: (await readFeedback(bucket, uid)).reverse(), off: await feedbackOff(bucket, uid) });
     // (Turning Claude-drafted feedback off, or back on: Claude Code asks after a dismissal.)
     if (parts.length === 2 && parts[1] === "settings" && m === "POST") { let b = {}; try { b = await request.json(); } catch { b = {}; } await putJson(bucket, feedbackSettingsKey(uid), { off: b.off === true }); return json({ ok: true, off: b.off === true }); }
+    // (A report the owner writes: POST /feedback/write { title, area, details, transcript, scope, project, model }; /feedback <text>, /bug.)
+    if (parts.length === 2 && parts[1] === "write" && m === "POST") {
+      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
+      const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
+      const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
+      const r = await submitReport(bucket, uid, b, { transcript: b.transcript === true && !!chats, chats, scope, model: b.model, ua: request.headers.get("user-agent") || "" });
+      return json(r, r.ok ? 200 : r.status || 400);
+    }
     if (parts.length === 2 && m === "DELETE") { const r = await removeFeedback(bucket, uid, decodeURIComponent(parts[1])); return json(r, r.ok ? 200 : 404); }
     // (Send: POST /feedback/<id>/send { transcript, project, model }: the chat's events are read here only when transcript is yes.)
     if (parts.length === 3 && parts[2] === "send" && m === "POST") {
       let b = {}; try { b = await request.json(); } catch { b = {}; }
       const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
-      const events = b.transcript === true && pid ? await getJson(bucket, "coder/" + uid + "/" + pid + "/events.json", []) : null;
-      const r = await sendFeedback(bucket, uid, decodeURIComponent(parts[1]), { transcript: b.transcript === true, events, model: b.model, ua: request.headers.get("user-agent") || "" });
+      const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
+      const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
+      const r = await sendFeedback(bucket, uid, decodeURIComponent(parts[1]), { transcript: b.transcript === true && !!chats, chats, scope, edit: b.edit, model: b.model, ua: request.headers.get("user-agent") || "" });
       if (r.ok && pid) await saveCardState(bucket, uid, pid, decodeURIComponent(parts[1]), { sent: true, receipt: r.receipt });
-      return json(r, r.ok ? 200 : 404);
+      return json(r, r.ok ? 200 : r.status || 404);
     }
     // (The card's state, saved with the chat: POST /feedback/<id>/state { project, dismissed?, review? }; read back with the chat.)
     if (parts.length === 3 && parts[2] === "state" && m === "POST") {
@@ -688,6 +751,7 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
       if (!pid) return json({ error: "give the chat" }, 400);
       const want = {};
       if (b.dismissed === true) want.dismissed = true;
+      if (b.discarded === true) want.discarded = true;
       if (typeof b.review === "boolean") want.review = b.review;
       const r = await saveCardState(bucket, uid, pid, decodeURIComponent(parts[1]), want);
       return json(r, r.ok ? 200 : 400);
@@ -719,6 +783,15 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
       if (parts[2] === "update") { const r = await updatePlugin(bucket, uid, id, { fetchFn }); return json(r, r.ok ? 200 : 400); }
       if (parts[2] === "enabled") { const r = await setPluginEnabled(bucket, uid, id, (await body()).enabled === true); return json(r, r.ok ? 200 : 404); }
       if (parts[2] === "config") { if (!env) return json({ error: "settings are not available" }, 503); const r = await setPluginConfig(env, bucket, uid, id, (await body()).values); return json(r, r.ok ? 200 : 400); }
+    }
+    // (A report the owner writes: POST /feedback/write { title, area, details, transcript, scope, project, model }; /feedback <text>, /bug.)
+    if (parts.length === 2 && parts[1] === "write" && m === "POST") {
+      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
+      const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
+      const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
+      const r = await submitReport(bucket, uid, b, { transcript: b.transcript === true && !!chats, chats, scope, model: b.model, ua: request.headers.get("user-agent") || "" });
+      return json(r, r.ok ? 200 : r.status || 400);
     }
     if (parts.length === 2 && m === "DELETE") { const r = await removePlugin(bucket, uid, decodeURIComponent(parts[1]), env); return json(r, r.ok ? 200 : 404); }
     return json({ error: "method" }, 405);

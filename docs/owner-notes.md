@@ -4,6 +4,27 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Feedback drafts: Review edits, /feedback list, /bug, history choice, the "AI-drafted feedback" switch
+
+- **What was wrong:** Send on a draft card sent the conversation unless you had opened Review and unticked it. Review could
+  not change anything. /feedback only opened the newest draft in this chat, with no Discard. You could not write a report
+  yourself. A failed send just said "could not be sent".
+- **What changed:**
+  - Send from the card never sends the conversation. Only Review can add it, with "Add the conversation to the report"
+    and a choice: this chat only (default), this project's chats from the last 24 hours, or from the last 7 days. The
+    conversation includes what came before a compaction.
+  - Review lets you edit the title, area and details before sending.
+  - /feedback opens a list of every draft from all chats (dismissed ones too), each with Send and Discard, plus "Write a
+    report". `/feedback <text>`, `/bug` and `/share` open a form to write your own report.
+  - Settings, Feedback: "AI-drafted feedback" (on by default). Off: the chat has no send_feedback tool at all (not in
+    tool_search's list either). /feedback stays in the / menu and says it's off and how to turn it on.
+  - A report too big to send with its conversation goes without it, and the chat says so.
+  - A failed send says why (not signed in, timed out, can't reach the server, refused), what to do, and that the draft is
+    still saved to send again.
+  - send_feedback is told to draft less often for small slips that cost you nothing.
+  - Kept private: no GitHub issue, no save-to-file.
+- **Tests:** coder/test/feedback-1209.test.mjs (Chromium). Screens: docs/screens/feedback-1209-*.png.
+
 ## 2026-12-09: Safer connector sign-ins, real sign-out, headersHelper per connector, folder trust
 
 - **What was wrong:** connector sign-ins did not check which server answered, would send tokens to a plain http address or

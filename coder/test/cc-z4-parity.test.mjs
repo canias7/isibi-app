@@ -243,7 +243,7 @@ test("Z4-9 page: the draft card's 1 / 2 twice / 0 keys; the Plugins panel's Mark
     if (SHOTS) await page.locator(".cd-fbcard").screenshot({ path: path.join(SHOTS, "z4-feedback-card-review.png") });
     await page.keyboard.press("2");
     await page.waitForFunction(() => document.querySelector(".cd-fbcard-h span").textContent.includes("✓ Sent"));
-    assert.deepEqual(posts, [{ transcript: true, project: "a", model: posts[0].model }]);
+    assert.deepEqual(posts, [{ transcript: false, project: "a", model: posts[0].model }]);
     if (SHOTS) await page.locator(".cd-fbcard").screenshot({ path: path.join(SHOTS, "z4-feedback-card-sent.png") });
     // The Plugins panel's Marketplaces tab.
     await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
