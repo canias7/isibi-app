@@ -145,3 +145,57 @@ export function parseMcpAdd(line) {
   if (transport === "http" || transport === "sse") return { error: "--transport " + transport + " needs a web address." };
   return { name, scope, kind: "computer", command: first, args: more, keys: env, transport: "stdio" };
 }
+
+/**
+ * IMPORT FROM ANOTHER APP'S SETTINGS (owner, 2026-12-09; the reference app's `mcp add-from-claude-desktop`, mcp.md "Import
+ * MCP servers from Claude Desktop"): the other desktop app's config file, read from its standard place on a Mac
+ * (~/Library/Application Support/Claude/claude_desktop_config.json) or Windows (%APPDATA%\Claude\...). Not on Linux, as the
+ * reference's own import works only on macOS and WSL. → the file's path, or "" where there is none to look for.
+ */
+export function otherAppConfigPath({ home = "", platform = process.platform, env = {} } = {}) {
+  if (!home) return "";
+  if (platform === "darwin") return join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json");
+  if (platform === "win32") return join((env && env.APPDATA) || join(home, "AppData", "Roaming"), "Claude", "claude_desktop_config.json");
+  return "";
+}
+
+/** The servers in that file, each { name, kind, shown, ok, why? }: a name with characters other than letters, digits, - and _ can't be imported. */
+export function importableServers(opts = {}) {
+  const file = otherAppConfigPath(opts);
+  if (!file) return { ok: false, why: "Importing from another app's settings works on a Mac or Windows computer only.", servers: [] };
+  if (!existsSync(file)) return { ok: true, file, servers: [] };
+  const j = readObj(file);
+  if (!j) return { ok: false, why: "The other app's settings file could not be read as JSON.", file, servers: [] };
+  const servers = Object.entries(obj(j.mcpServers)).filter(([, c]) => c && typeof c === "object" && !Array.isArray(c)).map(([name, c]) => {
+    const web = typeof c.url === "string" && !c.command;
+    const shown = (web ? String(c.url) : [String(c.command || ""), ...(Array.isArray(c.args) ? c.args.map(String) : [])].join(" ")).slice(0, 300);
+    const bad = !NAME_RE.test(name) ? "Its name has characters other than letters, numbers, - and _, so it can't be imported." : RESERVED_NAMES.includes(name) ? "That name is reserved." : (!web && !c.command) ? "It has no command or web address." : "";
+    return { name, kind: web ? "web" : "computer", shown, ok: !bad, ...(bad ? { why: bad } : {}), config: c };
+  });
+  return { ok: true, file, servers };
+}
+
+/**
+ * Saves the picked servers in a scope's file: a name already saved there gets a numerical suffix (server_1), as the
+ * reference does; a name that can't be imported is reported and the rest still go in. → { ok, added, skipped: [{ name, why }] }
+ */
+export function importServers({ home = "", folder = "", scope = "local", names = [], platform = process.platform, env = {} } = {}) {
+  const list = importableServers({ home, platform, env });
+  if (!list.ok) return { ok: false, why: list.why, added: [], skipped: [] };
+  const file = fileFor(scope, { home, folder });
+  const j = file ? readObj(file) : null;
+  const holder = j ? (scope === "local" ? obj(obj(j.projects)[folder]) : j) : {};
+  const taken = new Set(Object.keys(obj(holder.mcpServers)));
+  const added = [], skipped = [];
+  for (const n of (Array.isArray(names) ? names : []).map(String)) {
+    const s = list.servers.find((x) => x.name === n);
+    if (!s) { skipped.push({ name: n, why: "Not in the other app's settings." }); continue; }
+    if (!s.ok) { skipped.push({ name: n, why: s.why }); continue; }
+    let name = n, i = 1;
+    while (taken.has(name)) name = n + "_" + i++;
+    const w = addServer({ home, folder, scope, name, config: s.config });
+    if (!w.ok) { skipped.push({ name: n, why: w.why }); continue; }
+    taken.add(name); added.push(name);
+  }
+  return { ok: true, added, skipped };
+}

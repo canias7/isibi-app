@@ -453,7 +453,7 @@ test("LM8 a folder's shared connectors are asked about once before the first mes
 test("LM9 the page's words: no transport names shown, .coder paths, the /mcp line mentions add", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
   assert.match(js, /const MCP_KIND = \{ web: 'Web', computer: 'This computer' \}/);
-  assert.match(js, /\(add, reconnect, enable or disable a server or all\)/);
+  assert.match(js, /\(add, reconnect, enable or disable a server or all[;)]/);
   const block = js.slice(js.indexOf("const MCP_KIND"), js.indexOf("async function mcpCmd"));
   assert.doesNotMatch(block, /\.claude/);
   const css = readFileSync(join(PUB, "coder-dark.css"), "utf8");
