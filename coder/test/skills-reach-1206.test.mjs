@@ -144,13 +144,13 @@ const bridge = () => `(() => { window.__calls = []; window.__skills = ${JSON.str
       choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: '' }), signin: async () => ({ ok: true, computerId: '${CID}' }),
       start: async () => { window.__calls.push(['START']); return { ok: true }; }, stop: async () => ({ ok: true }),
       call: async (q) => { const p = q.path.split('?')[0]; window.__calls.push([q.method, q.path, q.body]);
-        if (p === '/state' && /[?&]skills=1/.test(q.path)) return { status: 200, body: { ok: true, skills: window.__skills } };
+        if (p === '/state' && /[?&]skills=1/.test(q.path)) return { status: 200, body: { ok: true, skills: window.__skills, ...(window.__issues ? { issues: window.__issues } : {}) } };
         if (p === '/state') return { status: 200, body: { running: false, events: [], next: 0 } };
         if (p === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
         if (p === '/turn') return { status: 200, body: { ok: true } };
         return { status: 200, body: { ok: true } }; } } }; })();`;
 
-async function openChat(browser) {
+async function openChat(browser, { scale = 1 } = {}) {
   const project = () => ({ id: "local-shop4", name: "shop4", repo: "", title: "Shop work", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" });
   const events = [{ type: "user", text: "hi" }, { type: "skills", list: STEP }, { type: "done", text: "Hello." }];
   const state = { saved: [] };
@@ -163,7 +163,7 @@ async function openChat(browser) {
   };
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
   const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", deviceScaleFactor: scale, colorScheme: "light" });
   await ctx.addInitScript(bridge());
   const page = await ctx.newPage();
   const errors = [];
@@ -212,14 +212,16 @@ test("page in Chromium: a skill added on the computer mid-chat is in the / list 
   } finally { await browser.close(); }
 });
 
-test("page in Chromium: a name the runner doesn't know either is still Unknown command, with nothing sent", { skip: !chromium && "playwright not installed" }, async () => {
+// (2026-12-09, skills-match-1209 S1: the reference sends a /name that is no command or skill to the model as an ordinary message,
+// "with a note that the command didn't run", instead of "Unknown command".)
+test("page in Chromium: a name the runner doesn't know either goes to Coder as typed, with a note that nothing ran", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser);
     await page.fill("#cdIn", "/nosuchthing x");
     await page.press("#cdIn", "Enter");
-    await page.waitForFunction(() => /Unknown command: \/nosuchthing/.test(document.body.textContent || ""));
-    assert.ok(!(await page.evaluate(() => window.__calls)).some((c) => c[1] === "/turn"));
+    await page.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn" && c[2] && /nosuchthing is not a command or skill in this chat/.test(String(c[2].text || "")) && c[2].shown === "/nosuchthing x"));
+    assert.doesNotMatch(await page.textContent("body"), /Unknown command: \/nosuchthing/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -254,7 +256,7 @@ test("page in Chromium: Add and Remove on the Skills page refresh the chat's / l
     await page.waitForSelector(".sk", { state: "detached" });
     await page.fill("#cdIn", "/explain-code x");
     await page.press("#cdIn", "Enter");
-    await page.waitForFunction(() => /Unknown command: \/explain-code/.test(document.body.textContent || ""));
+    await page.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn" && c[2] && /explain-code is not a command or skill in this chat/.test(String(c[2].text || ""))));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -267,4 +269,29 @@ test("the Skills page's subtitle no longer says plugin skills come only from the
 test("skillEventList: a plugin skill's text has no frontmatter block", () => {
   const l = skillEventList([{ name: "p:hi", user: true, source: "plugin p", plugin: "p@x", body: "---\nname: hi\ndescription: d\n---\n\nHI-BODY\n", dir: "/home/a/.coder/plugins/p/skills/hi" }], "/home/a/shop4", undefined, { home: "/home/a" });
   assert.equal(l[0].text, "HI-BODY\n");
+});
+
+// (skills-match-1209 S13 and S1, 2026-12-09: the Skills page lists the skill files that did not load, or loaded with a warning,
+// as the runner names them; an unknown /name goes to Coder shown as typed. Light screenshots for the owner.)
+test("page in Chromium: the Skills page shows the skill files that did not load; an unknown /name shows as typed", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errors } = await openChat(browser, { scale: 2 });
+    await page.evaluate(() => { window.__issues = ["Skill name refused: \"bad\\u200bname\" (it holds a zero-width, control or direction-changing character) in /home/ana/shop4/.coder/skills/bad\u200bname/SKILL.md", "Two skills are named fmt: /home/ana/shop4/.coder/skills/fmt/SKILL.md and /home/ana/shop4/.coder/commands/fmt.md. The first one is used."]; });
+    if (!(await page.$("#cdSideSkills"))) await page.click("#cdSidePlugins");
+    await page.click("#cdSideSkills .gf-sname");
+    await page.waitForSelector(".sk .sk-issue");
+    const notes = await page.$$eval(".sk .sk-issue", (r) => r.map((e) => e.textContent));
+    assert.equal(notes.length, 2);
+    assert.match(notes[1], /Two skills are named fmt/);
+    await page.screenshot({ path: new URL("../../docs/screens/skills-match-1209-skills-page.png", import.meta.url).pathname });
+    await page.click(".sk [data-sk='close']");
+    await page.waitForSelector(".sk", { state: "detached" });
+    await page.fill("#cdIn", "/nosuchthing tidy the readme");
+    await page.press("#cdIn", "Enter");
+    await page.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn"));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: new URL("../../docs/screens/skills-match-1209-unknown-name.png", import.meta.url).pathname });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
 });

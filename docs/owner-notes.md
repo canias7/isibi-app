@@ -4,6 +4,35 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Skills now work the way the reference app's do (batch 6)
+
+- **A /name that is neither a command nor a skill** now goes to Coder as an ordinary message, shown as you typed it, with a
+  note that nothing ran for it (it used to stop with "Unknown command"). A built-in command a local chat doesn't have says
+  "/x isn’t available in this environment."
+- **When Coder asks for a skill it can't load**, it is told why: the full name you probably meant (a plugin skill's bare
+  name, a wrong anthropic-skills: prefix); "only the owner can run this, ask them to run /name" for skills marked
+  disable-model-invocation; or "the plugin could not be loaded" when the skill's plugin failed.
+- **Skill files with problems are reported** once when a chat starts and on the Skills page: names with characters the
+  reference refuses (zero-width, control, private-use, odd spaces, < >; a plain single space and non-English letters are
+  now fine), two skills with one name (both files named, the first is used), descriptions cut at 1,536 characters, and files
+  that did not load (bad frontmatter, over 256 KB). A skill folder linked from several places loads once.
+- **Nested skill folders** inside folders your .gitignore ignores are no longer picked up.
+- **@path imports** in a skill's text bring in those files (from the skill's folder or the project), as in CLAUDE.md.
+- **A skill file changed while Coder works** is noticed before its next answer: ConfigChange hooks run with source "skills"
+  (a block keeps the old skills), otherwise the skills are read again.
+- **Skill ! commands**: one holding a raw control character is refused with where it is; Windows line endings in ```!
+  blocks work; in Auto they follow the normal rules and one needing approval waits for Coder to run it; on a first load, in
+  a helper or a fork, they run without the skill's own hooks.
+- **Frontmatter**: display-name, default-enabled (false = off until turned on), fallback and metadata, in any of
+  kebab-case, snake_case or camelCase; up to 64 argument names of 64 characters.
+- **Smaller ones**: a skill's allowed-tools never auto-approves a question to you; a forked skill with background: false
+  has no "Run in background"; a fork started by a helper returns to that helper; /skill names typed mid-message are named to
+  Coder as skills; the listing budget is 8,000 characters when the model's window is unknown; a plugin may list "." as
+  its skills folder; a helper's preloaded skill that is missing gets a note.
+- **Not done yet:** a skill's model lasting only while it runs; allowed-tools after leaving Auto/Plan mid-turn; the
+  compaction reminder; /context's skill count; a commands file replacing a bundled skill; plugin ${user_config} defaults.
+- Tests: coder/test/skills-match-1209.test.mjs. Screens: docs/screens/skills-match-1209-*.png.
+
 ## 2026-12-09: Two tests fixed after the merges
 
 - **What was wrong:** a merge put back the old line for /feedback in the / menu ("Open the newest feedback draft"), so the

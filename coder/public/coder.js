@@ -5925,7 +5925,8 @@
     const p = S.project;
     const refresh = p && localHere(p) ? async () => { const got = await refreshChatSkills(); return got ? got.filter(ok).slice(0, 200) : null; } : null;
     // (`changed`: the Skills page added, removed or closed: the chat's / list is asked for again. 2026-12-06.)
-    return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project, refresh, changed: () => { refreshChatSkills(); } };
+    const issues = () => (S.skillIssues && p && S.skillIssues.chat === p.id ? S.skillIssues.list : []);
+    return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project, refresh, issues, changed: () => { refreshChatSkills(); } };
   }
   // THE CHAT'S SKILLS AS THEY ARE NOW (2026-12-06; live check: the / list came only from the last turn's skills step, so a
   // SKILL.md added during a chat, or a skill added on the Skills page, was "Unknown command" until another turn ran). A local
@@ -5940,6 +5941,8 @@
       if (skillsAsking && skillsAsking.go === go) skillsAsking = null;
       const list = r && r.status === 200 && r.body && Array.isArray(r.body.skills) ? r.body.skills.filter((x) => x && typeof x.name === 'string').slice(0, 200) : null;
       if (!list || !S.project || S.project.id !== p.id) return list;
+      // (What did not load, or loaded with a warning, as the reference's startup notices and /status list say it. 2026-12-09.)
+      S.skillIssues = { chat: p.id, list: Array.isArray(r.body.issues) ? r.body.issues.filter((x) => typeof x === 'string').slice(0, 50) : [] };
       S.skillsFresh = { chat: p.id, list, at: (S.events || []).length };
       if (S.draft && S.draft[0] === '/') draw();
       return list;
@@ -5987,6 +5990,10 @@
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
   const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/skill-doctor', '/team-onboarding', '/loop', '/proactive', '/rename', '/signins', '/signout', '/pause', '/resume', '/schedules'];
+  /** The note before a message whose /name matched no command or skill (the reference's "a note that the command didn't run"). */
+  function unknownCmdNote(name) {
+    return '(Note from Coder’s app, not the owner: /' + name + ' is not a command or skill in this chat, so nothing ran for it. The owner’s message follows as they typed it; answer it as an ordinary message.)\n\n';
+  }
   function unknownSlash(text) {
     const m = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(String(text || ''));
     if (!m) return null;
@@ -9358,7 +9365,9 @@
       if (/^\/agents$/i.test(t)) { boxEmpty(); S.agentsView = true; draw(); return; }
       if (/^\/(model|effort)(?:\s|$)/i.test(t)) { boxEmpty(); const r = pickCmd(t, MODELS, S.pick); if (r.pick) { S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
     }
-    if (LOCAL_CLOUD_CMDS.test(t)) { boxEmpty(); note(t.split(/\s/)[0] + ' isn’t available in a local chat yet.'); return; }
+    // (The reference's words for a built-in command this kind of chat doesn't have: "/theme isn't available in this environment."
+    // No model turn. 2026-12-09.)
+    if (LOCAL_CLOUD_CMDS.test(t)) { boxEmpty(); note(t.split(/\s/)[0] + ' isn’t available in this environment.'); return; }
     if (LOCAL_TURN_CMDS.test(t)) return localSend(/^\/(code-review|review)(?:\s|$)/i.test(t) ? withMaxFindings(t) : t, { slash: true });
     // (A name the page doesn't know yet: its runner is asked first, and a skill it knows now goes to it as typed. 2026-12-06.)
     if (unknownSlash(t)) {
@@ -9367,7 +9376,9 @@
       await refreshChatSkills();
       if (!S.project || S.project.id !== id) return;
       const u = unknownSlash(t);
-      if (u) { note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; }
+      // (A /name that is neither a command nor a skill, the reference's way: "sends the prompt as an ordinary
+      // message, with a note that the command didn't run". The chat shows it as typed. 2026-12-09.)
+      if (u) return localSend(unknownCmdNote(u.name) + t, { shown: t });
     }
     return localSend(t);
   }

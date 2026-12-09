@@ -84,14 +84,18 @@ export function readPlugin(home, id, root) {
   const manifest = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json")) || {};
   const ns = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : id.split("@")[0];
   const data = pluginDataDir(home, id);
-  const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {} };
-  const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills)];
+  const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {}, skillIssues: [] };
+  // (A "skills" path of "." is the plugin's own folder, holding one SKILL.md: the reference's changelog. 2026-12-09.)
+  const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills), ...((Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills]).some((x) => typeof x === "string" && /^\.\/?$/.test(x.trim())) ? [root] : [])];
   const skillOne = (dir, n) => {
     const body = readText(join(dir, "SKILL.md"));
     if (body === null || !NAME_RE.test(n)) return;
     const f = front(body);
     const name = ns + ":" + (NAME_RE.test(f.name || "") ? f.name : n);
-    if (p.skills.some((s) => s.name.toLowerCase() === name.toLowerCase())) return;
+    // (Two skill folders with one name: the first is kept, the same one each time, and both folders are named, the reference's
+    // "/plugin warning that names the folders". 2026-12-09.)
+    const was = p.skills.find((s) => s.name.toLowerCase() === name.toLowerCase());
+    if (was) { if (p.skillIssues.length < 20) p.skillIssues.push({ kind: "duplicate", name, files: [was.dir, dir] }); return; }
     p.skills.push({ name, description: f.description || "", body: withVars(body, root, data), source: "plugin " + ns, plugin: id, root, data, dir });
   };
   for (const d of skillDirs) {
@@ -136,17 +140,22 @@ export function readPlugin(home, id, root) {
  */
 export function localPlugins(home, folder) {
   const on = enabledPluginsFor(home, folder);
-  const plugins = [];
+  const plugins = [], failed = [];
+  // (A plugin turned on that could not be loaded, its folder missing or unreadable: `failed`, so the skill tool says the plugin
+  // could not be loaded rather than calling its skill unknown, the reference's changelog. 2026-12-09.)
+  const fail = (x, why) => { if (failed.length < 20) failed.push({ plugin: String(x.id).split("@")[0], id: x.id, why }); };
   for (const x of installedFor(home, folder)) {
     if (on[x.id.toLowerCase()] !== true) continue;
-    try { if (!statSync(x.root).isDirectory()) continue; } catch { continue; }
-    plugins.push(readPlugin(home, x.id, x.root));
+    try { if (!statSync(x.root).isDirectory()) { fail(x, "its folder is not a folder"); continue; } } catch { fail(x, "its folder is missing"); continue; }
+    try { plugins.push(readPlugin(home, x.id, x.root)); } catch (e) { fail(x, "it could not be read: " + String((e && e.message) || e).slice(0, 120)); continue; }
     if (plugins.length >= PLUGINS_MAX) break;
   }
   // (${CLAUDE_PLUGIN_DATA} is "created on first reference": made here for a plugin with hooks or servers, which may use it.)
   for (const p of plugins) if ((p.hooks || Object.keys(p.servers).length) && !existsSync(p.data)) { try { mkdirSync(p.data, { recursive: true, mode: 0o700 }); } catch { /* not this time */ } }
   return {
     plugins,
+    failed,
+    skillIssues: plugins.flatMap((p) => p.skillIssues || []).slice(0, 50),
     ownerSkills: plugins.flatMap((p) => p.skills),
     pluginHooks: plugins.filter((p) => p.hooks).map((p) => ({ plugin: p.plugin, id: p.id, enabled: true, root: p.root, data: p.data, options: {}, hooks: p.hooks })),
     pluginAgents: plugins.flatMap((p) => p.agents).slice(0, 30),

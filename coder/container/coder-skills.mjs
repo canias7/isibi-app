@@ -11,7 +11,7 @@
 // $N, $name, ${CLAUDE_SKILL_DIR}, ${CLAUDE_SESSION_ID}, ${CLAUDE_EFFORT} and ${CLAUDE_PROJECT_DIR}, with \$ escapes; dynamic
 // context (!`cmd` and ```! blocks, run by coder-agent.mjs under the permission checks); nested .claude/skills folders, loaded
 // when Coder first touches a file there, named dir:skill when their name clashes.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { frontmatterOf, frontmatterHooks } from "./coder-yaml.mjs";
 import { globAny } from "./coder-globs.mjs";
@@ -31,7 +31,34 @@ const reservedName = (n) => { const t = String(n || "").trim().toLowerCase(); re
 export const SKILL_DESC_MAX = 1536;
 /** Claude Code's substitution of a !`cmd` when skill shell execution is off. */
 export const SHELL_OFF_TEXT = "[shell command execution disabled by policy]";
-const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+/**
+ * WHY A SKILL OR COMMAND NAME IS REFUSED, or "" (the reference's skills docs, "Characters a skill name can't hold": "A
+ * zero-width space or a control character", "A private-use or unassigned character", "A character that changes the direction
+ * of the text around it", "A blank other than one plain space between words", "`<` or `>`"). 2026-12-09.
+ */
+export function nameRefusal(n) {
+  const s = String(n ?? "");
+  if (!s) return "it is empty";
+  if (/[<>]/.test(s)) return "it holds < or >";
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s)) return "it holds a zero-width, control or direction-changing character";
+  if (/[\p{Co}\p{Cn}]/u.test(s)) return "it holds a private-use or unassigned character";
+  if (/[^\S ]/u.test(s) || /[\p{Zs}]/u.test(s.replace(/ /g, "")) || /  /.test(s) || /^ | $/.test(s)) return "it holds a blank other than one plain space between words";
+  return "";
+}
+/** Whether a name is one Coder takes for a skill or command: nothing nameRefusal refuses, no / or \\, at most 200 characters. */
+export const nameOk = (n) => typeof n === "string" && !nameRefusal(n) && n.length <= 200 && !/[/\\]/.test(n) && !/^[.:]/.test(n);
+/** The reference's limits on a skill's argument names: "only the first 64 names, each up to 64 characters". */
+export const ARG_NAMES_MAX = 64;
+export const ARG_NAME_CHARS = 64;
+/** A frontmatter key in kebab-case, snake_case or camelCase (the reference's changelog: these "keys now accept" all three). */
+export function metaKey(meta, kebab) {
+  const m = meta && typeof meta === "object" ? meta : {};
+  const snake = kebab.replace(/-/g, "_"), camel = kebab.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  for (const k of [kebab, snake, camel]) if (Object.prototype.hasOwnProperty.call(m, k)) return m[k];
+  return undefined;
+}
+/** A note of something wrong with a skill file, for the owner (Skills page, /status, the chat's first message). */
+const issue = (issues, x) => { if (Array.isArray(issues) && issues.length < 200) issues.push(x); };
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 /** A SKILL.md's front matter and body: { meta, body }. Claude Code: YAML that doesn't parse leaves "no fields set". */
@@ -39,8 +66,9 @@ export function frontMatter(text) {
   const s = String(text || "").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
   const m = /^---\n(?:[\s\S]*?\n)?---[ \t]*(?:\n|$)/.exec(s);
   if (!m) return { meta: {}, body: s };
-  const meta = frontmatterOf(s) || {};
-  return { meta, body: s.slice(m[0].length) };
+  const got = frontmatterOf(s);
+  const meta = got || {};
+  return { meta, body: s.slice(m[0].length), ...(got ? {} : { badYaml: true }) };
 }
 
 /** Claude Code: "Boolean fields accept yes, no, on, off, 1, and 0 in any letter case, in addition to true and false". */
@@ -75,22 +103,30 @@ const str = (v) => (v === null || v === undefined || typeof v === "object" ? "" 
  * fork, agent, background, paths, shell, body, dir, model, user, hooks?, asks? } or null. `command`: a .claude/commands file,
  * which takes every field "except name and paths".
  */
-export function skillFrom(text, fallbackName, dir, { command = false, plugin = false } = {}) {
-  const { meta, body } = frontMatter(text);
+export function skillFrom(text, fallbackName, dir, { command = false, plugin = false, issues = null, file = "" } = {}) {
+  const { meta, body, badYaml } = frontMatter(text);
+  const where = file || (dir ? String(dir) + (command ? "" : "/SKILL.md") : String(fallbackName || ""));
+  if (badYaml) issue(issues, { kind: "broken", file: where, why: "its frontmatter is not valid YAML, so none of its fields are set" });
   const own = command ? "" : str(meta.name);
   // (Claude Code: outside a plugin, "a frontmatter `name`" of anthropic-skills or inside its namespace "doesn't load".)
   if (!plugin && reservedName(own)) return null;
-  const name = NAME_RE.test(own) ? own : fallbackName;
-  if (!/^[A-Za-z0-9][\w./:-]{0,200}$/.test(String(name || ""))) return null;
+  // (A frontmatter name with a character the reference refuses: the folder's name is used, and the owner is told. 2026-12-09.)
+  if (own && !nameOk(own)) issue(issues, { kind: "name", file: where, name: own, why: nameRefusal(own) || "it is not a name Coder can use" });
+  const name = own && nameOk(own) ? own : fallbackName;
+  if (!nameOk(String(name || "").replace(/:/g, "")) && !/^[A-Za-z0-9][\w./:-]{0,200}$/.test(String(name || ""))) return null;
   // (No description: Claude Code "uses the first non-empty line of the markdown content".)
   const first = body.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean) || "";
-  const description = (str(meta.description) || first).replace(/\s+/g, " ").trim().slice(0, SKILL_DESC_MAX);
-  const whenToUse = str(meta.when_to_use).replace(/\s+/g, " ").slice(0, SKILL_DESC_MAX);
+  const description0 = (str(meta.description) || first).replace(/\s+/g, " ").trim();
+  const whenToUse0 = str(meta.when_to_use).replace(/\s+/g, " ");
+  // (The reference: "added a startup warning when descriptions are truncated" at 1,536 characters. 2026-12-09.)
+  const full = description0.length + (whenToUse0 ? whenToUse0.length + 1 : 0);
+  if (full > SKILL_DESC_MAX) issue(issues, { kind: "cut", file: where, name, chars: full });
+  const description = description0.slice(0, SKILL_DESC_MAX), whenToUse = whenToUse0.slice(0, SKILL_DESC_MAX);
   const hint = Array.isArray(meta["argument-hint"]) ? "[" + meta["argument-hint"].join(" ") + "]" : str(meta["argument-hint"]);
   const effort = str(meta.effort).toLowerCase();
   const sk = {
     name, description, ...(whenToUse ? { whenToUse } : {}), ...(hint ? { argHint: hint.slice(0, 200) } : {}),
-    argNames: listOf(meta.arguments).filter((n) => /^[A-Za-z_]\w*$/.test(n)).slice(0, 20),
+    argNames: listOf(meta.arguments).filter((n) => /^[A-Za-z_]\w*$/.test(n) && n.length <= ARG_NAME_CHARS).slice(0, ARG_NAMES_MAX),
     allowed: listOf(meta["allowed-tools"]).slice(0, 50), disallowed: listOf(meta["disallowed-tools"]).slice(0, 50),
     modelName: str(meta.model), effort: EFFORTS.includes(effort) ? effort : "",
     fork: str(meta.context).toLowerCase() === "fork", agent: str(meta.agent), background: boolOf(meta.background, true),
@@ -98,7 +134,16 @@ export function skillFrom(text, fallbackName, dir, { command = false, plugin = f
     body: body.slice(0, SKILL_TEXT_MAX), dir, model: !boolOf(meta["disable-model-invocation"], false), user: boolOf(meta["user-invocable"], true),
   };
   // (Claude Code: when `name` sets another command, "The directory name also invokes the skill".)
-  if (!command && !plugin && fallbackName && String(fallbackName).toLowerCase() !== String(name).toLowerCase() && NAME_RE.test(String(fallbackName))) sk.aliases = [String(fallbackName)];
+  if (!command && !plugin && fallbackName && String(fallbackName).toLowerCase() !== String(name).toLowerCase() && nameOk(String(fallbackName))) sk.aliases = [String(fallbackName)];
+  // (display-name, default-enabled, fallback and metadata, in kebab-case, snake_case or camelCase: the reference's changelog.)
+  const dn = str(metaKey(meta, "display-name"));
+  if (dn && !nameRefusal(dn)) sk.displayName = dn.slice(0, 100);
+  const de = metaKey(meta, "default-enabled");
+  if (de !== undefined && boolOf(de, true) === false) sk.defaultEnabled = false;
+  const fb = str(metaKey(meta, "fallback"));
+  if (fb) sk.fallback = fb.slice(0, 200);
+  const md = meta.metadata;
+  if (md && typeof md === "object" && !Array.isArray(md)) sk.metadata = Object.fromEntries(Object.entries(md).slice(0, 50).map(([k, v]) => [k.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/_/g, "-").toLowerCase(), v]));
   const hooks = skillHooksField(text);
   if (hooks) sk.hooks = hooks;
   const asks = skillAsks(meta);
@@ -113,11 +158,29 @@ const list = (d) => { try { return readdirSync(d).sort(); } catch { return []; }
 const textOf = (f) => { try { const st = statSync(f); return st.isFile() && st.size <= SKILL_FILE_MAX ? readFileSync(f, "utf8") : null; } catch { return null; } };
 const isDir = (f) => { try { return statSync(f).isDirectory(); } catch { return false; } };
 
+const realOf = (f) => { try { return realpathSync(f); } catch { return f; } };
+const tooBig = (f) => { try { const st = statSync(f); return st.isFile() && st.size > SKILL_FILE_MAX; } catch { return false; } };
 /** The skills in one `.claude` folder's skills/ (and commands/, unless `commands` is false). */
-function skillsIn(claudeDir, { commands = true, skills = true } = {}) {
+function skillsIn(claudeDir, { commands = true, skills = true, issues = null, targets = null } = {}) {
   const out = [];
   const sk = join(claudeDir, "skills");
-  for (const d of skills ? list(sk) : []) { if (/^synced$/i.test(d) || reservedName(d)) continue; const t = textOf(join(sk, d, "SKILL.md")); if (t !== null) { const s = skillFrom(t, d, join(sk, d)); if (s) out.push(s); } }
+  // (Symlinked folders: the reference "reads SKILL.md from the target and loads the skill once even if several locations point
+  // at the same target". `targets`: the real folders loaded so far. 2026-12-09.)
+  const seenT = targets instanceof Set ? targets : new Set();
+  for (const d of skills ? list(sk) : []) {
+    if (/^synced$/i.test(d) || reservedName(d)) continue;
+    const f = join(sk, d, "SKILL.md");
+    if (!isDir(join(sk, d))) continue;
+    if (!nameOk(d)) { if (textOf(f) !== null) issue(issues, { kind: "name", file: f, name: d, why: nameRefusal(d) || "it is not a name Coder can use" }); continue; }
+    if (tooBig(f)) { issue(issues, { kind: "broken", file: f, why: "it is over " + SKILL_FILE_MAX / 1024 + " KB" }); continue; }
+    const t = textOf(f);
+    if (t === null) continue;
+    const real = realOf(join(sk, d));
+    if (seenT.has(real)) continue;
+    seenT.add(real);
+    const s = skillFrom(t, d, join(sk, d), { issues, file: f });
+    if (s) { s.file = f; out.push(s); }
+  }
   if (!commands) return out;
   // (Claude Code: "File in a subdirectory of .claude/commands/: Subdirectory path relative to commands/ with each / replaced by
   // :, then the file name without extension".)
@@ -126,13 +189,16 @@ function skillsIn(claudeDir, { commands = true, skills = true } = {}) {
       const full = join(dir, f);
       if (isDir(full)) { if (depth < 5 && !f.startsWith(".")) walk(full, prefix + f + ":", depth + 1); continue; }
       if (!/\.md$/i.test(f)) continue;
-      const t = textOf(full);
       const base = f.replace(/\.md$/i, "");
-      if (t === null || !NAME_RE.test(base) || prefix.split(":").some((p) => p && !NAME_RE.test(p))) continue;
+      if (tooBig(full)) { issue(issues, { kind: "broken", file: full, why: "it is over " + SKILL_FILE_MAX / 1024 + " KB" }); continue; }
+      const t = textOf(full);
+      if (t === null) continue;
+      const bad = [base, ...prefix.split(":").filter(Boolean)].find((p) => !nameOk(p) || p.includes(":"));
+      if (bad !== undefined) { issue(issues, { kind: "name", file: full, name: bad, why: nameRefusal(bad) || "it is not a name Coder can use" }); continue; }
       // (Claude Code: "a file or subfolder in .claude/commands/" named anthropic-skills doesn't load.)
       if (reservedName(prefix + base)) continue;
-      const s = skillFrom(t, prefix + base, dir, { command: true });
-      if (s) { s.command = true; out.push(s); }
+      const s = skillFrom(t, prefix + base, dir, { command: true, issues, file: full });
+      if (s) { s.command = true; s.file = full; out.push(s); }
     }
   };
   walk(join(claudeDir, "commands"), "", 0);
@@ -140,7 +206,7 @@ function skillsIn(claudeDir, { commands = true, skills = true } = {}) {
 }
 
 /** The skills of the project at `root`: .claude/skills/<name>/SKILL.md, then .claude/commands (a skill's name wins). */
-export function readSkills(root, { main = "" } = {}) {
+export function readSkills(root, { main = "", issues = null } = {}) {
   const out = [], seen = new Set();
   // (UNTRACKED SKILLS AND COMMANDS IN A WORKTREE, worktrees.md "What worktrees share with the main checkout": "when the
   // worktree checkout has no .claude/skills directory at its root ... Claude Code loads the main checkout's project skills in
@@ -149,10 +215,14 @@ export function readSkills(root, { main = "" } = {}) {
   const r = String(root || "/");
   const m = String(main || "") || mainCheckoutOf(r);
   const from = (sub) => (m && m !== r && !isDir(join(r, ".coder", sub)) ? m : r);
-  const found = from("skills") === from("commands") ? skillsIn(join(from("skills"), ".coder")) : [...skillsIn(join(from("skills"), ".coder"), { commands: false }), ...skillsIn(join(from("commands"), ".coder"), { skills: false })];
+  const found = from("skills") === from("commands") ? skillsIn(join(from("skills"), ".coder"), { issues }) : [...skillsIn(join(from("skills"), ".coder"), { commands: false, issues }), ...skillsIn(join(from("commands"), ".coder"), { skills: false, issues })];
+  const firstOf = new Map();
   for (const s of found) {
-    if (seen.has(s.name.toLowerCase()) || out.length >= SKILLS_MAX) continue;
-    seen.add(s.name.toLowerCase()); out.push(s);
+    // (Two files with the same name: the first wins, as before, and the owner is told both files, the reference's "warning
+    // that names the folders". 2026-12-09.)
+    if (seen.has(s.name.toLowerCase())) { issue(issues, { kind: "duplicate", name: s.name, files: [firstOf.get(s.name.toLowerCase()) || "", s.file || s.dir || ""] }); continue; }
+    if (out.length >= SKILLS_MAX) continue;
+    seen.add(s.name.toLowerCase()); firstOf.set(s.name.toLowerCase(), s.file || s.dir || ""); out.push(s);
   }
   return out;
 }
@@ -182,18 +252,59 @@ export function nestedSkillRoots(root, { maxDirs = 4000, maxDepth = 8 } = {}) {
   if (!base) return [];
   const out = [];
   let seen = 0;
+  // (The reference's changelog: "nested skill discovery could load skills from gitignored directories like node_modules":
+  // folders the project's .gitignore files ignore are not walked. 2026-12-09.)
+  const ignores = [];
   const walk = (rel, depth) => {
     if (seen++ > maxDirs || depth > maxDepth) return;
-    for (const f of list(rel ? join(base, rel) : base)) {
+    const here = rel ? join(base, rel) : base;
+    const gi = textOf(join(here, ".gitignore"));
+    if (gi !== null) ignores.push({ at: rel, pats: gitignorePatterns(gi) });
+    for (const f of list(here)) {
       if (SKIP_DIRS.has(f) || f === ".coder" || (f.startsWith(".") && f !== ".github")) continue;
       const r = rel ? rel + "/" + f : f;
       if (!isDir(join(base, r))) continue;
+      if (gitIgnored(ignores, r)) continue;
       if (isDir(join(base, r, ".coder", "skills"))) out.push(r);
       walk(r, depth + 1);
     }
   };
   walk("", 0);
   return out.slice(0, 50);
+}
+/** A .gitignore's folder patterns: { neg, anchored, pat } for each line that isn't blank or a comment. */
+export function gitignorePatterns(text) {
+  const out = [];
+  for (const raw of String(text || "").split(/\r?\n/).slice(0, 2000)) {
+    let l = raw.replace(/\s+$/, "");
+    if (!l || l.startsWith("#")) continue;
+    const neg = l.startsWith("!");
+    if (neg) l = l.slice(1);
+    l = l.replace(/\/+$/, "");
+    if (!l) continue;
+    const anchored = l.startsWith("/") || l.replace(/^\//, "").includes("/");
+    out.push({ neg, anchored, pat: l.replace(/^\//, "") });
+  }
+  return out;
+}
+const giRegex = (pat) => new RegExp("^" + String(pat).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*") + "$");
+/** Whether the folder `rel` (from the project's top) is ignored by the .gitignore files read on the way to it. */
+export function gitIgnored(sets, rel) {
+  let ignored = false;
+  for (const { at, pats } of Array.isArray(sets) ? sets : []) {
+    if (at && !(rel === at || rel.startsWith(at + "/"))) continue;
+    const sub = at ? rel.slice(at.length + 1) : rel;
+    if (!sub) continue;
+    const parts = sub.split("/");
+    for (const p of pats) {
+      let hit = false;
+      const re = giRegex(p.pat);
+      if (p.anchored) { for (let i = 1; i <= parts.length && !hit; i++) hit = re.test(parts.slice(0, i).join("/")); }
+      else hit = parts.some((x) => re.test(x));
+      if (hit) ignored = !p.neg;
+    }
+  }
+  return ignored;
 }
 
 /**
@@ -289,7 +400,7 @@ function substitute(text, args, argv, names, state) {
   });
 }
 /** The listing's budget in characters for a context window of `tokens` (Claude Code's 1%, at 4 characters per token). */
-export const listingBudget = (tokens) => (Number(tokens) > 0 ? Math.floor(Number(tokens) * 4 * LISTING_SHARE) : Infinity);
+export const listingBudget = (tokens) => (Number(tokens) > 0 ? Math.floor(Number(tokens) * 4 * LISTING_SHARE) : 8000);
 
 /**
  * ${CLAUDE_SKILL_DIR}, ${CLAUDE_SESSION_ID}, ${CLAUDE_EFFORT} and ${CLAUDE_PROJECT_DIR} (not touched by a backslash); in a plugin
@@ -309,7 +420,7 @@ export function claudeVars(text, vars = {}) {
 export function bodyPieces(body) {
   const out = [];
   const s = String(body || "");
-  const fence = /^```![ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
+  const fence = /^```![ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*\r?$/gm;
   let at = 0, m;
   const inline = (t) => {
     const re = /(^|[ \t\n])!`([^`\n]+)`/g;
@@ -322,9 +433,25 @@ export function bodyPieces(body) {
     }
     out.push({ text: t.slice(k) });
   };
-  while ((m = fence.exec(s))) { inline(s.slice(at, m.index)); out.push({ cmd: m[1], raw: m[0], block: true }); at = m.index + m[0].length; }
+  while ((m = fence.exec(s))) { inline(s.slice(at, m.index)); out.push({ cmd: m[1].replace(/\r\n/g, "\n"), raw: m[0], block: true }); at = m.index + m[0].length; }
   inline(s.slice(at));
   return out.filter((p) => p.cmd !== undefined || p.text);
+}
+/**
+ * WHERE A ! COMMAND HOLDS A RAW CONTROL CHARACTER (the reference's changelog: skills "refuse a `!` shell command that contains
+ * raw control characters other than tab and newline, with a message that shows where they are"): "" when it has none.
+ */
+export function controlCharsIn(cmd) {
+  const c = String(cmd || "");
+  const at = [];
+  for (let i = 0; i < c.length && at.length < 5; i++) {
+    const k = c.charCodeAt(i);
+    if ((k < 32 && k !== 9 && k !== 10) || k === 127) {
+      const line = c.slice(0, i).split("\n").length, col = i - c.lastIndexOf("\n", i - 1);
+      at.push("U+" + k.toString(16).toUpperCase().padStart(4, "0") + " at line " + line + ", column " + col);
+    }
+  }
+  return at.join("; ");
 }
 /** Whether a skill's body has dynamic-context commands. */
 export const hasShell = (skill) => bodyPieces(skill && skill.body).some((p) => p.cmd !== undefined);
@@ -360,6 +487,8 @@ export async function renderSkill(skill, args = "", { vars = {}, run = null, off
   for (const p of pieces) {
     if (p.cmd === undefined) { out += p.text; continue; }
     if (off || typeof run !== "function") { out += off ? SHELL_OFF_TEXT : p.raw; continue; }
+    const cc = controlCharsIn(p.cmd);
+    if (cc) return { error: "Shell command refused for pattern \"" + p.raw.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, (x) => "\\u" + x.charCodeAt(0).toString(16).padStart(4, "0")) + "\": it holds a raw control character other than tab and newline (" + cc + "). Remove it from the skill's file." };
     let r;
     try { r = await run(p.cmd, p); } catch (e) { r = { error: "Shell command failed for pattern \"" + p.raw + "\": " + String((e && e.message) || e) }; }
     if (!r || r.error !== undefined) return { error: String((r && r.error) || "Shell command failed for pattern \"" + p.raw + "\"") };
@@ -382,9 +511,37 @@ export function skillNamed(skills, name, ok = () => true) {
   const list = (Array.isArray(skills) ? skills : []).filter((s) => s && typeof s.name === "string" && ok(s));
   return list.find((s) => s.name.toLowerCase() === n) || list.find((s) => Array.isArray(s.aliases) && s.aliases.some((a) => String(a).toLowerCase() === n)) || null;
 }
+/**
+ * WHAT THE SKILL TOOL ANSWERS WHEN THE NAMED SKILL DOESN'T LOAD (2026-12-09, the reference's changelog): for a skill of a plugin
+ * that failed to load, "Claude tells you the plugin could not be loaded instead of calling the skill uninstalled"; for a skill
+ * with disable-model-invocation, "Claude is now told to ask you to run the skill instead of replicating its workflow"; else
+ * "Unknown skill", with the full name when the name was a plugin skill's bare one or carried a wrong anthropic-skills: prefix.
+ * `failed`: [{ plugin, id?, why?, skills? }].
+ */
+export function skillMissText(name, skills, { found = null, failed = [] } = {}) {
+  const nm = String(name || "").trim().replace(/^\//, "").slice(0, 80);
+  const low = nm.toLowerCase();
+  const list = Array.isArray(skills) ? skills : [];
+  if (found && found.override !== "off" && found.model === false && found.user !== false) {
+    return "The skill " + found.name + " can only be run by the owner (it sets disable-model-invocation). Do not do its steps yourself or copy its workflow: ask the owner to run /" + found.name + " if they want it.";
+  }
+  for (const f of Array.isArray(failed) ? failed : []) {
+    if (!f || typeof f.plugin !== "string" || !f.plugin) continue;
+    const pl = f.plugin.toLowerCase();
+    const mine = low.startsWith(pl + ":") || (Array.isArray(f.skills) && f.skills.some((x) => String(x).toLowerCase() === low || String(x).toLowerCase().endsWith(":" + low)));
+    if (mine) return "The skill " + nm + " belongs to the plugin " + f.plugin + ", which could not be loaded" + (f.why ? " (" + String(f.why).slice(0, 200) + ")" : "") + ". It is not uninstalled: tell the owner the plugin could not be loaded, so they can fix it.";
+  }
+  const usable = (s) => s && typeof s.name === "string" && s.override !== "off" && s.model !== false;
+  let near = "";
+  const plug = pluginSkillByBare(list.filter(usable), nm);
+  if (plug) near = plug.name;
+  else if (/^anthropic-skills:/i.test(nm)) { const s = skillNamed(list.filter(usable), nm.replace(/^anthropic-skills:/i, "")); if (s) near = s.name; }
+  else if (low.includes(":")) { const s = skillNamed(list.filter(usable), "anthropic-skills:" + nm.replace(/^.*:/, "")) || skillNamed(list.filter(usable), nm.replace(/^.*:/, "")); if (s) near = s.name; }
+  return "Unknown skill: " + nm + (near && near.toLowerCase() !== low ? ". Did you mean " + near + "?" : "");
+}
 /** Claude Code: "Claude Code expands the first skill plus up to five more stacked after it." */
 export const STACK_MORE_MAX = 5;
-const SLASH_RE = /^\/([A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*)(?:\s+([\s\S]*))?$/;
+const SLASH_RE = /^\/([\p{L}\p{N}][\p{L}\p{N}\p{M}_./-]{0,200}(?::[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63})*)(?:\s+([\s\S]*))?$/u;
 /**
  * The owner's "/name args" when name is a skill they may run: { skill, args, more } or null. Stacked skills (Claude Code:
  * "typing /write-tests /fix-issue 123 loads both skills and passes the trailing text 123 as $ARGUMENTS to each of them"):
@@ -429,11 +586,31 @@ export function scheduledSlash(text, skills) {
  */
 export function skillsMentioned(text, skills) {
   const out = new Set();
-  const re = /(^|\s)\/([A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*)(?=\s|$)/g;
+  const re = /(^|\s)\/([\p{L}\p{N}][\p{L}\p{N}\p{M}_./-]{0,200}(?::[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63})*)(?=\s|$)/gu;
   const t = String(text || "");
   let x;
-  while ((x = re.exec(t))) { const sk = skillNamed(skills, x[2]); if (sk) out.add(sk.name.toLowerCase()); }
+  // (A plugin's skill typed by its bare name, when only one plugin has a skill of that name. 2026-12-09.)
+  while ((x = re.exec(t))) { const sk = skillNamed(skills, x[2]) || pluginSkillByBare(skills, x[2]); if (sk) out.add(sk.name.toLowerCase()); }
   return out;
+}
+/** The one plugin skill whose short name (after "plugin:") is `bare`, or null when none or several are. */
+export function pluginSkillByBare(skills, bare) {
+  const n = String(bare || "").toLowerCase();
+  if (!n || n.includes(":")) return null;
+  const hits = (Array.isArray(skills) ? skills : []).filter((s) => s && typeof s.name === "string" && (s.plugin || /^plugin\b/.test(String(s.source || ""))) && s.name.toLowerCase().endsWith(":" + n));
+  return hits.length === 1 ? hits[0] : null;
+}
+/**
+ * THE /NAMES IN THE OWNER'S MESSAGE THAT ARE SKILLS, typed after other words (the reference's changelog: "Claude is now told they
+ * are skills, including `disable-model-invocation` ones"): a note for Coder, or "". Not for one the message starts with.
+ */
+export function mentionedSkillsNote(text, skills) {
+  const t = String(text || "").trim();
+  const lead = SLASH_RE.exec(t);
+  const names = [...skillsMentioned(t, skills)].filter((n) => !(lead && (skillNamed(skills, lead[1]) || {}).name?.toLowerCase() === n));
+  const list = (Array.isArray(skills) ? skills : []).filter((s) => s && names.includes(String(s.name).toLowerCase()) && s.override !== "off");
+  if (!list.length) return "";
+  return "(Note from Coder's app, not the owner: in this message, " + list.map((s) => "/" + s.name).join(", ") + (list.length > 1 ? " are skills" : " is a skill") + ". Load " + (list.length > 1 ? "them" : "it") + " with the skill tool when the message asks for " + (list.length > 1 ? "them" : "it") + "; the owner naming " + (list.length > 1 ? "them" : "it") + " here is their permission" + (list.some((s) => !s.model) ? ", even for a skill only the owner may run" : "") + ".)";
 }
 
 /** Claude Code: a re-invoked skill whose rendered content is the same as the copy in context gets "a short note". */
@@ -459,8 +636,11 @@ export function skillAsks(meta) {
 }
 
 /** A skill's allowed-tools as permission rules for its turn, ${CLAUDE_SKILL_DIR} and ${CLAUDE_PROJECT_DIR} filled in. */
+// (The reference's changelog: interactive tools "listed in a skill's allowed-tools" were "silently auto-allowed ... running with
+// empty answers": a question tool always really asks, so allowed-tools never names one. 2026-12-09.)
+export const QUESTION_TOOLS = Object.freeze(["ask_user", "askuserquestion", "ask_user_question"]);
 export function skillGrant(skill, vars = {}) {
-  return (Array.isArray(skill && skill.allowed) ? skill.allowed : []).map((r) => claudeVars(r, { skillDir: skill.dir, ...vars }));
+  return (Array.isArray(skill && skill.allowed) ? skill.allowed : []).filter((r) => !QUESTION_TOOLS.includes(String(r).replace(/\(.*\)$/, "").trim().toLowerCase())).map((r) => claudeVars(r, { skillDir: skill.dir, ...vars }));
 }
 /** A skill's disallowed-tools as whole tools (an entry with a specifier still removes the whole tool). */
 export function skillDenied(skill) {
@@ -480,6 +660,26 @@ export function skillRule(rules, kind, name, parse) {
   return "";
 }
 
+/**
+ * WHAT IS WRONG WITH THE SKILL FILES OF THE PROJECT AT `root` (and the person's own at `home`): names refused, two files with
+ * one name, descriptions cut at 1,536 characters, files that did not load. For the Skills page, /status and the chat's first
+ * message (the reference's startup notices and its /status "list ... of broken agent, skill, command ... files"). 2026-12-09.
+ */
+export function skillIssues(root, { home = "", main = "" } = {}) {
+  const issues = [];
+  try { readSkills(root, { main, issues }); } catch { /* none */ }
+  if (home && String(home) !== String(root)) { try { readSkills(home, { issues }); } catch { /* none */ } }
+  return issues;
+}
+/** One issue in words. */
+export function skillIssueText(x) {
+  if (!x || typeof x !== "object") return "";
+  if (x.kind === "name") return "Skill name refused: \"" + String(x.name).replace(/[\p{Cc}\p{Cf}]/gu, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")) + "\" (" + x.why + ") in " + x.file;
+  if (x.kind === "duplicate") return "Two skills are named " + x.name + ": " + x.files.filter(Boolean).join(" and ") + ". The first one is used.";
+  if (x.kind === "cut") return "The description of " + x.name + " is " + x.chars + " characters, so the skill listing cuts it at " + SKILL_DESC_MAX + " (" + x.file + ").";
+  if (x.kind === "broken") return "Skill file did not load as written: " + x.file + " (" + x.why + ")";
+  return "";
+}
 /** The skill tool's definition, as Grok is given it. */
 export const SKILL_TOOL = Object.freeze({
   type: "function",
@@ -509,6 +709,74 @@ export function skillEventList(list, root, clean = (t) => String(t || ""), { hom
     const body = kind === "folder" || kind === "personal" || kind === "plugin" ? (kind === "plugin" ? withoutFrontMatter(x.body) : String(x.body || "")) : ""; // (Coder's own skills: their text stays on the machine.)
     // (An account plugin's skill has no folder on this computer: "(plugin x: no folder)", so no file is named.)
     const file = x.builtin || kind === "saved" || kind === "connector" || String(x.dir || "").startsWith("(") ? "" : rel(x.dir) ? rel(x.dir).replace(/\/$/, "") + (x.command ? "/" + String(x.name).split(":").pop() + ".md" : /\.md$/i.test(String(x.dir)) ? "" : "/SKILL.md") : "";
-    return { name: x.name, description: clean(x.description).slice(0, 200), ...(x.argHint ? { hint: clean(x.argHint).slice(0, 100) } : {}), source: kind, ...(kind === "plugin" && src ? { plugin: src.replace(/^plugin\s*/, "").slice(0, 60) } : {}), ...(file ? { file: clean(file).slice(0, 300) } : {}), ...(body ? { text: clean(body.slice(0, 1500)), ...(body.length > 1500 ? { cut: true } : {}) } : {}) };
+    return { name: x.name, ...(x.displayName ? { display: clean(x.displayName).slice(0, 100) } : {}), description: clean(x.description).slice(0, 200), ...(x.argHint ? { hint: clean(x.argHint).slice(0, 100) } : {}), source: kind, ...(kind === "plugin" && src ? { plugin: src.replace(/^plugin\s*/, "").slice(0, 60) } : {}), ...(file ? { file: clean(file).slice(0, 300) } : {}), ...(body ? { text: clean(body.slice(0, 1500)), ...(body.length > 1500 ? { cut: true } : {}) } : {}) };
   });
+}
+
+/**
+ * THE SKILL FILES' STAMPS (each SKILL.md under .coder/skills and each .md under .coder/commands: its time and size), so a change
+ * while Coder works is seen: the reference's live change detection, and its ConfigChange source "skills" ("A skill file in
+ * .claude/skills/ changes"). → { sig, stamps: Map(path → stamp) }. 2026-12-09.
+ */
+export function skillFilesSig(root) {
+  const stamps = new Map();
+  const base = join(String(root || "/"), ".coder");
+  const stamp = (f) => { try { const st = statSync(f); if (st.isFile()) stamps.set(f, st.mtimeMs + ":" + st.size); } catch { /* gone */ } };
+  for (const d of list(join(base, "skills")).slice(0, SKILLS_MAX)) stamp(join(base, "skills", d, "SKILL.md"));
+  const walk = (dir, depth) => { for (const f of list(dir).slice(0, SKILLS_MAX)) { const full = join(dir, f); if (/\.md$/i.test(f)) stamp(full); else if (depth < 5 && !f.startsWith(".") && isDir(full)) walk(full, depth + 1); } };
+  walk(join(base, "commands"), 0);
+  return { sig: [...stamps].map(([k, v]) => k + "=" + v).join("|"), stamps };
+}
+/** The first skill file that was added, changed or removed between two skillFilesSig looks, or "". */
+export function changedSkillFile(before, after) {
+  const a = (before && before.stamps) || new Map(), b = (after && after.stamps) || new Map();
+  for (const [k, v] of b) if (a.get(k) !== v) return k;
+  for (const k of a.keys()) if (!b.has(k)) return k;
+  return "";
+}
+
+/** How deep a skill's @ imports go (as an instruction file's: "a maximum depth of four hops"). */
+export const SKILL_IMPORT_HOPS = 4;
+const IMPORT_MAX = 64 * 1024;
+/**
+ * A SKILL'S @path IMPORTS (the reference's features overview: skills "Can include files: Yes, with `@path` imports", as
+ * CLAUDE.md does): each `@path` on a line, outside code spans and fenced blocks, that names a file in the skill's own folder
+ * or the project (relative to the skill's folder, or absolute inside one of them), has that file's text put in after the line;
+ * up to four hops, each file once, 64 KB each. A skill with no folder on this computer imports nothing. 2026-12-09.
+ */
+export function withSkillImports(text, skill, { root = "" } = {}) {
+  const dir = skill && typeof skill.dir === "string" && skill.dir.startsWith("/") ? skill.dir.replace(/\/+$/, "") : "";
+  if (!dir || !String(text).includes("@")) return String(text);
+  const tops = [dir, String(root || "").replace(/\/+$/, "")].filter((x) => x && x.startsWith("/")).map((x) => { try { return realpathSync(x); } catch { return x; } });
+  const inside = (f) => tops.some((t) => f === t || f.startsWith(t + "/"));
+  const seen = new Set();
+  const expand = (t, from, hops) => {
+    if (hops >= SKILL_IMPORT_HOPS || !t.includes("@")) return t;
+    const out = [];
+    let fence = "";
+    for (const line of t.split("\n")) {
+      out.push(line);
+      const f = /^\s*(```+|~~~+)/.exec(line);
+      if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = ""; continue; }
+      if (fence) continue;
+      const bare = line.replace(/(`+)[\s\S]*?\1/g, " ");
+      for (const m of bare.matchAll(/(?:^|\s)@((?:\.{1,2}\/|\/)?[A-Za-z0-9_.\-](?:\\ |[^\s`])*)/g)) {
+        const tok = m[1].replace(/\\ /g, " ").replace(/[),;:!?\]]+$/, "").replace(/\.$/, "");
+        if (!tok || tok.includes("\0")) continue;
+        const abs = tok.startsWith("/") ? tok : join(from, tok);
+        let real;
+        try { real = realpathSync(abs); } catch { continue; }
+        if (!inside(real) || seen.has(real)) continue;
+        let st;
+        try { st = statSync(real); } catch { continue; }
+        if (!st.isFile() || st.size > IMPORT_MAX) continue;
+        seen.add(real);
+        let body;
+        try { body = readFileSync(real, "utf8"); } catch { continue; }
+        out.push(expand(body.replace(/\r\n?/g, "\n").replace(/\n+$/, ""), real.replace(/\/[^/]*$/, ""), hops + 1));
+      }
+    }
+    return out.join("\n");
+  };
+  return expand(String(text), dir, 0);
 }

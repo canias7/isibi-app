@@ -45,11 +45,13 @@ export function charBudgetOf(v) {
   const n = Number(String(v ?? "").trim());
   return Number.isInteger(n) && n > 0 ? Math.min(n, 10_000_000) : 0;
 }
+/** The reference's env docs: the budget "scales dynamically at 1% of the context window, with a fallback of 8,000 characters". */
+export const LISTING_FALLBACK_CHARS = 8000;
 /** The listing's budget in characters: the fixed count, else the fraction (or 1%) of a window of `tokens`, at 4 per token. */
 export function listingBudgetFor(tokens, { fraction = null, chars = 0 } = {}) {
   if (chars > 0) return chars;
   const t = Number(tokens);
-  return t > 0 ? Math.floor(t * 4 * (fraction > 0 ? fraction : 0.01)) : Infinity;
+  return t > 0 ? Math.floor(t * 4 * (fraction > 0 ? fraction : 0.01)) : LISTING_FALLBACK_CHARS;
 }
 
 /**
@@ -63,16 +65,17 @@ export function applySkillSettings(skills, { overrides = null, bundledOff = fals
   for (const s of Array.isArray(skills) ? skills : []) {
     if (!s || typeof s.name !== "string") continue;
     if (bundledOff && s.builtin) continue;
-    const st = s.plugin ? undefined : Object.hasOwn(ov, s.name) ? ov[s.name] : undefined;
+    // (default-enabled: false in its frontmatter: off until a skillOverrides entry turns it on. 2026-12-09.)
+    const st = s.plugin ? (s.defaultEnabled === false ? "off" : undefined) : Object.hasOwn(ov, s.name) ? ov[s.name] : s.defaultEnabled === false ? "off" : undefined;
     if (!st || st === "on") { out.push(s); continue; }
     if (st === "name-only") out.push({ ...s, nameOnly: true });
     else if (st === "user-invocable-only") out.push({ ...s, model: false });
-    else out.push({ ...s, model: false, user: false, override: "off" });
+    else out.push({ ...s, model: false, user: false, override: "off", ...(s.defaultEnabled === false && !(!s.plugin && Object.hasOwn(ov, s.name)) ? { defaultOff: true } : {}) });
   }
   return out;
 }
 /** What the owner's /name of a skill set "off" answers. */
-export const overrideOffText = (name) => "/" + name + " is turned off by skillOverrides (\"" + name + "\": \"off\") in the settings, so it did not run. Set it to \"on\" in .coder/settings.local.json to use it.";
+export const overrideOffText = (name, byDefault = false) => byDefault ? "/" + name + " is off by default (default-enabled: false in its frontmatter), so it did not run. Set \"" + name + "\": \"on\" in skillOverrides in .coder/settings.local.json to use it." : "/" + name + " is turned off by skillOverrides (\"" + name + "\": \"off\") in the settings, so it did not run. Set it to \"on\" in .coder/settings.local.json to use it.";
 
 /** The skills named verify or simplify whose check runs before each commit: project or personal ones Coder may invoke. */
 export function preCommitSkills(skills) {

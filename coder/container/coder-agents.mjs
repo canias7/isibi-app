@@ -1598,6 +1598,9 @@ async function startupOf(entry, k) {
   for (const n of Array.isArray(def.skills) ? def.skills : []) {
     // (Claude Code: "You can't preload skills that set disable-model-invocation: true"; a missing one is skipped.)
     const sk = skills.find((s) => s && s.model && s.name.toLowerCase() === String(n).toLowerCase());
+    // (The reference: "If a listed skill is missing or disabled ... Claude Code skips it and logs a warning": Coder has no debug
+    // log, so the chat gets the warning as a note. 2026-12-09.)
+    if (!sk && typeof k.note === "function") { const off = skills.find((s) => s && s.name.toLowerCase() === String(n).toLowerCase()); try { k.note("Agent " + String(def.name || entry.type || "") + " did not preload the skill " + String(n).slice(0, 80) + ": " + (off ? "it can't be loaded by Coder (disable-model-invocation, or turned off)" : "there is no skill of that name") + "."); } catch { /* said nothing */ } }
     if (sk && typeof k.skillText === "function") { try { out += "\n\n<preloaded-skill name=\"" + sk.name + "\">\n" + k.skillText(sk) + "\n</preloaded-skill>"; } catch { /* skipped */ } }
   }
   if (def.memory && k.memoryOn !== false) {
@@ -1891,7 +1894,9 @@ export async function agentToolCall(c, k) {
     // (MOVABLE: a helper the chat itself waits for can be moved to the background by the person, the page's "Run in
     // background" on its step or Ctrl+B; the reference's "To keep working while Claude waits, press Ctrl+B ... or click Run in
     // background", "as soon as Claude starts waiting for a subagent it spawned from the main conversation". 2026-12-07.)
-    const canMove = !bgVerb && !k.isSub && k.bg instanceof Map && typeof k.agentMove === "function";
+    // (A forked skill with background: false stays in the conversation: the reference's "`background: false` in its frontmatter
+    // keeps it in the conversation". 2026-12-09.)
+    const canMove = !bgVerb && !k.isSub && args.keep_in_chat !== true && k.bg instanceof Map && typeof k.agentMove === "function";
     emit({ type: "bash", id: c.id, tool: "agent", verb: args.subagent_type === FORK_TYPE ? (bgVerb ? "Forked the conversation in the background" : "Forked the conversation") : bgVerb ? "Started an agent in the background" : "Started an agent", command: description || oneLine(prompt, 80), ...(canMove ? { movable: true } : {}) });
     const pre = k.early instanceof Map ? k.early.get(c.id) : null;
     if (pre) k.early.delete(c.id);

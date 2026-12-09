@@ -71,7 +71,7 @@ test("SK3 Coder is told the skills, has the skill tool, and loading one gives it
   assert.match(t.told("s1"), /^Launching skill: deploy-notes\n\nBase directory for this skill: .*\n\nRead the git log\.\nWrite notes for v9\./);
   assert.ok(t.events.some((e) => e.type === "skills" && e.list.some((x) => x.name === "deploy-notes")));
   const t2 = await job([say("", [call("skill", { skill: "owner-only" }, "s2")]), say("done")]);
-  assert.match(t2.told("s2"), /Unknown skill/);
+  assert.match(t2.told("s2"), /can only be run by the owner[\s\S]*ask the owner to run \/owner-only/); // (2026-12-09: the reference tells Claude to ask the owner)
   // (No skills: no tool, no listing.)
   const t3 = await job([say("hi")], { skills: [] });
   assert.ok(!t3.seen[0].tools.some((x) => x.function && x.function.name === "skill"));
