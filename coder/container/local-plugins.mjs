@@ -15,6 +15,7 @@
 import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, isAbsolute, basename } from "node:path";
 import { pluginMonitorsOf } from "./coder-pluginmonitors.mjs";
+import { marketplaceNameError } from "./local-plugin-install.mjs";
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
 const readText = (f, max = 1_000_000) => { try { const st = statSync(f); return st.isFile() && st.size <= max ? readFileSync(f, "utf8") : null; } catch { return null; } };
@@ -41,8 +42,12 @@ export function enabledPluginsFor(home, folder) {
 export function installedFor(home, folder) {
   const j = readJson(join(home, ".coder", "plugins", "installed_plugins.json")) || {};
   const out = [];
+  // (A marketplace whose name now fails the reserved-name checks stops loading, with its plugins: checked on every load.)
+  const known = obj(readJson(join(home, ".coder", "plugins", "known_marketplaces.json")));
   for (const [id, v] of Object.entries(obj(j.plugins))) {
     if (!ID_RE.test(id)) continue;
+    const mk = id.split("@")[1];
+    if (mk && known[mk] && marketplaceNameError(mk, obj(known[mk]).source)) continue;
     const entries = Array.isArray(v) ? v : [v];
     const pick = entries.find((e) => e && typeof e === "object" && typeof e.installPath === "string" && (!e.scope || e.scope === "user" || ((e.scope === "project" || e.scope === "local") && e.projectPath && resolve(String(e.projectPath)) === resolve(folder))));
     if (pick && isAbsolute(pick.installPath)) out.push({ id, root: pick.installPath });
@@ -172,7 +177,8 @@ export function pluginSyncFor(home) {
   const j = (home && readJson(join(home, ".coder", "settings.json"))) || {};
   const off = [];
   for (const [k, v] of Object.entries(obj(j.enabledPlugins))) if (v === false && /^[a-z0-9][a-z0-9_.-]{0,63}@synced$/i.test(k)) off.push(k.slice(0, -7).toLowerCase());
-  return { all: j.syncAccountPlugins !== false, off: [...new Set(off)].sort() };
+  // (`skills`: this computer's switch for the account's saved skills, `syncAccountSkills: false`. 2026-12-09.)
+  return { all: j.syncAccountPlugins !== false, skills: j.syncAccountSkills !== false, off: [...new Set(off)].sort() };
 }
 /** Whether the account plugin `name` loads on this computer. */
 export const syncedOn = (name, sync) => !!sync && sync.all !== false && !(Array.isArray(sync.off) && sync.off.includes(String(name || "").toLowerCase()));
@@ -187,6 +193,7 @@ export function setPluginSync(home, change) {
   if (existsSync(f)) { j = readJson(f); if (!j || Array.isArray(j)) throw new Error("~/.coder/settings.json could not be read as settings: fix it first, so nothing in it is lost."); }
   const c = obj(change);
   if (typeof c.all === "boolean") { if (c.all) delete j.syncAccountPlugins; else j.syncAccountPlugins = false; }
+  if (typeof c.skills === "boolean") { if (c.skills) delete j.syncAccountSkills; else j.syncAccountSkills = false; }
   if (typeof c.name === "string" && typeof c.on === "boolean") {
     const n = c.name.trim().toLowerCase().replace(/@synced$/, "");
     if (!/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(n)) throw new Error("That is not a plugin name.");
@@ -278,8 +285,10 @@ export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000 } = 
 /** The account's skills with those of the plugins this computer turned off left out (a skill's `plugin` is its id). */
 // (And those of a plugin whose name one of this computer's plugins has: "never override a same-named plugin you installed".)
 export const syncedSkills = (skills, sync, localNames = []) => {
+  // (With the saved-skills switch off, only skills that belong to an account plugin are kept.)
+  const own = (s) => !(sync && sync.skills === false) || (s && typeof s.plugin === "string");
   const taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
-  return (Array.isArray(skills) ? skills : []).filter((s) => !s || typeof s.plugin !== "string" || (syncedOn(syncedName(s.plugin), sync) && !taken.has(syncedName(s.plugin))));
+  return (Array.isArray(skills) ? skills : []).filter(own).filter((s) => !s || typeof s.plugin !== "string" || (syncedOn(syncedName(s.plugin), sync) && !taken.has(syncedName(s.plugin))));
 };
 
 // (What list_plugins reads in a local chat, named by the runner: { local: rows, sync }. A cloud chat has none.)

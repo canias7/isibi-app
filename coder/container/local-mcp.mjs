@@ -276,6 +276,7 @@ export function helperEnv(env, row) {
   return { ...e, CODER_MCP_SERVER_NAME: row.name, CODER_MCP_SERVER_URL: String(row.config.url || ""), CLAUDE_CODE_MCP_SERVER_NAME: row.name, CLAUDE_CODE_MCP_SERVER_URL: String(row.config.url || "") };
 }
 
+export const PLUGIN_FAIL_SKIP_MS = 15 * 60 * 1000;
 export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now() } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
@@ -311,8 +312,17 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     return { headers: { ...h.headers } };
   }
   const withHelper = (row, h) => (h && h.headers ? { ...row, config: { ...row.config, headers: { ...obj(row.config.headers), ...h.headers } } } : row);
+  // (A plugin's connector that failed is not tried again for 15 minutes, in any chat on this computer; /mcp's Reconnect tries
+  // it now. ~/.coder/plugins/connector-failures.json. 2026-12-09.)
+  const failF = home ? join(home, ".coder", "plugins", "connector-failures.json") : "";
+  const fails = () => obj(failF && readJson(failF));
+  const setFail = (key, at) => { if (!failF) return; try { const j = fails(); if (at) j[key] = at; else delete j[key]; mkdirSync(join(home, ".coder", "plugins"), { recursive: true }); writeFileSync(failF, JSON.stringify(j)); } catch { /* next time */ } };
   async function connect(row0) {
     let row = row0;
+    if (row.scope === "plugin" && !live.get(row.key)) {
+      const at = Number(fails()[row.key]) || 0;
+      if (at && now() - at < PLUGIN_FAIL_SKIP_MS) { live.set(row.key, { sig: JSON.stringify([row.type, row.config, row.timeout]), session: null, row, error: "Failed " + Math.max(1, Math.round((now() - at) / 60000)) + " min ago; not tried again for 15 minutes. Use Reconnect to try now.", tools: [], at: Date.now() }); return null; }
+    }
     const help = await helperFor(row);
     if (help && help.error) {
       const had0 = live.get(row.key);
@@ -353,6 +363,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       }
       if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
       if (s.error && row.type === "stdio") s.error = startError(s.error);
+      if (s.error && row.scope === "plugin") setFail(row.key, now());
+      else if (!s.error && row.scope === "plugin" && fails()[row.key]) setFail(row.key, 0);
       if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers); return; }
       rec.session = s;
       watch(rec, s);
@@ -544,7 +556,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
           (a === "disable" ? c.disabled : c.enabled).push(r.name);
         }
       } else if (a === "reconnect") {
-        for (const r of named) await closeKey(r.key);
+        for (const r of named) { setFail(r.key, 0); await closeKey(r.key); }
       } else if (a === "remove") {
         // (`claude mcp remove`: from the file of its scope; its choices and sign-in go with it.)
         const r = named[0];
