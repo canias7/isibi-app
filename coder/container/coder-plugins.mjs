@@ -200,7 +200,7 @@ export async function pluginTool(name, ctx) {
     const missing = want.filter((n) => !found.some((p) => p.name === n));
     if (!found.length) return done("error: no plugin in the catalog is called " + missing.join(", ") + ". Find names with search_plugins.", false);
     emit({ type: "plugins_suggest", id, reason: scrub(String(args.reason || "")).slice(0, 300), plugins: found.map((p) => ({ name: p.name, description: p.description, contents: p.contents, installed: !!p.installed })) });
-    return done("ok: the owner now sees a card suggesting " + found.map((p) => p.name).join(", ") + " (Install, Not now)." + (missing.length ? " Not in the catalog, left out: " + missing.join(", ") + "." : "") + " Carry on with the task; an installed plugin's skills are ready from the owner's next message.");
+    return done("ok: the owner now sees a card suggesting " + found.map((p) => p.name).join(", ") + " (Add, Not now; a marketplace plugin shows its trust warning first)." + (missing.length ? " Not in the catalog, left out: " + missing.join(", ") + "." : "") + " Carry on with the task; an installed plugin's skills are ready from the owner's next message.");
   }
   if (name === "list_skills") {
     const kw = checkKeywords(args, false);

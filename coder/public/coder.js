@@ -2940,6 +2940,9 @@
     // with no argument to open the interactive list, or pass reconnect, enable, or disable with a server name or all"): a
     // local chat's MCP servers, from its runner on the person's computer. No AI call.
     if (!GLOOPY && /^\/mcp(?:\s|$)/i.test(text)) { boxEmpty(); mcpCmd(text.replace(/^\/mcp\s*/i, '')); return; }
+    // /plugin [install <name>@<marketplace> | install <git address>] (2026-12-09): the Plugins page, or one plugin's install
+    // with its trust warning. No AI call.
+    if (!GLOOPY && window.CoderPluginsUI && /^\/plugins?(?:\s|$)/i.test(text)) { boxEmpty(); window.CoderPluginsUI.command(text.replace(/^\/plugins?\s*/i, ''), note); return; }
     if (!GLOOPY && /^\/sandbox(?:\s|$)/i.test(text)) { boxEmpty(); sandboxCmd(text.replace(/^\/sandbox\s*/i, '')); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
@@ -8927,7 +8930,8 @@
     // (BEFORE A CHAT EXISTS, 2026-12-06: /config, /settings, /skills, /hooks and /artifacts open their page, and /plan turns the
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
     const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
-    if (/^\/(config|settings|skills|hooks|help|plugins?)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
+    if (/^\/(config|settings|skills|hooks|help)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
+    if (window.CoderPluginsUI && /^\/plugins?(?:\s|$)/i.test(text)) { nlEmpty(); window.CoderPluginsUI.command(text.replace(/^\/plugins?\s*/i, '')); return; }
     if (/^\/plan(?:\s|$)/i.test(text)) {
       S.nlPlan = true;
       text = text.replace(/^\/plan\s*/i, '').trim();
@@ -9108,23 +9112,13 @@
   // so `/mcp` typed in a local chat went to the AI as words and the MCP window, the only place with Approve for a project's
   // .mcp.json servers, never opened. And /resume (/continue), the reference's "Resume a conversation by ID or name, or open
   // the session picker": here the chats are the list on the left, so it says that instead of going to the AI as words.)
-  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|usage|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|mcp|resume|continue)(?:\s|$)/i;
+  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|usage|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|plugin|plugins|mcp|resume|continue)(?:\s|$)/i;
   const LOCAL_RESUME_NOTE = '/resume · Your chats are in the list on the left, newest first: pick one to go on with it.';
   // TYPED NAMES FOR WHAT IS A BUTTON OR A PAGE (the owner, 2026-12-06: "ok start on that"), with the reference app's names:
   // /config (and /settings) opens Settings, /skills the Skills page, /hooks the hooks box in Settings (/artifacts
   // was removed, owner 2026-12-07: the Pages button is enough). Each does what its button does; none starts a turn or a model call. In a chat and on the new-chat screen.
   // -> true when the text was one of them.
   function pageCmd(t) {
-    // (/plugin (/plugins) opens the Plugins page; /plugin install <name@marketplace | git address> and /plugin validate [folder]
-    // run there, on this computer in the desktop app. A local chat's folder is passed in for its suggested plugins. 2026-12-09.)
-    const pm = /^\/plugins?(?:\s+(install|i|validate)(?:\s+([\s\S]*))?)?\s*$/i.exec(String(t || '').trim());
-    if (pm && window.CoderPluginsUI) {
-      boxEmpty();
-      const folder = S.project && S.project.where === 'local' ? String(S.project.folder || '') : '';
-      const arg = String(pm[2] || '').trim(), k = String(pm[1] || '').toLowerCase();
-      window.CoderPluginsUI.pluginsPanel({ folder, run: k === 'validate' ? { kind: 'validate', folder: arg || folder } : k ? { kind: 'install', target: arg } : null });
-      return true;
-    }
     const m = /^\/(config|settings|skills|hooks|help)(?:\s|$)/i.exec(String(t || '').trim());
     if (!m) return false;
     boxEmpty();
@@ -9217,6 +9211,7 @@
       if (/^\/btw(?:\s|$)/i.test(t)) { boxEmpty(); btwAsk(t.replace(/^\/btw\s*/i, '')); return; }
       if (/^\/memory$/i.test(t)) { boxEmpty(); localMemory(); return; }
       if (/^\/mcp(?:\s|$)/i.test(t)) { boxEmpty(); mcpCmd(t.replace(/^\/mcp\s*/i, '')); return; }
+      if (window.CoderPluginsUI && /^\/plugins?(?:\s|$)/i.test(t)) { boxEmpty(); window.CoderPluginsUI.command(t.replace(/^\/plugins?\s*/i, ''), note); return; }
       if (/^\/sandbox(?:\s|$)/i.test(t)) { boxEmpty(); sandboxCmd(t.replace(/^\/sandbox\s*/i, '')); return; }
       if (/^\/(resume|continue)(?:\s|$)/i.test(t)) { boxEmpty(); note(LOCAL_RESUME_NOTE); return; }
       if (/^\/goal(?:\s|$)/i.test(t)) { boxEmpty(); goalCmd(t.replace(/^\/goal\s*/i, '')); return; }

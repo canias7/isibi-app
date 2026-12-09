@@ -81,8 +81,7 @@ test("W2 a chat's tool calls name the plugins they use: skills, commands, helper
 test("W3 no reference app's name in the page's new text", () => {
   const src = read("public/coder-plugins.js").replace(/anthropics\/claude-plugins-official/g, "").replace(/.*~\/\.claude\/skills on their computer.*\n/, "");
   assert.doesNotMatch(src, /Claude|Anthropic|\.claude\b/);
-  const cmd = read("public/coder.js").match(/\/\/ \(\/plugin \(\/plugins\)[\s\S]{0,900}?return true;\n    \}/)[0];
-  assert.doesNotMatch(cmd, /Claude|Anthropic|\.claude\b/);
+  assert.match(src, /async function command\(arg, say0\)[\s\S]*validate[\s\S]*if \(LOC\) return pluginsPanel\(\{ folder, run: \{ kind: 'install', target: t \} \}\);/);
 });
 
 let chromium = null;
