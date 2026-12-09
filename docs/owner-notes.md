@@ -4,6 +4,25 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: The Plugins page matches the reference app
+
+- **What was wrong:** the Plugins page's install view always said the same "Will install" line, had no homepage or GitHub
+  buttons, listed installed plugins in one flat list, had no Errors tab, and showed only names. Updating a marketplace did
+  not update its plugins. Adding a marketplace, removing one, and uninstalling a plugin happened without asking.
+- **What changed:** "Will install" lists the plugin's commands, agents, skills, hooks and MCP/LSP servers (what it holds,
+  else what its marketplace says, else "Components will be discovered at installation" or "Component summary not available
+  for remote plugin"). Each plugin has "Open homepage" and "View on GitHub", shows its display name, its last update and
+  about how many tokens it adds to every chat. Installed has a filter, a star to pin favourites on top, a "Not used
+  recently" group and the switched-off plugins folded at the bottom. A new Errors tab lists each problem with what to do.
+  Discover now shows every marketplace's plugins too, marks the installed ones, pins the folder's suggestions, warns when a
+  marketplace could not be refreshed, and when empty says "No plugins yet" with a button for the official marketplace.
+  Update on a marketplace updates its plugins and says which it left for you. Adding a marketplace asks first ("Trust
+  marketplace and continue"); removing one lists the plugins it uninstalls and says their data, options and secrets go;
+  uninstalling a marketplace plugin asks whether to delete its data folder ("Keep data" keeps it).
+- **Still to do:** nothing records when a plugin was last used yet, so "Not used recently" stays empty; the folder's
+  suggestions need the chat to pass them in; the page itself is still off the side menu (owner, 2026-11-29).
+- **Tests:** `coder/test/plugins-page-1209.test.mjs` (real Chromium). Screenshots: `docs/screens/plugins-page-1209-*.png`.
+
 ## 2026-12-09: Safer connector sign-ins, real sign-out, headersHelper per connector, folder trust
 
 - **What was wrong:** connector sign-ins did not check which server answered, would send tokens to a plain http address or

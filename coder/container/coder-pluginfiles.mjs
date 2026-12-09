@@ -124,7 +124,7 @@ function dropEscapingLinks(root) {
  * Unpacks each plugin not on the disk yet (files: [{ id, key, base, root, data }]), makes its data folder (owned by the user
  * Coder's commands run as), and deletes the data folders of plugins no longer installed. → [{ id, error }] for those that failed.
  */
-export async function ensurePluginFiles(files, fetchZip, { uid = null, gid = null, home = PLUGIN_HOME, map = (p) => p } = {}) {
+export async function ensurePluginFiles(files, fetchZip, { uid = null, gid = null, home = PLUGIN_HOME, map = (p) => p, keep: kept = [] } = {}) {
   const failed = [];
   if (!Array.isArray(files)) return failed;
   const list = files.filter((f) => f && ID_RE.test(String(f.id || "")) && okPath(f.root) && okPath(f.data) && typeof f.key === "string").slice(0, 30);
@@ -155,7 +155,8 @@ export async function ensurePluginFiles(files, fetchZip, { uid = null, gid = nul
   }
   // (Uninstalled: its lasting folder goes, as Claude Code's "deletes the ${CLAUDE_PLUGIN_DATA} directory when you uninstall".)
   try {
-    const keep = new Set(list.map((f) => f.data.split("/").pop()));
+    // (And those the owner chose to keep when uninstalling: `keep`, folder names. 2026-12-09.)
+    const keep = new Set([...list.map((f) => f.data.split("/").pop()), ...(Array.isArray(kept) ? kept : []).filter((x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(x))]);
     for (const n of readdirSync(join(home, "data"))) if (!keep.has(n)) rmSync(join(home, "data", n), { recursive: true, force: true });
   } catch { /* no data folder yet */ }
   return failed;

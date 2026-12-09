@@ -734,7 +734,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     try {
       const parts = await acctParts.get(), opts = { home: realHome, sync: pluginSyncFor(realHome), localNames: localNames() };
       const pre = syncedParts(parts, opts);
-      if (pre.unpack.length) await ensurePluginFiles(pre.unpack, zipFetcher(via, fetchFn), { home: syncedHome(realHome), map: (x) => toSyncedPaths(x, realHome) }).catch(() => []);
+      if (pre.unpack.length) await ensurePluginFiles(pre.unpack, zipFetcher(via, fetchFn), { home: syncedHome(realHome), map: (x) => toSyncedPaths(x, realHome), keep: parts && parts.keepData }).catch(() => []);
       synced = syncedParts(parts, { ...opts, readUnpacked: (root) => { try { return readPlugin(realHome, "synced", root).servers; } catch { return {}; } }, readMonitors: (root) => { try { const p = readPlugin(realHome, "synced", root); return { monitors: p.monitors, errors: p.monitorErrors }; } catch { return null; } } });
     } catch { /* as before */ }
     return synced;

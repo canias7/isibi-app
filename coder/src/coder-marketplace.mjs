@@ -341,6 +341,24 @@ export function parseSource(raw) {
 const ghZip = (repo, ref) => "https://codeload.github.com/" + repo + "/zip/" + (ref ? encodeURIComponent(ref).replace(/%2F/g, "/") : "HEAD");
 const ghRaw = (repo, ref, path) => "https://raw.githubusercontent.com/" + repo + "/" + (ref || "HEAD") + "/" + path;
 
+/**
+ * WHAT A MARKETPLACE ENTRY SAYS IT HOLDS (its commands, agents, skills, hooks, mcpServers and lspServers, as paths or objects):
+ * { commands: [names], ... }, for the "Will install" line before the plugin is downloaded. Names only, at most 30 a kind.
+ */
+export function declaredOf(entry) {
+  const out = {};
+  const base = (x) => clip(String(x).replace(/\/+$/, "").split("/").pop().replace(/\.(md|json)$/i, ""), 64);
+  for (const k of ["commands", "agents", "skills", "hooks", "mcpServers", "lspServers"]) {
+    const v = entry && entry[k];
+    let names = [];
+    if (typeof v === "string" && v.trim()) names = [base(v)];
+    else if (Array.isArray(v)) names = v.filter((x) => typeof x === "string" && x.trim()).map(base);
+    else if (v && typeof v === "object") names = k === "hooks" ? Object.keys(v.hooks && typeof v.hooks === "object" ? v.hooks : v) : Object.keys(v);
+    names = names.filter(Boolean).slice(0, 30);
+    if (names.length) out[k] = names;
+  }
+  return out;
+}
 /** A marketplace.json read and checked: { name, owner, plugins: [{ name, description, category, source }] } or { error }. */
 export function readMarketplace(text) {
   let j; try { j = JSON.parse(text); } catch { return { error: "marketplace.json is not valid JSON" }; }
@@ -348,7 +366,9 @@ export function readMarketplace(text) {
   const name = String(j.name || "").trim();
   if (!NAME_RE.test(name)) return { error: "marketplace.json needs a name (letters, digits, -, _ and ., at most 64)" };
   if (!Array.isArray(j.plugins)) return { error: "marketplace.json needs a plugins list" };
-  const plugins = j.plugins.slice(0, 200).filter((p) => p && NAME_RE.test(String(p.name || "")) && (typeof p.source === "string" || (p.source && typeof p.source === "object"))).map((p) => ({ name: String(p.name).toLowerCase(), description: clip(p.description, 300), category: clip(p.category, 40), source: typeof p.source === "string" ? clip(p.source, 300) : JSON.parse(JSON.stringify(p.source)), ...(typeof p.version === "string" && p.version.trim() ? { version: clip(p.version.trim(), 64) } : {}), ...(typeof p.defaultEnabled === "boolean" ? { defaultEnabled: p.defaultEnabled } : {}), ...(typeof p.homepage === "string" && /^https?:\/\//.test(p.homepage) ? { homepage: clip(p.homepage, 300) } : {}) }));
+  const plugins = j.plugins.slice(0, 200).filter((p) => p && NAME_RE.test(String(p.name || "")) && (typeof p.source === "string" || (p.source && typeof p.source === "object"))).map((p) => ({ name: String(p.name).toLowerCase(), description: clip(p.description, 300), category: clip(p.category, 40), source: typeof p.source === "string" ? clip(p.source, 300) : JSON.parse(JSON.stringify(p.source)), ...(typeof p.version === "string" && p.version.trim() ? { version: clip(p.version.trim(), 64) } : {}), ...(typeof p.defaultEnabled === "boolean" ? { defaultEnabled: p.defaultEnabled } : {}), ...(typeof p.homepage === "string" && /^https?:\/\//.test(p.homepage) ? { homepage: clip(p.homepage, 300) } : {}),
+    ...(typeof p.repository === "string" && /^https:\/\//.test(p.repository) ? { repository: clip(p.repository, 300) } : {}), ...(typeof p.displayName === "string" && p.displayName.trim() ? { displayName: clip(p.displayName.trim(), 80) } : {}),
+    ...(typeof p.lastUpdated === "string" && !Number.isNaN(Date.parse(p.lastUpdated)) ? { lastUpdated: clip(p.lastUpdated, 40) } : {}), ...(Object.keys(declaredOf(p)).length ? { declared: declaredOf(p) } : {}) }));
   return { name: name.toLowerCase(), owner: clip(j.owner && j.owner.name, 100), plugins };
 }
 

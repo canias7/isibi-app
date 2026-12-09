@@ -1500,3 +1500,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cpx-modal .cpx-go { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 .cpx-modal .cpx-panel .cd-notify-done { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 }
+.cpx-modal .cpx-grp { color: #c8c5c0 }
+.cpx-modal .cpx-grp i { color: #8d887f }
+.cpx-modal .cpx-star { color: #8d887f }
+.cpx-modal .cpx-star.on { color: #e0a63a }
+.cpx-modal .cpx-sug { color: #9fd4a8; border-color: #3f5a43 }
+.cpx-modal .cpx-errs .cpx-name span.cpx-err { color: #f2877e }

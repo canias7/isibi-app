@@ -114,3 +114,16 @@
   .cpx-modal .cpx-go { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
   .cpx-modal .cpx-panel .cd-notify-done { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 }
+/* The Plugins page, 2026-12-09 (the reference app's): links, groups on Installed, the star, Will install, the questions asked first. */
+.cpx-modal .cpx-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.cpx-modal a.cpx-linkbtn { text-decoration: none; font-size: 12px; padding: 3px 9px; display: inline-flex; align-items: center; }
+.cpx-modal .cpx-grp { display: flex; align-items: center; gap: 6px; width: 100%; margin: 12px 0 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: #6b6760; text-align: left; }
+.cpx-modal .cpx-grp i { font-style: normal; font-weight: 400; color: #8a857c; }
+.cpx-modal button.cpx-fold { cursor: pointer; }
+.cpx-modal .cpx-star { border: 0; background: none; font-size: 16px; line-height: 1; color: #a8a39a; cursor: pointer; padding: 2px 4px; }
+.cpx-modal .cpx-star.on { color: #c8891a; }
+.cpx-modal .cpx-sug { color: #2f6b3a; border-color: #bcd9c0; }
+.cpx-modal .cpx-ask ul.cpx-asklist { margin: 4px 0 8px; padding-left: 20px; font-size: 13px; }
+.cpx-modal .cpx-stale { margin: 6px 0; font-size: 12.5px; }
+.cpx-modal .cpx-errs .cpx-name span.cpx-err { color: #b3261e; }
+.cpx-modal .cpx-empty-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0; }

@@ -250,6 +250,8 @@ test("Z4-9 page: the draft card's 1 / 2 twice / 0 keys; the Plugins panel's Mark
     await page.click('[data-pp-tab="markets"]');
     await page.fill('.cpx-mkadd .cpx-in', "https://github.com/acme/tools");
     await page.click('.cpx-mkadd button');
+    // (Since 2026-12-09 adding asks first, with the trust warning: plugins-page-1209.test.mjs.)
+    await page.click('[data-pp="ask-yes"]');
     await page.waitForSelector('[data-pp="mk-install"]');
     await page.click('[data-pp="mk-install"][data-pp-name="lint-fix"]');
     // (Since 2026-11-28, Claude Code's trust warning comes first: plugins-1128.test.mjs.)

@@ -154,8 +154,20 @@ export function contentsOf(p) {
   const n = (a, w) => (a && a.length ? a.length + " " + w + (a.length === 1 ? "" : "s") : "");
   return [n(p.skills, "skill"), n(p.commands, "command"), n(p.agents, "agent"), n(Array.from({ length: hookCount(p.hooks) }), "hook"), p.connectors && p.connectors.length ? p.connectors.join(" and ") + " connector" + (p.connectors.length === 1 ? "" : "s") : ""].filter(Boolean).join(", ") || "nothing yet";
 }
+/**
+ * WHAT A PLUGIN COSTS IN EVERY TURN'S CONTEXT, roughly (Claude Code's per-plugin context cost): the names and descriptions of its
+ * skills, commands and agents, which are listed to the model each turn (their bodies load only when used), at about 4
+ * characters a token.
+ */
+export function contextTokens(p) {
+  let chars = 0;
+  for (const s of [...((p && p.skills) || []), ...((p && p.commands) || [])]) chars += String((s && s.name) || "").length + String((s && s.description) || "").length + 8;
+  for (const a of (p && p.agents) || []) { const d = /^description:\s*(.*)$/m.exec(String((a && a.text) || "")); chars += String(agentName(a)).length + (d ? d[1].length : 0) + 8; }
+  return Math.ceil(chars / 4);
+}
 /** A plugin as the page and the machine see it (no skill text). */
-export const pluginOut = (p, installed = false, secretsSet = null) => ({ name: p.name, description: p.description, category: p.category || "", contents: contentsOf(p), skills: (p.skills || []).map((s) => s.name), commands: (p.commands || []).map((s) => s.name), agents: (p.agents || []).map((a) => (a && a.sub ? a.sub + ":" : "") + agentName(a)), hooks: hookEvents(p.hooks), connectors: [...(p.connectors || []), ...Object.keys(p.mcpServers || {}).map((k) => "plugin:" + (p.manifestName || p.name) + ":" + k)], installed, ...(p.at ? { at: p.at } : {}),
+export const pluginOut = (p, installed = false, secretsSet = null) => ({ name: p.name, description: p.description, category: p.category || "", contents: contentsOf(p), skills: (p.skills || []).map((s) => s.name), commands: (p.commands || []).map((s) => s.name), agents: (p.agents || []).map((a) => (a && a.sub ? a.sub + ":" : "") + agentName(a)), hooks: hookEvents(p.hooks), connectors: [...(p.connectors || []), ...Object.keys(p.mcpServers || {}).map((k) => "plugin:" + (p.manifestName || p.name) + ":" + k)], installed, ...(p.at ? { at: p.at } : {}), tokens: contextTokens(p),
+  ...(p.updatedAt ? { updatedAt: p.updatedAt } : {}), ...(p.repository ? { repository: p.repository } : {}), ...(p.favorite === true ? { favorite: true } : {}), ...(p.lastUsed ? { lastUsed: p.lastUsed } : {}),
   // (2026-11-28: its id, switch, version and settings, as Claude Code's Installed tab shows them. A sensitive option's value is
   // never sent: only whether it is set.)
   ...(installed ? { id: p.marketplace ? p.name + "@" + p.marketplace : p.name, enabled: typeof p.enabled === "boolean" ? p.enabled : p.defaultEnabled !== false } : {}),
@@ -228,7 +240,31 @@ export async function addMarketplace(bucket, uid, source, { fetchFn = fetch, now
 export async function refreshMarketplace(bucket, uid, name, opts = {}) {
   const mk = (await readMarketplaces(bucket, uid)).find((m) => m.name === String(name || "").toLowerCase());
   if (!mk) return { error: "No marketplace has that name." };
-  return addMarketplace(bucket, uid, sourceText(mk.source), opts);
+  const r = await addMarketplace(bucket, uid, sourceText(mk.source), opts);
+  // (Could not be refreshed: the last list it read is kept, marked stale, so the page can warn. Claude Code's "using cached
+  // marketplace" warning.)
+  if (r.error) {
+    const list = await readMarketplaces(bucket, uid), m = list.find((x) => x.name === mk.name);
+    if (m) { m.refreshError = clip(r.error, 300); m.refreshFailedAt = opts.now || Date.now(); await putJson(bucket, marketsKey(uid), list); }
+  }
+  return r;
+}
+/**
+ * UPDATES A MARKETPLACE AND ITS INSTALLED PLUGINS (Claude Code's marketplace update): the marketplace is read again, then each
+ * plugin installed from it is updated. → { ok, marketplace, updated: [ids], same: [ids], left: [{ id, reason }] }, `left` being
+ * the plugins it could not update, for the owner to look at.
+ */
+export async function refreshMarketplaceAndPlugins(bucket, uid, name, opts = {}) {
+  const r = await refreshMarketplace(bucket, uid, name, opts);
+  if (r.error) return r;
+  const updated = [], same = [], left = [];
+  for (const p of await readPlugins(bucket, uid)) {
+    if (p.marketplace !== r.marketplace.name) continue;
+    const id = pluginId(p);
+    const u = await updatePlugin(bucket, uid, id, { ...opts, noRefresh: true }).catch((e) => ({ error: String((e && e.message) || e) }));
+    if (u && u.updated) updated.push(id); else if (u && u.ok) same.push(id); else left.push({ id, reason: clip((u && u.error) || "it could not be updated", 200) });
+  }
+  return { ...r, updated, same, left };
 }
 export async function setMarketplaceAutoUpdate(bucket, uid, name, on) {
   const list = await readMarketplaces(bucket, uid);
@@ -300,12 +336,12 @@ export async function installFromMarketplace(bucket, uid, name, market, { fetchF
  * version is computed again (the manifest's version, the entry's, else the commit SHA or archive digest); the same version keeps
  * the installed copy ("<name> is already at the latest version (<version>)"). The owner's on/off switch and settings stay.
  */
-export async function updatePlugin(bucket, uid, id, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function updatePlugin(bucket, uid, id, { fetchFn = fetch, now = Date.now(), noRefresh = false } = {}) {
   const list = await readPlugins(bucket, uid);
   const p = findPlugin(list, id);
   if (!p) return { error: "No installed plugin has that name." };
   if (!p.marketplace) return { ok: true, same: true, version: p.version || "", note: nsOf(p) + " is one of Coder's built-in plugins: it updates with Coder." };
-  const r = await refreshMarketplace(bucket, uid, p.marketplace, { fetchFn, now });
+  const r = noRefresh ? {} : await refreshMarketplace(bucket, uid, p.marketplace, { fetchFn, now });
   const mk = r.ok ? r.marketplace : (await readMarketplaces(bucket, uid)).find((m) => m.name === p.marketplace);
   if (!mk) return { error: "Its marketplace " + p.marketplace + " is no longer added." };
   const entry = mk.plugins.find((x) => x.name === p.name);
@@ -341,6 +377,15 @@ export async function autoUpdatePlugins(bucket, uid, { fetchFn = fetch, now = Da
  * THE ON/OFF SWITCH (Claude Code's enable and disable: "To stop it without uninstalling, disable the plugin"). Off, its skills,
  * commands, agents and hooks leave every chat and its connectors are switched off; on, they are back.
  */
+/** A favourite plugin is pinned to the top of the page's Installed list. */
+export async function setPluginFavorite(bucket, uid, id, on) {
+  const list = await readPlugins(bucket, uid);
+  const p = findPlugin(list, id);
+  if (!p) return { error: "No installed plugin has that name." };
+  if (on === true) p.favorite = true; else delete p.favorite;
+  await putJson(bucket, pluginsKey(uid), list);
+  return { ok: true, favorite: on === true };
+}
 export async function setPluginEnabled(bucket, uid, id, on) {
   const list = await readPlugins(bucket, uid);
   const p = findPlugin(list, id);
@@ -405,11 +450,21 @@ export function optionValues(p, secrets = {}, withSecrets = false) {
 }
 
 /** Removes an installed plugin, its zip, its secrets, and the connectors it added (a catalog plugin's: those still not signed in). */
-export async function removePlugin(bucket, uid, name, env = null) {
+export const keepDataKey = (uid) => "coder/" + uid + "/plugins-keepdata.json";
+/** The data folders kept after an uninstall (the owner chose to keep them): folder names under the plugin data home. */
+export async function readKeptData(bucket, uid) { const v = await getJson(bucket, keepDataKey(uid), []); return (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(x)).slice(0, 100); }
+export async function removePlugin(bucket, uid, name, env = null, { keepData = false } = {}) {
   const list = await readPlugins(bucket, uid);
   const p = findPlugin(list, name);
   if (!p) return { error: "No installed plugin has that name." };
   const id = pluginId(p);
+  // (Claude Code asks whether to delete the plugin's data folder on uninstall; "n" keeps it. Kept, its folder name stays on
+  // this list, which the machine reads before deleting the data folders of plugins no longer installed.)
+  if (p.marketplace) {
+    const folder = pluginDataOf(id).split("/").pop(), kept = await readKeptData(bucket, uid);
+    const next = keepData ? [...new Set([...kept, folder])] : kept.filter((x) => x !== folder);
+    if (next.length !== kept.length || keepData) await putJson(bucket, keepDataKey(uid), next.slice(-100));
+  }
   for (const c of await readConnectors(bucket, uid)) if (c.fromPlugin === id && (p.marketplace || c.status === "auth")) await removeConnector(bucket, uid, c.id);
   if (p.zip && p.zip.key) await bucket.delete(p.zip.key).catch(() => {});
   if (env) { const sec = await readPluginSecrets(env, bucket, uid); if (sec[id]) { delete sec[id]; await putJson(bucket, pluginSecretsKey(uid), { box: await seal(env, sec) }); } }
@@ -491,7 +546,7 @@ export async function ownerSkills(bucket, uid, { off = false } = {}) {
  * options, which reach the plugin's hooks only (CLAUDE_PLUGIN_OPTION_<KEY>, and ${user_config.KEY} in exec-form args).
  */
 export async function ownerPluginParts(bucket, uid, env = null) {
-  const out = { hooks: [], agents: [], files: [] };
+  const out = { hooks: [], agents: [], files: [], keepData: await readKeptData(bucket, uid).catch(() => []) };
   const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
   for (const p of loadOrder(await readPlugins(bucket, uid))) {
     if (p.notLoaded) continue;
@@ -700,14 +755,14 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
       const mine = await readPlugins(bucket, uid), names = new Set(mine.filter((p) => !p.marketplace).map((p) => p.name));
       const secrets = env ? await readPluginSecrets(env, bucket, uid) : {};
       const order = loadOrder(mine);
-      const markets = (await readMarketplaces(bucket, uid)).map((mk) => ({ name: mk.name, owner: mk.owner, source: mk.source, tier: tierOf(mk.name), autoUpdate: autoUpdateOf(mk), ...(mk.lastUpdated ? { lastUpdated: mk.lastUpdated } : {}), plugins: mk.plugins.map((p) => ({ name: p.name, description: p.description, category: p.category, ...(p.version ? { version: p.version } : {}), ...(p.homepage ? { homepage: p.homepage } : {}), installed: mine.some((x) => x.name === p.name && x.marketplace === mk.name) })) }));
+      const markets = (await readMarketplaces(bucket, uid)).map((mk) => ({ name: mk.name, owner: mk.owner, source: mk.source, tier: tierOf(mk.name), autoUpdate: autoUpdateOf(mk), ...(mk.lastUpdated ? { lastUpdated: mk.lastUpdated } : {}), ...(mk.refreshError ? { refreshError: mk.refreshError, refreshFailedAt: mk.refreshFailedAt || 0 } : {}), plugins: mk.plugins.map((p) => ({ name: p.name, description: p.description, category: p.category, ...(p.version ? { version: p.version } : {}), ...(p.homepage ? { homepage: p.homepage } : {}), ...(p.repository ? { repository: p.repository } : {}), ...(p.displayName ? { displayName: p.displayName } : {}), ...(p.lastUpdated ? { lastUpdated: p.lastUpdated } : {}), ...(p.declared ? { declared: p.declared } : {}), inMarket: typeof p.source === "string", ...(p.source && p.source.source === "github" && p.source.repo ? { repo: p.source.repo } : typeof p.source === "string" && mk.source && mk.source.kind === "github" ? { repo: mk.source.repo } : {}), installed: mine.some((x) => x.name === p.name && x.marketplace === mk.name) })) }));
       return json({ ok: true, trustWarning: TRUST_WARNING, installed: order.map((p) => ({ ...pluginOut(p, true, Object.keys(secrets[pluginId(p)] || {})), ...(p.notLoaded ? { notLoaded: p.notLoaded } : {}), ...(p.hooksLeftOut ? { hooksLeftOut: p.hooksLeftOut } : {}) })), catalog: PLUGIN_CATALOG.map((p) => pluginOut(p, names.has(p.name))), marketplaces: markets });
     }
     // (Marketplaces: POST /plugins/marketplaces { source } adds one by its Git URL; POST …/<name>/refresh reads it again; POST
     // …/<name>/auto { on } is its auto-update switch; DELETE /plugins/marketplaces/<name> removes it and its plugins.)
     if (parts[1] === "marketplaces") {
       if (parts.length === 2 && m === "POST") { const r = await addMarketplace(bucket, uid, (await body()).source, { fetchFn }); return json(r, r.ok ? 200 : 400); }
-      if (parts.length === 4 && parts[3] === "refresh" && m === "POST") { const r = await refreshMarketplace(bucket, uid, decodeURIComponent(parts[2]), { fetchFn }); return json(r, r.ok ? 200 : 400); }
+      if (parts.length === 4 && parts[3] === "refresh" && m === "POST") { const r = await refreshMarketplaceAndPlugins(bucket, uid, decodeURIComponent(parts[2]), { fetchFn }); return json(r, r.ok ? 200 : 400); }
       if (parts.length === 4 && parts[3] === "auto" && m === "POST") { const r = await setMarketplaceAutoUpdate(bucket, uid, decodeURIComponent(parts[2]), (await body()).on === true); return json(r, r.ok ? 200 : 404); }
       if (parts.length === 3 && m === "DELETE") { const r = await removeMarketplace(bucket, uid, decodeURIComponent(parts[2]), env); return json(r, r.ok ? 200 : 404); }
       return json({ error: "method" }, 405);
@@ -717,10 +772,11 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
     if (parts.length === 3 && m === "POST") {
       const id = decodeURIComponent(parts[1]);
       if (parts[2] === "update") { const r = await updatePlugin(bucket, uid, id, { fetchFn }); return json(r, r.ok ? 200 : 400); }
+      if (parts[2] === "favorite") { const r = await setPluginFavorite(bucket, uid, id, (await body()).on === true); return json(r, r.ok ? 200 : 404); }
       if (parts[2] === "enabled") { const r = await setPluginEnabled(bucket, uid, id, (await body()).enabled === true); return json(r, r.ok ? 200 : 404); }
       if (parts[2] === "config") { if (!env) return json({ error: "settings are not available" }, 503); const r = await setPluginConfig(env, bucket, uid, id, (await body()).values); return json(r, r.ok ? 200 : 400); }
     }
-    if (parts.length === 2 && m === "DELETE") { const r = await removePlugin(bucket, uid, decodeURIComponent(parts[1]), env); return json(r, r.ok ? 200 : 404); }
+    if (parts.length === 2 && m === "DELETE") { const keepData = new URL(request.url).searchParams.get("data") === "keep"; const r = await removePlugin(bucket, uid, decodeURIComponent(parts[1]), env, { keepData }); return json(r.ok ? { ...r, keptData: keepData } : r, r.ok ? 200 : 404); }
     return json({ error: "method" }, 405);
   }
   if (parts.length === 1 && m === "GET") {

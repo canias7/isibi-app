@@ -334,6 +334,8 @@ test("P9 page: Installed shows the switch, Update and Settings (sensitive fields
     if (SHOTS) mkdirSync(SHOTS, { recursive: true });
     await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
     await page.waitForSelector('[data-pp-on="deploy@acme-tools"]', { state: "attached" });
+    // (Since 2026-12-09 a plugin switched off sits in the folded Disabled group: plugins-page-1209.test.mjs.)
+    await page.click('[data-pp="fold"]');
     assert.equal(await page.isChecked('[data-pp-on="deploy@acme-tools"]'), true);
     assert.equal(await page.isChecked('[data-pp-on="code-review"]'), false);
     assert.equal(await page.locator('[data-pp="update"]').count(), 1, "Update only for a marketplace plugin");

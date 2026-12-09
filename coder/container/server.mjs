@@ -7390,7 +7390,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (Each marketplace plugin's whole folder, unpacked where ${CLAUDE_PLUGIN_ROOT} points, before its hooks can run.)
     const pluginVia = modelVia && !send ? modelTarget(body.model) : null;
     if (pluginVia && !gloopy && body.github !== true && Array.isArray(body.pluginFiles)) {
-      const failed = await ensurePluginFiles(body.pluginFiles, zipFetcher(pluginVia), { uid: RUN_UID, gid: RUN_GID }).catch(() => []);
+      const failed = await ensurePluginFiles(body.pluginFiles, zipFetcher(pluginVia), { uid: RUN_UID, gid: RUN_GID, keep: body.pluginKeepData }).catch(() => []);
       for (const f of failed) t.events.push({ at: Date.now(), type: "note", text: "Plugin " + f.id + " could not be unpacked: " + f.error });
       PLUGIN_BINS.length = 0;
       for (const f of body.pluginFiles) if (f && f.enabled !== false && typeof f.root === "string" && f.root.startsWith("/opt/coder-plugins/") && !failed.some((x) => x.id === f.id) && existsSync(join(f.root, "bin"))) PLUGIN_BINS.push(join(f.root, "bin"));
