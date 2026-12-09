@@ -155,7 +155,11 @@ test("LE1a the first message after Trust folder: a runner gone at /turn is start
     await firstMessage(p, "add line d to notes.txt");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."), null, { timeout: 8000 });
     const c = (await p.evaluate(() => window.__calls)).filter((x) => x[0] === "start" || x[1] === "/turn");
-    assert.deepEqual(c, [["start", "local-new1"], ["call", "/turn", false], ["start", "local-new1"], ["call", "/turn", true]]);
+    // (2026-12-09: the page now asks the runner for this computer's connectors (/mcp) before the turn, so that call may be
+    // the one that finds the runner gone; either way it is started again once and the turn goes to the new runner.)
+    assert.deepEqual(c.filter((x) => x[0] === "start"), [["start", "local-new1"], ["start", "local-new1"]]);
+    assert.deepEqual(c.filter((x) => x[1] === "/turn").slice(-1), [["call", "/turn", true]]);
+    assert.ok(c.filter((x) => x[1] === "/turn").length <= 2);
     assert.equal(await p.$(".cd-err"), null, "no red box");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

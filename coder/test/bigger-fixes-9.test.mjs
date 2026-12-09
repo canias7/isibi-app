@@ -46,7 +46,7 @@ async function openPage(browser, h) {
   return { page, errors, project };
 }
 
-test("F9-1 a step waiting for your yes reads 'Run …', not 'Ran …', and is left out of the group's count; a refused step reads 'Run …' too", { skip }, async () => {
+test("F9-1 a step waiting for your yes shows only its card, reading 'Run …', not 'Ran …', and is left out of the group's count; a refused step reads 'Run …' too", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const at = Date.now();
@@ -58,11 +58,14 @@ test("F9-1 a step waiting for your yes reads 'Run …', not 'Ran …', and is le
       { type: "permission", pid: "p1abc", id: "s3", tool: "bash", lines: ["npm test"], at },
     ];
     const { page, errors } = await openPage(browser, { events, running: true });
-    await page.waitForSelector(".cd-cmd.is-wait");
-    const wait = await page.textContent(".cd-cmd.is-wait .cd-cmd-row");
-    assert.match(wait, /^\s*Run\b/, wait);
+    // (ONLY THE CARD WHILE IT WAITS, live test 2026-12-09: the waiting step has no row of its own; its card names it.)
+    await page.waitForSelector(".cd-perm.is-live");
+    const wait = await page.textContent(".cd-perm.is-live");
+    assert.match(wait, /^\s*Run npm test/, wait);
     assert.doesNotMatch(wait, /\bRan\b/);
-    assert.match(wait, /waiting for you/);
+    assert.match(wait, /Waiting for your approval/);
+    assert.equal(await page.$(".cd-cmd.is-wait"), null, "no second row for the waiting step");
+    assert.doesNotMatch(await page.textContent(".cd-chat, body"), /Ran npm test/);
     const head = await page.textContent(".cd-group-head");
     assert.match(head, /\b2\b/, head);
     assert.doesNotMatch(head, /\b3\b/, head);

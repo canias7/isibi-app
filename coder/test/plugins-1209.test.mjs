@@ -23,28 +23,29 @@ const PKG = JSON.parse(readFileSync(new URL("../desktop/package.json", import.me
 const RUNNER = readFileSync(new URL("../container/coder-local.mjs", import.meta.url), "utf8");
 const home = () => mkdtempSync(join(tmpdir(), "p1209-"));
 
+// (`skills`: this computer's switch for the account's saved skills, syncAccountSkills, added 2026-12-09; on unless turned off.)
 test("PS1 this computer's switches: ~/.coder/settings.json syncAccountPlugins and enabledPlugins \"<name>@synced\": false, the rest of the file kept", () => {
   const h = home();
   try {
-    assert.deepEqual(P.pluginSyncFor(h), { all: true, off: [] }, "on by default, no file");
+    assert.deepEqual(P.pluginSyncFor(h), { all: true, skills: true, off: [] }, "on by default, no file");
     mkdirSync(join(h, ".coder"));
     writeFileSync(join(h, ".coder", "settings.json"), JSON.stringify({ model: "x", enabledPlugins: { "kit@market": true } }));
-    assert.deepEqual(P.setPluginSync(h, { name: "Deploy", on: false }), { all: true, off: ["deploy"] });
-    assert.deepEqual(P.setPluginSync(h, { all: false }), { all: false, off: ["deploy"] });
+    assert.deepEqual(P.setPluginSync(h, { name: "Deploy", on: false }), { all: true, skills: true, off: ["deploy"] });
+    assert.deepEqual(P.setPluginSync(h, { all: false }), { all: false, skills: true, off: ["deploy"] });
     let j = JSON.parse(readFileSync(join(h, ".coder", "settings.json"), "utf8"));
     assert.equal(j.model, "x", "kept"); assert.equal(j.enabledPlugins["kit@market"], true, "kept");
     assert.equal(j.enabledPlugins["deploy@synced"], false); assert.equal(j.syncAccountPlugins, false);
-    assert.deepEqual(P.setPluginSync(h, { all: true }), { all: true, off: ["deploy"] });
-    assert.deepEqual(P.setPluginSync(h, { name: "deploy@synced", on: true }), { all: true, off: [] });
+    assert.deepEqual(P.setPluginSync(h, { all: true }), { all: true, skills: true, off: ["deploy"] });
+    assert.deepEqual(P.setPluginSync(h, { name: "deploy@synced", on: true }), { all: true, skills: true, off: [] });
     j = JSON.parse(readFileSync(join(h, ".coder", "settings.json"), "utf8"));
     assert.equal("syncAccountPlugins" in j, false); assert.deepEqual(j.enabledPlugins, { "kit@market": true });
     assert.throws(() => P.setPluginSync(h, { name: "../x", on: false }), /not a plugin name/);
     writeFileSync(join(h, ".coder", "settings.json"), "{ broken");
     assert.throws(() => P.setPluginSync(h, { all: false }), /could not be read/);
     assert.equal(readFileSync(join(h, ".coder", "settings.json"), "utf8"), "{ broken", "a broken file is never overwritten");
-    assert.equal(P.syncedOn("deploy", { all: true, off: ["deploy"] }), false);
-    assert.equal(P.syncedOn("deploy", { all: false, off: [] }), false);
-    assert.equal(P.syncedOn("other", { all: true, off: ["deploy"] }), true);
+    assert.equal(P.syncedOn("deploy", { all: true, skills: true, off: ["deploy"] }), false);
+    assert.equal(P.syncedOn("deploy", { all: false, skills: true, off: [] }), false);
+    assert.equal(P.syncedOn("other", { all: true, skills: true, off: ["deploy"] }), true);
   } finally { rmSync(h, { recursive: true, force: true }); }
 });
 
@@ -52,10 +53,10 @@ test("PS2 the desktop app's switch (Settings, the Plugins panel) writes the same
   const h = home();
   try {
     const s = makePluginSync({ home: h });
-    assert.deepEqual(s.get(), { all: true, off: [] });
-    assert.deepEqual(s.set({ name: "deploy", on: false }), { all: true, off: ["deploy"] });
-    assert.deepEqual(s.set({ all: false }), { all: false, off: ["deploy"] });
-    assert.deepEqual(P.pluginSyncFor(h), { all: false, off: ["deploy"] }, "the runner reads it");
+    assert.deepEqual(s.get(), { all: true, skills: true, off: [] });
+    assert.deepEqual(s.set({ name: "deploy", on: false }), { all: true, skills: true, off: ["deploy"] });
+    assert.deepEqual(s.set({ all: false }), { all: false, skills: true, off: ["deploy"] });
+    assert.deepEqual(P.pluginSyncFor(h), { all: false, skills: true, off: ["deploy"] }, "the runner reads it");
     writeFileSync(join(h, ".coder", "settings.json"), "[1]");
     assert.match(s.get().error, /could not be read/);
     assert.throws(() => s.set({ all: true }), /could not be read/);

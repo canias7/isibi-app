@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: The deploy's tests are green again
+
+The deploy button had been stopped since last night by 24 failing tests. What was wrong, and what changed:
+
+- **Two real faults, fixed in the code.** The machine's file list (its Dockerfile) was missing the two new files for
+  connectors on this computer, so Coder's program could not have started there. And the styles for the folder button,
+  "On this computer" connectors, /usage and the feedback drafts were not kept inside Coder's own area of the page, so
+  they could leak onto other parts of it; they are now.
+- **The rest were tests still checking how things worked before today's changes**, and now check the new behaviour:
+  reading outside the folder runs with no card (writes still ask); a waiting step shows only its card; /add-dir asks
+  "Trust this folder?" first; "Connector files" is on the Tools page; review findings carry a severity; the new
+  "Reading from network drives" and "largest connector answer" settings (now also in the README); the switch for your
+  account's skills in the plugin settings; the official plugin marketplace's real address, which the Plugins page
+  must use; and connectors being checked before the first message.
+- The tool sizes file was made again. No test was skipped or removed.
+
 ## 2026-12-09: A helper's hand-back now works like the reference app's
 
 - **A hook can stop a hand-back:** if one of your PreToolUse hooks says no to a helper handing back its report, the helper

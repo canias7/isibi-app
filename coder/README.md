@@ -1087,6 +1087,8 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `pagesWriteApps`: "Pages can change things in your connected apps" (Settings): `marked` (default) lets only a page whose connector entry says `write: true` call a connector tool that is not read-only; `any` lets any page (2026-12-07).
 - `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CODER.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 - `skillListingMaxDescChars`: Skill description length (Settings; Claude Code's key of that name, default 1536): how many characters of each skill's description Coder sees in its skill listing and in list_skills. A `skillListingMaxDescChars` in the project's `.coder/settings.json` or `.coder/settings.local.json`, then in `~/.coder/settings.json`, counts over this (2026-12-09).
+- `netReads`: Reading from network drives (Settings, 2026-12-09): `ask` (default) shows the outside card before a read, grep or glob on a network path (\\server\share, //server/share, /net/...), as the reference app asks; `allow` reads them with no card.
+- `mcpOutputTokens`: the largest connector answer, in tokens (Settings; the reference app's MAX_MCP_OUTPUT_TOKENS, default 25000, 1,000 to 1,000,000): a longer answer from a connector tool is cut to that.
 Each message takes them to the machine (`machinePrefs`, then `prefsIn` and
 `usePrefs` in `container/server.mjs`), and the Worker keeps a chat's machine awake
 as long as its background limit allows (`watchBackground`'s `maxMs`). Tests: `test/settings.test.mjs`.

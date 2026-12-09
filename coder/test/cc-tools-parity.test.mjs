@@ -25,7 +25,7 @@ function fakeBucket() {
   return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, String(v)); }, async delete(k) { m.delete(k); } };
 }
 
-test("P2-1 descriptions and inputs are Claude Code's: worktree tools, keywords on the four list/search tools, findings without severity", () => {
+test("P2-1 descriptions and inputs are Claude Code's: worktree tools, keywords on the four list/search tools, findings with severity (2026-12-09: the reference /code-review marks each one)", () => {
   assert.match(W.ENTER_WORKTREE_DESCRIPTION, /^Use this tool ONLY when explicitly instructed to work in a worktree/);
   assert.match(W.ENTER_WORKTREE_DESCRIPTION, /## When NOT to Use/);
   assert.match(W.ENTER_WORKTREE_DESCRIPTION, /\.worktreeinclude/);
@@ -33,7 +33,7 @@ test("P2-1 descriptions and inputs are Claude Code's: worktree tools, keywords o
   assert.match(W.EXIT_WORKTREE_DESCRIPTION, /is a \*\*no-op\*\*/);
   assert.deepEqual(Object.keys(W.ENTER_WORKTREE_PARAMS.properties), ["name", "path"]);
   assert.match(W.ENTER_WORKTREE_PARAMS.properties.name.description, /max 64 chars total/);
-  assert.ok(!("severity" in W.REPORT_FINDINGS_PARAMS.properties.findings.items.properties));
+  assert.deepEqual(W.REPORT_FINDINGS_PARAMS.properties.findings.items.properties.severity.enum, ["important", "nit", "pre_existing"]);
   for (const [n, req] of [["search_plugins", true], ["search_skills", true], ["list_plugins", false], ["list_skills", false]]) {
     const f = fnOf(C.PLUGIN_TOOLS, n);
     const k = f.parameters.properties.keywords;

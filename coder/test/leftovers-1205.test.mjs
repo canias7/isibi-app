@@ -131,7 +131,8 @@ test("LO4 browser: Settings in the desktop app has no bypass switch, even on a c
   assert.doesNotMatch(text, /bypass/i);
   assert.match(text, /Show files commands change[\s\S]*in Manual and in Plan\. Off, they are not shown\./);
   // No empty row between them: the two labels are neighbours in the page.
-  assert.ok(["cdSetSuggest", "cdSetPlanClear"].includes(await p.$eval("#cdSetDeny", (el) => el.closest("label").nextElementSibling.querySelector("input").id)));
+  // (2026-12-09: the "Reading from network drives" choice, a new Permissions setting, sits right under it.)
+  assert.ok(["cdSetSuggest", "cdSetPlanClear", "cdSetNetReads"].includes(await p.$eval("#cdSetDeny", (el) => el.closest("label").nextElementSibling.querySelector("input, select").id)));
   // The chat under it still has its one switch, Manual or Plan.
   await p.keyboard.press("Escape");
   await p.waitForSelector(".cd-settings", { state: "detached" });

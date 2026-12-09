@@ -132,6 +132,10 @@ test("LD3 in the browser: /btw, /add-dir, /goal and /loop in a local chat", skip
     await shot(p, "1-btw");
     await p.click("[data-btw-close]").catch(() => {});
     await send(p, "/add-dir /Users/ana/shared");
+    // (2026-12-09, the owner: a folder not trusted yet asks "Trust this folder?" first.)
+    await p.waitForSelector(".cd-sure-box .cd-sure-yes");
+    assert.equal(await p.textContent(".cd-sure-box .cd-sure-title"), "Trust this folder?");
+    await p.click(".cd-sure-box .cd-sure-yes");
     await p.waitForFunction(() => document.body.textContent.includes("Added /Users/ana/shared as a working directory"));
     await send(p, "/goal the cart tests pass");
     await p.waitForFunction(() => window.__calls.some((c) => c[2] === "/turn"));

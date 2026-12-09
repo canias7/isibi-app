@@ -1355,24 +1355,24 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-wfc-ln::after { border-left: 5px solid #65625b }
 #gfApp .cd-wfc-ln.is-on { background: #d5d5d2 }
 #gfApp .cd-wfc-ln.is-on::after { border-left-color: #c9c8c5 }
-.cd-dir-menu b { color: #a1a09e }
-.cd-rp-rmdir { color: #89867f }
-.cd-rp-rmdir:hover { background: #343230; color: #ecebeb }
-.cx-lab { color: #a1a09e }
-.cx-lmadd select.cd-sure-in { background: #252525 }
-.cx-lm-pend { border-top: 1px solid #4d4b46 }
-.cx-lm-pend li { border-bottom: 1px solid #4d4b46 }
-.cx-lm-pend code { color: #a1a09e }
-.cd-usage-list span, .cd-usage-none { color: #8a919d }
+#gfApp .cd-dir-menu b { color: #a1a09e }
+#gfApp .cd-rp-rmdir { color: #89867f }
+#gfApp .cd-rp-rmdir:hover { background: #343230; color: #ecebeb }
+#gfApp .cx-lab { color: #a1a09e }
+#gfApp .cx-lmadd select.cd-sure-in { background: #252525 }
+#gfApp .cx-lm-pend { border-top: 1px solid #4d4b46 }
+#gfApp .cx-lm-pend li { border-bottom: 1px solid #4d4b46 }
+#gfApp .cx-lm-pend code { color: #a1a09e }
+#gfApp .cd-usage-list span, #gfApp .cd-usage-none { color: #8a919d }
 #gfApp .cd-wakefold { color: #8a919d }
 #gfApp .cd-fbcard-f { color: #b9b5ae }
 #gfApp .cd-fbcard-f input, #gfApp .cd-fbcard-f textarea, #gfApp .cd-fbcard-scope { color: #d5d3cf; border: 1px solid #595550; background: #252525 }
 #gfApp .cd-fbcard-err { color: #da746c }
-.cd-fbq .cd-fbq-h span { color: #8e887f }
-.cd-fbq .cd-fbq-list li { border: 1px solid #494642 }
-.cd-fbq .cd-fbq-d { color: #b9b5ae }
-.cd-fbq .cd-fbq-off { color: #b9b5ae; background: #2b2a27; border: 1px solid #494642 }
-.cd-fbq .cd-fbq-none { color: #8e887f }
+#gfApp .cd-fbq .cd-fbq-h span { color: #8e887f }
+#gfApp .cd-fbq .cd-fbq-list li { border: 1px solid #494642 }
+#gfApp .cd-fbq .cd-fbq-d { color: #b9b5ae }
+#gfApp .cd-fbq .cd-fbq-off { color: #b9b5ae; background: #2b2a27; border: 1px solid #494642 }
+#gfApp .cd-fbq .cd-fbq-none { color: #8e887f }
 #gfApp .cd-fbq .cd-fbcard-t small, .cd-fbq .cd-fbcard-t small { color: #8e887f }
 #gfApp .cd-fbq .cd-fbcard-f, .cd-fbq .cd-fbcard-f { color: #b9b5ae }
 #gfApp .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f textarea, .cd-fbq .cd-fbcard-scope { border: 1px solid #595550 }

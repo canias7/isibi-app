@@ -41,8 +41,12 @@ const ROW_TOOL = {
   // (Added 2026-12-07: a local chat's session-scoped scheduling tools, local-cron-1207.)
   croncreate: "cron_create", cronlist: "cron_list", crondelete: "cron_delete", schedulewakeup: "schedule_wakeup",
   suggestconnectors: "suggest_connectors", renamechat: "rename_chat",
+  // (Added 2026-12-09, the owner: "Connector files" is shown, with Ask, Always allow or Never.)
+  "connector-files": "list_mcp_resources",
 };
-const LOCAL_TOOLS = new Set([...CODER_TOOLS.map((t) => t.function.name).filter((n) => !LOCAL_OFF_TOOLS.includes(n)), "powershell", SKILL_TOOL.function.name]);
+const LOCAL_TOOLS = new Set([...CODER_TOOLS.map((t) => t.function.name).filter((n) => !LOCAL_OFF_TOOLS.includes(n)), "powershell", SKILL_TOOL.function.name,
+  // (list_mcp_resources: offered in a local chat only when a connector shares files, so not in CODER_TOOLS; 2026-12-09.)
+  "list_mcp_resources"]);
 const SKILLS = [
   { name: "batch", hint: "<instruction>", description: "Make a large change across the codebase in parallel.", source: "builtin" },
   { name: "simplify", description: "Review the changed code for reuse, simplification and efficiency.", source: "builtin" },
@@ -60,8 +64,8 @@ test("the Tools page's rows are all tools a local chat's agent really offers (th
   assert.deepEqual(shown.sort(), Object.keys(ROW_TOOL).sort(), "the page shows exactly the audited tool rows");
   for (const r of SHOWN_TOOL_ROWS) assert.ok(LOCAL_TOOLS.has(ROW_TOOL[r.id]), r.name + ": " + ROW_TOOL[r.id] + " is a local tool");
   // Not tools, or not a local chat's: never shown (they keep their saved choice and still apply).
-  for (const id of ["connector-tools", "connector-files", "install-plugin", "save-skill", "undo", "remotetrigger", "senduserfile"]) assert.ok(!shown.includes(id), id);
-  assert.ok(!SHOWN_TOOL_GROUPS.includes("GitHub") && !SHOWN_TOOL_GROUPS.includes("Plugins and skills") && !SHOWN_TOOL_GROUPS.includes("Connectors"));
+  for (const id of ["connector-tools", "install-plugin", "save-skill", "undo", "remotetrigger", "senduserfile"]) assert.ok(!shown.includes(id), id);
+  assert.ok(!SHOWN_TOOL_GROUPS.includes("GitHub") && !SHOWN_TOOL_GROUPS.includes("Plugins and skills")); // ("Connectors" holds only Connector files, 2026-12-09.)
   // The GitHub connector's rows are not on the Tools page, and none of them is a local chat's tool.
   for (const g of GITHUB_ROWS) { assert.ok(!shown.includes(g.id)); assert.ok(LOCAL_OFF_TOOLS.includes(g.tool), g.tool + " is off in a local chat"); }
 });
@@ -170,7 +174,7 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
     const ids = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.dataset.tool));
     assert.deepEqual(ids.slice().sort(), Object.keys(ROW_TOOL).sort());
     const text = await page.textContent(".cd-tools");
-    for (const w of ["Push branch", "pull request", "Auto-fix", "Install plugin", "Save skill", "Connector tools", "Connector files", "/batch", "/simplify"]) assert.ok(!text.includes(w), "not on the Tools page: " + w);
+    for (const w of ["Push branch", "pull request", "Auto-fix", "Install plugin", "Save skill", "Connector tools", "/batch", "/simplify"]) assert.ok(!text.includes(w), "not on the Tools page: " + w);
     assert.equal(await page.textContent("[data-tool='skill'] small"), "The tool that loads a skill");
     await page.hover("[data-tool='skill'] .cd-ti");
     assert.match(await page.textContent("[data-tool='skill'] .cd-ti-tip"), /Skills page/);

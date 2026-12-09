@@ -135,7 +135,7 @@ test("TC8 the Worker keeps the choices per owner (coder/<uid>/tools.json): GET t
   let r = await go("GET");
   let j = await r.json();
   assert.equal(r.status, 200);
-  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [44, 10, {}]);
+  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [45, 11, {}]);
   assert.equal([...m.keys()].filter((k) => !k.startsWith("coder/people/")).length, 0, "nothing stored until the owner picks something (the account itself is remembered for sharing pages: group B)");
   r = await go("POST", { id: "bash", value: "deny" });
   assert.deepEqual((await r.json()).choices, { bash: "deny" });

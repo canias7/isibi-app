@@ -406,7 +406,8 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   // One place makes the body: a message, a wake, and a turn in a chat that is not on screen.
   assert.equal(count(PAGE, "'/turn', ltBody(") + count(PAGE, "const body = ltBody("), 3);
   assert.equal(/localCall\('POST', '\/turn', \{/.test(PAGE), false, "no body made by hand");
-  assert.match(PAGE, /const body = ltBody\(p, st, \{ text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
+  // (A review's level may come first, /code-review's findings card, 2026-12-09.)
+  assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
   assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,900}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
   // What is saved: as the steps come and at the end, both through the two "kept" helpers.
   assert.match(PAGE, /JSON\.stringify\(\{ partial: true, events: localEvsKept\(part\), title: run\.text \}\)/);

@@ -428,7 +428,8 @@ test("AX5c browser: the Schedule page's own check (local-safe-1202-page.mjs fire
 test("AX6 browser: a scheduled run that waits on a card nobody answers ends by itself: the chat says so, the History gets 'Needs your answer', and the next task runs", skip, () => withBrowser(async (browser) => {
   // The first run's chat (local-run1) asks before a command and waits; any other chat's turn ends at once.
   const runner = `
-    if (p === '/state' && o.chat === 'local-run1' && !W.stops.includes('local-run1')) return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test' }] : [], next: 3 } };`;
+    if (p === '/state' && o.chat === 'local-run1' && !W.stops.includes('local-run1')) return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test', lines: ['npm test'] }] : [], next: 3 } };`;
+  // (The card carries its command lines, as the runner's cards do: since 2026-12-09 a waiting step is shown by its card alone.)
   // (The card waits 6 seconds here, not 1.5: the test has to open the run's chat and see its card before the wait is over,
   // and on a slow machine 1.5 seconds had passed before the chat was on screen.)
   const { p, errors, saved } = await site(browser, { bridgeOpts: { runner, sched: "cardWaitMs: 6000, needs: async (o) => { W.sched.push(['needs', o]); return true; }" } });
@@ -471,7 +472,7 @@ test("AX6b browser: an app built before 'Needs your answer' still frees the task
     if (p === '/answer') { W.answered = true; return { status: 200, body: { ok: true } }; }
     if (p === '/state' && o.chat === 'local-run1' && !W.stops.includes('local-run1')) {
       if (W.answered) return { status: 200, body: { running: false, events: [{ type: 'permanswer', pid: 'p1', choice: 'yes' }, { type: 'done', text: 'Tests pass.' }], next: 5, result: { status: 'done', messages: [] } } };
-      return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test' }] : [], next: 3 } }; }`;
+      return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test', lines: ['npm test'] }] : [], next: 3 } }; }`;
   const hist = [{ name: "nightly-tests", description: "Run the tests", prompt: RUN1.prompt, folder: FOLDER, schedule: { kind: "daily", time: "09:00" }, cron: "0 9 * * *", mode: "acceptEdits", model: "", enabled: true, createdAt: Date.now() - 86400000, nextRunAt: Date.now() + 3600000, running: false, file: "/Users/ana/.coder/scheduled-tasks/nightly-tests/SKILL.md", ended: "",
     history: [{ id: "h1", at: Date.now() - 3600000, status: "needs", why: "Needs your answer: Bash command: npm test", scheduledFor: Date.now() - 3600000, via: "schedule", chat: "local-old1" }, { id: "h0", at: Date.now() - 90000000, status: "started", scheduledFor: Date.now() - 90000000, via: "schedule", chat: "local-old0" }] }];
   // 1. Answered in time: the run goes on to its end.
