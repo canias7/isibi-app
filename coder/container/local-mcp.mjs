@@ -28,7 +28,8 @@ import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { connectInline } from "./coder-agentmcp.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN, importableServers, importServers } from "./local-mcp-manage.mjs";
-import { authStore as makeAuthStore, startSignIn, tokenFor } from "./local-mcp-oauth.mjs";
+import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear } from "./local-mcp-oauth.mjs";
+import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
 
 /** Built-in servers' names, which a configuration may not use ("Claude Code skips it at load time"). */
 export const RESERVED_NAMES = Object.freeze(["workspace", "claude-in-chrome", "computer-use", "Claude Preview", "Claude Browser"]);
@@ -102,15 +103,21 @@ export function expandConfig(config, env, pluginVars = null) {
   return { config: out, missing: [...missing] };
 }
 
-/** The settings files' approvals of .mcp.json servers: user, project and local settings. */
-export function projectApprovals(home, folder) {
-  const files = [home && join(home, ".coder", "settings.json"), folder && join(folder, ".coder", "settings.json"), folder && join(folder, ".coder", "settings.local.json")].filter(Boolean);
-  const out = { all: false, enabled: new Set(), disabled: new Set() };
-  for (const f of files) {
+/**
+ * The settings files' approvals of .mcp.json servers: user, project and local settings. FOLDER TRUST (2026-12-09; the
+ * reference app asks for workspace trust before a project's servers or their approvals count): the folder's own two files
+ * approve a server only once the folder's settings are trusted (`trusted`); their rejections always count. `held`: the
+ * approvals left waiting for trust.
+ */
+export function projectApprovals(home, folder, { trusted = true } = {}) {
+  const files = [[home && join(home, ".coder", "settings.json"), false], [folder && join(folder, ".coder", "settings.json"), true], [folder && join(folder, ".coder", "settings.local.json"), true]].filter((x) => x[0]);
+  const out = { all: false, enabled: new Set(), disabled: new Set(), held: new Set(), heldAll: false };
+  for (const [f, inFolder] of files) {
     const j = readJson(f);
     if (!j) continue;
-    if (j.enableAllProjectMcpServers === true) out.all = true;
-    for (const n of strs(j.enabledMcpjsonServers)) out.enabled.add(n);
+    const wait = inFolder && !trusted;
+    if (j.enableAllProjectMcpServers === true) { if (wait) out.heldAll = true; else out.all = true; }
+    for (const n of strs(j.enabledMcpjsonServers)) (wait ? out.held : out.enabled).add(n);
     for (const n of strs(j.disabledMcpjsonServers)) out.disabled.add(n);
   }
   return out;
@@ -135,12 +142,12 @@ export function writeChoices(file, c) {
  * "not configured" (a remote server with an empty url), "skipped" (a reserved name, type sdk, a duplicate) or "failed" (a
  * type Coder can't start). `plugins`: [{ plugin, id, root, data, servers: { name: config } }] (local-plugins.mjs).
  */
-export function readServers({ home = "", folder = "", env = {}, plugins = [], choices = null } = {}) {
+export function readServers({ home = "", folder = "", env = {}, plugins = [], choices = null, trusted = true } = {}) {
   const cj = (home && readJson(join(home, ".coder.json"))) || {};
   const proj = obj(obj(cj.projects)[folder]);
   const mcpJson = (folder && readJson(join(folder, ".mcp.json"))) || {};
   const ch = choices || { approved: [], rejected: [], disabled: [], enabled: [] };
-  const appr = projectApprovals(home, folder);
+  const appr = projectApprovals(home, folder, { trusted });
   const offHere = new Set(strs(proj.disabledMcpServers));
   const sources = [
     ...Object.entries(obj(proj.mcpServers)).map(([name, config]) => ({ name, config, scope: "local" })),
@@ -172,7 +179,7 @@ export function readServers({ home = "", folder = "", env = {}, plugins = [], ch
     else if (type !== "stdio" && !String(s.config.url || "").trim()) { row.status = "not configured"; row.why = "No URL configured for this server"; }
     else if (!["stdio", "http", "sse", "ws"].includes(type)) { row.status = "failed"; row.why = "Unknown server type \"" + type + "\""; }
     else if (s.scope === "project" && (appr.disabled.has(s.name) || ch.rejected.includes(s.name))) { row.status = "rejected"; row.why = "Rejected (see disabledMcpjsonServers in settings)"; }
-    else if (s.scope === "project" && !(appr.all || appr.enabled.has(s.name) || ch.approved.includes(s.name))) { row.status = "pending"; row.why = "Pending approval"; }
+    else if (s.scope === "project" && !(appr.all || appr.enabled.has(s.name) || ch.approved.includes(s.name))) { row.status = "pending"; row.why = appr.heldAll || appr.held.has(s.name) ? "Pending approval (this folder's settings approve it, but they count only once you trust this folder's settings)" : "Pending approval"; }
     else if ((offHere.has(display) || ch.disabled.includes(display)) && !ch.enabled.includes(display)) { row.status = "disabled"; row.why = "Disabled for this project"; }
     // (A plugin's server that points where one above already does is that one: "counts as a duplicate".)
     if (row.status === "ready" || row.status === "pending" || row.status === "disabled") {
@@ -246,7 +253,30 @@ export function startError(e) {
   return "This computer's connector failed to start: " + why;
 }
 
-export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn } = {}) {
+/**
+ * A WEB SERVER'S headersHelper ON THIS COMPUTER (2026-12-09; the reference app's headersHelper: a command per server that
+ * prints one JSON object of headers, run with a 10 second limit, given the server's name and address, run again and the
+ * request tried once more on a 401 or 403, and only in a trusted folder; credential variables are left out of its
+ * environment). Its output is reused for 60 seconds. -> { headers } or { error }.
+ */
+export function runHelperDefault({ command, env, cwd, timeoutMs }) {
+  return new Promise((ok) => {
+    let out = "", done = false;
+    let p;
+    try { p = nodeSpawn(command, { cwd, env, shell: true, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }); } catch (e) { ok({ code: -1, output: "", error: String((e && e.message) || e) }); return; }
+    const t = setTimeout(() => { if (done) return; done = true; try { p.kill("SIGKILL"); } catch { /* gone */ } ok({ code: -1, output: out, timedOut: true }); }, timeoutMs);
+    p.stdout.on("data", (d) => { if (out.length < 100_000) out += d; });
+    p.on("error", (e) => { if (done) return; done = true; clearTimeout(t); ok({ code: -1, output: "", error: String((e && e.message) || e) }); });
+    p.on("close", (code) => { if (done) return; done = true; clearTimeout(t); ok({ code: Number.isInteger(code) ? code : -1, output: out }); });
+  });
+}
+export function helperEnv(env, row) {
+  const e = { ...env };
+  for (const n of CREDENTIAL_VARS) delete e[n];
+  return { ...e, CODER_MCP_SERVER_NAME: row.name, CODER_MCP_SERVER_URL: String(row.config.url || ""), CLAUDE_CODE_MCP_SERVER_NAME: row.name, CLAUDE_CODE_MCP_SERVER_URL: String(row.config.url || "") };
+}
+
+export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now() } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
   // (Sign-ins to web servers, ~/.coder/mcp-auth.json, local-mcp-oauth.mjs; the tools' choices from the Connectors page. 2026-12-09.)
@@ -260,15 +290,46 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // (In the runner's own process group, so the desktop app's Stop, which ends that group, ends them too.)
   const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...env, ...(extra || {}), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   const choices = () => readChoices(choicesFile);
+  let trust = trusted === true;
+  const helperKept = new Map(); // server key -> { at, cmd, headers }
+  // (A project's headersHelper runs only once the folder's settings are trusted; the person's own scopes always.)
+  async function helperFor(row, { fresh = false } = {}) {
+    const cmd = typeof row.config.headersHelper === "string" ? row.config.headersHelper : "";
+    if (!cmd || !(row.type === "http" || row.type === "sse" || row.type === "ws")) return null;
+    if (row.scope === "project" && !trust) return { error: "its headersHelper runs only once you trust this folder's settings" };
+    const bad = helperCommandProblem(cmd);
+    if (bad) return { error: bad };
+    const k = helperKept.get(row.key);
+    if (!fresh && k && k.cmd === cmd && now() - k.at < HELPER_REUSE_MS) return { headers: { ...k.headers } };
+    let r;
+    try { r = await runHelper({ command: cmd, env: helperEnv(env, row), cwd: folder || undefined, timeoutMs: HELPER_TIMEOUT_S * 1000 }); } catch (e) { r = { code: -1, output: "", error: String((e && e.message) || e) }; }
+    if (r && r.timedOut) return { error: "headersHelper ran past " + HELPER_TIMEOUT_S + " seconds" };
+    if (!r || r.code !== 0) return { error: r && r.error ? "headersHelper could not be run: " + String(r.error).slice(0, 200) : "headersHelper exited with code " + (r ? r.code : -1) };
+    const h = helperHeaders(r.output);
+    if (h.error) return h;
+    helperKept.set(row.key, { at: now(), cmd, headers: h.headers });
+    return { headers: { ...h.headers } };
+  }
+  const withHelper = (row, h) => (h && h.headers ? { ...row, config: { ...row.config, headers: { ...obj(row.config.headers), ...h.headers } } } : row);
   async function connect(row0) {
     let row = row0;
+    const help = await helperFor(row);
+    if (help && help.error) {
+      const had0 = live.get(row.key);
+      if (had0 && had0.session) { try { await had0.session.close(); } catch { /* gone */ } }
+      live.set(row.key, { sig: "helper", session: null, row, error: "The connector was not reached: " + help.error, tools: [], at: Date.now() });
+      return null;
+    }
     // (A web server signed in from the Connectors page or /mcp: its token as the Authorization header, unless its
     // configuration sets one itself.)
     if ((row.type === "http" || row.type === "sse") && !hasAuthHeader(row.config)) {
       const tok = await tokenFor(endpointOf(row.config), auths, fetchFn).catch(() => "");
       if (tok) row = { ...row, config: { ...row.config, headers: { ...obj(row.config.headers), Authorization: "Bearer " + tok } }, signedIn: true };
     }
+    // (The signature is the configuration as written, so a helper's fresh output alone does not reconnect.)
     const sig = JSON.stringify([row.type, row.config, row.timeout]);
+    const base = row;
+    row = withHelper(row, help);
     const had = live.get(row.key);
     // (One that failed is tried again by /mcp's Reconnect, or when its configuration changes; not before every message.)
     if (had && had.sig === sig) return had.connecting || null;
@@ -281,12 +342,18 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       for (let i = 0; ; i++) {
         try { s = await connectInline(row.name, row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key }); }
         catch (e) { s = { error: String((e && e.message) || e) }; }
+        // (A 401 or 403 with a headersHelper: run it again and try once more.)
+        if (s.error && help && help.headers && authError(s.error) && !rec.helperRetried && live.get(row.key) === rec) {
+          rec.helperRetried = true;
+          const again = await helperFor(base, { fresh: true });
+          if (again && again.headers) { row = withHelper(base, again); rec.row = row; continue; }
+        }
         if (!s.error || !remote || i >= FIRST_TRIES || !transientError(s.error) || live.get(row.key) !== rec) break;
         await wait(BACKOFF_MS * 2 ** i);
       }
       if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
       if (s.error && row.type === "stdio") s.error = startError(s.error);
-      if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true); return; }
+      if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers); return; }
       rec.session = s;
       watch(rec, s);
     })().finally(() => { rec.connecting = null; });
@@ -336,7 +403,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const pl = typeof plugins === "function" ? plugins() : plugins;
       const ch = choices();
       perms = ch.tools || {};
-      rows = readServers({ home, folder, env, plugins: pl, choices: ch });
+      rows = readServers({ home, folder, env, plugins: pl, choices: ch, trusted: trust });
       const want = new Set(rows.filter((r) => r.status === "ready").map((r) => r.key));
       for (const k of [...live.keys()]) if (!want.has(k)) await closeKey(k);
       await Promise.all(rows.filter((r) => r.status === "ready").map((r) => connect(r)));
@@ -395,10 +462,13 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     },
     waiting() { return Array.isArray(acct.connectorsWaiting) ? acct.connectorsWaiting.slice(0, 20) : []; },
     account() { return acct; },
+    /** Whether the folder's settings are trusted ("Trust this folder's settings"), from each turn. */
+    setTrusted(v) { trust = v === true; },
+    trusted() { return trust; },
     /** The folder's .mcp.json servers waiting for approval, read now without starting anything: [{ name, kind, shown }]. */
     pending() {
       const pl = typeof plugins === "function" ? plugins() : plugins;
-      return readServers({ home, folder, env, plugins: pl, choices: choices() }).filter((r) => r.scope === "project" && r.status === "pending").map((r) => ({ name: r.name, kind: r.type === "stdio" ? "computer" : "web", shown: r.shown }));
+      return readServers({ home, folder, env, plugins: pl, choices: choices(), trusted: trust }).filter((r) => r.scope === "project" && r.status === "pending").map((r) => ({ name: r.name, kind: r.type === "stdio" ? "computer" : "web", shown: r.shown }));
     },
     /** The other app's servers that can be imported (its settings file read now): { ok, why?, servers: [{ name, kind, shown, ok, why? }] }. */
     importable() {
@@ -483,7 +553,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         if (!w.ok) return w;
         for (const k of ["approved", "rejected", "disabled", "enabled"]) c[k] = drop(c[k], r.name);
         delete c.tools[r.name];
-        auths.clear(endpointOf(r.config));
+        await revokeAndClear(endpointOf(r.config), auths, fetchFn).catch(() => auths.clear(endpointOf(r.config)));
         await closeKey(r.key);
       } else if (a === "tool") {
         // (One tool's Ask, Always allow or Never; tool "*" every tool of the server.)
@@ -497,14 +567,14 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const r = named[0];
         if (name === "all" || !(r.type === "http" || r.type === "sse")) return { ok: false, why: "Only a web connector signs in." };
         let s;
-        try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: auths, fetchFn }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+        try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: auths, fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (!s || s.error) return { ok: false, why: (s && s.error) || "The sign-in could not be started." };
         signing.set(r.name, true);
         Promise.resolve(s.finished).then(async (f) => { signing.delete(r.name); if (f && f.ok) { await closeKey(r.key); await this.sync().catch(() => null); } }, () => signing.delete(r.name));
         return { ok: true, signIn: s.url };
       } else if (a === "signout") {
         // (Clear sign-in.)
-        for (const r of named) { auths.clear(endpointOf(r.config)); await closeKey(r.key); }
+        for (const r of named) { await revokeAndClear(endpointOf(r.config), auths, fetchFn).catch(() => auths.clear(endpointOf(r.config))); await closeKey(r.key); }
       } else return { ok: false, why: "Unknown action " + a };
       writeChoices(choicesFile, c);
       await this.sync();

@@ -1752,7 +1752,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(MCP_COOKIE + "="));
     if (url.searchParams.get("error")) return Response.redirect(back + "?connector=failed", 302);
-    try { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", fetchFn }); }
+    try { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); }
     catch { return Response.redirect(back + "?connector=failed", 302); }
     return Response.redirect(back + "?connector=connected", 302);
   }

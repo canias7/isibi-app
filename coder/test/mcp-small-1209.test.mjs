@@ -49,7 +49,7 @@ test("MS1 reset-project-choices forgets approvals and rejections; settings appro
   mkdirSync(join(c.folder, ".coder")); writeFileSync(join(c.folder, ".coder", "settings.json"), JSON.stringify({ enabledMcpjsonServers: ["s"] }));
   mkdirSync(dirname(c.choicesFile), { recursive: true });
   writeFileSync(c.choicesFile, JSON.stringify({ approved: ["a"], rejected: ["b"], disabled: ["x"], tools: { a: { t: "block" } } }));
-  const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, spawn: noSpawn, platform: "darwin" });
+  const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, spawn: noSpawn, platform: "darwin", trusted: true });
   try {
     let st = await mcp.sync();
     assert.equal(st.find((x) => x.name === "b").status, "rejected");

@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Safer connector sign-ins, real sign-out, headersHelper per connector, folder trust
+
+- **What was wrong:** connector sign-ins did not check which server answered, would send tokens to a plain http address or
+  follow a redirect, and two refreshes at once could lose the refresh token. "Clear sign-in" only forgot the tokens on this
+  computer. A web connector could not run its own headersHelper. A folder's own settings could approve its shared
+  connectors before you trusted the folder.
+- **What changed:** sign-ins check the answer's issuer, use https token addresses only (http only to this computer), never
+  follow a redirect on a token call, and refresh one at a time (on your computer and in the Worker). A connector's `oauth`
+  setting can pin `scopes` or give an `authServerMetadataUrl`. "Clear sign-in" (and Remove) now asks the server to revoke the
+  tokens first when it offers that. A web connector can have its own `headersHelper` command: 10 second limit, given the
+  connector's name and address, run again and tried once more on a 401 or 403, no secret variables passed to it. A shared
+  (.mcp.json) connector's approvals from the folder's own settings, and its headersHelper, count only once "Trust this
+  folder's settings" is on; approving it yourself in /mcp still works.
+- **Tests:** coder/test/mcp-auth-1209.test.mjs.
+
 ## 2026-12-09: Self-paced /loop wake-ups: folded no-change runs, Ctrl+C, monitor hint, /usage, new label
 
 The five gaps you approved, in a local chat's self-paced /loop:
