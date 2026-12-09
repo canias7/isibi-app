@@ -23,6 +23,16 @@
  *   upload_image           a screenshot (by its id) into a file field, or dropped on an element or a point
  *   update_plan            the sites and steps Coder plans: one card approves all its sites for the chat
  *   browser_batch          several of these in one call
+ *   preview_start          (2026-12-09; the reference app's built-in browser) one step: start the project's dev server from
+ *                          .coder/launch.json (name, or its only/first configuration), wait until it answers, open it in the
+ *                          browser and return its address; one already running is just opened. With url: open that address
+ *                          (the site check applies) and return the tab.
+ *   request_access         (2026-12-09; the reference app's built-in browser) when a browser tool says a site is not allowed
+ *                          yet, ask the owner: "Allow the browser to use <site>?" Allow or Deny. scope "site" (the default)
+ *                          remembers Allow (Always allow: Browser(domain:<site>) on the owner's rules, else for this chat);
+ *                          scope "once" allows the next opening only. Auto mode allows without the card, as navigate does.
+ * LOCAL ADDRESSES (2026-12-09; the reference app's desktop docs, "Approve Claude's actions on a site": "Your local dev
+ * servers and project files don't need approval"): localhost, *.localhost, 127.0.0.1 and ::1 never ask.
  * SITES (2026-11-30; Claude in Chrome's per-site permission): the first time navigate goes to a host in a chat, the owner is
  * asked ("Coder wants to use <site>": Allow once, Allow for this chat, Deny); Auto mode goes without the card (a note says
  * so); the owner's Browser(domain:…) rules deny, ask or allow first (coder-perms.mjs browserSiteDecision).
@@ -110,6 +120,8 @@ export const CHROME_TOOLS = Object.freeze([
   fn("upload_image", "Upload a screenshot taken earlier (its id, from computer screenshot or zoom) into a page: into a file field (ref), or dropped on an element (ref) or a point (coordinate), as a drag and drop.", { imageId: { type: "string" }, ref: { type: "string" }, coordinate: xy("Where to drop it"), filename: { type: "string", description: "The file's name (screenshot.png when omitted)" }, tabId }, ["imageId"]),
   fn("update_plan", "Before a browser task, tell the owner the sites you will use and the steps you plan. One card asks them; once approved, those sites need no other question in this chat.", { domains: { type: "array", minItems: 1, maxItems: 20, items: { type: "string" }, description: "The sites (example.com)" }, approach: { type: "array", minItems: 1, maxItems: 20, items: { type: "string" }, description: "The steps, in a few words each" } }, ["domains", "approach"]),
   fn("gif_creator", "Record the browser as an animated GIF, per tab: start_recording, then use the browser (a frame is taken after each step, with where a click went and what the step did, and one a second while the page changes), then stop_recording, then export. export with download: true saves the GIF into the working directory (filename, recording.gif when omitted) and shows it in the chat; you can then commit it or send it with send_user_file. export with coordinate drops it on the page there instead. clear forgets the recording. At most " + GIF_FRAMES_MAX + " frames (in-between ones are dropped past that), " + GIF_MAX_W + "×" + GIF_MAX_H + " pixels and " + Math.round(GIF_BYTES_MAX / 1024 / 1024) + " MB. In Plan mode the owner is asked first.", { action: { type: "string", enum: ["start_recording", "stop_recording", "export", "clear"] }, download: { type: "boolean", description: "export: save the GIF into the working directory" }, filename: { type: "string", description: "export: the file's name (.gif)" }, coordinate: xy("export: drop the GIF on the page at this point instead"), options: { type: "object", description: "export: what to draw on the frames (all on when omitted)", properties: { showClickIndicators: { type: "boolean" }, showDragPaths: { type: "boolean" }, showActionLabels: { type: "boolean" }, showProgressBar: { type: "boolean" }, quality: { type: "integer", minimum: 1, maximum: 30, description: "1 to 30, lower is better (fewer colours, a smaller file, when higher); full colour when omitted" } } }, tabId }, ["action"]),
+  fn("preview_start", "Start this project's dev server and open it in the browser, in one step: the server named in .coder/launch.json (name; its only or first configuration when omitted) is started, waited for until it answers, and opened; one already running is just opened. Returns its address. With url instead, opens that address in the browser and returns the tab (a new site may need the owner's approval).", { name: { type: "string", description: "The configuration's name in .coder/launch.json" }, url: { type: "string", description: "Open this address instead of starting a server" } }),
+  fn("request_access", "Ask the owner to allow the browser to use a site, when a browser tool answered that the site is not allowed yet. The owner gets a card (Allow or Deny); wait for it, then retry the tool. scope \"site\" (the default) keeps the approval for that site; \"once\" allows the next opening only. If the owner denies, tell them and move on: don't retry.", { url: { type: "string", description: "The site's address (https://example.com)" }, scope: { type: "string", enum: ["once", "site"] } }, ["url"]),
   fn("browser_batch", "Run several browser steps in one call, in order, stopping at the first that fails. Each step: { tool, input } with tool one of " + "tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, upload_image, gif_creator" + ".", { actions: { type: "array", minItems: 1, maxItems: BATCH_MAX, items: { type: "object", properties: { tool: { type: "string" }, input: { type: "object" } }, required: ["tool"] } } }, ["actions"]),
 ]);
 const BATCH_TOOLS = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "upload_image", "gif_creator"]);
@@ -243,6 +255,8 @@ export function chromeState(hub) {
   return st;
 }
 /** A host as a site's name ("" for none: about:blank, data:). */
+/** A local address (localhost, *.localhost, 127.0.0.1, ::1): the owner's own dev servers, never asked about. */
+export function isLocalHost(h) { h = String(h || "").toLowerCase().replace(/^\[|\]$/g, ""); return h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1"; }
 export function siteOfUrl(u) { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.hostname.toLowerCase() : ""; } catch { return ""; } }
 const keepShot = (st, pic) => {
   const id = "ss_" + (++st.shotSeq);
@@ -276,7 +290,7 @@ export async function chromeTool(name, ctx) {
   const say = (text, ok = true) => { emit({ type: "result", id, code: ok ? 0 : 1, output: String(text).slice(0, 2000), ...(ok && thumbs && thumbs.length ? { thumbs } : {}) }); reply(text); return ""; };
   const args = ctx.args && typeof ctx.args === "object" ? ctx.args : {};
   if (name === "gif_creator") emit({ type: "bash", id, tool: "browser", verb: "Use", command: "Browser: gif_creator" + (GIF_ACTIONS.includes(args.action) ? " (" + String(args.action).replace("_", " ") + ")" : "") });
-  else emit({ type: "bash", id, tool: "browser", verb: name === "navigate" ? "Open" : name === "read_page" || name === "get_page_text" || name === "find" || name.startsWith("read_") ? "Look" : name === "javascript_tool" ? "Run" : name === "file_upload" || name === "upload_image" ? "Upload" : name === "update_plan" ? "Plan" : "Use", command: scrub(String(args.url || args.text || args.query || args.action || (Array.isArray(args.domains) ? args.domains.join(", ") : "") || name)).slice(0, 120) });
+  else emit({ type: "bash", id, tool: "browser", verb: name === "navigate" ? "Open" : name === "read_page" || name === "get_page_text" || name === "find" || name.startsWith("read_") ? "Look" : name === "javascript_tool" ? "Run" : name === "file_upload" || name === "upload_image" ? "Upload" : name === "update_plan" ? "Plan" : name === "preview_start" ? "Preview" : name === "request_access" ? "Ask" : "Use", command: scrub(String(args.url || args.text || args.query || args.action || (Array.isArray(args.domains) ? args.domains.join(", ") : "") || name)).slice(0, 120) });
   const respell = respellNote(name, args);
   if (respell) return say(respell, false);
   if (!hub || typeof hub.act !== "function") return say("error: there is no browser on this computer (Coder's small machine has none): use web_fetch and web_search instead", false);
@@ -339,6 +353,8 @@ async function siteGate(url, { st, ctx }) {
   if (!host) { if (/^https?:/i.test(String(url))) throw new Error("that address has no site Coder can read: " + String(url).slice(0, 200) + ". Give a full address such as https://example.com/page."); return; }
   const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(host) || {} : {};
   if (rule.verdict === "deny") throw new Error("the owner's rule " + rule.rule + " blocks " + host + ": don't use that site, and don't reach it another way.");
+  if (isLocalHost(host)) return;
+  if (st.once && st.once.has(host)) { st.once.delete(host); return; }
   const cat = siteCategory(host);
   const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
   if ((cat === "adult" || cat === "piracy") && !named) {
@@ -358,6 +374,36 @@ async function siteGate(url, { st, ctx }) {
   const got = await askSite(ctx, card);
   if (got === "chat" || got === "forever") st.sites.set(host, "chat");
   if (got === "forever" && typeof ctx.addRule === "function") ctx.addRule("Browser(domain:" + host + ")");
+}
+
+/**
+ * request_access (the reference app's built-in browser): the owner's card "Allow the browser to use <site>?" (Allow, Deny).
+ * The owner's rules, blocked categories and financial sites are as for navigate. Returns what the model is told.
+ */
+async function accessGate(rawUrl, scope, { st, ctx }) {
+  const url = navTarget(String(rawUrl || "").trim());
+  const host = siteOfUrl(url);
+  if (!host) throw new Error("give url: the site's address (https://example.com)");
+  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(host) || {} : {};
+  if (rule.verdict === "deny") throw new Error("the owner's rule " + rule.rule + " blocks " + host + ": don't use that site, and don't reach it another way.");
+  if (isLocalHost(host)) return host + " is a local address: it needs no approval. Go ahead.";
+  const cat = siteCategory(host);
+  const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
+  if ((cat === "adult" || cat === "piracy") && !named) throw new Error(blockedNote(host, cat));
+  const financial = cat === "financial";
+  if ((rule.verdict === "allow" && (!financial || named)) || (rule.verdict !== "ask" && !financial && st.sites.get(host) === "chat")) return host + " is already allowed. Retry the browser step.";
+  if (rule.verdict !== "ask" && ctx.auto && !financial && !ctx.browserDefault) {
+    st.sites.set(host, "chat");
+    ctx.emit({ type: "note", text: "Auto mode: Coder's browser may use " + host + " without asking." });
+    return host + " is allowed (Auto mode). Retry the browser step.";
+  }
+  const once = scope === "once";
+  const card = { tool: "browser_access", id: ctx.id, site: host, url: String(url).slice(0, 500), scope: once ? "once" : "site", what: "Allow the browser to use " + host + "?", why: once ? "Allows the next opening of " + host + " only." : "Allow is remembered: the browser won't ask again for " + host + ".", told: "The owner did not allow " + host + " in the browser.", ...(financial ? { financial: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
+  const got = await askSite(ctx, card);
+  if (once || got === "once") { (st.once || (st.once = new Set())).add(host); return "The owner allowed " + host + " once. Retry the browser step now."; }
+  st.sites.set(host, "chat");
+  if (got === "forever" && typeof ctx.addRule === "function") { ctx.addRule("Browser(domain:" + host + ")"); return "The owner allowed " + host + "; it is remembered, so the browser won't ask again. Retry the browser step."; }
+  return "The owner allowed " + host + " for this chat. Retry the browser step.";
 }
 
 /**
@@ -492,7 +538,7 @@ async function stepOne(name, args, { hub, st, ctx }) {
   const tabs = st.tabs;
   const lane = laneOf(args);
   if (lane < 0) throw new Error("tabId is 1 to " + TABS_MAX);
-  if (lane > 0 && !tabs.has(lane) && !["tabs_context_mcp", "tabs_create_mcp", "browser_batch", "update_plan"].includes(name)) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)");
+  if (lane > 0 && !tabs.has(lane) && !["tabs_context_mcp", "tabs_create_mcp", "browser_batch", "update_plan", "preview_start", "request_access"].includes(name)) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)");
   const guard = (t, scan = true) => guardPage(t, { hub, lane, ctx, st, scan });
   const page = (r) => guard(String(r.text || ""));
   const cc = (op, a = {}) => { if (typeof hub.cc !== "function") throw new Error("that is not available in this browser"); return hub.cc(op, a, lane); };
@@ -519,6 +565,20 @@ async function stepOne(name, args, { hub, st, ctx }) {
     if (u === "back") return page(await hub.act({ action: "back" }, lane));
     await siteGate(navTarget(u), { st, ctx });
     return page(await hub.act({ action: "open", url: u }, lane));
+  }
+  if (name === "request_access") return accessGate(args.url, args.scope, { st, ctx });
+  if (name === "preview_start") {
+    const u = String(args.url || "").trim();
+    if (u) {
+      await siteGate(navTarget(u), { st, ctx });
+      const r = await hub.act({ action: "open", url: u }, lane);
+      return JSON.stringify({ tabId: lane + 1, url: navTarget(u) }) + "\n\n" + await page(r);
+    }
+    if (typeof hub.cc !== "function") throw new Error("this browser can't start dev servers: preview_start works in a local chat in the desktop app");
+    const r = await hub.cc("previewStart", { name: String(args.name || "").trim() }, lane);
+    const where = String(r.url || "");
+    const head = (r.already ? r.name + " is already running at " + where + "; opened it in the browser." : "Started " + r.name + " (.coder/launch.json)" + (r.moved ? " on port " + r.port + " (its port was in use)" : "") + "; it answers at " + where + " and is open in the browser.") + "\n" + JSON.stringify({ name: r.name, url: where, tabId: lane + 1 });
+    return head + "\n\n" + await guard(String(r.text || ""));
   }
   if (name === "update_plan") {
     const sites = [...new Set((Array.isArray(args.domains) ? args.domains : []).map((d) => siteOfUrl(/^[a-z]+:\/\//i.test(String(d)) ? String(d) : "https://" + String(d).trim())).filter(Boolean))].slice(0, 20);

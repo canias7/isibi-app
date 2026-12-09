@@ -3785,10 +3785,12 @@
   function cmdHTML(e, r, state, key) {
     const open = !!S.open[key];
     const notYet = state === 'wait' || (state === 'bad' && neverRan(r));
+    // (A WRITE OR EDIT THAT FAILED OR WAS REFUSED wrote nothing: "Write a.bin ✕ error", never "Wrote" beside the error. 2026-12-09.)
+    const fileFailed = state === 'bad' && /^(write|edit|notebook_edit)$/.test(String(e.tool || ''));
     // File and web tools say what they did: Read, Edited, Wrote, Searched… (2026-11-05).
     // (A GitHub connector tool's step: "GitHub · Create pull request", as a connector tool's.)
     const ghVerb = !GLOOPY && GH_STEP[e.tool] ? 'GitHub · ' + (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]) : '';
-    const verbOwn = e.verb ? (state === 'run' ? e.verb.replace(/^Read$/, 'Reading').replace(/^Wrote$/, 'Writing').replace(/^Edited$/, 'Editing').replace(/^Searched/, 'Searching').replace(/^Found$/, 'Finding').replace(/^Fetched$/, 'Fetching').replace(/^Opened$/, 'Opening').replace(/^Looked at$/, 'Looking at').replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering').replace(/^Typed into$/, 'Typing into').replace(/^Typed$/, 'Typing').replace(/^Pressed$/, 'Pressing').replace(/^Chose in$/, 'Choosing in').replace(/^Chose$/, 'Choosing').replace(/^Scrolled$/, 'Scrolling').replace(/^Went back$/, 'Going back') : notYet ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
+    const verbOwn = e.verb ? (state === 'run' ? e.verb.replace(/^Read$/, 'Reading').replace(/^Wrote$/, 'Writing').replace(/^Edited$/, 'Editing').replace(/^Searched/, 'Searching').replace(/^Found$/, 'Finding').replace(/^Fetched$/, 'Fetching').replace(/^Opened$/, 'Opening').replace(/^Looked at$/, 'Looking at').replace(/^Clicked$/, 'Clicking').replace(/^Hovered$/, 'Hovering').replace(/^Typed into$/, 'Typing into').replace(/^Typed$/, 'Typing').replace(/^Pressed$/, 'Pressing').replace(/^Chose in$/, 'Choosing in').replace(/^Chose$/, 'Choosing').replace(/^Scrolled$/, 'Scrolling').replace(/^Went back$/, 'Going back') : notYet || fileFailed ? presentVerb(e.verb) : e.verb) : state === 'run' ? 'Running' : notYet ? 'Run' : 'Ran';
     const verb = ghVerb ? esc(ghVerb) : verbOwn;
     // WHAT A BROWSER STEP DID, said in words once it is done ("Clicked “Go”"), in place of its verb and the element's number.
     const said = r && typeof r.label === 'string' && r.label ? r.label : '';
@@ -7778,6 +7780,8 @@
     // (Coder's browser, a site the first time in a chat and a browser plan: the reference app in Chrome's own choices. 2026-11-30.)
     // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Permission rules page. Round 2, 2026-11-30; the page named, live retest 1130c.)
     if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ...(e.keep ? [['forever', 'Always allow']] : []), ['no', 'Deny']];
+    // (request_access, the reference app's built-in browser, 2026-12-09: Allow or Deny; Allow is remembered unless asked once.)
+    if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
@@ -7918,6 +7922,7 @@
     // (the reference app's exit prompt, "keep or remove the worktree": what removing would lose, by name. 2026-11-30.)
     if (e.tool === 'exit_worktree' && e.keepRemove) return { icon: PL_ICON.tool, verb: 'Keep or remove the worktree', obj: e.path || '', mono: true, detail: [e.branch ? 'Branch ' + e.branch : '', why].filter(Boolean), list: wtLostHTML(e) };
     if (e.tool === 'browser_site') return { icon: PL_ICON.globe, verb: 'Coder wants to use', obj: e.site || '', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', 'In Coder’s own browser'].filter(Boolean) };
+    if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
     if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) return { icon: PL_ICON.file, verb: (PERM_TITLE[e.tool] || 'Read'), obj: e.path || '', mono: true, detail: [why].filter(Boolean) };
@@ -7940,7 +7945,7 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_plan', 'browser_risk', 'exit_worktree'];
+  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -7955,6 +7960,8 @@
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
     if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Permission rules page';
+    if (c === 'always' && e.tool === 'browser_access') return '<span class="cd-perm-ok">Allowed</span> · ' + esc(e.site || '') + ' for this chat';
+    if (c === 'forever' && e.tool === 'browser_access') return '<span class="cd-perm-ok">Allowed</span> · remembered as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Permission rules page';
     if (c === 'always' && e.tool === 'browser_plan') return '<span class="cd-perm-ok">Plan approved</span> · its sites are allowed for this chat';
     if (c === 'always') return '<span class="cd-perm-ok">Always allowed</span> for ' + scope;
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">Allowed</span> · Accept edits from now on';

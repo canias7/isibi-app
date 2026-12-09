@@ -209,6 +209,22 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           return { items, total };
         }
         if (op === "forward") { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); await wait(300); return look(v, "Went forward"); }
+        // preview_start (2026-12-09): the dev server of .coder/launch.json (by name, else the only or first one) started,
+        // waited for and opened here; one already running is just opened.
+        if (op === "previewStart") {
+          const list = desk.previewList({ folder });
+          if (list.errors && list.errors.length) throw new Error(list.errors[0]);
+          const cs = list.configurations || [];
+          if (!cs.length) throw new Error(list.found ? ".coder/launch.json has no configurations: add one for this project's dev command" : "this folder has no .coder/launch.json: create one for this project's dev command (look at package.json and the like), then call preview_start again");
+          const want = String(a.name || "");
+          const c = want ? cs.find((x) => x.name === want) : cs[0];
+          if (!c) throw new Error("no configuration named " + JSON.stringify(want) + " in .coder/launch.json (there are: " + cs.map((x) => x.name).join(", ") + ")");
+          const r = await desk.previewStart({ folder, name: c.name, open: false });
+          showMe();
+          await wc.loadURL(r.url).catch(() => {});
+          const seen = await look(v, (c.running ? "Opened " : "Started and opened ") + r.url);
+          return { name: c.name, url: r.url, port: r.port, moved: !!r.moved, already: !!c.running, text: seen.text, shot: seen.shot };
+        }
         if (op === "hidden") return { hidden: [] };
         if (op === "closeAll") return { ok: true };
         if (op === "elInfo") {

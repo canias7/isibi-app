@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Start the app in one step, ask before a new site, and a refused Write shown as failed
+
+- **preview_start.** In a local chat, Coder can start the project's dev server and open it in the Browser pane in
+  one step: it reads `.coder/launch.json` (the named server, or the first one), starts it, waits until it answers,
+  opens it and says its address. If it is already running, it just opens it. Given an address instead, it opens that.
+- **request_access.** When the browser says a site is not allowed yet, Coder can ask you with a card: "Allow the
+  browser to use news.example?" with Allow and Deny. Allow is remembered (saved on the Permission rules page), so it
+  never asks again for that site. The old first-visit card (Allow once, Allow for this chat, Always allow, Deny), the
+  browser plan card and the high-risk step checks all stay as they were; Auto mode still goes without the card.
+- **Your own dev servers never ask.** localhost, `*.localhost`, 127.0.0.1 and ::1 open without a card, as the
+  reference app does.
+- **A refused Write no longer says "Wrote".** A Write or Edit that failed or was refused (not UTF-8, a credentials
+  file, text not found) shows "Write data.bin ✕ error", like a refused Edit, instead of "Wrote … ✕ error".
+- Tests: `coder/test/browser-preview-1209.test.mjs`.
+
 ## 2026-12-09: Connectors, web fetch, workflows and the task list match the reference app (batch 8)
 
 - **The task list can be folded.** The tasks panel has a header you click (or press Ctrl+T) to hide or show it; it
