@@ -326,7 +326,16 @@
 
   // DISCONNECT GITHUB (like the reference app's, under its connectors): Coder forgets its copy of the sign-in; it is not cancelled
   // on GitHub (the reference app: "the token remains valid on GitHub. To invalidate the token itself, revoke it on GitHub").
-  const GH_OFF_TEXT = 'Coder forgets its copy of your GitHub sign-in. Chats on your computer don\'t use it, and it can\'t be connected again from here. The sign-in itself stays valid on GitHub: to cancel it there, remove Coder under GitHub\'s Settings > Applications > Authorized GitHub Apps.';
+  const GH_OFF_TEXT = 'Coder forgets its copy of your GitHub sign-in. You can connect it again in Settings. The sign-in itself stays valid on GitHub: to cancel it there, remove Coder under GitHub\'s Settings > Applications > Authorized GitHub Apps.';
+  // CONNECT GITHUB AGAIN (live test, 2026-12-10: the local repository picker pointed to Settings, which had no way to connect):
+  // the server's GitHub App sign-in (GET /github/start), opened in this window. In the desktop app GitHub's sign-in pages stay in
+  // the window (desktop/links.js GITHUB_INSIDE) and its return comes back here with ?github=connected.
+  async function connectGithub() {
+    const r = await call('/github/start');
+    if (r.status === 200 && r.data && r.data.url) { location.href = r.data.url; return true; }
+    S.error = (r.data && r.data.error) || 'GitHub could not be opened. Try again.'; draw();
+    return false;
+  }
   async function disconnectGithub() {
     if (!(await askSure('Disconnect GitHub?', GH_OFF_TEXT, 'Disconnect'))) return;
     const r = await call('/github/disconnect', { method: 'POST' });
@@ -1401,6 +1410,11 @@
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
+        // GITHUB (live test, 2026-12-10): connect it here (for the repository picker and pull requests), see who, disconnect.
+        '<div class="cd-set-head">GitHub</div>' +
+        (S.github && S.github.connected
+          ? '<div class="cd-set-row" id="cdSetGh"><span><b>Connected</b><br>As <b id="cdSetGhLogin">' + esc(S.github.login || '') + '</b>. Used to list and clone your repositories.</span><button type="button" class="cd-set-btn" id="cdSetGhOff">Disconnect</button></div>'
+          : '<div class="cd-set-row" id="cdSetGh"><span><b>Not connected</b><br>Connect GitHub to list and clone your repositories.</span><button type="button" class="cd-set-btn" id="cdSetGhOn">Connect GitHub</button></div>') +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -1476,6 +1490,9 @@
       const $ = (id) => box.querySelector('#' + id);
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
+      { const on = $('cdSetGhOn'), off = $('cdSetGhOff');
+        if (on) on.onclick = async () => { on.disabled = true; if (!(await connectGithub())) { err = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; paint(); } };
+        if (off) off.onclick = async () => { await disconnectGithub(); if (!(S.github && S.github.connected)) { note = 'GitHub was disconnected.'; err = ''; } paint(); }; }
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       rcSettingsWire(box, paint);
       $('cdSetFbDraft').onchange = async (e) => {
@@ -2863,6 +2880,9 @@
       // (A MESSAGE SENT WHILE A LOCAL CHAT WAS STILL LOADING goes out too, 2026-12-05: this branch left before the line below
       // that sends it, so Enter pressed in a local chat just clicked stayed in the box and nothing was sent. After the look for
       // a turn already running there, so it waits in line behind one.)
+      // (IN THE PHONE APP, a chat of another computer with Remote Control on, that computer online: the remote view instead of
+      // "This chat lives on …". Live test, 2026-12-10: the restored last chat showed only that line.)
+      if (IN_PHONE_APP && !localHere(S.project)) rcpAutoOpen(id).catch(() => {});
       localAttach(id).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); } });
       // (ITS "Sandboxed" MARK, from how the folder's sandbox is set now: sbxOpen.)
       if (!GLOOPY) sbxOpen(S.project, false).catch(() => {});
@@ -8878,7 +8898,7 @@
 
   function composerHTML() {
     // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
-    if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p></div>';
+    if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
@@ -9094,7 +9114,7 @@
   function nlRepoMenuHTML() {
     const L = S.local || {};
     const gh = S.github && S.github.connected;
-    const body = !gh ? '<p class="cd-nl-note">Connect GitHub in Settings to list your repositories.</p>'
+    const body = !gh ? '<p class="cd-nl-note">Connect GitHub to list your repositories.</p><button type="button" role="menuitem" class="cd-nl-item" id="cdNlGhConnect" data-gh-connect><span>Connect GitHub</span></button>'
       : S.repos == null ? '<p class="cd-nl-note">Loading…</p>'
       : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
       : S.repos.map((x) => '<button type="button" role="menuitem" class="cd-nl-item cd-nl-repo" ' + (S.nlMenu === 'extra' ? 'data-extra' : 'data-clone') + '="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : '') + '><span>' + esc(x.repo) + '</span>' + (L.cloning === x.repo ? '<small>Cloning…</small>' : '') + '</button>').join('');
@@ -10528,9 +10548,16 @@
     const p = S.project;
     if (!DESKTOP_REMOTE) return note('Remote Control works in the desktop app, for chats on this computer.');
     if (!p || p.where !== 'local' || !localHere(p)) return note('Remote Control is for a chat on this computer. Open one first.');
-    const name = String(text || '').replace(/^\/(rc|remote-control)\s*/i, '');
-    if (rcIsOn(p.id)) return rcPanel(p);
-    return rcToggle(p.id, true, name || p.title || '');
+    const name = String(text || '').replace(/^\/(rc|remote-control)\s*/i, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    // (THE NAME RENAMES THE CHAT, live test 2026-12-10: "/rc <name>" left the chat called "hi". As /rename, so the phone sees it.)
+    if (rcIsOn(p.id)) { if (name) { const c = RC.on.get(p.id); if (c) c.name = name; delete RC.sentHash[p.id]; rcRename(name); } return rcPanel(p); }
+    return rcToggle(p.id, true, name || p.title || '').then((ok) => { if (ok && name) return rcRename(name); return ok; });
+  }
+  async function rcRename(name) {
+    if (!S.project || (S.project.title === name && S.project.titleCustom)) return;
+    await renameCmd(name);
+    if (S.project) delete RC.sentHash[S.project.id];
+    rcSoon(0);
   }
   function rcPillHTML(p) {
     if (GLOOPY || !DESKTOP_REMOTE || !p || p.where !== 'local' || !rcIsOn(p.id)) return '';
@@ -10692,9 +10719,12 @@
     if (GLOOPY || !IN_PHONE_APP) return;
     clearTimeout(RCP.timer);
     const r = await rcpCall('list');
+    const had = S.project ? JSON.stringify(rcpKeyOf(S.project.id)) : '';
     RCP.err = r.status === 403 && r.data.code === 'off' ? 'off' : null;
     RCP.list = r.status === 200 && Array.isArray(r.data.computers) ? r.data.computers : RCP.err ? [] : RCP.list;
     drawSide();
+    // (The open chat's "Open in remote view" button comes and goes with the list.)
+    if (S.project && S.project.where === 'local' && JSON.stringify(rcpKeyOf(S.project.id)) !== had) draw();
     RCP.timer = setTimeout(() => { rcpRefresh().catch(() => {}); }, RCP.view ? 15000 : 5000);
   }
   function rcSideHTML() {
@@ -10706,6 +10736,18 @@
       '<div class="gf-rc-comp"><i class="gf-rc-dot' + (c.online ? ' is-on' : '') + '" title="' + (c.online ? 'Online' : 'Offline') + '"></i><b>' + esc(c.computer) + '</b>' + (c.online ? '' : '<em>' + esc((RC_ERRORS[c.reason] || RC_ERRORS.offline)[0]) + '</em>') + '</div>' +
       c.chats.map((x) => '<div class="gf-item gf-rc-item" role="button" tabindex="0" data-rc-open="' + esc(c.install + '.' + x.chat) + '" title="' + esc(x.title + ' · ' + x.folder) + '"><span class="gf-item-t">' + esc(x.title) + '</span>' +
         '<small class="gf-rc-where">' + esc(rcFolder(x.folder)) + (x.branch ? ' · ' + esc(x.branch) : '') + '</small>' + (x.waiting ? '<i class="gf-dot is-wait" title="Waiting for you"></i>' : x.status === 'working' ? '<i class="gf-dot" title="Coder is working"></i>' : '') + '</div>').join('') + '</div>').join('') + '</div>';
+  }
+  /** The phone app's Remote Control key (<computer>.<chat>) of a chat that has it on, from Recents' list; `online` too. */
+  function rcpKeyOf(id) {
+    if (GLOOPY || !IN_PHONE_APP || !id) return null;
+    for (const c of RCP.list || []) for (const x of c.chats || []) if (x && x.chat === id) return { key: c.install + '.' + x.chat, online: !!c.online };
+    return null;
+  }
+  async function rcpAutoOpen(id) {
+    if (!RCP.list) await rcpRefresh();
+    const k = rcpKeyOf(id);
+    if (!k || !k.online || !S.project || S.project.id !== id || RCP.view) return false;
+    rcpOpen(k.key); return true;
   }
   function rcSideWire(el) {
     if (GLOOPY || !IN_PHONE_APP) return;
@@ -10722,10 +10764,35 @@
       if (RCP.view !== V) return;
       const r = await rcpCall('chat?install=' + encodeURIComponent(install) + '&chat=' + encodeURIComponent(chat));
       V.data = r.status === 200 ? r.data : { error: r.data.code === 'off' ? RC_ERRORS.off : r.status === 404 ? null : RC_ERRORS.offline, gone: r.status === 404, chat: V.data && V.data.chat };
+      rcpPending(V);
       rcpPaint(V);
       V.timer = setTimeout(load, V.data && V.data.chat && V.data.chat.status === 'working' ? 1500 : 3000);
     };
+    V.load = () => { clearTimeout(V.timer); return load(); };
     rcpPaint(V); await load();
+  }
+  // THE PHONE'S OWN COMMANDS SHOW AT ONCE (live test, 2026-12-10: the mode highlight and a card cleared by Stop or an answer
+  // lagged one poll): applied to the view as soon as they are sent, and kept over the copies the computer has not caught up
+  // with yet (a few seconds at most), then the chat is asked for again straight away.
+  const RCP_PEND_MS = 10000;
+  function rcpPending(V, now) {
+    const c = V.data && V.data.chat, t = now || Date.now(), P = V.pend = V.pend || {};
+    if (!c) return;
+    if (P.mode && t < P.mode.until && c.mode !== P.mode.v) c.mode = P.mode.v; else delete P.mode;
+    for (const [pid, until] of Object.entries(P.cards || {})) { if (t >= until || !(c.cards || []).some((x) => x.pid === pid)) delete P.cards[pid]; }
+    if (P.cards) c.cards = (c.cards || []).filter((x) => !P.cards[x.pid]);
+    if (P.stop && t < P.stop && c.status === 'working') { c.status = 'idle'; c.cards = []; } else delete P.stop;
+  }
+  function rcpOptimistic(V, body, now) {
+    const c = V.data && V.data.chat, t = now || Date.now(), P = V.pend = V.pend || {};
+    if (!c) return;
+    if (body.kind === 'mode') P.mode = { v: body.mode, until: t + RCP_PEND_MS };
+    if (body.kind === 'answer') P.cards = { ...(P.cards || {}), [body.pid]: t + RCP_PEND_MS };
+    if (body.kind === 'stop') P.stop = t + RCP_PEND_MS;
+    // (Applied to the copy on screen; rcpPending keeps it over the next copies until the computer has caught up.)
+    if (P.mode) c.mode = P.mode.v;
+    if (P.cards) c.cards = (c.cards || []).filter((x) => !P.cards[x.pid]);
+    if (P.stop) { c.status = 'idle'; c.cards = []; }
   }
   function rcpErrHTML(V) {
     const d = V.data || {};
@@ -10767,11 +10834,11 @@
         '<form class="cd-rcv-form" id="cdRcvForm"><textarea id="cdRcvIn" rows="2" placeholder="' + (d.online ? 'Message Coder on ' + esc(d.computer || 'your computer') : 'Computer offline: your message is kept and sent when it reconnects') + '"></textarea><button type="submit" class="cd-rcv-send">Send</button></form>' +
         (V.note ? '<p class="cd-rcv-note">' + esc(V.note) + '</p>' : '') : '');
     const box = V.wrap.querySelector('#cdRcvIn'); if (box) box.value = draft;
-    const cmd = async (body) => { const r = await rcpCall('command', { method: 'POST', body: JSON.stringify({ install: V.install, chat: V.chat, ...body }) }); V.note = r.status === 200 ? (r.data.queued ? 'Queued: sends when the computer is back.' : '') : (r.data && r.data.error) || 'That could not be sent.'; return r; };
+    const cmd = async (body) => { const r = await rcpCall('command', { method: 'POST', body: JSON.stringify({ install: V.install, chat: V.chat, ...body }) }); V.note = r.status === 200 ? (r.data.queued ? 'Queued: sends when the computer is back.' : '') : (r.data && r.data.error) || 'That could not be sent.'; if (r.status === 200) { rcpOptimistic(V, body); if (V.load) setTimeout(() => { V.load().catch(() => {}); }, 0); } return r; };
     const on = (sel, ev, fn) => V.wrap.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on('#cdRcvForm', 'submit', async (e) => { e.preventDefault(); const t = String((V.wrap.querySelector('#cdRcvIn') || {}).value || '').trim(); if (!t || V.sending) return; V.sending = true; const r = await cmd({ kind: 'send', text: t }); V.sending = false; if (r.status === 200) { V.wrap.querySelector('#cdRcvIn').value = ''; V.draft = ''; } rcpPaint(V); });
     on('#cdRcvStop', 'click', async () => { await cmd({ kind: 'stop' }); rcpPaint(V); });
-    on('[data-rcv-mode]', 'click', async (e) => { const m = e.currentTarget.dataset.rcvMode; if (c) c.mode = m; await cmd({ kind: 'mode', mode: m }); rcpPaint(V); });
+    on('[data-rcv-mode]', 'click', async (e) => { const m = e.currentTarget.dataset.rcvMode; if (c) c.mode = m; rcpPaint(V); await cmd({ kind: 'mode', mode: m }); rcpPaint(V); });
     on('.cd-rcv-opt input', 'change', (e) => { const card = e.currentTarget.closest('[data-rcv-pid]').dataset.rcvPid, q = e.currentTarget.dataset.q; const p = V.picks[card] = V.picks[card] || {}; if (e.currentTarget.type === 'radio') for (const k of Object.keys(p)) if (k.startsWith(q + ':')) delete p[k]; p[q + ':' + e.currentTarget.value] = e.currentTarget.checked; });
     on('[data-rcv-ans]', 'click', async (e) => {
       const card = e.currentTarget.closest('[data-rcv-pid]'), pid = card.dataset.rcvPid, choice = e.currentTarget.dataset.rcvAns;
@@ -11744,6 +11811,8 @@
     on('#cdEnvDelYes', 'click', () => envDelete());
     on('#cdNlNoFolder', 'click', () => { S.local = S.local || {}; S.local.pick = ''; S.local.noFolder = true; S.local.error = ''; S.nlMenu = ''; draw(); });
     on('#cdNlGithub', 'click', (e) => { e.stopPropagation(); nlOpenRepos(); });
+    on('#cdRcvOpenHere', 'click', (e) => { rcpOpen(e.currentTarget.dataset.rcOpen); });
+    on('#cdNlGhConnect', 'click', (e) => { e.stopPropagation(); S.nlMenu = ''; connectGithub(); });
     on('#cdNlAddRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'extra') { S.nlMenu = ''; draw(); } else nlOpenRepos(true); });
     if (S.root) S.root.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlAddExtra(b.getAttribute('data-extra')); }));
     if (S.root) S.root.querySelectorAll('[data-extra-x]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const r = b.getAttribute('data-extra-x'); S.local.extra = (S.local.extra || []).filter((x) => x.repo !== r); draw(); }));

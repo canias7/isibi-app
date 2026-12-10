@@ -215,10 +215,10 @@ const desktopBridge = (syncOk) => `(() => { window.__rc = []; window.__calls = [
       call: async (q) => { window.__calls.push([q.method, q.path.split('?')[0], q.body]); if (q.path.startsWith('/state')) return { status: 200, body: { running: false, events: [], next: 0 } }; if (q.path.startsWith('/bgstate')) return { status: 200, body: { ok: true, background: [], finished: [], running: false } }; return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-rc1", name: "shop-front", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "vm", computerId: INST, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser, { init = "", phone = false, remote = null } = {}) {
+async function site(browser, { init = "", phone = false, remote = null, projects = null } = {}) {
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1280, height: 820 }, serviceWorkers: "block" });
   if (init) await ctx.addInitScript(init);
-  const errors = [], posted = [];
+  const errors = [], posted = [], renames = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
@@ -230,11 +230,12 @@ async function site(browser, { init = "", phone = false, remote = null } = {}) {
         return remote(u, j);
       }
       const P = "/api/coder/projects/local-rc1";
+      if (m === "POST" && u.pathname === P) { const b = JSON.parse(req.postData() || "{}"); renames.push(b.title); return j({ ok: true, project: { ...LOCALP, title: b.title } }); }
       if (u.pathname === P + "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
       if (u.pathname.startsWith(P + "/")) return j({ ok: true, project: LOCALP });
       const API = {
         "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/github/repos": { repos: [] },
-        "GET /api/coder/projects": { projects: phone ? [] : [{ id: "local-rc1", title: "Fix the cart", repo: "", where: "local", computer: "vm", computerId: INST, at: Date.now() }] },
+        "GET /api/coder/projects": { projects: projects || (phone ? [] : [{ id: "local-rc1", title: "Fix the cart", repo: "", where: "local", computer: "vm", computerId: INST, at: Date.now() }]) },
         ["GET " + P]: { project: LOCALP, events: [{ type: "user", text: "Fix the cart", at: 1 }, { type: "done", text: "Fixed it.", at: 2 }], messages: [], queue: [] },
         "GET /api/coder/settings": { prefs: {} }, "GET /api/coder/connectors": { connectors: [] },
       };
@@ -249,7 +250,7 @@ async function site(browser, { init = "", phone = false, remote = null } = {}) {
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
-  return { p, errors, posted };
+  return { p, errors, posted, renames };
 }
 
 test("RC11 browser (desktop): the switch asks once (Esc is no), the pill goes on, the panel has a QR code and Disconnect; /rc connects with a name", skip, async () => {
@@ -342,6 +343,89 @@ test("RC14 browser (plain website): no remote chats are shown outside the phone 
     await new Promise((ok) => setTimeout(ok, 800));
     assert.equal(await p.$(".gf-rc"), null);
     assert.equal(asked, 0, "not even asked");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// ── Live test fixes (2026-12-10) ──
+const LISTED = [{ id: "local-rc1", title: "Fix the cart", repo: "", where: "local", computer: "ana-mac", computerId: "f".repeat(32), at: Date.now() }];
+const wait = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((ok) => setTimeout(ok, 50)); };
+
+test("RC15 browser (desktop): /rc <name> renames the chat (as /rename does), and the phone gets the new title", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors, renames } = await site(browser, { init: desktopBridge(true) });
+    await p.click('.gf-item[data-chat="local-rc1"]');
+    await p.waitForSelector("#cdTitleMore");
+    await p.fill("#cdIn", "/rc Cart on phone"); await p.press("#cdIn", "Enter");
+    await p.click(".cd-sure-yes");
+    await p.waitForSelector("#cdRcPill", { timeout: 10000 });
+    await wait(() => renames.length > 0);
+    assert.deepEqual(renames, ["Cart on phone"]);
+    await p.waitForFunction(() => /Cart on phone/.test((document.querySelector(".cd-title, #cdTitle, .cd-head") || document.body).textContent), null, { timeout: 10000 });
+    // Synced: the next publish carries the new title.
+    await p.waitForFunction(() => window.__rc.some((x) => x[0] === "sync" && x[1].includes("local-rc1")), null, { timeout: 10000 });
+    // Already on: /rc with another name renames again and opens the panel.
+    await p.fill("#cdIn", "/rc Cart two"); await p.press("#cdIn", "Enter");
+    await wait(() => renames.length > 1);
+    assert.deepEqual(renames, ["Cart on phone", "Cart two"]);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("RC16 browser (phone app): a chat of a computer with Remote Control on opens in the remote view; offline, the footer offers it", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const state = { online: true, cards: [] };
+    const { p, errors } = await site(browser, { init: PHONE, phone: true, remote: remoteApi(state), projects: LISTED });
+    await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await p.evaluate(() => document.querySelector('.gf-item[data-chat="local-rc1"]').click());
+    await p.waitForSelector(".cd-rcv .cd-rcv-title", { timeout: 10000 });
+    assert.match(await p.textContent(".cd-rcv"), /Working on it\./);
+    // Offline: the normal view, its footer says where it lives and has the button.
+    state.online = false;
+    const ctx = p.context(); const q = await ctx.newPage();
+    await q.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+    await q.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await q.evaluate(() => document.querySelector('.gf-item[data-chat="local-rc1"]').click());
+    await q.waitForSelector("#cdLocalAway", { timeout: 10000 });
+    await q.waitForSelector("#cdRcvOpenHere", { timeout: 10000 });
+    assert.equal(await q.$(".cd-rcv"), null);
+    await q.click("#cdRcvOpenHere");
+    await q.waitForSelector(".cd-rcv", { timeout: 10000 });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("RC17 browser (phone app): its own commands show at once and stay through a stale poll (mode, answered card, Stop)", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const state = { online: true, cards: [{ pid: "p1", kind: "permission", tool: "bash", what: "npm test", options: [["yes", "Yes"], ["no", "No"]] }] };
+    let asked = 0;
+    const api = remoteApi(state);
+    const { p, errors, posted } = await site(browser, { init: PHONE, phone: true, remote: (u, j) => { if (u.pathname.endsWith("/chat")) asked++; return api(u, j); } });
+    await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await p.evaluate(() => document.querySelector("[data-rc-open]").click());
+    await p.waitForSelector(".cd-rcv-card");
+    // The mode: highlighted at once, asked for again at once, and still Plan though the computer still says Manual.
+    const before = asked;
+    await p.click('[data-rcv-mode="plan"]');
+    assert.match(await p.getAttribute('[data-rcv-mode="plan"]', "class"), /is-cur/);
+    await wait(() => asked > before);
+    assert.ok(asked > before, "asked again straight away");
+    await new Promise((ok) => setTimeout(ok, 1800));
+    assert.match(await p.getAttribute('[data-rcv-mode="plan"]', "class"), /is-cur/);
+    // The answer: the card goes at once and does not come back from a stale copy.
+    await p.click('[data-rcv-ans="yes"]');
+    await p.waitForSelector(".cd-rcv-card", { state: "detached", timeout: 3000 });
+    await new Promise((ok) => setTimeout(ok, 1800));
+    assert.equal(await p.$(".cd-rcv-card"), null);
+    // Stop: the Stop button goes at once (working → stopped), and stays gone through the next poll.
+    await p.click("#cdRcvStop");
+    await p.waitForSelector("#cdRcvStop", { state: "detached", timeout: 3000 });
+    await new Promise((ok) => setTimeout(ok, 1800));
+    assert.equal(await p.$("#cdRcvStop"), null);
+    assert.deepEqual(posted.map((x) => x.kind), ["mode", "answer", "stop"]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

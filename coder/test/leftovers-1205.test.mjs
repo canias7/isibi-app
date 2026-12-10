@@ -28,7 +28,9 @@ test("LO1 the page's code: no bypass switch, mode, confirmation or flag; the run
 });
 
 test("LO2 the page's code: no Connect GitHub screen, button or sign-in start; Disconnect and the server's routes stay", () => {
-  for (const bad of ["cdConnect", "cdReconnectGh", "/github/start", "Connect your GitHub", "Connect GitHub</button>", "S.phase === 'connect'", "until you connect again"]) assert.equal(PAGE.includes(bad), false, bad);
+  // (2026-12-10, the live test: Connect GitHub came back, in Settings and the local repository picker only, gh-connect-1210.
+  // The old wall, its buttons and its words stay gone.)
+  for (const bad of ["cdConnect", "cdReconnectGh", "Connect your GitHub", "S.phase === 'connect'", "until you connect again"]) assert.equal(PAGE.includes(bad), false, bad);
   assert.doesNotMatch(PAGE, /async function connect\(\)/);
   assert.match(PAGE, /data-act="ghoff">Disconnect<\/button>/);
   assert.match(PAGE, /call\('\/github\/disconnect', \{ method: 'POST' \}\)/);
@@ -188,7 +190,7 @@ test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect i
   assert.match(card, /Chats on your computer don’t use it/); assert.match(card, /Once disconnected it leaves this list\./);
   assert.match(ask, /Disconnect GitHub\?/);
   assert.doesNotMatch(ask, /until you connect again/);
-  assert.match(ask, /Chats on your computer don't use it, and it can't be connected again from here\./);
+  assert.match(ask, /You can connect it again in Settings\./);
   assert.match(ask, /stays valid on GitHub: to cancel it there, remove Coder under GitHub's Settings > Applications > Authorized GitHub Apps/);
   assert.deepEqual(st.hits.filter((h) => /github\/disconnect/.test(h)), ["POST /api/coder/github/disconnect"]);
   assert.deepEqual(st.hits.filter((h) => /github\/(start|finish)/.test(h)), []);

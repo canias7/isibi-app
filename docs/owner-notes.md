@@ -4,6 +4,25 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: four fixes from the live test (Connect GitHub, /rc name, phone remote view)
+
+- **Connect GitHub is back, in Settings.** The local repository picker said "Connect GitHub in Settings", but Settings had
+  no way to. Settings now has a **GitHub** row: **Connect GitHub** when not connected, or "Connected as <you>" with
+  **Disconnect**. The picker's message is now a **Connect GitHub** button that starts the same sign-in. It is the server's
+  existing GitHub App sign-in (the one the old cloud picker used). In the desktop app GitHub's sign-in pages open inside
+  the app's window, so the return lands back in the app, connected.
+- **`/rc <name>` renames the chat.** Before, the name was kept only by Remote Control and the chat stayed "hi". Now it
+  renames the chat the same way /rename does, so the computer and the phone both show it. `/rc <name>` on a chat that is
+  already connected renames it too, and opens the QR panel.
+- **Phone app: a connected chat opens in the remote view.** Opening a chat that lives on another computer, with Remote
+  Control on and that computer online, now opens the remote view instead of "This chat lives on …". When the computer is
+  offline the old line shows, with an **Open in remote view** button under it.
+- **Phone remote view: your own taps show at once.** The mode highlight, a card you answered and Stop now change on the
+  screen straight away, and the chat is asked for again at once. A slightly old copy from the computer no longer flips
+  them back (kept for up to 10 seconds while the computer catches up).
+- **Tests:** `coder/test/gh-connect-1210.test.mjs` (new), `remote-control-1210.test.mjs` RC15–RC17, and the 2026-12-05
+  leftovers test now allows Connect GitHub in Settings and the picker (the old wall stays gone).
+
 ## 2026-12-10: a local chat can start from a GitHub repository
 
 - **What you asked.** "Just like we had it, but instead of Cloud, Local": next to Open folder and No folder, a GitHub choice.

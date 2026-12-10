@@ -1403,6 +1403,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-rc-error, body .cd-rc-error { border: 1px solid #5a5252; background: #2b2828; color: #e49393 }
 #gfApp .cd-rcv-form textarea, body .cd-rcv-form textarea { border: 1px solid #58534f }
 #gfApp .cd-rcv-note, body .cd-rcv-note { color: #9d9692 }
+#gfApp .cd-set-btn, body .cd-set-btn { border: 1px solid #53514c; background: #252525; color: #ecebeb }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
