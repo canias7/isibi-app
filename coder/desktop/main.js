@@ -114,7 +114,7 @@ ipcMain.handle("local:choose", allowed(async () => {
 }));
 ipcMain.handle("local:scratch", allowed(() => fold().scratch()));
 // (A GitHub repository cloned on this computer, 2026-12-10: only its owner/repo name comes from the page.)
-ipcMain.handle("local:clone", allowed((r) => fold().clone(String(r || ""))));
+ipcMain.handle("local:clone", allowed((r, br) => fold().clone(String(r || ""), String(br || ""))));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
 ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
 // A FOLDER'S MEMORIES, FOR THE MEMORY PAGE (2026-12-04; memory.js): what Coder remembers about a trusted folder, read and
@@ -312,6 +312,8 @@ ipcMain.handle("sched:failed", allowed((o) => sc().failed(String((o && o.id) || 
 ipcMain.handle("sched:needs", allowed((o) => sc().needs(String((o && o.id) || ""), String((o && o.why) || ""))));
 ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""))));
 ipcMain.handle("sched:ready", allowed(() => { sc().start(); return true; }));
+// (A GitHub event from the Worker's queue, 2026-12-10: the GitHub-event tasks it names start, scheduled.js fireEvent.)
+ipcMain.handle("sched:event", allowed((o) => sc().fireEvent(o || {})));
 // AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page
 // reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
 // needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.

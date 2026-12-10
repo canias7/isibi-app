@@ -1,0 +1,308 @@
+// GITHUB AUTOMATION FOR LOCAL GITHUB CHATS (owner, 2026-12-10: "bring them back, for local"; docs/owner-notes.md).
+//
+// Auto-fix, @coder on a pull request, code review and Schedule tasks started by a GitHub event, as the cloud had them, but
+// the AI work happens on the person's computer. Split in two:
+//   - HERE, ON THE WORKER: GitHub's signed news (coder-mentions.mjs handleWebhook) is read, checked (who, which pull request,
+//     the 3-tries cap, Coder's own words, events already seen) and turned into small commands queued for the account. GitHub
+//     is written to only from here (review comments, the Coder Review check, replies), so no GitHub token ever leaves.
+//   - ON THE COMPUTER: the desktop app picks the commands up on its Remote Control sync (coder-remote.mjs desktopSync, `gh`)
+//     and runs each in a local chat with Grok, only while the app is open. A command waits in the queue until then, and the
+//     page shows it as waiting.
+// Nothing here calls a model. Only accounts in CODER_USERS get commands.
+//
+// Stored (R2), small on purpose:
+//   coder/<uid>/gh-auto.json              the switches: { chats: { <chat>: { repo, pr, branch, autofix, tries, seen } },
+//                                          review: { <repo>: { on, inst } }, events: [ { id, repo, events } ] }
+//   coder/<uid>/gh-queue.json             { items: [...] } the commands waiting for the desktop app (at most QUEUE_MAX)
+//   coder/gh-auto-repos/<owner__repo>.json { uids: [...] } which accounts want news of a repository (one read per webhook)
+import { readAutofix, readMention, seenKeyOf, AUTOFIX_MAX, UNTRUSTED, MENTION, installationToken, profileKey } from "./coder-mentions.mjs";
+import { readReviewEvent, CHECK_NAME } from "./coder-review.mjs";
+import { isOwnText, gh, userToken, repoAccess, updatePullRequest, OWN_MARK, REPO } from "./coder-github.mjs";
+
+export const QUEUE_MAX = 30;
+/** The GitHub events a Schedule task can start on (the cloud's list, 2026-11-23). */
+export const GH_EVENTS = Object.freeze([
+  ["pull_request.opened", "A pull request is opened"], ["pull_request.labeled", "A pull request is labeled"], ["pull_request.closed", "A pull request is closed"],
+  ["push", "Code is pushed"], ["issues.opened", "An issue is opened"], ["issue_comment.created", "Someone comments on an issue"],
+  ["release.published", "A release is published"], ["workflow_run.completed", "A workflow run finishes"],
+]);
+const EVENT_NAMES = new Set(GH_EVENTS.map((x) => x[0]));
+const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
+const BRANCH_OK = /^[A-Za-z0-9._\/-]{1,200}$/;
+
+export const ghAutoKey = (uid) => "coder/" + uid + "/gh-auto.json";
+export const ghQueueKey = (uid) => "coder/" + uid + "/gh-queue.json";
+export const repoIndexKey = (repo) => "coder/gh-auto-repos/" + String(repo).toLowerCase().replace("/", "__") + ".json";
+const metaKey = (uid, id) => "coder/" + uid + "/" + id + "/meta.json";
+
+const getJson = async (bucket, key, dflt = null) => { const o = await bucket.get(key); if (!o) return dflt; try { return JSON.parse(await o.text()); } catch { return dflt; } };
+const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
+const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
+const allowed = (env, email) => !!email && String(env.CODER_USERS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).includes(String(email).toLowerCase());
+const randomId = (now) => { const b = new Uint8Array(6); crypto.getRandomValues(b); return String(now).padStart(14, "0") + "-" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""); };
+
+/** An account's switches, always in shape. */
+export function stateOf(raw) {
+  const s = raw && typeof raw === "object" ? raw : {};
+  return { chats: s.chats && typeof s.chats === "object" ? s.chats : {}, review: s.review && typeof s.review === "object" ? s.review : {}, events: Array.isArray(s.events) ? s.events : [], indexed: Array.isArray(s.indexed) ? s.indexed : [] };
+}
+/** Whether anything is switched on (the page then has the desktop app look for commands). */
+export const anyOn = (s) => Object.values(s.chats).some((c) => c && (c.autofix || c.mention)) || Object.values(s.review).some((r) => r && r.on) || s.events.length > 0;
+const reposOf = (s) => [...new Set([...Object.values(s.chats).filter((c) => c && c.repo).map((c) => c.repo.toLowerCase()), ...Object.entries(s.review).filter(([, r]) => r && r.on).map(([k]) => k.toLowerCase()), ...s.events.map((e) => String(e.repo).toLowerCase())])];
+
+/** The repository index follows the switches: a repository is added or dropped only when that changed. */
+async function saveState(bucket, uid, s) {
+  const now = reposOf(s), was = s.indexed || [];
+  for (const repo of now.filter((r) => !was.includes(r))) {
+    const k = repoIndexKey(repo), x = await getJson(bucket, k, { uids: [] });
+    if (!x.uids.includes(uid)) await putJson(bucket, k, { uids: [...x.uids, uid].slice(-50) });
+  }
+  for (const repo of was.filter((r) => !now.includes(r))) {
+    const k = repoIndexKey(repo), x = await getJson(bucket, k, { uids: [] });
+    const left = x.uids.filter((u) => u !== uid);
+    if (left.length) await putJson(bucket, k, { uids: left }); else await bucket.delete(k);
+  }
+  s.indexed = now;
+  await putJson(bucket, ghAutoKey(uid), s);
+}
+
+/** The event's name as the Schedule page lists it: "pull_request.opened", "push". */
+export function eventName(event, p) {
+  return String(event || "") + (p && typeof p.action === "string" && p.action ? "." + p.action : "");
+}
+/** One line about the event, for a Schedule task's run. */
+function eventSummary(name, p) {
+  const who = p.sender && p.sender.login ? " by @" + p.sender.login : "";
+  if (p.pull_request) return name + who + ": pull request #" + p.pull_request.number + " \"" + String(p.pull_request.title || "").slice(0, 200) + "\" (" + String((p.pull_request.head && p.pull_request.head.ref) || "") + " into " + String((p.pull_request.base && p.pull_request.base.ref) || "") + ") " + String(p.pull_request.html_url || "");
+  if (p.issue) return name + who + ": issue #" + p.issue.number + " \"" + String(p.issue.title || "").slice(0, 200) + "\"" + (p.comment ? ", comment: " + String(p.comment.body || "").slice(0, 1500) : "") + " " + String(p.issue.html_url || "");
+  if (name === "push") return "push" + who + " to " + String(p.ref || "") + ": " + (Array.isArray(p.commits) ? p.commits.length : 0) + " commit(s), up to " + String(p.after || "").slice(0, 12);
+  if (p.release) return name + who + ": release " + String(p.release.tag_name || "") + " " + String(p.release.html_url || "");
+  if (p.workflow_run) return name + ": workflow \"" + String(p.workflow_run.name || "") + "\" " + String(p.workflow_run.conclusion || "") + " on " + String(p.workflow_run.head_branch || "") + " " + String(p.workflow_run.html_url || "");
+  return name + who;
+}
+
+/** The auto-fix turn's words, as the cloud's were (coder-mentions.mjs startAutofix). */
+export function fixText(f) {
+  return "AUTO-FIX for pull request" + (f.number ? " #" + f.number : "") + " on " + f.branch + ".\n\n" + UNTRUSTED + "\n<<<GITHUB\n" + f.text + "\nGITHUB>>>" +
+    "\n\nFix this on the branch with small, focused changes, and check them (run the same tests or build locally if you can). If the check's log would help, read it with gh run view --log-failed. If nothing needs to change (a duplicate, or already done), say so and stop. If it is unclear what the reviewer wants, or the change would be large, change nothing: ask the owner with ask_user (one short question), and stop. When it is fixed, push the branch with push_branch.";
+}
+/** The @coder turn's words. */
+export function mentionText(m, branch) {
+  return "@coder on pull request #" + m.number + " in " + m.repo + " (branch " + branch + ").\n\n" + UNTRUSTED + "\n<<<GITHUB\n" + m.extra + "\n\n" + m.text + "\nGITHUB>>>" +
+    "\n\nDo what the comment asks on this branch. Push your changes with push_branch. End with a short answer for the pull request: what you did, or why nothing changed.";
+}
+
+/**
+ * GITHUB'S NEWS, FOR LOCAL CHATS: the commands it gives, queued per account. → { queued } (counted, for tests and logs).
+ * `deps`: fetchFn, installToken(id) (tests), now.
+ */
+export async function localGithubEvent(env, deps, event, p) {
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket || !p || !p.repository || !p.repository.full_name) return { queued: 0 };
+  const repo = String(p.repository.full_name);
+  const idx = await getJson(bucket, repoIndexKey(repo), null);
+  if (!idx || !Array.isArray(idx.uids) || !idx.uids.length) return { queued: 0 };
+  const fetchFn = (deps && deps.fetchFn) || fetch;
+  const now = (deps && deps.now) || Date.now();
+  const inst = p.installation && p.installation.id;
+  let tokP = null;
+  const appToken = () => (tokP = tokP || Promise.resolve(inst ? (deps && deps.installToken ? deps.installToken(inst) : installationToken(env, inst, fetchFn)) : null).catch(() => null));
+  const prOf = async (n) => { const t = await appToken(); if (!t) return null; const r = await gh(t, "/repos/" + repo + "/pulls/" + Number(n), { fetchFn }).catch(() => null); return r && r.ok ? r.data : null; };
+  const name = eventName(event, p);
+  const rv = readReviewEvent(event, p), fx = readAutofix(event, p), m = readMention(event, p);
+  const bot = !!(p.sender && p.sender.type === "Bot");
+  let queued = 0;
+  for (const uid of idx.uids.slice(0, 20)) {
+    const prof = await getJson(bucket, profileKey(uid), null);
+    if (!prof || !allowed(env, prof.email)) continue;
+    const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
+    const conn = await getJson(bucket, "coder/" + uid + "/github.json", null);
+    const login = String((conn && conn.login) || "");
+    const items = [];
+    let changed = false;
+    // SCHEDULE TASKS ON A GITHUB EVENT (the desktop's own scheduler starts them: desktop/scheduled.js fireEvent).
+    const ownComment = p.comment && isOwnText(p.comment.body);
+    for (const t of s.events) if (same(t.repo, repo) && Array.isArray(t.events) && t.events.includes(name) && !ownComment) items.push({ kind: "event", task: String(t.id), repo, event: name, text: eventSummary(name, p).slice(0, 3000) });
+    // CODE REVIEW: a pull request opened, pushed to or marked ready; Re-run on the check; "@coder review" by the owner.
+    const rs = s.review[repo] || Object.entries(s.review).find(([k]) => same(k, repo))?.[1];
+    if (rv && rs && rs.on && !(rv.kind === "pr" && (rv.draft || rv.fork)) && !(rv.kind !== "pr" && (rv.bot || !same(rv.login, login)))) {
+      let sha = rv.sha;
+      if (!sha) { const pr = await prOf(rv.number); sha = pr && pr.head ? String(pr.head.sha || "") : ""; }
+      if (sha) {
+        // (Coder Review's check, queued now so the pull request shows it; the computer's review finishes it.)
+        const t = await appToken();
+        let checkId = rv.checkId || null;
+        if (t) {
+          const body = { status: "queued", output: { title: "Code review queued", summary: "Coder Review runs on the owner's computer when the desktop app is open." } };
+          const c = checkId ? await gh(t, "/repos/" + repo + "/check-runs/" + Number(checkId), { method: "PATCH", body, fetchFn }).catch(() => null) : await gh(t, "/repos/" + repo + "/check-runs", { method: "POST", body: { name: CHECK_NAME, head_sha: sha, ...body }, fetchFn }).catch(() => null);
+          if (!checkId && c && c.ok && c.data) checkId = c.data.id;
+        }
+        if (inst && rs.inst !== inst) { s.review[repo] = { ...rs, inst }; changed = true; }
+        items.push({ kind: "review", repo, pr: rv.number, sha, checkId: checkId || null });
+      }
+    }
+    // AUTO-FIX: a failed check, or the owner's review or review comment, on a pull request a chat has Auto-fix on for.
+    if (fx) {
+      const id = Object.keys(s.chats).find((k) => { const c = s.chats[k]; return c && c.autofix && same(c.repo, repo) && c.branch === fx.branch; });
+      const c = id ? s.chats[id] : null;
+      const ok = c && (fx.kind !== "review" || (login && same(fx.login, login)));
+      const sk = seenKeyOf(fx);
+      const seen = c && Array.isArray(c.seen) ? c.seen : [];
+      if (ok && !(sk && seen.includes(sk))) {
+        c.seen = sk ? [...seen, sk].slice(-200) : seen; changed = true;
+        // AT MOST AUTOFIX_MAX TRIES IN A ROW without the person writing in the chat (the page resets it: /gh-auto/human).
+        if ((Number(c.tries) || 0) >= AUTOFIX_MAX) c.capped = now;
+        else { c.tries = (Number(c.tries) || 0) + 1; items.push({ kind: "fix", chat: id, repo, pr: fx.number || c.pr, branch: fx.branch, text: fixText(fx).slice(0, 18000) }); }
+      }
+    }
+    // @CODER ON A PULL REQUEST, by the owner only (others can't spend their Grok); "@coder review" is code review's.
+    if (m && m.isPr && !bot && !(rv && rv.kind === "command") && login && same(m.login, login) && !isOwnText(m.text) && MENTION.test(m.text)) {
+      let branch = m.headRef || "";
+      if (!branch) { const pr = await prOf(m.number); branch = pr && pr.head && pr.head.repo && p.repository && pr.head.repo.id === p.repository.id ? String(pr.head.ref || "") : ""; }
+      if (branch && BRANCH_OK.test(branch)) {
+        const chat = Object.keys(s.chats).find((k) => { const c = s.chats[k]; return c && same(c.repo, repo) && (Number(c.pr) === Number(m.number) || c.branch === branch); }) || "";
+        items.push({ kind: "mention", chat, repo, pr: m.number, branch, text: mentionText(m, branch).slice(0, 18000) });
+      }
+    }
+    if (changed) await saveState(bucket, uid, s);
+    if (items.length) { await enqueue(bucket, uid, items, now); queued += items.length; }
+  }
+  return { queued };
+}
+
+/** Adds commands to an account's queue (the oldest dropped past QUEUE_MAX). */
+export async function enqueue(bucket, uid, items, now = Date.now()) {
+  const q = await getJson(bucket, ghQueueKey(uid), { items: [] });
+  const list = Array.isArray(q.items) ? q.items : [];
+  for (const it of items) list.push({ id: randomId(now), at: now, ...it });
+  await putJson(bucket, ghQueueKey(uid), { items: list.slice(-QUEUE_MAX) });
+}
+/** The desktop's pickup (coder-remote.mjs desktopSync): `done` ids dropped first (a write only then), then what waits. */
+export async function queueSync(bucket, uid, done = []) {
+  const q = await getJson(bucket, ghQueueKey(uid), null);
+  if (!q || !Array.isArray(q.items)) return [];
+  const gone = new Set((Array.isArray(done) ? done : []).map(String));
+  if (gone.size && q.items.some((x) => gone.has(String(x.id)))) {
+    const left = q.items.filter((x) => !gone.has(String(x.id)));
+    if (left.length) await putJson(bucket, ghQueueKey(uid), { items: left }); else await bucket.delete(ghQueueKey(uid));
+    return left;
+  }
+  return q.items;
+}
+
+/**
+ * THE PAGE'S ROUTES, /api/coder/gh-auto[/...] (signed in, an allowed account):
+ *   GET                 the switches and the commands waiting
+ *   POST autofix        { chat, on }      Auto-fix for a local chat's open pull request (off until turned on)
+ *   POST human          { chat }          the person wrote in the chat: its tries in a row start again
+ *   POST own            { chat, repo, pr, branch }  a chat made for an @coder comment owns that pull request
+ *   POST review         { repo, on }      code review for a repository
+ *   POST events         { tasks: [ { id, repo, events } ] }  the desktop's GitHub-event Schedule tasks
+ *   POST post           { kind: "review", repo, pr, sha, checkId, summary, comments } | { kind: "reply", repo, pr, body }
+ *   GET  diff?repo&pr   the pull request's files and patches, for a review on the computer
+ */
+export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = fetch, installToken = null, json }) {
+  const what = parts[1] || "";
+  const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
+  if (!what && request.method === "GET") {
+    const q = await getJson(bucket, ghQueueKey(uid), { items: [] });
+    return json({ ok: true, chats: s.chats, review: s.review, events: s.events, on: anyOn(s), waiting: (q.items || []).map((x) => ({ id: x.id, kind: x.kind, chat: x.chat || "", repo: x.repo, pr: x.pr || null, at: x.at })), eventNames: GH_EVENTS });
+  }
+  if (what === "diff" && request.method === "GET") {
+    const url = new URL(request.url);
+    const repo = String(url.searchParams.get("repo") || ""), n = Number(url.searchParams.get("pr"));
+    if (!REPO.test(repo) || !(n > 0)) return json({ error: "bad pull request" }, 400);
+    const t = await userToken(env, bucket, uid, { fetchFn });
+    if (!t) return json({ error: "Connect GitHub in Settings first." }, 400);
+    const pr = await gh(t.token, "/repos/" + repo + "/pulls/" + n, { fetchFn }).catch(() => null);
+    if (!pr || !pr.ok) return json({ error: "GitHub shows no pull request #" + n + " in " + repo }, 404);
+    const f = await gh(t.token, "/repos/" + repo + "/pulls/" + n + "/files?per_page=100", { fetchFn }).catch(() => null);
+    let size = 0;
+    const files = (f && f.ok && Array.isArray(f.data) ? f.data : []).map((x) => { const patch = size > 300_000 ? "" : String(x.patch || ""); size += patch.length; return { path: x.filename, status: x.status, patch }; });
+    return json({ ok: true, title: String(pr.data.title || ""), body: String(pr.data.body || "").slice(0, 4000), head: pr.data.head && pr.data.head.ref, base: pr.data.base && pr.data.base.ref, sha: pr.data.head && pr.data.head.sha, files });
+  }
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  if (what === "autofix" || what === "human") {
+    const chat = String(b.chat || "");
+    if (!CHAT_ID.test(chat)) return json({ error: "bad chat" }, 400);
+    if (what === "human") {
+      const c = s.chats[chat];
+      if (c && (c.tries || c.capped)) { c.tries = 0; delete c.capped; await putJson(bucket, ghAutoKey(uid), s); }
+      return json({ ok: true });
+    }
+    const meta = await getJson(bucket, metaKey(uid, chat), null);
+    if (!meta || meta.where !== "local") return json({ error: "Auto-fix is for a local GitHub chat." }, 400);
+    const was = s.chats[chat] || {};
+    const repo = String(meta.prRepo || was.repo || ""), branch = String(meta.prHead || was.branch || ""), pr = (meta.pr && meta.pr.number) || was.pr;
+    if (b.on === true && !(REPO.test(repo) && branch && pr)) return json({ error: "Open a pull request from this chat first (Create PR)." }, 400);
+    if (b.on === true) s.chats[chat] = { ...was, repo, branch, pr: Number(pr), autofix: true, tries: 0, seen: Array.isArray(was.seen) ? was.seen : [] };
+    else if (s.chats[chat]) { s.chats[chat].autofix = false; if (!s.chats[chat].mention) delete s.chats[chat]; }
+    await saveState(bucket, uid, s);
+    return json({ ok: true, chat: s.chats[chat] || null });
+  }
+  if (what === "own") {
+    const chat = String(b.chat || ""), repo = String(b.repo || ""), branch = String(b.branch || "");
+    if (!CHAT_ID.test(chat) || !REPO.test(repo) || !BRANCH_OK.test(branch) || !(Number(b.pr) > 0)) return json({ error: "bad chat" }, 400);
+    s.chats[chat] = { ...(s.chats[chat] || {}), repo, branch, pr: Number(b.pr), mention: true };
+    await saveState(bucket, uid, s);
+    return json({ ok: true });
+  }
+  if (what === "review") {
+    const repo = String(b.repo || "");
+    if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
+    if (b.on === true) {
+      // (As the cloud's: the person must be able to push to it, and Coder's app must be installed there.)
+      const t = await userToken(env, bucket, uid, { fetchFn });
+      if (!t) return json({ error: "Connect GitHub in Settings first." }, 400);
+      const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
+      if (!acc.ok) return json({ error: "GitHub shows you no repository " + repo + ". Is Coder's GitHub App installed on it?" }, 400);
+      if (acc.readOnly) return json({ error: "You can't push to " + repo + ", so Code review can't be turned on for it." }, 400);
+      s.review[repo] = { ...(s.review[repo] || {}), on: true };
+    } else delete s.review[repo];
+    await saveState(bucket, uid, s);
+    return json({ ok: true, review: s.review });
+  }
+  if (what === "events") {
+    const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 50).map((t) => ({ id: String((t && t.id) || "").slice(0, 80), repo: String((t && t.repo) || ""), events: (Array.isArray(t && t.events) ? t.events : []).map(String).filter((e) => EVENT_NAMES.has(e)) })).filter((t) => t.id && REPO.test(t.repo) && t.events.length);
+    s.events = tasks;
+    await saveState(bucket, uid, s);
+    return json({ ok: true, events: s.events });
+  }
+  if (what === "post") {
+    const repo = String(b.repo || ""), n = Number(b.pr);
+    if (!REPO.test(repo) || !(n > 0)) return json({ error: "bad pull request" }, 400);
+    if (b.kind === "reply") {
+      // (As the person, with their own GitHub sign-in, marked as Coder's so auto-fix never takes it for theirs.)
+      const t = await userToken(env, bucket, uid, { fetchFn });
+      if (!t) return json({ error: "Connect GitHub in Settings first." }, 400);
+      const r = await updatePullRequest(t.token, repo, n, { op: "comment", body: String(b.body || "").slice(0, 8000) }, { fetchFn });
+      return json(r.error ? { error: r.error } : { ok: true });
+    }
+    if (b.kind !== "review") return json({ error: "bad kind" }, 400);
+    const rs = s.review[repo];
+    if (!rs || !rs.on || !rs.inst) return json({ error: "Code review is off for " + repo + "." }, 400);
+    const t = installToken ? await installToken(rs.inst) : await installationToken(env, rs.inst, fetchFn);
+    if (!t) return json({ error: "Coder's GitHub App could not sign in to " + repo + "." }, 502);
+    const comments = (Array.isArray(b.comments) ? b.comments : []).slice(0, 30).map((c) => ({ path: String((c && c.path) || "").slice(0, 300), line: Number(c && c.line) || 0, body: String((c && c.body) || "").slice(0, 3000) })).filter((c) => c.path && c.line > 0 && c.body);
+    const summary = String(b.summary || "").slice(0, 4000);
+    const failed = b.failed === true;
+    let posted = null;
+    // NEVER APPROVES OR BLOCKS: a COMMENT review, and the check ends "neutral" (as the cloud's did).
+    if (!failed) posted = comments.length ? await postReviewAs(t, repo, n, summary, comments, fetchFn) : await gh(t, "/repos/" + repo + "/issues/" + n + "/comments", { method: "POST", body: { body: (summary || "Coder Review found no issues.") + OWN_MARK }, fetchFn }).catch(() => null);
+    const out = { title: failed ? "Code review didn't finish" : comments.length ? comments.length + " finding" + (comments.length === 1 ? "" : "s") : "No issues found", summary: failed ? summary || "The review on the owner's computer did not finish." : summary || "Coder Review found no issues." };
+    const check = { status: "completed", conclusion: "neutral", output: out };
+    if (b.checkId) await gh(t, "/repos/" + repo + "/check-runs/" + Number(b.checkId), { method: "PATCH", body: check, fetchFn }).catch(() => null);
+    else if (b.sha) await gh(t, "/repos/" + repo + "/check-runs", { method: "POST", body: { name: CHECK_NAME, head_sha: String(b.sha), ...check }, fetchFn }).catch(() => null);
+    return json({ ok: true, posted: !!(posted && posted.ok) });
+  }
+  return json({ error: "not found" }, 404);
+}
+async function postReviewAs(token, repo, n, summary, comments, fetchFn) {
+  const path = "/repos/" + repo + "/pulls/" + n + "/reviews";
+  const head = (summary || "Review by Coder.") + "\n\nReviewed by Coder." + OWN_MARK;
+  const r = await gh(token, path, { method: "POST", body: { event: "COMMENT", body: head, comments: comments.map((c) => ({ path: c.path, line: c.line, side: "RIGHT", body: c.body + OWN_MARK })) }, fetchFn }).catch(() => null);
+  if (r && r.ok) return r;
+  const listed = comments.map((c) => "- `" + c.path + ":" + c.line + "`: " + c.body).join("\n");
+  return gh(token, path, { method: "POST", body: { event: "COMMENT", body: (summary || "Review by Coder.") + "\n\n" + listed + "\n\nReviewed by Coder." + OWN_MARK }, fetchFn }).catch(() => null);
+}

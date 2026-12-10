@@ -81,8 +81,9 @@ test("GL4 a folder of that name that isn't a git copy is left alone; a failed cl
 });
 
 test("GL5 wiring: local:clone in the app and preload; the page offers it only when the app can clone", () => {
-  assert.match(MAIN, /ipcMain\.handle\("local:clone", allowed\(\(r\) => fold\(\)\.clone\(String\(r \|\| ""\)\)\)\)/);
-  assert.match(PRELOAD, /clone: \(repo\) => ipcRenderer\.invoke\("local:clone", String\(repo \|\| ""\)\)/);
+  // (2026-12-10, gh-auto-1210: a pull request's branch may be named too, for @coder.)
+  assert.match(MAIN, /ipcMain\.handle\("local:clone", allowed\(\(r, br\) => fold\(\)\.clone\(String\(r \|\| ""\), String\(br \|\| ""\)\)\)\)/);
+  assert.match(PRELOAD, /clone: \(repo, branch\) => ipcRenderer\.invoke\("local:clone", String\(repo \|\| ""\), String\(branch \|\| ""\)\)/);
   assert.match(PAGE, /typeof DESKTOP_LOCAL\.clone === 'function'/);
   // (2026-12-10, option E: the repositories as rows in the middle of the new chat, then the folder and No folder; no switch.)
   assert.match(PAGE, /'data-clone="' \+ esc\(x\.repo\)/);

@@ -2732,3 +2732,19 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-repos-page .cd-open-row { display: flex; gap: 8px; }
 #gfApp .cd-repos-page .cd-open-row input { flex: 1; min-width: 0; border: 1px solid #ddd8d0; border-radius: 10px; padding: 9px 12px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; }
 #gfApp .cd-repos-page .cd-open-row input:focus { outline: none; border-color: #0d1b2a; }
+/* Create PR and the pull request's row with Auto-fix, back 2026-12-10 (local GitHub chats). */
+#gfApp .cd-lpr-pr { background: #0d1b2a; color: #fff; font: 600 13px Inter, system-ui, sans-serif; border-radius: 9px; padding: 6px 13px; border: 0; cursor: pointer; text-transform: none; letter-spacing: 0; text-decoration: none; display: inline-block; }
+#gfApp .cd-lpr-pr:disabled { opacity: .6; cursor: default; }
+#gfApp .cd-lpr-prrow { margin-top: 10px; border-top: 1px solid #efece7; padding-top: 10px; position: relative; }
+#gfApp .cd-lpr-prt { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+#gfApp .cd-lpr-ic { color: #0f766e; }
+#gfApp .cd-lpr-prt a { color: #0f766e; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-lpr-mi { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 7px; font: 13.5px Inter, system-ui, sans-serif; border: 0; background: none; text-align: left; cursor: pointer; color: #0d1b2a; }
+#gfApp .cd-lpr-mi:hover:not(:disabled) { background: #f5f3ee; }
+#gfApp .cd-lpr-mi:disabled { cursor: default; opacity: .75; }
+#gfApp .cd-lpr-mi small { display: block; color: #6b7280; font-size: 12px; }
+#gfApp .cd-lpr-tog { width: 30px; height: 18px; border-radius: 9px; background: #d6d2ca; position: relative; flex: none; }
+#gfApp .cd-lpr-tog::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #fff; top: 2px; left: 2px; }
+#gfApp .cd-lpr-tog.on { background: #0f766e; }
+#gfApp .cd-lpr-tog.on::after { left: 14px; }
+#gfApp .cd-lpr-prrow .cd-lpr-mi { padding: 8px 0; }

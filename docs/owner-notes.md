@@ -15,6 +15,29 @@ log (81,000 lines) is in git history.
   to work on a repository."
 - **Left out on purpose:** the old Code review settings per repository (code review is off).
 - Tests: `coder/test/repos-page-1210.test.mjs`; older tests that said the page was gone were updated.
+## 2026-12-10: GitHub automation back for local GitHub chats (Create PR, Auto-fix, @coder, code review, GitHub-event tasks)
+
+- **Create PR is back on the Changes card**, next to Push (the "Pull request" button that only opened GitHub's page is
+  gone, so there is one set of buttons). It **always asks first**. Yes: Coder commits the chat's changes on its own branch,
+  pushes that branch and opens a **draft** pull request through Coder's server. Then the card shows the pull request.
+- **Auto-fix**, on the pull request's row, **off until you turn it on**. When a check fails, or **you** leave a review or a
+  review comment, the chat gets a fix message and works on it on your computer. Coder's own comments never count, nor
+  other people's. At most **3 tries in a row**; then it stops and says so until you write in the chat.
+- **@coder on a pull request** (only yours): it goes to the chat that owns that pull request, or, if none does, a new local
+  chat starts in that repository's copy on your computer (cloned if needed) on the pull request's branch. Its answer is
+  posted back on the pull request.
+- **Code review**: Settings → GitHub → Code review, On or Off per repository. A pull request opened or pushed to is
+  reviewed on your computer; findings are posted as comments with the "Coder Review" check. It never approves or blocks.
+- **Schedule → GitHub event**: a task can now start when something happens in a repository (a pull request opened, a
+  push, an issue, a release, a workflow run...).
+- **How it runs:** GitHub tells Coder's server, which only writes a small to-do note for your account. The desktop app
+  picks it up (within about a minute) and does the AI work on your computer. **Only while the app is open**; otherwise it
+  waits, and the card says "waiting for the desktop app". GitHub is written to only by the server.
+- **Cost:** no Grok call on the server. Storage: one read per GitHub event for repositories nobody switched anything on
+  for; one read a minute while something is on.
+- **The GitHub App needs these events ticked** (you set them in GitHub): Check run, Pull request, Pull request review,
+  Pull request review comment, Issue comment, and for Schedule tasks also Push, Issues, Release, Workflow run.
+- Tests: `coder/test/gh-auto-1210.test.mjs`. Not tried live yet.
 
 ## 2026-12-10: The phone no longer says "App closed" while the app is open
 

@@ -27,7 +27,7 @@ import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
 import { envCaller } from "./coder-servercall.mjs";
-import { GIT_PATHS, localGit } from "./local-git.mjs";
+import { GIT_PATHS, localGit, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
@@ -54,7 +54,7 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
  *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform, folder }
@@ -772,6 +772,15 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
     return cps.get(chat);
   };
+  async function createPr(body) {
+    if (!via) return { ok: false, error: "Sign in again in the desktop app, then try again." };
+    const title = String((body && body.title) || "").trim().slice(0, 200) || "Changes from Coder";
+    const pushed = await localPushNow(gitRunIn(real, cmdEnv), { chat, message: title }).catch(() => ({ ok: false, why: "error: the push didn't go through" }));
+    if (!pushed.ok) return { ok: false, error: String(pushed.why || "The push didn't go through.").replace(/^error: /, ""), branch: pushed.branch || "" };
+    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 8000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
+    if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
+    return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
+  }
   const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}) });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box,
@@ -786,6 +795,11 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       if (!LOCAL_PATHS.has(p)) return { status: 403, body: { error: "not allowed" } };
       // (The Changes card and its diff: the person's own git in the folder, read only, local-git.mjs. 2026-12-02.)
       if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
+      // CREATE PR ON THE CHANGES CARD (owner, 2026-12-10, back as it was): the person's own click, after the page asked
+      // first. The work goes onto the chat's own branch and is pushed (local-git.mjs localPushNow, never the default
+      // branch), then Coder's server opens a DRAFT pull request with the person's GitHub sign-in (src/coder-envapi.mjs
+      // localPrOpen): no token comes to this computer.
+      if (p === "/git/pr") return { status: 200, body: await createPr(body) };
       // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)
       if (CHECKPOINT_PATHS.includes(p)) return checkpointCall(cpOf, p, method, path, body);
       // (A workflow saved to the personal location: ~/.claude/workflows/<name>.js on this computer, the reference's place;

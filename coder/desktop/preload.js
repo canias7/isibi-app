@@ -42,7 +42,7 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     recent: () => ipcRenderer.invoke("local:recent"),
     choose: () => ipcRenderer.invoke("local:choose"),
     scratch: () => ipcRenderer.invoke("local:scratch"),
-    clone: (repo) => ipcRenderer.invoke("local:clone", String(repo || "")),
+    clone: (repo, branch) => ipcRenderer.invoke("local:clone", String(repo || ""), String(branch || "")),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),
@@ -127,6 +127,7 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     needs: (o) => ipcRenderer.invoke("sched:needs", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
     ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
     ready: () => ipcRenderer.invoke("sched:ready"),
+    event: (o) => ipcRenderer.invoke("sched:event", { task: String((o && o.task) || ""), repo: String((o && o.repo) || ""), event: String((o && o.event) || ""), text: String((o && o.text) || "").slice(0, 4000) }),
     onRun: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, r) => fn(JSON.parse(JSON.stringify(r))); ipcRenderer.on("sched:due", h); return () => ipcRenderer.removeListener("sched:due", h); },
   },
 });

@@ -105,7 +105,7 @@ test("LC4 the paths: the desktop app and the runner allow /checkpoints and /rewi
   assert.ok(RUN.LOCAL_PATHS.has("/checkpoints") && RUN.LOCAL_PATHS.has("/rewind"));
   assert.ok(PATHS.has("/checkpoints") && PATHS.has("/rewind"));
   // (2026-12-05: the app's list still names the three removed pull request paths until its next build.)
-  assert.equal(PATHS.size, RUN.LOCAL_PATHS.size + 3);
+  assert.equal(PATHS.size, RUN.LOCAL_PATHS.size + 2); // (/git/pr is the runner's again, 2026-12-10)
   assert.match(AGENT, /if \(editsFile && checkpoints && typeof deps\.beforeEdit === "function"/, "snapshotted before the tool runs");
 });
 

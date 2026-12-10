@@ -367,7 +367,7 @@ test("LE9 browser, desktop app: Schedule is the tasks on this computer (a folder
     await p.click("#cdLscNew");
     await p.waitForSelector("#cdLscFolder");
     const form = await p.textContent(".cd-sc-form");
-    assert.match(form, /Folder/); assert.doesNotMatch(form, /Repository|GitHub|Webhook|Cloud/);
+    assert.match(form, /Folder/); assert.doesNotMatch(form, /Repository|Webhook|Cloud/); // (the "GitHub event" schedule is back, 2026-12-10)
     assert.equal(await p.inputValue("#cdLscFolder"), FOLDER, "it starts on the open chat's folder");
     assert.deepEqual(await p.$$eval("#cdLscFolder option", (os) => os.map((o) => o.value)), ["", FOLDER, "/Users/ana/blog"]);
     await p.fill("#cdLscName", "weekly-report"); await p.fill("#cdLscDesc", "Write the weekly report"); await p.fill("#cdLscPrompt", "Summarize this week’s commits.");

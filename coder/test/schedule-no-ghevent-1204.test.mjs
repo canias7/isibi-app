@@ -15,14 +15,14 @@ const T0 = Date.UTC(2026, 11, 4, 10, 0, 0);
 
 test("NG1 the page: subtitle says time only; no GitHub-event picker, event list, event sending or repository rule", () => {
   // (Later the same day: tasks are made on this computer; the cloud form is gone. test/local-everything-1204.test.mjs.)
-  assert.match(page, /Tasks start a new chat in a folder on this computer, on a time\./);
-  assert.doesNotMatch(page, /on a time or a GitHub event/);
-  assert.doesNotMatch(page, /SC_EVENTS/);
+  // (BACK FOR LOCAL, owner 2026-12-10: a local task can start on a GitHub event again; the desktop's scheduler runs it and
+  // the Worker only queues the event. test/gh-auto-1210.test.mjs. The cloud form's picker and addGithub stay gone.)
+  assert.match(page, /Tasks start a new chat in a folder on this computer, on a time or a GitHub event\./);
+  assert.match(page, /\['github', 'GitHub event'\]/);
+  assert.match(page, /'On GitHub: '/);
   assert.doesNotMatch(page, /data-sc-tev/);
   assert.doesNotMatch(page, /addGithub/);
-  assert.doesNotMatch(page, /\['github', 'GitHub event'\]/);
   assert.doesNotMatch(page, /A GitHub event needs a repository/);
-  assert.doesNotMatch(page, /'On GitHub: '/);
   assert.match(page, /GitHub event \(no longer runs\)/);
 });
 

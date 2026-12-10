@@ -11,6 +11,7 @@
 // The owner's kill switch: CODER_REMOTE_OFF = "on" turns every route off at once.
 import { SECRET_RULES, privateKeyIn } from "../container/coder-secretscan.mjs";
 import { desktopOk, signedIn, INSTALL_ID, DESKTOP_HEADER } from "./coder-local.mjs";
+import { queueSync } from "./coder-ghlocal.mjs";
 
 export const REMOTE_PREFIX = "/api/coder/remote/";
 /** The oldest desktop relay this Worker talks to; older apps are told "Update the desktop app". */
@@ -162,7 +163,11 @@ async function desktopSync(request, env, bucket, uid, install, now) {
   const comp = { install, computer: str(b.computer, 80) || (was && was.computer) || "", version: str(b.version, 40), seen: now, reason: bye === "signedout" ? "signedout" : "", bye: !!bye, hidden: b.hidden === true, ...(app ? { app: true } : {}) };
   const changed = !was || was.computer !== comp.computer || was.version !== comp.version || was.reason !== comp.reason || !!was.bye !== comp.bye || !!was.hidden !== comp.hidden || !!was.app !== app;
   if (changed || now - (Number(was.seen) || 0) >= (app ? APP_SEEN_MS : BEAT_WRITE_MS)) await putJson(bucket, k + "computer.json", comp);
-  if (app) return json({ ok: true, commands: [], poll: APP_BEAT_MS });
+  // GITHUB'S COMMANDS FOR THIS ACCOUNT (2026-12-10, src/coder-ghlocal.mjs): asked for with `gh: true` (one read), done ones
+  // sent back in `ghDone` (a write only then). They belong to the account, not to a chat or a computer: the first open
+  // desktop app to pick one up runs it.
+  const gh = b.gh === true || (Array.isArray(b.ghDone) && b.ghDone.length) ? await queueSync(bucket, uid, (Array.isArray(b.ghDone) ? b.ghDone : []).slice(0, 50)) : [];
+  if (app) return json({ ok: true, commands: [], gh, poll: APP_BEAT_MS });
   // The chats that changed since the last call; a chat keeps the remote id it was first given (reopening reattaches).
   for (const raw of (Array.isArray(b.chats) ? b.chats : []).slice(0, 50)) {
     const s = chatSnap(raw, now);
@@ -185,7 +190,7 @@ async function desktopSync(request, env, bucket, uid, install, now) {
     const c = await getJson(bucket, key, null);
     if (c) commands.push(c);
   }
-  return json({ ok: true, commands, poll: commands.length ? 1000 : 3000 });
+  return json({ ok: true, commands, gh, poll: commands.length ? 1000 : 3000 });
 }
 
 async function dropChat(bucket, k, chat) {

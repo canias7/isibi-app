@@ -1421,6 +1421,16 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-repos-page .cd-open label { color: #abb1ba }
 #gfApp .cd-repos-page .cd-open-row input { border: 1px solid #55524d; color: #ebedef; background: #252525 }
 #gfApp .cd-repos-page .cd-open-row input:focus { border-color: #e1e3e6 }
+#gfApp .cd-lpr-pr { background: #dee1e4; color: #212121 }
+#gfApp .cd-lpr-prrow { border-top: 1px solid #45433f }
+#gfApp .cd-lpr-ic { color: #a5e8e3 }
+#gfApp .cd-lpr-prt a { color: #a5e8e3 }
+#gfApp .cd-lpr-mi { color: #ebedef }
+#gfApp .cd-lpr-mi:hover:not(:disabled) { background: #2f2e2c }
+#gfApp .cd-lpr-mi small { color: #8a919d }
+#gfApp .cd-lpr-tog { background: #45433f }
+#gfApp .cd-lpr-tog::after { background: #252525 }
+#gfApp .cd-lpr-tog.on { background: #b3ece7 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
