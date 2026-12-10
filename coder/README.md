@@ -2972,6 +2972,20 @@ switch, `/rc`, the explainer card, the pill and the QR panel (`public/coder-qr.j
 `coder/<uid>/remote/<install>/`, offline after 15 s without a heartbeat, first answer wins, only Manual | Plan | Auto, and
 the owner's kill switch `CODER_REMOTE_OFF=on`. Tests: `test/remote-control-1210.test.mjs`.
 
+**Let my phone open the app (2026-12-10).** An optional helper, off by default (`desktop/launcher/launcher.js`, shipped
+as an extra resource; set up by `desktop/launcher-setup.js`). It runs at login as plain Node using the app's own program
+(`ELECTRON_RUN_AS_NODE=1`): Mac LaunchAgent `dev.gofarther.launcher`, Windows `Startup\Go Farther helper.vbs` (removed
+by the NSIS uninstaller, `desktop/build/installer.nsh`), Linux `~/.config/autostart`. Turning it on: the main process
+asks `POST /api/coder/remote/launcher-key` (sign-in + desktop credential) for a helper secret `<uid>.<install>.<secret>`.
+The Worker keeps only its SHA-256 hash, in `coder/<uid>/remote/<install>/launcher.json`. The secret is written to
+`launcher.json` in the app's data folder with mode 0600 and never reaches the page. The helper calls
+`POST /api/coder/remote/launcher` every 2 minutes with `{ installId }` (or `{ installId, ack }`). Any other field is
+refused. The answer is `{ open: { kind: "open", id } | null }`, and on "open" the helper starts the app with `--hidden`.
+Heartbeats are reads only. "Last seen" is written at most every 5 minutes, and the helper counts as running for 9 minutes
+after it. The phone's list marks a computer `appClosed` when its helper is running and its app is not, and
+`POST /remote/command {kind:"openApp", install}` leaves one request (`open.json`), which is dropped after 5 minutes. Off,
+or "Quit and stop the helper", removes everything. Tests: `test/launcher-1210.test.mjs`.
+
 ## The sandbox
 
 (Built 2026-12-05 in four pieces; the reference is Claude Code's sandboxing

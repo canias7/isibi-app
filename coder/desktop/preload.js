@@ -34,6 +34,8 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     settings: () => ipcRenderer.invoke("remote:settings"),
     save: (o) => ipcRenderer.invoke("remote:setSettings", Object.fromEntries(["never", "keepRunning", "openAtLogin", "explained"].filter((k) => o && typeof o[k] === "boolean").map((k) => [k, o[k]]))),
     sync: (o) => ipcRenderer.invoke("remote:sync", o && typeof o === "object" ? JSON.parse(JSON.stringify(o)) : {}),
+    // (Let my phone open the app, 2026-12-10: the sign-in goes to the main process; the helper's secret never comes back.)
+    launcher: (o) => ipcRenderer.invoke("remote:launcher", { on: !!(o && o.on === true), token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
   },
   local: {
     info: () => ipcRenderer.invoke("local:info"),
