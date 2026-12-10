@@ -110,6 +110,7 @@ import { ARTIFACT_COMMENTS, ARTIFACT_COMMENTS_CC, ARTIFACT_COMMENTS_TOOL, artifa
 RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
+import { aiPushWhy } from "./local-git.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
@@ -7576,6 +7577,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           if (rb) { const w = rb.charAt(0).toLowerCase() + rb.slice(1).replace(/\.$/, ""); ask = { kind: "readblock", paths: [], allow: [allowRunText(command)], why: rb, note: w, github: w }; }
         }
         if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;
+        // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: always asked about first, Auto too, and no rule
+        // or earlier word skips it; local-git.mjs aiPushWhy. Its card's Yes runs it once.)
+        if (!ask && onLocal && !c.rerun) { const pw = aiPushWhy(command); if (pw) ask = { kind: "push", paths: [], allow: [allowRunText(command)], why: pw, note: pw.replace(/\.$/, "").toLowerCase(), github: pw }; }
         // PROTECTED-PATH WRITES IN AUTO, AND IN PLAN WHERE THE CHECKER REVIEWS COMMANDS (Bash docs pass 8; Claude Code's
         // protected paths: auto "Routed to the classifier, which decides"; plan "routed to the classifier when auto mode is
         // available during planning, and prompted when it isn't"): the checker judges one, told which paths it writes. One

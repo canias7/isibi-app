@@ -99,8 +99,7 @@ test("GC4 browser: the local repository picker, not connected, offers a Connect 
     const { p, errors } = await site(browser, st);
     await p.click("#cdSideNew");
     await p.waitForSelector("#cdNlForm", { timeout: 10000 });
-    await p.click("#cdNlFolder");
-    await p.click("#cdNlGithub");
+    await p.click('[data-nl-side="github"]');
     await p.waitForSelector("#cdNlGhConnect");
     await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdNlGhConnect")]);
     assert.equal(st.started, 1);

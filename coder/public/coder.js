@@ -5478,7 +5478,7 @@
         (S.renaming ? '<input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '">' : '') +
         (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
           (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button>' + (DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<button type="button" role="menuitemcheckbox" aria-checked="' + rcIsOn(p.id) + '" id="cdRcToggle">Remote Control' + (rcIsOn(p.id) ? ' ✓' : '') + '</button>' : '') + '</span>' : '') + '</span>') +
-        (p.where === 'local' ? '<span class="cd-repo-bar" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(p.name || p.folder || '') + '</span></span>'
+        (p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
@@ -9105,11 +9105,37 @@
     return '<div class="cd-nl-menu cd-nl-foldmenu" id="cdNlFoldMenu" role="menu" aria-label="Project folder">' +
       '<button type="button" role="menuitemradio" aria-checked="' + !L.pick + '" class="cd-nl-item' + (L.pick ? '' : ' is-on') + '" id="cdNlNoFolder"><span>No folder</span>' + (L.pick ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' +
       '<div class="cd-nl-sep"></div><button type="button" role="menuitem" class="cd-nl-item" id="cdNlOpenFolder"><span>Open folder…</span></button>' +
-      // (A GITHUB REPOSITORY, 2026-12-10, owner: "just like we had it, but instead of Cloud, Local": only in an app that can clone.)
-      (nlCanClone() ? '<button type="button" role="menuitem" class="cd-nl-item" id="cdNlGithub"><span>GitHub repository…</span></button>' : '') +
+      // (A GITHUB REPOSITORY: the screen's Folder | GitHub switch since 2026-12-10, the owner's plan A.)
     '</div>';
   }
   const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
+  // FOLDER | GITHUB (2026-12-10, the owner's plan A): the new local chat's switch. Folder: Open folder…, No folder. GitHub: the
+  // repositories with a search box, + Repository, or Connect GitHub. The side last used is remembered in this browser only.
+  const NL_SIDE_KEY = 'coder.nlSide';
+  function nlSide() {
+    if (!nlCanClone()) return 'folder';
+    if (!S.nlSide) S.nlSide = devGet(NL_SIDE_KEY) === 'github' ? 'github' : 'folder';
+    return S.nlSide;
+  }
+  function nlSetSide(v) {
+    v = v === 'github' ? 'github' : 'folder';
+    S.local = S.local || {};
+    if (v !== nlSide()) { S.local.pick = ''; S.local.pickRepo = ''; S.local.noFolder = false; S.local.extra = []; S.local.error = ''; }
+    S.nlSide = v; S.nlRepoQ = '';
+    devSet(NL_SIDE_KEY, v);
+    if (v === 'github' && !S.local.pick) return nlOpenRepos();
+    S.nlMenu = ''; draw();
+  }
+  function nlRepoList() {
+    const q = String(S.nlRepoQ || '').trim().toLowerCase();
+    return (S.repos || []).filter((x) => !q || String(x.repo).toLowerCase().includes(q));
+  }
+  function nlSideHTML() {
+    if (!nlCanClone()) return '';
+    const side = nlSide();
+    const b = (v, ic, l) => '<button type="button" role="tab" aria-selected="' + (side === v) + '" class="cd-nl-chip' + (side === v ? ' is-open' : '') + '" data-nl-side="' + v + '">' + ic + '<span>' + l + '</span></button>';
+    return '<div class="cd-nl-wrap cd-nl-side" role="tablist" aria-label="Work in">' + b('folder', FOLDER_IC, 'Folder') + b('github', ICON.gh, 'GitHub') + '</div>';
+  }
   // The repositories GitHub lets Coder use (the same list the cloud picker showed), to clone on this computer.
   function nlRepoMenuHTML() {
     const L = S.local || {};
@@ -9117,7 +9143,9 @@
     const body = !gh ? '<p class="cd-nl-note">Connect GitHub to list your repositories.</p><button type="button" role="menuitem" class="cd-nl-item" id="cdNlGhConnect" data-gh-connect><span>Connect GitHub</span></button>'
       : S.repos == null ? '<p class="cd-nl-note">Loading…</p>'
       : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
-      : S.repos.map((x) => '<button type="button" role="menuitem" class="cd-nl-item cd-nl-repo" ' + (S.nlMenu === 'extra' ? 'data-extra' : 'data-clone') + '="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : '') + '><span>' + esc(x.repo) + '</span>' + (L.cloning === x.repo ? '<small>Cloning…</small>' : '') + '</button>').join('');
+      : '<input type="search" class="cd-nl-search" id="cdNlRepoQ" placeholder="Search repositories" aria-label="Search repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
+        (nlRepoList().length ? '' : '<p class="cd-nl-note">No repository matches.</p>') +
+        nlRepoList().map((x) => '<button type="button" role="menuitem" class="cd-nl-item cd-nl-repo" ' + (S.nlMenu === 'extra' ? 'data-extra' : 'data-clone') + '="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : '') + '><span>' + esc(x.repo) + '</span>' + (L.cloning === x.repo ? '<small>Cloning…</small>' : '') + '</button>').join('');
     return '<div class="cd-nl-menu cd-nl-foldmenu" id="cdNlRepoMenu" role="menu" aria-label="GitHub repository">' + body + '</div>';
   }
   async function nlOpenRepos(extra) {
@@ -9131,7 +9159,7 @@
     let f = null; try { f = await DESKTOP_LOCAL.clone(repo); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
     S.local.cloning = '';
     if (!f || !f.path) { S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
-    S.nlMenu = ''; S.local.noFolder = false; S.local.pick = f.path; S.local.error = f.note || '';
+    S.nlMenu = ''; S.local.noFolder = false; S.local.pick = f.path; S.local.pickRepo = repo; S.local.error = f.note || '';
     return loadLocal();
   }
   // + REPOSITORY (2026-12-10, as the cloud chats had it): before the first message, up to 3 more repositories, each cloned
@@ -9168,8 +9196,9 @@
     const plan = !!S.nlPlan;
     const fold = L.pick ? nlFolderName(L.pick) : L.noFolder ? 'No folder' : 'Choose folder';
     const env = nlEnvNow();
+    const gh = !env && nlSide() === 'github';
     return '<div class="cd-center cd-nl">' +
-      (!env && !L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
+      (!env && !gh && !L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
       '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' +
@@ -9180,8 +9209,10 @@
         '<div class="cd-nl-left">' +
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
-          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : S.nlMenu === 'repo' ? nlRepoMenuHTML() : '') + '</div>') +
-          (env ? '' : nlExtraHTML()) +
+          (env ? '' : nlSideHTML()) +
+          (!gh ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'repo' ? ' is-open' : '') + '" id="cdNlRepo" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'repo') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The GitHub repository Coder works in"') + '>' + ICON.gh + '<span>' + esc(L.pickRepo || (L.pick ? nlFolderName(L.pick) : 'Choose repository')) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'repo' ? nlRepoMenuHTML() : '') + '</div>') +
+          (env || gh ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>') +
+          (gh ? nlExtraHTML() : '') +
         '</div>' +
         '<div class="cd-nl-right">' +
           '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
@@ -9216,6 +9247,8 @@
       if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
       S.local.pick = f.path;
     }
+    // (The GitHub side with no repository chosen: it says so; no empty folder is made.)
+    if (!env && nlSide() === 'github' && !S.local.pick) { S.local.error = 'Choose a repository first.'; S.nlMenu = ''; return nlOpenRepos(); }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
     if (!S.local.pick && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.scratch === 'function') { const sf = await DESKTOP_LOCAL.scratch().catch(() => null); if (sf && sf.path) S.local.pick = sf.path; }
@@ -10834,7 +10867,23 @@
         '<form class="cd-rcv-form" id="cdRcvForm"><textarea id="cdRcvIn" rows="2" placeholder="' + (d.online ? 'Message Coder on ' + esc(d.computer || 'your computer') : 'Computer offline: your message is kept and sent when it reconnects') + '"></textarea><button type="submit" class="cd-rcv-send">Send</button></form>' +
         (V.note ? '<p class="cd-rcv-note">' + esc(V.note) + '</p>' : '') : '');
     const box = V.wrap.querySelector('#cdRcvIn'); if (box) box.value = draft;
-    const cmd = async (body) => { const r = await rcpCall('command', { method: 'POST', body: JSON.stringify({ install: V.install, chat: V.chat, ...body }) }); V.note = r.status === 200 ? (r.data.queued ? 'Queued: sends when the computer is back.' : '') : (r.data && r.data.error) || 'That could not be sent.'; if (r.status === 200) { rcpOptimistic(V, body); if (V.load) setTimeout(() => { V.load().catch(() => {}); }, 0); } return r; };
+    // (AN ANSWER AND STOP CLEAR AT ONCE, as the mode buttons do (live test, 2026-12-10: 1.5 s for a card, 0.9 s for Stop): the
+    // card or Stop goes before the command is sent, held up to RCP_PEND_MS, and comes back with the error if it fails.)
+    const cmd = async (body) => {
+      const c0 = V.data && V.data.chat, early = body.kind === 'answer' || body.kind === 'stop';
+      const saved = c0 ? { cards: (c0.cards || []).slice(), status: c0.status } : null;
+      if (early) { rcpOptimistic(V, body); rcpPaint(V); }
+      const r = await rcpCall('command', { method: 'POST', body: JSON.stringify({ install: V.install, chat: V.chat, ...body }) });
+      V.note = r.status === 200 ? (r.data.queued ? 'Queued: sends when the computer is back.' : '') : (r.data && r.data.error) || 'That could not be sent.';
+      if (r.status === 200) { if (!early) rcpOptimistic(V, body); if (V.load) setTimeout(() => { V.load().catch(() => {}); }, 0); }
+      else if (early && !(body.kind === 'answer' && r.status === 409)) {
+        const P = V.pend || {};
+        if (body.kind === 'stop') delete P.stop; else if (P.cards) delete P.cards[body.pid];
+        const cc = V.data && V.data.chat;
+        if (cc && saved) { if (body.kind === 'stop') { cc.status = saved.status; cc.cards = saved.cards; } else { const back = saved.cards.find((x) => x.pid === body.pid); if (back && !(cc.cards || []).some((x) => x.pid === body.pid)) cc.cards = [...(cc.cards || []), back]; } }
+      }
+      return r;
+    };
     const on = (sel, ev, fn) => V.wrap.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on('#cdRcvForm', 'submit', async (e) => { e.preventDefault(); const t = String((V.wrap.querySelector('#cdRcvIn') || {}).value || '').trim(); if (!t || V.sending) return; V.sending = true; const r = await cmd({ kind: 'send', text: t }); V.sending = false; if (r.status === 200) { V.wrap.querySelector('#cdRcvIn').value = ''; V.draft = ''; } rcpPaint(V); });
     on('#cdRcvStop', 'click', async () => { await cmd({ kind: 'stop' }); rcpPaint(V); });
@@ -10979,7 +11028,8 @@
     try {
       // AN OLD CHAT OPENED (2026-12-02): its runner is started here when it is not running yet, so the card shows without a
       // new message (the runner only answers git in the chat's folder until a message is sent).
-      const ask = () => localCall('GET', '/git/changes');
+      // ({ fetch: true }: the runner asks GitHub for newer commits now and then, at most once a minute: local-git.mjs.)
+      const ask = () => localCall('GET', '/git/changes', { fetch: true });
       let c = await ask();
       if (c && c.body && c.body.notRunning) {
         if (look || !S.project || S.project.id !== p.id || S.running) return;
@@ -11008,12 +11058,56 @@
     const L = S.lpr;
     if (!isLocalChat() || !L || !S.project || L.id !== S.project.id || !L.changes || !L.changes.repo) return '';
     const c = L.changes;
-    if (!c.files.length) return '';
+    if (!c.files.length && !c.gh) return '';
     return '<div class="cd-lpr" id="cdLpr">' +
-      '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" title="See the changes">' + lprNum(c.add, c.del) + '</button></div>' +
-      '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' +
+      (c.files.length ? '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" title="See the changes">' + lprNum(c.add, c.del) + '</button></div>' +
+      '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' : '') +
+      lprGitHubHTML(c.gh) +
       (L.waiting ? '<p class="cd-lpr-wait" id="cdLprWait" role="status">Your comments will be sent when Coder finishes.</p>' : '') +
     '</div>';
+  }
+  // GITHUB ON THE CARD (2026-12-10, the owner's plan C and E): for a folder whose origin is on github.com, what isn't on GitHub
+  // yet (uncommitted files and commits not pushed) with Push and Pull request, GitHub's newer commits with Pull, or "Up to date
+  // with GitHub". Each runs only from the person's own click (local-git.mjs /git/push, /git/pull).
+  function lprGitHubHTML(g) {
+    if (!g || !g.repo) return '';
+    const L = S.lpr || {}, busy = L.ghBusy || '';
+    const n = (Number(g.dirty) || 0) + (Number(g.ahead) || 0), behind = Number(g.behind) || 0;
+    const btn = (a, l) => '<button type="button" class="cd-hbtn" data-lpr="' + a + '"' + (busy ? ' disabled' : '') + (busy === a ? ' aria-busy="true"' : '') + '>' + (busy === a ? (a === 'pull' ? 'Pulling…' : 'Pushing…') : l) + '</button>';
+    return '<div class="cd-lpr-gh" id="cdLprGh">' +
+      '<div class="cd-lpr-h">' + ICON.gh + '<span class="cd-ell">' + esc(g.repo) + '</span></div>' +
+      (behind ? '<p class="cd-lpr-wait" id="cdGhBehind">GitHub has newer changes</p><div class="cd-lpr-ghbtns">' + btn('pull', 'Pull') + '</div>' : '') +
+      (n ? '<p class="cd-lpr-wait" id="cdGhAhead">' + n + ' change' + (n === 1 ? '' : 's') + ' not on GitHub yet</p><div class="cd-lpr-ghbtns">' + btn('push', 'Push') + btn('pr', 'Pull request') + '</div>' : '') +
+      (!n && !behind ? '<p class="cd-lpr-wait" id="cdGhClean">Up to date with GitHub</p>' : '') +
+      (L.ghNote ? '<p class="cd-lpr-wait" role="status" id="cdGhNote">' + esc(L.ghNote) + '</p>' : '') +
+      (L.ghErr ? '<p class="cd-errline" role="alert" id="cdGhErr">' + esc(L.ghErr) + '</p>' : '') +
+    '</div>';
+  }
+  async function lprGh(a) {
+    const L = S.lpr, p = S.project;
+    if (!L || L.ghBusy || !p) return;
+    L.ghBusy = a; L.ghErr = ''; L.ghNote = ''; draw();
+    const r = await localCall('POST', a === 'pull' ? '/git/pull' : '/git/push', a === 'pr' ? { pr: true } : {}).catch(() => null);
+    if (S.lpr !== L) return;
+    L.ghBusy = '';
+    const b = r && r.body;
+    if (!b || !b.ok) L.ghErr = (b && b.error) || (a === 'pull' ? 'The pull didn\'t go through.' : 'The push didn\'t go through.');
+    else if (a === 'pull') L.ghNote = 'Pulled GitHub\'s changes.';
+    else {
+      L.ghNote = a === 'pr' ? 'Pushed ' + b.branch + '. Finish the pull request on GitHub.' : 'Pushed ' + b.branch + ' to GitHub.';
+      if (a === 'pr' && b.url && /^https:\/\/github\.com\//.test(b.url)) { try { window.open(b.url, '_blank', 'noopener'); } catch (er) { /* the note says where */ } }
+    }
+    draw();
+    return lprRefresh();
+  }
+  /** owner/repo when a local chat's folder is a GitHub repository: its origin (the card's answer), or a copy cloned here under
+   * ~/.coder/repos/<owner>__<repo>. "" for a plain folder. */
+  function localGhRepo(p) {
+    if (!p || p.where !== 'local') return '';
+    const L = S.lpr;
+    if (L && L.id === p.id && L.changes && L.changes.gh && L.changes.gh.repo) return L.changes.gh.repo;
+    const m = /[\\/]\.coder[\\/]repos[\\/]([A-Za-z0-9-]+)__([A-Za-z0-9_.-]+)[\\/]*$/.exec(String(p.folder || ''));
+    return m ? m[1] + '/' + m[2] : '';
   }
   function lprDiffLines(f) {
     const L = S.lpr; let n = 0;
@@ -11532,6 +11626,7 @@
       if (a === 'line') { if (L.open && L.open.file === t.dataset.lprFile && L.open.idx === Number(t.dataset.lprIdx)) return; const code = t.querySelector('.cd-lpr-code'); L.open = { file: t.dataset.lprFile, idx: Number(t.dataset.lprIdx), line: Number(t.dataset.lprLine), quote: code ? code.textContent : '' }; draw(); const i = document.getElementById('cdLprIn'); if (i) i.focus(); return; }
       if (a === 'uncomment') { L.comments.splice(Number(t.dataset.lprC), 1); return draw(); }
       if (a === 'send') return lprSendComments();
+      if (a === 'push' || a === 'pr' || a === 'pull') return lprGh(a);
     }, true);
     document.addEventListener('keydown', (e) => {
       const L = S.lpr;
@@ -11810,10 +11905,12 @@
     on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
     on('#cdEnvDelYes', 'click', () => envDelete());
     on('#cdNlNoFolder', 'click', () => { S.local = S.local || {}; S.local.pick = ''; S.local.noFolder = true; S.local.error = ''; S.nlMenu = ''; draw(); });
-    on('#cdNlGithub', 'click', (e) => { e.stopPropagation(); nlOpenRepos(); });
+    on('[data-nl-side]', 'click', (e) => { e.stopPropagation(); nlSetSide(e.currentTarget.dataset.nlSide); });
+    on('#cdNlRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'repo') { S.nlMenu = ''; draw(); } else { S.nlRepoQ = ''; nlOpenRepos(); } });
+    on('#cdNlRepoQ', 'input', (e) => { S.nlRepoQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlRepoQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdRcvOpenHere', 'click', (e) => { rcpOpen(e.currentTarget.dataset.rcOpen); });
     on('#cdNlGhConnect', 'click', (e) => { e.stopPropagation(); S.nlMenu = ''; connectGithub(); });
-    on('#cdNlAddRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'extra') { S.nlMenu = ''; draw(); } else nlOpenRepos(true); });
+    on('#cdNlAddRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'extra') { S.nlMenu = ''; draw(); } else { S.nlRepoQ = ''; nlOpenRepos(true); } });
     if (S.root) S.root.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlAddExtra(b.getAttribute('data-extra')); }));
     if (S.root) S.root.querySelectorAll('[data-extra-x]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const r = b.getAttribute('data-extra-x'); S.local.extra = (S.local.extra || []).filter((x) => x.repo !== r); draw(); }));
     if (S.root) S.root.querySelectorAll('[data-clone]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlClone(b.getAttribute('data-clone')); }));

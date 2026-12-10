@@ -82,10 +82,11 @@ test("NP1 the runner has no Create PR, pull request status or merge: the three p
     assert.equal(git(w, "rev-parse", "HEAD").trim(), head, "no commit made");
     assert.equal(git(w, "status", "--porcelain"), status, "nothing staged");
     assert.equal(git(remote, "branch").trim(), "* main", "nothing pushed");
-    assert.deepEqual(G.GIT_PATHS, ["/git/changes", "/git/diff"]);
+    // (Since 2026-12-10, the owner's plan: /git/push and /git/pull too, run only from the person's buttons; gh-flow-1210.)
+    assert.deepEqual(G.GIT_PATHS, ["/git/changes", "/git/diff", "/git/push", "/git/pull"]);
     for (const gone of ["branchName", "sumChecks", "reviewFeedback"]) assert.equal(gone in G, false, gone);
     const src = readFileSync(join(here, "../container/local-git.mjs"), "utf8");
-    assert.doesNotMatch(src, /run\("gh"|"push"|"commit"|"checkout"|"add", "-A"/, "the module runs only git's read commands");
+    assert.doesNotMatch(src, /run\("gh"|"checkout"/, "the module never runs gh or checkout");
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
@@ -115,7 +116,7 @@ test("the page: the card in the details panel and the diff with comments; no Cre
   assert.match(js, /'<div class="cd-thread">' \+ stepsHTML\(\) \+ '<\/div>'/);
   assert.match(js, /: lprPanelHTML\(\);/);
   assert.match(js, /<aside class="cd-rpanel cd-rp-local" aria-label="Session details">/);
-  assert.match(js, /const ask = \(\) => localCall\('GET', '\/git\/changes'\);/);
+  assert.match(js, /const ask = \(\) => localCall\('GET', '\/git\/changes', \{ fetch: true \}\);/);
   assert.match(js, /await localRunner\(p\);\n        c = await ask\(\);/);
   assert.match(js, /localCall\('GET', '\/git\/diff'\)/);
   assert.match(js, /if \(e\.metaKey \|\| e\.ctrlKey\) return lprSendComments\(\);/);

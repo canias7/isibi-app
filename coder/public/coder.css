@@ -2447,6 +2447,9 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-rp-ch .cd-lpr-files li span { flex: none; }
 /* Line comments held while Coder works (2026-12-03). */
 #gfApp .cd-lpr-wait { margin: 6px 0 0; font-size: 12px; color: var(--cd-muted, #6b6b6b); }
+#gfApp .cd-lpr-gh { margin-top: 8px; }
+#gfApp .cd-lpr-ghbtns { display: flex; gap: 6px; margin-top: 6px; }
+#gfApp .cd-nl-side { display: inline-flex; gap: 4px; }
 
 /* THE DESKTOP BROWSER IN THE CLOUD BROWSER'S WINDOW (owner, 2026-12-03): the window is .cd-bw; its menu and form fit it. */
 #gfApp .cd-bw-local[hidden] { display: none; }

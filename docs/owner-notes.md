@@ -4,6 +4,28 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: GitHub in local chats (Folder | GitHub, Push, Pull request, Pull)
+
+- **New local chat: a "Folder | GitHub" switch.** Folder: Open folder… or No folder, as before. GitHub: your
+  repositories with a search box, + Repository (up to 3 more), or Connect GitHub when not connected. The side you used
+  last is remembered in this browser. On the GitHub side with nothing chosen, the chat doesn't start: "Choose a
+  repository first."
+- **The chat's header shows what it is:** a folder icon and the folder's name, or the GitHub icon and owner/repo (a
+  copy cloned by Coder, or any folder whose git origin is on github.com).
+- **The Changes card, for a GitHub folder:** "N changes not on GitHub yet" (uncommitted files plus commits not pushed)
+  with **Push** and **Pull request**; "GitHub has newer changes" with **Pull**; or "Up to date with GitHub". Push commits
+  everything uncommitted ("Changes from Coder") and pushes the branch. Pull request does the same on a new branch of its
+  own when you're on the main branch, then opens GitHub's page to finish the pull request. Pull only fast-forwards: when
+  GitHub's changes touch files you changed, or both sides have new commits, it says so plainly and changes nothing. The
+  card checks GitHub for newer commits at most once a minute. These run only when you click them.
+- **Coder never pushes on its own.** A `git push` or `gh pr create` that Coder runs in a local chat always asks you
+  first, in every mode, Auto too, and no rule skips it.
+- The desktop app needs its next build for Push and Pull (its list of allowed calls gained /git/push and /git/pull).
+- Tests: `coder/test/gh-flow-1210.test.mjs` (real git against local repositories, and the page in Chromium).
+- **Phone remote view: an answer and Stop clear at once.** The live test measured 1.5 s before an answered card went
+  and 0.9 s for Stop. Now they go the moment you tap, like the mode buttons, and come back with the error if the
+  computer doesn't take the command (test: RC17 and RC17b in `remote-control-1210.test.mjs`).
+
 ## 2026-12-10: four fixes from the live test (Connect GitHub, /rc name, phone remote view)
 
 - **Connect GitHub is back, in Settings.** The local repository picker said "Connect GitHub in Settings", but Settings had

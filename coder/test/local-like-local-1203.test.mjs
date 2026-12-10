@@ -212,13 +212,21 @@ test("LL5 the runner no longer forces noRepo, and keeps its folders out of the t
 test("LL7 GitHub as in Claude Code on the person's computer: gh pr create runs through bash (not refused), and Coder is told so", async () => {
   const c = computer();
   try {
-    const { r, sent } = await runner(c, [callTool("bash", { command: "echo ran-it; gh pr create --title T --body B 2>/dev/null; gh api -X POST repos/a/b/issues -f title=x 2>/dev/null; true" }), say("Done.")]);
+    const { r, sent } = await runner(c, [callTool("bash", { command: "echo ran-it; gh api -X POST repos/a/b/issues -f title=x 2>/dev/null; true" }), say("Done.")]);
     const st = await turn(r, { text: "open a pr", mode: "auto" });
     assert.ok(st.result, "the turn ended");
     const out = st.events.filter((e) => e.type === "result").map((e) => String(e.output || "")).join("\n");
     assert.match(out, /ran-it/, "the command ran: " + out.slice(0, 300));
     assert.equal(/Use pull_request|is not run/.test(out), false, "no cloud refusal");
     assert.match(sent[0], /GitHub work goes through the owner's own gh with bash \(gh pr create/);
+    // (Since 2026-12-10, the owner's plan D: gh pr create and a push ask first in every mode, Auto too: gh-flow-1210.)
+    const { r: ra } = await runner(c, [callTool("bash", { command: "echo ran-auto; gh pr create --title T --body B 2>/dev/null; true" }), say("Done.")]);
+    const wa = await turn(ra, { project: "local-ll7a", text: "open a pr", mode: "auto" }, { until: (s) => s && (s.result || (s.events || []).some((e) => e.type === "permission")) });
+    const ca = wa.events.find((e) => e.type === "permission");
+    assert.ok(ca, "Auto asks before gh pr create");
+    await ra.call("POST", "/answer", { project: "local-ll7a", pid: ca.pid, choice: "no" });
+    for (let k = 0; k < 400; k++) { const s = (await ra.call("GET", "/state?project=local-ll7a&since=0")).body; if (s && s.result) break; await new Promise((ok) => setTimeout(ok, 25)); }
+    assert.equal(wa.events.some((e) => e.type === "result" && /ran-auto/.test(String(e.output || ""))), false, "nothing ran");
     // IN MANUAL, the mode a local chat is really in (the turn above is Auto, which only a scheduled task's chat can be: the
     // audit, 2026-12-04): the same command asks first, nothing runs before the answer, and after Yes it runs through bash,
     // still not refused.

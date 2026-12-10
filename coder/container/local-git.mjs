@@ -3,13 +3,14 @@
 // reaches Coder's server or GitHub.
 // (NO GITHUB HERE, owner, 2026-12-05: Create PR, the pull request's status and "Merge when ready" were removed with the card's
 // button: /git/pr, /git/prstatus and /git/merge are gone. Coder itself may still run git and gh in a command when asked.)
+// (GITHUB AGAIN, 2026-12-10, the owner's plan: /git/push and /git/pull, run only from the person's own buttons on the card.)
 import { execFile } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** The paths the desktop app may call for this (also in LOCAL_PATHS and desktop/local.js PATHS; that list still names the
  * three removed ones until the app's next build, and the runner refuses them). */
-export const GIT_PATHS = ["/git/changes", "/git/diff"];
+export const GIT_PATHS = ["/git/changes", "/git/diff", "/git/push", "/git/pull"];
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const MAX_PATCH = 400 * 1024;
 
@@ -54,7 +55,97 @@ async function changes(run, cwd) {
   const ns = await run("git", ["diff", b, "--numstat"]);
   const files = parseNumstat(ns.out);
   for (const f of await untracked(run)) files.push({ path: f, add: lineCount(join(cwd, f)), del: 0, untracked: true });
-  return { ok: true, repo: true, branch: br.code === 0 ? br.out.trim() : "", files, add: files.reduce((a, f) => a + f.add, 0), del: files.reduce((a, f) => a + f.del, 0) };
+  const branch = br.code === 0 ? br.out.trim() : "";
+  const gh = await ghState(run, cwd, files.length);
+  return { ok: true, repo: true, branch, files, add: files.reduce((a, f) => a + f.add, 0), del: files.reduce((a, f) => a + f.del, 0), ...(gh ? { gh } : {}) };
+}
+
+// GITHUB (2026-12-10, the owner's plan C-E): a folder whose origin is on github.com shows what is not on GitHub yet, with
+// Push and Pull request, and GitHub's newer commits, with Pull. Push and Pull run only from the person's own buttons.
+/** owner/repo from a github.com remote address (https, ssh or git@), or "". */
+export function githubRepoOf(url) {
+  const m = /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|ssh:\/\/git@github\.com(?::\d+)?\/|git@github\.com:)([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(String(url || "").trim());
+  return m ? m[1] + "/" + m[2] : "";
+}
+const FETCHED = new Map();
+const FETCH_EVERY_MS = 60 * 1000;
+async function ghState(run, cwd, dirty) {
+  const o = await run("git", ["remote", "get-url", "origin"]);
+  const repo = o.code === 0 ? githubRepoOf(o.out) : "";
+  if (!repo) return null;
+  const up = await run("git", ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+  const upstream = up.code === 0 ? up.out.trim() : "";
+  let ahead = 0, behind = 0;
+  if (upstream) {
+    const c = await run("git", ["rev-list", "--left-right", "--count", "HEAD...@{u}"]);
+    const m = /^(\d+)\s+(\d+)/.exec(c.out.trim());
+    if (c.code === 0 && m) { ahead = Number(m[1]); behind = Number(m[2]); }
+  } else {
+    // (A branch never pushed: its commits that no remote branch has.)
+    const c = await run("git", ["rev-list", "--count", "HEAD", "--not", "--remotes"]);
+    if (c.code === 0) ahead = Number(c.out.trim()) || 0;
+  }
+  return { repo, upstream, ahead, behind, dirty };
+}
+/** Asks GitHub for its newer commits, at most once a minute per folder (the card looks often). Never changes the files. */
+async function fetchSome(run, cwd, now = Date.now()) {
+  if (now - (FETCHED.get(cwd) || 0) < FETCH_EVERY_MS) return;
+  FETCHED.set(cwd, now);
+  await run("git", ["fetch", "--quiet", "origin"], { timeout: 20000 });
+}
+const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+/** The branch GitHub opens by default (origin/HEAD), else main or master when there. */
+async function defaultBranch(run) {
+  const h = await run("git", ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+  if (h.code === 0 && h.out.trim()) return h.out.trim().replace(/^origin\//, "");
+  for (const b of ["main", "master"]) { const r = await run("git", ["rev-parse", "--verify", "-q", "refs/remotes/origin/" + b]); if (r.code === 0) return b; }
+  return "";
+}
+/** PUSH (the person's button): uncommitted work is committed first, then the branch goes to GitHub. For a pull request, a
+ * folder on GitHub's default branch moves to a new branch of its own first, so the pull request has something to compare. */
+async function push(run, cwd, body) {
+  if (!(await isRepo(run))) return { ok: false, error: "This folder isn't a git repository." };
+  const o = await run("git", ["remote", "get-url", "origin"]);
+  const repo = o.code === 0 ? githubRepoOf(o.out) : "";
+  if (!repo) return { ok: false, error: "This folder has no GitHub repository to push to." };
+  const pr = !!(body && body.pr);
+  let branch = (await run("git", ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim();
+  if (!branch || branch === "HEAD") return { ok: false, error: "This folder isn't on a branch, so there is nothing to push. Switch to a branch first." };
+  const base = await defaultBranch(run);
+  if (pr && base && branch === base) {
+    const nb = "coder/" + stamp();
+    const s = await run("git", ["switch", "-c", nb]);
+    if (s.code !== 0) return { ok: false, error: "A new branch for the pull request could not be made." };
+    branch = nb;
+  }
+  const st = await run("git", ["status", "--porcelain"]);
+  if (st.code === 0 && st.out.trim()) {
+    const msg = String((body && body.message) || "").trim().slice(0, 200) || "Changes from Coder";
+    const a = await run("git", ["add", "-A"]);
+    const c = a.code === 0 ? await run("git", ["commit", "-m", msg]) : a;
+    if (c.code !== 0) return { ok: false, error: "Your changes could not be committed" + (/user\.(name|email)|identity/i.test(c.err + c.out) ? ": git doesn't know your name and email yet on this computer." : ".") };
+  }
+  const p = await run("git", ["push", "-u", "origin", "HEAD"], { timeout: 120000 });
+  if (p.code !== 0) {
+    const why = /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer changes on this branch. Pull them first, then push." : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? "GitHub refused the push. Sign in to GitHub with git on this computer, or check you may push to " + repo + "." : "The push didn't go through. Check your connection and try again.";
+    return { ok: false, error: why, branch };
+  }
+  return { ok: true, repo, branch, ...(pr ? { url: "https://github.com/" + repo + "/compare/" + (base && base !== branch ? encodeURIComponent(base) + "..." : "") + encodeURIComponent(branch) + "?expand=1" } : {}) };
+}
+/** PULL (the person's button): GitHub's newer commits, only when they fit on top (fast-forward). Never overwrites work here. */
+async function pull(run) {
+  if (!(await isRepo(run))) return { ok: false, error: "This folder isn't a git repository." };
+  const f = await run("git", ["fetch", "--quiet", "origin"], { timeout: 60000 });
+  if (f.code !== 0) return { ok: false, error: "GitHub couldn't be reached. Check your connection and try again." };
+  const up = await run("git", ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+  if (up.code !== 0) return { ok: false, error: "This branch isn't on GitHub yet, so there is nothing to pull." };
+  const m = await run("git", ["merge", "--ff-only", "@{u}"], { timeout: 60000 });
+  if (m.code !== 0) {
+    const t = m.err + m.out;
+    const why = /would be overwritten|untracked working tree/i.test(t) ? "GitHub's changes touch files you changed here, so nothing was pulled. Push or put aside your changes first." : /Not possible to fast-forward|diverg|not a fast-forward/i.test(t) ? "Your copy and GitHub's both have new commits, so they can't be joined automatically. Nothing was changed." : "The pull didn't go through. Nothing was changed.";
+    return { ok: false, error: why };
+  }
+  return { ok: true };
 }
 
 async function diff(run) {
@@ -81,6 +172,17 @@ async function diff(run) {
 export async function localGit(path, body, { cwd, env = process.env, run = null } = {}) {
   const R = run || runIn(cwd, env);
   const p = String(path || "").split("?")[0];
-  const b = p === "/git/changes" ? await changes(R, cwd) : p === "/git/diff" ? await diff(R) : null;
+  if (p === "/git/changes" && body && body.fetch === true) await fetchSome(R, cwd);
+  const b = p === "/git/changes" ? await changes(R, cwd) : p === "/git/diff" ? await diff(R) : p === "/git/push" ? await push(R, cwd, body) : p === "/git/pull" ? await pull(R) : null;
   return b ? { status: 200, body: b } : { status: 404, body: { error: "not found" } };
+}
+
+/** THE AI NEVER PUSHES ON ITS OWN (2026-12-10, the owner's plan D): in a local chat, a command of Coder's that pushes to a
+ * remote (git push, with any options before "push") or opens a pull request (gh pr create) is asked about first in every
+ * mode, Auto too, and no rule or earlier word skips it. The card's reason, or "". Any part of the command counts. */
+export function aiPushWhy(command) {
+  const s = String(command || "");
+  if (/(^|[^\w.-])gh\s+pr\s+create\b/.test(s)) return "Opening a pull request on GitHub always asks first.";
+  if (/(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b/.test(s)) return "Pushing to GitHub always asks first.";
+  return "";
 }

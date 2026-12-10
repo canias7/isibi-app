@@ -19,7 +19,7 @@ const CALL_MS = 60_000;
 // (And /mcp, the chat's MCP servers: coder-local.mjs, 2026-12-02.)
 // (And /files, the folder's files for the @ list, 2026-12-04; the page asks it as /state?files=1, which older builds pass on too.)
 // (And /sandbox and /sandbox/test, the sandbox panel's routes, 2026-12-05; older builds are asked /state?sandbox=1, =save or =test.)
-const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff", "/git/pr", "/git/prstatus", "/git/merge"]);
+const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff", "/git/push", "/git/pull", "/git/pr", "/git/prstatus", "/git/merge"]);
 
 /** This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept). */
 function installId(file) {

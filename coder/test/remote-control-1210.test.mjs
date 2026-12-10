@@ -215,7 +215,7 @@ const desktopBridge = (syncOk) => `(() => { window.__rc = []; window.__calls = [
       call: async (q) => { window.__calls.push([q.method, q.path.split('?')[0], q.body]); if (q.path.startsWith('/state')) return { status: 200, body: { running: false, events: [], next: 0 } }; if (q.path.startsWith('/bgstate')) return { status: 200, body: { ok: true, background: [], finished: [], running: false } }; return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-rc1", name: "shop-front", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "vm", computerId: INST, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser, { init = "", phone = false, remote = null, projects = null } = {}) {
+async function site(browser, { init = "", phone = false, remote = null, projects = null, command = null } = {}) {
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1280, height: 820 }, serviceWorkers: "block" });
   if (init) await ctx.addInitScript(init);
   const errors = [], posted = [], renames = [];
@@ -226,7 +226,7 @@ async function site(browser, { init = "", phone = false, remote = null, projects
       const j = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
       if (u.pathname.startsWith("/api/coder/remote/")) {
         if (!remote) return j({ error: "no" }, 404);
-        if (u.pathname.endsWith("/command")) { posted.push(JSON.parse(req.postData() || "{}")); return j({ ok: true, queued: false }); }
+        if (u.pathname.endsWith("/command")) { const b = JSON.parse(req.postData() || "{}"); posted.push(b); if (command) return command(b, j); return j({ ok: true, queued: false }); }
         return remote(u, j);
       }
       const P = "/api/coder/projects/local-rc1";
@@ -403,7 +403,8 @@ test("RC17 browser (phone app): its own commands show at once and stay through a
     const state = { online: true, cards: [{ pid: "p1", kind: "permission", tool: "bash", what: "npm test", options: [["yes", "Yes"], ["no", "No"]] }] };
     let asked = 0;
     const api = remoteApi(state);
-    const { p, errors, posted } = await site(browser, { init: PHONE, phone: true, remote: (u, j) => { if (u.pathname.endsWith("/chat")) asked++; return api(u, j); } });
+    // (A slow computer: each command answers after 1.5 s; the card and Stop still go at once. Live test, 2026-12-10.)
+    const { p, errors, posted } = await site(browser, { init: PHONE, phone: true, remote: (u, j) => { if (u.pathname.endsWith("/chat")) asked++; return api(u, j); }, command: async (b, j) => { await new Promise((ok) => setTimeout(ok, 1500)); return j({ ok: true, queued: false }); } });
     await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
     await p.evaluate(() => document.querySelector("[data-rc-open]").click());
     await p.waitForSelector(".cd-rcv-card");
@@ -417,15 +418,37 @@ test("RC17 browser (phone app): its own commands show at once and stay through a
     assert.match(await p.getAttribute('[data-rcv-mode="plan"]', "class"), /is-cur/);
     // The answer: the card goes at once and does not come back from a stale copy.
     await p.click('[data-rcv-ans="yes"]');
-    await p.waitForSelector(".cd-rcv-card", { state: "detached", timeout: 3000 });
+    await p.waitForSelector(".cd-rcv-card", { state: "detached", timeout: 600 });
     await new Promise((ok) => setTimeout(ok, 1800));
     assert.equal(await p.$(".cd-rcv-card"), null);
     // Stop: the Stop button goes at once (working → stopped), and stays gone through the next poll.
     await p.click("#cdRcvStop");
-    await p.waitForSelector("#cdRcvStop", { state: "detached", timeout: 3000 });
+    await p.waitForSelector("#cdRcvStop", { state: "detached", timeout: 600 });
     await new Promise((ok) => setTimeout(ok, 1800));
     assert.equal(await p.$("#cdRcvStop"), null);
     assert.deepEqual(posted.map((x) => x.kind), ["mode", "answer", "stop"]);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("RC17b browser (phone app): an answer or Stop that fails puts the card or Stop back, with the error", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const state = { online: true, cards: [{ pid: "p1", kind: "permission", tool: "bash", what: "npm test", options: [["yes", "Yes"], ["no", "No"]] }] };
+    const api = remoteApi(state);
+    const { p, errors } = await site(browser, { init: PHONE, phone: true, remote: (u, j) => api(u, j), command: async (b, j) => { await new Promise((ok) => setTimeout(ok, 800)); return j({ error: "The computer didn't take that." }, 502); } });
+    await p.waitForSelector(".gf-rc .gf-rc-comp", { timeout: 30000 });
+    await p.evaluate(() => document.querySelector("[data-rc-open]").click());
+    await p.waitForSelector(".cd-rcv-card");
+    await p.click('[data-rcv-ans="yes"]');
+    await p.waitForSelector(".cd-rcv-card", { state: "detached", timeout: 600 });
+    await p.waitForSelector('.cd-rcv-card[data-rcv-pid="p1"]', { timeout: 5000 });
+    assert.match(await p.textContent(".cd-rcv-note"), /didn't take that/);
+    if (await p.$("#cdRcvStop")) {
+      await p.click("#cdRcvStop");
+      await p.waitForSelector("#cdRcvStop", { state: "detached", timeout: 600 });
+      await p.waitForSelector("#cdRcvStop", { timeout: 5000 });
+    }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
