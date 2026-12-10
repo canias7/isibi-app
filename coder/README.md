@@ -2960,6 +2960,18 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
 - Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).
 - The page says "Web" or "This computer", never the transport names. Tests: `test/local-mcp-1209.test.mjs`.
 
+## Remote Control (2026-12-10)
+
+Phase 1: a local chat can be watched and driven from the phone app (`coder/mobile`; the page shows remote chats only inside
+the Capacitor shell). Desktop: `desktop/remote.js` (connected chats with a stable remote id in `remote.json`, the settings,
+the one outbound call `POST /api/coder/remote/sync` signed with the desktop credential; tray, "Keep running when window is
+closed", "Open at login" in `main.js`); the page (`public/coder.js`, "REMOTE CONTROL, PHASE 1") builds each connected chat's
+copy, applies the phone's commands through the runner's routes (`/turn`, `/queue`, `/stop`, `/answer`, `/mode`) and draws the
+switch, `/rc`, the explainer card, the pill and the QR panel (`public/coder-qr.js`). Worker: `src/coder-remote.mjs`
+(`/api/coder/remote/sync|list|chat|command`): account check on every call, scrubbed copies in `CODER_BUCKET` under
+`coder/<uid>/remote/<install>/`, offline after 15 s without a heartbeat, first answer wins, only Manual | Plan | Auto, and
+the owner's kill switch `CODER_REMOTE_OFF=on`. Tests: `test/remote-control-1210.test.mjs`.
+
 ## The sandbox
 
 (Built 2026-12-05 in four pieces; the reference is Claude Code's sandboxing

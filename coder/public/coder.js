@@ -1469,6 +1469,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
+        rcSettingsHTML() +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -1476,6 +1477,7 @@
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
+      rcSettingsWire(box, paint);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
         const x = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: want }) });
@@ -2766,6 +2768,7 @@
     }
     // (Its runner on this computer, and every command it started, end with it: 2026-12-03, it kept running.)
     if (isLocal && DESKTOP_LOCAL) { ltDrop(id); await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null); }
+    if (rcIsOn(id)) rcToggle(id, false); // (Remote Control: a removed chat leaves the phone too.)
     S.projects = S.projects.filter((p) => p.id !== id);
     if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.draftOf = null; return S.projects.length ? openProject(S.projects[0].id) : showPicker('new'); }
     delete S.drafts[id]; if (S.draftOf === id) S.draftOf = null;
@@ -2918,6 +2921,8 @@
     // /feedback (the drafts list, or a report you write) and /bug or /share (the report form): in any chat; nothing is sent to the AI.
     if (!GLOOPY && /^\/feedback(?:\s|$)/i.test(text)) { boxEmpty(); feedbackCmd(text.replace(/^\/feedback\s*/i, '')); return; }
     if (!GLOOPY && /^\/(?:bug|share)(?:\s|$)/i.test(text)) { boxEmpty(); feedbackForm(text.replace(/^\/(?:bug|share)\s*/i, '')); return; }
+    // /rc and /remote-control [name] (Remote Control, 2026-12-10): connect this local chat to the phone app.
+    if (!GLOOPY && /^\/(rc|remote-control)(?:\s|$)/i.test(text)) { boxEmpty(); rcCmd(text); return; }
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSlash(text);
@@ -5452,7 +5457,7 @@
         // THE TITLE'S ▾ MENU, like the reference app's (2026-11-15): Rename, an inline edit (Enter saves, Esc cancels) in the title's place.
         (S.renaming ? '<input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '">' : '') +
         (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
-          (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button></span>' : '') + '</span>') +
+          (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button>' + (DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<button type="button" role="menuitemcheckbox" aria-checked="' + rcIsOn(p.id) + '" id="cdRcToggle">Remote Control' + (rcIsOn(p.id) ? ' ✓' : '') + '</button>' : '') + '</span>' : '') + '</span>') +
         (p.where === 'local' ? '<span class="cd-repo-bar" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(p.name || p.folder || '') + '</span></span>'
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
@@ -5462,7 +5467,7 @@
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       (p && p.pr && p.pr.url ? '<a class="cd-pr" href="' + esc(p.pr.url) + '" target="_blank" rel="noopener">Pull request #' + esc(p.pr.number) + '</a>' : '') +
-      deskHeadHTML(p) +
+      deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
       (p && (lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
@@ -5555,7 +5560,7 @@
     const live = S.projects.filter((x) => !x.archived && !x.empty), kept = S.projects.filter((x) => x.archived);
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
-    sd.recents.innerHTML = starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+    sd.recents.innerHTML = rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
@@ -5573,6 +5578,7 @@
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
     on(sd.recents, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-x') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
     on(sd.recents, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter') openProject(e.currentTarget.dataset.chat); });
+    rcSideWire(sd.recents);
     on(sd.recents, '.gf-x', 'click', (e) => { e.stopPropagation(); removeChat(e.currentTarget.dataset.remove); });
     on(sd.recents, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
     on(sd.recents, '[data-archive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.archive, true); });
@@ -5645,6 +5651,8 @@
     S.rowMenu = '';
     const r = await call('/projects/' + encodeURIComponent(id) + '/archive', { method: 'POST', body: JSON.stringify({ archived }) });
     if (r.status !== 200 || !r.data || r.data.ok !== true) { S.error = (r.data && r.data.error) || 'The chat could not be ' + (archived ? 'archived' : 'unarchived') + '.'; drawSide(); return draw(); }
+    // (ARCHIVE SYNCS BOTH WAYS, Remote Control 2026-12-10: an archived chat leaves the phone's list at once, no dead entry.)
+    if (archived && rcIsOn(id)) rcToggle(id, false);
     // (A local chat's worktree: removed now when it has no changes, else kept about 30 days. The desktop app, envs.js.)
     { const x = (S.projects || []).find((q) => q.id === id); if (x && x.where === 'local' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.archived === 'function') DESKTOP_LOCAL.archived({ chat: id, archived: !!archived }).catch(() => null); }
     S.projects = S.projects.map((p) => (p.id === id ? { ...p, archived: archived || undefined } : p)).map((p) => (p.archived ? p : (({ archived: _a, ...rest }) => rest)(p)));
@@ -5928,7 +5936,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -10404,6 +10412,332 @@
       ltStart(p, '', { head: settled, msgs: S.localMsgs || [] });
     } catch (er) { S.running = false; draw(); } finally { S.localWaking = false; }
   }
+  // ── REMOTE CONTROL, PHASE 1 (owner, 2026-12-10; desktop/remote.js, src/coder-remote.mjs) ─────────────────────────────────
+  // ON THE COMPUTER: each local chat has a Remote Control switch (the title's ▾ menu) and /rc (/remote-control) [name]. The
+  // first time, a one-time card explains it (Esc counts as no). The header's pill says on, connecting or failed (the reason in
+  // red); a click opens the panel with a QR code that opens the chat in the phone app, and Disconnect. While a chat is
+  // connected this page publishes it every few seconds through the desktop app (outbound only) and applies the phone's
+  // commands through the runner's own routes, as if they were done here: send or queue, stop (like Esc), answer a card,
+  // the mode (Manual, Plan or Auto only), rename and archive.
+  // ON THE PHONE APP ONLY (not the plain website): Recents lists the connected chats, grouped by computer, and opens one.
+  const DESKTOP_REMOTE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.remote ? window.gofartherDesktop.remote : null;
+  const IN_PHONE_APP = (() => {
+    try { const C = typeof window !== 'undefined' ? window.Capacitor : null; if (C && (typeof C.isNativePlatform === 'function' ? C.isNativePlatform() : true)) return true; } catch (e) { /* no shell */ }
+    return typeof navigator !== 'undefined' && /GoFartherApp\//.test(navigator.userAgent || '');
+  })();
+  const RC_ERRORS = {
+    signedout: ['Signed out on the computer', 'Sign in to the desktop app on that computer again.', 'Try again'],
+    offline: ['Computer offline', 'The desktop app on that computer is closed, asleep or has no internet. A closed app can’t be woken from here.', 'Try again'],
+    folder: ['Folder no longer exists', 'This chat’s folder was moved or deleted on the computer.', 'Archive chat'],
+    update: ['Update the desktop app', 'The desktop app on that computer is too old for remote control.', 'Get the update'],
+    off: ['Remote control is turned off', 'Remote control is turned off for now.', 'Back to chats'],
+  };
+  const RC_REASON = { signedout: 'Signed out on the computer', offline: 'Can’t reach Coder’s server', update: 'Update the desktop app', off: 'Remote control is turned off', never: 'Turned off on this computer in Settings', folder: 'Folder no longer exists' };
+  const RC = { on: new Map(), st: {}, settings: null, cache: {}, sentHash: {}, done: [], applied: new Set(), gone: [], timer: null, busy: false, loaded: false };
+  const rcIsOn = (id) => RC.on.has(id);
+  async function rcLoad() {
+    if (GLOOPY || !DESKTOP_REMOTE || RC.loaded) return;
+    RC.loaded = true;
+    try { RC.settings = await DESKTOP_REMOTE.settings(); } catch (e) { RC.settings = { never: false }; }
+    try { for (const c of (await DESKTOP_REMOTE.list()) || []) { RC.on.set(c.chat, c); RC.st[c.chat] = { state: 'connecting' }; } } catch (e) { /* none */ }
+    // (THE APP STARTED HIDDEN, by Open at login: connected chats start in Manual. remote.js startMode.)
+    if (RC.settings && RC.settings.hidden) for (const id of RC.on.keys()) { try { keepChatPlan(id, false); } catch (e) { /* kept */ } }
+    if (RC.on.size) rcSoon(0);
+  }
+  function rcSoon(ms) { clearTimeout(RC.timer); if (RC.on.size || RC.gone.length || RC.done.length) RC.timer = setTimeout(() => { rcTick().catch(() => {}); }, ms); }
+  /** Turn a chat's Remote Control on (true) or off. The first time, the explainer card asks first; Esc counts as no. */
+  async function rcToggle(id, want, name) {
+    if (GLOOPY || !DESKTOP_REMOTE || !id) return false;
+    if (!RC.loaded) await rcLoad();
+    if (!want) {
+      await DESKTOP_REMOTE.disconnect({ chat: id }).catch(() => null);
+      RC.on.delete(id); delete RC.st[id]; delete RC.sentHash[id]; RC.gone.push(id); rcSoon(0); draw(); return true;
+    }
+    if (RC.settings && RC.settings.never) { note('Remote Control is turned off on this computer. Settings > Remote Control > Never allow Remote Control on this computer.'); return false; }
+    if (!(RC.settings && RC.settings.explained)) {
+      const ok = await askSure('Turn on Remote Control?', 'Your chat keeps running on this computer. Your phone is only a window into it.', 'Turn on');
+      if (!ok) return false;
+      RC.settings = { ...(RC.settings || {}), ...(await DESKTOP_REMOTE.save({ explained: true }).catch(() => ({}))), explained: true };
+    }
+    const r = await DESKTOP_REMOTE.connect({ chat: id, name: String(name || '').trim().slice(0, 80) }).catch((e) => ({ ok: false, reason: ipcWhy(e) }));
+    if (!r || !r.ok) { RC.st[id] = { state: 'failed', reason: RC_REASON[r && r.reason] || (r && r.reason) || 'Could not connect' }; draw(); return false; }
+    RC.on.set(id, { chat: id, remoteId: r.remoteId, name: String(name || '') });
+    RC.st[id] = { state: 'connecting' }; delete RC.sentHash[id];
+    rcSoon(0); draw();
+    return true;
+  }
+  /** /rc and /remote-control [name]: on in this chat (with the name), or the panel when it is on already. */
+  function rcCmd(text) {
+    const p = S.project;
+    if (!DESKTOP_REMOTE) return note('Remote Control works in the desktop app, for chats on this computer.');
+    if (!p || p.where !== 'local' || !localHere(p)) return note('Remote Control is for a chat on this computer. Open one first.');
+    const name = String(text || '').replace(/^\/(rc|remote-control)\s*/i, '');
+    if (rcIsOn(p.id)) return rcPanel(p);
+    return rcToggle(p.id, true, name || p.title || '');
+  }
+  function rcPillHTML(p) {
+    if (GLOOPY || !DESKTOP_REMOTE || !p || p.where !== 'local' || !rcIsOn(p.id)) return '';
+    const st = RC.st[p.id] || { state: 'connecting' };
+    const words = st.state === 'on' ? 'Remote on' : st.state === 'failed' ? 'Remote failed: ' + (st.reason || 'unknown') : 'Connecting…';
+    return '<button type="button" class="cd-rc-pill is-' + esc(st.state) + '" id="cdRcPill" title="Remote Control: ' + esc(words) + '. Click for the QR code and Disconnect.">' + '<i class="cd-rc-dot" aria-hidden="true"></i><span>' + esc(words) + '</span></button>';
+  }
+  function rcLink(p) {
+    const inst = S.local && S.local.info && S.local.info.computerId ? S.local.info.computerId : p.computerId || '';
+    return location.origin + '/?remote=' + encodeURIComponent(inst + '.' + p.id);
+  }
+  /** The panel: the QR code that opens this chat in the phone app (a shortcut, not a key: same account only), and Disconnect. */
+  function rcPanel(p) {
+    if (!p) return;
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-rc-panel'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Remote Control');
+    const st = RC.st[p.id] || { state: 'connecting' };
+    const url = rcLink(p);
+    let qr = '';
+    try { qr = window.CoderQR ? window.CoderQR.svg(url, 180) : ''; } catch (e) { qr = ''; }
+    box.innerHTML = '<div class="cd-sure-title">Remote Control</div>' +
+      '<div class="cd-sure-text">Your chat keeps running on this computer. Your phone is only a window into it. Scan this with your phone, signed in to the same account, to open the chat in the Go Farther app.</div>' +
+      (st.state === 'failed' ? '<p class="cd-rc-err">' + esc(st.reason || 'Remote Control failed') + '</p>' : '') +
+      '<div class="cd-rc-qr">' + qr + '</div>' +
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdRcClose">Close</button><button type="button" class="cd-sure-yes cd-rc-off" id="cdRcOff">Disconnect</button></div>';
+    wrap.append(box); document.body.append(wrap);
+    const end = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape') end(); };
+    document.addEventListener('keydown', key);
+    box.querySelector('#cdRcClose').onclick = end;
+    box.querySelector('#cdRcOff').onclick = () => { end(); rcToggle(p.id, false); };
+    wrap.onclick = (e) => { if (e.target === wrap) end(); };
+    box.querySelector('#cdRcClose').focus();
+  }
+  // THE SETTINGS' REMOTE CONTROL SECTION (desktop app only).
+  function rcSettingsHTML() {
+    if (GLOOPY || !DESKTOP_REMOTE) return '';
+    const s = RC.settings || {};
+    const row = (id, on, title, text) => '<label class="cd-notify-sw"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
+    return '<div class="cd-set-head" id="cdSetRc">Remote Control</div>' +
+      row('cdSetRcNever', s.never, 'Never allow Remote Control on this computer', 'No chat on this computer can be connected to the phone app. Turning this on disconnects every chat.') +
+      row('cdSetRcKeep', s.keepRunning, 'Keep running when window is closed', 'While a chat has Remote Control on, closing the window keeps the app running in the tray or menu bar. Only Quit stops it.') +
+      row('cdSetRcLogin', s.openAtLogin, 'Open at login', 'Starts the app hidden when you sign in to this computer. Chats with Remote Control on start in Manual.');
+  }
+  function rcSettingsWire(box, paint) {
+    if (GLOOPY || !DESKTOP_REMOTE) return;
+    if (!RC.loaded) rcLoad().then(() => { if (box.isConnected) paint(); });
+    const set = (k) => async (e) => {
+      const v = !!e.currentTarget.checked;
+      try { RC.settings = await DESKTOP_REMOTE.save({ [k]: v }); } catch (er) { /* kept as it was */ }
+      if (k === 'never' && v) { for (const id of [...RC.on.keys()]) { RC.on.delete(id); delete RC.st[id]; RC.gone.push(id); } rcSoon(0); draw(); }
+      if (box.isConnected) paint();
+    };
+    const $ = (id) => box.querySelector('#' + id);
+    if ($('cdSetRcNever')) $('cdSetRcNever').onchange = set('never');
+    if ($('cdSetRcKeep')) $('cdSetRcKeep').onchange = set('keepRunning');
+    if ($('cdSetRcLogin')) $('cdSetRcLogin').onchange = set('openAtLogin');
+  }
+  /** A card the phone can answer: permission and plan cards (their choices as this page draws them) and questions. */
+  function rcCards(evs, live) {
+    if (!live) return [];
+    const answered = new Set(evs.filter((y) => y && y.type === 'permanswer').map((y) => y.pid));
+    return evs.filter((e) => e && e.pid && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
+      if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
+      let opts = []; try { opts = permOptions(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
+      return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', what: String(e.what || e.command || e.path || e.url || '').slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts };
+    });
+  }
+  /** The chat as the phone sees it now. The open chat from the page; another from its last copy and its running turn. */
+  function rcSnap(id) {
+    const open = S.project && S.project.id === id && S.project.where === 'local';
+    const e = open ? S.project : (S.projects || []).find((x) => x.id === id) || {};
+    const run = LT.get(id);
+    let evs;
+    if (open) evs = S.events.filter((x) => x && !x.local);
+    else { const base = RC.cache[id] || []; const k = new Set(base.map(evKey).filter(Boolean)); evs = base.concat(run ? run.evs.filter((x) => { const y = evKey(x); return !(y && k.has(y)); }) : []); }
+    RC.cache[id] = evs.slice(-4000);
+    const running = open ? !!S.running : !!run;
+    const cards = rcCards(evs, running);
+    const wt = open && typeof wtNow === 'function' ? wtNow() : null;
+    let mode = 'default';
+    try { mode = open ? chatMode() : chatPlanKept(e) ? 'plan' : (e.mode === 'auto' ? 'auto' : 'default'); } catch (er) { mode = 'default'; }
+    if (RC.settings && RC.settings.hidden && !open) mode = mode === 'plan' ? 'plan' : 'default';
+    return { chat: id, name: (RC.on.get(id) || {}).name || '', title: e.title || e.name || '', folder: e.folder || '', branch: (wt && (wt.branch || wt.name)) || e.branch || '', status: cards.length ? 'waiting' : running ? 'working' : 'idle', mode: ['default', 'plan', 'auto'].includes(mode) ? mode : 'default', folderGone: !!(RC.st[id] && RC.st[id].folderGone), events: evs.map((x) => { const { thumbs, ...rest } = x; return rest; }), cards };
+  }
+  async function rcTick() {
+    if (GLOOPY || !DESKTOP_REMOTE || RC.busy) return;
+    RC.busy = true;
+    let wait = 3000;
+    try {
+      const chats = [];
+      for (const id of RC.on.keys()) {
+        const s = rcSnap(id), h = JSON.stringify(s);
+        if (RC.sentHash[id] !== h) { chats.push(s); RC.sentHash[id] = h; }
+      }
+      const gone = RC.gone.splice(0), done = RC.done.splice(0);
+      const r = await DESKTOP_REMOTE.sync({ ...(await authPair()), chats, gone, done }).catch(() => ({ ok: false, reason: 'offline' }));
+      if (!r || !r.ok) {
+        for (const id of RC.on.keys()) { RC.st[id] = { ...(RC.st[id] || {}), state: 'failed', reason: RC_REASON[r && r.reason] || 'Could not connect' }; delete RC.sentHash[id]; }
+        RC.gone.unshift(...gone); RC.done.unshift(...done);
+        wait = 10000;
+      } else {
+        for (const id of RC.on.keys()) RC.st[id] = { ...(RC.st[id] || {}), state: 'on', reason: '' };
+        wait = Math.max(1000, Number(r.poll) || 3000);
+        for (const c of r.commands || []) { if (!c || !c.id || RC.applied.has(c.id)) { if (c && c.id) RC.done.push(c.id); continue; } RC.applied.add(c.id); try { await rcApply(c); } catch (er) { /* told in the chat */ } RC.done.push(c.id); wait = 500; }
+      }
+      if (S.project && rcIsOn(S.project.id)) draw();
+    } finally { RC.busy = false; rcSoon(wait); }
+  }
+  /** One command from the phone, done as if it were done here, through the runner's own routes. */
+  async function rcApply(c) {
+    const id = c.chat;
+    if (!rcIsOn(id)) return;
+    const open = S.project && S.project.id === id && S.project.where === 'local';
+    if (c.kind === 'send') {
+      const text = String(c.text || '');
+      if (open) {
+        if (!S.running) return localSend(text, { typed: true });
+        const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
+        S.localQ = [...(S.localQ || []), { id, qid: r && r.body && r.body.ok ? qid : '', text }]; return draw();
+      }
+      if (LT.has(id)) { const qid = 'q' + Date.now().toString(36); return ltCall(id, 'POST', '/queue', { qid, text }).catch(() => null); }
+      return ltBgTurn(id, { text, typed: true });
+    }
+    if (c.kind === 'stop') { if (open) return S.running ? localStop() : undefined; return LT.has(id) ? ltCall(id, 'POST', '/stop', {}).catch(() => null) : undefined; }
+    if (c.kind === 'answer') {
+      const ev = (open ? S.events : RC.cache[id] || []).find((e) => e && e.pid === c.pid);
+      // (FIRST ANSWER WINS: a card already answered here is left as it is.)
+      if (!ev || (open && S.permSent && S.permSent[c.pid]) || (open ? S.events : RC.cache[id] || []).some((y) => y && y.type === 'permanswer' && y.pid === c.pid)) return;
+      if (open && ev.type === 'permission') return permPick(c.pid, c.choice);
+      if (open) S.permSent = { ...(S.permSent || {}), [c.pid]: c.choice };
+      return ltCall(id, 'POST', '/answer', { pid: c.pid, choice: c.choice, ...(c.answers ? { answers: c.answers } : {}), ...(c.comment ? { comment: c.comment } : {}) }).catch(() => null);
+    }
+    if (c.kind === 'mode') {
+      if (!['default', 'plan', 'auto'].includes(c.mode)) return;
+      if (open) return setChatMode(c.mode);
+      keepChatPlan(id, c.mode === 'plan');
+      S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, mode: c.mode } : x));
+      return LT.has(id) ? ltCall(id, 'POST', '/mode', { mode: c.mode }).catch(() => null) : undefined;
+    }
+    if (c.kind === 'rename') {
+      if (open) return renameCmd(c.title);
+      const r = await call('/projects/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ title: c.title }) });
+      if (r.status === 200) { S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, title: c.title, titleCustom: true } : x)); drawSide(); }
+      return;
+    }
+    if (c.kind === 'archive') return archiveChat(id, true);
+  }
+  // ── THE PHONE APP'S SIDE ──
+  const RCP = { list: null, err: null, timer: null, view: null };
+  const rcFolder = (f) => String(f || '').split(/[\\/]/).filter(Boolean).pop() || String(f || '');
+  async function rcpCall(path, init) {
+    // (Through the page's own call(): the sign-in and its proof go with it, and a refused session goes back to sign-in.)
+    const r = await call('/remote/' + path, init).catch(() => null);
+    return r ? { status: r.status, data: r.data || {} } : { status: 0, data: { code: 'offline' } };
+  }
+  async function rcpRefresh() {
+    if (GLOOPY || !IN_PHONE_APP) return;
+    clearTimeout(RCP.timer);
+    const r = await rcpCall('list');
+    RCP.err = r.status === 403 && r.data.code === 'off' ? 'off' : null;
+    RCP.list = r.status === 200 && Array.isArray(r.data.computers) ? r.data.computers : RCP.err ? [] : RCP.list;
+    drawSide();
+    RCP.timer = setTimeout(() => { rcpRefresh().catch(() => {}); }, RCP.view ? 15000 : 5000);
+  }
+  function rcSideHTML() {
+    if (GLOOPY || !IN_PHONE_APP) return '';
+    if (RCP.err === 'off') return '<div class="gf-rc-group"><p class="gf-none">' + esc(RC_ERRORS.off[0]) + '</p></div>';
+    const list = RCP.list || [];
+    if (!list.length) return '';
+    return '<div class="gf-rc" aria-label="Remote Control">' + list.map((c) => '<div class="gf-rc-group" data-rc-install="' + esc(c.install) + '">' +
+      '<div class="gf-rc-comp"><i class="gf-rc-dot' + (c.online ? ' is-on' : '') + '" title="' + (c.online ? 'Online' : 'Offline') + '"></i><b>' + esc(c.computer) + '</b>' + (c.online ? '' : '<em>' + esc((RC_ERRORS[c.reason] || RC_ERRORS.offline)[0]) + '</em>') + '</div>' +
+      c.chats.map((x) => '<div class="gf-item gf-rc-item" role="button" tabindex="0" data-rc-open="' + esc(c.install + '.' + x.chat) + '" title="' + esc(x.title + ' · ' + x.folder) + '"><span class="gf-item-t">' + esc(x.title) + '</span>' +
+        '<small class="gf-rc-where">' + esc(rcFolder(x.folder)) + (x.branch ? ' · ' + esc(x.branch) : '') + '</small>' + (x.waiting ? '<i class="gf-dot is-wait" title="Waiting for you"></i>' : x.status === 'working' ? '<i class="gf-dot" title="Coder is working"></i>' : '') + '</div>').join('') + '</div>').join('') + '</div>';
+  }
+  function rcSideWire(el) {
+    if (GLOOPY || !IN_PHONE_APP) return;
+    el.querySelectorAll('[data-rc-open]').forEach((n) => { n.addEventListener('click', () => rcpOpen(n.dataset.rcOpen)); n.addEventListener('keydown', (e) => { if (e.key === 'Enter') rcpOpen(n.dataset.rcOpen); }); });
+  }
+  /** A connected chat on the phone: its messages and cards as this page draws them, live by polling. */
+  async function rcpOpen(key) {
+    const [install, chat] = String(key || '').split('.');
+    if (!install || !chat) return;
+    const wrap = document.createElement('div'); wrap.className = 'cd-rcv'; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', 'Remote chat');
+    const V = RCP.view = { install, chat, wrap, data: null, picks: {}, sending: false, note: '' };
+    PAGE.mount(wrap, 'remote', () => { clearTimeout(V.timer); if (RCP.view === V) RCP.view = null; wrap.remove(); });
+    const load = async () => {
+      if (RCP.view !== V) return;
+      const r = await rcpCall('chat?install=' + encodeURIComponent(install) + '&chat=' + encodeURIComponent(chat));
+      V.data = r.status === 200 ? r.data : { error: r.data.code === 'off' ? RC_ERRORS.off : r.status === 404 ? null : RC_ERRORS.offline, gone: r.status === 404, chat: V.data && V.data.chat };
+      rcpPaint(V);
+      V.timer = setTimeout(load, V.data && V.data.chat && V.data.chat.status === 'working' ? 1500 : 3000);
+    };
+    rcpPaint(V); await load();
+  }
+  function rcpErrHTML(V) {
+    const d = V.data || {};
+    const e = d.error && (Array.isArray(d.error) ? d.error : [d.error.title, d.error.text, d.error.button]);
+    if (!e) return '';
+    return '<div class="cd-rc-error" role="alert"><b>' + esc(e[0]) + '</b><p>' + esc(e[1]) + '</p><button type="button" id="cdRcvFix" data-reason="' + esc(d.reason || (e[0] === RC_ERRORS.off[0] ? 'off' : 'offline')) + '">' + esc(e[2]) + '</button></div>';
+  }
+  function rcpCardHTML(c, V) {
+    if (c.kind === 'question') {
+      return '<div class="cd-perm is-live cd-rcv-card" data-rcv-pid="' + esc(c.pid) + '">' + c.questions.map((q, k) => '<div class="cd-ask-one"><b>' + esc(q.header || q.text) + '</b>' + (q.header ? '<p>' + esc(q.text) + '</p>' : '') +
+        q.options.map((o, n) => '<label class="cd-rcv-opt"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="rcq' + k + '" data-q="' + k + '" value="' + n + '"' + ((V.picks[c.pid] || {})[k + ':' + n] ? ' checked' : '') + '> ' + esc(o) + '</label>').join('') + '</div>').join('') +
+        '<div class="cd-perm-opts"><button type="button" class="cd-perm-opt" data-rcv-ans="answers">Submit</button><button type="button" class="cd-perm-opt is-no" data-rcv-ans="skip">Skip</button></div></div>';
+    }
+    return '<div class="cd-perm is-live cd-rcv-card' + (c.kind === 'plan' ? ' cd-plan' : '') + '" data-rcv-pid="' + esc(c.pid) + '"><div class="cd-perm-head"><b>' + esc(c.kind === 'plan' ? 'Coder’s plan' : (PERM_TITLE[c.tool] || 'Coder asks')) + '</b></div>' +
+      (c.plan ? '<div class="cd-plan-body">' + prose(c.plan) + '</div>' : '<pre class="cd-perm-pre">' + esc(c.what) + '</pre>') +
+      '<div class="cd-perm-opts">' + (c.options || []).map(([ch, label]) => '<button type="button" class="cd-perm-opt' + (ch === 'no' ? ' is-no' : '') + '" data-rcv-ans="' + esc(ch) + '">' + esc(label) + '</button>').join('') + '</div></div>';
+  }
+  function rcpEvHTML(e) {
+    if (!e || typeof e !== 'object') return '';
+    if (e.type === 'user') return '<div class="cd-user"><div class="cd-bubble">' + esc(e.shown || e.text || '') + '</div></div>';
+    if (e.type === 'done' || e.type === 'text') return e.text ? '<div class="cd-ai">' + prose(String(e.text)) + '</div>' : '';
+    if (e.type === 'bash') return '<div class="cd-ran"><span>Ran</span> <code>' + esc(String(e.command || '').slice(0, 300)) + '</code></div>';
+    if (e.type === 'note' || e.type === 'error') return '<p class="cd-note">' + esc(String(e.text || '')) + '</p>';
+    if (e.type === 'stopped') return '<p class="cd-note">Stopped.</p>';
+    return '';
+  }
+  function rcpPaint(V) {
+    if (RCP.view !== V || !V.wrap.isConnected) return;
+    const d = V.data || {}, c = d.chat || null;
+    const keep = V.wrap.querySelector('#cdRcvIn'), draft = keep ? keep.value : V.draft || '';
+    const mode = c ? c.mode : 'default';
+    V.wrap.innerHTML = '<div class="cd-rcv-head"><b class="cd-rcv-title">' + esc(c ? c.title || c.name || 'Local chat' : 'Loading…') + '</b>' +
+      (c ? '<small class="cd-rcv-where"><i class="gf-rc-dot' + (d.online ? ' is-on' : '') + '"></i>' + esc(d.computer || '') + ' · ' + esc(rcFolder(c.folder)) + (c.branch ? ' · ' + esc(c.branch) : '') + '</small>' : '') + '</div>' +
+      (d.gone ? '<div class="cd-rc-error" role="alert"><b>This chat is no longer connected</b><p>Remote Control was turned off for it on the computer, or it was archived.</p></div>' : rcpErrHTML(V)) +
+      '<div class="cd-thread cd-rcv-log">' + (c ? c.events.map(rcpEvHTML).join('') + (c.cards || []).map((x) => rcpCardHTML(x, V)).join('') : '') +
+        (d.queued && d.queued.length ? d.queued.map((q) => '<div class="cd-user is-queued"><div class="cd-bubble">' + esc(q.text) + '</div><small>Queued: sends when the computer is back</small></div>').join('') : '') + '</div>' +
+      (c ? '<div class="cd-rcv-bar"><div class="cd-mode-wrap"><span class="cd-plan-sw" id="cdRcvMode" role="group" aria-label="Mode">' + [['default', 'Manual'], ['plan', 'Plan'], ['auto', 'Auto']].map(([m, l]) => '<button type="button" class="cd-seg' + (mode === m ? ' is-cur' : '') + '" data-rcv-mode="' + m + '">' + l + '</button>').join('') + '</span></div>' +
+        (c.status === 'working' ? '<button type="button" class="cd-rcv-stop" id="cdRcvStop">Stop</button>' : '') + '</div>' +
+        '<form class="cd-rcv-form" id="cdRcvForm"><textarea id="cdRcvIn" rows="2" placeholder="' + (d.online ? 'Message Coder on ' + esc(d.computer || 'your computer') : 'Computer offline: your message is kept and sent when it reconnects') + '"></textarea><button type="submit" class="cd-rcv-send">Send</button></form>' +
+        (V.note ? '<p class="cd-rcv-note">' + esc(V.note) + '</p>' : '') : '');
+    const box = V.wrap.querySelector('#cdRcvIn'); if (box) box.value = draft;
+    const cmd = async (body) => { const r = await rcpCall('command', { method: 'POST', body: JSON.stringify({ install: V.install, chat: V.chat, ...body }) }); V.note = r.status === 200 ? (r.data.queued ? 'Queued: sends when the computer is back.' : '') : (r.data && r.data.error) || 'That could not be sent.'; return r; };
+    const on = (sel, ev, fn) => V.wrap.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
+    on('#cdRcvForm', 'submit', async (e) => { e.preventDefault(); const t = String((V.wrap.querySelector('#cdRcvIn') || {}).value || '').trim(); if (!t || V.sending) return; V.sending = true; const r = await cmd({ kind: 'send', text: t }); V.sending = false; if (r.status === 200) { V.wrap.querySelector('#cdRcvIn').value = ''; V.draft = ''; } rcpPaint(V); });
+    on('#cdRcvStop', 'click', async () => { await cmd({ kind: 'stop' }); rcpPaint(V); });
+    on('[data-rcv-mode]', 'click', async (e) => { const m = e.currentTarget.dataset.rcvMode; if (c) c.mode = m; await cmd({ kind: 'mode', mode: m }); rcpPaint(V); });
+    on('.cd-rcv-opt input', 'change', (e) => { const card = e.currentTarget.closest('[data-rcv-pid]').dataset.rcvPid, q = e.currentTarget.dataset.q; const p = V.picks[card] = V.picks[card] || {}; if (e.currentTarget.type === 'radio') for (const k of Object.keys(p)) if (k.startsWith(q + ':')) delete p[k]; p[q + ':' + e.currentTarget.value] = e.currentTarget.checked; });
+    on('[data-rcv-ans]', 'click', async (e) => {
+      const card = e.currentTarget.closest('[data-rcv-pid]'), pid = card.dataset.rcvPid, choice = e.currentTarget.dataset.rcvAns;
+      const q = (c.cards || []).find((x) => x.pid === pid);
+      const answers = choice === 'answers' && q && q.questions ? q.questions.map((qq, k) => ({ options: Object.entries(V.picks[pid] || {}).filter(([kk, v]) => v && kk.startsWith(k + ':')).map(([kk]) => Number(kk.split(':')[1])), other: '' })) : null;
+      const r = await cmd({ kind: 'answer', pid, choice, ...(answers ? { answers } : {}) });
+      if (r.status === 200 || r.status === 409) { c.cards = (c.cards || []).filter((x) => x.pid !== pid); if (r.status === 409) V.note = 'Already answered.'; }
+      rcpPaint(V);
+    });
+    on('#cdRcvFix', 'click', async (e) => {
+      const why = e.currentTarget.dataset.reason;
+      if (why === 'off') return PAGE.close();
+      if (why === 'folder') { await cmd({ kind: 'archive' }); PAGE.close(); return rcpRefresh(); }
+      if (why === 'update') { V.note = 'On that computer, open the desktop app and choose Check for Updates in its menu.'; return rcpPaint(V); }
+      clearTimeout(V.timer); const r = await rcpCall('chat?install=' + encodeURIComponent(V.install) + '&chat=' + encodeURIComponent(V.chat)); if (r.status === 200) V.data = r.data; rcpPaint(V);
+    });
+  }
+  if (!GLOOPY && DESKTOP_REMOTE) setTimeout(() => { rcLoad().catch(() => {}); }, 0);
+  if (!GLOOPY && IN_PHONE_APP) setTimeout(() => {
+    rcpRefresh().catch(() => {});
+    // (The QR code's link: /?remote=<computer>.<chat> opens that chat here.)
+    try { const k = new URLSearchParams(location.search).get('remote'); if (k && /^[a-f0-9]{32}\.[a-z0-9-]{3,41}$/.test(k)) rcpOpen(k); } catch (e) { /* none */ }
+  }, 0);
   if (!GLOOPY && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.onWake === 'function') DESKTOP_LOCAL.onWake((m) => { localWake(m && m.chat).catch(() => {}); });
   // A PAGE COMMENT SENT TO CODER REACHES A LOCAL CHAT (pages A, 2026-12-07; artifacts.md: "When you send [the reference] a comment on
   // the artifact, the comment reaches your session right away, and [it] can read the thread and reply without you asking").
@@ -11963,6 +12297,8 @@
     on('[data-uncomment]', 'click', (e) => { S.comments.splice(Number(e.currentTarget.dataset.uncomment), 1); draw(); });
     on('[data-rewind]', 'click', (e) => { S.rewindPick = false; rewind(Number(e.currentTarget.dataset.rewind), null, e.currentTarget.dataset.rewindQ ? { qid: e.currentTarget.dataset.rewindQ } : {}); });
     on('#cdTitleMore', 'click', () => { S.titleMenu = !S.titleMenu; draw(); });
+    on('#cdRcToggle', 'click', () => { S.titleMenu = false; draw(); rcToggle(S.project.id, !rcIsOn(S.project.id), S.project.title || ''); });
+    on('#cdRcPill', 'click', () => rcPanel(S.project));
     on('#cdRename', 'click', () => { S.titleMenu = false; S.renaming = true; draw(); const i = root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } });
     on('#cdShare', 'click', () => { S.titleMenu = false; draw(); shareDialog(); });
     on('[data-fb-review]', 'click', (e) => fbAct('review', Number(e.currentTarget.dataset.fbReview)));

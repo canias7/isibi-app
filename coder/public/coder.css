@@ -2666,3 +2666,32 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-repl-pre { background: #262624; border-color: #3a3936; color: #eeece6; }
   #gfApp .cd-repl-err { color: #f97066; }
 }
+
+/* REMOTE CONTROL (2026-12-10): the header's pill, its panel, and the phone app's list and chat view. */
+#gfApp .cd-rc-pill, body .cd-rc-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #d6d3d1;background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;color:#44403c;cursor:pointer;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gfApp .cd-rc-dot, body .cd-rc-dot{width:7px;height:7px;border-radius:50%;background:#a8a29e;flex:none}
+#gfApp .cd-rc-pill.is-on .cd-rc-dot, body .cd-rc-pill.is-on .cd-rc-dot{background:#16a34a}
+#gfApp .cd-rc-pill.is-connecting .cd-rc-dot, body .cd-rc-pill.is-connecting .cd-rc-dot{background:#f59e0b}
+#gfApp .cd-rc-pill.is-failed, body .cd-rc-pill.is-failed{color:#b91c1c;border-color:#fca5a5;background:#fef2f2}
+#gfApp .cd-rc-pill.is-failed .cd-rc-dot, body .cd-rc-pill.is-failed .cd-rc-dot{background:#dc2626}
+#gfApp .cd-rc-qr, body .cd-rc-qr{display:flex;justify-content:center;margin:12px 0}
+#gfApp .cd-rc-qr svg, body .cd-rc-qr svg{max-width:100%;height:auto}
+#gfApp .cd-rc-err, body .cd-rc-err{color:#b91c1c;font-size:13px;margin:8px 0}
+#gfApp .gf-rc, body .gf-rc{margin:0 0 8px}
+#gfApp .gf-rc-comp, body .gf-rc-comp{display:flex;align-items:center;gap:6px;font-size:12px;color:#57534e;padding:6px 8px 2px}
+#gfApp .gf-rc-comp em, body .gf-rc-comp em{font-style:normal;color:#a8a29e}
+#gfApp .gf-rc-dot, body .gf-rc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#a8a29e;flex:none}
+#gfApp .gf-rc-dot.is-on, body .gf-rc-dot.is-on{background:#16a34a}
+#gfApp .gf-rc-item, body .gf-rc-item{flex-wrap:wrap}
+#gfApp .gf-rc-where, body .gf-rc-where{display:block;width:100%;font-size:11px;color:#78716c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#gfApp .cd-rcv, body .cd-rcv{display:flex;flex-direction:column;gap:10px;padding:12px 16px;max-width:820px;margin:0 auto;width:100%;box-sizing:border-box}
+#gfApp .cd-rcv-head, body .cd-rcv-head{display:flex;flex-direction:column;gap:2px}
+#gfApp .cd-rcv-where, body .cd-rcv-where{display:flex;align-items:center;gap:6px;color:#78716c;font-size:12px}
+#gfApp .cd-rc-error, body .cd-rc-error{border:1px solid #fca5a5;background:#fef2f2;color:#7f1d1d;border-radius:10px;padding:10px 12px}
+#gfApp .cd-rc-error p, body .cd-rc-error p{margin:4px 0 8px;font-size:13px}
+#gfApp .cd-rcv-bar, body .cd-rcv-bar{display:flex;align-items:center;gap:8px}
+#gfApp .cd-rcv-form, body .cd-rcv-form{display:flex;gap:8px;align-items:flex-end}
+#gfApp .cd-rcv-form textarea, body .cd-rcv-form textarea{flex:1;font:inherit;border:1px solid #d6d3d1;border-radius:10px;padding:8px}
+#gfApp .cd-rcv-note, body .cd-rcv-note{font-size:12px;color:#78716c;margin:0}
+#gfApp .cd-rcv-opt, body .cd-rcv-opt{display:block;padding:4px 0}
+#gfApp .cd-user.is-queued, body .cd-user.is-queued{opacity:.65}

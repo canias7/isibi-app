@@ -180,7 +180,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     return { ok: true, stopped: true };
   }
   const stopAll = () => { for (const chat of [...runners.keys()]) stop({ chat }); };
-  return { signin, start, call, stop, stopAll, install, running: () => [...runners.keys()], hasCredential: () => !!credential };
+  // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
+  return { signin, start, call, stop, stopAll, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS };

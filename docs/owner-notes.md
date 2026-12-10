@@ -4,6 +4,37 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Remote Control, phase 1 (drive a local chat from the phone app)
+
+- **What it is.** A chat on your computer can now be watched and driven from the Go Farther phone app. The chat keeps
+  running on the computer; the phone is only a window into it. Only the phone app shows remote chats, not the website.
+- **On the computer.** Each local chat has a "Remote Control" switch in the title's menu, and `/rc` (or `/remote-control`),
+  with an optional name. The first time, a card explains it ("Your chat keeps running on this computer. Your phone is only
+  a window into it.") with Turn on and Cancel; Esc counts as no. The header gets a pill: Remote on, Connecting, or Remote
+  failed with the reason in red. Clicking it opens a panel with a QR code that opens the chat in the phone app, and
+  Disconnect.
+- **New desktop settings** (Settings > Remote Control): "Never allow Remote Control on this computer"; "Keep running when
+  window is closed" (with a chat connected, closing the window hides the app to the tray on Windows or the menu bar on Mac,
+  the icon says Remote Control is on, and only Quit stops it; with no connected chat, closing works as before); "Open at
+  login" (off by default; starts hidden). While the app runs hidden, connected chats start in Manual.
+- **On the phone app.** Recents lists connected chats grouped by computer, with the computer's name, the folder, the branch
+  and a green dot when it is online. A chat shows its messages and its permission, question and plan cards; the first
+  answer on any device wins, and cards that were already waiting show when you open it. Stop works like Esc. The
+  Manual | Plan | Auto switch follows the computer. A message sent while the computer is offline is kept and sent when it
+  is back. Archiving on either side removes it from the other, with no empty or dead entries.
+- **Five plain errors, one button each:** Signed out on the computer, Computer offline, Folder no longer exists, Update the
+  desktop app, Remote control is turned off.
+- **How it travels.** Nothing on the computer listens: the desktop app calls Coder's server every few seconds (outbound
+  only), signed with its own desktop credential. The chat is kept on the server only while connected, with secrets
+  hidden, under your account, computer and chat. A computer whose app stops calling is shown offline within about 15
+  seconds (at once when the app quits). Only your own account can see or drive it.
+- **Your kill switch.** Set the Worker variable `CODER_REMOTE_OFF` to `on` and all remote control stops at once. No new
+  secret, binding or paid product is needed (it uses the storage bucket Coder already has).
+- **Not yet (later phases):** files and photos from the phone, @-files, the background panel, live streaming (websocket),
+  phone notifications, the slash-command list, effort, the diff, connecting new chats automatically, keep-awake, and
+  starting new chats from the phone.
+- Tests: `coder/test/remote-control-1210.test.mjs` (server routes, the desktop relay, and the page in a browser).
+
 ## 2026-12-10: a local chat's second message no longer "starts the session" again
 
 - **Why the second message showed "Initialized session" with 32 s.** A local chat's folder does not have to be a git
