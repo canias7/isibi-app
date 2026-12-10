@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: a local chat's second message no longer "starts the session" again
+
+- **Why the second message showed "Initialized session" with 32 s.** A local chat's folder does not have to be a git
+  repository. Coder treated any message in a folder without `.git` as a fresh start (a rule meant for cloud machines that
+  had not cloned the project yet), so every message got its own "Initialized session" line, and its first step counted all
+  of that message's preparation (reading instructions, the shell snapshot, the folder checks and so on), 32 s on Windows.
+  The runner itself was not restarted; it stays up between messages.
+- **Now** a local chat shows "Initialized session" only for the runner's first message. The step's wording is unchanged
+  for now (owner: wording later).
+
 ## 2026-12-09: four fixes from the live check of Code Mode and plugin language servers
 
 - **Code Mode's glob() and grep() give lists.** `glob()` gives the matching paths as a list (empty when none); `grep()`

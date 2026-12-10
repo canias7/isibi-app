@@ -5637,6 +5637,10 @@ export function phaseOf(t) { return t && t.running && t.cold && t.phase && t.pha
  * job ready (container), the clone, the setup script. The page shows it as "Initialized session ›".
  */
 /** THE START-UP'S RECORD ("Initialized session ›"): each step and how long it took. */
+/** IS THIS MESSAGE A COLD START ("Initialized session" shown)? The machine's first for the chat, or (cloud) no project yet. */
+export function coldStart({ gloopy = false, firstSeen = false, local = false, hasGit = true } = {}) {
+  return !gloopy && (firstSeen || (!local && !hasGit));
+}
 export function startupEvent(m) {
   const at = Date.now(), got = Number(m.got) || at, ready = Number(m.ready) || at;
   const cs = Number(m.cloneStart) || 0, ce = Number(m.cloneEnd) || 0, ss = Number(m.setupStart) || 0, se = Number(m.setupEnd) || 0;
@@ -6492,7 +6496,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const dir = projectDir(project);
     // A COLD START (this machine's first job for the chat, or no project on its disk yet): its start-up steps are shown,
     // live (`phase`) and once ready as one "Initialized session" line (a `startup` step). A warm one shows none.
-    t.cold = !gloopy && (firstSeen || !existsSync(join(dir, ".git")));
+    // (A LOCAL CHAT, 2026-12-10: only its runner's first message. Its folder need not be a git repository, and one without
+    // .git made every message "cold", so each showed "Initialized session" again with all of that message's preparation
+    // counted as its first step, 32 s on Windows. The runner stays up between messages: desktop/local.js.)
+    t.cold = coldStart({ gloopy, firstSeen, local: !!LOCAL, hasGit: existsSync(join(dir, ".git")) });
     // THE NETWORK GATE STARTED WHILE THE REPOSITORY IS CLONED (2026-11-16: a new chat's machine took ~2 s between its clone and
     // being ready, starting the gate among other things): for a job that will need it (a GitHub repository with a pass, saved
     // keys, a limited network), as below; it is only used there, after the same checks.
