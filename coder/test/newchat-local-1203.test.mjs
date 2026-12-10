@@ -1,8 +1,8 @@
 // THE DESKTOP'S NEW CHAT (2026-12-03, the owner's approved mockups; the desktop docs' "Start a session"): the message box
 // first; under it the environment selector ("This computer"), then the project folder control, then model, effort and mode.
 // The environment menu: a search field, Local "This computer ✓", Cloud greyed and "Paused", New environment greyed, no SSH.
-// The folder menu: only "No folder" and "Open folder…" (the owner: no Recent). "Choose a folder to work in" above the box
-// until a folder is chosen. No folder is a real choice, but the runner works only in a trusted folder, so sending says so.
+// What to work on (2026-12-10, the owner's option E): in the middle, "Select folder to work in…" and "No folder"; in an app
+// that can clone, the GitHub repositories above them (gh-flow-1210). The folder chip only shows the choice. No folder is a real choice, but the runner works only in a trusted folder, so sending says so.
 // The first message starts the chat. In a plain browser, today's new chat (Cloud | Local switch) stays.
 //
 //   NEWCHAT_SHOTS=<folder> node --test test/newchat-local-1203.test.mjs   saves the 2x screenshots
@@ -19,13 +19,13 @@ const DARK = readFileSync(new URL("../public/coder-dark.css", import.meta.url), 
 
 test("NC1 the new-chat screen's parts are in the page: box first, the chips, both menus, the no-folder message", () => {
   assert.match(PAGE, /placeholder="Describe a task or ask a question"/);
-  assert.match(PAGE, /<b>Choose a folder to work in<\/b><small>Coder works in a folder on this computer<\/small>/);
-  assert.match(PAGE, /'Choose folder'/);
+  assert.doesNotMatch(PAGE, /Choose a folder to work in/, "the card is gone (owner, 2026-12-10)");
+  assert.match(PAGE, /What do you want to work on\?/);
   assert.match(PAGE, /placeholder="Search environments"/);
   assert.doesNotMatch(PAGE, /cd-nl-paused/); // (2026-12-03: the Cloud group was deleted)
   assert.match(PAGE, /id="cdNlNewEnv"><b aria-hidden="true">\+<\/b><span>New environment<\/span>/);
-  assert.match(PAGE, /<span>No folder<\/span>/);
-  assert.match(PAGE, /<span>Open folder…<\/span>/);
+  assert.doesNotMatch(PAGE, /id="cdNlNoFolder"/);
+  assert.match(PAGE, /'Select folder to work in'/);
   assert.equal(/cd-nl[^\n]*SSH/.test(PAGE), false, "no SSH entry");
   assert.equal(/cd-nl-foldmenu[^\n]*Recent/.test(PAGE), false, "no Recent in the folder menu");
   assert.match(PAGE, /if \(DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
@@ -100,7 +100,7 @@ async function site(browser, { desktop = true, dark = false } = {}) {
 }
 const calls = (p) => p.evaluate(() => window.__calls);
 
-test("NC2 the empty new chat: the folder card, the box, then This computer, Choose folder, and model, effort and mode on the right", skip, async () => {
+test("NC2 the empty new chat: the box, then This computer, Choose folder, and model, effort and mode on the right", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -109,13 +109,13 @@ test("NC2 the empty new chat: the folder card, the box, then This computer, Choo
     assert.equal(await p.$("[data-where]"), null, "no Cloud | Local switch");
     assert.equal(await p.$(".cd-folder"), null, "no folder list");
     assert.equal(await p.getAttribute("#cdNlIn", "placeholder"), "Describe a task or ask a question");
-    assert.match(await p.textContent("#cdNlCard"), /Choose a folder to work in.*Coder works in a folder on this computer/);
-    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "Choose folder"]); // (no Worktree chip: the owner, 2026-12-05, no-worktree-ui-1205)
+    assert.equal(await p.$("#cdNlCard"), null, "no folder card (owner, 2026-12-10)");
+    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "No folder"]); // (no Worktree chip: the owner, 2026-12-05, no-worktree-ui-1205)
     assert.ok(await p.$(".cd-nl-right #cdModel") && await p.$(".cd-nl-right #cdEffort") && await p.$(".cd-nl-right #cdNlPlan"));
     assert.equal(await p.textContent("#cdNlPlan .is-cur"), "Manual");
-    // The order: card, box, row.
-    const ys = await p.evaluate(([s_, a_]) => ((l) => l.map((x) => x.getBoundingClientRect().top))([...document.querySelectorAll(s_)], a_), ["#cdNlCard, #cdNlForm, .cd-nl-row", null]);
-    assert.ok(ys[0] < ys[1] && ys[1] < ys[2], JSON.stringify(ys));
+    // The order: box, row.
+    const ys = await p.evaluate(([s_, a_]) => ((l) => l.map((x) => x.getBoundingClientRect().top))([...document.querySelectorAll(s_)], a_), ["#cdNlForm, .cd-nl-row", null]);
+    assert.ok(ys[0] < ys[1], JSON.stringify(ys));
     await shot(p, "01-empty-new-chat");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -149,15 +149,16 @@ test("NC3 the environment menu: search, This computer ✓, no Cloud group, New e
   } finally { await browser.close(); }
 });
 
-test("NC4 the folder menu: No folder ✓ and Open folder…, nothing else; the card opens it; Open folder… asks to trust, then the chip shows the name", skip, async () => {
+test("NC4 what to work on: one Select folder to work in in the middle; a folder asks to trust, then shows as chosen", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.waitForSelector("#cdNlForm");
-    await p.click("#cdNlCard");
-    await p.waitForSelector("#cdNlFoldMenu");
-    assert.deepEqual(await p.$$eval("#cdNlFoldMenu .cd-nl-item", (l) => l.map((b) => b.textContent)), ["No folder✓", "Open folder…"]);
-    assert.equal((await p.textContent("#cdNlFoldMenu")).includes("Recent"), false);
+    await p.waitForSelector("#cdNlPick");
+    assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
+    assert.equal(await p.$("#cdNlRepoList"), null, "no repositories in an app that can't clone");
+    assert.equal(await p.textContent("#cdNlOpenFolder"), "Select folder to work in");
+    assert.equal(await p.$("#cdNlNoFolder"), null);
+    assert.equal((await p.textContent("#cdNlPick")).includes("Recent"), false);
     await shot(p, "03-folder-menu");
     await p.evaluate((d) => { window.__choose = d; }, NEW);
     await p.click("#cdNlOpenFolder");
@@ -165,12 +166,10 @@ test("NC4 the folder menu: No folder ✓ and Open folder…, nothing else; the c
     assert.equal(await p.textContent(".cd-trust-path"), NEW);
     await p.click("#cdTrustYes");
     await p.waitForFunction(() => document.querySelector("#cdNlFolder span").textContent === "my-project");
-    assert.equal(await p.$("#cdNlCard"), null, "the card goes once a folder is chosen");
     assert.deepEqual((await calls(p)).filter((c) => c[0] !== "call").map((c) => c.join(" ")), ["choose", "trust " + NEW]);
+    assert.equal(await p.getAttribute("#cdNlOpenFolder", "aria-pressed"), "true");
+    assert.equal(await p.textContent("#cdNlOpenFolder"), "my-project");
     await shot(p, "04-folder-chosen");
-    // The menu now shows No folder without the tick.
-    await p.click("#cdNlFolder");
-    assert.deepEqual(await p.$$eval("#cdNlFoldMenu .cd-nl-item", (l) => l.map((b) => b.textContent)), ["No folder", "Open folder…"]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -180,9 +179,8 @@ test("NC5 an app with no scratch folder (before 2026-12-10): sending with No fol
   try {
     const { p, errors, api } = await site(browser);
     await p.waitForSelector("#cdNlForm");
-    await p.click("#cdNlFolder"); await p.click("#cdNlNoFolder");
+    // (Nothing picked is a no-folder chat.)
     assert.equal(await p.textContent("#cdNlFolder span"), "No folder");
-    assert.equal(await p.$("#cdNlCard"), null);
     await p.fill("#cdNlIn", "say hi");
     await p.press("#cdNlIn", "Enter");
     await p.waitForSelector("#cdNlErr");
@@ -207,7 +205,7 @@ test("NC6 the first message starts the local chat (its record, the runner in the
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
     const made = api.find((x) => x[0] === "POST" && x[1] === "/api/coder/projects");
-    assert.deepEqual(JSON.parse(made[2]), { where: "local", folder: SHOP, computer: "Ana’s MacBook", computerId: CID });
+    assert.deepEqual(JSON.parse(made[2]), { where: "local", folder: SHOP, computer: "Ana’s MacBook", computerId: CID, kind: "folder" });
     const c = await calls(p);
     assert.deepEqual(c.find((x) => x[0] === "start"), ["start", "local-shop1", SHOP]);
     assert.deepEqual(c.find((x) => x[2] === "/turn").slice(0, 5), ["call", "POST", "/turn", "default", "list the files"]);
@@ -234,15 +232,15 @@ test("NC7 Plan picked on the new chat: the first turn goes in Plan", skip, async
   } finally { await browser.close(); }
 });
 
-test("NC8 dark mode: the card and the menus are dark", skip, async () => {
+test("NC8 dark mode: the menus are dark", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { dark: true });
-    await p.waitForSelector("#cdNlCard");
+    await p.waitForSelector("#cdNlFolder");
     // (Read in the page, from the element that is there now: the page redraws while it loads, and a handle taken a moment
     // earlier is of an element already replaced, whose colour reads as "". The deploy's runner, 2026-12-04.)
     const bg = (sel) => p.waitForFunction((q) => { const e = document.querySelector(q); const c = e && e.isConnected ? getComputedStyle(e).backgroundColor : ""; return c === "rgb(38, 38, 36)" ? c : false; }, sel, { timeout: 15000 }).then((h) => h.jsonValue(), () => p.evaluate((q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).backgroundColor : "(none)"; }, sel));
-    assert.equal(await bg("#cdNlCard"), "rgb(38, 38, 36)");
+    assert.equal(await p.$eval("#cdNlOpenFolder", (e) => getComputedStyle(e).backgroundColor), "rgb(37, 37, 37)");
     await p.click("#cdNlEnv");
     assert.equal(await bg("#cdNlEnvMenu"), "rgb(38, 38, 36)");
     await shot(p, "06-dark-environment-menu");

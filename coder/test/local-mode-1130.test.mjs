@@ -149,11 +149,11 @@ test("browser: dark mode, Local in the desktop app", { skip: !chromium && "playw
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { desktop: true, dark: true });
-    await p.waitForSelector(".cd-nl-card");
+    await p.waitForSelector(".cd-nl-pbtn");
     // (Read in the page from the element that is there now: the page redraws while it loads, and a handle taken a moment
     // earlier is of an element already replaced, whose colour reads as "". Seen on the deploy's runner, 2026-12-05.)
-    const bg = await p.waitForFunction(() => { const e = document.querySelector(".cd-nl-card"); const c = e && e.isConnected ? getComputedStyle(e).backgroundColor : ""; return c === "rgb(38, 38, 36)" ? c : false; }, null, { timeout: 15000 }).then((h) => h.jsonValue(), () => p.evaluate(() => { const e = document.querySelector(".cd-nl-card"); return e ? getComputedStyle(e).backgroundColor : "(none)"; }));
-    assert.equal(bg, "rgb(38, 38, 36)");
+    const bg = await p.waitForFunction(() => { const e = document.querySelector(".cd-nl-pbtn"); const c = e && e.isConnected ? getComputedStyle(e).backgroundColor : ""; return c === "rgb(37, 37, 37)" ? c : false; }, null, { timeout: 15000 }).then((h) => h.jsonValue(), () => p.evaluate(() => { const e = document.querySelector(".cd-nl-pbtn"); return e ? getComputedStyle(e).backgroundColor : "(none)"; }));
+    assert.equal(bg, "rgb(37, 37, 37)");
     await shot(p, "6-local-dark");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

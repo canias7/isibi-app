@@ -87,7 +87,7 @@ test("browser: a local chat in the desktop app: Start, a message through the bri
     await p.waitForSelector(".cd-repo-bar");
     assert.match(await p.textContent(".cd-repo-bar"), /shop/);
     const made = api.find((x) => x[0] === "POST" && x[1] === "/api/coder/projects");
-    assert.deepEqual(JSON.parse(made[2]), { where: "local", folder: "/Users/ana/projects/shop", computer: "Ana’s MacBook", computerId: CID });
+    assert.deepEqual(JSON.parse(made[2]), { where: "local", folder: "/Users/ana/projects/shop", computer: "Ana’s MacBook", computerId: CID, kind: "folder" });
     await p.waitForFunction(() => document.body.textContent.includes("All 12 tests pass in ~/projects/shop."), null, { timeout: 15000 });
     // (The command is shown as a step, its words in the step row.)
     assert.ok(/npm test|Ran|command/i.test(await p.textContent(".cd-log, .cd-chat, main, body")));

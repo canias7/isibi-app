@@ -93,6 +93,7 @@ import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText } from "./coder-se
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
+import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
 /** The owner's own command in Gloopy's terminal (2026-11-12) is ended after this many seconds. */
@@ -7013,7 +7014,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // edits changes files there without asking, a cd there carries over, the read block reads there).
     // (And the repository's own, once trusted: a path in its settings counts from the project's folder. Those only it adds stay
     // out of reach of the write block, as Claude Code's: "A directory that only repository settings add".)
-    const ownAdded = await extraDirsOf(body.rules && body.rules.dirs, home || DEV_HOME, { seen: t.seen });
+    // (A GITHUB CHAT ADDS ONLY REPOSITORIES, A FOLDER CHAT ONLY FOLDERS: chat-kind.mjs, owner 2026-12-10. One the chat's kind
+    // refuses is left out with a note.)
+    const chatKindNow = LOCAL && LOCAL.folder ? chatKind(body.kind, LOCAL.folder) : "";
+    const kindSplit = chatKindNow ? splitDirs(chatKindNow, (body.rules && body.rules.dirs) || []) : { ok: body.rules && body.rules.dirs, refused: [] };
+    if (kindSplit.refused.length) t.events.push({ at: Date.now(), type: "note", text: addProblem(chatKindNow, kindSplit.refused[0]) + " Left out: " + kindSplit.refused.join(", ").slice(0, 300) + "." });
+    const ownAdded = await extraDirsOf(kindSplit.ok, home || DEV_HOME, { seen: t.seen });
     const repoAdded = await extraDirsOf(repoSet.dirs.map((x) => (x.startsWith("/") || x.startsWith("~") ? x : resolve(dir, x))), home || DEV_HOME, { seen: t.seen });
     addDirs.push(...[...new Set([...ownAdded, ...repoAdded])].filter((d) => !workRoots.includes(d)));
     repoOnlyDirs.push(...repoAdded.filter((d) => !ownAdded.includes(d)));
@@ -7896,6 +7902,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // as the owner's extra folders are (extraDirsOf, where the commands see them), for this job only; the project folder and
         // the chat's other repositories are never removed.
         addWorkdirs: async (paths) => {
+          // (Never across the chat's kind, whoever asks: chat-kind.mjs.)
+          if (chatKindNow) paths = splitDirs(chatKindNow, paths).ok;
           const got = await extraDirsOf(paths, home || DEV_HOME, { seen: t.seen });
           const dirs = got.filter((d) => !workRoots.includes(d));
           for (const d of dirs) { workRoots.push(d); addDirs.push(d); otherRoots.push(d); }

@@ -16,9 +16,9 @@ test("GC1 the page's code: one connectGithub (GET /github/start, then GitHub in 
   assert.match(PAGE, /async function connectGithub\(\) \{\s*const r = await call\('\/github\/start'\);\s*if \(r\.status === 200 && r\.data && r\.data\.url\) \{ location\.href = r\.data\.url;/);
   assert.match(PAGE, /id="cdSetGhOn">Connect GitHub<\/button>/);
   assert.match(PAGE, /id="cdSetGhOff">Disconnect<\/button>/);
-  assert.match(PAGE, /id="cdNlGhConnect" data-gh-connect><span>Connect GitHub<\/span>/);
+  assert.match(PAGE, /id="cdNlGhConnect" data-gh-connect>' \+ ICON\.gh \+ '<span>Connect GitHub<\/span><\/button>/);
   assert.equal(PAGE.includes("Connect GitHub in Settings"), false);
-  assert.match(PAGE, /on\('#cdNlGhConnect', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
+  assert.match(PAGE, /on\('#cdNlGhConnect, \[data-nl-ghc\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
   // The server's start and return are the ones the old cloud picker used, unchanged.
   assert.match(ROUTES, /what === "start" && request\.method === "GET"/);
   assert.match(ROUTES, /return Response\.redirect\(back \+ "\?github=connected", 302\);/);
@@ -99,7 +99,6 @@ test("GC4 browser: the local repository picker, not connected, offers a Connect 
     const { p, errors } = await site(browser, st);
     await p.click("#cdSideNew");
     await p.waitForSelector("#cdNlForm", { timeout: 10000 });
-    await p.click('[data-nl-side="github"]');
     await p.waitForSelector("#cdNlGhConnect");
     await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdNlGhConnect")]);
     assert.equal(st.started, 1);

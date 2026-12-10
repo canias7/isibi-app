@@ -84,8 +84,9 @@ test("GL5 wiring: local:clone in the app and preload; the page offers it only wh
   assert.match(MAIN, /ipcMain\.handle\("local:clone", allowed\(\(r\) => fold\(\)\.clone\(String\(r \|\| ""\)\)\)\)/);
   assert.match(PRELOAD, /clone: \(repo\) => ipcRenderer\.invoke\("local:clone", String\(repo \|\| ""\)\)/);
   assert.match(PAGE, /typeof DESKTOP_LOCAL\.clone === 'function'/);
-  // (Since 2026-12-10's plan A the folder menu's "GitHub repository…" is the screen's Folder | GitHub switch: gh-flow-1210.)
-  assert.match(PAGE, /data-nl-side="' \+ v \+ '"/);
+  // (2026-12-10, option E: the repositories as rows in the middle of the new chat, then the folder and No folder; no switch.)
+  assert.match(PAGE, /'data-clone="' \+ esc\(x\.repo\)/);
+  assert.doesNotMatch(PAGE, /data-nl-side/);
   assert.match(FOLDERS, /GIT_TERMINAL_PROMPT: "0"/);
   assert.match(PAGE, /const NL_EXTRA_MAX = 3;/);
   const a = PAGE.indexOf("await nlAttachExtra();"), b = PAGE.indexOf("return send(text);", a);
@@ -153,10 +154,9 @@ test("GL6 GitHub repository… lists the repos, picking one clones it here and t
     await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
     await p.click("#cdSideNew");
     await p.waitForSelector("#cdNlForm");
-    await p.click('[data-nl-side="github"]');
     await p.waitForSelector('[data-clone="ana/blog"]');
     await p.click('[data-clone="ana/shop"]');
-    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlRepo") || {}).textContent || ""), null, { timeout: 15000 });
+    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlFolder") || {}).textContent || ""), null, { timeout: 15000 });
     // + Repository: up to 3 more, as tags with ×.
     for (const r of ["ana/blog", "ana/api", "ana/web"]) { await p.click("#cdNlAddRepo"); await p.click('[data-extra="' + r + '"]'); await p.waitForSelector('[data-extra-tag="' + r + '"]'); }
     assert.equal(await p.$("#cdNlAddRepo"), null, "4 in all: no more");

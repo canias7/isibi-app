@@ -1,5 +1,5 @@
-// GITHUB IN LOCAL CHATS (2026-12-10, the owner's approved plan A-E): the new chat screen's Folder | GitHub switch (the side
-// remembered in this browser), the chat header's kind (folder or GitHub owner/repo), the card's "N changes not on GitHub yet"
+// GITHUB IN LOCAL CHATS (2026-12-10, the owner's approved plan A-E; picker1 the same day: one folder menu, the GitHub
+// repositories then Open folder… and No folder, no Folder | GitHub switch), the chat header's kind (folder or GitHub owner/repo), the card's "N changes not on GitHub yet"
 // with Push and Pull request, "GitHub has newer changes" with Pull (fast-forward only, never over local work), "Up to date
 // with GitHub", and the AI's own git push / gh pr create always asked about first, Auto too.
 import { test } from "node:test";
@@ -133,7 +133,7 @@ test("GF7 a folder whose origin isn't GitHub: no GitHub line, and Push refuses",
 });
 
 test("GF8 the page: no reference app's names in the new words", () => {
-  const a = PAGE.indexOf("  // FOLDER | GITHUB (2026-12-10"), b = PAGE.indexOf("  function nlRepoMenuHTML");
+  const a = PAGE.indexOf("  // WHAT TO WORK ON (2026-12-10"), b = PAGE.indexOf("  async function nlOpenRepos");
   const c = PAGE.indexOf("  // GITHUB ON THE CARD (2026-12-10"), e = PAGE.indexOf("  function lprDiffLines");
   assert.ok(a > 0 && c > 0);
   assert.doesNotMatch(PAGE.slice(a, b) + PAGE.slice(c, e), /Claude|Anthropic|\.claude/);
@@ -168,7 +168,7 @@ const BRIDGE = `(() => { window.__calls = []; let ev = [];
 const LOCAL = { id: "local-gf1", name: "ana__shop", repo: "", title: "", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: SCR, mode: "default", turn: 0, at: Date.now(), status: "idle" };
 
 async function site(browser, { connected = true } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", deviceScaleFactor: process.env.GF_SHOTS ? 2 : 1 });
   await ctx.addInitScript(BRIDGE);
   const errors = [], st = { made: false, turn: 0, events: [] };
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -183,7 +183,7 @@ async function site(browser, { connected = true } = {}) {
       if (/^\/api\/coder\/projects\/local-gf1\/./.test(u.pathname)) return route.fulfill({ status: 409, contentType: "application/json", body: "{}" });
       if (u.pathname === "/api/coder/projects") return j({ projects: st.made ? [{ id: "local-gf1", title: "Fix", repo: "", where: "local", computer: "Ana’s MacBook", computerId: CID, at: Date.now() }] : [] });
       if (u.pathname === "/api/coder/github") return j(connected ? { connected: true, login: "ana" } : { connected: false });
-      if (u.pathname === "/api/coder/github/repos") return j({ repos: ["ana/shop", "ana/blog", "ana/api"].map((repo) => ({ repo, branch: "main" })) });
+      if (u.pathname === "/api/coder/github/repos") return j({ repos: REPOS.map((repo) => ({ repo, branch: "main" })) });
       if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
       return j({});
     }
@@ -200,51 +200,45 @@ async function site(browser, { connected = true } = {}) {
   await p.waitForSelector("#cdNlForm");
   return { p, ctx, errors };
 }
+const REPOS = ["ana/shop", "ana/blog", "ana/api", "ana/web", "ana/docs", "ana/cli", "ana/infra", "ana/mobile", "ana/notes"];
 const SHOTS = process.env.GF_SHOTS || "";
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name) }); };
 
-test("GF9 browser: the Folder | GitHub switch, the repositories with a search box, the side remembered", skip, async () => {
+test("GF9 browser: what to work on: the repositories as rows with a search box, then one Select folder to work in", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    assert.equal(await p.getAttribute('[data-nl-side="folder"]', "aria-selected"), "true", "Folder first");
-    assert.ok(await p.$("#cdNlFolder")); assert.equal(await p.$("#cdNlAddRepo"), null, "+ Repository is on the GitHub side");
-    await shot(p, "1-folder-side.png");
-    await p.click('[data-nl-side="github"]');
+    assert.equal(await p.$("[data-nl-side]"), null, "no Folder | GitHub switch");
+    assert.equal(await p.$("#cdNlCard"), null, "no Choose a folder to work in");
+    assert.equal(await p.$("#cdNlAddRepo"), null, "+ Repository only once a repository is picked: a GitHub chat");
     await p.waitForSelector("#cdNlRepoQ");
-    assert.equal(await p.$("#cdNlFolder"), null);
-    assert.deepEqual(await p.$$eval("[data-clone]", (b) => b.map((x) => x.dataset.clone)), ["ana/shop", "ana/blog", "ana/api"]);
+    assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
+    assert.deepEqual(await p.$$eval("[data-clone]", (b) => b.map((x) => x.dataset.clone)), REPOS);
+    assert.deepEqual(await p.$$eval(".cd-nl-pbtns button", (l) => l.map((b) => b.textContent)), ["Select folder to work in"]);
+    assert.equal(await p.$("#cdNlNoFolder"), null, "no No folder button (owner, 2026-12-10)");
+    await shot(p, "picker1-connected.png");
     await p.fill("#cdNlRepoQ", "bl");
     await p.waitForFunction(() => document.querySelectorAll("[data-clone]").length === 1);
     assert.equal(await p.$eval("#cdNlRepoQ", (x) => x === document.activeElement), true, "typing keeps the box");
-    await shot(p, "2-github-side.png");
     await p.fill("#cdNlRepoQ", "");
     await p.click('[data-clone="ana/shop"]');
-    await p.waitForFunction(() => /ana\/shop/.test(document.querySelector("#cdNlRepo").textContent));
-    assert.ok(await p.$("#cdNlAddRepo"));
-    // Remembered in this browser: a reload opens on GitHub.
-    await p.reload({ waitUntil: "domcontentloaded" });
-    await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
-    await p.click("#cdSideNew");
-    await p.waitForSelector("#cdNlForm");
-    assert.equal(await p.getAttribute('[data-nl-side="github"]', "aria-selected"), "true");
-    // GitHub side, nothing chosen: the message isn't sent into an empty folder.
-    await p.click("body");
-    await p.fill("#cdNlIn", "hi"); await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector("#cdNlErr");
-    assert.match(await p.textContent("#cdNlErr"), /Choose a repository first/);
-    await p.click('[data-nl-side="folder"]');
-    assert.ok(await p.$("#cdNlFolder"));
+    await p.waitForFunction(() => document.querySelector('[data-clone="ana/shop"]').getAttribute("aria-pressed") === "true");
+    assert.match(await p.textContent("#cdNlFolder"), /ana\/shop/);
+    assert.ok(await p.$("#cdNlAddRepo"), "+ Repository in a GitHub chat");
+    await shot(p, "picker1-chosen.png");
+    assert.equal(await p.evaluate(() => Object.keys(localStorage).filter((k) => /nlSide/.test(k)).length), 0, "nothing remembered");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("GF10 browser: not connected, the GitHub side offers Connect GitHub", skip, async () => {
+test("GF10 browser: not connected, Connect GitHub takes the list's place", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { connected: false });
-    await p.click('[data-nl-side="github"]');
     await p.waitForSelector("#cdNlGhConnect");
+    assert.equal(await p.$("[data-clone]"), null);
+    assert.ok(await p.$("#cdNlOpenFolder"));
+    await shot(p, "picker1-not-connected.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -256,12 +250,12 @@ test("GF11 browser: the header shows GitHub owner/repo; the card's Push, Pull re
     const opened = [];
     await p.exposeFunction("__opened", (u) => opened.push(u));
     await p.evaluate(() => { window.open = (u) => { window.__opened(u); return null; }; });
-    await p.click('[data-nl-side="github"]');
     await p.waitForSelector('[data-clone="ana/shop"]');
     await p.click('[data-clone="ana/shop"]');
-    await p.waitForFunction(() => /ana\/shop/.test(document.querySelector("#cdNlRepo").textContent));
+    await p.waitForFunction(() => /ana\/shop/.test(document.querySelector("#cdNlFolder").textContent));
     await p.fill("#cdNlIn", "Fix the thing"); await p.press("#cdNlIn", "Enter");
     await p.waitForSelector('.cd-repo-bar[data-kind="github"]', { timeout: 15000 });
+    assert.equal(await p.$("#cdNlPick"), null, "the list goes once the chat starts");
     assert.equal((await p.textContent(".cd-repo-bar")).trim(), "ana/shop");
     await p.waitForSelector("#cdLprGh", { timeout: 15000 });
     assert.ok((await p.evaluate(() => window.__calls.filter((c) => c[0] === "/git/changes").map((c) => c[1]))).every((x) => x && x.fetch === true));
