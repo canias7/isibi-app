@@ -96,6 +96,9 @@ const Auth = (() => {
     const kept = load();
     session = null;
     if (kept) return; // this browser would bring it back after a reload: no reload
+    // A page opened signed out already shows the sign-in card: reloading it would only open it signed out again, and a
+    // call made there without a token would end it again, a loop (2026-12-10, about four reloads a second). No reload.
+    if (!startedIn) return;
     try { sessionStorage.setItem(AGAIN_KEY, '1'); } catch (e) {}
     location.reload();
   }
@@ -113,6 +116,7 @@ const Auth = (() => {
   });
 
   load();
+  const startedIn = !!session; // (signed in when this page opened: see end())
   // A STORED SESSION THIS PAGE CANNOT USE (no proof: from before 2026-11-06) is
   // removed, not just ignored. A tab still open on the old page then reloads into
   // this one at once, instead of renewing the session without a proof later and

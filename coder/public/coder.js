@@ -11230,7 +11230,9 @@
   }
   if (!GLOOPY && DESKTOP_REMOTE) setTimeout(() => { rcLoad().catch(() => {}); }, 0);
   // (GitHub automation's switches, and the GitHub-event Schedule tasks told to the Worker: 2026-12-10.)
-  if (!GLOOPY) setTimeout(() => { ghaLoad().then(() => ghaSyncEvents()).catch(() => {}); }, 0);
+  // (Only when signed in, 2026-12-10: signed out it asked the Worker with no token, which sent the page back to sign-in
+  // by reloading it, over and over, about four times a second.)
+  if (!GLOOPY && window.Auth && window.Auth.isSignedIn && window.Auth.isSignedIn()) setTimeout(() => { ghaLoad().then(() => ghaSyncEvents()).catch(() => {}); }, 0);
   if (!GLOOPY && IN_PHONE_APP) setTimeout(() => {
     rcpRefresh().catch(() => {});
     // (The QR code's link: /?remote=<computer>.<chat> opens that chat here.)

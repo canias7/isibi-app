@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Signed out, gofarther.dev (and the desktop app) no longer reloads itself over and over
+
+- **What happened:** with nobody signed in, the page reloaded about four times a second and stayed blank, in the desktop
+  app and in a normal browser alike. The new GitHub automation switches (added today) were loaded as soon as the page
+  opened, even signed out. With no sign-in, that request counted as "your session ended", which reloads the page to
+  show sign-in, and the reloaded page did the same again.
+- **Fix:** the GitHub automation switches now load only when you are signed in. And as a safety net, "your session
+  ended" never reloads a page that was opened signed out (it is already showing the sign-in card), so nothing else can
+  start this loop again. Checked in a browser against gofarther.dev with the fixed files: one load, sign-in card shown.
+- **Desktop app:** no new build needed; it shows gofarther.dev, so the fix reaches it once the page is deployed.
+- **Tests:** `coder/test/signout-loop-1210.test.mjs`.
+
 ## 2026-12-10: Connect GitHub in the desktop app comes back to the app, connected
 
 - **What happened (Windows app 0.1.31):** pressing Connect GitHub went to GitHub fine, but after approving, GitHub tried
