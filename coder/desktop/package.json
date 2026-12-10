@@ -54,6 +54,7 @@
       "key.js",
       "folders.js",
       "local.js",
+      "remote.js",
       "memory.js",
       "agent-ota.js",
       "fix-pty.js",

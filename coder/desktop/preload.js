@@ -26,6 +26,15 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     onStatus: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, s) => fn(JSON.parse(JSON.stringify(s))); ipcRenderer.on("update:status", h); return () => ipcRenderer.removeListener("update:status", h); },
   },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
+  // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
+  remote: {
+    list: () => ipcRenderer.invoke("remote:list"),
+    connect: (o) => ipcRenderer.invoke("remote:connect", { chat: String((o && o.chat) || ""), name: String((o && o.name) || "") }),
+    disconnect: (o) => ipcRenderer.invoke("remote:disconnect", { chat: String((o && o.chat) || "") }),
+    settings: () => ipcRenderer.invoke("remote:settings"),
+    save: (o) => ipcRenderer.invoke("remote:setSettings", Object.fromEntries(["never", "keepRunning", "openAtLogin", "explained"].filter((k) => o && typeof o[k] === "boolean").map((k) => [k, o[k]]))),
+    sync: (o) => ipcRenderer.invoke("remote:sync", o && typeof o === "object" ? JSON.parse(JSON.stringify(o)) : {}),
+  },
   local: {
     info: () => ipcRenderer.invoke("local:info"),
     recent: () => ipcRenderer.invoke("local:recent"),

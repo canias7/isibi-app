@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, WebContentsView, Menu, shell, session, ipcMain, dialog, Notification, powerMonitor } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor } = require("electron");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,6 +22,7 @@ const { makePane } = require("./browser-pane");
 const { makeScheduled } = require("./scheduled");
 const { makeMemory } = require("./memory");
 const { bundledRipgrep } = require("./ripgrep");
+const { makeRemote, hideOnClose, loginItem, startedHidden } = require("./remote");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -43,7 +44,12 @@ function createWindow() {
     // preload: only the route controls (preload.js), for gofarther.dev's own pages.
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
   });
-  win.once("ready-to-show", () => { if (st.maximized) win.maximize(); win.show(); });
+  win.once("ready-to-show", () => { if (st.maximized) win.maximize(); if (!runHidden) win.show(); });
+  // KEEP RUNNING WHEN WINDOW IS CLOSED (Remote Control, 2026-12-10): with the setting on and a chat connected, closing hides
+  // the app to the tray (Windows) or the menu bar (Mac); only Quit stops it. Otherwise closing works as before.
+  win.on("close", (e) => {
+    if (hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting })) { e.preventDefault(); win.hide(); runHidden = true; trayUpdate(); return; }
+  });
   win.on("close", () => { try { fs.writeFileSync(stateFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() })); } catch { /* not saved */ } });
   win.on("closed", () => { win = null; });
 
@@ -128,6 +134,27 @@ let agentOta = null;
 const ota = () => agentOta || (agentOta = makeAgentOta({ dir: path.join(app.getPath("userData"), "agent"), bundled: packedScript(), server: HOME }));
 const otaOn = () => app.isPackaged || process.env.GOFARTHER_AGENT_OTA === "1";
 const runnerScript = () => (otaOn() ? ota().script().script : packedScript());
+// REMOTE CONTROL (2026-12-10; remote.js): outbound only, signed with the desktop credential held in loc().
+let quitting = false;
+let runHidden = startedHidden(process.argv, (() => { try { return app.getLoginItemSettings(); } catch { return null; } })());
+let remoteCtl = null, tray = null;
+const rc = () => remoteCtl || (remoteCtl = makeRemote({ server: HOME.replace(/\/+$/, ""), file: path.join(app.getPath("userData"), "remote.json"), local: loc(), computer: os.hostname().replace(/\.local$/, ""), version: app.getVersion(), hidden: () => runHidden }));
+function showWin() { runHidden = false; if (!win) createWindow(); else { win.show(); win.focus(); } trayUpdate(); }
+function trayUpdate() {
+  const n = remoteCtl ? remoteCtl.connectedCount() : 0;
+  if (!n || !rc().settings().keepRunning) { if (tray) { tray.destroy(); tray = null; } return; }
+  if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "build", "icon.png")).resize({ width: 16, height: 16 })); tray.on("click", showWin); }
+  tray.setToolTip("Go Farther · Remote Control is on (" + n + (n === 1 ? " chat" : " chats") + ")");
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: "Remote Control is on", enabled: false }, { label: "Open Go Farther", click: showWin }, { type: "separator" }, { label: "Quit", click: () => { quitting = true; app.quit(); } }]));
+}
+ipcMain.handle("remote:list", allowed(() => rc().list()));
+ipcMain.handle("remote:connect", allowed((o) => { const r = rc().connect(o || {}); trayUpdate(); return r; }));
+ipcMain.handle("remote:disconnect", allowed((o) => { const r = rc().disconnect(o || {}); trayUpdate(); return r; }));
+ipcMain.handle("remote:settings", allowed(() => ({ ...rc().settings(), hidden: runHidden })));
+ipcMain.handle("remote:setSettings", allowed((o) => { const r = rc().setSettings(o || {}); if (o && typeof o.openAtLogin === "boolean") { try { app.setLoginItemSettings(loginItem(o.openAtLogin)); } catch { /* not on this system */ } } trayUpdate(); return { ...r, hidden: runHidden }; }));
+ipcMain.handle("remote:sync", allowed((o) => rc().sync(o || {})));
+app.on("before-quit", () => { quitting = true; });
+
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
 const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
@@ -286,7 +313,7 @@ app.whenReady().then(() => {
   powerMonitor.on("resume", () => { if (sched) sched.woke(); });
   app.on("activate", () => { if (!win) createWindow(); });
 });
-app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); showWin(); } });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 // No other window or frame may load anything but the app and GitHub's sign-in.
 app.on("web-contents-created", (_e, wc) => {

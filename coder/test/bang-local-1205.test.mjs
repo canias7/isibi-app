@@ -44,7 +44,7 @@ test("BL1 the page's wiring: a typed \"!\" becomes the turn's shell field; only 
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\);/);
   assert.match(PAGE, /localSend\(text, \{ auto: true, shown: shown\.slice\(0, 300\) \}\)/, "a scheduled task's run (local-cron-1207)");
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
-  assert.equal((PAGE.match(/typed: true/g) || []).length, 5, "the box, the two queue ends, a queued one in a chat not on screen, and /plan's task (typed-cmds-1206)");
+  assert.equal((PAGE.match(/typed: true/g) || []).length, 7, "the box, the two queue ends, a queued one in a chat not on screen, /plan's task (typed-cmds-1206), and a message typed on the phone, open or not on screen (remote-control-1210)");
   assert.match(CSS, /\.cd-pl-d\.cd-pl-stack \{/); assert.match(CSS, /\.cd-sbx > \.cd-sbx-body \{/); assert.match(CSS, /ul\.cd-sbx-chips \{/);
   assert.match(DARK, /ul\.cd-sbx-chips li code \{/, "the dark sheet was made again (it holds the colours only)");
   for (const [name, text] of [["coder.js", PAGE], ["coder.css", CSS], ["coder-dark.css", DARK]]) assert.equal(/Claude|Anthropic/.test(text), false, "no vendor names in " + name);
