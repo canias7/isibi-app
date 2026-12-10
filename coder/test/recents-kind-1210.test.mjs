@@ -1,0 +1,84 @@
+// WHICH KIND OF CHAT IN RECENTS (owner, 2026-12-10: "ADD ON THE SIDE WHICH ON A FOLDER WHICH ONE ON GITHUB"): each row in the
+// sidebar's Recents shows a small grey GitHub icon (a GitHub chat) or folder icon (a folder chat) at its right end; a chat with
+// no folder shows none. The tooltip names the repository (owner/name) or the folder. Older chats without a stored kind: a
+// repository, or a copy cloned under ~/.coder/repos, means GitHub. The pull request number still shows.
+// RECENTS_SHOT=<file> saves a 2x screenshot of the list.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, dirname } from "node:path";
+
+const require = createRequire(import.meta.url);
+const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+const ROUTES = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
+
+test("RK1 the code: the list route and the page's entry carry kind and folder", () => {
+  assert.match(ROUTES, /kind: meta\.kind \|\| "", folder: meta\.folder \|\| ""/);
+  assert.match(PAGE, /kind: m\.kind \|\| '', folder: m\.folder \|\| ''/);
+  assert.match(PAGE, /kindIcon\(x\) \+/);
+});
+
+let chromium = null;
+try { chromium = require("playwright").chromium; } catch { chromium = null; }
+const skip = { skip: !chromium && "playwright not installed" };
+const PUB = new URL("../public/", import.meta.url).pathname;
+const SHOT = process.env.RECENTS_SHOT || "";
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
+const L = { where: "local", computer: "vm", computerId: "0123456789abcdef0123456789abcdef", status: "idle", at: 1 };
+const PROJECTS = [
+  { ...L, id: "c1", repo: "", title: "Fix the cart", kind: "github", folder: "/home/ana/.coder/repos/ana__shop", pr: 12 },
+  { ...L, id: "c2", repo: "", title: "Tidy my notes", kind: "folder", folder: "/home/ana/notes" },
+  { ...L, id: "c3", repo: "", title: "Quick question", kind: "folder", folder: "" },
+  { ...L, id: "c4", repo: "", title: "Old GitHub chat", kind: "", folder: "/home/ana/.coder/repos/ana__blog" },
+  { ...L, id: "c5", repo: "", title: "Old folder chat", kind: "", folder: "/home/ana/work/site/" },
+];
+
+async function site(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", deviceScaleFactor: 2 });
+  await ctx.route("https://gofarther.test/**", async (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
+    if (u.pathname.startsWith("/api/")) {
+      const j = (b) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(b) });
+      if (u.pathname === "/api/coder/github") return j({ ok: true, connected: true, login: "ana" });
+      if (u.pathname === "/api/coder/projects") return j({ projects: PROJECTS });
+      if (u.pathname.startsWith("/api/coder/projects/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+      if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
+      return j({});
+    }
+    const file = join(PUB, u.pathname === "/" || !/\.\w+$/.test(u.pathname) ? "index.html" : u.pathname);
+    if (!file.startsWith(PUB) || !existsSync(file)) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ contentType: TYPES[(/\.\w+$/.exec(file) || [""])[0]] || "application/octet-stream", body: readFileSync(file) });
+  });
+  await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(String(e.stack || e)));
+  await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+  await p.waitForSelector('.gf-item[data-chat="c5"]', { timeout: 15000 });
+  return { p, errors };
+}
+
+test("RK2 browser: GitHub rows show the GitHub icon, folder rows the folder icon, a no-folder row none; tooltips name them", skip, async () => {
+  const b = await chromium.launch();
+  try {
+    const { p, errors } = await site(b);
+    const kindOf = (id) => p.$eval('.gf-item[data-chat="' + id + '"]', (r) => { const k = r.querySelector(".gf-kind"); return k ? { cls: k.className, tip: k.title, svg: !!k.querySelector("svg"), last: [...r.children].filter((c) => getComputedStyle(c).display !== "none").pop() === k, color: getComputedStyle(k).color } : null; });
+    const gh = await kindOf("c1");
+    assert.match(gh.cls, /gf-kind-github/); assert.equal(gh.tip, "ana/shop"); assert.ok(gh.svg); assert.ok(gh.last, "at the row's right end");
+    assert.notEqual(gh.color, "rgb(0, 0, 0)");
+    const fo = await kindOf("c2");
+    assert.match(fo.cls, /gf-kind-folder/); assert.equal(fo.tip, "notes"); assert.ok(fo.svg);
+    assert.equal(await kindOf("c3"), null, "no-folder chat: no icon");
+    const oldGh = await kindOf("c4");
+    assert.match(oldGh.cls, /gf-kind-github/); assert.equal(oldGh.tip, "ana/blog");
+    const oldFo = await kindOf("c5");
+    assert.match(oldFo.cls, /gf-kind-folder/); assert.equal(oldFo.tip, "site");
+    // (The pull request number still shows.)
+    assert.equal((await p.textContent('.gf-item[data-chat="c1"] .gf-prn')).trim(), "#12");
+    if (SHOT) { mkdirSync(dirname(SHOT), { recursive: true }); await (await p.$("#gfApp .gf-side, #gfApp aside, #gfApp nav") || p).screenshot({ path: SHOT }); }
+    assert.deepEqual(errors, []);
+  } finally { await b.close(); }
+});

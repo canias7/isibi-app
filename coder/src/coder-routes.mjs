@@ -903,7 +903,7 @@ export async function dropBranchRecords(bucket, uid, id, meta) {
 function listEntry(meta) {
   // `waiting`: its last job ended asking the owner something; `ran`: how long that job took (the desktop
   // app's notifications, owner item 8).
-  return { id: meta.id, name: meta.repo, repo: meta.repo, title: meta.title || "", status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(meta.where === "local" ? { where: "local", computer: meta.computer || "", computerId: meta.computerId || "", name: meta.name || "", kind: meta.kind || "" } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
+  return { id: meta.id, name: meta.repo, repo: meta.repo, title: meta.title || "", status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(meta.where === "local" ? { where: "local", computer: meta.computer || "", computerId: meta.computerId || "", name: meta.name || "", kind: meta.kind || "", folder: meta.folder || "" } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
 }
 /**
  * AN EMPTY CHAT (owner, 2026-11-29, Claude Code's way: a session shows in the list only once its first message is sent): a

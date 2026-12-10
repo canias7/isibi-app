@@ -1299,7 +1299,7 @@
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
-  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '' } : {}), empty: emptyOf(m) });
+  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), empty: emptyOf(m) });
   // AN EMPTY CHAT (owner, 2026-11-29, the reference app's way): no message sent yet, so it stays out of Recents. A list entry says so
   // (`empty`); a whole chat is empty while its turn is 0, it has no title and no job runs.
   const emptyOf = (m) => (m && 'turn' in m ? !(Number(m.turn) > 0) && !String(m.title || '').trim() && m.status !== 'running' : !!(m && m.empty === true));
@@ -5611,6 +5611,7 @@
       i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); i.click(); } });
     });
   }
+  const KIND_FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   function drawSide() {
     const sd = S.side;
     // Only the tab that is showing draws the side (the other may still be following a job).
@@ -5644,10 +5645,23 @@
     const cur = S.project && S.phase === 'chat' ? S.project.id : '';
     // ARCHIVED CHATS (round 6, 2026-11-21; the reference app on the web: an archived session leaves the list and can be shown and
     // restored): the row's ⋯ menu archives; "Archived (N)" at the end of Recents shows them, each with Unarchive.
-    const row = (x) =>
+    // WHICH KIND OF CHAT (owner, 2026-12-10: "ADD ON THE SIDE WHICH ON A FOLDER WHICH ONE ON GITHUB"): a small grey GitHub or folder
+  // icon at the row's right end; its tooltip names the repository or the folder. A no-folder chat has none. (Older chats with
+  // no stored kind: a repository, or a copy cloned under ~/.coder/repos, means GitHub; another folder means a folder chat.)
+  const rowKind = (x) => {
+    const f = String(x.folder || ''), m = /[\\/]\.coder[\\/]repos[\\/]([A-Za-z0-9-]+)__([A-Za-z0-9_.-]+)[\\/]*$/.exec(f);
+    const repo = x.repo || (m ? m[1] + '/' + m[2] : '');
+    const kind = x.kind === 'github' || x.kind === 'folder' ? x.kind : repo ? 'github' : f ? 'folder' : '';
+    if (kind === 'github') return { kind, tip: repo || 'GitHub' };
+    if (kind === 'folder' && f) return { kind, tip: f.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || f };
+    return null;
+  };
+  const kindIcon = (x) => { const k = rowKind(x); return k ? '<span class="gf-kind gf-kind-' + k.kind + '" title="' + esc(k.tip) + '" aria-label="' + esc((k.kind === 'github' ? 'GitHub: ' : 'Folder: ') + k.tip) + '">' + (k.kind === 'github' ? ICON.gh.replace(/width="\d+" height="\d+"/, 'width="13" height="13"') : KIND_FOLDER) + '</span>' : ''; };
+  const row = (x) =>
       '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc((x.title || 'New chat') + ' · ' + x.repo) + '">' +
         '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + x.repo.split('/').pop()) + '</span>' +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : x.pr ? '<em class="gf-prn">#' + esc(x.pr) + '</em>' : '') +
+        kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
         '<button type="button" class="gf-x" data-remove="' + esc(x.id) + '" aria-label="Remove this chat">×</button>' +

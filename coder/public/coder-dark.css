@@ -1431,6 +1431,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-lpr-tog { background: #45433f }
 #gfApp .cd-lpr-tog::after { background: #252525 }
 #gfApp .cd-lpr-tog.on { background: #b3ece7 }
+#gfApp .gf-kind { color: #878178 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

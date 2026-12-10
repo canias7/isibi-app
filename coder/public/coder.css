@@ -2748,3 +2748,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-lpr-tog.on { background: #0f766e; }
 #gfApp .cd-lpr-tog.on::after { left: 14px; }
 #gfApp .cd-lpr-prrow .cd-lpr-mi { padding: 8px 0; }
+/* WHICH KIND OF CHAT in Recents (owner, 2026-12-10): a small grey GitHub or folder icon at the row's right end. */
+#gfApp .gf-kind { flex: none; display: inline-flex; align-items: center; margin-left: 6px; color: #9a958d; }
+#gfApp .gf-kind svg { width: 13px; height: 13px; display: block; }
+#gfApp .gf-item:hover .gf-kind { display: none; }

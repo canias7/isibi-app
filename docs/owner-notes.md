@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Recents shows which chats are GitHub and which are folders
+
+- **Owner asked:** "ADD ON THE SIDE WHICH ON A FOLDER WHICH ONE ON GITHUB".
+- **Now:** each chat in Recents has a small grey icon at its right end: the GitHub icon for a GitHub chat, a folder icon
+  for a folder chat. A chat with no folder has no icon. Hovering the icon shows the repository (owner/name) or the
+  folder's name. Older chats are sorted out from their folder. The pull request number (#12) still shows.
+- **Tests:** `coder/test/recents-kind-1210.test.mjs` (in a browser with made-up chats).
+
 ## 2026-12-10: The Repositories page is back in the sidebar
 
 - **Owner asked:** bring back "Repositories" in the left sidebar, as it used to be.
