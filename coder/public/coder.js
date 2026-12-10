@@ -9255,7 +9255,7 @@
     S.local = S.local || {};
     if (!repo || S.local.cloning || !nlCanClone()) return;
     S.local.cloning = repo; S.local.error = ''; draw();
-    let f = null; try { f = await DESKTOP_LOCAL.clone(repo); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
+    let f = null; try { f = await DESKTOP_LOCAL.clone(repo, '', await authPair()); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
     S.local.cloning = '';
     if (!f || !f.path) { S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
     S.nlMenu = ''; S.local.noFolder = false; S.local.pick = f.path; S.local.pickRepo = repo; S.local.error = f.note || '';
@@ -9278,7 +9278,7 @@
     if (S.local.pick && !S.local.pickRepo) { S.nlMenu = ''; S.local.error = KIND_FOLDER_ONLY; return draw(); }
     if (!repo || S.local.cloning || !nlCanClone() || xs.length >= NL_EXTRA_MAX || xs.some((x) => x.repo === repo)) { S.nlMenu = ''; return draw(); }
     S.local.cloning = repo; S.local.error = ''; draw();
-    let f = null; try { f = await DESKTOP_LOCAL.clone(repo); } catch (er) { f = null; }
+    let f = null; try { f = await DESKTOP_LOCAL.clone(repo, '', await authPair()); } catch (er) { f = null; }
     S.local.cloning = '';
     if (!f || !f.path) { S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
     if (f.path !== S.local.pick && !xs.some((x) => x.path === f.path)) xs.push({ repo, path: f.path });
@@ -10871,7 +10871,7 @@
   /** A new local chat in the repository's copy on this computer (cloned when needed, on `branch`), its first turn `text`. */
   async function ghaNewChat(repo, branch, text, title) {
     if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.clone !== 'function') throw new Error('This desktop app can’t clone repositories. Update it.');
-    const f = await DESKTOP_LOCAL.clone(repo, branch || '');
+    const f = await DESKTOP_LOCAL.clone(repo, branch || '', await authPair());
     if (!f || !f.path) throw new Error((f && f.error) || 'The repository could not be cloned.');
     S.local = S.local || {};
     if (!S.local.info) await loadLocal();

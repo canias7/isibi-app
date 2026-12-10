@@ -113,8 +113,9 @@ ipcMain.handle("local:choose", allowed(async () => {
   return r.canceled || !r.filePaths[0] ? null : fold().add(r.filePaths[0]);
 }));
 ipcMain.handle("local:scratch", allowed(() => fold().scratch()));
-// (A GitHub repository cloned on this computer, 2026-12-10: only its owner/repo name comes from the page.)
-ipcMain.handle("local:clone", allowed((r, br) => fold().clone(String(r || ""), String(br || ""))));
+// (A GitHub repository cloned on this computer, 2026-12-10: only its owner/repo name comes from the page, with its sign-in;
+// the GitHub token for the clone is asked for here, in this process, and never goes back to the page. local.js gitToken.)
+ipcMain.handle("local:clone", allowed((r, br, a) => fold().clone(String(r || ""), String(br || ""), { auth: (repo) => loc().gitToken({ token: String((a && a.token) || ""), proof: String((a && a.proof) || ""), repo }) })));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
 ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
 // A FOLDER'S MEMORIES, FOR THE MEMORY PAGE (2026-12-04; memory.js): what Coder remembers about a trusted folder, read and

@@ -42,7 +42,7 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     recent: () => ipcRenderer.invoke("local:recent"),
     choose: () => ipcRenderer.invoke("local:choose"),
     scratch: () => ipcRenderer.invoke("local:scratch"),
-    clone: (repo, branch) => ipcRenderer.invoke("local:clone", String(repo || ""), String(branch || "")),
+    clone: (repo, branch, a) => ipcRenderer.invoke("local:clone", String(repo || ""), String(branch || ""), { token: String((a && a.token) || ""), proof: String((a && a.proof) || "") }),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),

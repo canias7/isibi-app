@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Opening a private GitHub repository in a local chat uses your GitHub connection in Coder
+
+- **What you asked:** cloning a repository for a local GitHub chat should use the app's GitHub connection too, so private
+  repositories open with no git sign-in on the computer.
+- **What changed:** when you pick a repository (or + Repository, or @coder opens a pull request's branch), the desktop app
+  asks Coder's server for a short-lived, read-only key for just that repository, and uses it only for that clone or update.
+  The key stays inside the desktop app: the page never sees it, it's never saved in the repository's settings, never shown
+  to the AI.
+- **No GitHub connection in Coder:** the computer's own git is used, public repositories still open, and a private one says
+  "Connect GitHub in Repositories to open private repositories."
+- **Still the same:** a copy with unsaved changes is never switched to another branch.
+- **Needs a new desktop build** to reach the app (the server part goes live with the next deploy).
+
 ## 2026-12-10: Local GitHub chats push with your GitHub connection in Coder, not the computer's git
 
 - **What you asked:** "Yes bro bring it back pls". Create PR had committed on the chat's branch, then failed with "GitHub

@@ -224,6 +224,29 @@ export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = 
 const REPO_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 
 /**
+ * CLONING A GITHUB REPOSITORY FOR A LOCAL CHAT (owner, 2026-12-10): POST DESKTOP_GIT_PATH from the desktop app's MAIN PROCESS
+ * (desktop/local.js gitToken), before any chat exists, so a private repository clones with the GitHub connection made in Coder,
+ * not the computer's own git sign-in. The same checks as a local chat's calls except the chat (signed in, in CODER_USERS, the
+ * app's credential, no Origin: a web page can never send this), and a READ token only (localGitToken, write never), for the
+ * one repository the person's connection can see. → { token, kind } | { none: true } | { error }. Never logged or kept.
+ */
+export const DESKTOP_GIT_PATH = "/api/coder/desktop/git-token";
+export async function handleDesktopGitToken(request, env, deps) {
+  if (request.method !== "POST") return answer({ error: "method" }, 405);
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket) return answer({ error: "storage is not available" }, 503);
+  if (request.headers.get("origin") !== null) return answer({ error: "only the desktop app can do this" }, 403);
+  const who = await signedIn(request, env, deps);
+  if (who.res) return who.res;
+  const uid = who.user.id;
+  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return answer({ error: "only the desktop app can do this" }, 403);
+  let body = null;
+  try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
+  if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
+  return answer(await localGitToken(env, bucket, uid, { repo: body.repo, write: false }, { fetchFn: (deps && deps.fetchFn) || fetch, appJwtFn: (deps && deps.appJwtFn) || appJwt }));
+}
+
+/**
  * A LOCAL CHAT'S GIT TOKEN (owner, 2026-12-10: "Yes bro bring it back pls"): a local chat pushes, pulls and fetches with the
  * GitHub connection the person made in Coder, as the old cloud chats did, not the computer's own git sign-in. Asked by the
  * desktop app's runner (handleLocalEnv's checks: signed in, in CODER_USERS, the app's credential, one of their local chats),

@@ -78,6 +78,22 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     return { ok: !!credential, computerId: install };
   }
 
+  /**
+   * A READ TOKEN FOR CLONING ONE GITHUB REPOSITORY (owner, 2026-12-10): asked by this process (no Origin, the app's credential,
+   * the page's sign-in) from Coder's server (src/coder-envapi.mjs handleDesktopGitToken), for folders.js clone only. The token
+   * stays in this process and is never handed to the page. → { token } | { none: true } | { error } | null (no answer).
+   */
+  async function gitToken({ token, proof, repo }) {
+    if (!token) return null;
+    if (!credential) await signin({ token, proof }).catch(() => null);
+    if (!credential) return null;
+    const r = await fetchFn(server + "/api/coder/desktop/git-token", { method: "POST", headers: { authorization: "Bearer " + token, "x-coder-proof": String(proof || ""), "x-coder-desktop": credential, "content-type": "application/json" }, body: JSON.stringify({ repo: String(repo || "") }) });
+    const j = await r.json().catch(() => null);
+    if (j && typeof j.token === "string" && j.token) return { token: j.token };
+    if (j && j.none === true) return { none: true };
+    return j && typeof j.error === "string" ? { error: j.error } : null;
+  }
+
   function start({ chat, folder, token, proof, env, worktree }) {
     chat = String(chat || ""); folder = String(folder || "");
     if (!CHAT_ID.test(chat)) throw new Error("bad chat");
@@ -181,7 +197,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   }
   const stopAll = () => { for (const chat of [...runners.keys()]) stop({ chat }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
-  return { signin, start, call, stop, stopAll, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, gitToken, start, call, stop, stopAll, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS };

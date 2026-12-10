@@ -3430,9 +3430,21 @@ git command through its environment (`GIT_CONFIG_COUNT`: an `http.https://github
 `credential.helper`, ssh origins sent over https; `container/local-git.mjs` `githubAuthEnv`, `gitAuth`): never on a command
 line, in the remote address, in `.git/config` or on disk, never logged, never in what a tool or the AI sees. With no
 connection, the computer's own git is used, and a refused push says "Connect GitHub in Repositories to push." Every other
-safety stays (asked first, the chat's own branch, never the default branch, no merges). Not yet: cloning a private
-repository on the desktop (`desktop/folders.js` `clone`) still uses the computer's own git. Tests:
+safety stays (asked first, the chat's own branch, never the default branch, no merges). Tests:
 `test/gh-push-token-1210.test.mjs`.
+
+**Cloning with the GitHub connection made in the app (2026-12-10).** Opening a GitHub repository in a local chat (the
+repository rows, + Repository, and @coder's pull request branch) clones it with the same connection, so private
+repositories need no git sign-in on the computer. The page passes only its sign-in (`authPair()`) with `local:clone`; the
+desktop app's main process asks the Worker itself (`desktop/local.js` `gitToken` → `POST /api/coder/desktop/git-token`,
+`src/coder-envapi.mjs` `handleDesktopGitToken`: signed in, `CODER_USERS`, the desktop credential, no Origin; no chat is
+needed since none exists yet) and gets a READ token for that one repository (`localGitToken` with `write` always false).
+The token stays in the main process, never reaches the page, its logs or the AI, and is given to git only through the
+environment (`desktop/folders.js` `githubAuthEnv`, the same keys as the runner's) for the clone, the copy's fetch and
+pull, and a branch's fetch. Main process rather than the page: the page never holds a GitHub token at all. With no
+connection the computer's own git is used (public repositories still clone) and a failed clone says "Connect GitHub in
+Repositories to open private repositories." A copy with uncommitted changes still refuses to switch branch. Needs a new
+desktop build. Tests: `test/gh-clone-token-1210.test.mjs`.
 
 ## GitHub automation for local GitHub chats (2026-12-10)
 

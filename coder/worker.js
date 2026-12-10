@@ -16,7 +16,7 @@ import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
 import { handleLocalModel, handleLocalMcp, handleDesktopRegister, DESKTOP_PATH, DESKTOP_HEADER } from "./src/coder-local.mjs";
 import { coderAllowed, CLOUD_PAUSED } from "./src/coder-routes.mjs";
 import { handleMcp, MCP_PATH } from "./src/coder-mcp.mjs";
-import { handleEnvApi, handleLocalEnv, ENV_PATH } from "./src/coder-envapi.mjs";
+import { handleEnvApi, handleLocalEnv, ENV_PATH, handleDesktopGitToken, DESKTOP_GIT_PATH } from "./src/coder-envapi.mjs";
 import { installationToken } from "./src/coder-mentions.mjs";
 import { runReviewJobs } from "./src/coder-review.mjs";
 import { handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
@@ -110,6 +110,9 @@ export default {
       // YOUR GROK KEY STAYS HERE (2026-11-07, like Claude Code): the machine's AI calls, with its job's pass.
       // (A LOCAL CHAT, 2026-11-30: from the desktop app's runner, with the person's sign-in and the app's credential.)
       res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalModel(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleModel(request, env);
+    } else if (url.pathname === DESKTOP_GIT_PATH) {
+      // A READ TOKEN FOR CLONING ONE REPOSITORY (2026-12-10): the desktop app's main process only (no Origin, its credential).
+      res = await handleDesktopGitToken(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
     } else if (url.pathname === DESKTOP_PATH) {
       // THE DESKTOP APP'S OWN CREDENTIAL (2026-11-30): only its main process can ask (no Origin), never a page.
       res = await handleDesktopRegister(request, env, { authUser: (r) => authUser(r, env), coderAllowed });

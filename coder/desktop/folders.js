@@ -57,11 +57,14 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     // A GITHUB REPOSITORY, ON THIS COMPUTER (2026-12-10; the owner: "just like we had it, but instead of Cloud, Local"):
     // cloned into ~/.coder/repos/<owner>__<repo> (a path made here, never one the page gives), or, when it is already
     // there, brought up to date with fetch and pull --ff-only (nothing local is ever thrown away: a pull that can't
-    // fast-forward leaves the folder as it is and says so). Then trusted and on the list, like a chosen folder. Over https,
-    // with this computer's own git sign-in for private repositories (the Worker never hands its GitHub token to the page).
+    // fast-forward leaves the folder as it is and says so). Then trusted and on the list, like a chosen folder.
     // (A PULL REQUEST'S BRANCH, 2026-12-10, for @coder on GitHub: `branch` given, the copy then moves onto it, fetched from
     // GitHub; only when the copy has no uncommitted changes, otherwise it is left as it is and the note says so.)
-    async clone(repo, branch = "") {
+    // CLONED WITH THE GITHUB CONNECTION MADE IN THE APP (owner, 2026-12-10): `auth(repo)` (main.js: this process asks Coder's
+    // server with the app's own credential, local.js gitToken) gives a short-lived read token for this one repository, used
+    // through git's environment only (githubAuthEnv): never in the remote address, .git/config, a command line or the page.
+    // No GitHub connection in the app (or no answer): the computer's own git, as before; public repositories still clone.
+    async clone(repo, branch = "", { auth = null } = {}) {
       const name = repoName(repo);
       const br = branchName(branch);
       if (!name || !home) return { error: "That isn't a GitHub repository name." };
@@ -69,21 +72,29 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       const p = paths.join(top, name.replace("/", "__"));
       let note = "";
       try { fs.mkdirSync(top, { recursive: true, mode: 0o700 }); } catch { return { error: "The folder for repositories could not be made." }; }
+      let a = null;
+      if (typeof auth === "function") { try { a = await auth(name); } catch { a = null; } }
+      const env = a && typeof a.token === "string" && a.token ? githubAuthEnv(a.token) : null;
+      const why = a && typeof a.error === "string" && a.error ? a.error.replace(/^error: /, "") : "";
+      const g = (args, cwd) => git(args, cwd, env);
       if (fs.existsSync(p)) {
         let link = true; try { link = fs.lstatSync(p).isSymbolicLink(); } catch { /* gone */ }
         if (link || folderProblem(real(p), { home, paths }) || !isDir(paths.join(p, ".git"))) return { error: "~/.coder/repos/" + paths.basename(p) + " is already there and isn't a copy of this repository. Move it away and try again." };
-        try { await git(["fetch", "--prune", "origin"], p); } catch { note = "Couldn't fetch from GitHub; using the copy already here."; }
-        if (!note) try { await git(["pull", "--ff-only"], p); } catch { note = "The copy here has its own changes, so it was left as it is."; }
+        try { await g(["fetch", "--prune", "origin"], p); } catch { note = "Couldn't fetch from GitHub; using the copy already here."; }
+        if (!note) try { await g(["pull", "--ff-only"], p); } catch { note = "The copy here has its own changes, so it was left as it is."; }
       } else {
-        try { await git(["clone", "--", remote(name), p], top); }
-        catch (e) { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* nothing made */ } return { error: "The repository could not be cloned. For a private one, sign in to GitHub with git on this computer." }; }
+        try { await g(["clone", "--", remote(name), p], top); }
+        catch (e) {
+          try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* nothing made */ }
+          return { error: "The repository could not be cloned." + (env ? "" : why ? " " + why : " " + CONNECT_GITHUB) };
+        }
       }
       if (br) {
         let dirty = "";
         try { dirty = String(await git(["status", "--porcelain"], p) || ""); } catch { dirty = "?"; }
         if (dirty.trim()) note = "The copy here has its own changes, so it stayed on its branch instead of " + br + ".";
         else {
-          try { await git(["fetch", "origin", "+refs/heads/" + br + ":refs/remotes/origin/" + br], p); await git(["switch", "-C", br, "--track", "origin/" + br], p); }
+          try { await g(["fetch", "origin", "+refs/heads/" + br + ":refs/remotes/origin/" + br], p); await git(["switch", "-C", br, "--track", "origin/" + br], p); }
           catch { note = "The branch " + br + " could not be fetched from GitHub."; }
         }
       }
@@ -120,10 +131,26 @@ function repoName(r) {
   return m[1] + "/" + m[2].replace(/\.git$/i, "");
 }
 
-// git with no prompt (a private repository without a sign-in fails instead of waiting), 10 minutes at most.
-function runGit(args, cwd) {
+// Said when a clone fails with no GitHub connection in the app.
+const CONNECT_GITHUB = "Connect GitHub in Repositories to open private repositories.";
+/** The environment that gives one git command the app's GitHub token (container/local-git.mjs githubAuthEnv, the same keys):
+ * the computer's own credential helpers off, the token as an https header for github.com, ssh addresses over https. */
+function githubAuthEnv(token) {
+  const basic = Buffer.from("x-access-token:" + String(token)).toString("base64");
+  return {
+    GIT_CONFIG_COUNT: "4",
+    GIT_CONFIG_KEY_0: "credential.helper", GIT_CONFIG_VALUE_0: "",
+    GIT_CONFIG_KEY_1: "http.https://github.com/.extraheader", GIT_CONFIG_VALUE_1: "Authorization: Basic " + basic,
+    GIT_CONFIG_KEY_2: "url.https://github.com/.insteadOf", GIT_CONFIG_VALUE_2: "git@github.com:",
+    GIT_CONFIG_KEY_3: "url.https://github.com/.insteadOf", GIT_CONFIG_VALUE_3: "ssh://git@github.com/",
+  };
+}
+
+// git with no prompt (a private repository without a sign-in fails instead of waiting), 10 minutes at most. `extra`: the
+// app's GitHub token for this one command (githubAuthEnv), or null.
+function runGit(args, cwd, extra = null) {
   return new Promise((resolve, reject) => {
-    require("node:child_process").execFile("git", args, { cwd, timeout: 10 * 60 * 1000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (err, out) => (err ? reject(err) : resolve(String(out || ""))));
+    require("node:child_process").execFile("git", args, { cwd, timeout: 10 * 60 * 1000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...(extra || {}) } }, (err, out) => (err ? reject(err) : resolve(String(out || ""))));
   });
 }
 
@@ -163,4 +190,4 @@ function folderGrants(p, { paths = path } = {}) {
   return out;
 }
 
-module.exports = { makeFolders, repoName, MAX, folderProblem, folderGrants };
+module.exports = { makeFolders, repoName, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB };
