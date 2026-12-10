@@ -1,6 +1,7 @@
 // CODER'S WORKER: gofarther.dev (the page and /api/coder/*) and its own storage. No cloud machines since 2026-12-03
 // (owner: "just dont use cloudfare for the vm … live the worker there"): chats run in the desktop app's Local mode.
 import { DOWNLOADS } from "./src/coder-downloads.mjs";
+import { handleDesktopDownload, isDesktopDownload } from "./src/coder-desktop-dl.mjs";
 import { serveMarketplace, MARKETPLACE_PATH } from "./src/gofarther-marketplace.mjs";
 import { handleCoder } from "./src/coder-routes.mjs";
 import { authUser } from "./src/coder-auth.mjs";
@@ -126,9 +127,13 @@ export default {
     } else if (url.pathname === MARKETPLACE_PATH && (request.method === "GET" || request.method === "HEAD")) {
       // CODER'S OWN PLUGIN MARKETPLACE (owner, 2026-12-09): the Plugins page's default marketplace.
       res = serveMarketplace(request);
+    } else if (isDesktopDownload(url.pathname)) {
+      // THE DESKTOP APP FROM OUR OWN ADDRESS (owner, 2026-12-10, src/coder-desktop-dl.mjs): /download, the latest-redirects
+      // and the installers streamed from storage, so GitHub never shows in the link or the download bar.
+      res = await handleDesktopDownload(request, env);
     } else if (DOWNLOADS[url.pathname]) {
       // THE DESKTOP APP'S DOWNLOADS (owner, 2026-12-01): a short address that sends people to the newest public installer.
-      res = Response.redirect(DOWNLOADS[url.pathname], 302);
+      res = new Response(null, { status: 302, headers: { location: DOWNLOADS[url.pathname], "cache-control": "no-store" } });
     } else if (url.pathname === "/health") {
       res = Response.json({ ok: true, service: "coder", on: env.CODER_ON === "on" });
     } else if (url.pathname.startsWith("/page/") && (request.method === "GET" || request.method === "HEAD")) {
