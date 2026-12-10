@@ -37,6 +37,23 @@ function makeFolders({ file, home = "", paths = path, isDir = (p) => { try { ret
       if (!x || (home && p === home) || folderProblem(p, { home, paths })) return false;
       x.trusted = true; write(list); return true;
     },
+    // A CHAT WITH NO FOLDER (2026-12-10; the reference app starts a local session with "Choose folder" left empty): a fresh,
+    // empty folder of its own under ~/.coder/chats/, made here (never a path the page gives) and trusted, so the chat works
+    // there. A folder can still be added later (Add folder). Not the home folder: that can't be trusted.
+    scratch(now = Date.now(), rand = () => require("node:crypto").randomBytes(4).toString("hex")) {
+      if (!home) return null;
+      const top = paths.join(home, ".coder", "chats");
+      let p = "";
+      try {
+        fs.mkdirSync(top, { recursive: true, mode: 0o700 });
+        p = paths.join(top, new Date(now).toISOString().slice(0, 10) + "-" + rand());
+        fs.mkdirSync(p, { mode: 0o700 });
+      } catch { return null; }
+      p = real(p);
+      if (folderProblem(p, { home, paths })) return null;
+      write([{ path: p, trusted: true, at: now, scratch: true }, ...read().filter((x) => x.path !== p)]);
+      return view({ path: p, trusted: true });
+    },
     forget(p) { write(read().filter((x) => x.path !== p)); return true; },
     // (Phase 2: a Local chat starts only in a folder on the list, trusted, still there, and never the home folder.)
     isTrusted(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && read().some((x) => x.path === p && x.trusted === true); },

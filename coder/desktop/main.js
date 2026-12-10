@@ -105,6 +105,7 @@ ipcMain.handle("local:choose", allowed(async () => {
   const r = await dialog.showOpenDialog(win, { title: "Choose a folder to work in", properties: ["openDirectory", "createDirectory"] });
   return r.canceled || !r.filePaths[0] ? null : fold().add(r.filePaths[0]);
 }));
+ipcMain.handle("local:scratch", allowed(() => fold().scratch()));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
 ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
 // A FOLDER'S MEMORIES, FOR THE MEMORY PAGE (2026-12-04; memory.js): what Coder remembers about a trusted folder, read and
