@@ -31,6 +31,7 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     recent: () => ipcRenderer.invoke("local:recent"),
     choose: () => ipcRenderer.invoke("local:choose"),
     scratch: () => ipcRenderer.invoke("local:scratch"),
+    clone: (repo) => ipcRenderer.invoke("local:clone", String(repo || "")),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),

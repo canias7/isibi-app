@@ -4,6 +4,25 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: a local chat can start from a GitHub repository
+
+- **What you asked.** "Just like we had it, but instead of Cloud, Local": next to Open folder and No folder, a GitHub choice.
+- **What it does.** On a new local chat, the folder menu now has **GitHub repository…**. It lists the same repositories the
+  old cloud picker showed (your GitHub sign-in on gofarther.dev). Pick one and the desktop app copies it onto this computer,
+  into `~/.coder/repos/owner__repo`, trusts that folder like any other, and the chat starts there.
+- **Picked again later.** The copy already there is reused and brought up to date (fetch, then a fast-forward pull only).
+  If you have changes of your own in it, nothing is thrown away: it is left as it is, and a line says so.
+- **Private repositories.** The copy is made over https with **your computer's own git sign-in** (for example GitHub
+  Desktop or `gh auth login`). Coder's GitHub sign-in stays on the server: there is no safe way yet to hand it to the app,
+  so it isn't. With no sign-in on the computer, a private repository says it could not be cloned (it never hangs asking).
+- **+ Repository, as the cloud chats had it.** Before the first message, "+ Repository" under the message box adds up to
+  3 more of your repositories (4 in all), each shown as a tag with ×. Each is copied the same way into `~/.coder/repos/`
+  and added to the chat as a working folder (the same "Working folders" as /add-dir and the Permission rules page).
+  Coder can work in all of them; Rewind, Undo and See changes still cover the chat's first folder only.
+- **Safety.** Only an `owner/repo` name goes from the page to the app; the app checks it strictly and makes the folder path
+  itself. An older desktop app simply doesn't show the new choice.
+- **Tests.** `coder/test/gh-local-1210.test.mjs` (names, cloning, reuse, local changes kept, the page in Chromium).
+
 ## 2026-12-10: a local chat's second message no longer "starts the session" again
 
 - **Why the second message showed "Initialized session" with 32 s.** A local chat's folder does not have to be a git

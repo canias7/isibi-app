@@ -9,7 +9,7 @@ const path = require("node:path");
 // (50 since 2026-12-02: enough for a month of folders, so the environments made for you see them all.)
 const MAX = 50;
 
-function makeFolders({ file, home = "", paths = path, isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } } }) {
+function makeFolders({ file, home = "", paths = path, git = runGit, remote = (repo) => "https://github.com/" + repo + ".git", isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } } }) {
   const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter((x) => x && typeof x.path === "string") : []; } catch { return []; } };
   const write = (list) => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(list.slice(0, MAX))); } catch { /* not kept */ } };
   // Shown with ~ for the home folder, in this computer's own separators (~\\projects\\shop on Windows, where C:\\Users\\me
@@ -54,6 +54,32 @@ function makeFolders({ file, home = "", paths = path, isDir = (p) => { try { ret
       write([{ path: p, trusted: true, at: now, scratch: true }, ...read().filter((x) => x.path !== p)]);
       return view({ path: p, trusted: true });
     },
+    // A GITHUB REPOSITORY, ON THIS COMPUTER (2026-12-10; the owner: "just like we had it, but instead of Cloud, Local"):
+    // cloned into ~/.coder/repos/<owner>__<repo> (a path made here, never one the page gives), or, when it is already
+    // there, brought up to date with fetch and pull --ff-only (nothing local is ever thrown away: a pull that can't
+    // fast-forward leaves the folder as it is and says so). Then trusted and on the list, like a chosen folder. Over https,
+    // with this computer's own git sign-in for private repositories (the Worker never hands its GitHub token to the page).
+    async clone(repo) {
+      const name = repoName(repo);
+      if (!name || !home) return { error: "That isn't a GitHub repository name." };
+      const top = paths.join(home, ".coder", "repos");
+      const p = paths.join(top, name.replace("/", "__"));
+      let note = "";
+      try { fs.mkdirSync(top, { recursive: true, mode: 0o700 }); } catch { return { error: "The folder for repositories could not be made." }; }
+      if (fs.existsSync(p)) {
+        let link = true; try { link = fs.lstatSync(p).isSymbolicLink(); } catch { /* gone */ }
+        if (link || folderProblem(real(p), { home, paths }) || !isDir(paths.join(p, ".git"))) return { error: "~/.coder/repos/" + paths.basename(p) + " is already there and isn't a copy of this repository. Move it away and try again." };
+        try { await git(["fetch", "--prune", "origin"], p); } catch { note = "Couldn't fetch from GitHub; using the copy already here."; }
+        if (!note) try { await git(["pull", "--ff-only"], p); } catch { note = "The copy here has its own changes, so it was left as it is."; }
+      } else {
+        try { await git(["clone", "--", remote(name), p], top); }
+        catch (e) { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* nothing made */ } return { error: "The repository could not be cloned. For a private one, sign in to GitHub with git on this computer." }; }
+      }
+      const rp = real(p);
+      if (folderProblem(rp, { home, paths })) return { error: "The repository's folder can't be used." };
+      write([{ path: rp, trusted: true, at: Date.now(), repo: name }, ...read().filter((x) => x.path !== rp)]);
+      return { ...view({ path: rp, trusted: true }), repo: name, ...(note ? { note } : {}) };
+    },
     forget(p) { write(read().filter((x) => x.path !== p)); return true; },
     // (Phase 2: a Local chat starts only in a folder on the list, trusted, still there, and never the home folder.)
     isTrusted(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && read().some((x) => x.path === p && x.trusted === true); },
@@ -68,6 +94,20 @@ function makeFolders({ file, home = "", paths = path, isDir = (p) => { try { ret
     grants(p) { return read().some((x) => x.path === p) ? folderGrants(p, { paths }) : null; },
     show,
   };
+}
+
+// owner/repo as GitHub allows them, or "" (no "..", no leading "-" or ".", nothing else).
+function repoName(r) {
+  const m = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9_][A-Za-z0-9._-]{0,99})$/.exec(typeof r === "string" ? r : "");
+  if (!m || m[2] === "." || m[2] === ".." || m[2].includes("..")) return "";
+  return m[1] + "/" + m[2].replace(/\.git$/i, "");
+}
+
+// git with no prompt (a private repository without a sign-in fails instead of waiting), 10 minutes at most.
+function runGit(args, cwd) {
+  return new Promise((resolve, reject) => {
+    require("node:child_process").execFile("git", args, { cwd, timeout: 10 * 60 * 1000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (err, out) => (err ? reject(err) : resolve(String(out || ""))));
+  });
 }
 
 function real(p) { try { return fs.realpathSync.native(p); } catch { return p; } }
@@ -106,4 +146,4 @@ function folderGrants(p, { paths = path } = {}) {
   return out;
 }
 
-module.exports = { makeFolders, MAX, folderProblem, folderGrants };
+module.exports = { makeFolders, repoName, MAX, folderProblem, folderGrants };

@@ -9077,7 +9077,62 @@
     return '<div class="cd-nl-menu cd-nl-foldmenu" id="cdNlFoldMenu" role="menu" aria-label="Project folder">' +
       '<button type="button" role="menuitemradio" aria-checked="' + !L.pick + '" class="cd-nl-item' + (L.pick ? '' : ' is-on') + '" id="cdNlNoFolder"><span>No folder</span>' + (L.pick ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' +
       '<div class="cd-nl-sep"></div><button type="button" role="menuitem" class="cd-nl-item" id="cdNlOpenFolder"><span>Open folder…</span></button>' +
+      // (A GITHUB REPOSITORY, 2026-12-10, owner: "just like we had it, but instead of Cloud, Local": only in an app that can clone.)
+      (nlCanClone() ? '<button type="button" role="menuitem" class="cd-nl-item" id="cdNlGithub"><span>GitHub repository…</span></button>' : '') +
     '</div>';
+  }
+  const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
+  // The repositories GitHub lets Coder use (the same list the cloud picker showed), to clone on this computer.
+  function nlRepoMenuHTML() {
+    const L = S.local || {};
+    const gh = S.github && S.github.connected;
+    const body = !gh ? '<p class="cd-nl-note">Connect GitHub in Settings to list your repositories.</p>'
+      : S.repos == null ? '<p class="cd-nl-note">Loading…</p>'
+      : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
+      : S.repos.map((x) => '<button type="button" role="menuitem" class="cd-nl-item cd-nl-repo" ' + (S.nlMenu === 'extra' ? 'data-extra' : 'data-clone') + '="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : '') + '><span>' + esc(x.repo) + '</span>' + (L.cloning === x.repo ? '<small>Cloning…</small>' : '') + '</button>').join('');
+    return '<div class="cd-nl-menu cd-nl-foldmenu" id="cdNlRepoMenu" role="menu" aria-label="GitHub repository">' + body + '</div>';
+  }
+  async function nlOpenRepos(extra) {
+    S.nlMenu = extra ? 'extra' : 'repo'; draw();
+    if (S.repos == null && S.github && S.github.connected) { const r = await call('/github/repos'); S.repos = (r.status === 200 && r.data && r.data.repos) || []; draw(); }
+  }
+  async function nlClone(repo) {
+    S.local = S.local || {};
+    if (!repo || S.local.cloning || !nlCanClone()) return;
+    S.local.cloning = repo; S.local.error = ''; draw();
+    let f = null; try { f = await DESKTOP_LOCAL.clone(repo); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
+    S.local.cloning = '';
+    if (!f || !f.path) { S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
+    S.nlMenu = ''; S.local.noFolder = false; S.local.pick = f.path; S.local.error = f.note || '';
+    return loadLocal();
+  }
+  // + REPOSITORY (2026-12-10, as the cloud chats had it): before the first message, up to 3 more repositories, each cloned
+  // here the same way and added to the chat as a working folder (the permission rules' Working folders). Coder works in all
+  // of them; Rewind, Undo and See changes still cover the chat's own folder only.
+  const NL_EXTRA_MAX = 3;
+  function nlExtraHTML() {
+    const L = S.local || {}, xs = L.extra || [];
+    if (!nlCanClone()) return '';
+    return xs.map((x) => '<span class="cd-nl-chip cd-nl-tag" data-extra-tag="' + esc(x.repo) + '"><span>' + esc(x.repo) + '</span><button type="button" class="cd-nl-tagx" data-extra-x="' + esc(x.repo) + '" aria-label="Remove ' + esc(x.repo) + '">×</button></span>').join('') +
+      (xs.length < NL_EXTRA_MAX ? '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip" id="cdNlAddRepo" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'extra') + '"><span>+ Repository</span></button>' + (S.nlMenu === 'extra' ? nlRepoMenuHTML() : '') + '</div>' : '');
+  }
+  async function nlAddExtra(repo) {
+    S.local = S.local || {};
+    const xs = S.local.extra = S.local.extra || [];
+    if (!repo || S.local.cloning || !nlCanClone() || xs.length >= NL_EXTRA_MAX || xs.some((x) => x.repo === repo)) { S.nlMenu = ''; return draw(); }
+    S.local.cloning = repo; S.local.error = ''; draw();
+    let f = null; try { f = await DESKTOP_LOCAL.clone(repo); } catch (er) { f = null; }
+    S.local.cloning = '';
+    if (!f || !f.path) { S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
+    if (f.path !== S.local.pick && !xs.some((x) => x.path === f.path)) xs.push({ repo, path: f.path });
+    S.nlMenu = ''; S.local.error = f.note || ''; draw();
+  }
+  // Once the chat exists: each extra repository's copy becomes one of its working folders.
+  async function nlAttachExtra() {
+    const xs = (S.local && S.local.extra) || [];
+    if (!xs.length || !S.project) return;
+    for (const x of xs) await call('/permissions', { method: 'POST', body: JSON.stringify({ chat: S.project.id, kind: 'dirs', add: x.path }) }).catch(() => null);
+    S.local.extra = [];
   }
   function newLocalHTML() {
     const L = S.local || {};
@@ -9097,7 +9152,8 @@
         '<div class="cd-nl-left">' +
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
-          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>') +
+          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : S.nlMenu === 'repo' ? nlRepoMenuHTML() : '') + '</div>') +
+          (env ? '' : nlExtraHTML()) +
         '</div>' +
         '<div class="cd-nl-right">' +
           '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
@@ -9140,6 +9196,7 @@
     await startLocalChat({ env: env ? env.id : '' });
     if (!S.project || S.project.where !== 'local') return;
     S.nlPlan = false; S.nlPicked = false;
+    await nlAttachExtra();
     // (The mode picked on this screen, 2026-12-07: Plan, Auto, or Manual even where the folder last used Auto.)
     await setChatMode(plan ? 'plan' : auto ? 'auto' : 'default');
     // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
@@ -11352,6 +11409,11 @@
     on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
     on('#cdEnvDelYes', 'click', () => envDelete());
     on('#cdNlNoFolder', 'click', () => { S.local = S.local || {}; S.local.pick = ''; S.local.noFolder = true; S.local.error = ''; S.nlMenu = ''; draw(); });
+    on('#cdNlGithub', 'click', (e) => { e.stopPropagation(); nlOpenRepos(); });
+    on('#cdNlAddRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'extra') { S.nlMenu = ''; draw(); } else nlOpenRepos(true); });
+    if (S.root) S.root.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlAddExtra(b.getAttribute('data-extra')); }));
+    if (S.root) S.root.querySelectorAll('[data-extra-x]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const r = b.getAttribute('data-extra-x'); S.local.extra = (S.local.extra || []).filter((x) => x.repo !== r); draw(); }));
+    if (S.root) S.root.querySelectorAll('[data-clone]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlClone(b.getAttribute('data-clone')); }));
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; draw(); chooseFolder(); });
     // (Three options since 2026-12-07: Manual, Plan (on or off, as before), Auto.)
     on('#cdNlPlan', 'click', (e) => {
