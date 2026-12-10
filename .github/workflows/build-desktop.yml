@@ -10,6 +10,8 @@ name: build desktop apps
 # page's Download buttons can point:
 #   https://github.com/canias7/isibi-app/releases/latest/download/GoFarther-mac.dmg
 #   https://github.com/canias7/isibi-app/releases/latest/download/GoFarther-windows.exe
+# and (2026-12-10) copies the .exe and .dmg to Coder's storage, so gofarther.dev/download
+# serves them from our own address (the last step of "publish").
 # AUTOMATIC UPDATES (2026-12-03): each build is version 0.1.<run number>, and the
 # release also carries what the app's updater reads: latest.yml (Windows),
 # latest-mac.yml and GoFarther-mac.zip (Mac), and the .blockmap files.
@@ -143,3 +145,37 @@ jobs:
             --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest \
             --title "Go Farther for Mac and Windows (build ${{ github.run_number }})" \
             --notes "Go Farther (Coder) desktop app. Not signed yet: on a Mac, allow it once in System Settings → Privacy & Security → Open Anyway; on Windows, More info → Run anyway."
+      # OUR OWN DOWNLOAD LINKS (owner, 2026-12-10): the same installers are copied to Coder's storage (bucket
+      # gofarther-coder, desktop/<version>/), and desktop/latest.json says which is newest, so gofarther.dev/download
+      # serves them from our own address (coder/src/coder-desktop-dl.mjs). Older versions are deleted, keeping the
+      # latest 2. Same Cloudflare keys and wrangler as deploy-coder.yml. The in-app updater still reads GitHub's latest.yml.
+      - name: Copy the installers to our own storage (gofarther.dev/download)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION: "0.1.${{ github.run_number }}"
+          BUCKET: gofarther-coder
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::The Cloudflare keys are missing, so the installers were not copied to gofarther.dev/download."
+            exit 0
+          fi
+          W="npx --yes wrangler@4.107.0"
+          $W r2 object put "$BUCKET/desktop/$VERSION/GoFarther-windows.exe" --file out/GoFarther-windows.exe --content-type application/vnd.microsoft.portable-executable --remote
+          $W r2 object put "$BUCKET/desktop/$VERSION/GoFarther-mac.dmg" --file out/GoFarther-mac.dmg --content-type application/x-apple-diskimage --remote
+          $W r2 object get "$BUCKET/desktop/latest.json" --file prev.json --remote || echo '{}' > prev.json
+          node -e '
+            const fs = require("fs"), v = process.env.VERSION;
+            let prev = {}; try { prev = JSON.parse(fs.readFileSync("prev.json", "utf8")); } catch {}
+            const seen = [v, ...(Array.isArray(prev.versions) ? prev.versions : []), prev.version].filter((x) => typeof x === "string" && /^\d+\.\d+\.\d+$/.test(x));
+            const all = [...new Set(seen)];
+            fs.writeFileSync("latest.json", JSON.stringify({ version: v, files: { windows: "GoFarther-windows.exe", mac: "GoFarther-mac.dmg" }, versions: all.slice(0, 2) }));
+            fs.writeFileSync("old.txt", all.slice(2).join("\n"));
+          '
+          $W r2 object put "$BUCKET/desktop/latest.json" --file latest.json --content-type application/json --remote
+          # Keep the latest 2: delete the files of every older version.
+          while read -r old; do
+            [ -n "$old" ] || continue
+            for f in GoFarther-windows.exe GoFarther-mac.dmg; do $W r2 object delete "$BUCKET/desktop/$old/$f" --remote || true; done
+          done < old.txt
+          cat latest.json

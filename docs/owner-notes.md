@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: desktop downloads from our own address (no GitHub in the link)
+
+- **gofarther.dev/download** is a small page with **Download for Windows** and **Download for macOS**, like the reference
+  app's download page. The front page's **Download for Mac / Windows** buttons now work too (they were "coming soon") and
+  go to the same links. /download/mac and /download/windows go there as well.
+- The buttons go to **/api/desktop/win32/x64/setup/latest/redirect** and **/api/desktop/darwin/universal/dmg/latest/redirect**
+  (the same shape as the reference app's). Those send the browser to **/download/files/<version>/...**, which the Worker
+  streams from Coder's storage, saved as **GoFarther-Setup-<version>.exe** or **GoFarther-<version>.dmg**. Paused and
+  resumed downloads work. Only these exact paths answer; nothing else in storage can be reached or listed.
+- **Build desktop apps** with "publish" ticked now also copies the .exe and .dmg to storage (desktop/<version>/), writes
+  desktop/latest.json, and deletes older versions, keeping the newest 2. It uses the same Cloudflare keys as the deploy
+  button. The app's own updater is unchanged (it still reads the GitHub release).
+- **Until the next publish** there is nothing in storage yet, so the links still fall back to the GitHub release. After
+  one publish run (and a deploy of this change), GitHub no longer shows.
+- Tests: coder/test/desktop-dl-1210.test.mjs; the front page test checks there are no GitHub download links.
+
 ## 2026-12-10: four fixes from the live test (Connect GitHub, /rc name, phone remote view)
 
 - **Connect GitHub is back, in Settings.** The local repository picker said "Connect GitHub in Settings", but Settings had

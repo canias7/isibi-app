@@ -3567,3 +3567,12 @@ The first six stop the deploy when missing. The token
 key is derived from the client secret during the deploy. It also signs the
 sign-in proofs, so a new client secret means everyone connects GitHub and signs
 in again.
+
+## Desktop downloads (2026-12-10)
+
+gofarther.dev/download, and the front page's Download buttons, serve the desktop installers from our own address:
+`/api/desktop/win32/x64/setup/latest/redirect` and `/api/desktop/darwin/universal/dmg/latest/redirect` send the browser
+to `/download/files/<version>/GoFarther-windows.exe` or `GoFarther-mac.dmg`, which the Worker streams (with Range) from the
+`gofarther-coder` bucket under `desktop/<version>/`; `desktop/latest.json` names the newest version
+(`src/coder-desktop-dl.mjs`). The desktop build's "publish" uploads them and keeps the newest 2. Before the first such
+publish the links fall back to the GitHub release. The in-app updater still reads GitHub's `latest.yml`.
