@@ -175,7 +175,7 @@ test("NC4 the folder menu: No folder ✓ and Open folder…, nothing else; the c
   } finally { await browser.close(); }
 });
 
-test("NC5 No folder is a choice, but a local chat needs a folder: sending says so, keeps the message, starts nothing", skip, async () => {
+test("NC5 an app with no scratch folder (before 2026-12-10): sending with No folder says so, keeps the message, starts nothing", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);

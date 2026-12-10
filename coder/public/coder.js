@@ -8943,7 +8943,7 @@
   // first, then the row under it: the environment selector, the first control ("This computer"), the project folder control
   // next to it, then model, effort and mode on the right. Cloud chats are paused, so the Cloud entries and New environment are
   // shown greyed. The folder menu holds only "No folder" and "Open folder…" (the owner: no Recent). The runner works only in a
-  // trusted folder, so a local chat can't start with no folder: sending then says so. The first message starts the chat.
+  // trusted folder; with no folder chosen the chat gets a fresh empty one under ~/.coder/chats/ (2026-12-10). The first message starts the chat.
   const MONITOR_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>';
   const NL_CARET = '<i class="cd-nl-caret" aria-hidden="true">▾</i>';
   const NO_FOLDER_TEXT = 'Coder can only work in a folder on this computer. Choose a folder with Open folder… to start this chat.';
@@ -9132,6 +9132,9 @@
       if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
       S.local.pick = f.path;
     }
+    // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
+    // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
+    if (!S.local.pick && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.scratch === 'function') { const sf = await DESKTOP_LOCAL.scratch().catch(() => null); if (sf && sf.path) S.local.pick = sf.path; }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
     const plan = !!S.nlPlan, auto = !plan && !!S.nlAuto && !S.autoOff, picked = !!S.nlPicked;
     await startLocalChat({ env: env ? env.id : '' });

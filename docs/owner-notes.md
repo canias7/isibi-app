@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: a local chat can start with no folder
+
+- **"No folder" works now.** In the desktop app, with "This computer" and no folder chosen, typing a message (say "HEY")
+  starts the chat, as the reference app does. The app makes a fresh, empty folder just for that chat under
+  `~/.coder/chats/` (named by date and a short random code) and the chat works there. The reference's docs don't say
+  which folder it uses then, so we chose an empty folder of the chat's own: safer than your home folder.
+- You can still pick a folder first with Open folder…, or add one later in the chat (Add folder).
+- An older desktop app without this still says to choose a folder.
+- Tests: `coder/test/no-folder-1210.test.mjs`.
+
 ## 2026-12-09: four fixes from the live check of Code Mode and plugin language servers
 
 - **Code Mode's glob() and grep() give lists.** `glob()` gives the matching paths as a list (empty when none); `grep()`
