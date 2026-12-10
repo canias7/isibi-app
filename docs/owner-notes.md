@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Connect GitHub in the desktop app comes back to the app, connected
+
+- **What happened (Windows app 0.1.31):** pressing Connect GitHub went to GitHub fine, but after approving, GitHub tried
+  to send you back to coder.gofarther.dev (the Worker's return address), not gofarther.dev. The desktop app only kept
+  gofarther.dev and GitHub's sign-in pages inside its window, so it stopped that return, leaving GitHub's "You are being
+  redirected..." page stuck. Clicking its link opened Chrome, which is not signed in, so it showed Sign in and GitHub never
+  connected.
+- **Now:** the app keeps GitHub's (and a connector's) return address on coder.gofarther.dev inside its window, only those
+  two exact return addresses. It then lands back on Coder with GitHub connected. Nothing else on coder.gofarther.dev
+  stays inside, and it never gets the app's own controls.
+- **Needs a new desktop build** (the rule lives in the app, not the website).
+- The test copy (test.gofarther.dev) still returns to gofarther.dev after GitHub; not changed this time.
+
 ## 2026-12-10: Recents icons: no-folder chats really have none, and hovering a chat names its repo or folder
 
 - **Found in the live test on test.gofarther.dev:** chats started with no folder showed a folder icon, because they run

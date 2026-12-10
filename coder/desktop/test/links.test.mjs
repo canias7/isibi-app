@@ -39,3 +39,17 @@ test("a page's own link opens in the computer's browser, not over the chat (2026
   assert.equal(isPageLink("https://gofarther.dev/page/short"), false);
   assert.equal(isPageLink("https://evil.com/page/AbCdEfGhIjKlMnOpQrStUv"), false);
 });
+
+test("D1b Connect GitHub's return to coder.gofarther.dev stays in the window (owner, 2026-12-10); nothing else there does", async () => {
+  const { isAppPage } = createRequire(import.meta.url)("../links.js");
+  for (const u of ["https://coder.gofarther.dev/api/coder/github/callback?code=abc&state=x.1.y", "https://coder.gofarther.dev/api/coder/connectors/callback?code=1&state=2"])
+    assert.equal(isInsideApp(u), true, u);
+  for (const u of ["https://coder.gofarther.dev/", "https://coder.gofarther.dev/api/coder/github/start", "https://coder.gofarther.dev/page/x", "http://coder.gofarther.dev/api/coder/github/callback", "https://coder.gofarther.dev.evil.com/api/coder/github/callback"])
+    assert.equal(isInsideApp(u), false, u);
+  assert.equal(isAppPage("https://coder.gofarther.dev/api/coder/github/callback?code=1"), false);
+  // The Worker's return address must be one the app keeps inside.
+  const { readFileSync } = await import("node:fs");
+  const w = readFileSync(new URL("../../wrangler.jsonc", import.meta.url), "utf8");
+  const pub = /"CODER_PUBLIC_URL":\s*"([^"]+)"/.exec(w)[1];
+  assert.equal(isInsideApp(pub.replace(/\/+$/, "") + "/api/coder/github/callback?code=1&state=2"), true, pub);
+});

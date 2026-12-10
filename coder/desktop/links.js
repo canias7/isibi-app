@@ -10,12 +10,20 @@ const APP_HOSTS = new Set(["gofarther.dev", "www.gofarther.dev", new URL(HOME).h
 // GitHub's sign-in, two-step check, and app-install pages (Connect GitHub).
 const GITHUB_INSIDE = [/^\/login(\/|$|\?)/, /^\/session(s)?(\/|$|\?)/, /^\/apps\/[\w.-]+\/installations(\/|$|\?)/, /^\/settings\/installations(\/|$|\?)/, /^\/sessions\/two-factor/];
 
+// THE SIGN-IN RETURNS (owner, 2026-12-10: Connect GitHub stuck on GitHub's "You are being redirected" page): GitHub sends the
+// user back to the Worker's public address, coder.gofarther.dev/api/coder/... (CODER_PUBLIC_URL), not gofarther.dev. That host
+// was not the app's, so the return was stopped and handed to the computer's browser, which is not signed in. Only those
+// return addresses stay inside; coder.gofarther.dev is never one of the app's own pages (isAppPage).
+const RETURN_HOSTS = new Set(["coder.gofarther.dev"]);
+const RETURN_PATHS = /^\/api\/coder\/(github|connectors)\/callback\/?$/;
+
 /** Does this address open inside the app's window? */
 function isInsideApp(raw) {
   let u;
   try { u = new URL(String(raw)); } catch { return false; }
   if (u.protocol !== "https:" || u.username || u.password || u.port) return false;
   if (APP_HOSTS.has(u.hostname)) return true;
+  if (RETURN_HOSTS.has(u.hostname)) return RETURN_PATHS.test(u.pathname);
   if (u.hostname === "github.com") return GITHUB_INSIDE.some((re) => re.test(u.pathname));
   return false;
 }
