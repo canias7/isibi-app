@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Recents icons: no-folder chats really have none, and hovering a chat names its repo or folder
+
+- **Found in the live test on test.gofarther.dev:** chats started with no folder showed a folder icon, because they run
+  in a fresh folder of their own under ~/.coder/chats/. And hovering a chat hid the icon (to make room for ⋯ and ×),
+  while the row's own tooltip said only "hi · ", so the repository or folder name never showed.
+- **Now:** a chat whose folder is one of those ~/.coder/chats/ folders shows no icon. Hovering a chat's row shows its
+  title and the repository (owner/name) or folder name, e.g. "Fix the cart · ana/shop".
+- **Tests:** `coder/test/recents-kind-1210.test.mjs` (two more no-folder chats, and the row tooltips).
+- Not merged or deployed yet (branch helper-livefix-1210).
+
 ## 2026-12-10: Recents shows which chats are GitHub and which are folders
 
 - **Owner asked:** "ADD ON THE SIDE WHICH ON A FOLDER WHICH ONE ON GITHUB".

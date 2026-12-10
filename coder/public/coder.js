@@ -5653,12 +5653,16 @@
     const repo = x.repo || (m ? m[1] + '/' + m[2] : '');
     const kind = x.kind === 'github' || x.kind === 'folder' ? x.kind : repo ? 'github' : f ? 'folder' : '';
     if (kind === 'github') return { kind, tip: repo || 'GitHub' };
-    if (kind === 'folder' && f) return { kind, tip: f.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || f };
+    // (A no-folder chat runs in a scratch folder of its own under ~/.coder/chats/ and still has no icon: live test 2026-12-10.)
+    if (kind === 'folder' && f && !/[\\/]\.coder[\\/]chats[\\/][^\\/]+[\\/]*$/.test(f)) return { kind, tip: f.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || f };
     return null;
   };
   const kindIcon = (x) => { const k = rowKind(x); return k ? '<span class="gf-kind gf-kind-' + k.kind + '" title="' + esc(k.tip) + '" aria-label="' + esc((k.kind === 'github' ? 'GitHub: ' : 'Folder: ') + k.tip) + '">' + (k.kind === 'github' ? ICON.gh.replace(/width="\d+" height="\d+"/, 'width="13" height="13"') : KIND_FOLDER) + '</span>' : ''; };
+  // (The icon hides while the row is hovered, for ⋯ and ×, so the row's own tooltip names the repository or folder: live test
+  // 2026-12-10, it said only "hi · " for a local chat.)
+  const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
   const row = (x) =>
-      '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc((x.title || 'New chat') + ' · ' + x.repo) + '">' +
+      '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' +
         '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + x.repo.split('/').pop()) + '</span>' +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : x.pr ? '<em class="gf-prn">#' + esc(x.pr) + '</em>' : '') +
         kindIcon(x) +

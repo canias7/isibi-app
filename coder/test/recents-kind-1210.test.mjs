@@ -33,6 +33,9 @@ const PROJECTS = [
   { ...L, id: "c3", repo: "", title: "Quick question", kind: "folder", folder: "" },
   { ...L, id: "c4", repo: "", title: "Old GitHub chat", kind: "", folder: "/home/ana/.coder/repos/ana__blog" },
   { ...L, id: "c5", repo: "", title: "Old folder chat", kind: "", folder: "/home/ana/work/site/" },
+  // (A no-folder chat really runs in a scratch folder under ~/.coder/chats/, stored as kind "folder": still no icon.)
+  { ...L, id: "c6", repo: "", title: "Scratch chat", kind: "folder", folder: "/home/ana/.coder/chats/2026-12-10-254bcce9" },
+  { ...L, id: "c7", repo: "", title: "Old scratch chat", kind: "", folder: "C:\\Users\\ana\\.coder\\chats\\2026-12-09-a1b2c3d4" },
 ];
 
 async function site(browser) {
@@ -72,6 +75,13 @@ test("RK2 browser: GitHub rows show the GitHub icon, folder rows the folder icon
     const fo = await kindOf("c2");
     assert.match(fo.cls, /gf-kind-folder/); assert.equal(fo.tip, "notes"); assert.ok(fo.svg);
     assert.equal(await kindOf("c3"), null, "no-folder chat: no icon");
+    // (The icon hides on hover, so the row's tooltip names the repository or folder.)
+    const rowTip = (id) => p.getAttribute('.gf-item[data-chat="' + id + '"]', "title");
+    assert.equal(await rowTip("c1"), "Fix the cart · ana/shop");
+    assert.equal(await rowTip("c2"), "Tidy my notes · notes");
+    assert.equal(await rowTip("c6"), "Scratch chat");
+    assert.equal(await kindOf("c6"), null, "no-folder chat in its scratch folder: no icon");
+    assert.equal(await kindOf("c7"), null, "older no-folder chat (Windows scratch path): no icon");
     const oldGh = await kindOf("c4");
     assert.match(oldGh.cls, /gf-kind-github/); assert.equal(oldGh.tip, "ana/blog");
     const oldFo = await kindOf("c5");
