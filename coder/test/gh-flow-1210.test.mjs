@@ -35,7 +35,7 @@ test("GF2 the AI's push and pull request always ask: aiPushWhy, wired before the
   const wire = AGENT.indexOf("if (!ask && onLocal && !c.rerun) { const pw = aiPushWhy(command);");
   const checker = AGENT.indexOf("let wantsCheck = !c.rerun && !!checker");
   assert.ok(at > 0 && wire > at && checker > wire, "after the owner's-words skip (so it can't be skipped), before the checker (so Auto asks)");
-  assert.match(AGENT, /import \{ aiPushWhy \} from "\.\/local-git\.mjs";/);
+  assert.match(AGENT, /import \{ aiPushWhy[^}]*\} from "\.\/local-git\.mjs";/);
   // (An ask goes to the card in every mode, and its card has no "don't ask again": `once` holds for every ask.)
   assert.match(AGENT, /const once = !!\(rmWhy \|\| ask \|\|/);
 });
