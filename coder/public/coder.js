@@ -1426,7 +1426,7 @@
         // CODE REVIEW, PER REPOSITORY (owner, 2026-12-10, back for local): a pull request opened or pushed to in a repository
         // with it on is reviewed on this computer while the desktop app is open; findings are posted as comments, never an
         // approval or a block, with the Coder Review check. (No Repositories page on this version: the switch lives here.)
-        (S.github && S.github.connected ? rvSetHTML() : '') +
+        (S.github && S.github.connected ? '<div id="cdSetRvBox">' + rvSetHTML() + '</div>' : '') +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -1507,7 +1507,7 @@
         if (off) off.onclick = async () => { await disconnectGithub(); if (!(S.github && S.github.connected)) { note = 'GitHub was disconnected.'; err = ''; } paint(); }; }
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       rcSettingsWire(box, paint);
-      rvSetWire(box, paint);
+      rvSetWire(box);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
         const x = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: want }) });
@@ -10867,13 +10867,15 @@
     const repos = (S.repos || []).map((r) => r.full_name || r.repo || r.name).filter((n) => n && !on.includes(n));
     return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review</b><br>Pull requests in these repositories are reviewed on this computer while the desktop app is open. Findings are posted as comments; never an approval or a block.</span></div>' +
       on.map((r) => '<div class="cd-set-row cd-set-rvrow"><span><code>' + esc(r) + '</code></span><select data-rv-repo="' + esc(r) + '" aria-label="Code review for ' + esc(r) + '"><option value="on" selected>On</option><option value="off">Off</option></select></div>').join('') +
-      '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Turn it on for a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select></div>' +
+      '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Turn code review on for a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Turn it on for a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select></div>' +
       (GHA.rvErr ? '<p class="cd-set-err" role="alert">' + esc(GHA.rvErr) + '</p>' : '');
   }
-  function rvSetWire(box, paint) {
+  function rvSetWire(box) {
     if (!(S.github && S.github.connected)) return;
-    if (!GHA.state) ghaLoad().then(() => { if (box.isConnected) paint(); });
-    if (S.repos == null && !GHA.reposAsked) { GHA.reposAsked = true; call('/github/repos').then((r) => { S.repos = (r.status === 200 && r.data && r.data.repos) || []; if (box.isConnected) paint(); }).catch(() => {}); }
+    // (Only its own block is drawn again, and only when it changed: the rest of Settings is left as it is.)
+    const paint = () => { const el = box.querySelector('#cdSetRvBox'); if (!el || !box.isConnected) return; const h = rvSetHTML(); if (el.innerHTML !== h) { el.innerHTML = h; rvSetWire(box); } };
+    if (!GHA.state && !GHA.rvAsked) { GHA.rvAsked = true; ghaLoad().then(paint); }
+    if (S.repos == null && !GHA.reposAsked) { GHA.reposAsked = true; call('/github/repos').then((r) => { S.repos = (r.status === 200 && r.data && r.data.repos) || []; paint(); }).catch(() => {}); }
     const set = async (repo, on) => {
       const r = await call('/gh-auto/review', { method: 'POST', body: JSON.stringify({ repo, on }) }).catch(() => null);
       GHA.rvErr = r && r.status === 200 ? '' : (r && r.data && r.data.error) || 'It could not be changed.';

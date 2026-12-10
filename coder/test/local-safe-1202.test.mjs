@@ -396,7 +396,7 @@ test("SC7 the app: the page's bridge, the every-minute check started when the pa
 
 test("SC8 the page: Scheduled on this computer (list, Run now, Active, Edit, Delete, History, the six schedule options), each run a new local chat with its mode and model", () => {
   assert.match(PUBLIC, /async function showLocalSchedule\(opts\)/);
-  assert.match(PUBLIC, /const LSC_KINDS = \[\['hourly', 'Hourly'\], \['daily', 'Daily'\], \['weekdays', 'Weekdays'\], \['weekly', 'Weekly'\], \['manual', 'Manual'\], \['custom', "Custom"\]\]/);
+  assert.match(PUBLIC, /const LSC_KINDS = \[\['hourly', 'Hourly'\], \['daily', 'Daily'\], \['weekdays', 'Weekdays'\], \['weekly', 'Weekly'\], \['manual', 'Manual'\], \['custom', "Custom"\], \['github', 'GitHub event'\]\]/); // (GitHub event back 2026-12-10, gh-auto-1210)
   for (const k of ["data-lsc-run", "data-lsc-on", "data-lsc-edit", "data-lsc-del", "data-lsc-chat", "cdLscOpen"]) assert.ok(PUBLIC.includes(k), k);
   // (Since 2026-12-04 the run's chat is made and started in the background, not opened: livefix-page-1204.)
   assert.match(PUBLIC, /function runScheduled\(run\)[^]*where: 'local', folder: run\.folder,[^]*keepChatPlan\(chat, run\.mode === 'plan'\);[^]*devSet\(SCHED_MODE_KEY \+ chat,[^]*DESKTOP_SCHED\.started\(\{ id: run\.id, chat \}\);[^]*await ltBgTurn\(chat, \{ text: run\.prompt,[^]*watchScheduled\(run, chat\);/);
