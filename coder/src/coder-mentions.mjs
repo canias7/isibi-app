@@ -15,6 +15,7 @@
 import { githubTriggerEvent } from "./coder-schedules.mjs";
 import { readReviewEvent, handleReviewEvent } from "./coder-review.mjs";
 import { isOwnText } from "./coder-github.mjs";
+import { localGithubEvent } from "./coder-ghlocal.mjs";
 
 const enc = new TextEncoder();
 // A whole word: "@coder-bot" or "@coder_x" is someone else (Claude Code: "a complete word, not @claude-bot").
@@ -179,7 +180,14 @@ export async function handleWebhook(request, env, ctx, deps) {
   // model call. That is the server's code review (it called Grok and posted as Coder's app), auto-fix (it called into the
   // paused chat routes), an @coder comment (the app posted a public "Coder could not open ...: Cloud chats are paused"
   // reply) and the old cloud tasks with a GitHub source. GitHub gets 202, so it does not mark the delivery as failed.
-  if (deps && deps.cloudPaused === true) return new Response("stopped", { status: 202 });
+  // LOCAL AGAIN (owner, 2026-12-10): with the cloud paused, the news is turned into commands for the owner's desktop app
+  // (src/coder-ghlocal.mjs): auto-fix, @coder on a pull request, code review and GitHub-event Schedule tasks run in local
+  // chats on the computer. Nothing here calls a model; only repositories someone switched something on for are looked at.
+  if (deps && deps.cloudPaused === true) {
+    const work = localGithubEvent(env, deps, event, p).catch((e) => { console.log("coder github (local) failed: " + String((e && e.message) || e).slice(0, 200)); return { queued: 0 }; });
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work); else await work;
+    return new Response("queued for the computer", { status: 202 });
+  }
   // CLOUD SCHEDULED TASKS WITH A GITHUB EVENT SOURCE (remote_trigger's create_webhook_trigger, source "github"; 2026-11-23):
   // any matching task starts its run, besides what follows (reviews, auto-fix, @coder).
   // (STOPPED, owner 2026-12-05: with no cloud machines, `cloudPaused`, no task is looked up or started, and none is written to.)

@@ -59,8 +59,11 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     // there, brought up to date with fetch and pull --ff-only (nothing local is ever thrown away: a pull that can't
     // fast-forward leaves the folder as it is and says so). Then trusted and on the list, like a chosen folder. Over https,
     // with this computer's own git sign-in for private repositories (the Worker never hands its GitHub token to the page).
-    async clone(repo) {
+    // (A PULL REQUEST'S BRANCH, 2026-12-10, for @coder on GitHub: `branch` given, the copy then moves onto it, fetched from
+    // GitHub; only when the copy has no uncommitted changes, otherwise it is left as it is and the note says so.)
+    async clone(repo, branch = "") {
       const name = repoName(repo);
+      const br = branchName(branch);
       if (!name || !home) return { error: "That isn't a GitHub repository name." };
       const top = paths.join(home, ".coder", "repos");
       const p = paths.join(top, name.replace("/", "__"));
@@ -74,6 +77,15 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       } else {
         try { await git(["clone", "--", remote(name), p], top); }
         catch (e) { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* nothing made */ } return { error: "The repository could not be cloned. For a private one, sign in to GitHub with git on this computer." }; }
+      }
+      if (br) {
+        let dirty = "";
+        try { dirty = String(await git(["status", "--porcelain"], p) || ""); } catch { dirty = "?"; }
+        if (dirty.trim()) note = "The copy here has its own changes, so it stayed on its branch instead of " + br + ".";
+        else {
+          try { await git(["fetch", "origin", "+refs/heads/" + br + ":refs/remotes/origin/" + br], p); await git(["switch", "-C", br, "--track", "origin/" + br], p); }
+          catch { note = "The branch " + br + " could not be fetched from GitHub."; }
+        }
       }
       const rp = real(p);
       if (folderProblem(rp, { home, paths })) return { error: "The repository's folder can't be used." };
@@ -96,6 +108,11 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   };
 }
 
+// A branch name git allows, never an option (no leading "-"), or "".
+function branchName(b) {
+  const s = String(b || "");
+  return /^[A-Za-z0-9._\/-]{1,200}$/.test(s) && !/^[-./]|\.\.|\/\/|\.lock$|[./]$/.test(s) ? s : "";
+}
 // owner/repo as GitHub allows them, or "" (no "..", no leading "-" or ".", nothing else).
 function repoName(r) {
   const m = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9_][A-Za-z0-9._-]{0,99})$/.exec(typeof r === "string" ? r : "");

@@ -41,7 +41,8 @@ const snap = (b) => JSON.stringify([...b.m.entries()].map(([k, v]) => [k, typeof
 const untouched = (b, before, what) => {
   assert.equal(snap(b), before, what + ": the stored records are exactly as they were");
   assert.deepEqual(b.seen.put, [], what + ": nothing written"); assert.deepEqual(b.seen.del, [], what + ": nothing deleted");
-  assert.deepEqual(b.seen.get, [], what + ": no stored record is even read"); assert.deepEqual(b.seen.list, [], what + ": nothing listed");
+  // (2026-12-10: the one read left is the local queue's repository index, src/coder-ghlocal.mjs; nothing else is read.)
+  assert.deepEqual(b.seen.get.filter((k) => !k.startsWith("coder/gh-auto-repos/")), [], what + ": no stored record is read but the local index"); assert.deepEqual(b.seen.list, [], what + ": nothing listed");
 };
 const ctx = () => { const waits = []; return { waits, waitUntil: (p) => waits.push(p) }; };
 
@@ -119,7 +120,10 @@ test("SR2 GitHub's news, through the Worker: a pull request, a review command, R
     const r = await outside(async () => { const res = await worker.fetch(req(), a.env, c); await Promise.all(c.waits); return res; });
     assert.equal(r.out.status, 202, what + ": GitHub is answered, so it does not mark the delivery as failed");
     assert.deepEqual(r.calls, [], what + ": nothing left the server (no model call, nothing to GitHub)");
-    assert.deepEqual(c.waits, [], what + ": no work goes on after the answer");
+    // (LOCAL AGAIN, owner 2026-12-10: the event now goes to src/coder-ghlocal.mjs, which reads one index record and, with
+    // nothing switched on for the repository, stops there: still nothing written, nothing to GitHub, no model call.
+    // test/gh-auto-1210.test.mjs has what it does when something is on.)
+    assert.ok(c.waits.length <= 1, what + ": at most the local look goes on after the answer");
     untouched(a.bucket, before, what);
   }
   // A call that GitHub did not sign is still refused, and GitHub's ping is still answered.
@@ -167,7 +171,7 @@ test("SR3 what each of those did until today (the same signed events, without th
   for (const what of ["a push to a pull request", "an `@coder review` comment", "an @coder comment", "a failed check on a Coder branch (auto-fix)"]) {
     const off = await run(what, { cloudPaused: true });
     assert.deepEqual(off.calls, [], what); assert.deepEqual(off.o.calls, [], what); assert.equal(off.changed, false, what);
-    assert.deepEqual(off.a.bucket.seen.get, [], what);
+    assert.deepEqual(off.a.bucket.seen.get.filter((k) => !k.startsWith("coder/gh-auto-repos/")), [], what);
   }
 });
 
@@ -272,8 +276,10 @@ test("SR8 a deploy applies the stop by itself (the timer left the settings later
   assert.ok(tick.indexOf("if (cloudPaused === true) return 0;") > 0 && tick.indexOf("if (cloudPaused === true) return 0;") < tick.indexOf("runReviewJobs("), "the pause comes before code review");
   const men = readFileSync(new URL("../src/coder-mentions.mjs", import.meta.url), "utf8");
   const hook = men.slice(men.indexOf("export async function handleWebhook("), men.indexOf("const allowed = "));
-  const stop = hook.indexOf("if (deps && deps.cloudPaused === true) return new Response(\"stopped\", { status: 202 });");
+  // (LOCAL AGAIN, owner 2026-12-10: the stop now hands the event to the local queue, src/coder-ghlocal.mjs, and returns.)
+  const stop = hook.indexOf("if (deps && deps.cloudPaused === true) {");
   assert.ok(stop > 0, "the webhook's stop is there");
+  assert.ok(hook.indexOf("localGithubEvent(env, deps, event, p)") > stop && hook.indexOf("return new Response(\"queued for the computer\", { status: 202 });") > stop);
   for (const later of ["githubTriggerEvent(", "readReviewEvent(", "readAutofix(", "readMention("]) assert.ok(stop < hook.indexOf(later), "before " + later);
   assert.ok(hook.indexOf("verifySignature(") < stop, "after the signature is checked");
   const wr = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");

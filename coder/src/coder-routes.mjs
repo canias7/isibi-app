@@ -240,6 +240,7 @@ import { repoSkillsMenu } from "./coder-repo-skills.mjs";
 export { secretVar };
 import { okHost, okPattern, HEADER_RE, KEY_RE, PREFIXES, PATH_RE, headerValue, normSecret, normNetwork, normConfig, configSecrets, SECRET_KINDS, notSentWhy } from "../container/coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, hostMatches } from "../container/coder-secrets.mjs";
+import { ghAutoRoute } from "./coder-ghlocal.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
 import { readPush, writePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
@@ -1878,6 +1879,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // CODE REVIEW, PER REPOSITORY (owner item 11, like Claude Code's "Review runs" and review level): set by an
   // owner who may push to the repository (Claude Code: "Adding a repository needs write access to it"), where
   // Coder's app is installed (its reviews are posted as the app). Off: no record.
+  // GITHUB AUTOMATION FOR LOCAL GITHUB CHATS (owner, 2026-12-10; src/coder-ghlocal.mjs): the switches, the waiting commands,
+  // and what the computer's work posts on GitHub (through here: the token never leaves the Worker).
+  if (parts[0] === "gh-auto") return ghAutoRoute(request, env, bucket, uid, parts, { fetchFn, installToken: deps.installToken || null, json });
   if (parts[0] === "review" && parts[1] === "settings") {
     if (request.method === "GET") return json({ ok: true, repos: await reviewSettingsOf(bucket, uid) });
     if (request.method !== "POST") return json({ error: "method" }, 405);

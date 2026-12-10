@@ -3415,8 +3415,49 @@ count as protected). `pull_request` then calls Coder's Worker (`/api/coder/envir
 `localRepo` and `head`, `src/coder-envapi.mjs` `localPrOpen`) with the desktop credential; the Worker opens a draft pull
 request with the person's sealed GitHub token, refuses a read-only repository, the default branch and a protected head,
 and saves `meta.pr` so Recents shows the number. The chat shows "Pushed to the branch …" and "Draft pull request #N
-opened …". `gh pr merge` and GitHub's merge API are refused (`aiMergeWhy`). No auto-fix, @coder or review here.
+opened …". `gh pr merge` and GitHub's merge API are refused (`aiMergeWhy`). Auto-fix, @coder and review: the next section.
 Tests: `test/gh-tools-local-1210.test.mjs`.
+
+## GitHub automation for local GitHub chats (2026-12-10)
+
+Create PR, Auto-fix, @coder on a pull request, code review and GitHub-event Schedule tasks are back, for local GitHub
+chats. The webhook and every write to GitHub stay on the Worker (the token never leaves it); the AI work runs on the
+person's computer in a local chat, only while the desktop app is open. `test/gh-auto-1210.test.mjs`.
+
+- **Create PR** on the Changes card (`public/coder.js` `lprGitHubHTML`, `lprGh('pr')`): one set with Push (the old
+  "Pull request" button that only opened GitHub's compare page is gone). It always asks first, then the runner's
+  `/git/pr` (`container/coder-local.mjs` `createPr`) pushes the chat's own branch (`localPushNow`) and calls the Worker's
+  `pull_request` with `localRepo` (`src/coder-envapi.mjs` `localPrOpen`), which opens a **draft**. Once the chat has a pull
+  request its row shows instead: the link, the Auto-fix switch, "N waiting for the desktop app", and "stopped after 3 tries".
+- **The Worker** (`src/coder-ghlocal.mjs`): `handleWebhook` (with `cloudPaused`, always) checks the signature, then
+  `localGithubEvent` reads `coder/gh-auto-repos/<owner__repo>.json` (one read; nothing more for a repository nobody switched
+  anything on for), and for each account in it that is in `CODER_USERS` turns the event into commands in
+  `coder/<uid>/gh-queue.json` (at most 30). The switches are `coder/<uid>/gh-auto.json`. Kinds:
+  - `fix`: a failed check (`check_run` completed, failure or timed out), or the **owner's** review or review comment, on the
+    branch of a chat with Auto-fix on. Coder's own words (`OWN_MARK`, `isOwnText`) and other people's are ignored; each
+    event once (`seen`, by check, review or comment id); at most `AUTOFIX_MAX` (3) in a row, then `capped` until the person
+    writes in the chat (the page calls `/gh-auto/human`).
+  - `mention`: `@coder` by the owner on a pull request (issue comment, review, review comment). For the chat that owns the
+    pull request or its branch, or (no chat) a new local chat in the repository's clone, cloned if needed and switched to
+    the pull request's branch (`desktop/folders.js` `clone(repo, branch)`, only when the copy has no uncommitted changes).
+    The chat's last answer is posted back on the pull request as the person, marked as Coder's.
+  - `review`: a pull request opened, reopened, ready or pushed to (not drafts, not forks), Re-run on the check, or
+    `@coder review` by the owner, in a repository with Code review on. The Worker queues the Coder Review check at once.
+    The computer reads the diff (`GET /gh-auto/diff`), runs the review in a new local chat in the clone (the answer ends in
+    a JSON block of findings), and posts them through `POST /gh-auto/post`: one COMMENT review with Coder's marker, never
+    an approval or a block; the check ends `neutral`.
+  - `event`: a GitHub-event Schedule task's event in its repository (the desktop tells the Worker its tasks:
+    `POST /gh-auto/events`).
+- **The relay**: the desktop app's Remote Control sync (`src/coder-remote.mjs` `desktopSync`) takes `gh: true` (one read of
+  the queue) and `ghDone` (a write only then) and answers `gh`. While anything is switched on, the page keeps the slow
+  "app open" beat (every 60 s) even with no chat connected (`rcPresence`), so a command is picked up within a minute.
+  "Never allow Remote Control" keeps chats off the phone but still lets these through. A command for a chat that lives on
+  another computer is left for that computer.
+- **On the computer** (`public/coder.js` `ghaApply`): `fix` and `mention` are sent in the chat (queued if it is busy,
+  in the background if it isn't open); `event` goes to `desktop/scheduled.js` `fireEvent`, which starts the task's run with
+  the event's line after its prompt (`{ kind: "github", repo, events }`: never on the clock).
+- **Settings → GitHub → Code review**: a repository picker and an On/Off per repository (no Repositories page on this
+  version). Turning it on needs push access and Coder's app on the repository.
 
 ## The GitHub App
 
@@ -3451,6 +3492,9 @@ any account. To make it again (names only; the values are typed in by the owner)
 
 Without Pull request events and Checks, comment commands and the review itself
 still work, but automatic reviews and the check run do not.
+
+LOCAL AGAIN (2026-12-10): the webhook no longer drops the event; it goes to `src/coder-ghlocal.mjs` (the section above),
+which never runs anything on the Worker. The rest of this note still holds for the cloud's own code paths.
 
 STOPPED (owner, 2026-12-05; `test/stop-review-1205.test.mjs`): everything from here to the
 end of "Code review" is how it worked while there were cloud machines. The live Worker
