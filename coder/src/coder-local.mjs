@@ -14,6 +14,7 @@
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { cacheKeyFor, MODEL_BODY_MAX } from "./coder-model-gate.mjs";
 import { goalAfter } from "../container/coder-goal.mjs";
+import { chatKind } from "../container/chat-kind.mjs";
 import { jobConnectors, mcpCallFor, readConnectors, refreshChanged } from "./coder-mcp.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
 
@@ -183,7 +184,8 @@ export function localChatMeta(id, body, now = Date.now()) {
   if (!folder || !computer || !computerId) return null;
   const name = folder.split(/[\\/]/).filter(Boolean).pop() || folder;
   // Manual first: the commands touch the person's real files (the plan's Permissions).
-  return { id, name, repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, where: "local", computer, computerId, folder, mode: "default" };
+  // (kind: a GitHub chat or a folder chat, never both: chat-kind.mjs, owner 2026-12-10.)
+  return { id, name, repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, where: "local", computer, computerId, folder, mode: "default", kind: chatKind(body.kind, folder) };
 }
 
 /** Which cloud actions a local chat refuses: all but LOCAL_ALLOWED (nothing may start or steer Coder's machine for it). */

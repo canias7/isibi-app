@@ -202,7 +202,7 @@ test("NW5 the new chat: no Worktree chip; the environment form: no Worktree box;
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "Choose folder"]);
+    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "No folder"]);
     assert.equal(await p.$("#cdNlWt"), null);
     assert.equal(/worktree/i.test(await p.textContent(".cd-nl")), false);
     await shot(p, "after-newchat");

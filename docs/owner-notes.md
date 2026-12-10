@@ -21,6 +21,21 @@ log (81,000 lines) is in git history.
 - Not built now: auto-fix, @coder, code review.
 - Tests: `coder/test/gh-tools-local-1210.test.mjs` (real git against local bare repositories; the server's route with
   the desktop credential and a mocked GitHub; the real local runner, asking first even in Auto and Bypass).
+## 2026-12-10: New local chat: "What do you want to work on?"; GitHub chat or folder chat
+
+- **The Folder | GitHub switch and "Choose a folder to work in" are gone.** In the middle of the empty new chat: "What
+  do you want to work on?", a search box, your GitHub repositories as rows (GitHub icon and owner/repo, nothing else),
+  and one button under them: "Select folder to work in". Click a repository: it is cloned and shown as chosen. Click the
+  button: pick a folder. Pick nothing and just send: the chat starts with no folder, without a word. Not connected to
+  GitHub: a "Connect GitHub" button takes the list's place. The list goes once the chat starts. Nothing is remembered
+  between visits.
+- **A chat is a GitHub chat or a folder chat, never both.** A chat started from a repository can add more repositories
+  with "+ Repository" (4 in all) but no computer folder: /add-dir, Add folder and the AI's own requests get "This chat
+  works with GitHub repositories. Start a new chat to work in a folder." A folder chat (a chosen folder, or none) adds
+  folders as before; "+ Repository" is hidden and a repository is refused with the matching words. The chat's record
+  keeps its kind, and the Worker and the runner on your computer refuse it too, not only the page. Memory and settings
+  still come from the first repository or folder.
+- Tests: `coder/test/chat-kind-1210.test.mjs` (new), and the new-chat, GitHub and connect tests updated.
 
 ## 2026-12-10: GitHub in local chats (Folder | GitHub, Push, Pull request, Pull)
 

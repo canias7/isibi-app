@@ -9100,56 +9100,58 @@
       '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
-  function nlFolderMenuHTML() {
-    const L = S.local || {};
-    return '<div class="cd-nl-menu cd-nl-foldmenu" id="cdNlFoldMenu" role="menu" aria-label="Project folder">' +
-      '<button type="button" role="menuitemradio" aria-checked="' + !L.pick + '" class="cd-nl-item' + (L.pick ? '' : ' is-on') + '" id="cdNlNoFolder"><span>No folder</span>' + (L.pick ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' +
-      '<div class="cd-nl-sep"></div><button type="button" role="menuitem" class="cd-nl-item" id="cdNlOpenFolder"><span>Open folder…</span></button>' +
-      // (A GITHUB REPOSITORY: the screen's Folder | GitHub switch since 2026-12-10, the owner's plan A.)
-    '</div>';
-  }
-  const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
-  // FOLDER | GITHUB (2026-12-10, the owner's plan A): the new local chat's switch. Folder: Open folder…, No folder. GitHub: the
-  // repositories with a search box, + Repository, or Connect GitHub. The side last used is remembered in this browser only.
-  const NL_SIDE_KEY = 'coder.nlSide';
-  function nlSide() {
-    if (!nlCanClone()) return 'folder';
-    if (!S.nlSide) S.nlSide = devGet(NL_SIDE_KEY) === 'github' ? 'github' : 'folder';
-    return S.nlSide;
-  }
-  function nlSetSide(v) {
-    v = v === 'github' ? 'github' : 'folder';
-    S.local = S.local || {};
-    if (v !== nlSide()) { S.local.pick = ''; S.local.pickRepo = ''; S.local.noFolder = false; S.local.extra = []; S.local.error = ''; }
-    S.nlSide = v; S.nlRepoQ = '';
-    devSet(NL_SIDE_KEY, v);
-    if (v === 'github' && !S.local.pick) return nlOpenRepos();
-    S.nlMenu = ''; draw();
-  }
+  // WHAT TO WORK ON (2026-12-10, the owner's design "option E"): on the empty new local chat, in the middle, a title, a search
+  // box and the person's GitHub repositories as rows (Connect GitHub in their place when GitHub isn't connected), then
+  // one "Select folder to work in" button (the owner's final word: no "No folder" button). A repository is cloned here and
+  // chosen; a folder is chosen; sending with nothing chosen starts a no-folder chat, silently. No Folder | GitHub switch, no folder card above the box.
   function nlRepoList() {
     const q = String(S.nlRepoQ || '').trim().toLowerCase();
     return (S.repos || []).filter((x) => !q || String(x.repo).toLowerCase().includes(q));
   }
-  function nlSideHTML() {
-    if (!nlCanClone()) return '';
-    const side = nlSide();
-    const b = (v, ic, l) => '<button type="button" role="tab" aria-selected="' + (side === v) + '" class="cd-nl-chip' + (side === v ? ' is-open' : '') + '" data-nl-side="' + v + '">' + ic + '<span>' + l + '</span></button>';
-    return '<div class="cd-nl-wrap cd-nl-side" role="tablist" aria-label="Work in">' + b('folder', FOLDER_IC, 'Folder') + b('github', ICON.gh, 'GitHub') + '</div>';
-  }
-  // The repositories GitHub lets Coder use (the same list the cloud picker showed), to clone on this computer.
-  function nlRepoMenuHTML() {
+  function nlRepoItemsHTML(attr) {
     const L = S.local || {};
     const gh = S.github && S.github.connected;
-    const body = !gh ? '<p class="cd-nl-note">Connect GitHub to list your repositories.</p><button type="button" role="menuitem" class="cd-nl-item" id="cdNlGhConnect" data-gh-connect><span>Connect GitHub</span></button>'
-      : S.repos == null ? '<p class="cd-nl-note">Loading…</p>'
-      : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
-      : '<input type="search" class="cd-nl-search" id="cdNlRepoQ" placeholder="Search repositories" aria-label="Search repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
-        (nlRepoList().length ? '' : '<p class="cd-nl-note">No repository matches.</p>') +
-        nlRepoList().map((x) => '<button type="button" role="menuitem" class="cd-nl-item cd-nl-repo" ' + (S.nlMenu === 'extra' ? 'data-extra' : 'data-clone') + '="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : '') + '><span>' + esc(x.repo) + '</span>' + (L.cloning === x.repo ? '<small>Cloning…</small>' : '') + '</button>').join('');
-    return '<div class="cd-nl-menu cd-nl-foldmenu" id="cdNlRepoMenu" role="menu" aria-label="GitHub repository">' + body + '</div>';
+    if (!gh) return '<button type="button" role="menuitem" class="cd-nl-item" data-gh-connect data-nl-ghc><span>Connect GitHub</span></button>';
+    if (S.repos == null) return '<p class="cd-nl-note">Loading…</p>';
+    if (!S.repos.length) return '<p class="cd-nl-note">No repositories yet.</p>';
+    return S.repos.map((x) => '<button type="button" role="menuitem" class="cd-nl-item cd-nl-repo" ' + attr + '="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : '') + '>' + ICON.gh + '<span>' + esc(x.repo) + '</span>' + (L.cloning === x.repo ? '<small>Cloning…</small>' : '') + '</button>').join('');
   }
+  function nlLoadRepos() {
+    if (S.repos != null || S.nlReposLoading || !(S.github && S.github.connected)) return;
+    S.nlReposLoading = true;
+    call('/github/repos').then((r) => { S.repos = (r.status === 200 && r.data && r.data.repos) || []; }, () => { S.repos = []; }).then(() => { S.nlReposLoading = false; draw(); });
+  }
+  function nlPickHTML() {
+    const L = S.local || {};
+    const clone = nlCanClone(), gh = S.github && S.github.connected;
+    if (clone && gh) setTimeout(nlLoadRepos, 0);
+    const xs = nlRepoList();
+    const row = (on, attrs, ic, label, extra) => '<button type="button" class="cd-nl-card cd-nl-prow' + (on ? ' is-on' : '') + '" aria-pressed="' + on + '" ' + attrs + '>' + ic + '<span class="cd-ell">' + esc(label) + '</span>' + (extra || '') + '</button>';
+    const list = !clone ? ''
+      : !gh ? '<button type="button" class="cd-nl-pbtn" id="cdNlGhConnect" data-gh-connect>' + ICON.gh + '<span>Connect GitHub</span></button>'
+      : S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>'
+      : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
+      : '<input type="search" class="cd-nl-search cd-nl-psearch" id="cdNlRepoQ" placeholder="Search your repositories" aria-label="Search your repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
+        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pick && L.pickRepo === x.repo), 'data-clone="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : ''), ICON.gh, x.repo, L.cloning === x.repo ? '<small>Cloning…</small>' : '')).join('') : '<p class="cd-nl-note">No repository matches.</p>') + '</div>';
+    const folderOn = !!(L.pick && !L.pickRepo);
+    return '<div class="cd-nl-pick" id="cdNlPick">' +
+      '<h2 class="cd-nl-ptitle">What do you want to work on?</h2>' +
+      '<p class="cd-nl-psub">Pick a repository, a folder on this computer, or just start typing.</p>' +
+      list +
+      '<div class="cd-nl-pbtns">' +
+        '<button type="button" class="cd-nl-pbtn' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder">' + FOLDER_IC + '<span>' + esc(folderOn ? nlFolderName(L.pick) : 'Select folder to work in') + '</span></button>' +
+      '</div>' +
+    '</div>';
+  }
+  const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
+  // The repository list for + Repository.
+  function nlRepoMenuHTML() {
+    return '<div class="cd-nl-menu cd-nl-foldmenu" id="cdNlRepoMenu" role="menu" aria-label="GitHub repository">' + nlRepoItemsHTML('data-extra') + '</div>';
+  }
+  // Opens + Repository's list and loads the repositories when GitHub is connected.
   async function nlOpenRepos(extra) {
-    S.nlMenu = extra ? 'extra' : 'repo'; draw();
+    S.nlMenu = extra ? 'extra' : ''; draw();
+    if (!nlCanClone()) return;
     if (S.repos == null && S.github && S.github.connected) { const r = await call('/github/repos'); S.repos = (r.status === 200 && r.data && r.data.repos) || []; draw(); }
   }
   async function nlClone(repo) {
@@ -9168,13 +9170,15 @@
   const NL_EXTRA_MAX = 3;
   function nlExtraHTML() {
     const L = S.local || {}, xs = L.extra || [];
-    if (!nlCanClone()) return '';
+    // (+ Repository only in a GitHub chat: a chat is a GitHub chat or a folder chat, never both. Owner, 2026-12-10.)
+    if (!nlCanClone() || !L.pick || !L.pickRepo) return '';
     return xs.map((x) => '<span class="cd-nl-chip cd-nl-tag" data-extra-tag="' + esc(x.repo) + '"><span>' + esc(x.repo) + '</span><button type="button" class="cd-nl-tagx" data-extra-x="' + esc(x.repo) + '" aria-label="Remove ' + esc(x.repo) + '">×</button></span>').join('') +
       (xs.length < NL_EXTRA_MAX ? '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip" id="cdNlAddRepo" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'extra') + '"><span>+ Repository</span></button>' + (S.nlMenu === 'extra' ? nlRepoMenuHTML() : '') + '</div>' : '');
   }
   async function nlAddExtra(repo) {
     S.local = S.local || {};
     const xs = S.local.extra = S.local.extra || [];
+    if (S.local.pick && !S.local.pickRepo) { S.nlMenu = ''; S.local.error = KIND_FOLDER_ONLY; return draw(); }
     if (!repo || S.local.cloning || !nlCanClone() || xs.length >= NL_EXTRA_MAX || xs.some((x) => x.repo === repo)) { S.nlMenu = ''; return draw(); }
     S.local.cloning = repo; S.local.error = ''; draw();
     let f = null; try { f = await DESKTOP_LOCAL.clone(repo); } catch (er) { f = null; }
@@ -9194,11 +9198,10 @@
     const L = S.local || {};
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const plan = !!S.nlPlan;
-    const fold = L.pick ? nlFolderName(L.pick) : L.noFolder ? 'No folder' : 'Choose folder';
+    const fold = L.pick ? nlFolderName(L.pick) : 'No folder';
     const env = nlEnvNow();
-    const gh = !env && nlSide() === 'github';
     return '<div class="cd-center cd-nl">' +
-      (!env && !gh && !L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
+      (env ? '' : nlPickHTML()) +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
       '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' +
@@ -9209,10 +9212,8 @@
         '<div class="cd-nl-left">' +
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
-          (env ? '' : nlSideHTML()) +
-          (!gh ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'repo' ? ' is-open' : '') + '" id="cdNlRepo" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'repo') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The GitHub repository Coder works in"') + '>' + ICON.gh + '<span>' + esc(L.pickRepo || (L.pick ? nlFolderName(L.pick) : 'Choose repository')) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'repo' ? nlRepoMenuHTML() : '') + '</div>') +
-          (env || gh ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>') +
-          (gh ? nlExtraHTML() : '') +
+          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + (L.pickRepo && L.pick ? ICON.gh : FOLDER_IC) + '<span>' + esc(L.pickRepo && L.pick ? L.pickRepo : fold) + '</span></button></div>') +
+          (env ? '' : nlExtraHTML()) +
         '</div>' +
         '<div class="cd-nl-right">' +
           '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
@@ -9247,8 +9248,6 @@
       if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
       S.local.pick = f.path;
     }
-    // (The GitHub side with no repository chosen: it says so; no empty folder is made.)
-    if (!env && nlSide() === 'github' && !S.local.pick) { S.local.error = 'Choose a repository first.'; S.nlMenu = ''; return nlOpenRepos(); }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
     if (!S.local.pick && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.scratch === 'function') { const sf = await DESKTOP_LOCAL.scratch().catch(() => null); if (sf && sf.path) S.local.pick = sf.path; }
@@ -9366,7 +9365,7 @@
       const a = await authPair();
       const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
       if (!si || !si.ok) { L.error = 'The desktop app could not be signed in for Local. Sign in again and retry.'; return; }
-      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '' }) });
+      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder' }) });
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
       S.local.pick = '';
@@ -9721,6 +9720,13 @@
   // /add-dir <path> IN A LOCAL CHAT (2026-12-03; the commands reference: "Add a working directory for file access"): kept for
   // this chat on this computer and sent with each turn as a working folder (the permission rules' additionalDirectories).
   const localDirsKey = (id) => 'gf_localdirs:' + id;
+  // A GITHUB CHAT OR A FOLDER CHAT, NEVER BOTH (owner, 2026-12-10; container/chat-kind.mjs is the same rule on the runner and
+  // the Worker): a GitHub chat adds repositories only, a folder chat folders only.
+  const KIND_GITHUB_ONLY = 'This chat works with GitHub repositories. Start a new chat to work in a folder.';
+  const KIND_FOLDER_ONLY = 'This chat works with folders on this computer. Start a new chat to work with a GitHub repository.';
+  const clonedRepoOf = (x) => { const m = /[\\/]\.coder[\\/]repos[\\/]([A-Za-z0-9-]+)__([A-Za-z0-9_.-]+)[\\/]*$/.exec(String(x || '')); return m ? m[1] + '/' + m[2] : ''; };
+  const localKind = (p) => (p && (p.kind === 'github' || p.kind === 'folder')) ? p.kind : (clonedRepoOf(p && p.folder) ? 'github' : 'folder');
+  const kindAddProblem = (p, dir) => { const k = localKind(p), r = !!clonedRepoOf(dir); return k === 'github' && !r ? KIND_GITHUB_ONLY : k === 'folder' && r ? KIND_FOLDER_ONLY : ''; };
   const localDirs = (id) => { try { const v = JSON.parse(devGet(localDirsKey(id)) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : []; } catch (er) { return []; } };
   // (2026-12-09, owner: as the reference app: only you add folders (Coder cannot); a folder you have not trusted asks "Trust this
   // folder?" first; an added folder is a working folder of this chat only, for reads and, as the mode allows, edits, like the
@@ -9735,6 +9741,7 @@
     if (!/^(\/|~\/|[A-Za-z]:[\\/])/.test(dir)) return note('Give the folder\'s full path, like /Users/you/shared or ~/shared.');
     const now = localDirs(p.id);
     if (now.includes(dir) || dir === p.folder) return note(dir + ' is already a working directory of this chat.');
+    if (kindAddProblem(p, dir)) return note(kindAddProblem(p, dir));
     if (!trusted && !(await trustedDirs()).includes(dir)) {
       const ok = await askSure('Trust this folder?', dir + ': ' + TRUST_TEXT, 'Trust folder');
       if (!ok) return note('Not added: ' + dir + ' was not trusted.');
@@ -9752,6 +9759,7 @@
     draw();
   }
   async function localAddDirPick() {
+    if (localKind(S.project) === 'github') return note(KIND_GITHUB_ONLY);
     let f = null;
     try { f = await DESKTOP_LOCAL.choose(); } catch (er) { return note('The folder could not be opened.'); }
     if (!f || !f.path) return;
@@ -11886,8 +11894,7 @@
     on('#cdRetry', 'click', load);
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
-    on('#cdNlFolder', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'folder' ? '' : 'folder'; draw(); });
-    on('#cdNlCard', 'click', (e) => { e.stopPropagation(); S.nlMenu = 'folder'; draw(); });
+    on('#cdNlFolder', 'click', (e) => { e.stopPropagation(); const k = S.root.querySelector('#cdNlPick'); if (k && k.scrollIntoView) k.scrollIntoView({ block: 'nearest' }); });
     on('.cd-nl-menu', 'click', (e) => e.stopPropagation());
     on('#cdNlEnvQ', 'input', (e) => { S.nlEnvQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdNlLocal', 'click', () => pickEnv(''));
@@ -11904,17 +11911,14 @@
     on('#cdEnvSave', 'click', () => envSave());
     on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
     on('#cdEnvDelYes', 'click', () => envDelete());
-    on('#cdNlNoFolder', 'click', () => { S.local = S.local || {}; S.local.pick = ''; S.local.noFolder = true; S.local.error = ''; S.nlMenu = ''; draw(); });
-    on('[data-nl-side]', 'click', (e) => { e.stopPropagation(); nlSetSide(e.currentTarget.dataset.nlSide); });
-    on('#cdNlRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'repo') { S.nlMenu = ''; draw(); } else { S.nlRepoQ = ''; nlOpenRepos(); } });
     on('#cdNlRepoQ', 'input', (e) => { S.nlRepoQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlRepoQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdRcvOpenHere', 'click', (e) => { rcpOpen(e.currentTarget.dataset.rcOpen); });
-    on('#cdNlGhConnect', 'click', (e) => { e.stopPropagation(); S.nlMenu = ''; connectGithub(); });
-    on('#cdNlAddRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'extra') { S.nlMenu = ''; draw(); } else { S.nlRepoQ = ''; nlOpenRepos(true); } });
+    on('#cdNlGhConnect, [data-nl-ghc]', 'click', (e) => { e.stopPropagation(); S.nlMenu = ''; connectGithub(); });
+    on('#cdNlAddRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'extra') { S.nlMenu = ''; draw(); } else nlOpenRepos(true); });
     if (S.root) S.root.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlAddExtra(b.getAttribute('data-extra')); }));
     if (S.root) S.root.querySelectorAll('[data-extra-x]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const r = b.getAttribute('data-extra-x'); S.local.extra = (S.local.extra || []).filter((x) => x.repo !== r); draw(); }));
     if (S.root) S.root.querySelectorAll('[data-clone]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlClone(b.getAttribute('data-clone')); }));
-    on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; draw(); chooseFolder(); });
+    on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; S.local.pickRepo = ''; draw(); chooseFolder(); });
     // (Three options since 2026-12-07: Manual, Plan (on or off, as before), Auto.)
     on('#cdNlPlan', 'click', (e) => {
       const seg = e.target && e.target.closest ? e.target.closest('[data-sw]') : null, m = seg ? seg.dataset.sw : '';

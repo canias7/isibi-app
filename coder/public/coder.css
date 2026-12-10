@@ -2449,7 +2449,6 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-lpr-wait { margin: 6px 0 0; font-size: 12px; color: var(--cd-muted, #6b6b6b); }
 #gfApp .cd-lpr-gh { margin-top: 8px; }
 #gfApp .cd-lpr-ghbtns { display: flex; gap: 6px; margin-top: 6px; }
-#gfApp .cd-nl-side { display: inline-flex; gap: 4px; }
 
 /* THE DESKTOP BROWSER IN THE CLOUD BROWSER'S WINDOW (owner, 2026-12-03): the window is .cd-bw; its menu and form fit it. */
 #gfApp .cd-bw-local[hidden] { display: none; }
@@ -2700,3 +2699,17 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-user.is-queued, body .cd-user.is-queued{opacity:.65}
 /* Settings' GitHub row (2026-12-10): Connect GitHub / Disconnect, styled like the row's select. */
 #gfApp .cd-set-btn, body .cd-set-btn { flex: none; font: inherit; font-size: 13px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 6px 10px; background: #fff; color: #1f1e1d; cursor: pointer; }
+
+/* WHAT TO WORK ON (2026-12-10, the owner's option E): the new local chat's repositories, folder and No folder, centered. */
+#gfApp .cd-nl-pick { width: 100%; max-width: 640px; margin: 0 auto 18px; display: flex; flex-direction: column; align-items: stretch; }
+#gfApp .cd-nl-ptitle { margin: 0 0 6px; text-align: center; font: 700 24px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-nl-psub { margin: 0 0 18px; text-align: center; color: #6b6b6b; font-size: 14px; }
+#gfApp .cd-nl-psearch { width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 10px 14px; border-radius: 10px; }
+#gfApp .cd-nl-plist { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
+#gfApp .cd-nl-prow { width: 100%; margin: 0; }
+#gfApp .cd-nl-prow small { margin-left: auto; color: #6b6b6b; }
+#gfApp .cd-nl-prow.is-on, #gfApp .cd-nl-pbtn.is-on { border-color: #0d1b2a; box-shadow: 0 0 0 1px #0d1b2a inset; }
+#gfApp .cd-nl-pbtns { display: flex; gap: 10px; margin-top: 10px; }
+#gfApp .cd-nl-pbtn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; border: 1px solid #d8d4ce; background: #fff; border-radius: 999px; padding: 10px 14px; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-nl-pbtn:hover { border-color: #b9b3a8; }
+#gfApp #cdNlGhConnect.cd-nl-pbtn { flex: none; width: 100%; }

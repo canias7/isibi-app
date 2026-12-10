@@ -429,7 +429,7 @@ test("HD1 a PermissionRequest hook's addDirectories and removeDirectories (Claud
   assert.ok(t.events.some((e) => e.type === "note" && e.text === "A PermissionRequest hook removed working folders: /tmp/x. Not removed (the project folder and the chat's repositories stay): /work/shop."));
   // Coder's machine gives the job both, with a live list of its other working folders.
   const server = read("container/server.mjs");
-  assert.match(server, /addWorkdirs: async \(paths\) => \{\n\s+const got = await extraDirsOf\(paths, home \|\| DEV_HOME, \{ seen: t\.seen \}\);/);
+  assert.match(server, /addWorkdirs: async \(paths\) => \{\n(?:.*\n){2}\s+const got = await extraDirsOf\(paths, home \|\| DEV_HOME, \{ seen: t\.seen \}\);/);
   assert.match(server, /const otherRoots = workRoots\.slice\(1\);/);
   assert.match(server, /removeWorkdirs: async/);
 });
