@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Repositories no longer says "Connect GitHub" while GitHub is connected
+
+- **What you saw:** in the desktop app, a little after start with a chat open, Repositories said "Connect GitHub to see your
+  repositories" although GitHub was connected; a reload fixed it.
+- **Why:** the page drew from what the app knew about GitHub, and that was still empty (the startup check had not answered,
+  or had failed). Nothing asked again, and "not known yet" was shown as "not connected".
+- **What changed:** Repositories, the GitHub row in Settings and the new-chat repository list now ask GitHub's status
+  themselves when it is unknown or more than a minute old. Meanwhile they show "Loading…"; if the check fails they say
+  "GitHub's status could not be checked" with a Try again button, never Connect GitHub.
+- **Tests:** `coder/test/repos-race-1210.test.mjs` (a slow and a failing fake GitHub check in Chromium).
+
 ## 2026-12-10: Opening a private GitHub repository in a local chat uses your GitHub connection in Coder
 
 - **What you asked:** cloning a repository for a local GitHub chat should use the app's GitHub connection too, so private

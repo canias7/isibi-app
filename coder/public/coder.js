@@ -340,7 +340,7 @@
     if (!(await askSure('Disconnect GitHub?', GH_OFF_TEXT, 'Disconnect'))) return;
     const r = await call('/github/disconnect', { method: 'POST' });
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'GitHub was not disconnected.'; return draw(); }
-    S.repos = null; S.github = null; S.error = '';
+    S.repos = null; S.github = null; S.ghAt = 0; S.error = '';
     return load();
   }
 
@@ -367,6 +367,28 @@
     S.projectsTimer = S.projects.some((x) => x.status === 'running' && !(S.project && S.project.id === x.id && S.running)) ? setTimeout(refreshProjects, 20000) : 0;
   }
 
+  // GITHUB'S STATUS, ASKED FOR WHEN UNKNOWN OR OLD (live bug, 2026-12-10: in the desktop app, with a restored chat open,
+  // Repositories said "Connect GitHub" while GitHub was connected, because the page drew from S.github before the startup
+  // GET /github had answered, or after it failed, and never asked again). ghEnsure() asks once (calls share one request)
+  // when S.github is unknown or older than a minute; it answers true when the status is known. S.ghFail: the last ask failed.
+  const GH_FRESH_MS = 60000;
+  const ghKnown = () => !!S.github;
+  const ghStale = () => !S.github || Date.now() - (S.ghAt || 0) > GH_FRESH_MS;
+  function ghEnsure(force) {
+    if (GLOOPY) return Promise.resolve(ghKnown());
+    if (!force && !ghStale()) return Promise.resolve(true);
+    if (S.ghAsk) return S.ghAsk;
+    S.ghAsk = call('/github').then((g) => {
+      if (g && g.status === 200 && g.data) { S.github = g.data; S.ghAt = Date.now(); S.ghFail = false; return true; }
+      S.ghFail = true; return ghKnown();
+    }, () => { S.ghFail = true; return ghKnown(); }).finally(() => { S.ghAsk = null; });
+    return S.ghAsk;
+  }
+  // What a GitHub row shows while the status is not known: "Loading…", or after a failed ask a retry line (never "Connect GitHub").
+  const ghUnknownHTML = (id) => S.ghFail
+    ? '<p class="cd-sub" id="' + id + 'Fail">GitHub’s status could not be checked. <button type="button" class="cd-btn-2" id="' + id + 'Retry">Try again</button></p>'
+    : '<p class="cd-sub" id="' + id + 'Wait"><span class="gf-loading">Loading…</span></p>';
+
   // ── LOADING: who am I on GitHub, which projects ───────────────────────────
   async function load() {
     if (GLOOPY) return loadGloopy();
@@ -380,7 +402,7 @@
     if (g.status === 404) { S.phase = 'off'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Coder is not open to this account yet.'; return draw(); }
     if (g.status !== 200) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
-    S.github = g.data;
+    S.github = g.data; S.ghAt = Date.now(); S.ghFail = false;
     // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
     const p = await call('/projects');
     S.projects = (p.data && p.data.projects) || [];
@@ -451,6 +473,8 @@
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
     stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
+    // (GitHub's status unknown or old here: asked first, so the picker never shows Connect GitHub by mistake. 2026-12-10.)
+    if (ghStale()) { await ghEnsure(); draw(); }
     // (GITHUB IS ONLY ASKED WHEN IT IS CONNECTED, 2026-12-04: disconnected, the request could only answer 409, a red line
     // in the console at every New chat. The picker opens all the same, for a folder on this computer.)
     const r = S.github && S.github.connected ? await call('/github/repos') : { status: 0, data: null };
@@ -472,6 +496,11 @@
       if (!body.isConnected) return;
       const gh = S.github || {}, can = nlCanClone();
       const f = body.querySelector('#cdRpOpenRepo'); if (f) typed = f.value;
+      if (!ghKnown()) {
+        body.innerHTML = '<div class="cd-repos-page">' + ghUnknownHTML('cdRpGh') + '</div>';
+        const t = body.querySelector('#cdRpGhRetry'); if (t) t.onclick = () => { S.ghFail = false; paint(); ask(); };
+        return;
+      }
       if (!gh.connected) {
         body.innerHTML = '<div class="cd-repos-page"><p class="cd-sub">Connect GitHub to see your repositories here and start a chat in one.</p>' +
           '<button type="button" class="cd-btn" id="cdRpConnect">' + ICON.gh + ' Connect GitHub</button>' + (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') + '</div>';
@@ -508,14 +537,18 @@
       await showPicker('new');
       return nlClone(repo);
     };
-    paint();
-    if (S.github && S.github.connected) {
+    // GitHub's status first when unknown or old (never Connect GitHub from a status not yet known), then the repositories.
+    const ask = async () => {
+      if (ghStale()) { await ghEnsure(); paint(); }
+      if (!(S.github && S.github.connected)) return;
       const r = await call('/github/repos');
       repos = (r.status === 200 && r.data && r.data.repos) || [];
       if (r.data && r.data.install && S.github) S.github.install = r.data.install;
       if (r.status !== 200) err = (r.data && r.data.error) || 'Your repositories could not be listed.';
       paint();
-    }
+    };
+    paint();
+    await ask();
   }
   // A REPOSITORY'S NAME from what was typed: owner/name, or its GitHub address.
   function rpName(v) {
@@ -1483,7 +1516,7 @@
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         // GITHUB (live test, 2026-12-10): connect it here (for the repository picker and pull requests), see who, disconnect.
         '<div class="cd-set-head">GitHub</div>' +
-        (S.github && S.github.connected
+        (!ghKnown() ? '<div class="cd-set-row" id="cdSetGh">' + ghUnknownHTML('cdSetGh') + '</div>' : S.github.connected
           ? '<div class="cd-set-row" id="cdSetGh"><span><b>Connected</b><br>As <b id="cdSetGhLogin">' + esc(S.github.login || '') + '</b>. Used to list and clone your repositories.</span><button type="button" class="cd-set-btn" id="cdSetGhOff">Disconnect</button></div>'
           : '<div class="cd-set-row" id="cdSetGh"><span><b>Not connected</b><br>Connect GitHub to list and clone your repositories.</span><button type="button" class="cd-set-btn" id="cdSetGhOn">Connect GitHub</button></div>') +
         // CODE REVIEW, PER REPOSITORY (owner, 2026-12-10, back for local): a pull request opened or pushed to in a repository
@@ -1565,7 +1598,8 @@
       const $ = (id) => box.querySelector('#' + id);
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
-      { const on = $('cdSetGhOn'), off = $('cdSetGhOff');
+      { const on = $('cdSetGhOn'), off = $('cdSetGhOff'), again = $('cdSetGhRetry');
+        if (again) again.onclick = () => { S.ghFail = false; paint(); ghEnsure(true).then(() => { if (box.isConnected) paint(); }); };
         if (on) on.onclick = async () => { on.disabled = true; if (!(await connectGithub())) { err = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; paint(); } };
         if (off) off.onclick = async () => { await disconnectGithub(); if (!(S.github && S.github.connected)) { note = 'GitHub was disconnected.'; err = ''; } paint(); }; }
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
@@ -1602,6 +1636,7 @@
       $('cdSetSkillDesc').onchange =(e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
     };
     paint();
+    if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
     { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
@@ -9208,10 +9243,16 @@
   function nlRepoItemsHTML(attr) {
     const L = S.local || {};
     const gh = S.github && S.github.connected;
+    if (!ghKnown()) { nlAskGh(); return '<p class="cd-nl-note">' + (S.ghFail ? 'GitHub’s status could not be checked. <button type="button" class="cd-btn-2" data-nl-ghretry>Try again</button>' : 'Loading…') + '</p>'; }
     if (!gh) return '<button type="button" role="menuitem" class="cd-nl-item" data-gh-connect data-nl-ghc><span>Connect GitHub</span></button>';
     if (S.repos == null) return '<p class="cd-nl-note">Loading…</p>';
     if (!S.repos.length) return '<p class="cd-nl-note">No repositories yet.</p>';
     return S.repos.map((x) => '<button type="button" role="menuitem" class="cd-nl-item cd-nl-repo" ' + attr + '="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : '') + '>' + ICON.gh + '<span>' + esc(x.repo) + '</span>' + (L.cloning === x.repo ? '<small>Cloning…</small>' : '') + '</button>').join('');
+  }
+  // (GitHub's status unknown on the new-chat screen: asked once, then drawn again; a failed ask shows Try again. 2026-12-10.)
+  function nlAskGh() {
+    if (S.ghAsk || S.ghFail) return;
+    setTimeout(() => { ghEnsure().then(() => draw()); }, 0);
   }
   function nlLoadRepos() {
     if (S.repos != null || S.nlReposLoading || !(S.github && S.github.connected)) return;
@@ -9225,6 +9266,7 @@
     const xs = nlRepoList();
     const row = (on, attrs, ic, label, extra) => '<button type="button" class="cd-nl-card cd-nl-prow' + (on ? ' is-on' : '') + '" aria-pressed="' + on + '" ' + attrs + '>' + ic + '<span class="cd-ell">' + esc(label) + '</span>' + (extra || '') + '</button>';
     const list = !clone ? ''
+      : !ghKnown() ? (nlAskGh(), '<p class="cd-nl-note" id="cdNlGhWait">' + (S.ghFail ? 'GitHub’s status could not be checked. <button type="button" class="cd-btn-2" data-nl-ghretry>Try again</button>' : 'Loading…') + '</p>')
       : !gh ? '<button type="button" class="cd-nl-pbtn" id="cdNlGhConnect" data-gh-connect>' + ICON.gh + '<span>Connect GitHub</span></button>'
       : S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>'
       : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
@@ -12263,6 +12305,7 @@
     on('#cdNlRepoQ', 'input', (e) => { S.nlRepoQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlRepoQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdRcvOpenHere', 'click', (e) => { rcpOpen(e.currentTarget.dataset.rcOpen); });
     on('#cdNlGhConnect, [data-nl-ghc]', 'click', (e) => { e.stopPropagation(); S.nlMenu = ''; connectGithub(); });
+    on('[data-nl-ghretry]', 'click', (e) => { e.stopPropagation(); S.ghFail = false; draw(); ghEnsure(true).then(() => draw()); });
     on('#cdNlAddRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'extra') { S.nlMenu = ''; draw(); } else nlOpenRepos(true); });
     if (S.root) S.root.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlAddExtra(b.getAttribute('data-extra')); }));
     if (S.root) S.root.querySelectorAll('[data-extra-x]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const r = b.getAttribute('data-extra-x'); S.local.extra = (S.local.extra || []).filter((x) => x.repo !== r); draw(); }));
