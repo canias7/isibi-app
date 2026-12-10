@@ -16,8 +16,8 @@ const MAX_PATCH = 400 * 1024;
 
 /** Runs a program in the folder: { code, out, err } (never throws). */
 export function runIn(cwd, env) {
-  return (cmd, args, { timeout = 60000 } = {}) => new Promise((ok) => {
-    execFile(cmd, args, { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0", NO_COLOR: "1" }, timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (e, out, err) => {
+  return (cmd, args, { timeout = 60000, env: extra = null } = {}) => new Promise((ok) => {
+    execFile(cmd, args, { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0", NO_COLOR: "1", ...(extra || {}) }, timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (e, out, err) => {
       ok({ code: e ? (typeof e.code === "number" ? e.code : 127) : 0, out: String(out || ""), err: String(err || (e && e.code === "ENOENT" ? "not found" : "")) });
     });
   });
@@ -67,6 +67,36 @@ export function githubRepoOf(url) {
   const m = /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|ssh:\/\/git@github\.com(?::\d+)?\/|git@github\.com:)([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(String(url || "").trim());
   return m ? m[1] + "/" + m[2] : "";
 }
+// PUSHING WITH THE GITHUB CONNECTION MADE IN THE APP (owner, 2026-12-10: "Yes bro bring it back pls"): like the old cloud
+// chats, a local chat's push, pull and fetch go to GitHub with the person's GitHub connection in Coder (Repositories), not the
+// computer's own git sign-in. Coder's server hands the runner a short-lived token for the one repository (src/coder-envapi.mjs
+// localGitToken), used for that one git command only, through git's environment (GIT_CONFIG_COUNT): never written to disk,
+// never in the remote address or .git/config, never on a command line, never shown to Coder's AI or in what a tool says.
+// Without a GitHub connection in the app, the computer's own git is used, as before.
+export const CONNECT_GITHUB = "Connect GitHub in Repositories to push.";
+/** The environment that gives one git command the token (and turns off the computer's own credential helpers for it). */
+export function githubAuthEnv(token) {
+  const basic = Buffer.from("x-access-token:" + String(token)).toString("base64");
+  return {
+    GIT_CONFIG_COUNT: "4",
+    GIT_CONFIG_KEY_0: "credential.helper", GIT_CONFIG_VALUE_0: "",
+    GIT_CONFIG_KEY_1: "http.https://github.com/.extraheader", GIT_CONFIG_VALUE_1: "Authorization: Basic " + basic,
+    // (An ssh origin goes over https for this one command, so the token can be used.)
+    GIT_CONFIG_KEY_2: "url.https://github.com/.insteadOf", GIT_CONFIG_VALUE_2: "git@github.com:",
+    GIT_CONFIG_KEY_3: "url.https://github.com/.insteadOf", GIT_CONFIG_VALUE_3: "ssh://git@github.com/",
+  };
+}
+/** `auth(repo, write)` (the runner's ask to Coder's server) → { env } (a token), { env: null, none } (no GitHub connection in
+ * the app: the computer's own git), { env: null } (no way to ask) or { error } (refused: nothing is sent). */
+export async function gitAuth(auth, repo, write) {
+  if (typeof auth !== "function" || !repo) return { env: null };
+  let r;
+  try { r = await auth(repo, write === true); } catch { r = null; }
+  if (r && typeof r.token === "string" && r.token) return { env: githubAuthEnv(r.token) };
+  if (r && r.none === true) return { env: null, none: true };
+  return { error: String((r && r.error) || "error: Coder's server could not be reached").replace(/^error: /, "") };
+}
+async function originRepo(run) { const o = await run("git", ["remote", "get-url", "origin"]); return o.code === 0 ? githubRepoOf(o.out) : ""; }
 const FETCHED = new Map();
 const FETCH_EVERY_MS = 60 * 1000;
 async function ghState(run, cwd, dirty) {
@@ -88,10 +118,13 @@ async function ghState(run, cwd, dirty) {
   return { repo, upstream, ahead, behind, dirty };
 }
 /** Asks GitHub for its newer commits, at most once a minute per folder (the card looks often). Never changes the files. */
-async function fetchSome(run, cwd, now = Date.now()) {
+async function fetchSome(run, cwd, auth, now = Date.now()) {
   if (now - (FETCHED.get(cwd) || 0) < FETCH_EVERY_MS) return;
   FETCHED.set(cwd, now);
-  await run("git", ["fetch", "--quiet", "origin"], { timeout: 20000 });
+  const repo = await originRepo(run);
+  const a = repo ? await gitAuth(auth, repo, false) : { env: null };
+  if (a.error) return;
+  await run("git", ["fetch", "--quiet", "origin"], { timeout: 20000, env: a.env });
 }
 const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 /** The branch GitHub opens by default (origin/HEAD), else main or master when there. */
@@ -103,7 +136,7 @@ async function defaultBranch(run) {
 }
 /** PUSH (the person's button): uncommitted work is committed first, then the branch goes to GitHub. For a pull request, a
  * folder on GitHub's default branch moves to a new branch of its own first, so the pull request has something to compare. */
-async function push(run, cwd, body) {
+async function push(run, cwd, body, auth) {
   if (!(await isRepo(run))) return { ok: false, error: "This folder isn't a git repository." };
   const o = await run("git", ["remote", "get-url", "origin"]);
   const repo = o.code === 0 ? githubRepoOf(o.out) : "";
@@ -125,17 +158,22 @@ async function push(run, cwd, body) {
     const c = a.code === 0 ? await run("git", ["commit", "-m", msg]) : a;
     if (c.code !== 0) return { ok: false, error: "Your changes could not be committed" + (/user\.(name|email)|identity/i.test(c.err + c.out) ? ": git doesn't know your name and email yet on this computer." : ".") };
   }
-  const p = await run("git", ["push", "-u", "origin", "HEAD"], { timeout: 120000 });
+  const ga = await gitAuth(auth, repo, true);
+  if (ga.error) return { ok: false, error: ga.error, branch };
+  const p = await run("git", ["push", "-u", "origin", "HEAD"], { timeout: 120000, env: ga.env });
   if (p.code !== 0) {
-    const why = /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer changes on this branch. Pull them first, then push." : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? "GitHub refused the push. Sign in to GitHub with git on this computer, or check you may push to " + repo + "." : "The push didn't go through. Check your connection and try again.";
+    const why = /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer changes on this branch. Pull them first, then push." : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (ga.env ? "GitHub refused the push with your GitHub connection. Check you may push to " + repo + "." : CONNECT_GITHUB) : "The push didn't go through. Check your connection and try again.";
     return { ok: false, error: why, branch };
   }
   return { ok: true, repo, branch, ...(pr ? { url: "https://github.com/" + repo + "/compare/" + (base && base !== branch ? encodeURIComponent(base) + "..." : "") + encodeURIComponent(branch) + "?expand=1" } : {}) };
 }
 /** PULL (the person's button): GitHub's newer commits, only when they fit on top (fast-forward). Never overwrites work here. */
-async function pull(run) {
+async function pull(run, auth) {
   if (!(await isRepo(run))) return { ok: false, error: "This folder isn't a git repository." };
-  const f = await run("git", ["fetch", "--quiet", "origin"], { timeout: 60000 });
+  const repo = await originRepo(run);
+  const a = repo ? await gitAuth(auth, repo, false) : { env: null };
+  if (a.error) return { ok: false, error: a.error };
+  const f = await run("git", ["fetch", "--quiet", "origin"], { timeout: 60000, env: a.env });
   if (f.code !== 0) return { ok: false, error: "GitHub couldn't be reached. Check your connection and try again." };
   const up = await run("git", ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
   if (up.code !== 0) return { ok: false, error: "This branch isn't on GitHub yet, so there is nothing to pull." };
@@ -169,11 +207,11 @@ async function diff(run) {
 }
 
 /** Answers one of GIT_PATHS in the folder: { status, body }. `run` is given by tests. */
-export async function localGit(path, body, { cwd, env = process.env, run = null } = {}) {
+export async function localGit(path, body, { cwd, env = process.env, run = null, auth = null } = {}) {
   const R = run || runIn(cwd, env);
   const p = String(path || "").split("?")[0];
-  if (p === "/git/changes" && body && body.fetch === true) await fetchSome(R, cwd);
-  const b = p === "/git/changes" ? await changes(R, cwd) : p === "/git/diff" ? await diff(R) : p === "/git/push" ? await push(R, cwd, body) : p === "/git/pull" ? await pull(R) : null;
+  if (p === "/git/changes" && body && body.fetch === true) await fetchSome(R, cwd, auth);
+  const b = p === "/git/changes" ? await changes(R, cwd) : p === "/git/diff" ? await diff(R) : p === "/git/push" ? await push(R, cwd, body, auth) : p === "/git/pull" ? await pull(R, auth) : null;
   return b ? { status: 200, body: b } : { status: 404, body: { error: "not found" } };
 }
 
@@ -229,7 +267,7 @@ export function protectedWhy(branch, def) {
  * push_branch / pull_request's push in a local GitHub chat (deps.pushNow): onto the chat's own branch, commits what is on the
  * disk, pushes that branch only. → { ok, pushed, changed, sha, branch } or { ok: false, why, changed?, sha? }.
  */
-export async function localPushNow(run, { chat, message = "" } = {}) {
+export async function localPushNow(run, { chat, message = "", auth = null } = {}) {
   const o = await run("git", ["remote", "get-url", "origin"]);
   const repo = o.code === 0 ? githubRepoOf(o.out) : "";
   if (!repo) return { ok: false, why: "error: this folder has no GitHub repository to push to" };
@@ -247,9 +285,11 @@ export async function localPushNow(run, { chat, message = "" } = {}) {
     changed = true;
   }
   const sha = (await run("git", ["rev-parse", "HEAD"])).out.trim();
-  const p = await run("git", ["push", "-u", "origin", "HEAD:refs/heads/" + branch], { timeout: 120000 });
+  const a = await gitAuth(auth, repo, true);
+  if (a.error) return { ok: false, why: "error: " + a.error, changed, sha, branch };
+  const p = await run("git", ["push", "-u", "origin", "HEAD:refs/heads/" + branch], { timeout: 120000, env: a.env });
   if (p.code !== 0) {
-    const why = /protected branch|GH006/i.test(p.err) ? "GitHub refused: " + branch + " is protected" : /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer commits on " + branch : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? "GitHub refused the push (sign in to GitHub with git on this computer)" : "the push didn't go through";
+    const why = /protected branch|GH006/i.test(p.err) ? "GitHub refused: " + branch + " is protected" : /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer commits on " + branch : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (a.env ? "GitHub refused the push with the person's GitHub connection (may they push to " + repo + "?)" : CONNECT_GITHUB) : "the push didn't go through";
     return { ok: false, why: "error: " + why, changed, sha, branch };
   }
   return { ok: true, pushed: !/Everything up-to-date/i.test(p.err + p.out), changed, sha, branch, repo };

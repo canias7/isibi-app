@@ -14,6 +14,7 @@ import { artifactNow } from "./coder-artifacts.mjs";
 import { commentsNow } from "./coder-artifact-live.mjs";
 import { resourceCall, connectorWait } from "./coder-mcp.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
+import { appJwt } from "./coder-mentions.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
@@ -121,6 +122,8 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   const action = String(body.action || "");
   // (A LOCAL GITHUB CHAT'S DRAFT PULL REQUEST, 2026-12-10: opened here with the person's GitHub sign-in; no token leaves.)
   if (action === "pull_request" && typeof body.localRepo === "string") return answer(await localPrOpen(env, bucket, uid, id, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch }));
+  // (A LOCAL GITHUB CHAT'S PUSH, PULL AND FETCH, 2026-12-10: a short-lived token for the one repository, for one git command.)
+  if (action === "git_token") return answer(await localGitToken(env, bucket, uid, body, { fetchFn: (deps && deps.fetchFn) || fetch, appJwtFn: (deps && deps.appJwtFn) || appJwt }));
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
@@ -219,6 +222,43 @@ export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = 
   return r;
 }
 const REPO_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * A LOCAL CHAT'S GIT TOKEN (owner, 2026-12-10: "Yes bro bring it back pls"): a local chat pushes, pulls and fetches with the
+ * GitHub connection the person made in Coder, as the old cloud chats did, not the computer's own git sign-in. Asked by the
+ * desktop app's runner (handleLocalEnv's checks: signed in, in CODER_USERS, the app's credential, one of their local chats),
+ * for ONE repository, only when their GitHub connection can see it (and push to it, for `write`). The token is Coder's GitHub
+ * App's installation token limited to that one repository, Contents only (read, or read and write), lasting an hour; where
+ * the App can't make one (not installed on it, no App key), the person's own GitHub connection token. The runner uses it for
+ * one git command, through git's environment (container/local-git.mjs gitAuth); it is never logged or kept here.
+ * → { token, kind, expires? } | { none: true } (no GitHub connection: the computer's own git) | { error }.
+ */
+export async function localGitToken(env, bucket, uid, body, { fetchFn = fetch, appJwtFn = appJwt } = {}) {
+  const repo = String((body && body.repo) || "").trim();
+  if (!REPO_NAME.test(repo)) return { error: "error: this folder's GitHub repository could not be read" };
+  const write = !!(body && body.write === true);
+  const t = await userToken(env, bucket, uid, { fetchFn });
+  if (!t) return { none: true };
+  const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
+  if (!acc.ok) return { error: "error: your GitHub connection can't reach " + repo + ". Is Coder's GitHub App installed on it? (Repositories)" };
+  if (write && acc.readOnly) return { error: "error: your GitHub connection can read " + repo + " but not push to it" };
+  const fn = String((acc.data && acc.data.full_name) || "");
+  const name = REPO_NAME.test(fn) ? fn : repo;
+  const jwt = await Promise.resolve().then(() => appJwtFn(env)).catch(() => null);
+  if (jwt) {
+    const h = { authorization: "Bearer " + jwt, accept: "application/vnd.github+json", "user-agent": "gofarther-coder" };
+    try {
+      const i = await fetchFn("https://api.github.com/repos/" + name + "/installation", { headers: h });
+      const ij = i.ok ? await i.json().catch(() => null) : null;
+      if (ij && Number(ij.id) > 0) {
+        const r = await fetchFn("https://api.github.com/app/installations/" + Number(ij.id) + "/access_tokens", { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ repositories: [name.split("/")[1]], permissions: { contents: write ? "write" : "read" } }) });
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        if (j && typeof j.token === "string" && j.token) return { token: j.token, kind: "app", ...(typeof j.expires_at === "string" ? { expires: j.expires_at } : {}) };
+      }
+    } catch { /* the person's own connection instead */ }
+  }
+  return { token: t.token, kind: "user" };
+}
 
 /**
  * pull_request's answer, mid-turn (2026-11-16): the chat's pull request in `body.repo` (one of its other repositories) or its

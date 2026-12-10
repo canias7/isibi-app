@@ -3418,6 +3418,22 @@ and saves `meta.pr` so Recents shows the number. The chat shows "Pushed to the b
 opened …". `gh pr merge` and GitHub's merge API are refused (`aiMergeWhy`). Auto-fix, @coder and review: the next section.
 Tests: `test/gh-tools-local-1210.test.mjs`.
 
+**Pushing with the GitHub connection made in the app (2026-12-10).** Push and Pull on the Changes card, Create PR,
+`push_branch`, and the card's "GitHub has newer changes" fetch use the person's GitHub connection in Coder, as the old
+cloud chats did, not the computer's own git sign-in. Before each such git command the runner asks the Worker
+(`/api/coder/environment`, action `git_token` with `repo` and `write`; `src/coder-envapi.mjs` `localGitToken`; the same
+checks as every local call: signed in, `CODER_USERS`, the desktop credential, one of their local chats). The Worker answers
+only when the person's connection can see that repository (and push to it, for `write`): an installation token of the
+GitHub App limited to that one repository with Contents read or write (an hour), or, where the App can't make one, the
+person's own connection token; `{ none: true }` when they never connected GitHub. The runner gives the token to that one
+git command through its environment (`GIT_CONFIG_COUNT`: an `http.https://github.com/.extraheader` and an empty
+`credential.helper`, ssh origins sent over https; `container/local-git.mjs` `githubAuthEnv`, `gitAuth`): never on a command
+line, in the remote address, in `.git/config` or on disk, never logged, never in what a tool or the AI sees. With no
+connection, the computer's own git is used, and a refused push says "Connect GitHub in Repositories to push." Every other
+safety stays (asked first, the chat's own branch, never the default branch, no merges). Not yet: cloning a private
+repository on the desktop (`desktop/folders.js` `clone`) still uses the computer's own git. Tests:
+`test/gh-push-token-1210.test.mjs`.
+
 ## GitHub automation for local GitHub chats (2026-12-10)
 
 Create PR, Auto-fix, @coder on a pull request, code review and GitHub-event Schedule tasks are back, for local GitHub

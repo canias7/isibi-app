@@ -2598,15 +2598,17 @@ export function commandBase(home, dir) { return LOCAL_ENV ? { ...LOCAL_ENV } : c
  * push_branch and pull_request), `beforeChange` (onto the chat's own branch, once) and `pushNow` (local-git.mjs localPushNow).
  * Any other folder: none.
  */
-export function localGhDeps(dir, chat, env) {
+export function localGhDeps(dir, chat, env, server = null) {
   const repo = localGithubRepoSync(dir, env);
   if (!repo) return {};
   const run = gitRunIn(dir, env);
   let moved = null;
+  // (push_branch's push with the GitHub connection made in the app, 2026-12-10: local-git.mjs gitAuth.)
+  const auth = typeof server === "function" ? (r, write) => server({ action: "git_token", repo: r, write: write === true }) : null;
   return {
     localGh: { repo },
     beforeChange: () => (moved = moved || ensureChatBranch(run, chat).then((r) => { if (!r.ok) moved = null; return r; })),
-    pushNow: (message) => localPushNow(run, { chat, message }),
+    pushNow: (message) => localPushNow(run, { chat, message, auth }),
   };
 }
 // THE PERSON'S REAL HOME IN A LOCAL CHAT (2026-12-03): where their user-level files are (Claude Code's settings docs: "User
@@ -7526,7 +7528,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         // A LOCAL GITHUB CHAT (2026-12-10: a folder cloned from github.com): its own branch from the first change, and
         // push_branch / pull_request's push, with the person's own git (local-git.mjs; always asked first in coder-agent.mjs).
-        ...(LOCAL && !gloopy ? localGhDeps(dir, project, commandBase(home, dir)) : {}),
+        ...(LOCAL && !gloopy ? localGhDeps(dir, project, commandBase(home, dir), typeof localServer === "function" ? localServer : null) : {}),
         ...(body.readOnly === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
         boxDown: t.boxDown || "",

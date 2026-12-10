@@ -772,10 +772,13 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
     return cps.get(chat);
   };
+  // (THE GITHUB CONNECTION MADE IN THE APP, for this folder's push, pull and fetch, 2026-12-10: a short-lived token for the
+  // one repository from Coder's server, per git command; local-git.mjs gitAuth.)
+  const gitTokenFn = via ? (repo, write) => envCaller(via, fetchFn)({ action: "git_token", repo, write: write === true }) : null;
   async function createPr(body) {
     if (!via) return { ok: false, error: "Sign in again in the desktop app, then try again." };
     const title = String((body && body.title) || "").trim().slice(0, 200) || "Changes from Coder";
-    const pushed = await localPushNow(gitRunIn(real, cmdEnv), { chat, message: title }).catch(() => ({ ok: false, why: "error: the push didn't go through" }));
+    const pushed = await localPushNow(gitRunIn(real, cmdEnv), { chat, message: title, auth: gitTokenFn }).catch(() => ({ ok: false, why: "error: the push didn't go through" }));
     if (!pushed.ok) return { ok: false, error: String(pushed.why || "The push didn't go through.").replace(/^error: /, ""), branch: pushed.branch || "" };
     const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 8000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
@@ -794,7 +797,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       const p = String(path || "").split("?")[0];
       if (!LOCAL_PATHS.has(p)) return { status: 403, body: { error: "not allowed" } };
       // (The Changes card and its diff: the person's own git in the folder, read only, local-git.mjs. 2026-12-02.)
-      if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
+      if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv, auth: gitTokenFn });
       // CREATE PR ON THE CHANGES CARD (owner, 2026-12-10, back as it was): the person's own click, after the page asked
       // first. The work goes onto the chat's own branch and is pushed (local-git.mjs localPushNow, never the default
       // branch), then Coder's server opens a DRAFT pull request with the person's GitHub sign-in (src/coder-envapi.mjs

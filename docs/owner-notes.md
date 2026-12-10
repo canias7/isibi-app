@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Local GitHub chats push with your GitHub connection in Coder, not the computer's git
+
+- **What you asked:** "Yes bro bring it back pls". Create PR had committed on the chat's branch, then failed with "GitHub
+  refused the push (sign in to GitHub with git on this computer)".
+- **What changed:** Push, Pull, Create PR, Coder's push_branch and the "GitHub has newer changes" check now use the GitHub
+  connection you made in Coder (Repositories), like the old cloud chats. For each one, Coder's server gives the app a
+  short-lived key for just that one repository (only if your connection can reach it, and push to it for a push). The key
+  is used for that one git command and then forgotten: it is never saved on the computer, never put in the repository's
+  settings, never shown to the AI.
+- **No GitHub connection in Coder:** the computer's own git is used as before; if GitHub refuses, it says "Connect GitHub
+  in Repositories to push."
+- **Still the same:** it always asks before pushing (even in Auto), works on the chat's own branch, never pushes the main
+  branch, never merges.
+- **Not done yet:** cloning a private repository on the desktop still uses the computer's own git (that part is in the
+  desktop app itself and would need a new desktop build).
+
 ## 2026-12-10: Signed out, gofarther.dev (and the desktop app) no longer reloads itself over and over
 
 - **What happened:** with nobody signed in, the page reloaded about four times a second and stayed blank, in the desktop

@@ -104,7 +104,7 @@ test("the git paths are allowed by the runner and the desktop app, and nothing e
   for (const p of RUN.LOCAL_PATHS) assert.ok(PATHS.has(p), p);
   assert.deepEqual([...PATHS].filter((p) => !RUN.LOCAL_PATHS.has(p)).sort(), ["/git/merge", "/git/prstatus"]);
   const src = readFileSync(join(here, "../container/coder-local.mjs"), "utf8");
-  assert.match(src, /if \(GIT_PATHS\.includes\(p\)\) return localGit\(p, body, \{ cwd: real, env: cmdEnv \}\);/);
+  assert.match(src, /if \(GIT_PATHS\.includes\(p\)\) return localGit\(p, body, \{ cwd: real, env: cmdEnv, auth: gitTokenFn \}\);/);
   // Never Coder's own GitHub key: the module reaches no server.
   const g = readFileSync(join(here, "../container/local-git.mjs"), "utf8");
   assert.doesNotMatch(g, /fetch\(|GITHUB_TOKEN|installation/);
