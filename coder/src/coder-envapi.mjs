@@ -7,7 +7,7 @@
  * Nothing here looks up or changes a cloud environment any more.
  */
 import { modelPass } from "./coder-model-gate.mjs";
-import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt } from "./coder-github.mjs";
+import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt, repoAccess, gh } from "./coder-github.mjs";
 import { chatLinkFor, madeWith, prStillOpen, noPrNote } from "./coder-routes.mjs";
 import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
@@ -119,6 +119,8 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   const action = String(body.action || "");
+  // (A LOCAL GITHUB CHAT'S DRAFT PULL REQUEST, 2026-12-10: opened here with the person's GitHub sign-in; no token leaves.)
+  if (action === "pull_request" && typeof body.localRepo === "string") return answer(await localPrOpen(env, bucket, uid, id, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch }));
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
@@ -186,6 +188,37 @@ export async function prReviewNow(env, bucket, uid, meta, body, { fetchFn = fetc
   const x = await postReview(g.token, g.repo, g.n, { summary: String(body.summary || "").slice(0, 4000), comments }, fetchFn).catch(() => null);
   return x && x.ok ? { ok: true, text: "Review posted on pull request #" + g.n + (x.inline ? "" : " (as one comment: GitHub took no line comments)") + ": " + String(x.url || "") } : { error: "error: GitHub did not post the review on pull request #" + g.n };
 }
+
+/**
+ * A LOCAL GITHUB CHAT'S pull_request (2026-12-10, the cloud's tool brought back): the runner pushed the chat's own branch with
+ * the person's git; here, with the person's GitHub sign-in (held encrypted, never sent out), a DRAFT pull request is opened
+ * from it into the repository's default branch (or the base asked for), or the chat's open one updated. Refused: a repository
+ * the person may not push to, a head that is the default branch or a protected branch. The number is saved on the chat
+ * (meta.pr), so Recents shows it. Never merges. → prOpenNow's answer, or { error }.
+ */
+export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = fetch } = {}) {
+  const repo = String(body.localRepo || "").trim();
+  if (!REPO_NAME.test(repo)) return { error: "error: this folder's GitHub repository could not be read" };
+  const head = branchNameOk(body.head);
+  if (!head) return { error: "error: the chat's branch is not on GitHub yet" };
+  const t = await userToken(env, bucket, uid, { fetchFn });
+  if (!t) return { error: "error: the owner's GitHub connection has ended; they sign in to GitHub again on gofarther.dev" };
+  const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
+  if (!acc.ok) return { error: "error: GitHub shows the owner no repository " + repo + "; is Coder's GitHub App installed on it?" };
+  if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
+  const def = String((acc.data && acc.data.default_branch) || "");
+  if (head === def) return { error: "error: " + head + " is the default branch; Coder never opens a pull request from it or pushes to it" };
+  const b = await gh(t.token, "/repos/" + repo + "/branches/" + encodeURIComponent(head), { fetchFn }).catch(() => null);
+  if (b && b.ok && b.data && b.data.protected === true) return { error: "error: " + head + " is a protected branch; Coder never pushes to it or merges into it" };
+  const mine = meta.pr && meta.prRepo === repo && meta.prHead === head ? meta.pr : null;
+  const r = await prOpenNow(env, bucket, uid, id, { ...meta, repo, branch: head, base: def, repos: [], readOnly: false, pr: mine }, { ...body, repo: "", branch: "", draft: true }, { fetchFn, token: t.token });
+  if (r && Number.isInteger(r.number) && r.number > 0) {
+    const cur = (await getJson(bucket, metaKey(uid, id), null)) || meta;
+    await bucket.put(metaKey(uid, id), JSON.stringify({ ...cur, pr: { number: r.number, url: r.url }, prRepo: repo, prHead: head }), { httpMetadata: { contentType: "application/json" } });
+  }
+  return r;
+}
+const REPO_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 
 /**
  * pull_request's answer, mid-turn (2026-11-16): the chat's pull request in `body.repo` (one of its other repositories) or its

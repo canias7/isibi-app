@@ -87,7 +87,7 @@ try {
   while (Date.now() < until && !(st && st.result)) {
     st = (await r.call("GET", "/state?project=" + CHAT + "&since=0")).body;
     // (A card: answered yes, as the person would.)
-    if (st && st.asking && spec.answer !== false) await r.call("POST", "/answer", { project: CHAT, choice: "yes", pid: st.asking.pid });
+    if (st && st.asking && spec.answer !== false) await r.call("POST", "/answer", { project: CHAT, choice: "yes", pid: typeof st.asking === "string" ? st.asking : st.asking.pid });
     await new Promise((ok) => setTimeout(ok, 40));
   }
   out.events = ((st && st.events) || []).map((e) => JSON.parse(JSON.stringify(e)));

@@ -4,7 +4,7 @@
 // (NO GITHUB HERE, owner, 2026-12-05: Create PR, the pull request's status and "Merge when ready" were removed with the card's
 // button: /git/pr, /git/prstatus and /git/merge are gone. Coder itself may still run git and gh in a command when asked.)
 // (GITHUB AGAIN, 2026-12-10, the owner's plan: /git/push and /git/pull, run only from the person's own buttons on the card.)
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -184,5 +184,79 @@ export function aiPushWhy(command) {
   const s = String(command || "");
   if (/(^|[^\w.-])gh\s+pr\s+create\b/.test(s)) return "Opening a pull request on GitHub always asks first.";
   if (/(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b/.test(s)) return "Pushing to GitHub always asks first.";
+  return "";
+}
+
+// A LOCAL GITHUB CHAT'S OWN BRANCH, PUSH AND PULL REQUEST (2026-12-10, the cloud's GitHub tools brought back for local chats):
+// a chat whose folder is a clone with a github.com origin works on a branch of its own, coder/<chat>, from its first change, and
+// never commits to GitHub's default branch. Coder's push_branch pushes that branch (always asked first: coder-agent.mjs
+// pushGate), and pull_request opens a draft pull request through Coder's server, which holds the person's GitHub sign-in.
+// The default branch counts as protected: nothing is ever pushed to it from here, and nothing is merged.
+/** The chat's own branch: coder/<the chat's id, short>. */
+export function chatBranchFor(chat) {
+  const id = String(chat || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 12);
+  return "coder/" + (id || stamp());
+}
+/** owner/repo of the folder's github.com origin, found at once (the tools are offered only for such a folder), or "". */
+export function localGithubRepoSync(cwd, env = process.env) {
+  try {
+    return githubRepoOf(execFileSync("git", ["remote", "get-url", "origin"], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0" }, timeout: 10000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).toString());
+  } catch { return ""; }
+}
+/**
+ * Moves the folder onto the chat's own branch when it is on GitHub's default branch (or on no branch), carrying the
+ * uncommitted work with it; another branch the person chose is kept. → { ok, branch, moved } or { ok: false, why }.
+ */
+export async function ensureChatBranch(run, chat) {
+  if (!(await isRepo(run))) return { ok: false, why: "This folder isn't a git repository." };
+  const cur = (await run("git", ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim();
+  const def = await defaultBranch(run);
+  if (cur && cur !== "HEAD" && cur !== def && !protectedWhy(cur, def)) return { ok: true, branch: cur, moved: false };
+  const want = chatBranchFor(chat);
+  const has = await run("git", ["rev-parse", "--verify", "-q", "refs/heads/" + want]);
+  const s = has.code === 0 ? await run("git", ["switch", want]) : await run("git", ["switch", "-c", want]);
+  if (s.code !== 0) return { ok: false, why: "The chat's own branch " + want + " could not be made, so nothing was committed on " + (def || "the default branch") + "." };
+  return { ok: true, branch: want, moved: true };
+}
+/** Whether a branch may be pushed to from a chat: never GitHub's default branch (nor main or master). "" or the reason. */
+export function protectedWhy(branch, def) {
+  const b = String(branch || "");
+  if (!b || b === "HEAD") return "error: this folder isn't on a branch";
+  if ((def && b === def) || b === "main" || b === "master") return "error: " + b + " is a protected branch; Coder never pushes to it or merges into it. The work stays on the chat's own branch.";
+  return "";
+}
+/**
+ * push_branch / pull_request's push in a local GitHub chat (deps.pushNow): onto the chat's own branch, commits what is on the
+ * disk, pushes that branch only. → { ok, pushed, changed, sha, branch } or { ok: false, why, changed?, sha? }.
+ */
+export async function localPushNow(run, { chat, message = "" } = {}) {
+  const o = await run("git", ["remote", "get-url", "origin"]);
+  const repo = o.code === 0 ? githubRepoOf(o.out) : "";
+  if (!repo) return { ok: false, why: "error: this folder has no GitHub repository to push to" };
+  const e = await ensureChatBranch(run, chat);
+  if (!e.ok) return { ok: false, why: "error: " + e.why };
+  const branch = e.branch;
+  const no = protectedWhy(branch, await defaultBranch(run));
+  if (no) return { ok: false, why: no };
+  let changed = false;
+  const st = await run("git", ["status", "--porcelain"]);
+  if (st.code === 0 && st.out.trim()) {
+    const a = await run("git", ["add", "-A"]);
+    const c = a.code === 0 ? await run("git", ["commit", "-m", String(message || "").trim().slice(0, 200) || "Changes from Coder"]) : a;
+    if (c.code !== 0) return { ok: false, why: "error: the changes could not be committed" + (/user\.(name|email)|identity/i.test(c.err + c.out) ? ": git doesn't know the person's name and email on this computer" : "") };
+    changed = true;
+  }
+  const sha = (await run("git", ["rev-parse", "HEAD"])).out.trim();
+  const p = await run("git", ["push", "-u", "origin", "HEAD:refs/heads/" + branch], { timeout: 120000 });
+  if (p.code !== 0) {
+    const why = /protected branch|GH006/i.test(p.err) ? "GitHub refused: " + branch + " is protected" : /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer commits on " + branch : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? "GitHub refused the push (sign in to GitHub with git on this computer)" : "the push didn't go through";
+    return { ok: false, why: "error: " + why, changed, sha, branch };
+  }
+  return { ok: true, pushed: !/Everything up-to-date/i.test(p.err + p.out), changed, sha, branch, repo };
+}
+/** Merging from a local chat is refused, as the cloud refused it (gh pr merge, or GitHub's merge API): the reason, or "". */
+export function aiMergeWhy(command) {
+  const s = String(command || "");
+  if (/(^|[^\w.-])gh\s+pr\s+merge\b/.test(s) || /(^|[^\w.-])gh\s+api\b[^\n;|&]*\/pulls\/\d+\/merge\b/.test(s)) return "Coder never merges a pull request; the person merges it on GitHub.";
   return "";
 }

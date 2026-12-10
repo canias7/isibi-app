@@ -4,6 +4,24 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Coder's own GitHub tools back in local GitHub chats (push_branch, pull_request)
+
+- **For a local chat whose folder is a GitHub clone** (its git origin is on github.com), Coder has its two cloud GitHub
+  tools again: **push_branch** and **pull_request**. Other folders don't get them.
+- **Its own branch.** On the chat's first change (a file edit, or a commit of Coder's), the folder moves off GitHub's main
+  branch onto `coder/<chat id>`, taking the uncommitted work with it. If you were already on another branch of your own,
+  it stays there. Coder never commits to the main branch.
+- **push_branch always asks you first**, every time, in every mode (Auto and Bypass too); no rule skips it. Yes: it
+  commits what's on disk and pushes the chat's branch; the chat says "Pushed to the branch …".
+- **pull_request also asks first**, then pushes and opens a **draft** pull request through Coder's server, which uses
+  your GitHub sign-in (the key never leaves the server; the desktop app proves it's yours with its own credential). The
+  chat says "Draft pull request #N opened …" with the link, and the number shows next to the chat in Recents.
+- **Protected branches:** the main branch (and main/master) is never pushed to; GitHub's protected branches are refused
+  for a pull request; Coder never merges (`gh pr merge` is refused).
+- Not built now: auto-fix, @coder, code review.
+- Tests: `coder/test/gh-tools-local-1210.test.mjs` (real git against local bare repositories; the server's route with
+  the desktop credential and a mocked GitHub; the real local runner, asking first even in Auto and Bypass).
+
 ## 2026-12-10: GitHub in local chats (Folder | GitHub, Push, Pull request, Pull)
 
 - **New local chat: a "Folder | GitHub" switch.** Folder: Open folder… or No folder, as before. GitHub: your

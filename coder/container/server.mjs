@@ -93,6 +93,7 @@ import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText } from "./coder-se
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
+import { localGithubRepoSync, ensureChatBranch, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
 /** The owner's own command in Gloopy's terminal (2026-11-12) is ended after this many seconds. */
@@ -2591,6 +2592,22 @@ let LOCAL_ENV = null;
 export function setLocalEnv(e) { LOCAL_ENV = e && typeof e === "object" ? Object.freeze({ ...e }) : null; }
 /** What a command's environment starts from: the person's own (local), else the cloud machine's presets. */
 export function commandBase(home, dir) { return LOCAL_ENV ? { ...LOCAL_ENV } : cleanEnv(home || dir); }
+/**
+ * A LOCAL GITHUB CHAT'S DEPS (2026-12-10): for a folder whose origin is on github.com, `localGh` (its repository, which offers
+ * push_branch and pull_request), `beforeChange` (onto the chat's own branch, once) and `pushNow` (local-git.mjs localPushNow).
+ * Any other folder: none.
+ */
+export function localGhDeps(dir, chat, env) {
+  const repo = localGithubRepoSync(dir, env);
+  if (!repo) return {};
+  const run = gitRunIn(dir, env);
+  let moved = null;
+  return {
+    localGh: { repo },
+    beforeChange: () => (moved = moved || ensureChatBranch(run, chat).then((r) => { if (!r.ok) moved = null; return r; })),
+    pushNow: (message) => localPushNow(run, { chat, message }),
+  };
+}
 // THE PERSON'S REAL HOME IN A LOCAL CHAT (2026-12-03): where their user-level files are (Claude Code's settings docs: "User
 // settings are defined in ~/.claude/settings.json", ~/.claude/CLAUDE.md and ~/.claude/rules/, ~/.claude/skills/,
 // ~/.claude/agents/), read as the project's files are, and where an @~/ import in an instruction file leads. "" in the cloud,
@@ -7501,6 +7518,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (a && a.op === "sweep") { const removed = []; for (const d of w.dirs) { const r = await worktreeNow({ ...a, ...w, main: d }); if (r && Array.isArray(r.removed)) removed.push(...r.removed); } return { ok: true, removed }; }
           return worktreeNow({ ...a, ...w });
         },
+        // A LOCAL GITHUB CHAT (2026-12-10: a folder cloned from github.com): its own branch from the first change, and
+        // push_branch / pull_request's push, with the person's own git (local-git.mjs; always asked first in coder-agent.mjs).
+        ...(LOCAL && !gloopy ? localGhDeps(dir, project, commandBase(home, dir)) : {}),
         ...(body.readOnly === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
         boxDown: t.boxDown || "",

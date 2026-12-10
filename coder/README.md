@@ -3389,6 +3389,21 @@ Code: `container/coder-sandbox-config.mjs` (settings),
 `test/sandbox-page-1205.test.mjs`, and SB1 to SB8 in
 `test/local-safe-1202.test.mjs`.
 
+## GitHub tools in a local GitHub chat (2026-12-10)
+
+A local chat whose folder's `origin` is on github.com gets the cloud's `push_branch` and `pull_request` back
+(`container/coder-agent.mjs` `LOCAL_GH_TOOLS`, `localToolOff`; the runner's deps from `container/server.mjs`
+`localGhDeps`). Its own branch: before the first edit (or a `git commit` of Coder's) the folder moves off the default
+branch onto `coder/<chat id, 12 characters>` with the work (`local-git.mjs` `ensureChatBranch`); a branch the person
+chose is kept. `push_branch` and `pull_request` always ask first, in every mode, Auto and Bypass too (`pushGate`, a
+`strict` card), then push only that branch with the person's git (`localPushNow`; the default branch, main and master
+count as protected). `pull_request` then calls Coder's Worker (`/api/coder/environment`, action `pull_request` with
+`localRepo` and `head`, `src/coder-envapi.mjs` `localPrOpen`) with the desktop credential; the Worker opens a draft pull
+request with the person's sealed GitHub token, refuses a read-only repository, the default branch and a protected head,
+and saves `meta.pr` so Recents shows the number. The chat shows "Pushed to the branch …" and "Draft pull request #N
+opened …". `gh pr merge` and GitHub's merge API are refused (`aiMergeWhy`). No auto-fix, @coder or review here.
+Tests: `test/gh-tools-local-1210.test.mjs`.
+
 ## The GitHub App
 
 Registered: **gofarther-coder** (Client ID `Iv23li7CSEGqBSxEqQU7`), installable by
