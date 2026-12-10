@@ -72,7 +72,9 @@ test("NP1 the runner has no Create PR, pull request status or merge: the three p
     for (const p of ["/git/pr", "/git/prstatus", "/git/merge"]) {
       const r = await G.localGit(p, { title: "Fix login redirect", feedback: true }, { cwd: w, env });
       assert.deepEqual(r, { status: 404, body: { error: "not found" } }, p);
-      assert.equal(RUN.LOCAL_PATHS.has(p), false, p + " is not a path the runner answers");
+      // (CREATE PR BACK, owner 2026-12-10: /git/pr is the runner's own again, coder-local.mjs createPr, which pushes the
+      // chat's branch and opens a draft through Coder's server; never gh. gh-auto-1210.test.mjs.)
+      assert.equal(RUN.LOCAL_PATHS.has(p), p === "/git/pr", p);
     }
     // The card's own two paths, with gh there: read only, and gh is not asked anything.
     assert.equal((await G.localGit("/git/changes", null, { cwd: w, env })).body.files.length, 2);
@@ -100,7 +102,7 @@ test("the git paths are allowed by the runner and the desktop app, and nothing e
   for (const p of G.GIT_PATHS) assert.ok(PATHS.has(p), p);
   // (2026-12-05: the app's own list still names the three removed paths until its next build; the runner refuses them.)
   for (const p of RUN.LOCAL_PATHS) assert.ok(PATHS.has(p), p);
-  assert.deepEqual([...PATHS].filter((p) => !RUN.LOCAL_PATHS.has(p)).sort(), ["/git/merge", "/git/pr", "/git/prstatus"]);
+  assert.deepEqual([...PATHS].filter((p) => !RUN.LOCAL_PATHS.has(p)).sort(), ["/git/merge", "/git/prstatus"]);
   const src = readFileSync(join(here, "../container/coder-local.mjs"), "utf8");
   assert.match(src, /if \(GIT_PATHS\.includes\(p\)\) return localGit\(p, body, \{ cwd: real, env: cmdEnv \}\);/);
   // Never Coder's own GitHub key: the module reaches no server.
@@ -125,13 +127,14 @@ test("the page: the card in the details panel and the diff with comments; no Cre
   // GONE (owner, 2026-12-05), from the page's code and both stylesheets.
   const card = js.slice(js.indexOf("  // A LOCAL CHAT'S CHANGES (2026-12-02"), js.indexOf("  function deskPanesCardHTML")).split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");   // (its code, not its notes)
   assert.ok(card.length > 2000);
-  for (const gone of ["Create PR", "Creating PR", "/git/pr", "/git/merge", "prstatus", "lprCreate", "lprMerge", "lprAutofix", "lprAf", "lprTick", "lprGhHTML", "gh auth login", "cli.github.com", "Install gh", "Merge when ready<", "Auto-fix<", "Pull request menu", "Nothing changed since the pull request", "data-lpr=\"create\"", "data-lpr=\"menu\""]) {
+  // (Create PR, its row and Auto-fix are back, 2026-12-10, gh-auto-1210.test.mjs; gh, merge and the ⋮ menu stay gone.)
+  for (const gone of ["/git/merge", "prstatus", "lprCreate", "lprMerge", "lprAutofix", "lprAf", "lprTick", "lprGhHTML", "gh auth login", "cli.github.com", "Install gh", "Merge when ready<", "Pull request menu", "Nothing changed since the pull request", "data-lpr=\"create\"", "data-lpr=\"menu\""]) {
     assert.equal(card.includes(gone), false, "in the card's code: " + gone);
   }
-  for (const gone of ["/git/pr'", "/git/prstatus", "/git/merge", "lprGhHTML", "lprCreate", "lprMerge", "lprAutofix", "coder.lprAutofix", "Install the GitHub command-line tool", "Sign in to the GitHub command-line tool", "gh auth login", "cli.github.com", "data-lpr=\"create\"", "Create PR uses"]) {
+  for (const gone of ["/git/prstatus", "/git/merge", "lprGhHTML", "lprCreate", "lprMerge", "lprAutofix", "coder.lprAutofix", "Install the GitHub command-line tool", "Sign in to the GitHub command-line tool", "gh auth login", "cli.github.com", "data-lpr=\"create\"", "Create PR uses"]) {
     assert.equal(js.includes(gone), false, "on the page: " + gone);
   }
-  for (const c of [".cd-lpr-pr", ".cd-lpr-prrow", ".cd-lpr-menu", ".cd-lpr-mi", ".cd-lpr-tog", ".cd-lpr-over", ".cd-lpr-dlg", ".cd-lpr-ons", ".cd-lpr-dots", ".cd-lpr-check", ".cd-lpr-why", ".cd-lpr-b2", ".cd-lpr-cmd"]) {
+  for (const c of [".cd-lpr-menu", ".cd-lpr-over", ".cd-lpr-dlg", ".cd-lpr-ons", ".cd-lpr-dots", ".cd-lpr-check", ".cd-lpr-why", ".cd-lpr-b2", ".cd-lpr-cmd"]) {
     assert.equal(css.includes(c), false, "coder.css: " + c); assert.equal(dark.includes(c), false, "coder-dark.css: " + c);
   }
 });

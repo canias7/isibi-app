@@ -162,6 +162,7 @@ const BRIDGE = `(() => { window.__calls = []; let ev = [];
       if (p === '/state') { ev.push({ type: 'text', text: 'Done.' }); return { status: 200, body: { running: false, events: ev.slice(0), next: ev.length, result: { status: 'done', messages: [] } } }; }
       if (p === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
       if (p === '/git/changes') { const g = window.__gh; return { status: 200, body: { ok: true, repo: true, branch: 'main', add: g.dirty ? 2 : 0, del: 0, files: g.dirty ? [{ path: 'a.txt', add: 2, del: 0 }] : [], gh: g } }; }
+      if (p === '/git/pr') { window.__gh = { ...window.__gh, ahead: 0, dirty: 0 }; return { status: 200, body: { ok: true, repo: 'ana/shop', branch: 'coder/local-1', number: 12, url: 'https://github.com/ana/shop/pull/12' } }; }
       if (p === '/git/push') { window.__gh = { ...window.__gh, ahead: 0, dirty: 0 }; return { status: 200, body: o.body && o.body.pr ? { ok: true, repo: 'ana/shop', branch: 'coder/20261210-120000', url: 'https://github.com/ana/shop/compare/main...coder%2F20261210-120000?expand=1' } : { ok: true, repo: 'ana/shop', branch: 'main' } }; }
       if (p === '/git/pull') { window.__gh = { ...window.__gh, behind: 0 }; return { status: 200, body: { ok: true } }; }
       return { status: 200, body: { ok: true } }; } } }; })();`;
@@ -243,7 +244,7 @@ test("GF10 browser: not connected, Connect GitHub takes the list's place", skip,
   } finally { await browser.close(); }
 });
 
-test("GF11 browser: the header shows GitHub owner/repo; the card's Push, Pull request and Pull", skip, async () => {
+test("GF11 browser: the header shows GitHub owner/repo; the card's Push, Create PR (asked first; 2026-12-10) and Pull", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, ctx, errors } = await site(browser);
@@ -265,14 +266,26 @@ test("GF11 browser: the header shows GitHub owner/repo; the card's Push, Pull re
     await p.waitForSelector("#cdGhClean", { timeout: 10000 });
     assert.equal((await p.textContent("#cdGhClean")).trim(), "Up to date with GitHub");
     assert.match(await p.textContent("#cdGhNote"), /Pushed main to GitHub/);
-    // Pull request: pushed on a branch of its own, GitHub's page opened.
+    // CREATE PR (back 2026-12-10, gh-auto-1210): asked first; No sends nothing; Yes runs the runner's /git/pr (a draft).
     await p.evaluate(() => { window.__gh = { ...window.__gh, ahead: 1 }; });
     await p.evaluate(() => window.dispatchEvent(new Event("focus")));
     await p.waitForSelector('#cdLprGh [data-lpr="pr"]', { timeout: 10000 });
+    assert.equal((await p.textContent('#cdLprGh [data-lpr="pr"]')).trim(), "Create PR");
     await p.click('#cdLprGh [data-lpr="pr"]');
-    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/git/push" && c[1] && c[1].pr === true));
-    await p.waitForSelector("#cdGhNote");
-    assert.deepEqual(opened, ["https://github.com/ana/shop/compare/main...coder%2F20261210-120000?expand=1"]);
+    await p.waitForSelector(".cd-sure-box");
+    assert.match(await p.textContent(".cd-sure-box"), /Create a draft pull request\?/);
+    await shot(p, "gh-auto-1210-create-pr-ask.png");
+    await p.click(".cd-sure-no");
+    assert.equal(await p.evaluate(() => window.__calls.some((c) => c[0] === "/git/pr")), false, "No sends nothing");
+    await p.click('#cdLprGh [data-lpr="pr"]');
+    await p.click(".cd-sure-yes");
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/git/pr"));
+    await p.waitForSelector("#cdLprPr", { timeout: 10000 });
+    assert.match(await p.textContent("#cdGhNote"), /Draft pull request #12 opened/);
+    assert.match(await p.textContent("#cdLprPr"), /Pull request #12/);
+    assert.equal(await p.getAttribute("#cdLprAf", "aria-checked"), "false", "Auto-fix is off until turned on");
+    await shot(p, "gh-auto-1210-pr-row.png");
+    assert.deepEqual(opened, ["https://github.com/ana/shop/pull/12"]);
     // GitHub newer: Pull.
     await p.evaluate(() => { window.__gh = { ...window.__gh, ahead: 0, dirty: 0, behind: 2 }; });
     await p.evaluate(() => window.dispatchEvent(new Event("focus")));
