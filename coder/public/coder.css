@@ -2717,3 +2717,18 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl-pbtn:hover { border-color: #b9b3a8; }
 #gfApp #cdNlGhConnect.cd-nl-pbtn { flex: none; width: 100%; }
 #gfApp .cd-set-err, body .cd-set-err{margin:4px 0 8px;color:#b91c1c;font-size:12px}
+/* THE REPOSITORIES PAGE, BACK (owner, 2026-12-10): a page like Pages, its list the width of the page, left aligned. No code review. */
+#gfApp .cd-repos-page { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; text-align: left; }
+#gfApp .cd-repos-page .cd-sub { margin: 0; color: #5f5b53; }
+#gfApp .cd-repos-page .cd-repos { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 6px 0; }
+#gfApp .cd-repos-page .cd-repo { display: flex; align-items: center; gap: 9px; border: 1px solid #e6e2db; background: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-repos-page .cd-repo:hover:not(:disabled) { border-color: #0d1b2a; }
+#gfApp .cd-repos-page .cd-repo span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-repos-page .cd-repo.is-busy { border-color: #c9c3b8; background: #f7f5f1; cursor: progress; }
+#gfApp .cd-repos-page .cd-repo:disabled:not(.is-busy) { opacity: .55; cursor: default; }
+#gfApp .cd-repos-page .cd-repo .cd-repo-busy { font-style: normal; font-size: 12.5px; color: #6b665e; }
+#gfApp .cd-repos-page .cd-open { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 520px; margin: 4px 0 2px; }
+#gfApp .cd-repos-page .cd-open label { font-size: 13px; color: #4b5563; }
+#gfApp .cd-repos-page .cd-open-row { display: flex; gap: 8px; }
+#gfApp .cd-repos-page .cd-open-row input { flex: 1; min-width: 0; border: 1px solid #ddd8d0; border-radius: 10px; padding: 9px 12px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; }
+#gfApp .cd-repos-page .cd-open-row input:focus { outline: none; border-color: #0d1b2a; }

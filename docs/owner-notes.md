@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: The Repositories page is back in the sidebar
+
+- **Owner asked:** bring back "Repositories" in the left sidebar, as it used to be.
+- **Now:** "Repositories" (GitHub icon) sits under New chat and opens its own page (gofarther.dev/repositories).
+  Not connected: a Connect GitHub button. Connected: "Signed in as <login>.", Disconnect GitHub, your repositories,
+  "Or open any public repository" (owner/name or a GitHub address, then Open) and "Add repositories on GitHub".
+- **Clicking a repository** starts a new local GitHub chat in it: the desktop app clones it, the same as picking it on
+  the new-chat screen. On the plain website or phone the rows are greyed out and the page says "Open the desktop app
+  to work on a repository."
+- **Left out on purpose:** the old Code review settings per repository (code review is off).
+- Tests: `coder/test/repos-page-1210.test.mjs`; older tests that said the page was gone were updated.
+
 ## 2026-12-10: The phone no longer says "App closed" while the app is open
 
 - **The bug (live test):** with "Let my phone open the app" on and the desktop app open but no chat on Remote Control,

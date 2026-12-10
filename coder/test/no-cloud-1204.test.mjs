@@ -43,7 +43,8 @@ test("NC5 the scheduled task form has no Cloud environment picker, and Runs with
 });
 
 test("NC6 their styles are gone too", () => {
-  for (const sheet of [css, dark]) assert.doesNotMatch(sheet, /\.cd-(ro|autofix|patch|open|open-row|open-note|repos|repo)([^a-zA-Z0-9_-]|$)/m);
+  // (The Repositories page's own styles, scoped under .cd-repos-page, came back 2026-12-10.)
+  for (const sheet of [css, dark].map((x) => x.split("\n").filter((l) => !l.includes(".cd-repos-page")).join("\n"))) assert.doesNotMatch(sheet, /\.cd-(ro|autofix|patch|open|open-row|open-note|repos|repo)([^a-zA-Z0-9_-]|$)/m);
 });
 
 test("NC7 no product names added to the page", () => {

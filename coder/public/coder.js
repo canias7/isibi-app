@@ -460,6 +460,69 @@
     if (r.data && r.data.install && S.github) S.github.install = r.data.install;
     draw();
   }
+  // THE REPOSITORIES PAGE, BACK (owner, 2026-12-10: "bring back the Repositories tab as it used to be"), for local chats: a page
+  // like Pages (/repositories). Not connected: Connect GitHub. Connected: who is signed in, Disconnect GitHub, the repositories
+  // (a click starts a new local GitHub chat in it, cloned the same way as on the new-chat screen), "Or open any public
+  // repository", and "Add repositories on GitHub". No code review settings (code review is off). Outside the desktop app a
+  // repository can't be cloned, so the page says to open the desktop app.
+  async function showRepos() {
+    const body = listPage('repositories', 'Repositories', 'cd-repos-box');
+    let repos = null, err = '', typed = '';
+    const paint = () => {
+      if (!body.isConnected) return;
+      const gh = S.github || {}, can = nlCanClone();
+      const f = body.querySelector('#cdRpOpenRepo'); if (f) typed = f.value;
+      if (!gh.connected) {
+        body.innerHTML = '<div class="cd-repos-page"><p class="cd-sub">Connect GitHub to see your repositories here and start a chat in one.</p>' +
+          '<button type="button" class="cd-btn" id="cdRpConnect">' + ICON.gh + ' Connect GitHub</button>' + (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') + '</div>';
+        body.querySelector('#cdRpConnect').onclick = async (e) => { e.currentTarget.disabled = true; if (!(await connectGithub())) { err = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; paint(); } };
+        return;
+      }
+      const busy = (S.local && S.local.cloning) || '';
+      const row = (r) => '<button type="button" class="cd-repo' + (busy === r.repo ? ' is-busy' : '') + '" data-rp-repo="' + esc(r.repo) + '"' + (can && !busy ? '' : ' disabled aria-disabled="true"') + (can ? '' : ' title="Open the desktop app to work on a repository."') + '>' + ICON.gh + '<span>' + esc(r.repo) + '</span>' + (busy === r.repo ? '<span class="cd-spin" aria-hidden="true"></span><i class="cd-repo-busy">Cloning…</i>' : '') + '</button>';
+      const list = repos === null ? '<span class="cd-spin cd-spin-lg"></span>'
+        : repos.length ? '<div class="cd-repos">' + repos.map(row).join('') + '</div>' : '<p class="cd-sub">Coder can’t see any repositories yet.</p>';
+      body.innerHTML = '<div class="cd-repos-page">' +
+        '<p class="cd-sub">Signed in as <b>' + esc(gh.login || '') + '</b>. Coder will work on its own branch and never touch your main branch.</p>' +
+        '<p class="cd-sub cd-gh-off"><button type="button" class="cd-btn-2" id="cdRpDisconnect">Disconnect GitHub</button></p>' +
+        (can ? '' : '<p class="cd-sub" id="cdRpNeedDesktop">Open the desktop app to work on a repository.</p>') +
+        list +
+        '<form class="cd-open" id="cdRpOpenForm"><label for="cdRpOpenRepo">Or open any public repository</label>' +
+        '<div class="cd-open-row"><input id="cdRpOpenRepo" placeholder="owner/name or its GitHub address" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"' + (can ? '' : ' disabled') + '><button type="submit" class="cd-btn-2"' + (can && !busy ? '' : ' disabled') + '>Open</button></div></form>' +
+        (gh.install ? '<a class="cd-btn-2" href="' + esc(gh.install) + '" target="_blank" rel="noopener">Add repositories on GitHub</a>' : '') +
+        (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') + '</div>';
+      const n = body.querySelector('#cdRpOpenRepo'); if (n && typed) n.value = typed;
+      body.querySelector('#cdRpDisconnect').onclick = async () => { await disconnectGithub(); paint(); };
+      body.querySelectorAll('[data-rp-repo]').forEach((b) => { b.onclick = () => open(b.dataset.rpRepo); });
+      body.querySelector('#cdRpOpenForm').onsubmit = (e) => {
+        e.preventDefault();
+        const repo = rpName(body.querySelector('#cdRpOpenRepo').value);
+        if (!repo) { err = 'Write it as owner/name, or paste its GitHub address.'; return paint(); }
+        err = ''; open(repo);
+      };
+    };
+    // A new local GitHub chat in the repository: the new-chat screen, then the same clone as picking it there.
+    const open = async (repo) => {
+      if (!nlCanClone()) { err = 'Open the desktop app to work on a repository.'; return paint(); }
+      if (S.local && S.local.cloning) return;
+      await showPicker('new');
+      return nlClone(repo);
+    };
+    paint();
+    if (S.github && S.github.connected) {
+      const r = await call('/github/repos');
+      repos = (r.status === 200 && r.data && r.data.repos) || [];
+      if (r.data && r.data.install && S.github) S.github.install = r.data.install;
+      if (r.status !== 200) err = (r.data && r.data.error) || 'Your repositories could not be listed.';
+      paint();
+    }
+  }
+  // A REPOSITORY'S NAME from what was typed: owner/name, or its GitHub address.
+  function rpName(v) {
+    const t = String(v || '').trim().replace(/\.git$/, '').replace(/\/+$/, '');
+    const m = t.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)/i) || t.match(/^([\w.-]+)\/([\w.-]+)$/);
+    return m ? m[1] + '/' + m[2] : '';
+  }
   // PAGES AND SCHEDULE, PAGES OF THEIR OWN (owner, 2026-11-30: right under Repositories in the sidebar; "Pages" is Coder's
   // name for the reference app's Artifacts). /pages lists the owner's published pages (Open, Delete); /schedule lists every chat's
   // crons and loop wake-ups and the cloud scheduled tasks (Stop, Delete), each with its chat.
@@ -5550,8 +5613,10 @@
       '<button type="button" class="gf-nav" id="cdSideNew"' + (ready || sharedView ? '' : ' disabled') + '>' + SIDE_ICON.plus + 'New chat</button>' +
       // THE SIDEBAR'S OTHER ITEMS (the owner, 2026-11-23, with a picture of the reference app's sidebar: "under repo ... put plugins
       // with a drop down and it has connectors, skills, etc"): Plugins (folds open) and More (owner: no Search or Artifacts).
+      // (REPOSITORIES, back under New chat: the owner, 2026-12-10.)
+      '<button type="button" class="gf-nav" id="cdSideRepos">' + ICON.gh.replace('width="16" height="16"', 'width="18" height="18"') + 'Repositories</button>' +
       (sharedView ? '' :
-        // (PAGES AND SCHEDULE, right under New chat: Repositories left the sidebar 2026-12-04, Coder is local now.)
+        // (PAGES AND SCHEDULE, right under Repositories.)
         '<button type="button" class="gf-nav" id="cdSidePages"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.pages + 'Pages</button>' +
         '<button type="button" class="gf-nav" id="cdSideSchedule"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.clock + 'Schedule</button>' +
         '<button type="button" class="gf-nav" id="cdSidePlugins" aria-expanded="' + !!S.sidePlugins + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins<span class="gf-chev' + (S.sidePlugins ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
@@ -5584,6 +5649,7 @@
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
+    on(sd.tools, '#cdSideRepos', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showRepos(); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
     on(sd.tools, '#cdSidePlugins', 'click', () => { S.sidePlugins = !S.sidePlugins; drawSide(); });
@@ -12792,8 +12858,8 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showTools, permissions: () => showRules(), settings: showSettings, connectors: () => showConnectors(), notifications: showNotifications,
-      // (/repositories, an old address: the Repositories page left 2026-12-04, so it goes back to the chat.)
-      repositories: () => { try { history.replaceState(null, '', '/' + location.search); } catch (e) {} },
+      // (/repositories: the Repositories page, back 2026-12-10.)
+      repositories: showRepos,
       pages: showPagesList, schedule: showSchedule,
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage()); },
     };

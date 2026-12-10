@@ -49,13 +49,12 @@ async function open(browser, width = 1200) {
   return { page, errors };
 }
 
-test("sidebar: Pages and Schedule sit under New chat (no Repositories); Plugins and More fold open", { skip: !chromium && "playwright not installed" }, async () => {
+test("sidebar: Pages and Schedule sit under New chat (Repositories back above them, 2026-12-10); Plugins and More fold open", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser);
     const order = await page.$$eval(".gf-nav", (b) => b.map((x) => x.id));
-    assert.deepEqual(order.slice(0, 3), ["cdSideNew", "cdSidePages", "cdSideSchedule"]);
-    assert.equal(await page.$("#cdSideRepos"), null);
+    assert.deepEqual(order.slice(0, 4), ["cdSideNew", "cdSideRepos", "cdSidePages", "cdSideSchedule"]);
     assert.equal(await page.$("#cdSideConnectors"), null, "Plugins starts folded");
     await page.click("#cdSidePlugins");
     assert.deepEqual(await page.$$eval('.gf-sub[aria-label="Plugins"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Skills", "Connectors"]);

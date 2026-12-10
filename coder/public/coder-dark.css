@@ -1413,6 +1413,14 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-nl-pbtn { border: 1px solid #585550; background: #252525; color: #ebedef }
 #gfApp .cd-nl-pbtn:hover { border-color: #736f68 }
 #gfApp .cd-set-err, body .cd-set-err { color: #d86565 }
+#gfApp .cd-repos-page .cd-sub { color: #b6b2ab }
+#gfApp .cd-repos-page .cd-repo { border: 1px solid #4e4b46; background: #252525; color: #ebedef }
+#gfApp .cd-repos-page .cd-repo:hover:not(:disabled) { border-color: #e1e3e6 }
+#gfApp .cd-repos-page .cd-repo.is-busy { border-color: #67635d; background: #2e2c2a }
+#gfApp .cd-repos-page .cd-repo .cd-repo-busy { color: #aba69f }
+#gfApp .cd-repos-page .cd-open label { color: #abb1ba }
+#gfApp .cd-repos-page .cd-open-row input { border: 1px solid #55524d; color: #ebedef; background: #252525 }
+#gfApp .cd-repos-page .cd-open-row input:focus { border-color: #e1e3e6 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

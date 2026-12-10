@@ -7,8 +7,8 @@ const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), '
 test('NC1: load() no longer stops at the GitHub wall', () => {
   assert.doesNotMatch(page, /if \(!g\.data\.connected\) \{ S\.phase = 'connect'; return draw\(\); \}/);
 });
-test('NC2: the Repositories page and its Connect card are gone (2026-12-04, Coder is local now)', () => {
-  assert.doesNotMatch(page, /drawRepos|reposConnect|id="cdReposConnect"|cdSideRepos/);
+test('NC2: the old cloud Repositories page and its Connect card are gone (2026-12-04); the local Repositories page came back 2026-12-10 (repos-page-1210)', () => {
+  assert.doesNotMatch(page, /drawRepos|reposConnect|id="cdReposConnect"/);
 });
 test('NC3: no Cloud/Local switch or paused note on the new-chat screen', () => {
   assert.doesNotMatch(page, /Cloud chats are paused\. Use Local mode/);

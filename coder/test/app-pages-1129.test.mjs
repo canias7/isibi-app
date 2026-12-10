@@ -140,18 +140,16 @@ test("pages: opening /tools or /plugins/skills directly shows that page, and a r
   } finally { await browser.close(); }
 });
 
-// NO REPOSITORIES PAGE (owner, 2026-12-04: "remove the repo stuff, we doing local now"): no sidebar item, and /repositories
-// opens no page.
-test("pages: no Repositories in the sidebar; /repositories opens no page; New chat still works", { skip: !chromium && "playwright not installed" }, async () => {
+// THE REPOSITORIES PAGE (gone 2026-12-04, back 2026-12-10 for local chats: repos-page-1210): the sidebar item and
+// /repositories open it as a page.
+test("pages: Repositories in the sidebar; /repositories opens its page; New chat still works", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openApp(browser);
-    assert.equal(await page.$("#cdSideRepos"), null, "no Repositories item");
-    assert.ok(!(await page.textContent("#gfColTools")).includes("Repositories"));
+    assert.ok(await page.$("#cdSideRepos"), "Repositories item");
     await page.goto("https://gofarther.test/repositories", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#cdSideNew:not([disabled])");
-    await page.waitForFunction(() => location.pathname === "/");
-    assert.equal(await page.$(".cd-page"), null, "no Repositories page; the old address goes back to the chat");
+    await page.waitForSelector(".cd-page .cd-repos-page", { timeout: 10000 });
+    assert.equal(at(page), "/repositories");
     // NEW CHAT's picker is still the main-area screen, not a page.
     await page.click("#cdSideNew");
     await page.waitForSelector(".cd-center .cd-title");
