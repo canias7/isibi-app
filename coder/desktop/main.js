@@ -23,6 +23,7 @@ const { makeScheduled } = require("./scheduled");
 const { makeMemory } = require("./memory");
 const { bundledRipgrep } = require("./ripgrep");
 const { makeRemote, hideOnClose, loginItem, startedHidden } = require("./remote");
+const { makeLauncherSetup } = require("./launcher-setup");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -70,8 +71,8 @@ function buildMenu() {
   const checkItem = { label: "Check for Updates…", click: () => checkFromMenu() };
   const template = [
     // "Check for Updates…": in the app menu on a Mac, under Help on Windows (like Claude's desktop app).
-    ...(mac ? [{ label: app.name, submenu: [{ role: "about" }, checkItem, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }] }] : []),
-    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => win && win.loadURL(HOME) }, { type: "separator" }, mac ? { role: "close" } : { role: "quit" }] },
+    ...(mac ? [{ label: app.name, submenu: [{ role: "about" }, checkItem, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, ...quitItems()] }] : []),
+    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => win && win.loadURL(HOME) }, { type: "separator" }, ...(mac ? [{ role: "close" }] : quitItems())] },
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
     { label: "View", submenu: [{ role: "reload" }, { type: "separator" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] },
@@ -145,12 +146,33 @@ function trayUpdate() {
   if (!n || !rc().settings().keepRunning) { if (tray) { tray.destroy(); tray = null; } return; }
   if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "build", "icon.png")).resize({ width: 16, height: 16 })); tray.on("click", showWin); }
   tray.setToolTip("Go Farther · Remote Control is on (" + n + (n === 1 ? " chat" : " chats") + ")");
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: "Remote Control is on", enabled: false }, { label: "Open Go Farther", click: showWin }, { type: "separator" }, { label: "Quit", click: () => { quitting = true; app.quit(); } }]));
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: "Remote Control is on", enabled: false }, { label: "Open Go Farther", click: showWin }, { type: "separator" }, ...quitItems()]));
 }
+// LET MY PHONE OPEN THE APP (2026-12-10; launcher-setup.js, launcher/launcher.js): the open-the-app helper, off by default.
+let launcherCtl = null;
+const launcher = () => launcherCtl || (launcherCtl = makeLauncherSetup({ server: HOME.replace(/\/+$/, ""), userData: app.getPath("userData"), exe: process.execPath,
+  script: app.isPackaged ? path.join(process.resourcesPath, "launcher", "launcher.js") : path.join(__dirname, "launcher", "launcher.js"),
+  appArgs: app.isPackaged ? ["--hidden"] : [app.getAppPath(), "--hidden"], computer: os.hostname().replace(/\.local$/, ""), local: loc() }));
+/** "Quit", and with the helper on, "Quit and stop the helper" (it is removed; the phone can't open the app until it is turned on again). */
+function quitItems() {
+  const quit = { label: "Quit", accelerator: "CmdOrCtrl+Q", click: () => { quitting = true; app.quit(); } };
+  if (!launcher().isOn()) return [quit];
+  return [quit, { label: "Quit and stop the helper", click: () => { launcher().removeLocal(); rc().setSettings({ launcherRevoke: true }); quitting = true; app.quit(); } }];
+}
+function menusUpdate() { buildMenu(); trayUpdate(); }
 ipcMain.handle("remote:list", allowed(() => rc().list()));
 ipcMain.handle("remote:connect", allowed((o) => { const r = rc().connect(o || {}); trayUpdate(); return r; }));
 ipcMain.handle("remote:disconnect", allowed((o) => { const r = rc().disconnect(o || {}); trayUpdate(); return r; }));
-ipcMain.handle("remote:settings", allowed(() => ({ ...rc().settings(), hidden: runHidden })));
+ipcMain.handle("remote:settings", allowed(() => ({ ...rc().settings(), hidden: runHidden, launcher: launcher().isOn() })));
+ipcMain.handle("remote:launcher", allowed(async (o) => {
+  const a = { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") };
+  const r = o && o.on === true ? await launcher().enable(a) : await launcher().disable(a);
+  // (A "Quit and stop the helper" left the secret on the server: turning off while signed in clears that.)
+  if (!(o && o.on === true) && r.serverOff) rc().setSettings({ launcherRevoke: false });
+  if (o && o.on === true && r.ok) rc().setSettings({ launcherRevoke: false });
+  menusUpdate();
+  return { ...r, launcher: launcher().isOn() };
+}));
 ipcMain.handle("remote:setSettings", allowed((o) => { const r = rc().setSettings(o || {}); if (o && typeof o.openAtLogin === "boolean") { try { app.setLoginItemSettings(loginItem(o.openAtLogin)); } catch { /* not on this system */ } } trayUpdate(); return { ...r, hidden: runHidden }; }));
 ipcMain.handle("remote:sync", allowed((o) => rc().sync(o || {})));
 app.on("before-quit", () => { quitting = true; });

@@ -2685,6 +2685,9 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .gf-rc-comp em, body .gf-rc-comp em{font-style:normal;color:#a8a29e}
 #gfApp .gf-rc-dot, body .gf-rc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#a8a29e;flex:none}
 #gfApp .gf-rc-dot.is-on, body .gf-rc-dot.is-on{background:#16a34a}
+#gfApp .gf-rc-open, body .gf-rc-open{display:block;margin:4px 8px 6px;padding:7px 10px;border:1px solid #d6d3d1;border-radius:8px;background:#fff;color:#1c1917;font:inherit;font-size:13px;cursor:pointer}
+#gfApp .gf-rc-open[disabled], body .gf-rc-open[disabled]{opacity:.7;cursor:default}
+#gfApp .gf-rc-err, body .gf-rc-err{display:block;padding:0 8px 6px;color:#b91c1c;font-size:12px}
 #gfApp .gf-rc-item, body .gf-rc-item{flex-wrap:wrap}
 #gfApp .gf-rc-where, body .gf-rc-where{display:block;width:100%;font-size:11px;color:#78716c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #gfApp .cd-rcv, body .cd-rcv{display:flex;flex-direction:column;gap:10px;padding:12px 16px;max-width:820px;margin:0 auto;width:100%;box-sizing:border-box}
@@ -2700,3 +2703,4 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-user.is-queued, body .cd-user.is-queued{opacity:.65}
 /* Settings' GitHub row (2026-12-10): Connect GitHub / Disconnect, styled like the row's select. */
 #gfApp .cd-set-btn, body .cd-set-btn { flex: none; font: inherit; font-size: 13px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 6px 10px; background: #fff; color: #1f1e1d; cursor: pointer; }
+#gfApp .cd-set-err, body .cd-set-err{margin:4px 0 8px;color:#b91c1c;font-size:12px}

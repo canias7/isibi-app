@@ -26,6 +26,34 @@ const REMOTE_ID = /^[a-z0-9]{8,40}$/;
 const MAX_EVENTS = 4000;
 const MAX_CHAT_BYTES = 4_000_000;
 
+// THE OPEN-THE-APP HELPER (owner, 2026-12-10; desktop/launcher/launcher.js): a tiny program on the computer, on only with
+// "Let my phone open the app", that asks here every 2 minutes (owner, 2026-12-10) whether the phone wants the app opened. It can do nothing else.
+//   coder/<uid>/remote/<install>/launcher.json  { hash, seen, computer, at }  (hash: SHA-256 of the helper's secret)
+//   coder/<uid>/remote/<install>/open.json      { id, at }  the phone's one pending "open the app", until acked or stale
+// COST (owner, 2026-12-10): a heartbeat is reads only (launcher.json, open.json). "Last seen" is written at most every
+// LAUNCHER_SEEN_MS, and otherwise only when the phone asks, when the helper acks, or when a stale request is cleared.
+export const LAUNCHER_HEADER = "x-coder-launcher";
+/** How often the helper asks. */
+export const LAUNCHER_POLL_MS = 120_000;
+/** "Last seen" is written at most this often. */
+export const LAUNCHER_SEEN_MS = 5 * 60_000;
+/** The helper counts as running while its last seen is newer than this (one write interval plus two polls). */
+export const LAUNCHER_ONLINE_MS = LAUNCHER_SEEN_MS + 2 * LAUNCHER_POLL_MS;
+/** An "open the app" the helper has not acked by then is dropped. */
+export const OPEN_TTL_MS = 5 * 60_000;
+const UID = /^[A-Za-z0-9_-]{6,64}$/;
+const SECRET = /^[A-Za-z0-9_-]{32,64}$/;
+const sha256 = async (t) => { const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))); return Array.from(d, (x) => x.toString(16).padStart(2, "0")).join(""); };
+const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** `<uid>.<install>.<secret>` -> its parts, or null. */
+export function launcherParts(cred) {
+  const m = /^([^.]+)\.([a-f0-9]{32})\.([^.]+)$/.exec(String(cred || ""));
+  if (!m || !UID.test(m[1]) || !SECRET.test(m[3])) return null;
+  return { uid: m[1], install: m[2], secret: m[3] };
+}
+/** Whether the helper behind a launcher record counts as running. */
+export const launcherOnline = (rec, now = Date.now()) => !!(rec && rec.hash && now - (Number(rec.seen) || 0) < LAUNCHER_ONLINE_MS);
+
 /** The five plain errors, each with the one button the phone shows. */
 export const REMOTE_ERRORS = Object.freeze({
   signedout: { code: "signedout", title: "Signed out on the computer", text: "Sign in to the desktop app on that computer again.", button: "Try again" },
@@ -155,6 +183,54 @@ async function dropChat(bucket, k, chat) {
   for (const key of await listKeys(bucket, k + "answered/" + chat + "/")) await bucket.delete(key);
 }
 
+/** POST /api/coder/remote/launcher-key from the desktop app's main process: `{ on }`. On: a new secret for the helper (only
+ *  its hash is kept); off: the helper's record and any pending request are deleted, so its secret stops working at once. */
+async function launcherKey(request, bucket, uid, install, now) {
+  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  const k = base(uid, install);
+  if (b.on !== true) { await bucket.delete(k + "launcher.json"); await bucket.delete(k + "open.json"); return json({ ok: true, on: false }); }
+  if (!UID.test(uid)) return json({ error: "this account can't use the helper" }, 400);
+  const bytes = new Uint8Array(32); crypto.getRandomValues(bytes);
+  const secret = b64u(bytes);
+  await putJson(bucket, k + "launcher.json", { hash: await sha256(secret), seen: 0, computer: str(b.computer, 80), at: now });
+  return json({ ok: true, on: true, credential: uid + "." + install + "." + secret, poll: LAUNCHER_POLL_MS });
+}
+
+/** POST /api/coder/remote/launcher from the helper: `{ installId, ack? }`. Heartbeat + the pending "open", or an ack. Nothing else. */
+async function launcherCall(request, bucket, now) {
+  if (request.headers.get("origin") !== null) return json({ error: "only the helper can do this" }, 403);
+  const p = launcherParts(request.headers.get(LAUNCHER_HEADER));
+  if (!p) return json({ error: "not the helper" }, 401);
+  let b = {}; try { b = await request.json(); } catch { b = {}; }
+  if (!b || typeof b !== "object" || String(b.installId || "") !== p.install) return json({ error: "not the helper" }, 401);
+  // (Only a heartbeat or an ack: any other field is refused, so this route can never carry a command, a file or a message.)
+  if (Object.keys(b).some((x) => x !== "installId" && x !== "ack")) return json({ error: "the helper can only ask whether to open the app" }, 400);
+  if (b.ack !== undefined && typeof b.ack !== "string") return json({ error: "bad ack" }, 400);
+  const k = base(p.uid, p.install);
+  const rec = await getJson(bucket, k + "launcher.json", null);
+  if (!rec || !rec.hash || rec.hash !== (await sha256(p.secret))) return json({ error: "turned off on this computer", code: "revoked" }, 401);
+  let open = await getJson(bucket, k + "open.json", null);
+  if (open && b.ack !== undefined && b.ack === String(open.id)) { await bucket.delete(k + "open.json"); open = null; }
+  if (open && now - (Number(open.at) || 0) > OPEN_TTL_MS) { await bucket.delete(k + "open.json"); open = null; }
+  if (now - (Number(rec.seen) || 0) >= LAUNCHER_SEEN_MS) await putJson(bucket, k + "launcher.json", { ...rec, seen: now });
+  return json({ ok: true, open: open ? { kind: "open", id: open.id } : null, poll: LAUNCHER_POLL_MS });
+}
+
+/** The phone's "Open the app on my computer": one pending request, for a computer whose helper is running and app is not. */
+async function phoneOpenApp(bucket, uid, install, now) {
+  if (!INSTALL_ID.test(install)) return json({ error: "bad computer" }, 400);
+  const k = base(uid, install);
+  const rec = await getJson(bucket, k + "launcher.json", null);
+  if (!launcherOnline(rec, now)) return json({ error: "The helper on that computer isn't running.", code: "nohelper" }, 409);
+  const comp = await getJson(bucket, k + "computer.json", null);
+  if (computerState(comp, now).online) return json({ ok: true, already: true });
+  const old = await getJson(bucket, k + "open.json", null);
+  if (old && now - (Number(old.at) || 0) <= OPEN_TTL_MS) return json({ ok: true, id: old.id });
+  const id = String(now).padStart(14, "0") + "-" + randomId();
+  await putJson(bucket, k + "open.json", { id, at: now });
+  return json({ ok: true, id });
+}
+
 /** The phone's list: each computer with its connected chats, grouped by computer. */
 async function phoneList(bucket, uid, now) {
   const root = "coder/" + uid + "/remote/";
@@ -170,8 +246,17 @@ async function phoneList(bucket, uid, now) {
       if (!c || !c.chat) continue;
       chats.push({ chat: c.chat, remoteId: c.remoteId, title: c.title || c.name || "Local chat", folder: c.folder, branch: c.branch, status: c.status, mode: c.mode, waiting: (c.cards || []).length > 0, at: c.at });
     }
-    if (!chats.length) continue; // (no empty computers)
-    computers.push({ install, computer: (comp && comp.computer) || "Computer", ...computerState(comp, now), chats: chats.sort((a, b) => (b.at || 0) - (a.at || 0)) });
+    // APP CLOSED (2026-12-10): the helper is running but the app is not, so the phone can open it.
+    const st = computerState(comp, now);
+    let rec = null, opening = false;
+    if (!st.online && st.reason === "offline") {
+      rec = await getJson(bucket, k + "launcher.json", null);
+      if (!launcherOnline(rec, now)) rec = null;
+      else { const o = await getJson(bucket, k + "open.json", null); opening = !!(o && now - (Number(o.at) || 0) <= OPEN_TTL_MS); }
+    }
+    if (!chats.length && !rec) continue; // (no empty computers)
+    const name = (comp && comp.computer) || (rec && rec.computer) || "Computer";
+    computers.push({ install, computer: name, ...st, ...(rec ? { reason: "appclosed", appClosed: true, opening } : {}), chats: chats.sort((a, b) => (b.at || 0) - (a.at || 0)) });
   }
   return json({ ok: true, computers });
 }
@@ -191,6 +276,7 @@ async function phoneChat(bucket, uid, install, chat, now) {
 
 async function phoneCommand(request, bucket, uid, now) {
   let b = {}; try { b = await request.json(); } catch { b = {}; }
+  if (b && b.kind === "openApp") return phoneOpenApp(bucket, uid, String(b.install || ""), now);
   const install = String(b.install || ""), chat = String(b.chat || "");
   if (!INSTALL_ID.test(install) || !CHAT_ID.test(chat)) return json({ error: "bad chat" }, 400);
   const c = commandOf(b);
@@ -219,11 +305,20 @@ export async function handleRemote(request, env, deps, { now = Date.now() } = {}
   if (remoteOff(env)) return fail("off", 403);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return json({ error: "storage is not available" }, 503);
+  const url = new URL(request.url);
+  const what = url.pathname.slice(REMOTE_PREFIX.length);
+  // THE HELPER: its own narrow secret, no sign-in (the app is closed). Before the sign-in check on purpose.
+  if (what === "launcher") return request.method === "POST" ? launcherCall(request, bucket, now) : json({ error: "method" }, 405);
   const who = await signedIn(request, env, deps);
   if (who.res) return who.res;
   const uid = who.user.id;
-  const url = new URL(request.url);
-  const what = url.pathname.slice(REMOTE_PREFIX.length);
+  if (what === "launcher-key") {
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    if (request.headers.get("origin") !== null) return json({ error: "only the desktop app can do this" }, 403);
+    const cred = String(request.headers.get(DESKTOP_HEADER) || "");
+    if (!(await desktopOk(env, bucket, uid, cred))) return json({ error: "only the desktop app can do this" }, 403);
+    return launcherKey(request, bucket, uid, cred.split(".")[0], now);
+  }
   if (what === "sync") {
     if (request.method !== "POST") return json({ error: "method" }, 405);
     // ONLY THE DESKTOP APP'S MAIN PROCESS (a page's POST always has an Origin) with this account's credential for its install.

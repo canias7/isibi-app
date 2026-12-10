@@ -177,7 +177,7 @@ test("RC9 desktop: Keep running when window is closed, Open at login (hidden) an
   for (const k of ["list", "connect", "disconnect", "settings", "setSettings", "sync"]) assert.match(main, new RegExp('ipcMain\\.handle\\("remote:' + k + '", allowed\\('), k);
   assert.match(main, /hideOnClose\(\{ keepRunning: rc\(\)\.settings\(\)\.keepRunning, connected: rc\(\)\.connectedCount\(\), quitting \}\)/);
   assert.match(main, /app\.setLoginItemSettings\(loginItem\(o\.openAtLogin\)\)/);
-  assert.match(main, /label: "Quit", click: \(\) => \{ quitting = true; app\.quit\(\); \}/);
+  assert.match(main, /label: "Quit", accelerator: "CmdOrCtrl\+Q", click: \(\) => \{ quitting = true; app\.quit\(\); \}/);
   assert.ok(JSON.parse(readFileSync(new URL("../desktop/package.json", import.meta.url), "utf8")).build.files.includes("remote.js"));
 });
 

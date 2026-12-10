@@ -1398,12 +1398,15 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .gf-rc-comp, body .gf-rc-comp { color: #bbb7b3 }
 #gfApp .gf-rc-comp em, body .gf-rc-comp em { color: #867e79 }
 #gfApp .gf-rc-dot, body .gf-rc-dot { background: #625d5a }
+#gfApp .gf-rc-open, body .gf-rc-open { border: 1px solid #58534f; background: #252525; color: #efedeb }
+#gfApp .gf-rc-err, body .gf-rc-err { color: #d86565 }
 #gfApp .gf-rc-where, body .gf-rc-where { color: #9d9692 }
 #gfApp .cd-rcv-where, body .cd-rcv-where { color: #9d9692 }
 #gfApp .cd-rc-error, body .cd-rc-error { border: 1px solid #5a5252; background: #2b2828; color: #e49393 }
 #gfApp .cd-rcv-form textarea, body .cd-rcv-form textarea { border: 1px solid #58534f }
 #gfApp .cd-rcv-note, body .cd-rcv-note { color: #9d9692 }
 #gfApp .cd-set-btn, body .cd-set-btn { border: 1px solid #53514c; background: #252525; color: #ecebeb }
+#gfApp .cd-set-err, body .cd-set-err { color: #d86565 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

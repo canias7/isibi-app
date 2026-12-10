@@ -44,6 +44,13 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "launcher",
+        "to": "launcher",
+        "filter": [
+          "launcher.js"
+        ]
       }
     ],
     "files": [
@@ -55,6 +62,7 @@
       "folders.js",
       "local.js",
       "remote.js",
+      "launcher-setup.js",
       "memory.js",
       "agent-ota.js",
       "fix-pty.js",
@@ -113,7 +121,8 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "Go Farther"
+      "shortcutName": "Go Farther",
+      "include": "build/installer.nsh"
     },
     "publish": [
       {

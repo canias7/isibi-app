@@ -16,7 +16,7 @@ const crypto = require("node:crypto");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const PROTOCOL = 1;
-const DEFAULTS = Object.freeze({ never: false, keepRunning: false, openAtLogin: false, explained: false });
+const DEFAULTS = Object.freeze({ never: false, keepRunning: false, openAtLogin: false, explained: false, launcherRevoke: false });
 
 /** Why a sync failed, in the page's words ('' = it worked). */
 function reasonOf(status, body) {

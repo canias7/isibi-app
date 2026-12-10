@@ -4,6 +4,31 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: Let my phone open the app (the open-the-app helper)
+
+- **New setting (desktop, Settings, Remote Control): "Let my phone open the app"**, off by default. Turning it on
+  installs a tiny helper that starts with the computer (Mac: a login item in `~/Library/LaunchAgents`; Windows: a
+  hidden script in the Startup folder). It has no window and no tray icon, and uses almost no memory.
+- **What the helper can do: only open the app.** Every 2 minutes it asks Coder's server whether the phone wants the app
+  opened. If so it starts the app hidden (chats in Manual, as with Open at login) and says it's done. It can't run
+  commands, read files or send messages. The server's helper route accepts nothing but "I'm here" and "done", and its
+  secret works for nothing else. Turning the setting off cancels that secret at once.
+- **Phone:** a computer whose app is closed but whose helper is running shows **App closed** with **Open the app on my
+  computer**. Press it and it shows "Opening…" until the computer comes online and its chats reconnect. That can take up to
+  2 minutes, because the helper only checks every 2 minutes. A request nobody picks up is dropped after 5 minutes. The
+  kill switch `CODER_REMOTE_OFF` turns this off too.
+- **Quit menu:** with the helper on, there are two choices: **Quit**, and **Quit and stop the helper** (this removes the
+  helper; the next time the app is open and signed in, its secret is cancelled on the server too). Uninstalling on
+  Windows removes the helper. On a Mac, dragging the app to the Bin leaves the login item behind: it does nothing
+  useful and fails quietly. Turn the setting off, or use Quit and stop the helper, before deleting the app.
+- **Cost per computer, per 30-day month, with the setting on:** about **21,600 requests** (one check every 2 minutes).
+  Each one is 2 storage reads and no writes. "Last seen" is written at most every 5 minutes, which works out to every
+  third check: about **7,200 writes**. There is also 1 write when the phone asks and 1 when the helper answers. With
+  the setting off: nothing.
+- Needs the next desktop build. Only a real Mac or Windows PC can show that the login item starts after a restart and
+  that the app opens from the phone.
+- Tests: `coder/test/launcher-1210.test.mjs`.
+
 ## 2026-12-10: GitHub in local chats (Folder | GitHub, Push, Pull request, Pull)
 
 - **New local chat: a "Folder | GitHub" switch.** Folder: Open folder… or No folder, as before. GitHub: your

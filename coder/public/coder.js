@@ -10552,6 +10552,8 @@
     try { for (const c of (await DESKTOP_REMOTE.list()) || []) { RC.on.set(c.chat, c); RC.st[c.chat] = { state: 'connecting' }; } } catch (e) { /* none */ }
     // (THE APP STARTED HIDDEN, by Open at login: connected chats start in Manual. remote.js startMode.)
     if (RC.settings && RC.settings.hidden) for (const id of RC.on.keys()) { try { keepChatPlan(id, false); } catch (e) { /* kept */ } }
+    // ("Quit and stop the helper" removed it on this computer; its secret is turned off on the server now, while signed in.)
+    if (RC.settings && RC.settings.launcherRevoke && DESKTOP_REMOTE.launcher) { try { await DESKTOP_REMOTE.launcher({ on: false, ...(await authPair()) }); } catch (e) { /* next start */ } }
     if (RC.on.size) rcSoon(0);
   }
   function rcSoon(ms) { clearTimeout(RC.timer); if (RC.on.size || RC.gone.length || RC.done.length) RC.timer = setTimeout(() => { rcTick().catch(() => {}); }, ms); }
@@ -10633,7 +10635,9 @@
     return '<div class="cd-set-head" id="cdSetRc">Remote Control</div>' +
       row('cdSetRcNever', s.never, 'Never allow Remote Control on this computer', 'No chat on this computer can be connected to the phone app. Turning this on disconnects every chat.') +
       row('cdSetRcKeep', s.keepRunning, 'Keep running when window is closed', 'While a chat has Remote Control on, closing the window keeps the app running in the tray or menu bar. Only Quit stops it.') +
-      row('cdSetRcLogin', s.openAtLogin, 'Open at login', 'Starts the app hidden when you sign in to this computer. Chats with Remote Control on start in Manual.');
+      row('cdSetRcLogin', s.openAtLogin, 'Open at login', 'Starts the app hidden when you sign in to this computer. Chats with Remote Control on start in Manual.') +
+      (DESKTOP_REMOTE.launcher ? row('cdSetRcLauncher', s.launcher, 'Let my phone open the app', 'Installs a tiny helper that starts with this computer. When the app is closed, the phone app can open it (hidden, chats in Manual). The helper can only open the app, nothing else.') +
+        (RC.launcherErr ? '<p class="cd-set-err" role="alert">' + esc(RC.launcherErr) + '</p>' : '') : '');
   }
   function rcSettingsWire(box, paint) {
     if (GLOOPY || !DESKTOP_REMOTE) return;
@@ -10648,6 +10652,15 @@
     if ($('cdSetRcNever')) $('cdSetRcNever').onchange = set('never');
     if ($('cdSetRcKeep')) $('cdSetRcKeep').onchange = set('keepRunning');
     if ($('cdSetRcLogin')) $('cdSetRcLogin').onchange = set('openAtLogin');
+    if ($('cdSetRcLauncher')) $('cdSetRcLauncher').onchange = async (e) => {
+      const on = !!e.currentTarget.checked;
+      e.currentTarget.disabled = true;
+      let r = null;
+      try { r = await DESKTOP_REMOTE.launcher({ on, ...(await authPair()) }); } catch (er) { r = { ok: false, error: 'Couldn’t change it.' }; }
+      RC.launcherErr = r && r.ok ? '' : (r && r.error) || 'Couldn’t change it.';
+      RC.settings = { ...(RC.settings || {}), launcher: !!(r && r.launcher), launcherRevoke: false };
+      if (box.isConnected) paint();
+    };
   }
   /** A card the phone can answer: permission and plan cards (their choices as this page draws them) and questions. */
   function rcCards(evs, live) {
@@ -10741,7 +10754,7 @@
     if (c.kind === 'archive') return archiveChat(id, true);
   }
   // ── THE PHONE APP'S SIDE ──
-  const RCP = { list: null, err: null, timer: null, view: null };
+  const RCP = { list: null, err: null, timer: null, view: null, opening: {}, openErr: {} };
   const rcFolder = (f) => String(f || '').split(/[\\/]/).filter(Boolean).pop() || String(f || '');
   async function rcpCall(path, init) {
     // (Through the page's own call(): the sign-in and its proof go with it, and a refused session goes back to sign-in.)
@@ -10766,7 +10779,8 @@
     const list = RCP.list || [];
     if (!list.length) return '';
     return '<div class="gf-rc" aria-label="Remote Control">' + list.map((c) => '<div class="gf-rc-group" data-rc-install="' + esc(c.install) + '">' +
-      '<div class="gf-rc-comp"><i class="gf-rc-dot' + (c.online ? ' is-on' : '') + '" title="' + (c.online ? 'Online' : 'Offline') + '"></i><b>' + esc(c.computer) + '</b>' + (c.online ? '' : '<em>' + esc((RC_ERRORS[c.reason] || RC_ERRORS.offline)[0]) + '</em>') + '</div>' +
+      '<div class="gf-rc-comp"><i class="gf-rc-dot' + (c.online ? ' is-on' : '') + '" title="' + (c.online ? 'Online' : 'Offline') + '"></i><b>' + esc(c.computer) + '</b>' + (c.online ? '' : '<em>' + esc(c.appClosed ? 'App closed' : (RC_ERRORS[c.reason] || RC_ERRORS.offline)[0]) + '</em>') + '</div>' +
+      (c.appClosed ? '<button type="button" class="gf-rc-open" data-rc-openapp="' + esc(c.install) + '"' + (c.opening || RCP.opening[c.install] ? ' disabled' : '') + '>' + (c.opening || RCP.opening[c.install] ? 'Opening…' : 'Open the app on my computer') + '</button>' + (RCP.openErr[c.install] ? '<small class="gf-rc-err" role="alert">' + esc(RCP.openErr[c.install]) + '</small>' : '') : '') +
       c.chats.map((x) => '<div class="gf-item gf-rc-item" role="button" tabindex="0" data-rc-open="' + esc(c.install + '.' + x.chat) + '" title="' + esc(x.title + ' · ' + x.folder) + '"><span class="gf-item-t">' + esc(x.title) + '</span>' +
         '<small class="gf-rc-where">' + esc(rcFolder(x.folder)) + (x.branch ? ' · ' + esc(x.branch) : '') + '</small>' + (x.waiting ? '<i class="gf-dot is-wait" title="Waiting for you"></i>' : x.status === 'working' ? '<i class="gf-dot" title="Coder is working"></i>' : '') + '</div>').join('') + '</div>').join('') + '</div>';
   }
@@ -10782,8 +10796,25 @@
     if (!k || !k.online || !S.project || S.project.id !== id || RCP.view) return false;
     rcpOpen(k.key); return true;
   }
+  /** OPEN THE APP ON MY COMPUTER (2026-12-10): the computer's helper opens the desktop app; the list then shows it online. */
+  async function rcpOpenApp(install) {
+    if (RCP.opening[install]) return;
+    RCP.opening[install] = Date.now(); delete RCP.openErr[install]; drawSide();
+    const r = await rcpCall('command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'openApp', install }) });
+    if (r.status !== 200) { delete RCP.opening[install]; RCP.openErr[install] = r.data.code === 'off' ? RC_ERRORS.off[0] : r.data.error || 'Couldn’t reach the computer.'; drawSide(); return; }
+    // (Faster checks while it opens; "Opening…" until the computer is online, or five minutes (the helper checks every 2).)
+    for (let i = 0; i < 100 && RCP.opening[install]; i++) {
+      await new Promise((ok) => setTimeout(ok, 3000));
+      await rcpRefresh().catch(() => {});
+      const c = (RCP.list || []).find((x) => x.install === install);
+      if (!c || c.online) break;
+    }
+    if (RCP.opening[install] && !((RCP.list || []).find((x) => x.install === install) || {}).online) RCP.openErr[install] = 'The app didn’t open. Try again, or open it on the computer.';
+    delete RCP.opening[install]; drawSide();
+  }
   function rcSideWire(el) {
     if (GLOOPY || !IN_PHONE_APP) return;
+    el.querySelectorAll('[data-rc-openapp]').forEach((n) => n.addEventListener('click', () => rcpOpenApp(n.dataset.rcOpenapp)));
     el.querySelectorAll('[data-rc-open]').forEach((n) => { n.addEventListener('click', () => rcpOpen(n.dataset.rcOpen)); n.addEventListener('keydown', (e) => { if (e.key === 'Enter') rcpOpen(n.dataset.rcOpen); }); });
   }
   /** A connected chat on the phone: its messages and cards as this page draws them, live by polling. */
