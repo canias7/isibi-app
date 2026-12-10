@@ -175,7 +175,15 @@ ipcMain.handle("remote:launcher", allowed(async (o) => {
 }));
 ipcMain.handle("remote:setSettings", allowed((o) => { const r = rc().setSettings(o || {}); if (o && typeof o.openAtLogin === "boolean") { try { app.setLoginItemSettings(loginItem(o.openAtLogin)); } catch { /* not on this system */ } } trayUpdate(); return { ...r, hidden: runHidden }; }));
 ipcMain.handle("remote:sync", allowed((o) => rc().sync(o || {})));
-app.on("before-quit", () => { quitting = true; });
+// QUITTING: the Worker is told "closed" at once (remote.js bye), so the phone shows "App closed" and can open it again.
+let byeSent = false;
+app.on("before-quit", (e) => {
+  quitting = true;
+  if (byeSent || !remoteCtl) return;
+  byeSent = true;
+  e.preventDefault();
+  remoteCtl.bye().catch(() => null).finally(() => app.quit());
+});
 
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));

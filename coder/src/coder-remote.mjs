@@ -19,6 +19,13 @@ export const REMOTE_PROTOCOL = 1;
 export const OFFLINE_MS = 15_000;
 /** The heartbeat is written at most this often (each write is an R2 operation). */
 export const BEAT_WRITE_MS = 5_000;
+// APP OPEN, NO CHATS CONNECTED (live test 2026-12-10: the phone said "App closed" while the app was open): with "Let my phone
+// open the app" on, the open app beats every APP_BEAT_MS with no chats (`app: true`). Each beat is two R2 reads; computer.json
+// is written at most every APP_SEEN_MS (or when something changed), and such a computer counts as open for APP_ONLINE_MS.
+// Quitting sends `bye`, so it shows closed at once. Per open app per hour: 60 requests, 120 reads (the credential check + computer.json), about 12 writes, no lists.
+export const APP_BEAT_MS = 60_000;
+export const APP_SEEN_MS = 5 * 60_000;
+export const APP_ONLINE_MS = APP_SEEN_MS + 2 * APP_BEAT_MS;
 export const MODES = ["default", "plan", "auto"];
 export const KINDS = ["send", "stop", "answer", "mode", "rename", "archive"];
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
@@ -125,7 +132,7 @@ export function computerState(comp, now = Date.now()) {
   if (!comp) return { online: false, reason: "offline" };
   if (comp.reason === "update") return { online: false, reason: "update" };
   if (comp.reason === "signedout") return { online: false, reason: "signedout" };
-  const online = !comp.bye && now - (Number(comp.seen) || 0) < OFFLINE_MS;
+  const online = !comp.bye && now - (Number(comp.seen) || 0) < (comp.app ? APP_ONLINE_MS : OFFLINE_MS);
   return { online, reason: online ? "" : "offline" };
 }
 
@@ -150,9 +157,12 @@ async function desktopSync(request, env, bucket, uid, install, now) {
     return fail("update", 426);
   }
   const bye = ["quit", "signedout", "off"].includes(b.bye) ? b.bye : "";
-  const comp = { install, computer: str(b.computer, 80) || (was && was.computer) || "", version: str(b.version, 40), seen: now, reason: bye === "signedout" ? "signedout" : "", bye: !!bye, hidden: b.hidden === true };
-  const changed = !was || was.computer !== comp.computer || was.version !== comp.version || was.reason !== comp.reason || !!was.bye !== comp.bye || !!was.hidden !== comp.hidden;
-  if (changed || now - (Number(was.seen) || 0) >= BEAT_WRITE_MS) await putJson(bucket, k + "computer.json", comp);
+  // (`app`: only "the app is open", no chats to publish, no commands to pull: no list, a write at most every APP_SEEN_MS.)
+  const app = b.app === true && !bye && !(Array.isArray(b.chats) && b.chats.length) && !(Array.isArray(b.gone) && b.gone.length) && !(Array.isArray(b.done) && b.done.length);
+  const comp = { install, computer: str(b.computer, 80) || (was && was.computer) || "", version: str(b.version, 40), seen: now, reason: bye === "signedout" ? "signedout" : "", bye: !!bye, hidden: b.hidden === true, ...(app ? { app: true } : {}) };
+  const changed = !was || was.computer !== comp.computer || was.version !== comp.version || was.reason !== comp.reason || !!was.bye !== comp.bye || !!was.hidden !== comp.hidden || !!was.app !== app;
+  if (changed || now - (Number(was.seen) || 0) >= (app ? APP_SEEN_MS : BEAT_WRITE_MS)) await putJson(bucket, k + "computer.json", comp);
+  if (app) return json({ ok: true, commands: [], poll: APP_BEAT_MS });
   // The chats that changed since the last call; a chat keeps the remote id it was first given (reopening reattaches).
   for (const raw of (Array.isArray(b.chats) ? b.chats : []).slice(0, 50)) {
     const s = chatSnap(raw, now);
@@ -254,9 +264,11 @@ async function phoneList(bucket, uid, now) {
       if (!launcherOnline(rec, now)) rec = null;
       else { const o = await getJson(bucket, k + "open.json", null); opening = !!(o && now - (Number(o.at) || 0) <= OPEN_TTL_MS); }
     }
-    if (!chats.length && !rec) continue; // (no empty computers)
+    // (No empty computers, except an open app with the helper on: "Online, no chats connected", no Open button.)
+    const appOpen = !!(st.online && comp && comp.app);
+    if (!chats.length && !rec && !appOpen) continue;
     const name = (comp && comp.computer) || (rec && rec.computer) || "Computer";
-    computers.push({ install, computer: name, ...st, ...(rec ? { reason: "appclosed", appClosed: true, opening } : {}), chats: chats.sort((a, b) => (b.at || 0) - (a.at || 0)) });
+    computers.push({ install, computer: name, ...st, ...(appOpen ? { appOpen: true } : {}), ...(rec ? { reason: "appclosed", appClosed: true, opening } : {}), chats: chats.sort((a, b) => (b.at || 0) - (a.at || 0)) });
   }
   return json({ ok: true, computers });
 }

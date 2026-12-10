@@ -10562,9 +10562,12 @@
     if (RC.settings && RC.settings.hidden) for (const id of RC.on.keys()) { try { keepChatPlan(id, false); } catch (e) { /* kept */ } }
     // ("Quit and stop the helper" removed it on this computer; its secret is turned off on the server now, while signed in.)
     if (RC.settings && RC.settings.launcherRevoke && DESKTOP_REMOTE.launcher) { try { await DESKTOP_REMOTE.launcher({ on: false, ...(await authPair()) }); } catch (e) { /* next start */ } }
-    if (RC.on.size) rcSoon(0);
+    if (RC.on.size || rcPresence()) rcSoon(0);
   }
-  function rcSoon(ms) { clearTimeout(RC.timer); if (RC.on.size || RC.gone.length || RC.done.length) RC.timer = setTimeout(() => { rcTick().catch(() => {}); }, ms); }
+  // APP OPEN, NO CHATS (live test 2026-12-10): with "Let my phone open the app" on and no chat connected, a slow beat (every
+  // 60 s, no chats; the Worker writes it at most every 5 min) so the phone shows this computer online, not "App closed".
+  const rcPresence = () => !!(RC.settings && RC.settings.launcher && !RC.settings.never && !RC.on.size && !RC.gone.length && !RC.done.length);
+  function rcSoon(ms) { clearTimeout(RC.timer); if (RC.on.size || RC.gone.length || RC.done.length || rcPresence()) RC.timer = setTimeout(() => { rcTick().catch(() => {}); }, ms); }
   /** Turn a chat's Remote Control on (true) or off. The first time, the explainer card asks first; Esc counts as no. */
   async function rcToggle(id, want, name) {
     if (GLOOPY || !DESKTOP_REMOTE || !id) return false;
@@ -10667,6 +10670,7 @@
       try { r = await DESKTOP_REMOTE.launcher({ on, ...(await authPair()) }); } catch (er) { r = { ok: false, error: 'Couldn’t change it.' }; }
       RC.launcherErr = r && r.ok ? '' : (r && r.error) || 'Couldn’t change it.';
       RC.settings = { ...(RC.settings || {}), launcher: !!(r && r.launcher), launcherRevoke: false };
+      rcSoon(0);
       if (box.isConnected) paint();
     };
   }
@@ -10702,6 +10706,11 @@
     RC.busy = true;
     let wait = 3000;
     try {
+      if (rcPresence()) {
+        const r = await DESKTOP_REMOTE.sync({ ...(await authPair()), app: true }).catch(() => null);
+        wait = Math.max(30000, Number(r && r.poll) || 60000);
+        return;
+      }
       const chats = [];
       for (const id of RC.on.keys()) {
         const s = rcSnap(id), h = JSON.stringify(s);
@@ -10787,7 +10796,7 @@
     const list = RCP.list || [];
     if (!list.length) return '';
     return '<div class="gf-rc" aria-label="Remote Control">' + list.map((c) => '<div class="gf-rc-group" data-rc-install="' + esc(c.install) + '">' +
-      '<div class="gf-rc-comp"><i class="gf-rc-dot' + (c.online ? ' is-on' : '') + '" title="' + (c.online ? 'Online' : 'Offline') + '"></i><b>' + esc(c.computer) + '</b>' + (c.online ? '' : '<em>' + esc(c.appClosed ? 'App closed' : (RC_ERRORS[c.reason] || RC_ERRORS.offline)[0]) + '</em>') + '</div>' +
+      '<div class="gf-rc-comp"><i class="gf-rc-dot' + (c.online ? ' is-on' : '') + '" title="' + (c.online ? 'Online' : 'Offline') + '"></i><b>' + esc(c.computer) + '</b>' + (c.online ? (c.chats.length ? '' : '<em>No chats connected</em>') : '<em>' + esc(c.appClosed ? 'App closed' : (RC_ERRORS[c.reason] || RC_ERRORS.offline)[0]) + '</em>') + '</div>' +
       (c.appClosed ? '<button type="button" class="gf-rc-open" data-rc-openapp="' + esc(c.install) + '"' + (c.opening || RCP.opening[c.install] ? ' disabled' : '') + '>' + (c.opening || RCP.opening[c.install] ? 'Opening…' : 'Open the app on my computer') + '</button>' + (RCP.openErr[c.install] ? '<small class="gf-rc-err" role="alert">' + esc(RCP.openErr[c.install]) + '</small>' : '') : '') +
       c.chats.map((x) => '<div class="gf-item gf-rc-item" role="button" tabindex="0" data-rc-open="' + esc(c.install + '.' + x.chat) + '" title="' + esc(x.title + ' · ' + x.folder) + '"><span class="gf-item-t">' + esc(x.title) + '</span>' +
         '<small class="gf-rc-where">' + esc(rcFolder(x.folder)) + (x.branch ? ' · ' + esc(x.branch) : '') + '</small>' + (x.waiting ? '<i class="gf-dot is-wait" title="Waiting for you"></i>' : x.status === 'working' ? '<i class="gf-dot" title="Coder is working"></i>' : '') + '</div>').join('') + '</div>').join('') + '</div>';

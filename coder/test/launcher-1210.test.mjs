@@ -287,3 +287,71 @@ test("L11 browser (phone app): an App closed computer has 'Open the app on my co
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// APP OPEN, NO CHATS CONNECTED (live test 2026-12-10: the phone said "App closed" while the app was open).
+test("L12 app presence: an open app with no chats beats with `app: true`; the phone sees it online with no Open button; quitting says bye at once", async () => {
+  const { APP_BEAT_MS, APP_SEEN_MS, APP_ONLINE_MS } = await import("../src/coder-remote.mjs");
+  assert.equal(APP_BEAT_MS, 60_000); assert.equal(APP_SEEN_MS, 5 * 60_000); assert.ok(APP_ONLINE_MS > APP_SEEN_MS + APP_BEAT_MS);
+  const w = await world();
+  const c = (await w.key(true)).data.credential;
+  await w.beat(c);
+  const r = await w.sync({ app: true });
+  assert.equal(r.status, 200); assert.equal(r.data.poll, APP_BEAT_MS); assert.deepEqual(r.data.commands, []);
+  let l = (await w.go("list")).data.computers;
+  assert.equal(l.length, 1); assert.equal(l[0].online, true); assert.equal(l[0].appOpen, true);
+  assert.ok(!l[0].appClosed, "no Open the app button"); assert.deepEqual(l[0].chats, []);
+  // Still online 6 minutes later with beats every minute.
+  for (let i = 0; i < 6; i++) { w.tick(APP_BEAT_MS); await w.sync({ app: true }); }
+  l = (await w.go("list")).data.computers;
+  assert.equal(l[0].online, true);
+  // Quit: bye -> closed at once, and the helper offers to open it.
+  await w.sync({ bye: "quit" });
+  l = (await w.go("list")).data.computers;
+  assert.equal(l[0].online, false); assert.equal(l[0].appClosed, true);
+  // A crash (no bye): closed after APP_ONLINE_MS.
+  await w.sync({ app: true });
+  w.tick(APP_ONLINE_MS + 1000); await w.beat(c);
+  l = (await w.go("list")).data.computers;
+  assert.equal(l[0].appClosed, true);
+});
+
+test("L13 app presence cost: an hour of beats is 120 reads (the credential check and computer.json) and at most 13 writes, with no lists; a connected chat still uses the fast beat", async () => {
+  const w = await world();
+  await w.sync({ app: true });
+  let lists = 0; const list = w.b.list; w.b.list = async (o) => { lists++; return list(o); };
+  const w0 = w.b.writes, r0 = w.b.reads;
+  for (let i = 0; i < 60; i++) { w.tick(60_000); await w.sync({ app: true }); }
+  assert.ok(w.b.writes - w0 <= 13, "writes " + (w.b.writes - w0));
+  assert.equal(w.b.reads - r0, 120); assert.equal(lists, 0);
+  // A chat's sync (no `app`) switches back to the 15-second rule.
+  const r = await w.sync({ chats: [] });
+  assert.equal(r.data.poll, 3000);
+  w.tick(20_000);
+  assert.equal((await w.go("list")).data.computers.length, 0, "no chats, no helper, past 15 s: not listed");
+  // `app` with chats/gone/done is an ordinary sync.
+  const r2 = await w.sync({ app: true, done: ["abcdef1"] });
+  assert.equal(r2.data.poll, 3000);
+});
+
+test("L14 desktop: sync passes `app: true`; bye() sends `bye: quit` with the last beat's sign-in and never waits long", async () => {
+  const { makeRemote } = require("../desktop/remote.js");
+  const dir = mkdtempSync(join(tmpdir(), "rc-app-"));
+  const sent = [];
+  let hang = false;
+  const fetchFn = async (url, o) => { sent.push({ url, headers: o.headers, body: JSON.parse(o.body) }); if (hang) await new Promise(() => {}); return { status: 200, json: async () => ({ ok: true, commands: [], poll: 60000 }) }; };
+  const r = makeRemote({ server: "https://gofarther.dev", file: join(dir, "remote.json"), local: { credential: () => "cred" }, computer: "ana-pc", fetchFn });
+  assert.deepEqual(await r.bye(), { ok: false, reason: "none" }, "nothing to say before a beat");
+  const s = await r.sync({ token: "tok", proof: "pf", app: true });
+  assert.equal(s.ok, true); assert.equal(sent[0].body.app, true); assert.deepEqual(sent[0].body.chats, []);
+  await r.bye();
+  assert.equal(sent[1].body.bye, "quit"); assert.equal(sent[1].headers.authorization, "Bearer tok");
+  await r.sync({ token: "tok", proof: "pf", app: true });
+  hang = true;
+  const t0 = Date.now(); const b = await r.bye(200);
+  assert.equal(b.ok, false); assert.ok(Date.now() - t0 < 1500);
+  const main = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
+  assert.match(main, /before-quit[\s\S]*remoteCtl\.bye\(\)/);
+  const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(page, /rcPresence\(\)[\s\S]*app: true/);
+  assert.match(page, /No chats connected/);
+});

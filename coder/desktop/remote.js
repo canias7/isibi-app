@@ -94,8 +94,10 @@ function makeRemote({ server, file, local, computer = "", version = "", fetchFn 
    * ONE CALL: the chats that changed (`chats`), the ones disconnected or archived here (`gone`), the commands done (`done`)
    * and, on quit or sign-out, `bye`. -> `{ ok, commands, poll }` or `{ ok: false, reason }`.
    */
-  async function sync({ token, proof, chats, gone, done, bye } = {}) {
+  let lastAuth = null;
+  async function sync({ token, proof, chats, gone, done, bye, app } = {}) {
     if (read().settings.never) return { ok: false, reason: "never", commands: [] };
+    if (token && !bye) lastAuth = { token, proof }; // (memory only: for the quit's `bye`, below)
     const cred = local && typeof local.credential === "function" ? local.credential() : "";
     if (!cred || !token) return { ok: false, reason: (lastReason = "signedout"), commands: [] };
     const on = new Map(list().map((c) => [c.chat, c]));
@@ -105,6 +107,7 @@ function makeRemote({ server, file, local, computer = "", version = "", fetchFn 
       gone: (Array.isArray(gone) ? gone : []).map(String).filter((c) => CHAT_ID.test(c)),
       done: [...new Set([...(Array.isArray(done) ? done : []).map(String), ...stale])].slice(0, 200),
       ...(bye ? { bye: String(bye) } : {}),
+      ...(app === true ? { app: true } : {}),
     };
     let r, j = {};
     try {
@@ -120,7 +123,14 @@ function makeRemote({ server, file, local, computer = "", version = "", fetchFn 
     const commands = all.filter((c) => c && on.has(c.chat));
     return { ok: true, commands, poll: Number(j.poll) || 3000, at: now() };
   }
-  return { list, connect, disconnect, settings, setSettings, sync, connectedCount: () => list().length, lastReason: () => lastReason };
+  /** ON QUIT: "closed" at once (the phone then offers to open it), with the sign-in of the last beat; at most `ms` waited. */
+  async function bye(ms = 1500) {
+    if (!lastAuth) return { ok: false, reason: "none" };
+    const a = lastAuth; lastAuth = null;
+    let t; const late = new Promise((res) => { t = setTimeout(() => res({ ok: false, reason: "offline" }), ms); });
+    try { return await Promise.race([sync({ ...a, bye: "quit" }), late]); } finally { clearTimeout(t); }
+  }
+  return { list, connect, disconnect, settings, setSettings, sync, bye, connectedCount: () => list().length, lastReason: () => lastReason };
 }
 
 module.exports = { makeRemote, reasonOf, hideOnClose, loginItem, startedHidden, startMode, PROTOCOL };

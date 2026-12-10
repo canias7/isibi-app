@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-10: The phone no longer says "App closed" while the app is open
+
+- **The bug (live test):** with "Let my phone open the app" on and the desktop app open but no chat on Remote Control,
+  the phone listed the computer as "App closed" with "Open the app on my computer". The app only told the server it was
+  there while a chat was connected.
+- **Now:** while that setting is on and no chat is connected, the open app sends a small "I'm open" signal every 60
+  seconds (no chats in it). The phone shows the computer **online, "No chats connected"**, with no Open button.
+- **Quitting** tells the server at once (waits at most 1.5 seconds), so the phone shows "App closed" and the Open button
+  straight away. If the app crashes instead, the phone shows it closed within about 7 minutes.
+- **Cost, per open app per hour:** 60 small requests to the Worker, 120 storage reads (the sign-in check and the
+  computer's record), about 12 storage writes (at most one every 5 minutes), no storage listings. With a chat connected,
+  the usual fast Remote Control beat is used, as before.
+- Tests: L12 to L14 in `coder/test/launcher-1210.test.mjs`.
+
 ## 2026-12-10: Coder's own GitHub tools back in local GitHub chats (push_branch, pull_request)
 
 - **For a local chat whose folder is a GitHub clone** (its git origin is on github.com), Coder has its two cloud GitHub
