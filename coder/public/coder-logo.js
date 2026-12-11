@@ -110,7 +110,7 @@
   const lineSVG = (w, y, clsAt, g) => '<g' + (g ? ' ' + g : '') + '>' + w.split('').slice(0, 7).map((c, i) => charSVG(c, i, y, clsAt ? clsAt(i) : '')).join('') + '</g>';
   function feedSVG(k) {
     const w = (n) => FUNNY[(k + n) % FUNNY.length];
-    return '<g class="clg-feed" fill="#0d1b2a" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="4.6" font-weight="700">' +
+    return '<g class="clg-feed" fill="#0d1b2a" font-family="&quot;Geist Mono&quot;, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="4.6" font-weight="700">' +
       lineSVG(w(0), 26, null, 'class="clg-l3" opacity=".3"') + lineSVG(w(1), 32, null, 'class="clg-l2"') +
       lineSVG(w(2), 38, (i) => (i >= 4 ? 'clg-m clg-m' + (i + 1) : '')) +
       lineSVG(w(3), 44, (i) => (i < 3 ? 'clg-m clg-n' + (i + 1) : 'clg-m')) + '</g>';

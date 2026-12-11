@@ -12107,7 +12107,7 @@
     const el = document.createElement('div'); el.className = 'cd-tp-x'; el.dataset.term = x.id; pane.querySelector('#cdTermBody').append(el); x.el = el;
     deskTermPaint(); deskLayout();
     try { await loadXterm(); } catch (e) { el.textContent = 'The terminal could not load.'; return; }
-    const xt = new window.Terminal({ allowProposedApi: true, cursorBlink: true, fontSize: 12.5, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', theme: { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' } });
+    const xt = new window.Terminal({ allowProposedApi: true, cursorBlink: true, fontSize: 12.5, fontFamily: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace', theme: { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' } });
     const fit = new window.FitAddon.FitAddon(); xt.loadAddon(fit); xt.open(el); x.xt = xt;
     x.fit = () => { if (!el.offsetParent) return; fit.fit(); DESKTOP_DESK.termResize({ id: x.id, cols: xt.cols, rows: xt.rows }).catch(() => null); };
     T.fit = () => { const c = deskTab(); if (c && c.fit) c.fit(); };
