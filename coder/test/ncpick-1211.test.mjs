@@ -171,7 +171,7 @@ for (const [w, h] of [[960, 600], [1280, 800]]) {
 
 test("NCP11 an open GitHub chat: repository and branch under the box as plain text, no folder chip, none in the top bar", () => {
   const h = fn("ghLineHTML");
-  assert.match(h, /id="cdGhLine">' \+ ICON\.gh \+ '<span class="cd-ell">' \+ esc\(repo\)/);
+  assert.match(h, /id="cdGhLine">' \+ ICON\.gh \+ ellSpan\(repo\)/);
   assert.match(h, /prIcon\(repo, br\)/);
   assert.doesNotMatch(h, /cd-pick|<button|▾/);
   assert.match(JS, /S\.project && !GLOOPY && !localGhRepo\(S\.project\) \? dirChipHTML\(\)/);
