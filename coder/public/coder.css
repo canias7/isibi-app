@@ -2792,5 +2792,5 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-ghline { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; padding: 0 8px; font: 13px Inter, system-ui, sans-serif; color: #4b5563; }
 #gfApp .cd-ghline > svg { flex: none; width: 14px; height: 14px; }
 #gfApp .cd-ghline-br { display: inline-flex; align-items: center; gap: 4px; min-width: 0; margin-left: 6px; }
-#gfApp .cd-pr, #gfApp .cd-pr-ic { display: inline-flex; flex: none; }
+#gfApp .cd-prst, #gfApp .cd-pr-ic { display: inline-flex; flex: none; }
 #gfApp .gf-kind-github .cd-pr-ic { width: 13px; height: 13px; }

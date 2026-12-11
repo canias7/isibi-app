@@ -1532,7 +1532,7 @@
         // (CODE MODE, 2026-12-09: the reference app's Code Mode, experimental and off by default. CODER_EXPERIMENTAL_CODE_MODE on
         // the computer decides over this switch: 0 keeps it off, 1 on.)
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Tools page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step, in Manual and in Plan. Off, they are not shown.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
@@ -10057,7 +10057,7 @@
     const hit = ((S.prs[repo] && S.prs[repo].list) || []).find((x) => x.branch === branch);
     return hit ? { state: hit.state, number: hit.number } : { state: 'none', number: 0 };
   }
-  var prIcon = (repo, branch) => { const pr = prOf(repo, branch); return '<span class="cd-pr" data-pr="' + pr.state + '" title="' + esc(PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '">' + PR_IC[pr.state] + '</span>'; };
+  var prIcon = (repo, branch) => { const pr = prOf(repo, branch); return '<span class="cd-prst" data-pr="' + pr.state + '" title="' + esc(PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '">' + PR_IC[pr.state] + '</span>'; };
   /** The branch a local GitHub chat's copy is on right now (git's answer), else the one it was started on. */
   var chatBranchNow = (p) => (p && S.lpr && S.lpr.id === p.id && S.lpr.changes && S.lpr.changes.branch) || (p && p.branch) || '';
   /** A local GitHub chat's line under the box: GitHub icon, owner/repo, then its branch's status icon and name (plain text). */

@@ -58,7 +58,7 @@ test("NC8 Settings' 'Show files commands change' names the local modes, not Auto
   assert.ok(!js.includes("Off, only in Auto and Bypass permissions"));
   // (2026-12-05: the bypass mode left the page with its Settings switch, so the line names Manual and Plan only.)
   assert.ok(!js.includes("only in Bypass permissions"));
-  assert.ok(js.includes("show under its step, in Manual and in Plan. Off, they are not shown."));
+  assert.ok(js.includes("show under its step, in Auto and in Plan. Off, they are not shown."));
 });
 
 test("NC6 nothing names the AI company in the page", () => {

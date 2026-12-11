@@ -22,7 +22,7 @@ test("LO1 the page's code: no bypass switch, mode, confirmation or flag; the run
   // No words a person reads name it (comments may say it left).
   assert.doesNotMatch(PAGE, /<b>[^<]*[Bb]ypass|only in Bypass permissions/);
   assert.match(PAGE, /const LSC_MODES = \[\['default', 'Manual'\], \['acceptEdits', 'Accept edits'\], \['plan', 'Plan'\], \['auto', 'Auto'\]\];/);
-  assert.match(PAGE, /On, the files a command changed show under its step, in Manual and in Plan\. Off, they are not shown\./);
+  assert.match(PAGE, /On, the files a command changed show under its step, in Auto and in Plan\. Off, they are not shown\./);
   // Left alone on purpose: the runner refuses the mode unless a turn carries the flag, and the page never sends it now.
   assert.match(RUNNER, /info\.bypass = bypassAllowed\(body\.allowBypass, now\);/);
 });
@@ -131,14 +131,14 @@ test("LO4 browser: Settings in the desktop app has no bypass switch, even on a c
   assert.equal(await p.$("#cdSetBypass"), null);
   const text = await p.textContent(".cd-settings");
   assert.doesNotMatch(text, /bypass/i);
-  assert.match(text, /Show files commands change[\s\S]*in Manual and in Plan\. Off, they are not shown\./);
+  assert.match(text, /Show files commands change[\s\S]*in Auto and in Plan\. Off, they are not shown\./);
   // No empty row between them: the two labels are neighbours in the page.
   // (2026-12-09: the "Reading from network drives" choice, a new Permissions setting, sits right under it.)
   assert.ok(["cdSetSuggest", "cdSetPlanClear", "cdSetNetReads"].includes(await p.$eval("#cdSetDeny", (el) => el.closest("label").nextElementSibling.querySelector("input, select").id)));
-  // The chat under it still has its one switch, Manual or Plan.
+  // The chat under it has its mode dropdown, Auto (2026-12-11: Manual is gone).
   await p.keyboard.press("Escape");
   await p.waitForSelector(".cd-settings", { state: "detached" });
-  assert.match(await p.textContent("#cdPlanSw"), /Manual\s*Plan/);
+  assert.match(await p.textContent("#cdPlanSw"), /Auto/);
   assert.equal(await p.$("#cdMode"), null);
   assert.deepEqual(st.errors, []);
 }));

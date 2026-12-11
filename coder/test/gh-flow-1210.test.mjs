@@ -247,7 +247,7 @@ test("GF10 browser: not connected, a greyed repository option takes the list's p
   } finally { await browser.close(); }
 });
 
-test("GF11 browser: the header shows GitHub owner/repo; no Push, Create PR, Pull or GitHub row on the card (owner, 2026-12-11)", skip, async () => {
+test("GF11 browser: owner/repo shows under the chat box; no Push, Create PR, Pull or GitHub row on the card (owner, 2026-12-11)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, ctx, errors } = await site(browser);
@@ -255,9 +255,11 @@ test("GF11 browser: the header shows GitHub owner/repo; no Push, Create PR, Pull
     await p.click('[data-clone="ana/shop"]');
     await p.waitForFunction(() => /ana\/shop/.test(document.querySelector("#cdNlFolder").textContent));
     await p.fill("#cdNlIn", "Fix the thing"); await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector('.cd-repo-bar[data-kind="github"]', { timeout: 15000 });
+    // (2026-12-11: owner/repo moved from the header to under the chat box.)
+    await p.waitForSelector("#cdGhLine", { timeout: 15000 });
     assert.equal(await p.$("#cdNlPick"), null, "the list goes once the chat starts");
-    assert.equal((await p.textContent(".cd-repo-bar")).trim(), "ana/shop");
+    assert.match(await p.textContent("#cdGhLine"), /^ana\/shop/);
+    assert.equal(await p.$('.cd-head .cd-repo-bar[data-kind="github"]'), null);
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/git/changes"), null, { timeout: 15000 });
     await p.evaluate(() => { window.__gh = { ...window.__gh, ahead: 1, behind: 2 }; });
     await p.evaluate(() => window.dispatchEvent(new Event("focus")));
