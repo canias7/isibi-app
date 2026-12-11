@@ -2450,9 +2450,15 @@ export const shownTool = (name) => {
   const n = String(name || "");
   const m = /^mcp__claude-in-chrome__(.+)$/.exec(n);
   if (m) { const row = ROW_NAME.get(m[1]) || "Browser"; return row + ": " + m[1].replace(/_mcp$/, "").replace(/_/g, " "); }
+  // (The GitHub connector's tools by their Connectors page names, live 2026-12-11: cards said mcp__github__push_branch.)
+  const gh = /^mcp__github__(.+)$/.exec(n);
+  if (gh && GITHUB_SHOWN[gh[1]]) return GITHUB_SHOWN[gh[1]];
   return SHOWN_TOOL_NAME[n] || ROW_NAME.get(n) || n;
 };
-export const toolChoiceAskWhy = (name) => "Your Tools page says to ask before Coder uses " + shownTool(name) + ".";
+/** The GitHub connector's tools as the Connectors page names them. */
+export const GITHUB_SHOWN = Object.freeze({ push_branch: "Push branch", pull_request: "Create pull request", pull: "Pull from GitHub", pr_read: "Read pull request", pr_update: "Update pull request", pr_comments: "Post review comments", reply_review: "Reply to a review comment", auto_fix: "Auto-fix", review: "Review" });
+const pageOf = (name) => (/^mcp__github__/.test(String(name || "")) ? "Connectors page (GitHub)" : "Tools page");
+export const toolChoiceAskWhy = (name) => /^mcp__github__/.test(String(name || "")) ? "Your " + pageOf(name) + " says to ask before Coder uses " + shownTool(name) + "." : "Your Tools page says to ask before Coder uses " + shownTool(name) + ".";
 export const toolChoiceDenied = (name) => "Permission to use " + shownTool(name) + " has been denied: " + shownTool(name) + " is set to Never on your Tools page.";
 /** The system message's line for the tools the Tools page set to Never, so Coder names the right place when it says why. */
 export const pageNeverWords = (names) => "The owner set these tools to Never on their Tools page, so they are not available here: " + names.join(", ") + ". If the task needs one, say it is set to Never on the owner's Tools page (not a permission rule) and that they can change it there.";

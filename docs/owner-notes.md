@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: GitHub tools, two fixes from the live test: plain names on the cards, and each chat its own branch
+
+- **What you saw:** the ask cards said "Your Tools page says to ask before Coder uses mcp__github__push_branch" (and
+  ...pull_request, ...pull). And a new chat on the same repository carried on the previous chat's branch and its pull request.
+- **Names:** the cards now use the Connectors page names: "Your Connectors page (GitHub) says to ask before Coder uses Push
+  branch" (Create pull request, Pull from GitHub). The Pull row is now called "Pull from GitHub".
+- **Each chat its own branch (as Claude Code):** all chats on one repository share the copy in ~/.coder/repos. Now, when a
+  chat's turn starts, the copy is put on that chat's own coder/<chat> branch. A new chat starts from the branch picked in the
+  picker (the default branch if none), never from another chat's branch; reopening an older chat goes back to its branch.
+- **Nothing is lost:** if another chat left uncommitted changes, they are saved as a commit on that chat's own branch
+  (on this computer only, nothing pushed) before switching. Your own uncommitted changes on the picked branch come along.
+- **Tests:** `coder/test/gh-tools-1211.test.mjs` (GH6, GH7).
+
 ## 2026-12-11: Chat messages, fixes from the live test
 
 - **Names:** other chats are listed by their title, the one Recents shows (a new chat's first message until it gets a

@@ -164,7 +164,7 @@ test("GH4 the page's settings: the Pull row asks by default; Never refuses; Alwa
   for (const id of ["github:push_branch", "github:pull_request"]) assert.equal(GITHUB_ROWS.find((r) => r.id === id).def, "ask", id);
   const never = applyToolChoices({ allow: [] }, { "github:pull": "deny" });
   assert.ok(never.toolChoices.deny.includes("pull"));
-  assert.match(readFileSync(path.join(ROOT, "public/coder.js"), "utf8"), /pull: 'Pull' \}/);
+  assert.match(readFileSync(path.join(ROOT, "public/coder.js"), "utf8"), /pull: 'Pull from GitHub' \}/);
   // (Never: refused, nothing pulled.)
   const c = clone();
   upstream(c, "main", "n.txt", "n\n");
@@ -242,3 +242,45 @@ function harness(spec) {
     p.on("close", () => { clearTimeout(t); let j = null; try { j = JSON.parse(out.trim().split("\n").pop()); } catch { j = null; } if (!j || j.error) return no(new Error("harness: " + ((j && j.error) || err.slice(-600)))); ok(j); });
   });
 }
+
+// ── Fixes from the live test (2026-12-11) ──
+import { shownTool, toolChoiceAskWhy, toolChoiceDenied } from "../container/coder-perms.mjs";
+test("GH6 ask cards name the GitHub tools as the Connectors page does, never mcp__github__…", () => {
+  for (const [n, w] of [["push_branch", "Push branch"], ["pull_request", "Create pull request"], ["pull", "Pull from GitHub"]]) {
+    assert.equal(shownTool("mcp__github__" + n), w);
+    assert.equal(toolChoiceAskWhy("mcp__github__" + n), "Your Connectors page (GitHub) says to ask before Coder uses " + w + ".");
+    assert.doesNotMatch(toolChoiceDenied("mcp__github__" + n), /mcp__/);
+  }
+  assert.equal(GITHUB_ROWS.find((r) => r.id === "github:pull").name, "Pull from GitHub");
+  assert.equal(toolChoiceAskWhy("Bash"), "Your Tools page says to ask before Coder uses Bash.");
+});
+
+test("GH7 each chat its own branch: a new chat never continues another chat's; reopening goes back; nothing uncommitted is lost", async () => {
+  const c = clone();
+  const r = runner(c.work);
+  // (Chat A starts on main: its own branch from main, carrying nothing.)
+  assert.deepEqual(await G.ensureChatBranch(r, "local-aaaa1"), { ok: true, branch: "coder/local-aaaa1", moved: true });
+  writeFileSync(path.join(c.work, "a1.txt"), "A's commit\n"); git(c.work, "add", "-A"); git(c.work, "commit", "-qm", "A work");
+  writeFileSync(path.join(c.work, "a2.txt"), "A's uncommitted\n");
+  // (Chat B starts while the copy is on A's branch with A's uncommitted work: B branches from the default branch, A's
+  // work is committed on A's branch, not lost and not carried to B.)
+  const b = await G.ensureChatBranch(r, "local-bbbb2");
+  assert.deepEqual(b, { ok: true, branch: "coder/local-bbbb2", moved: true, saved: "coder/local-aaaa1" });
+  assert.equal(git(c.work, "rev-parse", "HEAD"), git(c.work, "rev-parse", "origin/main"), "B starts from main, not A's branch");
+  assert.equal(git(c.work, "status", "--porcelain"), "");
+  assert.match(git(c.work, "show", "coder/local-aaaa1:a2.txt"), /A's uncommitted/);
+  assert.match(git(c.work, "show", "coder/local-aaaa1:a1.txt"), /A's commit/);
+  // (Reopening A: back on A's branch with its work.)
+  assert.equal((await G.ensureChatBranch(r, "local-aaaa1")).branch, "coder/local-aaaa1");
+  assert.equal(readFileSync(path.join(c.work, "a2.txt"), "utf8"), "A's uncommitted\n");
+  // (The picker's branch: a new chat branches from it, and the person's own uncommitted work comes along.)
+  git(c.work, "switch", "-q", "-c", "feature/picked", "origin/main");
+  writeFileSync(path.join(c.work, "p.txt"), "picked\n"); git(c.work, "add", "-A"); git(c.work, "commit", "-qm", "picked");
+  writeFileSync(path.join(c.work, "q.txt"), "mine\n");
+  assert.equal((await G.ensureChatBranch(r, "local-cccc3")).branch, "coder/local-cccc3");
+  assert.equal(git(c.work, "rev-parse", "HEAD"), git(c.work, "rev-parse", "feature/picked"));
+  assert.equal(readFileSync(path.join(c.work, "q.txt"), "utf8"), "mine\n");
+  assert.equal(git(c.bare, "rev-list", "--count", "main"), "1", "nothing pushed");
+  // (The turn starts there: coder-agent.mjs calls beforeChange first in a GitHub workspace.)
+  assert.match(readFileSync(path.join(ROOT, "container/coder-agent.mjs"), "utf8"), /if \(isLocal && deps && deps\.localGh && typeof deps\.beforeChange === "function"\) \{ try \{ await deps\.beforeChange\(\); \}/);
+});

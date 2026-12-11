@@ -2845,6 +2845,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     return hit ? cmdRemovalDenied(hit) : "";
   };
   if (isLocal && deps && !deps.localOf) deps = { ...deps, localOf: local };
+  // (EACH CHAT ITS OWN BRANCH, 2026-12-11: a GitHub workspace's shared copy is put on this chat's coder/<chat> branch before
+  // anything is read or changed; local-git.mjs ensureChatBranch.)
+  if (isLocal && deps && deps.localGh && typeof deps.beforeChange === "function") { try { await deps.beforeChange(); } catch { /* said when it changes something */ } }
   if (isLocal) system = localSystem(system, deps && deps.localGh ? { ...(local && typeof local === "object" ? local : {}), githubWorkspace: true } : local, model);
   else if (deps && deps.localChat === true && !github) system = localHelperText(system);
   // (No time limit on a local turn, 2026-12-04, as Claude Code on the owner's computer has none: the 45 minutes were for
