@@ -1539,6 +1539,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sf-row + .cd-sf-row { border-top: 1px solid #484642 }
 #gfApp .cd-sf-rh { color: #85837f }
 #gfApp .cd-sf-row.is-open .cd-sf-rh { color: #ecebeb }
+#gfApp .cd-sf-watch { color: #ecebeb }
+#gfApp .cd-sf-watch:hover { color: #ededed }
 #gfApp .cd-sf-wt { color: #87847f }
 #gfApp .cd-sf-all.cd-sf-more { color: #a3a29e }
 #gfApp .cd-sf-rh .cd-add { color: #88e1ae }

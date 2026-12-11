@@ -227,8 +227,9 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     assert.match(await chip.getAttribute("title"), /the chat's branch is coder\/c1/);
     // (Finished steps fold into one summary line since 2026-12-11; the helper's row, with its worktree, is in the box.)
     // (Its row opens to show it.)
-    if (await a.page.getAttribute('.cd-sf-sum[data-hd-tog="sfag1"]', "aria-expanded") !== "true") await a.page.locator('.cd-sf-sum[data-hd-tog="sfag1"]').click();
-    await a.page.locator('[data-hd-tog="sfag1:ag1"]').click();
+    // (One line per turn since 2026-12-12: the worktree step and the helper are in the same line, keyed by its first step.)
+    if (await a.page.getAttribute('.cd-sf-sum[data-hd-tog="sfw1"]', "aria-expanded") !== "true") await a.page.locator('.cd-sf-sum[data-hd-tog="sfw1"]').click();
+    await a.page.locator('[data-hd-tog="sfw1:ag1"]').click();
     const line = a.page.locator(".cd-wt-line");
     await line.first().waitFor({ timeout: 5000 });
     assert.equal(await line.count(), 1);

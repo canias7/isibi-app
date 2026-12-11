@@ -115,7 +115,7 @@ test("the page: the card in the details panel and the diff with comments; no Cre
   const css = readFileSync(join(here, "../public/coder.css"), "utf8");
   const dark = readFileSync(join(here, "../public/coder-dark.css"), "utf8");
   // (2026-12-11: no side panel; the card is in the chat, after its messages.)
-  assert.match(js, /'<div class="cd-thread">' \+ stepsHTML\(\) \+ \(GLOOPY \? '' : lprCardHTML\(\)\) \+ '<\/div>'/);
+  assert.match(js, /'<div class="cd-thread">' \+ stepsHTML\(\) \+ \(GLOOPY \? '' : lprThreadHTML\(\)\) \+ '<\/div>'/);
   assert.match(js, /const ask = \(\) => localCall\('GET', '\/git\/changes', \{ fetch: true \}\);/);
   assert.match(js, /await localRunner\(p\);\n        c = await ask\(\);/);
   assert.match(js, /localCall\('GET', '\/git\/diff'\)/);
