@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: A workflow row opens in place (mockup 42o3)
+
+In the opened steps box, "Ran workflow <name>" no longer has a View progress button or popup. Clicking the row opens it right there, like a command row: its header says "· 2 steps · 9s", and the grey box lists each step in bold ("1. Count files · 6s") with its result under it; a step still running shimmers. Each workflow step now keeps its result text so it can show here. The skill row opens to the skill's first lines and "… N more lines", which shows the rest. The background tasks panel is unchanged. Tests: wfinline-1211 (new), oneline-1211 updated.
+
 ## 2026-12-11: One steps line while Coder works (video 42-workflow-line3)
 
 While Coder runs steps (commands, file edits, skills, workflows, any tool) there is now one line only. It shows the step running now in plain words with the shimmer, and each next step's words replace it on the same line. Its timer counts from the start of the run and keeps going across steps. Between steps the line keeps the last step's words, so there is no summary flash. When the run ends, the same line becomes the grey summary, and Coder's answer comes below it.

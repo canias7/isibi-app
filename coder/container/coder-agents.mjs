@@ -2308,7 +2308,7 @@ export async function agentToolCall(c, k) {
           byPhase.set(ph, (byPhase.get(ph) || 0) + 1);
           // (Its row shows once the agent starts: one waiting for a free slot is not shown yet.)
           const row = { n: 0, label: p.label || "step " + (base + j + 1), phase: ph, status: "running", model: "", tokens: 0, ms: 0, at: 0 };
-          const fin = (st, v) => { addRow(row); if (!view.large && isLargeWorkflow(record.replayed + record.order.length, view.agents.reduce((t, a) => t + (Number(a.tokens) || 0), 0), k.workflowSize)) view.large = true; row.status = st; row.ms = row.at ? Date.now() - row.at : 0; delete row.at; done.set(p.key, v); showView(); };
+          const fin = (st, v) => { addRow(row); if (!view.large && isLargeWorkflow(record.replayed + record.order.length, view.agents.reduce((t, a) => t + (Number(a.tokens) || 0), 0), k.workflowSize)) view.large = true; row.status = st; row.ms = row.at ? Date.now() - row.at : 0; delete row.at; if (v != null) { const t = typeof v === "string" ? v : (() => { try { return JSON.stringify(v); } catch { return ""; } })(); if (t && t.trim()) row.result = t.trim().slice(0, 600); } done.set(p.key, v); showView(); };
           const failRow = (v) => fin("failed", v);
           // (ITS TYPE, found as the agent tool finds it: a custom agent of the repository or a plugin first, then a built-in
           // one; an unknown or denied type fails the call, as the agent tool's does. 2026-11-29.)

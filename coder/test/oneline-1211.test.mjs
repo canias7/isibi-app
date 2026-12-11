@@ -96,7 +96,7 @@ test("OL1 source: one live line from the run start; a workflow's words; its prog
   assert.match(JS, /'Running workflow ' \+ wfNameOf\(e\) \+ \(cur \? ' · step '/);
   assert.match(JS, /const VERB = \{ skill: 'loaded', workflow: 'ran', connector: 'queried' \};/);
   assert.match(JS, /wfLinked\.has\(String\(e\.wfView\.runId \|\| ''\)\)\) return;/);
-  assert.match(JS, />View progress<\/button>/);
+  assert.doesNotMatch(JS, />View progress<\/button>/);
 });
 
 test("OL2 page: words replaced on one line across 3 steps, timer never resets, summary at the end, answer below", skip, async () => {
@@ -129,9 +129,10 @@ test("OL2 page: words replaced on one line across 3 steps, timer never resets, s
     assert.ok(order, "answer below the summary");
     await shot(p, "oneline-2-finished.png");
     await sum.click();
-    await p.locator(".cd-sf-box .cd-sf-wfv").waitFor();
-    assert.match(await txt(p.locator(".cd-sf-box")), /Ran workflow count-repo-files ›\s*View progress/);
-    await p.locator(".cd-sf-wfv").click();
+    await p.locator(".cd-sf-box .cd-sf-rh", { hasText: "Ran workflow" }).waitFor();
+    assert.match(await txt(p.locator(".cd-sf-box")), /Ran workflow count-repo-files · 2 steps · \d+s ›/);
+    assert.equal(await p.locator(".cd-sf-wfv").count(), 0);
+    await p.locator(".cd-sf-box .cd-sf-rh", { hasText: "Ran workflow" }).click();
     await shot(p, "oneline-3-open.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

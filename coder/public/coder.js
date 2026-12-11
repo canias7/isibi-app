@@ -4499,8 +4499,28 @@
   function stepFoldRow(e, r, failed, rk) {
     const open = !!S.open[rk], c = changeOf(r), all = !!S.open[rk + ':all'];
     const counts = c && !c.big ? ' <span class="cd-add">+' + (Number(c.add) || 0) + '</span>' + (c.kind === 'update' && Number(c.del) > 0 ? ' <span class="cd-del">−' + Number(c.del) + '</span>' : '') : '';
-    let body = '';
-    if (open) {
+    let body = '', more = '';
+    // (A WORKFLOW ROW OPENS IN PLACE, owner-approved mockup 42o3, 2026-12-11: "· N steps · Ns" on its header, and in the grey
+    // box each step, bold "1. <name>" and its time, then its result; the running one shimmers. No View progress popup.)
+    const wv = e.tool === 'workflow' ? wfViewOf(e) : null;
+    if (wv) {
+      const ag = Array.isArray(wv.agents) ? wv.agents : [], tot = ag.reduce((t, a) => t + (Number(a.ms) || 0), 0);
+      const ms = r && Number(r.at) && Number(e.at) && Number(r.at) > Number(e.at) ? Number(r.at) - Number(e.at) : tot;
+      more = ' · ' + ag.length + ' step' + (ag.length === 1 ? '' : 's') + (ms ? ' · ' + hlTime(ms) : '');
+      if (open) body = '<div class="cd-sf-out cd-sf-wf">' + (ag.length ? ag.map((a, i) => {
+        const run = a.status === 'running', nm = (Number(a.n) || i + 1) + '. ' + String(a.label || 'step').trim();
+        const t = run ? '' : wfTime(a), res = String(a.result || (i === ag.length - 1 && wv.result ? wv.result : '')).trim();
+        return '<div class="cd-sf-ws">' + (run ? '<span class="cd-sf-sh"><b>' + esc(nm) + '</b></span>' : '<b>' + esc(nm) + '</b>') + (t ? ' <span class="cd-sf-wt">· ' + esc(t) + '</span>' : '') +
+          (a.status === 'failed' || a.status === 'stopped' || a.status === 'skipped' ? ' <span class="cd-sf-fail">' + esc(WF_STATUS[a.status]) + '</span>' : '') +
+          (Array.isArray(a.commands) ? a.commands.slice(0, 5).map((x) => '<div class="cd-sf-wc">$ ' + esc(String((x && x.command) || '')) + (x && x.output ? '\n' + esc(String(x.output).slice(0, 800)) : '') + '</div>').join('') : '') +
+          (res ? '<div class="cd-sf-wr">' + esc(res) + '</div>' : '') + '</div>';
+      }).join('') : '<div class="cd-sf-ws">No steps yet.</div>') + (wv.error ? '<div class="cd-sf-wr cd-sf-fail">' + esc(wv.error) + '</div>' : '') + '</div>';
+    } else if (open && e.tool === 'skill') {
+      // (A SKILL ROW opens to the skill's text: its first lines and "… N more lines", which shows the rest.)
+      const lines = r && String(r.output || '').trim() ? noColor(String(r.output)).replace(/\s+$/, '').split('\n') : [], cut = !all && lines.length > 4;
+      body = '<div class="cd-sf-out"><div class="cd-sf-o">' + (lines.length ? esc((cut ? lines.slice(0, 4) : lines).join('\n')) : '(no output)') + '</div>' +
+        (cut ? '<button type="button" class="cd-sf-all cd-sf-more" data-hd-tog="' + esc(rk + ':all') + '">… ' + (lines.length - 4) + ' more lines</button>' : '') + '</div>';
+    } else if (open) {
       const rows = c && !c.big ? stepFoldDiff(c) : null;
       if (rows && rows.length) {
         const shown = all ? rows : rows.slice(0, SF_CUT);
@@ -4514,8 +4534,7 @@
           (cut ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
       }
     }
-    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' +
-      (e.tool === 'workflow' && S.wfFor && S.wfFor[e.id] ? '<button type="button" class="cd-sf-wfv" data-bg-tr="' + esc('wv:' + S.wfFor[e.id]) + '">View progress</button>' : '') + body + '</div>';
+    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + esc(more) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + body + '</div>';
   }
   // THE SUMMARY LINE'S WORDS, short counts and no names (owner, 2026-12-11, as the reference app's "Read 2 files ›"): the steps
   // by kind ("Created 1 file, edited 2 files", groupWords), then skills, workflows and connector reads counted ("Loaded 1 skill,
