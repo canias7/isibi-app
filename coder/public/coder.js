@@ -5288,6 +5288,8 @@
     const add = files.reduce((n, f) => n + (f.kind !== 'delete' ? Number(f.add) || 0 : 0), 0), del = files.reduce((n, f) => n + (f.kind !== 'create' ? Number(f.del) || 0 : 0), 0);
     const nums = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '');
     return '<div class="cd-sf-files"><div class="cd-sf-fhead"><span>' + esc(filesCardWords(files)) + '</span>' +
+      // (THE COUNTS OPEN CHANGES, 2026-12-11: on a local chat in the desktop app, +N −M by the header opens the Changes pane.)
+      (deskOk(S.project) && (add || del) ? '<button type="button" class="cd-sf-hnums" data-desk="changes" title="Show all changes">' + nums(add, del) + '</button>' : '') +
       (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div><div class="cd-sf-fbody">' +
       shown.map((f) => { const k = 'sf:' + i + ':' + f.path, open = !!(S.open && S.open[k]); return '<div class="cd-sf-file' + (open ? ' is-open' : '') + '" role="button" tabindex="0" aria-expanded="' + open + '" data-sf-diff="' + esc(k) + '"><span class="cd-sf-fi">' + ICON.doc + '</span><span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-sf-fc">' +
         nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span><span class="cd-sf-chev" aria-hidden="true">⌄</span></div>' + (open ? sfDiffHTML(f) : ''); }).join('') +
@@ -7468,7 +7470,7 @@
         ['1 / 2 / 0', 'On a feedback draft: review / send (press 2 twice) / dismiss']]],
       ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
     ];
-    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
+    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
     out.push(['Windows like this one', [['Esc', 'Close it']]]);
     return out;
   }
@@ -12340,6 +12342,7 @@
   // terminals in tabs, each can pop out into its own window); and the Browser pane (Cmd/Ctrl+Shift+B) beside the chat, with
   // its Dev servers menu (.claude/launch.json), the files Coder mentions (HTML, PDF, video) and Coder's own browser steps.
   // Both panes sit beside the chat, never over the message box.
+  const DESK_ICON = { changes: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 7v6M9 10h6M9 17h6"/></svg>' };
   const deskOk = (p) => !!(DESKTOP_DESK && !GLOOPY && p && p.where === 'local' && localHere(p) && p.folder);
   const deskErr = (e) => String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '').slice(0, 300);
   function deskHeadHTML(p) {
@@ -12348,8 +12351,12 @@
     const apps = D.apps || [];
     // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
     return '<button type="button" class="cd-hbtn cd-term-btn' + (D.term && D.term.open ? ' is-sel' : '') + '" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
+      // CHANGES, after the terminal (owner, 2026-12-11, mockup 49chg): what changed in the chat's folder, in a floating pane.
+      '<button type="button" class="cd-hbtn cd-term-btn cd-chg-btn' + (D.chg && D.chg.open ? ' is-sel' : '') + '" data-desk="changes" id="cdChgBtn" aria-label="Changes" title="Changes (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+D)" aria-pressed="' + !!(D.chg && D.chg.open) + '">' + DESK_ICON.changes + '</button>' +
       // THE BROWSER BUTTON, a globe after the terminal's (owner, 2026-12-11): opens the Browser pane as the side panel's entry did.
       '<button type="button" class="cd-hbtn cd-term-btn cd-br-btn' + (D.br && D.br.open ? ' is-sel' : '') + '" data-desk="browser" id="cdBrBtn" aria-label="Browser" title="Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)" aria-pressed="' + !!(D.br && D.br.open) + '">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
+      // FILES, after the globe (owner, 2026-12-11, mockups 48A, 48B): the folder as a tree, one file whole below it. View only.
+      '<button type="button" class="cd-hbtn cd-term-btn cd-fl-btn' + (D.fl && D.fl.open ? ' is-sel' : '') + '" data-desk="files" id="cdFlBtn" aria-label="Files" title="Files (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+F)" aria-pressed="' + !!(D.fl && D.fl.open) + '">' + SIDE_ICON.folder.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
       // (No ⋮ menu any more, owner 2026-12-11: Terminal, Browser and the side panel each have their own button; shortcuts are in their hover titles.)
       // OPEN IN ▾ LAST, after the globe (owner, 2026-12-11).
       '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
@@ -12411,6 +12418,7 @@
     if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); bp.classList.toggle('is-dock', bOpen); if (bOpen) Object.assign(bp.style, { position: 'fixed', left: (r.right - bw) + 'px', top: Math.max(0, r.top) + 'px', width: bw + 'px', height: (window.innerHeight - Math.max(0, r.top)) + 'px' }); }
     if (D.term && D.term.fit) try { D.term.fit(); } catch (e) {}
     deskBrowserPlace(); if (BB && BB.put) BB.put();
+    deskSidePlace(r);
   }
 
   // ── THE TERMINAL PANE: real terminals (node-pty in the app) drawn with xterm.js, a tab each ──
@@ -12432,6 +12440,7 @@
     if (!T.open) T.min = false;
     // ONE PANE AT A TIME (owner, 2026-12-11): opening the terminal closes the Browser.
     if (T.open && S.desk.br) S.desk.br.open = false;
+    if (T.open) { if (S.desk.chg) S.desk.chg.open = false; if (S.desk.fl) S.desk.fl.open = false; deskSidePaint(); }
     if (T.open && T.folder !== p.folder) { for (const x of T.tabs) DESKTOP_DESK.termStop({ id: x.id }).catch(() => null); T.tabs = []; T.cur = ''; T.folder = p.folder; const old = document.getElementById('cdTerm'); if (old) old.remove(); }
     if (T.open) deskTermPane();
     if (T.open && !T.tabs.length) deskTermNew();
@@ -12603,6 +12612,7 @@
     B.folder = p.folder;
     // (Opening the Browser closes the terminal pane; its shells keep running.)
     if (B.open && S.desk.term) { S.desk.term.open = false; S.desk.term.min = false; }
+    if (B.open) { if (S.desk.chg) S.desk.chg.open = false; if (S.desk.fl) S.desk.fl.open = false; deskSidePaint(); }
     if (B.open) { deskBrowserPane(); deskServers(p.folder); }
     deskLayout(); draw();
   }
@@ -12714,19 +12724,19 @@
   // globe; each floats on the right. Changes lists what changed (git against the main branch, or Coder's own edits in this
   // chat), a row opens its diff in place; Files shows the folder as a tree, with search, and one file whole below it.
   const IDIFF_LINES = 10;
-  /** A diff's rows from its lines (a git patch or a step's change): the headers before the first @@ left out. */
-  function diffRowsOf(lines, kind) {
+  /** A diff's lines from the first @@ on (a git patch's headers left out). */
+  function diffBody(lines, kind) {
     const all = (Array.isArray(lines) ? lines : String(lines || '').split('\n')).filter((l) => typeof l === 'string');
     const at = all.findIndex((l) => /^@@ /.test(l));
-    return stepFoldDiff({ kind, lines: at > 0 ? all.slice(at) : at < 0 && kind !== 'create' ? [] : all });
+    return at > 0 ? all.slice(at) : at < 0 && kind !== 'create' ? [] : all;
   }
-  /** THE INLINE DIFF (one shared look): numbered red and green lines, at most 10 lines tall and scrolling inside; "Show all N
-   *  lines" lets it grow, "Show less" puts it back. `key` names it in S.open. */
-  function inlineDiffHTML(rows, key) {
-    if (!rows || !rows.length) return '<div class="cd-idiff"><div class="cd-idiff-none">No lines to show.</div></div>';
-    const all = !!S.open[key + ':all'], long = rows.length > IDIFF_LINES;
-    return '<div class="cd-idiff' + (all || !long ? ' is-all' : '') + '"><div class="cd-idiff-box">' + rows.map(([k, num, t]) => '<div class="cd-sf-dl is-' + k + '"><i>' + num + '</i><b>' + (k === 'add' ? '+' : k === 'del' ? '−' : ' ') + '</b><span>' + esc(t) + '</span></div>').join('') + '</div>' +
-      (long ? '<button type="button" class="cd-idiff-all" data-idiff-all="' + esc(key) + '">' + (all ? 'Show less' : 'Show all ' + rows.length + ' lines') + '</button>' : '') + '</div>';
+  function diffRowsOf(lines, kind) { return stepFoldDiff({ kind, lines: diffBody(lines, kind) }); }
+  /** THE IN-PLACE DIFF IN CHANGES: the files card's own (sfDiffHTML: at most 10 lines high, scrolling inside), with "Show all
+   *  N lines" to let it grow and "Show less" to put it back. `key` names it in S.open. */
+  function inlineDiffHTML(f, key) {
+    const n = (f.rows || []).length, all = !!S.open[key + ':all'], long = n > IDIFF_LINES;
+    return '<div class="cd-idiff' + (all ? ' is-all' : '') + '">' + sfDiffHTML(f) +
+      (long ? '<button type="button" class="cd-idiff-all" data-idiff-all="' + esc(key) + '">' + (all ? 'Show less' : 'Show all ' + n + ' lines') + '</button>' : '') + '</div>';
   }
   /** What Coder changed in this chat, file by file, from its steps (for a folder without git, or "this chat only"). */
   function chatChanges(events) {
@@ -12736,8 +12746,8 @@
       const r = e && e.type === 'bash' ? results[e.id] : null, c = r && r.change;
       if (!r || r.outside || !(e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') || !c || !(c.kind === 'create' || c.kind === 'update')) continue;
       const path = String(e.path || e.command || '').replace(/ \(.*\)$/, '').trim(); if (!path) continue;
-      const f = map.get(path) || { path, status: c.kind === 'create' ? 'A' : 'M', add: 0, del: 0, rows: [] };
-      map.set(path, f); f.add += Number(c.add) || 0; f.del += Number(c.del) || 0; f.rows = f.rows.concat(stepFoldDiff(c));
+      const f = map.get(path) || { path, status: c.kind === 'create' ? 'A' : 'M', add: 0, del: 0, rows: [], parts: [] };
+      map.set(path, f); f.add += Number(c.add) || 0; f.del += Number(c.del) || 0; f.rows = f.rows.concat(stepFoldDiff(c)); f.parts.push({ kind: c.kind, lines: Array.isArray(c.lines) ? c.lines : [] });
     }
     return [...map.values()];
   }
@@ -12767,7 +12777,7 @@
   /** The rows Changes shows: git's against the main branch, or this chat's own. */
   function deskChgFiles() {
     const C = S.desk.chg || {}, d = C.data;
-    if (d && d.git && C.base !== 'chat') return d.files.map((f) => ({ path: f.path, status: f.status, add: f.add, del: f.del, rows: f.binary ? [] : diffRowsOf(f.patch, f.status === 'A' ? 'create' : 'update') }));
+    if (d && d.git && C.base !== 'chat') return d.files.map((f) => ({ path: f.path, status: f.status, add: f.add, del: f.del, rows: f.binary ? [] : diffRowsOf(f.patch, f.status === 'A' ? 'create' : 'update'), parts: f.binary ? [] : [{ kind: f.status === 'A' ? 'create' : 'update', lines: diffBody(f.patch, f.status === 'A' ? 'create' : 'update') }] }));
     return chatChanges(S.events).map((f) => ({ ...f, path: deskRel(S.project, f.path) }));
   }
   function deskChangesHTML() {
@@ -12776,8 +12786,8 @@
     const name = (d && d.repo) || p.repo || '', branch = (d && d.branch) || p.branch || '', base = (d && d.base) || p.base || 'main';
     const second = d && d.git
       ? '<div class="cd-sp-sub">' + (name ? ICON.gh + '<span class="cd-sp-repo">' + esc(name.split('/').pop()) + '</span>' : SIDE_ICON.folder + '<span class="cd-sp-repo">' + esc(String(p.folder).split(/[\\/]/).pop()) + '</span>') +
-        '<span class="cd-desk-wrap"><button type="button" class="cd-sp-base" data-dk="base-menu" aria-haspopup="menu" aria-expanded="' + !!C.menu + '">' + (C.base === 'chat' ? 'This chat only' : esc(base) + ' → ' + esc(branch)) + ' ▾</button>' +
-        (C.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><button type="button" role="menuitem" data-dk="base" data-dk-v="default"' + (C.base !== 'chat' ? ' aria-checked="true"' : '') + '><span>' + esc(base) + ' (default branch)</span></button><button type="button" role="menuitem" data-dk="base" data-dk-v="chat"' + (C.base === 'chat' ? ' aria-checked="true"' : '') + '><span>This chat only</span></button></span>' : '') + '</span></div>'
+        '<span class="cd-desk-wrap"><button type="button" class="cd-sp-base" data-dk="base-menu" aria-haspopup="menu" aria-expanded="' + !!C.menu + '" title="Compare against">' + (C.base === 'chat' ? 'This chat only' : esc(base) + ' → ' + esc(branch)) + ' ▾</button>' +
+        (C.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><span class="cd-sp-mh">Compare against</span><button type="button" role="menuitem" data-dk="base" data-dk-v="default"' + (C.base !== 'chat' ? ' aria-checked="true"' : '') + '><span>' + esc(base) + ' (default branch)</span></button><button type="button" role="menuitem" data-dk="base" data-dk-v="chat"' + (C.base === 'chat' ? ' aria-checked="true"' : '') + '><span>This chat only</span></button></span>' : '') + '</span></div>'
       : '<div class="cd-sp-sub">' + SIDE_ICON.folder + '<span class="cd-sp-repo">' + esc(String(p.folder || '').split(/[\\/]/).pop()) + '</span><span class="cd-sp-grey">Changed in this chat</span></div>';
     const body = !d ? '<p class="cd-sp-empty">Loading changes…</p>' : !files.length ? '<p class="cd-sp-empty">' + (d.error ? esc(d.error) : 'No changes yet.') + '</p>'
       : files.map((f) => {
@@ -12786,7 +12796,7 @@
           '<span class="cd-chg-n' + (f.status === 'A' ? ' is-new' : '') + '">' + esc(nm) + '</span>' + (dir ? '<span class="cd-chg-d">' + esc(dir) + '</span>' : '') + '</button>' +
           '<span class="cd-chg-c">' + (f.status === 'A' ? '<span class="cd-chg-a">A</span>' : '') + '<span class="cd-add">+' + f.add + '</span>' + (f.del ? '<span class="cd-del">−' + f.del + '</span>' : '') + '</span>' +
           '<button type="button" class="cd-chg-go" data-dk="to-file" data-dk-f="' + esc(f.path) + '" aria-label="Open ' + esc(nm) + ' in Files" title="Open in Files">↗</button></div>' +
-          (open ? inlineDiffHTML(f.rows, 'chg:' + f.path) : '') + '</div>';
+          (open ? inlineDiffHTML(f, 'chg:' + f.path) : '') + '</div>';
       }).join('');
     return '<div class="cd-sp-head"><b>Changes</b>' + (d ? '<span class="cd-sp-grey">' + files.length + ' file' + (files.length === 1 ? '' : 's') + '</span><span class="cd-sp-nums"><span class="cd-add">+' + add + '</span><span class="cd-del">−' + del + '</span></span>' : '') +
       '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Changes">×</button></div>' + second + '<div class="cd-sp-body cd-chg-list">' + body + '</div>';
@@ -12947,6 +12957,8 @@
       // A path in the chat (HTML, PDF or video) opens in the Browser pane.
       const code = !t && e.target.closest ? e.target.closest('code') : null;
       if (code && S.root && S.root.contains(code) && !code.closest('.cd-compose, textarea, .cd-tp') && deskOk(S.project) && DESK_FILE.test(code.textContent.trim())) { e.preventDefault(); return deskOpenFile(code.textContent.trim()); }
+      // (ANY OTHER FILE OF THE FOLDER named in Coder's answer opens in Files, 2026-12-11.)
+      if (code && S.root && S.root.contains(code) && code.closest('.cd-ai, .cd-done') && !code.closest('pre, .cd-sp') && deskOk(S.project)) { deskCodeFile(code.textContent); return; }
       if (!t || !S.root || !S.root.contains(t)) return;
       e.preventDefault();
       const a = t.dataset.desk, p = S.project;
@@ -12956,6 +12968,8 @@
       if (a === 'menu-rp') { D.menu = D.menu === 'rp' ? '' : 'rp'; return draw(); }
       if (a === 'rp') { D.menu = ''; rpSet(!rpOpen()); return draw(); }
       if (a === 'term') { D.menu = ''; if (t.closest('.cd-rpanel') && D.term && D.term.open) { if (D.term.min) { D.term.min = false; deskLayout(); } return draw(); } return deskTerm(); }
+      if (a === 'changes') { D.menu = ''; return deskChanges(t.closest('.cd-sf-files') ? true : undefined); }
+      if (a === 'files') { D.menu = ''; return deskFiles(); }
       if (a === 'browser') { D.menu = ''; if (t.closest('.cd-rpanel') && D.br && D.br.open) return draw(); return deskBrowser(); }
       if (/^pv-/.test(a)) return deskPreview(a, t.dataset.deskName || '');
     }, true);
@@ -12963,6 +12977,9 @@
       // Ctrl+` toggles the terminal pane and Cmd/Ctrl+Shift+B the Browser pane (the reference app's shortcuts); 1–9 picks an item.
       if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '`' || e.code === 'Backquote') && deskOk(S.project)) { e.preventDefault(); return deskTerm(); }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B') && deskOk(S.project)) { e.preventDefault(); return deskBrowser(); }
+      // Cmd/Ctrl+Shift+D toggles Changes and Cmd/Ctrl+Shift+F Files (2026-12-11).
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D') && deskOk(S.project)) { e.preventDefault(); return deskChanges(); }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F') && deskOk(S.project)) { e.preventDefault(); return deskFiles(); }
       // Cmd+\ (Ctrl+\ on Windows) closes the focused pane: the terminal or the browser, whichever holds the focus.
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '\\' || e.code === 'Backslash') && deskOk(S.project)) {
         const f = document.activeElement, tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
@@ -12988,6 +13005,10 @@
     const p = S.project, ok = deskOk(p);
     if (S.desk.term && S.desk.term.open && (!ok || S.desk.term.folder !== p.folder)) { S.desk.term.open = false; }
     if (S.desk.br && S.desk.br.open && (!ok || S.desk.br.folder !== p.folder)) { S.desk.br.open = false; S.desk.br.url = ''; }
+    for (const k of ['chg', 'fl']) if (S.desk[k] && S.desk[k].open && (!ok || S.desk[k].folder !== p.folder)) S.desk[k].open = false;
+    // (Changes looks again when a turn has ended.)
+    if (S.desk.chg && S.desk.chg.open && !S.running && S.desk.chg.seen !== (S.events || []).length) { S.desk.chg.seen = (S.events || []).length; deskChgLoad(); }
+    deskSidePaint();
     deskLayout();
   }
   function lprWire() {

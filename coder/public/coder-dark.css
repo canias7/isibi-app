@@ -1602,6 +1602,36 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cd-peek-canvas { background: #252525; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) }
 .cd-peek-nav { color: #b5b1ab }
 .cd-peek-nav button { border: 1px solid #504e49; background: #252525; color: #ecebeb }
+#gfApp .cd-sp { background: #252525; border: 1px solid #4b4844; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08); color: #ecebeb }
+#gfApp .cd-sp-grey { color: #85837f }
+#gfApp .cd-sp .cd-add { color: #79dda4 }
+#gfApp .cd-sp .cd-del { color: #d26a6a }
+#gfApp .cd-sp-x { color: #a3a29e }
+#gfApp .cd-sp-sub { border-bottom: 1px solid #46443f }
+#gfApp .cd-sp-repo { color: #d0cfcd }
+#gfApp .cd-sp-base { color: #85837f }
+#gfApp .cd-sp-mh { color: #85837f }
+#gfApp .cd-sp-empty { color: #85837f }
+#gfApp .cd-chg-h:hover { background: #2e2c2a }
+#gfApp .cd-chg-ch { color: #85837f }
+#gfApp .cd-chg-n.is-new { color: #79dda4 }
+#gfApp .cd-chg-d { color: #85817a }
+#gfApp .cd-chg-a { color: #79dda4 }
+#gfApp .cd-chg-go { color: #85837f }
+#gfApp .cd-idiff-all { color: #a3a29e }
+#gfApp .cd-ft-search { background: #302e2c; color: #85837f }
+#gfApp .cd-ft-search input { color: #ecebeb }
+#gfApp .cd-ft { border-bottom: 1px solid #46443f }
+#gfApp .cd-ft-row { color: #ecebeb }
+#gfApp .cd-ft-row:hover, #gfApp .cd-ft-row.is-sel { background: #33312f }
+#gfApp .cd-ft-row svg { color: #85837f }
+#gfApp .cd-ft-d { color: #85817a }
+#gfApp .cd-fv-head svg { color: #85837f }
+#gfApp .cd-fv-act { background: #252525; border: 1px solid #4f4c47; color: #ecebeb }
+#gfApp .cd-fv-code { border: 1px solid #46443f }
+#gfApp .cd-fv-l i { color: #85817a }
+#gfApp .cd-fv-l.is-add { background: #2b2e2b }
+#gfApp .cd-fv-cut { color: #85837f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

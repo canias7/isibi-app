@@ -5,6 +5,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: Changes and Files panes in the top bar (mockups 49chg, 48A, 48B)
+
+A local chat in the desktop app now has four buttons in the top bar: terminal, Changes, browser, Files. Only one pane is open at a time, and its button shows grey while open. The new panes float on the right.
+
+Changes (Cmd+Shift+D, Ctrl+Shift+D on Windows) lists every changed file with +N and -N. New files are green with an "A". For a git folder, the second line shows the repo and "main → branch". Its ▾ menu, "Compare against", picks the default branch or "This chat only". A folder without git shows "Changed in this chat". The › on a row opens that file's diff in place, using the files card's look (10 lines high, with "Show all N lines" and "Show less"). The ↗ opens the file in Files. Clicking the +N -N on a turn's files card also opens Changes.
+
+Files (Cmd+Shift+F) shows the folder as a tree with a search box. Changed files show a green +N. Clicking a file shows the whole file under the tree, with line numbers and Coder's added lines tinted green. A folder chat gets "Open in ▾" for that file; a GitHub chat gets "View on GitHub ↗". The pane is view-only. Big files show their first 5000 lines, and pictures and other binary files say "Can't show this file". A file name in Coder's answer opens that file in Files.
+
+The desktop app gained three read-only bridge calls for this: list the folder's files, read one file, and git changes against the main branch. Open in can now open a single file. Tests: coder/test/chgfiles-1211.test.mjs and coder/desktop/test/desk-files-1211.test.mjs.
+
 ## 2026-12-11: PDF previews show the real pages
 
 Clicking a PDF chip (in the message box or on a sent message) now shows the PDF's actual pages, drawn the same way a PDF reader draws them, fitted to the preview's width. Arrows at the top (or the left and right arrow keys) turn the pages, with "Page X of N" between them. The PDF reader (pdf.js 4.10.38) is a file served from our own address and only loads when a PDF preview opens; the page's safety rules did not change. Tests: coder/test/pdf-view-1211.test.mjs.
