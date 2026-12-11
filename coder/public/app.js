@@ -10,6 +10,28 @@
   // THE DESKTOP APP OPENS ON THE SIGN-IN BOX ONLY (owner, 2026-12-11): no landing page, top bar or download buttons
   // there, signed out or after signing out. The website in a normal browser keeps its landing page.
   const inDesktop = /GoFartherDesktop\//.test(navigator.userAgent) || !!window.gofartherDesktop;
+  // THE THEME (settings screen, Appearance, 2026-12-11): Match system (the default), Light or Dark, saved on this device. The
+  // dark style sheet is made for the computer's dark setting; Light turns it off, Dark uses its rules whatever the setting.
+  const THEME_KEY = 'gf_theme';
+  let darkText = null;
+  function applyTheme(t) {
+    const link = document.querySelector('link[href="/coder-dark.css"]');
+    let forced = document.getElementById('gfDarkForced');
+    if (t === 'dark' && link && darkText === null) {
+      try { darkText = Array.from(link.sheet.cssRules).map((r) => (r.media && /prefers-color-scheme/.test(r.media.mediaText) ? Array.from(r.cssRules).map((x) => x.cssText).join('\n') : r.cssText)).join('\n'); } catch (e) { darkText = null; }
+    }
+    if (link) link.disabled = t === 'light' || (t === 'dark' && darkText !== null);
+    if (t === 'dark' && darkText !== null) {
+      if (!forced) { forced = document.createElement('style'); forced.id = 'gfDarkForced'; document.head.append(forced); }
+      forced.textContent = darkText;
+    } else if (forced) forced.remove();
+    document.documentElement.dataset.theme = t;
+  }
+  window.gfTheme = {
+    get: () => { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch (e) { return 'system'; } },
+    set: (t) => { const v = t === 'light' || t === 'dark' ? t : 'system'; try { if (v === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, v); } catch (e) {} applyTheme(v); },
+  };
+  if (window.gfTheme.get() !== 'system') { if (document.readyState === 'complete') applyTheme(window.gfTheme.get()); else addEventListener('load', () => applyTheme(window.gfTheme.get())); }
   if (inDesktop) document.documentElement.classList.add('gf-desktop');
   // IN THE PHONE APP: links to other sites open in the app's own browser sheet
   // (Safari / Chrome on top of the app), so the app is never left stuck on
@@ -60,20 +82,18 @@
     $('gfShell').hidden = false;
     const mail = window.Auth.email();
     $('gfEmail').textContent = mail.split('@')[0] || mail;
-    $('gfMenuMail').textContent = mail;
     $('gfMeAv').textContent = (mail[0] || '?').toUpperCase();
     $('gfTabGloopy').innerHTML = window.gloopyHTML(34);
     // CODER'S LOGO, THE TYPEWRITER (the owner, 2026-11-14: "that will be the logo for Coder"), in place of the laptop emoji.
     if (window.coderLogoHTML) $('gfTabCoder').innerHTML = window.coderLogoHTML(34);
     document.querySelectorAll('.gf-tab').forEach((t) => t.addEventListener('click', () => pick(t.dataset.agent, true)));
-    $('gfGear').addEventListener('click', (e) => { e.stopPropagation(); $('gfMenu').hidden = !$('gfMenu').hidden; });
-    // THE ACCOUNT MENU FROM THE NAME TOO (2026-12-11: Sign out could not be found; only the gear opened the menu). The avatar
-    // and the name open it as the gear does, with Settings, Connectors… and Sign out at its end.
-    const meToggle = (e) => { e.stopPropagation(); $('gfMenu').hidden = !$('gfMenu').hidden; };
-    $('gfMeAv').addEventListener('click', meToggle);
-    $('gfEmail').addEventListener('click', meToggle);
-    $('gfEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); meToggle(e); } });
-    document.addEventListener('click', () => { $('gfMenu').hidden = true; });
+    // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the gear, the avatar and the name all open it, at Profile.
+    // (The small account menu is gone; Sign out is on Profile.)
+    const openSettings = (e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); };
+    $('gfGear').addEventListener('click', openSettings);
+    $('gfMeAv').addEventListener('click', openSettings);
+    $('gfEmail').addEventListener('click', openSettings);
+    $('gfEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSettings(e); } });
     $('gfScrim').addEventListener('click', () => sideOpen(false));
     addEventListener('gf:side', (e) => sideOpen(e.detail !== false));
     addEventListener('popstate', () => pick(agentNow(), false));
@@ -201,19 +221,13 @@
     $('gfForm').addEventListener('submit', submit);
     $('gfResend').addEventListener('click', resend);
     $('gfBack').addEventListener('click', () => { if (busy) return; step = 1; $('gfCode').value = ''; say(''); draw(); $('gfMail').focus(); });
-    $('gfOut').addEventListener('click', async () => {
+    // SIGN OUT, from the settings screen's Profile (2026-12-11; it was the account menu's last item).
+    window.gfSignOut = async () => {
       const done = await window.Auth.signOut();
       // (Not confirmed by the server: signed out here, and told so, as the reference app's /logout says where to revoke it.)
       if (done === false) { try { sessionStorage.setItem('gf_out_note', '1'); } catch (e) {} }
       location.href = '/';
-    });
-    // NOTIFICATIONS (owner item 8): Coder's screen opens its panel.
-    // PERMISSION RULES in the gear menu (2026-11-15: out of the mode menu, which /permissions opens, as in the reference app).
-    $('gfRules').addEventListener('click', () => { $('gfMenu').hidden = true; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:rules')); });
-    $('gfConnectors').addEventListener('click', () => { $('gfMenu').hidden = true; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:connectors')); });
-    $('gfNotify').addEventListener('click', () => { $('gfMenu').hidden = true; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:notify')); });
-    // SETTINGS (owner, 2026-11-10: "the setting put it in settings"): Coder's own, for all the owner's chats.
-    $('gfSettings').addEventListener('click', () => { $('gfMenu').hidden = true; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); });
+    };
     if (window.Auth.isSignedIn()) showApp();
     else {
       showGate();

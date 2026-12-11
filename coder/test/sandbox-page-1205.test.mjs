@@ -275,7 +275,7 @@ test("SP4 where there is no sandbox: Windows (said, switches shown and off), a p
     await until(s.p, () => /The sandbox is not available on Windows\. Commands run without it\./.test((document.querySelector("#cdLog, .cd-log, main") || document.body).textContent));
     assert.equal((await calls(s.p, "POST", "/sandbox/test")).length, 0);
     // Settings on Windows: the same sentence, the switches shown and off.
-    await s.p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await s.p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     assert.deepEqual(await until(s.p, () => { const m = document.querySelector("#cdSetSbxMode"), x = document.querySelector("#cdSetSbxStrict"), f = document.querySelector("#cdSetSbxFact"); return m && x && f ? [m.disabled, m.value, x.disabled, f.textContent] : false; }), [true, "off", true, "The sandbox is not available on Windows. Commands run without it."]);
     assert.deepEqual(s.errors, []); await s.close();
 
@@ -285,7 +285,7 @@ test("SP4 where there is no sandbox: Windows (said, switches shown and off), a p
     assert.match(await until(s.p, () => (document.querySelector(".cd-sbx-cant") || {}).textContent || false), /^The sandbox works in the desktop app, for chats on your computer\. It is not available in a browser\.$/);
     assert.equal(await s.p.evaluate(() => [...document.querySelectorAll('.cd-sbx input[name="cdSbxMode"]')].every((r) => r.disabled)), true);
     await s.p.keyboard.press("Escape");
-    await s.p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await s.p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await s.p.waitForSelector("#cdSetAdv");
     assert.equal(await s.p.evaluate(() => !!document.querySelector("#cdSetSbxMode")), false);
     assert.deepEqual(s.errors, []); await s.close();
@@ -411,7 +411,7 @@ test("SP6 the same switches in Settings, and the Tools page's Bash row says when
   const browser = await chromium.launch();
   try {
     const { p, errors, shot } = await site(browser, { cfg: { enabled: true, autoAllow: false } });
-    await p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     assert.deepEqual(await until(p, () => { const m = document.querySelector("#cdSetSbxMode"), x = document.querySelector("#cdSetSbxStrict"); return m && x && !m.disabled ? [m.value, [...m.options].map((o) => o.textContent), x.checked, x.disabled, document.querySelector("#cdSetSbxFact").textContent] : false; }),
       ["regular", ["Off (default)", "On, ask as usual", "On, run sandboxed commands without asking"], false, false, "For shop, the folder of the open chat. Allowed sites and what is locked: type /sandbox in the chat."]);
     // THE PAGE DOES NOT CONTRADICT ITSELF (the live test, 2026-12-05): the top line said "For all your chats" over a section
@@ -430,23 +430,22 @@ test("SP6 the same switches in Settings, and the Tools page's Bash row says when
     await p.$eval("#cdSetSbxMode", (x) => x.closest("label").scrollIntoView({ block: "center" }));
     await shot("11-settings-rows");
     await p.evaluate(() => { for (let x = document.querySelector("#cdSetTop"); x; x = x.parentElement) x.scrollTop = 0; });
-    await p.waitForFunction(() => { const r = document.querySelector(".cd-settings .cd-sure-title").getBoundingClientRect(), at = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return !!at && !!at.closest(".cd-sure-title"); });
+    await p.waitForFunction(() => { const r = document.querySelector("#cdSetTop").getBoundingClientRect(), at = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return !!at && !!at.closest("#cdSetTop"); }); // (the settings screen's own title stands for the page's, 2026-12-11)
     await shot("11b-settings-top-line");
-    await p.click(".cd-page-back");
+    await p.click(".cd-set-back");
     await p.waitForFunction(() => !document.querySelector(".cd-settings"));
     assert.equal(await until(p, () => (document.querySelector("#cdSbxChip") || {}).textContent || false), "Sandboxed", "the chat is marked from the Settings change too");
     // The Tools page: the Bash row's extra line, and only that row's.
-    await p.click("#cdSideMore"); await p.click("#cdSideTools .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     assert.deepEqual(await until(p, () => { const n = [...document.querySelectorAll(".cd-tools .cd-tl-sbx")]; return n.length ? n.map((x) => [x.closest(".cd-tl-row").dataset.tool, x.textContent]) : false; }), [["bash", "Sandboxed commands run without asking"]]);
     await shot("12-tools-bash-row");
-    await p.click(".cd-page-back");
+    await p.click(".cd-set-back");
     // Turned back to "ask as usual": the line goes.
     await openPanel(p);
     await p.click('.cd-sbx input[name="cdSbxMode"][value="regular"]');
     await p.waitForFunction(() => /Saved: on, Coder asks as usual/.test((document.querySelector(".cd-sbx-saved") || {}).textContent || ""));
     await p.keyboard.press("Escape");
-    if (!(await p.isVisible("#cdSideTools .gf-sname"))) await p.click("#cdSideMore");
-    await p.click("#cdSideTools .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await p.waitForFunction(() => !!document.querySelector('.cd-tools .cd-tl-row[data-tool="bash"]'));
     await p.waitForTimeout(300);
     assert.equal(await p.evaluate(() => document.querySelectorAll(".cd-tools .cd-tl-sbx").length), 0);
@@ -516,12 +515,12 @@ test("SP8 dark mode: the panel, the mark, the cards, the step's marks and the se
     assert.ok(lum(t[0]) < 70 && lum(t[1]) > 150, "the self-test's block: " + t.join(" / "));
     await s.p.$eval(".cd-sbx-test", (x) => x.scrollIntoView({ block: "center" }));
     await s.shot("13-self-test");
-    await s.p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await s.p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await s.p.waitForFunction(() => { const m = document.querySelector("#cdSetSbxMode"); return !!m && !m.disabled; });
     await s.p.$eval("#cdSetSbxMode", (x) => x.closest("label").scrollIntoView({ block: "center" }));
     await s.shot("11-settings-rows");
-    await s.p.click(".cd-page-back");
-    await s.p.click("#cdSideMore"); await s.p.click("#cdSideTools .gf-sname");
+    await s.p.click(".cd-set-back");
+    await s.p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await s.p.waitForFunction(() => !!document.querySelector(".cd-tools .cd-tl-sbx"));
     await s.shot("12-tools-bash-row");
     assert.deepEqual(s.errors, []); await s.close();

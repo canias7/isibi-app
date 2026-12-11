@@ -17,6 +17,46 @@ log (81,000 lines) is in git history.
 - **Open GitHub chat:** the repository left the top bar. Under the chat box, on the left: the GitHub icon and owner/repo, then the branch the chat's copy is on right now, as plain text with its pull request status icon (not a selector). If Coder switches branch with git, it follows after the next check. The folder chip is gone for GitHub chats.
 - **Pull request status icons** (GitHub's colors): grey hollow circle = no pull request, grey dotted = draft, green = open, purple = merged, red with × = closed. Shown beside the branch under the box and, in the sidebar, in place of the GitHub icon for GitHub chats (folder chats now show no icon). Asked of GitHub with your connection, kept a minute, never holds up the page.
 
+## 2026-12-11 — Page shortcut under the chat box removed
+
+The small chip under the chat box that reopened a page the chat had published (for example "Hello Coder") is gone: that row is for the repository and branch. A chat's pages still open from their card in the chat, with Copy link and Open in chat. No stored data was touched. Tests: `coder/test/no-page-pill-1211.test.mjs`; the old chip tests were removed.
+
+## 2026-12-11 — Chat menu: Rename, Pin, Delete; wider sidebar
+
+The ··· menu on a chat in the sidebar now has Rename, Pin, a line, then Delete in red. Rename turns the chat's name into a box right in the sidebar: Enter or clicking away saves, Esc cancels, 80 characters at most. Pin moves the chat into a "Pinned" group above Recents (the menu then says Unpin); pins are kept in this browser. Delete asks "Delete this chat? This can't be undone." with Cancel and Delete, and still says what stays on disk or on GitHub. Archive is gone from the menu and the × on each row is gone; chats archived before still show under "Archived (N)". The sidebar is a little wider: 300px instead of 272px. Tests: rowmenu-1211 RM0-RM6; chatlist-1211 CL2 and CL4, and the delete steps in cc-way, cc-remove-fail, frontend-audit, local-fixes-1203 and no-worktree-ui-1205 now go through the menu.
+## 2026-12-11 — The chat's top bar: rename in place, Share icon, Remote Control switch
+
+- Click the chat's name to rename it right there: it turns into a white box with the name selected and a small grey hint under it ("Enter to save · Esc to cancel"). Enter or clicking away saves, Esc cancels, an empty name cancels.
+- The name in the bar shows at most 30 characters, then "…". Hover shows the full name, and the rename box has all of it. Names can still be up to 80 characters; the sidebar is unchanged.
+- Share is now a small icon button (an arrow up out of a tray) right after the chat's name, so it follows the name's end. It opens the same Share chat window as before.
+- The ▾ menu next to the name is gone. Remote Control is now the words "Remote Control" with an on/off switch in the bar (grey off, green on). It turns Remote Control on or off the same way the menu did, first-time explainer included.
+- The right-hand side panel (Environment, Panes, the round Browser button) and its show/hide button are gone. The chat uses the room, centred as before. The Changes card now shows in the chat, under the latest messages, and its buttons work as before. Folders added with /add-dir or "Add another folder…" are listed, each with ✕, in the folder chip's menu under the box.
+- A globe button after the >_ terminal button opens the Browser ("Browser (Ctrl+Shift+B)" on hover, Cmd on Mac).
+- A chat started from a saved environment shows a small grey pill with its name before Remote Control. Clicking it opens a card: its folders (the first marked "main"), its environment variables' names only (never their values), "Changes apply to new chats" and an Edit environment button. Esc or a click outside closes it. A chat from "This computer" has no pill.
+- On the right, in order: environment pill (if any), Remote Control switch, >_, globe, Open in ▾.
+- The ⋮ (three dots) menu is gone; Terminal and Browser have their own buttons, with their shortcuts on hover. The keyboard shortcuts still work.
+- Tests: titlebar-1211 TB1–TB8; rename-chat, batch19, cc-way-batch7, retestfix-1204, frontend-audit, remote-control-1210, local-desk-1202, term-icon-1204, local-pr-1203, page-faults-1205, read-mcpres-1209, cc-web-look and coder.test updated; BL7 and PF5 (the round Browser button) are skipped since that button is gone.
+
+## 2026-12-11 — "Initialized session" line removed from chats
+
+The grey "Initialized session ›" line at the top of a chat is gone, as the owner asked. Coder still keeps the start-up record in the chat; it just isn't shown. Tests: startup-line ST-HIDE, dupesc DE3.
+
+## 2026-12-11 — Saved environments: your design
+
+- **What you asked:** the environment button under the message box opens your approved menu and box.
+- **What changed:** the menu shows "Search environments", Local, This computer, then each saved environment with "· N folders", a tick on the one in use and a gear to edit, then "+ New environment". The box has no Local/SSH/Cloud tabs: Name, Folders (each with ✕, "+ Add folder" opens the computer's folder picker), Environment variables typed right in the box ("One KEY=value per line. Kept encrypted on this computer."), Cancel and Create environment. Editing says "Save changes" and has "Delete environment", which asks first.
+- **No environments made for you any more:** the app used to make up to eight from your most-used folders. It doesn't now; ones already made stay until you delete them.
+- **Variables:** only chats started from that environment get them. If a name is already set in what the app starts the chat with, that value wins (as the docs say). Values stay encrypted on the computer and never go to the server.
+## 2026-12-11 — Settings is now a full page
+
+- **What you asked:** the approved settings design: one full-page Settings screen instead of the account pop-up and the sidebar's More menu.
+- **What changed:** the gear, your picture letter and your name at the bottom of the sidebar all open Settings at Profile. While it is open the sidebar is replaced by Settings' own menu: Account (Profile, Notifications), App (General, Appearance, Tools & permissions, Memory) and Connections (GitHub, Connectors). "‹ Back to app" at the top, or Escape, takes you back to where you were. Each section has its own address (for example gofarther.dev/settings/profile), so back and forward work.
+- **Profile (new):** your name and email, how you signed in, whether GitHub is connected (and as whom), the plan (Free while testing) and Sign out. There is no Delete account button, because there is no way to delete an account yet.
+- **The old pages moved in as they were:** Notifications, the old Settings page (now General), Tools with Permission rules under it (Tools & permissions), Memory, the GitHub part of the old Settings page (GitHub) and Connectors.
+- **Appearance (new):** there was no theme setting before, so this holds one: Match system (default), Light or Dark, saved on this device.
+- **Sidebar:** the small account pop-up and the "More" group are gone. "Plugins" is now one item with no drop-down and no ⓘ buttons; for now it opens the Skills page.
+- **Old addresses still work:** /tools, /memory, /connectors, /permission-rules, /settings and /notifications open the matching section.
+
 ## 2026-12-11 — Each GitHub chat gets its own copy and branch picker
 
 - **What you asked:** GitHub chats on the computer should work like cloud sessions: a fresh copy each, their own branch, and a way to pick the starting branch.

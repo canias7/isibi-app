@@ -23,10 +23,22 @@
   // Worker serves the app's page at these paths (src/coder-page.mjs APP_PATHS). The quick in-chat menus (mode, model, effort, this chat's connectors, environment) stay pop-ups.
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
-    const PATHS = { tools: '/tools', permissions: '/permissions', settings: '/settings', notifications: '/notifications',
-      pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
-    // (Plugins' own parts under it: /plugins/skills, /plugins/connectors…)
-    ['skills', 'connectors', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
+    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
+    // (Plugins' own parts under it: /plugins/skills…)
+    ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
+    // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
+    // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
+    const SET_MENU = [
+      ['Account', [['profile', 'Profile', 'profile'], ['notifications', 'Notifications', 'notifications']]],
+      ['App', [['settings', 'General', 'general'], ['appearance', 'Appearance', 'appearance'], ['tools', 'Tools & permissions', 'tools'], ['memory', 'Memory', 'memory']]],
+      ['Connections', [['github', 'GitHub', 'github'], ['connectors', 'Connectors', 'connectors']]],
+    ];
+    const SET_KEYS = {};
+    SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
+    // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
+    const OLD = { '/tools': 'tools', '/permissions': 'tools', '/permission-rules': 'tools', '/settings': 'profile', '/notifications': 'notifications',
+      '/memory': 'memory', '/connectors': 'connectors', '/plugins/connectors': 'connectors' };
+    const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h === 'permissions' ? 'tools' : h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
     const setHash = (h) => {
@@ -40,11 +52,34 @@
       if (typeof sureCloseAll === 'function') sureCloseAll();
       const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect();
       try { c.close(); } catch (e) {}
+      (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} if (x.wrap.isConnected) x.wrap.remove(); });
       if (c.wrap.isConnected) c.wrap.remove();
-      c.page.remove(); if (!keepHash) setHash('');
+      c.page.remove();
+      if (c.set) setOpen(false);
+      if (!keepHash) { if (c.set) P.back(); else setHash(''); }
     };
+    // ("‹ Back to app" and Escape: the chat or page the settings were opened from.)
+    P.back = () => {
+      const from = P.from || (gl() ? '/gloopy' : '/'); P.from = '';
+      if (P.cur) { const c = P.cur; P.cur = null; c.obs.disconnect(); try { c.close(); } catch (e) {} (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} }); c.page.remove(); setOpen(false); }
+      try { if (location.pathname + location.search !== from) history.pushState(null, '', from); } catch (e) {}
+      const h = P.hash(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h }));
+    };
+    P.isSet = isSet;
+    P.setKeys = SET_KEYS;
+    // (A second page under the open settings section: Tools & permissions holds Tools, then Permission rules.)
+    P.appendNext = false;
     P.mount = (wrap, hash, close) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
+      if (P.appendNext && P.cur && P.cur.set) {
+        P.appendNext = false;
+        wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
+        const bx = wrap.querySelector('[aria-modal]'); if (bx) bx.removeAttribute('aria-modal');
+        P.cur.body.append(wrap); P.cur.extra.push({ wrap, close: close || (() => wrap.remove()) });
+        return;
+      }
+      P.appendNext = false;
+      if (isSet(hash)) return P.mountSet(wrap, hash === 'permissions' ? 'tools' : hash, close);
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
       page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
@@ -58,10 +93,42 @@
       page.querySelector('.cd-page-back').onclick = () => P.close();
       setHash(hash);
     };
+    // (The sidebar gives way while the settings screen is open.)
+    const setOpen = (on) => { document.body.classList.toggle('cd-set-open', on); ['gfSideWrap', 'gfScrim'].forEach((id) => { const x = document.getElementById(id); if (x) x.style.display = on ? 'none' : ''; }); };
+    const SET_BACK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+    P.mountSet = (wrap, hash, close) => {
+      const wasSet = !!(P.cur && P.cur.set);
+      if (!wasSet) { const p = location.pathname; const k = Object.keys(PATHS).find((x) => PATHS[x] === p || (gl() && '/gloopy' + PATHS[x] === p)); P.from = k && isSet(k) || OLD[p] ? (gl() ? '/gloopy' : '/') : p + location.search; }
+      P.close(true);
+      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
+      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + 'Back to app</button>' +
+        SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
+        '</nav><main class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></main>';
+      wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
+      const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
+      const body = page.querySelector('.cd-set-body'); body.append(wrap);
+      const where = host(); where.append(page);
+      setOpen(true);
+      const cur = { wrap, page, hash, where, body, set: true, extra: [], close: close || (() => wrap.remove()) };
+      cur.obs = new MutationObserver(() => { if (P.cur === cur && !wrap.isConnected && !cur.extra.some((x) => x.wrap.isConnected)) P.back(); });
+      cur.obs.observe(body, { childList: true });
+      P.cur = cur;
+      page.querySelector('.cd-set-back').onclick = () => P.back();
+      page.querySelectorAll('[data-set]').forEach((b) => { b.onclick = () => { const k = b.dataset.set; if (k === hash) return; setHash(k); window.dispatchEvent(new CustomEvent('gf:route', { detail: k })); }; });
+      setHash(hash);
+    };
     P.setHash = setHash;
     P.paths = PATHS;
     // (The page the address names, as its key: /plugins/skills → skills, /gloopy/settings → settings; '' for a chat.)
-    P.hash = () => { const p = location.pathname.replace(/^\/gloopy(?=\/|$)/, '').replace(/\/+$/, '') || '/'; const k = Object.keys(PATHS).find((x) => PATHS[x] === p); return k || ''; };
+    P.hash = () => {
+      const p = location.pathname.replace(/^\/gloopy(?=\/|$)/, '').replace(/\/+$/, '') || '/'; const k = Object.keys(PATHS).find((x) => PATHS[x] === p);
+      if (k) return k;
+      // (An old address: its section, and the address made the new one.)
+      if (OLD[p] && !gl()) { try { history.replaceState(history.state, '', PATHS[OLD[p]] + location.search); } catch (e) {} return OLD[p]; }
+      if (gl() && OLD[p]) return OLD[p] === 'profile' ? 'settings' : OLD[p];
+      return '';
+    };
     if (typeof window !== 'undefined') {
       window.CoderPage = P;
       window.addEventListener('popstate', () => { const h = P.hash(); if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); });
@@ -1227,11 +1294,12 @@
     const want = !GLOOPY && S.phase === 'chat' && S.project;
     // (Only a local chat in the desktop app has a browser: the app's web view. Owner, 2026-12-03: "didnt we use the same one
     // that we had on the cloud ?". An old cloud chat, or a plain browser, has none: no bubble. 2026-12-04.)
-    const localBr = want && S.project.where === 'local' && DESKTOP_DESK && deskOk(S.project);
+    // (NO ROUND BROWSER BUTTON for a local chat, owner 2026-12-11: the globe in the top bar opens the Browser.)
+    const localBr = false && want && S.project.where === 'local' && DESKTOP_DESK && deskOk(S.project);
     if (!localBr) { if (BB && BB.isConnected) BB.remove(); return; }
     if (!BB) {
       BB = document.createElement('button');
-      BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser');
+      BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser'); BB.title = 'Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)';
       BB.innerHTML = '<span class="cd-bb-c">' + SIDE_ICON.globe.replace('width="18" height="18"', 'width="26" height="26"').replace('stroke-width="2"', 'stroke-width="1.6"') + '<i class="cd-bb-dot"></i></span><span class="cd-bb-t">Browser</span>';
       let at = null;
       const keep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
@@ -1411,7 +1479,10 @@
   const PAGE_WATCH_HOURS = [[1, '1 hour'], [3.5, '3.5 hours (default)'], [8, '8 hours'], [24, '1 day']];
   // (The Project instructions values by their short names, as the Worker takes them: or, and, only.)
   const insShort = (v) => (/-and-/.test(v || '') ? 'and' : !v || /-or-/.test(v) ? 'or' : 'only');
-  async function showSettings() {
+  // (`part`, 2026-12-11: the settings screen shows this page twice, as General and as GitHub; each shows its own rows, the
+  // others stay in the page hidden, so every switch is wired as before.)
+  async function showSettings(part) {
+    const gh = part === 'github';
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
@@ -1421,7 +1492,7 @@
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
-    wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
+    wrap.append(box); PAGE.mount(wrap, gh ? 'github' : 'settings', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -1484,13 +1555,15 @@
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
-        '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
+        '<div class="cd-sure-text" id="cdSetTop"' + (gh ? ' hidden' : '') + '>' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         // GITHUB (owner, 2026-12-11): only Code review and Auto-fix, per repository. Connecting and disconnecting GitHub is on
         // the Connectors page only.
+        '<div class="cd-set-ghpart"' + (gh ? '' : ' hidden') + '>' +
         '<div class="cd-set-head">GitHub</div>' +
         (!ghKnown() ? '<div class="cd-set-row" id="cdSetGh">' + ghUnknownHTML('cdSetGh') + '</div>' : S.github.connected
           ? '<div id="cdSetRvBox">' + rvSetHTML() + '</div>'
           : '<p class="cd-set-fact" id="cdSetGh">GitHub isn’t connected. Connect it on the Connectors page to turn on Code review and Auto-fix for a repository.</p>') +
+        '</div><div class="cd-set-genpart"' + (gh ? ' hidden' : '') + '>' +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -1559,7 +1632,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        rcSettingsHTML() +
+        rcSettingsHTML() + '</div>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -1603,12 +1676,78 @@
     };
     paint();
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
-    { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
+    if (!gh) { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
     }
     if (DESKTOP_LOCAL && !sbxNot) sbxGet(sbxProj).then((d) => { sbx = d; sbxAsked = true; if (d) sbxSee(sbxChat, sbxFrom(d)); if (wrap.isConnected) paint(); }, () => { sbxAsked = true; if (wrap.isConnected) paint(); });
+  }
+  // THE SETTINGS SCREEN'S OWN SECTIONS (owner's approved design, 2026-12-11): Profile, Appearance, and Tools & permissions,
+  // which holds the Tools page and, under a heading, this chat's Permission rules. The other sections are the pages as they were.
+  function setSection(label, cls) {
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-set-sec ' + cls; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', label);
+    wrap.append(box);
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.cd-sure:not(.cd-in-page)')) close(); };
+    document.addEventListener('keydown', key);
+    return { wrap, box, close };
+  }
+  const SET_PROVIDER = { email: 'Email', google: 'Google', github: 'GitHub', apple: 'Apple' };
+  async function showProfile() {
+    if (!ghKnown() || ghStale()) await ghEnsure().catch(() => {});
+    const { wrap, box, close } = setSection('Profile', 'cd-set-profile');
+    PAGE.mount(wrap, 'profile', () => close());
+    const A = window.Auth || {};
+    const mail = (A.email && A.email()) || '';
+    const name = (A.name && A.name()) || mail.split('@')[0] || mail;
+    const prov = (A.provider && A.provider()) || '';
+    const gh = S.github && S.github.connected ? S.github.login || '' : null;
+    let out = false;
+    const paint = () => {
+      box.innerHTML =
+        '<div class="cd-set-card cd-set-who"><span class="cd-set-av" aria-hidden="true">' + esc((name[0] || mail[0] || '?').toUpperCase()) + '</span>' +
+          '<span class="cd-set-whot"><b id="cdSetName">' + esc(name) + '</b><span id="cdSetMail">' + esc(mail) + '</span></span></div>' +
+        '<div class="cd-set-card cd-set-rows">' +
+          '<div class="cd-set-kv"><span>Signed in with</span><b id="cdSetProv">' + esc(SET_PROVIDER[prov] || 'Email') + '</b></div>' +
+          '<div class="cd-set-kv"><span>GitHub</span>' + (gh !== null ? '<b class="cd-set-ok" id="cdSetGhLogin">Connected as ' + esc(gh) + '</b>' : '<b class="cd-set-no" id="cdSetGhLogin">Not connected</b>') + '</div>' +
+          '<div class="cd-set-kv"><span>Plan</span><b>Free while testing</b></div>' +
+        '</div>' +
+        '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
+      box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
+    };
+    paint();
+  }
+  const THEMES = [['system', 'Match system', 'Light or dark, as your computer is set.'], ['light', 'Light', ''], ['dark', 'Dark', '']];
+  function showAppearance() {
+    const { wrap, box, close } = setSection('Appearance', 'cd-set-appear');
+    PAGE.mount(wrap, 'appearance', () => close());
+    const T = window.gfTheme;
+    const paint = () => {
+      const now = T ? T.get() : 'system';
+      box.innerHTML = '<div class="cd-set-card cd-set-rows">' +
+        '<label class="cd-set-row"><span><b>Theme</b><br>' + esc(THEMES.find((t) => t[0] === now)[2] || 'Saved on this device.') + '</span>' +
+        '<select id="cdSetTheme" aria-label="Theme">' + THEMES.map(([v, l]) => '<option value="' + v + '"' + (v === now ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label></div>';
+      box.querySelector('#cdSetTheme').onchange = (e) => { if (T) T.set(e.currentTarget.value); paint(); };
+    };
+    paint();
+  }
+  async function showSetTools() {
+    await showTools();
+    const cur = PAGE.cur;
+    // (Tools could not be read: the section still holds the rules.)
+    if (!cur || !cur.set || cur.hash !== 'tools') { if (S.project) await showRules(); return; }
+    const head = document.createElement('h2'); head.className = 'cd-set-sub'; head.textContent = 'Permission rules';
+    cur.body.append(head);
+    if (!S.project) { const p = document.createElement('p'); p.className = 'cd-set-fact cd-set-norules'; p.textContent = 'Open a chat first: permission rules are kept for each folder.'; cur.body.append(p); return; }
+    PAGE.appendNext = true;
+    await showRules();
+    PAGE.appendNext = false;
+    // (The section opens at its top, on Tools: the rules' box takes no focus there.)
+    const m = cur.page.querySelector('.cd-set-main');
+    if (document.activeElement && cur.body.querySelector('.cd-rules') && cur.body.querySelector('.cd-rules').contains(document.activeElement)) document.activeElement.blur();
+    if (m) m.scrollTop = 0;
   }
   // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the
   // open item on the right, its text as plain read-only text. All adding, changing and deleting happens through Coder in a
@@ -2863,7 +3002,9 @@
     const st = ghOwn && typeof DESKTOP_LOCAL.worktreeState === 'function' ? await Promise.resolve().then(() => DESKTOP_LOCAL.worktreeState(x.id)).catch(() => null) : null;
     const lose = st ? (st.files && st.files.length ? ' Changes not committed will be lost: ' + st.files.slice(0, 5).join(', ') + (st.files.length > 5 ? ', …' : '') + '.' : '') + (st.unpushed ? ' ' + st.unpushed + ' commit' + (st.unpushed === 1 ? '' : 's') + ' not on GitHub stay on the branch ' + wt.branch + ' in the copy on this computer.' : '') : '';
     const wtText = ghOwn ? ' Its copy of the repository on this computer is removed too.' + lose : wt ? ' This chat worked in a worktree: its copy at ' + wt.path + (wt.branch ? ' on branch ' + wt.branch : '') + ' stays on disk.' : '';
-    if (!x || !(await askSure('Remove “' + (x.title || 'New chat') + '”?', ghOwn ? 'The chat is removed.' + wtText : isLocal ? 'The chat is removed. Your files in its folder' + (x.computer ? ' on ' + x.computer : '') + ' stay as they are.' + wtText : 'Its branch and pull request stay on GitHub.', 'Remove'))) return;
+    // (DELETE FROM THE ROW'S MENU, owner 2026-12-11: "Delete this chat? This can't be undone.", Cancel or Delete; what stays on disk
+    // or on GitHub follows.)
+    if (!x || !(await askSure('Delete this chat?', "This can't be undone. " + (ghOwn ? 'The chat is removed.' + wtText : isLocal ? 'The chat is removed. Your files in its folder' + (x.computer ? ' on ' + x.computer : '') + ' stay as they are.' + wtText : 'Its branch and pull request stay on GitHub.'), 'Delete'))) return;
     // NOTHING OF THE CHAT CHANGES UNTIL THE SERVER SAYS IT IS GONE (live test, 2026-11-21: after a DELETE that failed, the chat
     // looked stopped): no stop, no poll ended, no card closed here. A failed delete leaves it exactly as it was.
     // REMOVING… (the frontend audit of 2026-11-24: the chat stayed in Recents, looking untouched, until the server answered):
@@ -4746,8 +4887,8 @@
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
       else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
       else if (e.type === 'expired') return;
-      // CODER'S START-UP, DONE (2026-11-16): one quiet "Initialized session ›" line; › shows its steps and their times.
-      else if (e.type === 'startup') { if (!GLOOPY) out.push(startupHTML(e, i, results)); }
+      // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.
+      else if (e.type === 'startup') return;
       // WHAT THE LANGUAGE SERVERS REPORTED, as the reference app's row (diagnosticsHTML).
       else if (e.type === 'diagnostics') out.push(diagnosticsHTML(e, i));
       // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11): a small "From chat" bubble, never the owner's.
@@ -4963,7 +5104,8 @@
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
   }
   // (The cloud chats' right-hand panel, long switched off, was deleted 2026-12-03; the side panel is lprPanelHTML.)
-  function rpOpen() { try { return localStorage.getItem('cd.rpanel') !== '0'; } catch (er) { return true; } }
+  // (NO SIDE PANEL, owner 2026-12-11: the chat takes its width; the Changes card is in the chat, Terminal and Browser are buttons in the bar.)
+  function rpOpen() { return false; }
   function rpSet(on) { try { localStorage.setItem('cd.rpanel', on ? '1' : '0'); } catch (er) { /* no storage */ } }
   // MESSAGES WAITING FOR CODER (the reference app: "Sent and queued messages show in gray until the reference app starts responding to them";
   // on the web, "To take a queued message back, click the ✕ on it"): at the end of the chat until Coder reads them.
@@ -5077,12 +5219,8 @@
       };
     };
   }
-  // THE PAGE PILL (owner's pick A, 2026-12-02; the reference app's ⧉ button): when the open chat has published a page, one small
-  // pill under the box reads "⧉ <newest page's title>" and opens it as the card's Open in chat does (the same data-page-win
-  // or data-page-winid, so pageBtnAct handles it). Gloopy publishes pages in its chat too, so it shows there as well.
-  // ONE OR SEVERAL (2026-12-02, the reference app: "a ⧉ pill below the prompt shows the artifact's name, or a count when the session
-  // has several ... click it to open the /artifacts list"): with one page the pill is its name and opens it; with several it
-  // reads "⧉ N pages" and opens a list of the chat's pages, newest first, each opening as Open in chat does.
+  // (THE PAGE PILL UNDER THE BOX was removed, owner 2026-12-11: that row is for the repository and branch. A chat's pages
+  // open from their cards in the chat, Copy link and Open in chat.)
   // A PAGE THAT WAS DELETED (2026-12-04, the live test: after the page was deleted on the Pages page, its chat still showed
   // "1 running task" (Watching page) and the page's pill, also after a restart). The chat's own steps still name the page;
   // the list of the pages that exist says it is gone: read when the chat opens, when the Pages page opens, and at a delete.
@@ -5093,20 +5231,6 @@
   // the app started. The card framed the page before the list of pages had come, so before it was known to be deleted.)
   const pageKnown = (e) => GLOOPY || !(e && e.artifact && S.project && S.project.where === 'local') || !!S.pagesHave;
   const pageGone = (e) => !GLOOPY && !!e && !!e.artifact && !!(S.project && S.project.where === 'local') && !!S.pagesHave && !S.pagesHave.ids.has(e.id) && Number(e.at) > 0 && Number(e.at) < S.pagesHave.at;
-  function pagePillHTML() {
-    if (!S.project) return '';
-    const seen = new Set(), pages = [];
-    for (const x of [...(S.events || [])].reverse()) if (x && x.type === 'page' && x.id && !seen.has(x.id)) { seen.add(x.id); if (!(typeof pageGone === 'function' && pageGone(x))) pages.push(x); }
-    if (!pages.length) return '';
-    const open = (e) => { const t = esc(e.title || 'Page'), own = e.artifact && pageLinkOk(e.pageLink) ? e.pageLink : ''; return (own ? 'data-page-win="' + esc(own) + '"' : 'data-page-winid="' + esc(e.id) + '"') + ' data-page-title="' + t + '"'; };
-    if (pages.length === 1) {
-      const e = pages[0], t = esc(e.title || 'Page');
-      return '<div class="cd-pagepill-row"><button type="button" class="cd-pagepill" ' + open(e) + ' title="Open ' + t + ' in the chat"><span class="cd-pagepill-ic" aria-hidden="true">⧉</span><span class="cd-pagepill-t">' + t + '</span></button></div>';
-    }
-    const on = !!S.pagePillOpen;
-    return '<div class="cd-pagepill-row"><button type="button" class="cd-pagepill" data-pagepill-list aria-haspopup="true" aria-expanded="' + on + '" title="This chat\'s pages"><span class="cd-pagepill-ic" aria-hidden="true">⧉</span><span class="cd-pagepill-t">' + pages.length + ' pages</span></button>' +
-      (on ? '<div class="cd-pagepill-list" role="menu">' + pages.map((e) => '<button type="button" role="menuitem" class="cd-pagepill-item" ' + open(e) + '><span class="cd-pagepill-ic" aria-hidden="true">⧉</span><span class="cd-pagepill-t">' + esc(e.title || 'Page') + '</span></button>').join('') + '</div>' : '') + '</div>';
-  }
   // EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, opened in a new tab; Copy link copies it.
   const pageLinkOk = (u) => /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(u || ''));
   // (Live test 2026-11-30: while the chat was still "Saving to the branch…", Open in chat sometimes did nothing on the first
@@ -5148,13 +5272,6 @@
     document.addEventListener('pointerdown', (e) => { const b0 = e.target && e.target.closest ? e.target.closest(PAGE_BTN) : null; const b = PAGE_MINE(b0) ? b0 : null; if (!b0) pageArm = null; else if (b) pageArm = { el: b, d: { ...b.dataset }, at: Date.now() }; }, true);
     document.addEventListener('pointerup', () => { const a = pageArm; if (a && !a.el.isConnected && Date.now() - a.at < 2000) { pageArm = null; pageBtnAct(a.d, null); } }, true);
     document.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest(PAGE_BTN) : null; if (!PAGE_MINE(b)) return; pageArm = null; e.preventDefault(); pageBtnAct({ ...b.dataset }, b); }, true);
-    // (The pill's list: its button opens and closes it; a page picked from it, or a click anywhere else, closes it.)
-    document.addEventListener('click', (e) => {
-      const t = e.target && e.target.closest ? e.target : null;
-      const pill = t && t.closest('[data-pagepill-list]');
-      if (pill && PAGE_MINE(pill)) { e.preventDefault(); S.pagePillOpen = !S.pagePillOpen; draw(); return; }
-      if (S.pagePillOpen) setTimeout(() => { if (S.pagePillOpen) { S.pagePillOpen = false; draw(); } }, 0);
-    });
   }
   function copyPageLink(btn, url) {
     const said = (t) => { btn.textContent = t; setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copy link'; }, 1800); };
@@ -5616,6 +5733,21 @@
     return ev ? '<div class="cd-wt-line">Worktree · ' + (ev.branch ? '<code>' + esc(ev.branch) + '</code> · ' : '') + '<code>' + esc(ev.path) + '</code></div>' : '';
   }
   const LOCK_IC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="locked" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  // THE CHAT'S SAVED ENVIRONMENT (owner, 2026-12-11): only for a chat started from one; a grey pill before Remote Control, and a
+  // card under it with its folders (the first is "main") and its variables' NAMES only, never their values.
+  const chatEnv = (p) => (p && p.where === 'local' && p.envId ? savedEnvs().find((x) => x.id === p.envId) || null : null);
+  function envPillHTML(p) {
+    const e = chatEnv(p); if (!e) return '';
+    const card = S.envCard ? '<div class="cd-envc" id="cdEnvCard" role="dialog" aria-label="Environment ' + esc(e.name) + '">' +
+      '<b class="cd-envc-name">' + MONITOR_IC + '<span>' + esc(e.name) + '</span></b>' +
+      '<div class="cd-envc-h">Folders</div>' + (e.folders || []).map((f, i) => '<div class="cd-envc-f" title="' + esc(f.path) + '"><span class="cd-ell">' + esc(f.label || f.path) + '</span>' + (i === 0 ? '<i>main</i>' : '') + '</div>').join('') +
+      '<div class="cd-envc-h">Environment variables</div>' + ((e.varNames || []).length ? (e.varNames || []).map((n) => '<code class="cd-envc-v">' + esc(n) + '</code>').join('') : '<div class="cd-envc-none">None</div>') +
+      '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="cd-btn-2" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
+    return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" title="Environment: ' + esc(e.name) + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
+  }
+  const SHARE_IC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>';
+  // (The bar shows at most 30 characters of the name, then "…"; the full name on hover and in the rename box. Owner, 2026-12-11.)
+  const shortTitle = (t) => { const a = Array.from(String(t || '')); return a.length > 30 ? a.slice(0, 30).join('').trimEnd() + '…' : a.join(''); };
   function headHTML() {
     if (GLOOPY) return gloopyHeadHTML();
     const p = S.project;
@@ -5623,11 +5755,14 @@
     return '<div class="cd-head">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
-      (p ? '<b class="cd-title-bar" title="' + esc(title) + '">' + esc(title) + '</b>' +
-        // THE TITLE'S ▾ MENU, like the reference app's (2026-11-15): Rename, an inline edit (Enter saves, Esc cancels) in the title's place.
-        (S.renaming ? '<input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '">' : '') +
-        (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
-          (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button>' + (DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<button type="button" role="menuitemcheckbox" aria-checked="' + rcIsOn(p.id) + '" id="cdRcToggle">Remote Control' + (rcIsOn(p.id) ? ' ✓' : '') + '</button>' : '') + '</span>' : '') + '</span>') +
+      (p ? (S.renaming
+        // INLINE RENAME (owner, 2026-12-11): a click on the title turns it into a text box in its place; Enter or a click away saves,
+        // Esc cancels, an empty name cancels. A small hint sits under it while editing.
+        ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"><span class="cd-title-hint" aria-hidden="true">Enter to save · Esc to cancel</span></span>'
+        : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" title="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
+        // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
+        (S.renaming ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
+        // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
         // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
         (p.where === 'local' && localGhRepo(p) ? '' : p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
@@ -5637,9 +5772,11 @@
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+      envPillHTML(p) +
+      // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
+      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<label class="cd-rc-sw-wrap"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
-      (p && (lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
@@ -5661,30 +5798,6 @@
     clock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   };
-  // THE SIDE MENU'S ITEMS AND THEIR "!" NOTES (the owner's approved layout, 2026-11-24).
-  // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. Commands, helpers, hooks and installed plugins still work
-  // as before; their pages are only off the menu, and their old addresses open Skills.)
-  const SIDE_PLUGINS = [
-    ['cdSideSkills', 'Skills', 'Saved instructions Coder follows for a kind of job, from the project or saved by you. Plugins can add their own.'],
-    ['cdSideConnectors', 'Connectors', 'Apps Coder can use once you connect them, like Notion or Linear. Plugins can add their own.'],
-  ];
-  const SIDE_MORE = [
-    ['cdSideTools', 'Tools', 'For each of Coder\'s tools: ask you first, always allow it, or never use it.', 'tools'],
-    ['cdSideMemory', 'Memory', 'Your personal instructions and rules, and what Coder remembers about each folder.', 'memory'],
-    ['cdSideRules', 'Permission rules', 'Your written rules for one folder, like Bash(npm test *): allow, ask or deny. They come before the Tools page.', 'shield'],
-  ];
-  const subNav = (id, name, tip, icon) => '<button type="button" class="gf-nav gf-subnav' + (icon ? ' gf-subnav-ic' : '') + '" id="' + id + '">' + icon + '<span class="gf-sname">' + esc(name) + '</span>' +
-    '<span class="gf-sinfo" role="button" tabindex="0" aria-label="About ' + esc(name) + '">i<span class="gf-stip" role="tooltip">' + esc(tip) + '</span></span></button>';
-  // (The "!" of a side menu item: hover, a tap or keyboard focus shows its note beside the sidebar, never opening the item.)
-  function sideTips(root) {
-    const place = (i) => { const t = i.querySelector('.gf-stip'), r = i.getBoundingClientRect(); const w = Math.min(280, window.innerWidth - 24); t.style.width = w + 'px'; t.style.left = Math.max(12, Math.min(r.right + 10, window.innerWidth - w - 12)) + 'px'; t.style.top = (r.right + 10 + w > window.innerWidth ? r.bottom + 8 : r.top - 6) + 'px'; };
-    root.querySelectorAll('.gf-sinfo').forEach((i) => {
-      i.addEventListener('mouseenter', () => place(i));
-      i.addEventListener('focus', () => place(i));
-      i.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); root.querySelectorAll('.gf-sinfo.show').forEach((x) => x.classList.remove('show')); if (on) { place(i); i.classList.add('show'); } else i.blur(); });
-      i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); i.click(); } });
-    });
-  }
   const KIND_FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   function drawSide() {
     const sd = S.side;
@@ -5707,14 +5820,9 @@
         // (PAGES AND SCHEDULE, right under Repositories.)
         '<button type="button" class="gf-nav" id="cdSidePages"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.pages + 'Pages</button>' +
         '<button type="button" class="gf-nav" id="cdSideSchedule"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.clock + 'Schedule</button>' +
-        '<button type="button" class="gf-nav" id="cdSidePlugins" aria-expanded="' + !!S.sidePlugins + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins<span class="gf-chev' + (S.sidePlugins ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
-        (S.sidePlugins && ready ? '<div class="gf-sub" role="group" aria-label="Plugins">' +
-          // (THE SIDE MENU, the owner's approved layout of 2026-11-24, side3: Plugins holds the plugin parts only, each with a "!".)
-          SIDE_PLUGINS.map(([id, name, tip]) => subNav(id, name, tip, '')).join('') + '</div>' : '') +
-        '<button type="button" class="gf-nav" id="cdSideMore" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + 'More<span class="gf-chev' + (S.sideMore ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
-        (S.sideMore && ready ? '<div class="gf-sub" role="group" aria-label="More">' +
-          // (THE TOOLS PAGE, the owner, 2026-11-24: More holds Tools alone; Settings and Notifications are in the gear's menu.)
-          SIDE_MORE.map(([id, name, tip, icon]) => subNav(id, name, tip, SIDE_ICON[icon])).join('') + '</div>' : '') +
+        // (PLUGINS, ONE ITEM, the owner's settings design of 2026-12-11: no drop-down; it opens the Skills page for now. Tools,
+        // Memory, Permission rules and Connectors are sections of the settings screen, under the gear.)
+        '<button type="button" class="gf-nav" id="cdSidePlugins"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins</button>' +
         '');
     const cur = S.project && S.phase === 'chat' ? S.project.id : '';
     // ARCHIVED CHATS (round 6, 2026-11-21; the reference app on the web: an archived session leaves the list and can be shown and
@@ -5740,14 +5848,14 @@
   const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
   const row = (x) =>
       '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' +
-        '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + x.repo.split('/').pop()) + '</span>' +
+        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + '</span>') +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
-        '<button type="button" class="gf-x" data-remove="' + esc(x.id) + '" aria-label="Remove this chat">×</button>' +
-        // (THE ROW'S ⋯ MENU, 2026-12-11, like the reference app's session list: Rename, Archive and Delete, which asks first.)
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button><button type="button" role="menuitem" data-archive="' + esc(x.id) + '">Archive</button><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
+        // (THE ROW'S ⋯ MENU, owner 2026-12-11: Rename, Pin or Unpin, a line, then Delete in red, which asks first. No Archive in it
+        // and no × on the row: Delete lives only here. Chats archived before stay readable under "Archived (N)".)
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button><button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button><div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
@@ -5755,34 +5863,33 @@
     sideSearch(sd);
     const q = String(S.recentQ || '').trim().toLowerCase();
     const hit = (x) => !q || String(x.title || 'New chat').toLowerCase().includes(q);
-    const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x)), kept = S.projects.filter((x) => x.archived && hit(x));
+    const pins = pinnedIds(), pinned = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && pins.includes(x.id));
+    const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = S.projects.filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
     sd.recents.innerHTML = rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
+    // PINNED (owner, 2026-12-11): its own group above Recents, made once before the Recents heading.
+    const pinBox = sidePinned(sd);
+    if (pinBox) { pinBox.hidden = !pinned.length; pinBox.innerHTML = pinned.length ? '<div class="gf-rec gf-pin-h">Pinned</div><div class="gf-pin-list">' + pinned.map(row).join('') + '</div>' : ''; }
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
-    on(sd.tools, '#cdSidePlugins', 'click', () => { S.sidePlugins = !S.sidePlugins; drawSide(); });
-    on(sd.tools, '#cdSideMore', 'click', () => { S.sideMore = !S.sideMore; drawSide(); });
-    on(sd.tools, '#cdSideConnectors', 'click', () => showConnectors());
-    on(sd.tools, '#cdSideRules', 'click', () => showRules());
-    on(sd.tools, '#cdSideTools', 'click', () => showTools());
-    on(sd.tools, '#cdSideMemory', 'click', () => showMemory());
-    sideTips(sd.tools);
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
-    on(sd.tools, '#cdSideSkills', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(skillsPage()) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
+    on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(skillsPage()) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
-    on(sd.recents, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-x') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
-    on(sd.recents, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter') openProject(e.currentTarget.dataset.chat); });
+    for (const box of [sd.recents, pinBox].filter(Boolean)) {
+      on(box, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-item-in') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
+      on(box, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('.gf-item-in')) openProject(e.currentTarget.dataset.chat); });
+      on(box, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
+      on(box, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
+      on(box, '[data-pin]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.pin; S.rowMenu = ''; setPinned(id, !isPinned(id)); drawSide(); });
+      on(box, '[data-delete]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); removeChat(e.currentTarget.dataset.delete); });
+      on(box, '[data-unarchive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.unarchive, false); });
+    }
     rcSideWire(sd.recents);
-    on(sd.recents, '.gf-x', 'click', (e) => { e.stopPropagation(); removeChat(e.currentTarget.dataset.remove); });
-    on(sd.recents, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
-    on(sd.recents, '[data-archive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.archive, true); });
-    on(sd.recents, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
-    on(sd.recents, '[data-delete]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); removeChat(e.currentTarget.dataset.delete); });
-    on(sd.recents, '[data-unarchive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.unarchive, false); });
+    sideRenameWire();
     on(sd.recents, '#cdSideArchived', 'click', () => { S.showArchived = !S.showArchived; drawSide(); });
   }
   // THE SEARCH BOX OVER RECENTS (2026-12-11): made once, above the list, so typing never loses its place when the list is drawn.
@@ -5805,11 +5912,26 @@
     const inp = document.getElementById('cdRecentsSearchIn'); if (!inp || !inp.getClientRects().length && !(S.root && !S.root.hidden)) return;
     e.preventDefault(); window.dispatchEvent(new CustomEvent('gf:side', { detail: true })); inp.focus(); inp.select();
   });
-  // RENAME FROM THE ROW'S ⋯ MENU (2026-12-11): the name box, then the chat's title on the server, as /rename does.
-  async function renameChat(id) {
-    S.rowMenu = ''; drawSide();
+  // RENAME FROM THE ROW'S ⋯ MENU (owner, 2026-12-11): the row's name becomes a box in the sidebar; Enter or leaving it saves,
+  // Esc puts it back. At most 80 characters, as the chat's title; saved as /rename does.
+  function renameChat(id) {
+    S.rowMenu = '';
+    const x = (S.projects || []).find((q) => q.id === id); if (!x) return drawSide();
+    S.sideRename = id; S.sideRenameVal = x.title || ''; drawSide();
+  }
+  function sideRenameWire() {
+    const i = document.getElementById('cdSideRenameIn'); if (!i) return;
+    const id = S.sideRename;
+    if (document.activeElement !== i) { i.focus(); const n = i.value.length; try { i.setSelectionRange(0, n); } catch (e) {} }
+    let done = false;
+    const end = (save) => { if (done) return; done = true; const v = i.value; S.sideRename = ''; S.sideRenameVal = null; drawSide(); if (save) saveChatTitle(id, v); };
+    i.addEventListener('click', (e) => e.stopPropagation());
+    i.addEventListener('input', () => { S.sideRenameVal = i.value; });
+    i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } });
+    i.addEventListener('blur', () => { if (S.sideRename === id && document.getElementById('cdSideRenameIn') === i) end(true); });
+  }
+  async function saveChatTitle(id, v) {
     const x = (S.projects || []).find((q) => q.id === id); if (!x) return;
-    const v = await askText('Rename chat', 'The new name of this chat.', 'Save', x.title || '', { max: 80 });
     const t = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!t || t === (x.title || '')) return;
     const r = await call('/projects/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ title: t }) });
@@ -5818,6 +5940,20 @@
       if (S.project && S.project.id === id) S.project = { ...S.project, title: r.data.project.title, titleCustom: true };
       drawSide(); draw();
     } else { S.error = (r.data && r.data.error) || 'The chat could not be renamed.'; draw(); }
+  }
+  // PINNED CHATS (owner, 2026-12-11): kept in this browser under gf_pinned, newest pin first.
+  function pinnedIds() { try { const a = JSON.parse(localStorage.getItem('gf_pinned') || '[]'); return Array.isArray(a) ? a.filter((v) => typeof v === 'string') : []; } catch (e) { return []; } }
+  function isPinned(id) { return pinnedIds().includes(id); }
+  function setPinned(id, on) { const a = pinnedIds().filter((v) => v !== id); if (on) a.unshift(id); try { localStorage.setItem('gf_pinned', JSON.stringify(a.slice(0, 200))); } catch (e) {} }
+  function sidePinned(sd) {
+    if (!sd.recents || !sd.recents.parentNode) return null;
+    let box = document.getElementById('cdPinned');
+    if (!box) {
+      box = document.createElement('div'); box.className = 'gf-pinned'; box.id = 'cdPinned';
+      const rec = sd.recents.parentNode.querySelector('.gf-rec');
+      sd.recents.parentNode.insertBefore(box, rec || sd.recents);
+    }
+    return box;
   }
   // A plain list in a box, for the sidebar's Skills.
   function sideList(title, items, hint, noChat, empty) {
@@ -8950,7 +9086,7 @@
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return false;
     if (!escCanStop()) return false;
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
-    if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.commenting) return false;
+    if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.sideRename || S.commenting) return false;
     if (liveCardEl() || (typeof waitsOnYou === 'function' && waitsOnYou())) return false;
     const a = document.activeElement;
     if (a && a.id === 'cdIn') { if (String(a.value || '').trim() || slashMatches().length || mentionMatches().length) return false; }
@@ -9167,7 +9303,6 @@
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes</div>' +
-      pagePillHTML() +
       '<div class="cd-picks">' +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
@@ -9256,39 +9391,33 @@
         if (S.envDlg !== d || !r) return;
         d.kept = r.encrypted ? 'encrypted' : 'plain';
         if (r.locked) d.locked = true; else if (d.vars === null) d.vars = String(r.vars || '');
-        if (d.varsOpen) draw();
-      }).catch(() => { if (S.envDlg === d && d.vars === null) d.locked = true; });
+        draw();
+      }).catch(() => { if (S.envDlg === d && d.vars === null) { d.locked = true; draw(); } });
     } else if (d.vars === null) d.vars = '';
   }
   function envDialogHTML() {
     const d = S.envDlg;
     if (!d) return '';
     const edit = !!d.id;
-    if (d.varsOpen) return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvVarsT">' +
-      '<div class="cd-sure-title" id="cdEnvVarsT">Environment variables</div>' +
-      '<p class="cd-envdlg-note">One <code>KEY=value</code> per line. Only chats you start from this environment get them.</p>' +
-      '<textarea id="cdEnvVars" class="cd-envdlg-vars" rows="8" spellcheck="false" autocomplete="off" aria-label="Environment variables" placeholder="API_URL=http://localhost:3000"' + (d.vars === null && !d.locked ? ' disabled' : '') + '>' + esc(d.vars || '') + '</textarea>' +
-      '<p class="cd-envdlg-note">PATH and the variables the app sets itself are not taken from here.</p>' +
-      (d.locked && d.vars === null ? '<p class="cd-envdlg-note" id="cdEnvLocked">The saved variables could not be unlocked on this computer. Type them again to replace them.</p>' : '') +
-      (d.kept === 'encrypted' ? '<p class="cd-envdlg-note" id="cdEnvKept">Saved encrypted on this computer.</p>' : d.kept === 'plain' ? '<p class="cd-envdlg-note" id="cdEnvKept">This computer has no keychain the app can use, so these are saved as plain text on this computer.</p>' : '') +
-      '<div class="cd-sure-row"><button type="button" class="cd-trust-yes" id="cdEnvVarsDone">Done</button></div>' +
-    '</div></div>';
-    const nVars = d.vars === null && Number.isInteger(d.nVars) ? d.nVars : String(d.vars || '').split(/\r?\n/).filter((l) => /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=/.test(l)).length;
-    return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' +
+    // (THE OWNER'S DESIGN, 2026-12-11: one box, no Local/SSH/Cloud tabs; the variables typed right in it.)
+    const varsOff = d.vars === null && !d.locked;
+    return '<div class="cd-sure cd-envdlg-wrap cd-env-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg cd-env-box" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' +
       '<div class="cd-sure-title" id="cdEnvT">' + (edit ? 'Edit environment' : 'New environment') + '</div>' +
-      '<div class="cd-envdlg-tabs" role="tablist"><span class="cd-envdlg-tab is-on" role="tab" aria-selected="true">' + MONITOR_IC + 'Local</span></div>' +
       '<label class="cd-envdlg-lbl" for="cdEnvName">Name</label>' +
       '<input id="cdEnvName" class="cd-envdlg-in" type="text" maxlength="80" autocomplete="off" placeholder="My project" value="' + esc(d.name || '') + '">' +
       '<div class="cd-envdlg-lbl">Folders</div>' +
-      '<div class="cd-envdlg-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">×</button></div>').join('') +
-        '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder…</button></div>' +
-      '<button type="button" class="cd-envdlg-row" id="cdEnvVarsOpen"><span>Environment variables</span><small>' + (nVars ? nVars + (nVars === 1 ? ' variable' : ' variables') : 'None') + '</small>' + ICON.chev + '</button>' +
+      '<div class="cd-envdlg-folders cd-env-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder cd-env-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">✕</button></div>').join('') +
+        '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder</button></div>' +
+      '<label class="cd-envdlg-lbl" for="cdEnvVars">Environment variables</label>' +
+      '<textarea id="cdEnvVars" class="cd-envdlg-vars cd-env-vars" rows="5" spellcheck="false" autocomplete="off" placeholder="API_URL=http://localhost:3000"' + (varsOff ? ' disabled' : '') + '>' + esc(d.vars || '') + '</textarea>' +
+      '<p class="cd-envdlg-note cd-env-help" id="cdEnvKept">' + (d.kept === 'plain' ? 'One KEY=value per line. This computer has no keychain the app can use, so they are kept as plain text on this computer.' : 'One KEY=value per line. Kept encrypted on this computer.') + '</p>' +
+      (d.locked && d.vars === null ? '<p class="cd-envdlg-note" id="cdEnvLocked">The saved variables could not be unlocked on this computer. Type them again to replace them.</p>' : '') +
       (d.error ? '<p class="cd-errline" role="alert" id="cdEnvErr">' + esc(d.error) + '</p>' : '') +
       (d.confirmDel ? '<p class="cd-envdlg-note cd-envdlg-del-q">Delete this environment? Chats started from it keep working.</p>' : '') +
       '<div class="cd-sure-row cd-envdlg-foot">' +
-        (edit ? (d.confirmDel ? '<button type="button" class="cd-envdlg-del" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="cd-envdlg-del" id="cdEnvDel">Delete environment</button>') : '') +
+        (edit ? (d.confirmDel ? '<button type="button" class="cd-envdlg-del" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="cd-envdlg-del cd-env-del" id="cdEnvDel">Delete environment</button>') : '') +
         '<span class="cd-envdlg-gap"></span><button type="button" class="cd-sure-no" id="cdEnvCancel">Cancel</button>' +
-        '<button type="button" class="cd-trust-yes" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save' : 'Create environment') + '</button>' +
+        '<button type="button" class="cd-trust-yes" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save changes' : 'Create environment') + '</button>' +
       '</div>' +
     '</div></div>';
   }
@@ -9346,7 +9475,7 @@
       ((fit('This computer') || mine.length) ? '<div class="cd-nl-group">Local</div>' : '') +
       (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
       // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
-      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
+      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span><small class="cd-env-n">· ' + x.folders.length + (x.folders.length === 1 ? ' folder' : ' folders') + '</small>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
       '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
@@ -9622,7 +9751,7 @@
       const a = await authPair();
       const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
       if (!si || !si.ok) { L.error = 'The desktop app could not be signed in for Local. Sign in again and retry.'; return; }
-      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder' }) });
+      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder', ...(how && how.env ? { env: how.env } : {}) }) });
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
       S.local.pick = '';
@@ -10074,7 +10203,10 @@
     const f = S.project.folder, n = localDirs(S.project.id).length;
     const name = String(f).split(/[\\/]/).filter(Boolean).pop() || f;
     return '<div class="cd-dir-wrap"><button type="button" class="cd-pick cd-dir-chip" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + ICON.doc + '<span>' + esc(name) + (n ? ' +' + n : '') + '</span></button>' +
-      (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu"><button type="button" role="menuitem" id="cdDirAdd"><b aria-hidden="true">+</b>Add another folder\u2026</button></div>' : '') + '</div>';
+      (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu">' +
+        // (THE ADDED FOLDERS, each with ✕, moved here from the side panel when it was removed, 2026-12-11.)
+        (S.project ? localDirs(S.project.id).map((d) => '<span class="cd-dir-row" title="' + esc(d) + '"><span class="cd-ell">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '">✕</button></span>').join('') : '') +
+        '<button type="button" role="menuitem" id="cdDirAdd"><b aria-hidden="true">+</b>Add another folder\u2026</button></div>' : '') + '</div>';
   }
   // LOCAL CRONS: A LOCAL CHAT'S SESSION-SCOPED SCHEDULED TASKS (2026-12-07, owner: "we gotta match claude code"; the reference
   // app's scheduled-tasks docs). Coder's cron_create, cron_delete, cron_list and schedule_wakeup are a local chat's tools again
@@ -11713,7 +11845,8 @@
   function deskPanesCardHTML() {
     const D = S.desk || {}, T = D.term, B = D.br;
     const st = (o, min) => o && o.open ? (min ? 'Minimized' : 'Open') : '';
-    const row = (a, l, s) => '<button type="button" class="cd-rp-pane" data-desk="' + a + '"><span>' + l + '</span>' + (s ? '<i>' + s + '</i>' : '') + '</button>';
+    const tip = { term: 'Terminal (Ctrl+`)', browser: 'Browser (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+B)' };
+    const row = (a, l, s) => '<button type="button" class="cd-rp-pane" data-desk="' + a + '" title="' + tip[a] + '"><span>' + l + '</span>' + (s ? '<i>' + s + '</i>' : '') + '</button>';
     return '<div class="cd-rp-sec cd-rp-panes"><span class="cd-rp-h">Panes<span class="cd-desk-wrap cd-rp-add"><button type="button" data-desk="menu-rp" id="cdRpAdd" aria-label="Open a pane" title="Open a pane" aria-haspopup="menu" aria-expanded="' + (D.menu === 'rp') + '">+</button>' +
       (D.menu === 'rp' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '</span>' : '') + '</span></span>' +
       row('term', 'Terminal', st(T, T && T.min)) + row('browser', 'Browser', st(B)) + '</div>';
@@ -11729,13 +11862,14 @@
     if (!deskOk(p)) return '';
     const D = S.desk || {};
     const apps = D.apps || [];
-    return '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
+    // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
+    return '<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
+      // THE BROWSER BUTTON, a globe after the terminal's (owner, 2026-12-11): opens the Browser pane as the side panel's entry did.
+      '<button type="button" class="cd-hbtn cd-term-btn cd-br-btn" data-desk="browser" id="cdBrBtn" aria-label="Browser" title="Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)" aria-pressed="' + !!(D.br && D.br.open) + '">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
+      // (No ⋮ menu any more, owner 2026-12-11: Terminal, Browser and the side panel each have their own button; shortcuts are in their hover titles.)
+      // OPEN IN ▾ LAST, after the globe (owner, 2026-12-11).
+      '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
       (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
-      // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
-      '<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
-      // ⋮ BESIDE THE BUTTONS (the docs: "If the pane has no button, select it from the ⋮ menu beside the buttons").
-      '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn cd-desk-more" data-desk="menu-more" id="cdDeskMore" aria-label="More panes" title="More panes" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">⋮</button>' +
-      (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '<button type="button" role="menuitem" data-desk="rp">' + (rpOpen() ? 'Hide side panel' : 'Show side panel') + '</button></span>' : '') + '</span>' +
       ''; /* (the Browser opens from its 🌐 bubble, as on cloud chats; ⌘⇧B still does) */
   }
   const deskPaneItems = () => { const D = S.desk || {}; return [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join(''); };
@@ -12203,10 +12337,10 @@
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Tools page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread">' + stepsHTML() + '</div>' +
+        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprCardHTML()) + '</div>' +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
-      composerHTML() + (GLOOPY ? '' : lprDiffHTML());
+      composerHTML() + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
   }
 
   // A PRESS THAT A REDRAW CUT IN TWO (live test, 2026-11-16: while Coder works the page redraws every 300 ms to 1 s, and a
@@ -12425,9 +12559,7 @@
     on('#cdEnvName', 'input', (e) => { if (S.envDlg) S.envDlg.name = e.target.value; });
     on('#cdEnvAddFolder', 'click', () => envAddFolder());
     on('[data-env-unfold]', 'click', (e) => { if (!S.envDlg) return; S.envDlg.folders.splice(Number(e.currentTarget.dataset.envUnfold), 1); draw(); });
-    on('#cdEnvVarsOpen', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = true; draw(); const t = S.root.querySelector('#cdEnvVars'); if (t) t.focus(); });
     on('#cdEnvVars', 'input', (e) => { if (S.envDlg) S.envDlg.vars = e.target.value; });
-    on('#cdEnvVarsDone', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = false; draw(); });
     on('#cdEnvCancel', 'click', () => { S.envDlg = null; draw(); });
     on('#cdEnvSave', 'click', () => envSave());
     on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
@@ -13062,10 +13194,20 @@
     on('[data-uncomment]', 'click', (e) => { S.comments.splice(Number(e.currentTarget.dataset.uncomment), 1); draw(); });
     on('[data-rewind]', 'click', (e) => { S.rewindPick = false; rewind(Number(e.currentTarget.dataset.rewind), null, e.currentTarget.dataset.rewindQ ? { qid: e.currentTarget.dataset.rewindQ } : {}); });
     on('#cdTitleMore', 'click', () => { S.titleMenu = !S.titleMenu; draw(); });
-    on('#cdRcToggle', 'click', () => { S.titleMenu = false; draw(); rcToggle(S.project.id, !rcIsOn(S.project.id), S.project.title || ''); });
+    on('#cdRcToggle', 'click', () => { rcToggle(S.project.id, !rcIsOn(S.project.id), S.project.title || ''); });
     on('#cdRcPill', 'click', () => rcPanel(S.project));
-    on('#cdRename', 'click', () => { S.titleMenu = false; S.renaming = true; draw(); const i = root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } });
-    on('#cdShare', 'click', () => { S.titleMenu = false; draw(); shareDialog(); });
+    const startRename = () => { S.titleMenu = false; S.renaming = true; draw(); const i = root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } };
+    on('#cdTitleBar', 'click', startRename);
+    on('#cdTitleBar', 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startRename(); } });
+    on('#cdShare', 'click', () => { S.titleMenu = false; shareDialog(); });
+    on('#cdEnvPill', 'click', (e) => {
+      e.stopPropagation(); S.envCard = !S.envCard; draw();
+      if (S.envCard) {
+        const off = (ev) => { if (ev.type === 'keydown' && ev.key !== 'Escape') return; if (ev.type === 'click' && ev.target.closest && ev.target.closest('#cdEnvCard, #cdEnvPill')) return; document.removeEventListener('click', off, true); document.removeEventListener('keydown', off, true); if (S.envCard) { S.envCard = false; if (ev.type === 'keydown') ev.stopPropagation(); draw(); } };
+        document.addEventListener('click', off, true); document.addEventListener('keydown', off, true);
+      }
+    });
+    on('#cdEnvCardEdit', 'click', () => { const e = chatEnv(S.project); S.envCard = false; if (e) openEnvDialog(e.id); else draw(); });
     on('[data-fb-review]', 'click', (e) => fbAct('review', Number(e.currentTarget.dataset.fbReview)));
     on('[data-fb-send]', 'click', (e) => fbAct('send', Number(e.currentTarget.dataset.fbSend)));
     on('[data-fb-dismiss]', 'click', (e) => fbAct('dismiss', Number(e.currentTarget.dataset.fbDismiss)));
@@ -13074,18 +13216,25 @@
     on('[data-fb-tr]', 'change', (e) => { const st = fbState(Number(e.currentTarget.dataset.fbTr)); st.transcript = e.currentTarget.checked; const sc = e.currentTarget.closest('.cd-fbcard-form').querySelector('[data-fb-scope]'); if (sc) sc.disabled = !st.transcript; });
     on('[data-fb-scope]', 'change', (e) => { fbState(Number(e.currentTarget.dataset.fbScope)).scope = e.currentTarget.value; });
     on('[data-fb-f]', 'input', (e) => { const [k, f] = e.currentTarget.dataset.fbF.split(':'); const ev = S.events[Number(k)]; const st = fbState(Number(k)); st.edit = { title: ev.title || '', area: ev.area || '', details: ev.details || '', ...(st.edit || {}), [f]: e.currentTarget.value }; });
-    on('#cdTitleIn', 'keydown', async (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); S.renaming = false; return draw(); }
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      const v = e.currentTarget.value.replace(/\s+/g, ' ').trim();
+    // (One save for Enter and a click away; Esc and an empty name cancel. S.renaming is cleared first, so a blur after Enter or Esc does nothing.)
+    const saveTitle = async (raw) => {
+      if (!S.renaming) return;
+      const v = String(raw || '').replace(/\s+/g, ' ').trim();
       S.renaming = false;
       if (!v || v === (S.project.title || '')) return draw();
       const r = await call('/projects/' + encodeURIComponent(S.project.id), { method: 'POST', body: JSON.stringify({ title: v.slice(0, 80) }) });
       if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, title: r.data.project.title, titleCustom: true }; syncEntry(); drawSide(); }
       else S.error = (r.data && r.data.error) || 'The chat could not be renamed.';
       draw();
+    };
+    on('#cdTitleIn', 'keydown', async (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); S.renaming = false; return draw(); }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      return saveTitle(e.currentTarget.value);
     });
+    // (A click away saves; a redraw that replaces the box, e.g. while Coder works, is not a click away: the old box is gone then.)
+    on('#cdTitleIn', 'blur', (e) => { const el = e.currentTarget; setTimeout(() => { if (el.isConnected && document.activeElement !== el) saveTitle(el.value); }, 0); });
     const pickFile = () => { const f = root.querySelector('#cdFile'); if (f) f.click(); };
     on('#cdAttach', 'click', (e) => {
       if (GLOOPY || !S.project) return pickFile();
@@ -13285,7 +13434,8 @@
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
-      tools: showTools, permissions: () => showRules(), settings: showSettings, connectors: () => showConnectors(), notifications: showNotifications,
+      tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => showSettings('github'), connectors: () => showConnectors(), notifications: showNotifications,
+      profile: showProfile, appearance: showAppearance, memory: showMemory,
       pages: showPagesList, schedule: showSchedule,
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage()); },
     };
@@ -13336,7 +13486,7 @@
       // SETTINGS IN GLOOPY'S TAB ARE GLOOPY'S (owner, 2026-11-13: "fix 2"): the gear's Settings opens the same Settings as
       // Gloopy's own button there; Coder's (its machine's background commands, disk and memory warnings, hooks, Auto mode)
       // are in Coder's tab, as they do nothing for Gloopy.
-      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else showSettings(); } }); }
+      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else showProfile(); } }); }
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });

@@ -167,7 +167,7 @@ test("DE3 the page: the idle look at the open chat while the first message is st
     // (The idle look comes every 20 s, or when the tab is shown again: here, the tab shown again while the message starts.)
     const { page, errors } = await firstMessage(browser, { during: async (pg) => { await wait(700); await pg.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); } });
     assert.deepEqual(await bubbles(page), ["run: echo hi > a.txt"]);
-    assert.equal(await page.locator(".cd-init").count(), 1, "one Initialized session");
+    assert.equal(await page.locator(".cd-init").count(), 0, "no Initialized session (hidden 2026-12-11)");
     assert.equal(await page.locator(".cd-pl.is-live").count(), 1, "one card");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

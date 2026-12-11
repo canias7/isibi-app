@@ -290,7 +290,7 @@ test("RD20 in the browser: the folder chip's Add another folder… asks Trust th
     assert.equal((await p.textContent(".cd-sure-title")).trim(), "Trust this folder?");
     assert.match(await p.textContent(".cd-sure-text"), /\/Users\/ana\/work\/shared-lib/);
     await p.click(".cd-sure-yes");
-    await p.waitForFunction((s) => !!document.querySelector('[data-rmdir="' + s + '"]'), SHARED);
+    await p.waitForFunction(() => /\+1/.test(document.querySelector("#cdDirChip").textContent));
     assert.equal(await p.evaluate(() => window.__trusted), SHARED);
     assert.match(await p.textContent("#cdDirChip"), /shop-front \+1/);
     if (process.env.RD_SHOTS) { mkdirSync(SHOTS, { recursive: true }); await p.click("#cdDirChip"); await p.waitForSelector("#cdDirAdd"); await p.screenshot({ path: SHOTS + "add-dir-1209.png" }); await p.click("#cdDirChip"); }
@@ -298,6 +298,7 @@ test("RD20 in the browser: the folder chip's Add another folder… asks Trust th
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn"));
     assert.ok((await lastTurnDirs(p)).includes(SHARED), "the turn carries the added folder");
     await p.waitForFunction(() => !!document.querySelector("#cdIn") && !document.querySelector("#cdStop") && document.body.textContent.includes("Done here."));
+    await p.click("#cdDirChip"); // (the added folders and their ✕ are in the chip's menu since the side panel went, 2026-12-11)
     await p.click('[data-rmdir="' + SHARED + '"]');
     await p.waitForFunction((s) => !document.querySelector('[data-rmdir="' + s + '"]'), SHARED);
     assert.doesNotMatch(await p.textContent("#cdDirChip"), /\+1/);
@@ -319,6 +320,8 @@ test("RD21 in the browser: /add-dir with a folder not yet trusted asks first; Ca
     await p.fill("#cdIn", "/add-dir /Users/ana/other"); await p.press("#cdIn", "Enter");
     await p.waitForSelector(".cd-sure-yes");
     await p.click(".cd-sure-yes");
+    await p.waitForFunction(() => /\+1/.test((document.querySelector("#cdDirChip") || {}).textContent || ""));
+    await p.click("#cdDirChip");
     await p.waitForSelector('[data-rmdir="/Users/ana/other"]');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -328,8 +331,7 @@ test("RD22 in the browser: the Tools page shows Connector files with Ask, Always
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.click("#cdSideMore");
-    await p.click("#cdSideTools .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await p.waitForFunction(() => document.body.textContent.includes("Connector files"));
     await p.waitForSelector('.cd-tl-row[data-tool="connector-files"] select');
     const got = await p.evaluate(() => { const r = document.querySelector('.cd-tl-row[data-tool="connector-files"]'); r.scrollIntoView({ block: "center" }); return { text: r.textContent, opts: [...r.querySelector("select").options].map((o) => o.textContent.trim()) }; });

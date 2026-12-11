@@ -72,7 +72,7 @@ test("CK4 the runner: a job's working folders and a hook's addDirectories keep t
 });
 
 test("CK5 the page: the chat is made with its kind; no + Repository (one chat, one repository, 2026-12-11); /add-dir and Add folder refuse across kinds", () => {
-  assert.match(PAGE, /kind: L\.pickRepo \? 'github' : 'folder' \}\)/);
+  assert.match(PAGE, /kind: L\.pickRepo \? 'github' : 'folder', \.\.\.\(how && how\.env \? \{ env: how\.env \} : \{\}\) \}\)/);
   assert.doesNotMatch(PAGE, /id="cdNlAddRepo"/);
   assert.ok(PAGE.includes("'" + K.ONE_REPO + "'"), "a GitHub chat adds no other repository");
   assert.match(PAGE, /if \(kindAddProblem\(p, dir\)\) return note\(kindAddProblem\(p, dir\)\);/);

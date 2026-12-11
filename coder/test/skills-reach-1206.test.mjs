@@ -230,8 +230,7 @@ test("page in Chromium: Add and Remove on the Skills page refresh the chat's / l
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser);
-    if (!(await page.$("#cdSideSkills"))) await page.click("#cdSidePlugins");
-    await page.click("#cdSideSkills .gf-sname");
+    await page.click("#cdSidePlugins");
     await page.click(".sk [data-tab='discover']");
     await page.waitForSelector(".sk [data-sk='add'][data-sk-name='explain-code']");
     // The runner now names it too (the account's skills reach it).
@@ -245,7 +244,7 @@ test("page in Chromium: Add and Remove on the Skills page refresh the chat's / l
     await page.waitForFunction(() => /SAVEDMARK/.test(document.body.textContent || ""));
     // Removed: gone from the list after the page's refresh.
     await page.fill("#cdIn", "");
-    await page.click("#cdSideSkills .gf-sname");
+    await page.click("#cdSidePlugins");
     await page.waitForSelector(".sk [data-sk-open='explain-code']");
     await page.click(".sk [data-sk-open='explain-code']");
     await page.evaluate(() => { window.__skills = window.__skills.filter((s) => s.name !== "explain-code"); });
@@ -278,8 +277,7 @@ test("page in Chromium: the Skills page shows the skill files that did not load;
   try {
     const { page, errors } = await openChat(browser, { scale: 2 });
     await page.evaluate(() => { window.__issues = ["Skill name refused: \"bad\\u200bname\" (it holds a zero-width, control or direction-changing character) in /home/ana/shop4/.coder/skills/bad\u200bname/SKILL.md", "Two skills are named fmt: /home/ana/shop4/.coder/skills/fmt/SKILL.md and /home/ana/shop4/.coder/commands/fmt.md. The first one is used."]; });
-    if (!(await page.$("#cdSideSkills"))) await page.click("#cdSidePlugins");
-    await page.click("#cdSideSkills .gf-sname");
+    await page.click("#cdSidePlugins");
     await page.waitForSelector(".sk .sk-issue");
     const notes = await page.$$eval(".sk .sk-issue", (r) => r.map((e) => e.textContent));
     assert.equal(notes.length, 2);

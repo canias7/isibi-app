@@ -1,6 +1,6 @@
 // THE CHAT LIST AND SIDEBAR FIXES (2026-12-11, found live in the desktop app, local chats):
 //   CL1  A new chat joins Recents as its first message is sent, titled from it (joinRecents), even when it was not in the list.
-//   CL2  The row's ⋯ menu: Rename, Archive and Delete (Delete goes through removeChat, which asks first).
+//   CL2  The row's ⋯ menu: Rename, Pin, a line and Delete (Delete goes through removeChat, which asks first).
 //   CL3  Archiving the open chat opens a new chat; archive itself stays one click.
 //   CL4  Search chats over Recents (Ctrl/Cmd+K), filtering by title.
 //   CL5  The GitHub icon only for GitHub-workspace chats, never for a local folder chat with a repo.
@@ -43,15 +43,12 @@ test("CL1 a new chat joins Recents at once, titled from its first message", () =
   assert.match(PAGE, /joinRecents\(p, bang \|\| \/\^\\\/\/\.test\(String\(text\)\.trim\(\)\) \? '' : text\);/);
 });
 
-test("CL2 the row menu has Rename, Archive and Delete", () => {
-  assert.match(PAGE, /data-rename="' \+ esc\(x\.id\) \+ '">Rename<\/button><button type="button" role="menuitem" data-archive="' \+ esc\(x\.id\) \+ '">Archive<\/button><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' \+ esc\(x\.id\) \+ '">Delete<\/button>/);
+test("CL2 the row menu has Rename, Pin, a line and Delete (owner, 2026-12-11; Archive left the menu)", () => {
+  assert.match(PAGE, /data-rename="' \+ esc\(x\.id\) \+ '">Rename<\/button><button type="button" role="menuitem" data-pin="' \+ esc\(x\.id\) \+ '">' \+ \(isPinned\(x\.id\) \? 'Unpin' : 'Pin'\) \+ '<\/button><div class="gf-rowmenu-sep" role="separator"><\/div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="/);
   assert.match(PAGE, /\[data-delete\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.rowMenu = ''; drawSide\(\); removeChat\(/);
   assert.match(PAGE, /\[data-rename\]', 'click', \(e\) => \{ e\.stopPropagation\(\); renameChat\(/);
-  const rn = grab("  async function renameChat(id)", "  // A plain list in a box");
-  assert.match(rn, /askText\('Rename chat'/);
-  assert.match(rn, /method: 'POST', body: JSON\.stringify\(\{ title: t \}\)/);
-  // removeChat asks first.
-  assert.match(grab("  async function removeChat(id)", "if (x.removing) return;"), /askSure\(/);
+  assert.match(grab("  async function saveChatTitle(id, v)", "  // PINNED CHATS"), /method: 'POST', body: JSON\.stringify\(\{ title: t \}\)/);
+  assert.match(grab("  async function removeChat(id)", "if (x.removing) return;"), /askSure\('Delete this chat\?', "This can't be undone\. "/);
 });
 
 test("CL3 archiving the open chat goes to a new chat, with no confirm", () => {
@@ -63,7 +60,7 @@ test("CL3 archiving the open chat goes to a new chat, with no confirm", () => {
 test("CL4 search chats filters Recents by title, Ctrl/Cmd+K focuses it", () => {
   assert.match(PAGE, /placeholder="Search chats"/);
   assert.match(PAGE, /const hit = \(x\) => !q \|\| String\(x\.title \|\| 'New chat'\)\.toLowerCase\(\)\.includes\(q\);/);
-  assert.match(PAGE, /filter\(\(x\) => !x\.archived && !x\.empty && hit\(x\)\)/);
+  assert.match(PAGE, /filter\(\(x\) => !x\.archived && !x\.empty && hit\(x\) && !pins\.includes\(x\.id\)\)/);
   assert.match(PAGE, /No chats match “/);
   assert.match(PAGE, /\(e\.metaKey \|\| e\.ctrlKey\)[^\n]*'k'/);
   assert.match(CSS, /\.gf-search \{/);
@@ -81,12 +78,13 @@ test("CL5 the GitHub icon only for GitHub-workspace chats", () => {
   assert.equal(rowKind({ where: "local", folder: "/Users/ana/.coder/chats/abc" }), null);
 });
 
-test("CL6 the account menu opens from the name and has Sign out", () => {
-  assert.match(HTML, /id="gfEmail" role="button" tabindex="0" aria-haspopup="menu"/);
-  assert.match(HTML, /class="gf-menu-out" id="gfOut">Sign out<\/button>/);
-  assert.match(APP, /\$\('gfEmail'\)\.addEventListener\('click', meToggle\)/);
-  assert.match(APP, /\$\('gfMeAv'\)\.addEventListener\('click', meToggle\)/);
-  assert.match(APP, /\$\('gfOut'\)\.addEventListener\('click', async \(\) => \{\s*const done = await window\.Auth\.signOut\(\);/);
+// (Since the settings screen, 2026-12-11: the name, the avatar and the gear open Settings at Profile, where Sign out is.)
+test("CL6 the name opens the settings screen, whose Profile has Sign out", () => {
+  assert.match(HTML, /id="gfEmail" role="button" tabindex="0" aria-label="Settings"/);
+  assert.doesNotMatch(HTML, /id="gfOut"/);
+  assert.match(APP, /\$\('gfEmail'\)\.addEventListener\('click', openSettings\)/);
+  assert.match(APP, /\$\('gfMeAv'\)\.addEventListener\('click', openSettings\)/);
+  assert.match(APP, /window\.gfSignOut = async \(\) => \{\s*const done = await window\.Auth\.signOut\(\);/);
 });
 
 test("CL7 'are you sure?' closes on answer, on a second one and on navigation", async () => {

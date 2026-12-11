@@ -240,7 +240,7 @@ test("NW6 Settings: no Worktrees section, and nothing of it is saved", skip, asy
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await p.waitForSelector("#cdSetAdv");
     assert.equal(await p.$("#cdSetWtLoc"), null); assert.equal(await p.$("#cdSetWtPre"), null);
     assert.equal(/Worktree|Branch prefix/.test(await p.textContent(".cd-settings")), false);
@@ -281,17 +281,17 @@ test("NW8 the remove window of a chat in a worktree says its copy at <path> on b
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);
-    const ask = async (id) => { await p.hover(".gf-item[data-chat='" + id + "']"); await p.click(".gf-x[data-remove='" + id + "']"); await p.waitForSelector(".cd-sure-text"); return p.textContent(".cd-sure-text"); };
+    const ask = async (id) => { await p.hover(".gf-item[data-chat='" + id + "']"); await p.click(".gf-item[data-chat='" + id + "'] [data-rowmenu]"); await p.click(".gf-rowmenu [data-delete]"); await p.waitForSelector(".cd-sure-text"); return p.textContent(".cd-sure-text"); };
     // Not opened here: the desktop app says where its worktree is.
-    assert.equal(await ask("local-old1"), "The chat is removed. Your files in its folder on Ana’s MacBook stay as they are. This chat worked in a worktree: its copy at " + OLD_WT.path + " on branch " + OLD_WT.branch + " stays on disk.");
+    assert.equal(await ask("local-old1"), "This can't be undone. The chat is removed. Your files in its folder on Ana’s MacBook stay as they are. This chat worked in a worktree: its copy at " + OLD_WT.path + " on branch " + OLD_WT.branch + " stays on disk.");
     await shot(p, "after-remove-window");
     await p.click(".cd-sure-no");
-    assert.equal(await ask("local-plain1"), "The chat is removed. Your files in its folder on Ana’s MacBook stay as they are.");
+    assert.equal(await ask("local-plain1"), "This can't be undone. The chat is removed. Your files in its folder on Ana’s MacBook stay as they are.");
     await p.click(".cd-sure-no");
     // The open chat whose AI entered a worktree: the top bar's own.
     await openChat(p, "local-ai1");
     await say(p, "fix the nav in a worktree");
-    assert.equal(await ask("local-ai1"), "The chat is removed. Your files in its folder on Ana’s MacBook stay as they are. This chat worked in a worktree: its copy at " + SHOP + "/.coder/worktrees/fix-nav on branch worktree-fix-nav stays on disk.");
+    assert.equal(await ask("local-ai1"), "This can't be undone. The chat is removed. Your files in its folder on Ana’s MacBook stay as they are. This chat worked in a worktree: its copy at " + SHOP + "/.coder/worktrees/fix-nav on branch worktree-fix-nav stays on disk.");
     await p.click(".cd-sure-no");
     assert.equal(api.some((c) => c[0] === "DELETE"), false, "Cancel removes nothing");
     assert.deepEqual(errors, []);
@@ -302,14 +302,14 @@ test("NW9 an installed app from before this change (no chatWorktree call): the r
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { oldApp: true });
-    await p.hover(".gf-item[data-chat='local-old1']"); await p.click(".gf-x[data-remove='local-old1']");
+    await p.hover(".gf-item[data-chat='local-old1']"); await p.click(".gf-item[data-chat='local-old1'] [data-rowmenu]"); await p.click(".gf-rowmenu [data-delete]");
     await p.waitForSelector(".cd-sure-text");
-    assert.equal(await p.textContent(".cd-sure-text"), "The chat is removed. Your files in its folder on Ana’s MacBook stay as they are.");
+    assert.equal(await p.textContent(".cd-sure-text"), "This can't be undone. The chat is removed. Your files in its folder on Ana’s MacBook stay as they are.");
     await p.click(".cd-sure-no");
     // Once its runner has started here, the page knows.
     await openChat(p, "local-old1");
     await say(p, "carry on");
-    await p.hover(".gf-item[data-chat='local-old1']"); await p.click(".gf-x[data-remove='local-old1']");
+    await p.hover(".gf-item[data-chat='local-old1']"); await p.click(".gf-item[data-chat='local-old1'] [data-rowmenu]"); await p.click(".gf-rowmenu [data-delete]");
     await p.waitForSelector(".cd-sure-text");
     assert.match(await p.textContent(".cd-sure-text"), /its copy at \/Users\/ana\/projects\/shop\/\.coder\/worktrees\/local-old1 on branch worktree-local-old1 stays on disk\.$/);
     assert.deepEqual(errors, []);

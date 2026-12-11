@@ -191,7 +191,7 @@ test("GU7 browser: connected, Connectors shows GitHub Connected; its page has it
 test("GU8 browser: Settings > GitHub has only per-repository Code review and Auto-fix; each saves on its own", skip, () => withBrowser(async (browser) => {
   const st = fresh({ connected: true, review: { "ana/shop": { on: true } } });
   const { p, errors } = await site(browser, st);
-  await p.evaluate(() => document.querySelector("#gfSettings").click());
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" })));
   await p.waitForSelector('[data-gh-repo-row="ana/shop"]', { timeout: 10000 });
   assert.equal(await p.$("#cdSetGhOn"), null); assert.equal(await p.$("#cdSetGhOff"), null);
   assert.equal(await p.$eval('[data-rv-repo="ana/shop"]', (s) => s.value), "on");

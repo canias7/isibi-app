@@ -42,39 +42,33 @@ async function open(browser, store, { width = 1200, height = 900, dark = false, 
     const u = new URL(route.request().url()), m = route.request().method();
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
     if (u.pathname.startsWith("/api/")) { let b = {}; try { b = JSON.parse(route.request().postData() || "{}"); } catch { b = {}; } const [st, out] = api(m, u.pathname, b); return route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(out) }); }
-    const file = path.join(PUB, u.pathname === "/" || /^\/plugins(\/|$)/.test(u.pathname) ? "index.html" : u.pathname);
+    const file = path.join(PUB, u.pathname === "/" || /^\/(plugins|settings)(\/|$)/.test(u.pathname) ? "index.html" : u.pathname);
     if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-  const go = async () => { await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#cdSideMore:not([disabled])", { timeout: 15000 }); };
+  const go = async () => { await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 }); };
   await go();
   return { page, errors, go, ctx };
 }
 const openTools = async (page) => {
-  if (!(await page.$("#cdSideTools"))) await page.click("#cdSideMore");
-  await page.click("#cdSideTools .gf-sname");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
   await page.waitForSelector(".cd-tools .cd-tl-row");
 };
 
-test("tools page: More holds Tools alone; Settings and Notifications stay in the gear's menu", { skip: !chromium && "playwright not installed" }, async () => {
+// (THE SETTINGS SCREEN, 2026-12-11: More is gone; Tools, Memory and Permission rules are its sections, opened from the gear.)
+test("tools page: no More group; the gear opens settings, where Tools & permissions, General and Notifications are", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, { choices: {}, posts: [] });
-    await page.click("#cdSideMore");
-    const sub = await page.$$eval('.gf-sub[aria-label="More"] .gf-sname', (b) => b.map((x) => x.textContent.trim()));
-    assert.deepEqual(sub, ["Tools", "Memory", "Permission rules"]);
-    for (const id of ["cdSideTools", "cdSideRules"]) assert.ok(await page.$("#" + id + " > svg"), id + ": a line icon");
-    assert.doesNotMatch(await page.textContent(".gf-sub"), /\p{Extended_Pictographic}/u);
-    for (const id of ["cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null);
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-more-open.png"), clip: { x: 0, y: 0, width: 520, height: 600 } });
-    // The gear: Settings, then Notifications.
-    await page.click("#gfGear"); await page.click("#gfSettings");
-    await page.waitForSelector(".cd-settings");
-    await page.keyboard.press("Escape");
-    await page.evaluate(() => document.querySelectorAll(".cd-sure").forEach((x) => x.remove()));
-    await page.click("#gfGear"); await page.click("#gfNotify");
-    await page.waitForSelector(".cd-notify");
+    for (const id of ["cdSideMore", "cdSideTools", "cdSideRules", "cdSideMemory", "cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null, id);
+    await page.click("#gfGear");
+    await page.click('.cd-set-item[data-set="tools"]');
+    await page.waitForSelector(".cd-set-page .cd-tools .cd-tl-row");
+    await page.click('.cd-set-item[data-set="settings"]');
+    await page.waitForSelector(".cd-set-page .cd-settings");
+    await page.click('.cd-set-item[data-set="notifications"]');
+    await page.waitForSelector(".cd-set-page .cd-notify");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -120,8 +114,8 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "tools-desktop-tooltip.png") });
     await page.mouse.move(5, 5);
     // ... and on keyboard focus.
-    await page.focus(".cd-tl-x");
-    await page.keyboard.press("Tab");
+    // (The × is hidden in the settings screen, 2026-12-11: the first row's ! takes the focus.)
+    await page.focus('[data-tool="read"] .cd-ti');
     assert.equal(await page.evaluate(() => document.activeElement.closest(".cd-tl-row").dataset.tool), "read");
     assert.equal(await page.isVisible('[data-tool="read"] .cd-ti-tip'), true);
     await page.evaluate(() => document.activeElement.blur());
@@ -210,18 +204,15 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
   } finally { await b2.close(); }
 });
 
-test("side menu: Plugins holds only Skills and Connectors (owner, 2026-11-29); the ! never opens the item; /plugins opens Skills", { skip: !chromium && "playwright not installed" }, async () => {
+test("side menu: Plugins is one item that opens Skills (settings screen, 2026-12-11); /plugins opens Skills", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, { choices: {}, posts: [] }, { extra: { "GET /api/coder/plugins": { installed: [], catalog: [] } } });
+    assert.equal(await page.$("#cdSidePlugins .gf-chev, #cdSidePlugins[aria-expanded]"), null, "no drop-down");
+    for (const id of ["cdSideSkills", "cdSideConnectors", "cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideProjects"]) assert.equal(await page.$("#" + id), null, id);
+    assert.equal(await page.$(".gf-sinfo"), null, "no i buttons");
     await page.click("#cdSidePlugins");
-    await page.click("#cdSideMore");
-    const names = await page.$$eval('.gf-sub[aria-label="Plugins"] .gf-sname', (b) => b.map((x) => x.textContent));
-    assert.deepEqual(names, ["Skills", "Connectors"]);
-    for (const id of ["cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideProjects"]) assert.equal(await page.$("#" + id), null, id);
-    await page.click("#cdSideSkills .gf-sinfo");
-    assert.equal(await page.$(".cd-page"), null);
-    assert.equal(await page.isVisible("#cdSideSkills .gf-stip"), true);
+    await page.waitForSelector(".cd-page .sk", { timeout: 15000 });
     for (const p of ["/plugins", "/plugins/commands", "/plugins/hooks"]) {
       await page.goto("https://gofarther.test" + p, { waitUntil: "domcontentloaded" });
       await page.waitForSelector(".cd-page .sk, .cd-page .gf-sidelist", { timeout: 15000 });
@@ -247,7 +238,7 @@ test("pages save on change, with no Done button; Tools shows a short Saved note 
     assert.deepEqual(store.posts, [{ id: row.id, value: "ask" }], "saved at once, no button");
     assert.match(await page.textContent(".cd-tl-saved"), new RegExp("Saved: " + row.name + ", Ask"));
     await page.waitForFunction(() => document.querySelector(".cd-tl-saved").textContent === "", null, { timeout: 5000 });
-    await page.click(".cd-page-back");
+    await page.click(".cd-set-back");
     assert.equal(await page.$(".cd-tools"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

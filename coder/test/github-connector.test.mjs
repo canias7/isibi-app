@@ -130,13 +130,12 @@ async function open(browser, store, { width = 1200, height = 900, dark = false, 
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-  const go = async () => { await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#cdSideMore:not([disabled])", { timeout: 15000 }); };
+  const go = async () => { await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 }); };
   await go();
   return { page, errors, go, ctx };
 }
 const openConnectors = async (page) => {
-  if (!(await page.$("#cdSideConnectors"))) await page.click("#cdSidePlugins");
-  await page.click("#cdSideConnectors .gf-sname");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
   await page.waitForSelector(".cx .cx-table");
 };
 const skip = !chromium && "playwright not installed";
@@ -204,8 +203,7 @@ test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads GitH
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "3-github-panel-dark.png"), fullPage: true });
     assert.deepEqual(errors, []);
     ({ page, errors } = await open(browser, { choices: {}, posts: [] }));
-    if (!(await page.$("#cdSideTools"))) await page.click("#cdSideMore");
-    await page.click("#cdSideTools .gf-sname");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await page.waitForSelector(".cd-tools .cd-tl-row");
     const secs = await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent));
     assert.ok(!secs.includes("GitHub"));

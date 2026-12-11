@@ -33,6 +33,15 @@ optionally, a Windows code-signing certificate. Until then the Mac asks once in
 System Settings → Privacy & Security → "Open Anyway", and Windows shows
 "Windows protected your PC" → More info → Run anyway.
 
+## Saved environments (2026-12-11)
+
+The environment button under the message box lists This computer and the saved environments (`envs.js`, kept in
+`userData/local-envs.json`). Each holds a name, folders (the first is the chat's working folder, the others are added
+like `/add-dir`) and environment variables, encrypted with the system keychain (Electron `safeStorage`) and opened only
+in the main process when a chat's runner starts. Only chats started from an environment get its variables, and a name
+already in the environment the runner starts with keeps its own value (`withEnvVars` in `container/coder-local.mjs`).
+None are made automatically. The choice is made before the first message and stays with the chat.
+
 ## ripgrep, shipped with the app (2026-12-06)
 
 Grep and Glob run on ripgrep, which a normal Mac or Windows PC doesn't have, so the app

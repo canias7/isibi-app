@@ -325,8 +325,9 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
     await page.click("#cdSidePlugins");
     // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. The installed-plugins panel is off the menu but still works.)
-    const order = await page.$$eval(".gf-sub .gf-sname", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(order, ["Skills", "Connectors"]);
+    // (Plugins is one item that opens Skills since the settings screen, 2026-12-11.)
+    assert.equal(await page.$("#gfColTools .gf-sub"), null);
+    await page.waitForSelector(".cd-page .sk");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-plugins-menu.png") });
     await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
     await page.waitForSelector(".cpx-panel .cpx-empty");
@@ -347,7 +348,7 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     assert.ok(posts.some((x) => x[0] === "DELETE" && x[1] === "/api/coder/plugins/frontend"));
     await page.click('.cd-page-back');
     // Skills: the repository's, saved, plugins' and ones to add.
-    await page.click("#cdSideSkills .gf-sname");
+    await page.click("#cdSidePlugins");
     // (The Skills page like Connectors since 2026-12-05: Yours with each skill's source, Discover with Add.)
     await page.waitForSelector(".sk [data-sk-open='docs-writer:changelog']");
     const txt = await page.textContent(".sk");
@@ -369,7 +370,7 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cpx-panel .cpx-btn", null]), "rgb(47, 46, 43)");
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-plugins-dark.png") });
     await page.click('.cd-page-back');
-    await page.click("#cdSideSkills .gf-sname");
+    await page.click("#cdSidePlugins");
     await page.waitForSelector(".sk [data-sk-open]");
     // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
     assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(43, 42, 39)");

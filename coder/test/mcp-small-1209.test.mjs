@@ -309,7 +309,7 @@ test("MS9 Settings shows the largest connector answer and saves it", skip, async
       await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
       const p = await ctx.newPage();
       const errors = []; p.on("pageerror", (e) => errors.push(String(e)));
-      await p.goto("https://gofarther.test/settings", { waitUntil: "domcontentloaded" });
+      await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
       await p.waitForSelector("#cdSetMcpTokens", { timeout: 15000 });
       assert.equal(await p.inputValue("#cdSetMcpTokens"), "25000");
       const row = await p.$(".cd-set-row:has(#cdSetMcpTokens)");

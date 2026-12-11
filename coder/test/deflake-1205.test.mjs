@@ -145,7 +145,7 @@ test("DF4 the page's source: the press repair covers the sidebar's buttons and i
   assert.match(PAGE, /if \(b && b !== d\.el && !b\.disabled && mine\(b\) && b\.outerHTML === d\.html\) b\.click\(\);/);
 });
 
-test("DF5 a press on the sidebar's More, and on a chat's row, with the sidebar drawn afresh before the release: each still does its work", skip, async () => {
+test("DF5 a press on the sidebar's Plugins, and on a chat's row, with the sidebar drawn afresh before the release: each still does its work", skip, async () => {
   const browser = await chromium.launch();
   try {
     const g = gate();
@@ -155,14 +155,14 @@ test("DF5 a press on the sidebar's More, and on a chat's row, with the sidebar d
     // MORE: pressed while a chat is loading; the chat arrives (the sidebar is drawn afresh); then the release.
     await p.click(".gf-item[data-chat='local-dfa1']");
     assert.ok(await until(() => g.waiting >= 1));
-    await press("#cdSideMore");
+    // (PLUGINS, one item since the settings screen of 2026-12-11, in place of More.)
+    await press("#cdSidePlugins");
     g.open();
     await p.waitForSelector("text=Loaded First chat.");
-    assert.ok(await until(() => redrawn("#cdSideMore")), "the button pressed was replaced by a new copy");
-    assert.equal(await p.getAttribute("#cdSideMore", "aria-expanded"), "false");
+    assert.ok(await until(() => redrawn("#cdSidePlugins")), "the button pressed was replaced by a new copy");
     await p.mouse.up();
-    await p.waitForSelector("#cdSideMore[aria-expanded=true]");
-    await p.waitForSelector("#cdSideMemory");
+    await p.waitForSelector(".cd-page");
+    await p.evaluate(() => window.CoderPage.close());
     // A CHAT'S ROW: pressed; a turn in the open chat starts and ends (the sidebar is drawn afresh); released: that chat opens.
     await press(".gf-item[data-chat='local-dfb1']");
     await p.fill("#cdIn", "run it");

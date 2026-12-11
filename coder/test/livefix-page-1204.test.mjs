@@ -469,9 +469,9 @@ test("LP5 a page deleted on the Pages page is no longer watched by its chat and 
   const R = stubRunner();
   const { p, errors, state } = await site(browser, { runner: R.handler, events: PAGE_EVENTS, pages: [PAGE1], scale: SCALE });
   await first(p);
-  // While the page exists: its pill, and the chat watches it.
-  await p.waitForSelector(".cd-pagepill");
-  assert.match(await p.textContent(".cd-pagepill"), /LIVETEST hi/);
+  // While the page exists: its card, and the chat watches it (no pill under the box since 2026-12-11).
+  await p.waitForSelector(".cd-pagecard [data-page-win]");
+  assert.equal(await p.locator(".cd-pagepill").count(), 0);
   assert.match(await p.textContent(".cd-bglink"), /^1 running task$/);
   assert.equal(await p.locator(".cd-pagecard [data-page-win]").count(), 1);
   // Deleted on the Pages page.
@@ -582,7 +582,7 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   const { p, errors } = await site(browser, { runner: R.handler, scale: SCALE });
   await first(p);
   // The Tools page.
-  await p.click("#cdSideMore"); await p.click("#cdSideTools .gf-sname");
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
   await p.waitForSelector(".cd-tools .cd-tl-row");
   const tools = await p.textContent(".cd-tools");
   assert.match(tools, /Each tool does what this page says\./);
@@ -591,9 +591,9 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   assert.doesNotMatch(tools, /SendUserFile|your phone/);
   assert.match(tools, /PushNotification!?.*Send you a notification/);
   await shot(p, "6a-tools-page");
-  await p.click(".cd-page-back, [data-close]"); await first(p);
+  await p.click(".cd-set-back"); await first(p);
   // Settings.
-  await p.goto("https://gofarther.test/settings", { waitUntil: "domcontentloaded" });
+  await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSetStop", { timeout: 20000 });
   const set = await p.evaluate(() => document.querySelector("#cdSetStop").closest(".cd-sure-box, .cd-settings, body").textContent);
   assert.doesNotMatch(set, /2 hours|Longest one may run/);

@@ -72,7 +72,7 @@ async function site(browser, st) {
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
   return { p, errors };
 }
-const openSettings = async (p) => { await p.click("#gfGear"); await p.click("#gfSettings"); await p.waitForSelector(".cd-settings #cdSetGh", { timeout: 10000 }); };
+const openSettings = async (p) => { await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" }))); await p.waitForSelector(".cd-settings #cdSetGh", { timeout: 10000 }); };
 
 test("GC3 browser: Settings has no Connect or Disconnect GitHub (owner, 2026-12-11): it points to the Connectors page", skip, async () => {
   const browser = await chromium.launch();

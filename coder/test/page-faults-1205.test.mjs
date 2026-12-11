@@ -140,8 +140,8 @@ test("PF2 /memory + Enter: its row of the / list goes with the text, behind the 
     assert.equal(await p.evaluate(() => document.querySelector("#cdForm").classList.contains("has-text")), false, "the Send button is back to its empty look");
     // The Memory page and back: still no list.
     await p.locator(".cd-sure-box .cd-pick-col button", { hasText: "Open the Memory page" }).click();
-    await p.locator(".cd-page-back").click();
-    await p.waitForFunction(() => !document.querySelector(".cd-page-back") && !!document.querySelector("#cdIn") && document.querySelector("#cdIn").getBoundingClientRect().height > 0, null, T);
+    await p.locator(".cd-set-back").click(); // (Memory is a settings section since 2026-12-11)
+    await p.waitForFunction(() => !document.querySelector(".cd-set-back") && !!document.querySelector("#cdIn") && document.querySelector("#cdIn").getBoundingClientRect().height > 0, null, T);
     await listGone(p);
     // The list still comes when a "/" is typed again.
     await p.fill("#cdIn", "/mem");
@@ -176,7 +176,7 @@ test("PF4 the Changes card follows files changed outside Coder: on the window's 
       const root = document.querySelector(".cd").parentElement;
       window.__mut = { root: 0, panel: 0 };
       new MutationObserver((r) => { window.__mut.root += r.length; }).observe(root, { childList: true });
-      new MutationObserver((r) => { window.__mut.panel += r.length; }).observe(document.querySelector(".cd-rpanel"), { childList: true, subtree: true, characterData: true });
+      new MutationObserver((r) => { window.__mut.panel += r.length; }).observe(document.querySelector(".cd-thread"), { childList: true, subtree: true, characterData: true });
     });
     const box = () => p.evaluate(() => { const i = document.querySelector("#cdIn"); return { kept: i.__kept === true, focus: document.activeElement === i, value: i.value, at: i.selectionStart, mut: window.__mut.root }; });
     const KEPT = { kept: true, focus: true, value: "half a message", at: 4, mut: 0 };
@@ -228,7 +228,7 @@ test("PF4 the Changes card follows files changed outside Coder: on the window's 
 
 const overlap = (p) => p.evaluate(() => { const b = document.querySelector(".cd-bb"), d = document.querySelector("#cdLprDiff"); if (!b || !d) return null; const a = b.getBoundingClientRect(), c = d.getBoundingClientRect(); return { hidden: b.hidden || a.width === 0, over: a.width > 0 && a.right > c.left && a.left < c.right && a.bottom > c.top && a.top < c.bottom, left: a.left, right: a.right, diffLeft: c.left }; });
 
-test("PF5 the round Browser button never sits on the open diff: it stays to the diff's left, also when dragged at it, goes back when the diff closes, and waits out of sight when the diff takes the whole window", skip, async () => {
+test("PF5 the round Browser button never sits on the open diff: it stays to the diff's left, also when dragged at it, goes back when the diff closes, and waits out of sight when the diff takes the whole window", { skip: "a local chat has no round Browser button or side panel since 2026-12-11 (the globe in the top bar opens the Browser)" }, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);

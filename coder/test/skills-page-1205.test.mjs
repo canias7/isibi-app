@@ -64,8 +64,7 @@ async function openPage(browser, { width = 1280, height = 860, scheme = "light" 
 async function openSkills(page) {
   await page.waitForSelector("#gfApp .cd-msg, #gfApp .cd-log", { timeout: 15000 });
   await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
-  if (!(await page.$("#cdSideSkills"))) await page.click("#cdSidePlugins");
-  await page.click("#cdSideSkills .gf-sname");
+  await page.click("#cdSidePlugins");
   await page.waitForSelector(".sk [data-sk-open='standup']");
 }
 
@@ -106,8 +105,8 @@ test("page in Chromium: the Skills page (tabs, search, one line with …, source
   try {
     const { page, errors, posts } = await openPage(browser);
     await openSkills(page);
-    // The sidebar's marks read as info, not warnings: an "i" for both.
-    assert.deepEqual(await page.$$eval("#cdSideSkills .gf-sinfo, #cdSideConnectors .gf-sinfo", (x) => x.map((e) => e.firstChild.textContent)), ["i", "i"]);
+    // (No "i" marks in the sidebar since the settings screen, 2026-12-11: Plugins is one item.)
+    assert.equal(await page.$("#gfColTools .gf-sinfo"), null);
     // Yours: the folder's own skills first (tagged with the folder's name), then yours, plugins', built in.
     const rows = () => page.$$eval(".sk [data-sk-open]", (r) => r.map((e) => [e.querySelector(".sk-n").textContent, e.querySelector(".sk-tag").textContent]));
     assert.deepEqual(await rows(), [["/startup-hook-skill", "shop4"], ["/deploy", "shop4"], ["/standup", "Yours"], ["/docs-writer:changelog", "Plugin"], ["/batch", "Built in"], ["/simplify", "Built in"]]);
@@ -167,14 +166,14 @@ test("page in Chromium: the Skills page (tabs, search, one line with …, source
     const l1 = await left(); await page.click(".sk [data-tab='discover']"); await page.waitForSelector(".sk [data-sk='add']");
     assert.equal(await left(), l1);
     // Connectors: the same, between a short Yours and a long Discover.
-    await page.click("#cdSideConnectors .gf-sname");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
     await page.waitForSelector(".cd-page[data-page='connectors'] .cx [data-tab='discover']");
     const cl = () => page.$eval(".cd-page[data-page='connectors'] .cx-in", (e) => Math.round(e.getBoundingClientRect().left));
     const c1 = await cl();
     await shot(page, "07-connectors-yours.png");
     await page.click(".cx [data-tab='discover']");
     await page.waitForSelector(".cx [data-act='connect']");
-    assert.ok(await page.$eval(".cd-page", (e) => e.scrollHeight > e.clientHeight), "Discover is long enough to scroll");
+    assert.ok(await page.$eval(".cd-page .cd-set-main", (e) => e.scrollHeight > e.clientHeight), "Discover is long enough to scroll"); // (the settings screen scrolls its middle, 2026-12-11)
     assert.equal(await cl(), c1);
     await shot(page, "08-connectors-discover.png");
     assert.deepEqual(errors, []);

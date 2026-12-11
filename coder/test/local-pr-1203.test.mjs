@@ -114,10 +114,8 @@ test("the page: the card in the details panel and the diff with comments; no Cre
   const js = readFileSync(join(here, "../public/coder.js"), "utf8");
   const css = readFileSync(join(here, "../public/coder.css"), "utf8");
   const dark = readFileSync(join(here, "../public/coder-dark.css"), "utf8");
-  // (2026-12-02: the card is in the session details panel, not under the answer.)
-  assert.match(js, /'<div class="cd-thread">' \+ stepsHTML\(\) \+ '<\/div>'/);
-  assert.match(js, /: lprPanelHTML\(\);/);
-  assert.match(js, /<aside class="cd-rpanel cd-rp-local" aria-label="Session details">/);
+  // (2026-12-11: no side panel; the card is in the chat, after its messages.)
+  assert.match(js, /'<div class="cd-thread">' \+ stepsHTML\(\) \+ \(GLOOPY \? '' : lprCardHTML\(\)\) \+ '<\/div>'/);
   assert.match(js, /const ask = \(\) => localCall\('GET', '\/git\/changes', \{ fetch: true \}\);/);
   assert.match(js, /await localRunner\(p\);\n        c = await ask\(\);/);
   assert.match(js, /localCall\('GET', '\/git\/diff'\)/);
@@ -228,8 +226,8 @@ test("in the browser: the card in the details panel, the diff and its comments s
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { hold: true });
-    await p.waitForSelector(".cd-rpanel.cd-rp-local #cdLpr", { timeout: 10000 });
-    assert.equal(await p.$(".cd-thread #cdLpr"), null, "not under the answer");
+    await p.waitForSelector(".cd-thread #cdLpr", { timeout: 10000 });
+    assert.equal(await p.$(".cd-rpanel"), null, "in the chat, no side panel (2026-12-11)");
     assert.match(await p.textContent("#cdLpr"), /\+12\s*−1/);
     assert.match(await p.textContent("#cdLpr"), /src\/auth\/login\.js/);
     // The card is its heading, the counts and the files: no button beside them.
@@ -258,7 +256,7 @@ test("in the browser: the card in the details panel, the diff and its comments s
     assert.equal(await p.$("#cdLprDiff"), null, "the diff closed");
     // The turn has ended (the card is asked for again then): still no Create PR, and no pull request though one is open.
     await p.waitForFunction(() => !document.querySelector(".cd-stop") && !document.querySelector("#cdLprWait") && window.__calls.filter((c) => c[0] === "/git/changes").length >= 2, null, { timeout: 10000 });
-    await p.waitForSelector(".cd-rp-local #cdLpr");
+    await p.waitForSelector(".cd-thread #cdLpr");
     await noPr(p, "after the turn");
     // Coming back to the window looks at the changes again, and only the changes. Esc closes the diff.
     const before = await p.evaluate(() => window.__calls.filter((c) => c[0] === "/git/changes").length);
@@ -282,7 +280,7 @@ test("in the browser: a chat that had Auto-fix switched on before sends nothing 
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { seed: "try { localStorage.setItem('coder.lprAutofix:local-new1', JSON.stringify({ on: true, seen: [], fbBase: true })); } catch (e) {}" });
-    await p.waitForSelector(".cd-rpanel.cd-rp-local #cdLpr", { timeout: 10000 });
+    await p.waitForSelector(".cd-thread #cdLpr", { timeout: 10000 });
     await p.waitForFunction(() => !document.querySelector(".cd-stop") && window.__calls.filter((c) => c[0] === "/git/changes").length >= 2, null, { timeout: 10000 });
     const before = await p.evaluate(() => window.__calls.filter((c) => c[0] === "/git/changes").length);
     await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -329,20 +327,16 @@ test("in the browser: opening an old local chat starts its runner and shows the 
     ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
     const p = await ctx.newPage();
     await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-    await p.waitForSelector(".cd-rpanel.cd-rp-local #cdLpr", { timeout: 15000 });
-    assert.doesNotMatch(await p.textContent(".cd-rp-local"), /undefined/);
-    assert.match(await p.textContent(".cd-rp-local"), /Environment[\s\S]*Local[\s\S]*my-app[\s\S]*Changes[\s\S]*\+12/);
+    await p.waitForSelector(".cd-thread #cdLpr", { timeout: 15000 });
+    assert.doesNotMatch(await p.textContent("#cdLpr"), /undefined/);
+    assert.match(await p.textContent("#cdLpr"), /Changes[\s\S]*\+12/);
     assert.equal(await p.evaluate(() => window.__started), 1);
     assert.equal(await p.evaluate(() => window.__calls.some((c) => c[0] === "/turn")), false, "no message was sent");
     await noPr(p, "an old chat opened");
     await shot(p, "6-old-chat-opened.png");
-    // The panel button hides and shows it.
-    await p.click("#cdRpToggle");
-    assert.equal(await p.$(".cd-rpanel"), null);
-    await p.click("#cdRpToggle");
-    await p.waitForSelector(".cd-rp-local");
+    assert.equal(await p.$(".cd-rpanel"), null, "no side panel");
     // +N −M opens the diff view.
-    await p.click(".cd-rp-local .cd-lpr-counts");
+    await p.click("#cdLpr .cd-lpr-counts");
     await p.waitForSelector("#cdLprDiff .cd-lpr-dl.a");
     await shot(p, "7-diff-from-panel.png");
     assert.deepEqual(errors, []);

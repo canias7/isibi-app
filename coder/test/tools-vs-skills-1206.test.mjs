@@ -151,7 +151,7 @@ async function openChat(browser) {
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#cdSideMore:not([disabled])", { timeout: 15000 });
+  await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
   return { page, errors };
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, TAG + "-" + name) }); };
@@ -160,8 +160,7 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser);
-    if (!(await page.$("#cdSideTools"))) await page.click("#cdSideMore");
-    await page.click("#cdSideTools .gf-sname");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await page.waitForSelector(".cd-tools .cd-tl-row[data-tool='sendfeedback']");
     await shot(page, "tools-top.png");
     await page.evaluate(() => { const r = document.querySelector(".cd-tools [data-tool='skill']"); r.scrollIntoView({ block: "center" }); });
@@ -189,8 +188,7 @@ test("Skills page in Chromium, a local chat: a line under the title, only skills
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser);
-    if (!(await page.$("#cdSideSkills"))) await page.click("#cdSidePlugins");
-    await page.click("#cdSideSkills .gf-sname");
+    await page.click("#cdSidePlugins");
     await page.waitForSelector(".sk [data-sk-open='standup']");
     await page.waitForSelector(".sk [data-sk-open='deploy'] .sk-tag");
     await shot(page, "skills-yours.png");

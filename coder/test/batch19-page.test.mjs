@@ -54,8 +54,8 @@ test("B19 I37 a permission card that comes while the Rename box is being typed i
   const browser = await chromium.launch();
   try {
     let { page, st, errors } = await openPage(browser, { running: true });
-    await page.waitForSelector("#cdTitleMore", { timeout: 15000 });
-    await page.click("#cdTitleMore"); await page.click("#cdRename");
+    await page.waitForSelector("#cdTitleBar", { timeout: 15000 });
+    await page.click("#cdTitleBar");
     await page.waitForSelector("#cdTitleIn");
     await page.fill("#cdTitleIn", "New name ");
     st.card = true;
@@ -71,7 +71,7 @@ test("B19 I37 a permission card that comes while the Rename box is being typed i
 
     // Nothing being typed in: the card takes the keyboard, and 1 answers it.
     ({ page, st, errors } = await openPage(browser, { running: true }));
-    await page.waitForSelector("#cdTitleMore", { timeout: 15000 });
+    await page.waitForSelector("#cdTitleBar", { timeout: 15000 });
     await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
     st.card = true;
     await page.waitForSelector(".cd-perm.is-live", { timeout: 10000 });

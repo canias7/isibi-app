@@ -8,8 +8,9 @@ test("LK1 /permissions opens the Permission rules page (the mode menu it opened 
   const ui = read("coder.js"), html = read("index.html"), app = read("app.js");
   assert.match(ui, /if \(!GLOOPY && \/\^\\\/\(permissions\|allowed-tools\)\$\/i\.test\(text\)\) \{ boxEmpty\(\); showRules\(\); return; \}/);
   assert.match(ui, /\(GLOOPY \? '<div class="cd-modes-sep"><\/div><button type="button" class="cd-mode-rules" data-rules-open>Permission rules…<\/button>' : ''\)/);
-  assert.match(html, /<button type="button" role="menuitem" id="gfRules">Permission rules<\/button>/);
-  assert.match(app, /\$\('gfRules'\)\.addEventListener\('click'[^\n]*gf:rules/);
+  // (Since 2026-12-11 the rules are under the settings screen's Tools & permissions, not a gear menu.)
+  assert.doesNotMatch(html + app, /gfRules/);
+  assert.match(ui, /\['tools', 'Tools & permissions', 'tools'\]/);
   assert.match(ui, /if \(!GLOOPY\) window\.addEventListener\('gf:rules', [^\n]*showRules\(\)/);
 });
 

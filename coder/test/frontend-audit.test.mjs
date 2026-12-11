@@ -231,7 +231,8 @@ test("FA8 live: a new title and the end of the job reach the sidebar without a r
   } finally { await browser.close(); }
 });
 
-test("FA9 More > Tools opens on a click in the middle of the item, the ! sits at its right edge; Plugins holds only Skills and Connectors", { skip }, async () => {
+// (THE SETTINGS SCREEN, 2026-12-11: no More group and no ! buttons; Tools is a settings section; Plugins is one item.)
+test("FA9 the gear opens Tools & permissions; Escape leaves it; Plugins is one item with no sub-items", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openPage(browser, {
@@ -241,20 +242,15 @@ test("FA9 More > Tools opens on a click in the middle of the item, the ! sits at
         if (path === "/api/coder/plugins") return { installed: [] };
       },
     });
-    await page.waitForSelector("#cdSideMore:not([disabled])", { timeout: 15000 });
-    await page.click("#cdSideMore");
-    await page.waitForSelector("#cdSideTools");
-    const btn = await page.locator("#cdSideTools").boundingBox(), bang = await page.locator("#cdSideTools .gf-sinfo").boundingBox();
-    assert.ok(bang.x + bang.width >= btn.x + btn.width - 16, "the ! at the right edge");
-    await shot(page, "G-after-more-menu.png", "#gfColTools");
-    await clickCenter(page, "#cdSideTools");
+    await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
+    assert.equal(await page.$("#cdSideMore"), null);
+    assert.equal(await page.$("#gfColTools .gf-sinfo"), null);
+    await page.click("#gfGear");
+    await page.click('.cd-set-item[data-set="tools"]');
     await page.waitForSelector(".cd-tools-modal", { timeout: 3000 });
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector(".cd-tools-modal"));
-    // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. Hooks is off the menu.)
-    await page.click("#cdSidePlugins");
-    await page.waitForSelector("#cdSideSkills");
-    assert.deepEqual(await page.$$eval("#gfColTools .gf-sub[aria-label=Plugins] .gf-sname", (n) => n.map((x) => x.textContent)), ["Skills", "Connectors"]);
+    assert.equal(await page.$("#gfColTools .gf-sub"), null, "no sub-items");
     assert.equal(await page.$("#cdSideHooks"), null, "no Hooks item");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -266,15 +262,9 @@ test("FA10 Esc and a click outside close the title menu and the row menu (the En
     const { page, errors } = await openPage(browser, {
       api: (m, path) => (path === "/api/coder/projects/c1/env" ? { envId: "e1", name: "Staging", environments: [{ id: "e1", name: "Staging" }], script: "", vars: [], varsText: "", secrets: [], network: { mode: "full", hosts: [] } } : undefined),
     });
-    await page.waitForSelector("#cdTitleMore", { timeout: 15000 });
-    await page.click("#cdTitleMore");
-    await page.waitForSelector(".cd-title-menu");
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(() => !document.querySelector(".cd-title-menu"));
-    await page.click("#cdTitleMore");
-    await page.waitForSelector(".cd-title-menu");
-    await page.mouse.click(700, 500);
-    await page.waitForFunction(() => !document.querySelector(".cd-title-menu"), null, { timeout: 2000 });
+    // (2026-12-11: the title's ▾ menu holds only Remote Control, so a chat on the web has none; its close is tested in remote-control-1210.)
+    await page.waitForSelector("#cdTitleBar", { timeout: 15000 });
+    assert.equal(await page.$("#cdTitleMore"), null, "no empty ▾ menu");
     await shot(page, "H-after-title-menu-closed.png");
     await page.hover('.gf-item[data-chat="c1"]');
     await page.click('[data-rowmenu="c1"]');
@@ -321,7 +311,8 @@ test("FA12 removing a chat: greyed out with Removing… until the server says it
     });
     await page.waitForSelector('.gf-item[data-chat="c2"]', { timeout: 15000 });
     await page.hover('.gf-item[data-chat="c2"]');
-    await page.click('.gf-item[data-chat="c2"] .gf-x');
+    await page.click('.gf-item[data-chat="c2"] [data-rowmenu]');
+    await page.click('.gf-rowmenu [data-delete]');
     await page.click(".cd-sure .cd-sure-yes");
     await page.waitForSelector('.gf-item.is-removing[data-chat="c2"]', { timeout: 1000 });
     assert.match(await page.textContent('.gf-item[data-chat="c2"]'), /Removing…/);

@@ -236,7 +236,8 @@ test("LF3 + LF5 removing a local chat says local words and stops its runner", sk
     await p.click('.gf-item[data-chat="local-shop1"]');
     await p.waitForSelector("#cdIn");
     await p.hover('.gf-item[data-chat="local-shop1"]');
-    await p.click('[data-remove="local-shop1"]', { force: true });
+    await p.click('.gf-item[data-chat="local-shop1"] [data-rowmenu]', { force: true });
+    await p.click('.gf-rowmenu [data-delete]');
     await p.waitForSelector(".cd-sure .cd-sure-yes");
     const text = await p.textContent(".cd-sure-text");
     assert.match(text, /Your files in its folder on Ana’s MacBook stay as they are/);

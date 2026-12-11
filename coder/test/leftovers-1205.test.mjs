@@ -119,7 +119,7 @@ const WALL = /Connect your GitHub|Connect GitHub|connect GitHub/;
 test("LO4 browser: Settings in the desktop app has no bypass switch, even on a computer that had turned it on", skip, () => withBrowser(async (browser) => {
   // (This computer had the old switch on: its saved choice is read by nothing now.)
   const { p, st } = await site(browser, { storage: { "coder.allowBypass": "1" } });
-  await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:settings")));
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
   await p.waitForSelector(".cd-settings #cdSetDeny", { timeout: 10000 });
   // The Permissions switches, one after the other, with no gap where the switch was.
   await p.$eval("#cdSetDeny", (el) => el.closest("label").scrollIntoView({ block: "center" }));
@@ -157,7 +157,7 @@ test("LO5 browser: a message from a local chat carries no bypass flag, whatever 
 test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect it again, and nothing starts GitHub's sign-in", skip, () => withBrowser(async (browser) => {
   const { p, st } = await site(browser, { github: true });
   const OFF = '.cx-ghpanel [data-act="ghoff"]';
-  await p.click("#cdSidePlugins"); await p.click("#cdSideConnectors .gf-sname");
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
   await p.waitForSelector('[data-row="github"]', { timeout: 10000 });
   await p.click('[data-row="github"]');
   await p.waitForSelector(OFF, { timeout: 10000 });
@@ -176,7 +176,7 @@ test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect i
   assert.equal(await p.$('[data-row="github"]'), null);
   assert.ok(await p.$("#cxGhRow #cxGhConnect"));
   await shot(p, "2-github-after-disconnect-connectors");
-  await p.click('.cx [data-act="close"]');
+  await p.click(".cd-set-back"); // (the settings screen's way out, 2026-12-11)
   await p.waitForSelector(".cx", { state: "detached" });
   // The app itself: the chat, then New chat, with the sidebar live and no Connect GitHub anywhere.
   await p.waitForSelector("#cdSideNew:not([disabled])");
@@ -200,7 +200,7 @@ test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect i
 for (const [name, memory] of [["the app's own reader", true], ["an app built before the reader (through the chat's runner)", false]]) {
   test("LO7 browser: the Memory page is view only: a folder's memory opens with no Edit button; " + name, skip, () => withBrowser(async (browser) => {
     const { p, st } = await site(browser, { memory });
-    await p.click("#cdSideMore"); await p.click("#cdSideMemory .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "memory" })));
     await p.waitForSelector(".cd-memory [data-tab=auto]");
     // Instructions / Rules: read only, as before.
     assert.equal(await p.$$eval(".cd-mem-pane button, .cd-mem-pane textarea, .cd-mem-pane input, .cd-mem-pane select", (xs) => xs.length), 0);

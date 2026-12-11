@@ -613,11 +613,14 @@ export function paneAsker(send, ms = 60_000) {
  * sessions you start from that environment get the variables", and "Desktop sets some variables itself … your sessions get
  * its value for those instead of yours"): over the person's own, never one the runner sets or drops itself.
  */
-export function withEnvVars(cmdEnv, vars) {
+// (`launch`, 2026-12-11: the environment the app starts the chat with. The docs: "Claude Code ignores the value if that
+// variable is already in the environment Desktop starts the session with", so a name already there keeps its own value.)
+export function withEnvVars(cmdEnv, vars, launch = null) {
   const out = { ...cmdEnv };
   if (!vars || typeof vars !== "object" || Array.isArray(vars)) return out;
+  const has = (k) => !!launch && typeof launch === "object" && Object.prototype.hasOwnProperty.call(launch, k);
   for (const [k, v] of Object.entries(vars)) {
-    if (!ENV_NAME.test(k) || typeof v !== "string" || LOCAL_ENV_DROP.includes(k) || /^(PATH|HOME|CODER_.*|ELECTRON_.*)$/.test(k)) continue;
+    if (has(k) || !ENV_NAME.test(k) || typeof v !== "string" || LOCAL_ENV_DROP.includes(k) || /^(PATH|HOME|CODER_.*|ELECTRON_.*)$/.test(k)) continue;
     out[k] = v;
   }
   return out;
@@ -722,11 +725,12 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const loginVars = login && typeof login === "object" ? login : loginShellEnv({ shell: env.SHELL || "", platform, home: realHome, env });
   // (`fileExists`: how the shells are looked for, the real disk unless a test hides part of it.)
   const sh = localShell(platform, { ...env, ...loginVars }, fileExists, { cwd: process.cwd() });
-  const cmdEnv = withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path }), vars);
+  const startEnv = localUserEnv({ env, login: loginVars, settingsEnv: null, home: realHome, platform, shellPath: sh.path });
+  const cmdEnv = withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path }), vars, startEnv);
   // (WHAT THE CHAT STARTED WITH, by name: the app's environment, the login shell's and the saved environment's variables, not
   // the ones only ~/.claude/settings.json gives. The project's own `env` goes over the user's settings and under these:
   // server.mjs repoSettings' `launch`. 2026-12-05.)
-  const launchNames = Object.keys(withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: null, home: realHome, platform, shellPath: sh.path }), vars));
+  const launchNames = Object.keys(withEnvVars(startEnv, vars, startEnv));
   // (Worktree on: the session works in its own worktree of the project; not a Git repository, in the folder itself.)
   const wt = worktree === true ? localWorktree(main, chat || "", { env: cmdEnv, location: worktreeLocation, prefix: branchPrefix }) : null;
   const real = wt ? wt.path : main;

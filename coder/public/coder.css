@@ -1420,7 +1420,40 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-title-menu { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: 4px; min-width: 120px; padding: 4px; border-radius: 8px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 #gfApp .cd-title-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13.5px; }
 #gfApp .cd-title-menu button:hover { background: #f3f0ea; }
-#gfApp .cd-title-in { font: inherit; font-size: 14.5px; font-weight: 600; max-width: 34ch; padding: 2px 6px; border-radius: 6px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; }
+/* INLINE RENAME (2026-12-11): the title becomes a box in place, same font; a small grey hint sits under it. */
+#gfApp .cd-title-bar[role="button"] { cursor: text; border-radius: 6px; padding: 2px 6px; margin: 0 -6px; }
+#gfApp .cd-title-bar[role="button"]:hover { background: rgba(127,127,127,.12); }
+#gfApp .cd-title-edit { position: relative; display: inline-flex; flex: 0 2 auto; min-width: 12ch; }
+#gfApp .cd-title-in { font: inherit; font-size: 14.5px; font-weight: 600; width: 30ch; max-width: 100%; padding: 2px 6px; border-radius: 6px; border: 1.5px solid #0d1b2a; background: #fff; color: #0d1b2a; outline: none; }
+#gfApp .cd-title-hint { position: absolute; top: 100%; left: 2px; margin-top: 3px; font-size: 11px; font-weight: 400; color: #8a8a8a; white-space: nowrap; pointer-events: none; z-index: 5; }
+#gfApp .cd-dir-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12.5px; max-width: 320px; }
+#gfApp .cd-dir-row .cd-ell { flex: 1; min-width: 0; }
+/* THE RIGHT-HAND GROUP starts at the env pill or Remote Control (2026-12-11). */
+#gfApp .cd-head > .cd-envp-wrap, #gfApp .cd-head > .cd-rc-sw-wrap { margin-left: auto; }
+#gfApp .cd-head > .cd-envp-wrap + .cd-rc-sw-wrap { margin-left: 0; }
+/* THE CHAT'S SAVED ENVIRONMENT: a grey pill and its card (2026-12-11). */
+#gfApp .cd-envp-wrap { position: relative; flex: 0 1 auto; min-width: 0; display: inline-flex; }
+#gfApp .cd-envpill { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; padding: 3px 10px; border: 0; border-radius: 999px; background: #ecebe8; color: #3d3a35; font: inherit; font-size: 13px; cursor: pointer; }
+#gfApp .cd-envpill:hover, #gfApp .cd-envpill[aria-expanded="true"] { background: #e2e0dc; }
+#gfApp .cd-envc { position: absolute; top: 100%; right: 0; z-index: 40; margin-top: 6px; width: 300px; padding: 12px 14px; border-radius: 10px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; box-shadow: 0 8px 24px rgba(0,0,0,.15); font-size: 13px; }
+#gfApp .cd-envc-name { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 8px; }
+#gfApp .cd-envc-h { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: #6b6760; }
+#gfApp .cd-envc-f { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+#gfApp .cd-envc-f i { font-style: normal; font-size: 11px; color: #8a8a8a; }
+#gfApp .cd-envc-v { display: block; padding: 1px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+#gfApp .cd-envc-none { color: #8a8a8a; }
+#gfApp .cd-envc-hr { border: 0; border-top: 1px solid #ebe7e0; margin: 12px 0 10px; }
+#gfApp .cd-envc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#gfApp .cd-envc-foot span { color: #8a8a8a; font-size: 12px; }
+#gfApp .cd-envc-foot button { white-space: nowrap; flex: 0 0 auto; }
+/* REMOTE CONTROL: the words and an on/off switch in the bar (2026-12-11). */
+#gfApp .cd-rc-sw-wrap { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+#gfApp .cd-rc-sw { position: relative; width: 30px; height: 17px; flex: 0 0 30px; padding: 0; border: 0; border-radius: 999px; background: #cfcdc9; cursor: pointer; transition: background .15s; }
+#gfApp .cd-rc-sw[aria-checked="true"] { background: #1a7f37; }
+#gfApp .cd-rc-sw i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+#gfApp .cd-rc-sw[aria-checked="true"] i { left: 15px; }
+/* SHARE, AN ICON-ONLY BUTTON left of Open in (2026-12-11). */
+#gfApp .cd-share-btn { flex: 0 0 auto; margin-left: -2px; display: inline-flex; align-items: center; justify-content: center; padding: 4px 7px; }
 #gfApp .cd-head:has(> .cd-title-in) > .cd-title-bar { display: none; }
 /* LIKE THE REFERENCE APP ON THE WEB (the owner's recording, 2026-11-15), Coder only (#gfApp): the grey "Working… 3s" line; the small
    grey row under each message (✓ Just now, copy, rewind; under an answer copy, thumbs up and down, the time); the panel on
@@ -2167,15 +2200,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-hl-sum { margin: -2px 0 4px 26px; color: #8a8884; font-size: 13px; line-height: 1.4; }
 
 /* THE PAGE PILL (owner's pick A, 2026-12-02): the newest page of this chat, under the box. */
-:is(#gfApp,#gfGloopyApp) .cd-pagepill-row{display:flex;margin:8px 0 2px;min-width:0}
-:is(#gfApp,#gfGloopyApp) .cd-pagepill{display:inline-flex;align-items:center;gap:7px;max-width:100%;height:30px;padding:0 13px 0 11px;border:1px solid var(--line,#e3e1dc);border-radius:999px;background:#fff;font-family:inherit;font-size:13.5px;font-weight:600;line-height:1;color:#1f1f1f;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-:is(#gfApp,#gfGloopyApp) .cd-pagepill:hover{background:#f7f6f3}
-:is(#gfApp,#gfGloopyApp) .cd-pagepill-ic{font-size:13px;color:#6b6b6b;font-weight:400}
-:is(#gfApp,#gfGloopyApp) .cd-pagepill-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-:is(#gfApp,#gfGloopyApp) .cd-pagepill-row{position:relative}
-:is(#gfApp,#gfGloopyApp) .cd-pagepill-list{position:absolute;left:0;bottom:36px;z-index:30;display:flex;flex-direction:column;min-width:220px;max-width:min(360px,100%);max-height:260px;overflow:auto;padding:5px;border:1px solid var(--line,#e3e1dc);border-radius:12px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.12)}
-:is(#gfApp,#gfGloopyApp) .cd-pagepill-item{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;border:0;border-radius:8px;background:none;font-family:inherit;font-size:13.5px;font-weight:500;color:#1f1f1f;text-align:left;cursor:pointer}
-:is(#gfApp,#gfGloopyApp) .cd-pagepill-item:hover{background:#f3f2ee}
 
 /* VOICE DICTATION (2026-12-01): the mic button left of Send, its level while it records, and the line under the box
    (the reference app's footer: "keep holding…", "listening…", "● REC · tap to send", the hint and its errors). */
@@ -2355,6 +2379,8 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-nl-envrow:hover .cd-nl-gear, #gfApp .cd-nl-gear:focus-visible { opacity: 1; }
 #gfApp .cd-nl-gear:hover { background: #e9e5de; color: #0d1b2a; }
 #gfApp .cd-nl-envrow .cd-nl-ck { margin-right: 18px; }
+#gfApp .cd-env-n { color: #8a857c; font-size: 12px; margin-left: 4px; white-space: nowrap; }
+#gfApp .cd-env-help { color: #8a857c; font-size: 12px; margin: 2px 0 0; }
 #gfApp .cd-envdlg { max-width: 460px; text-align: left; display: flex; flex-direction: column; gap: 8px; }
 #gfApp .cd-envdlg-tabs { display: flex; gap: 6px; margin: 2px 0 4px; }
 #gfApp .cd-envdlg-tab { display: inline-flex; align-items: center; gap: 6px; font: 500 13px Inter, system-ui, sans-serif; padding: 5px 10px; border-radius: 8px; background: #f3f1ec; color: #0d1b2a; }
@@ -2794,3 +2820,43 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-ghline-br { display: inline-flex; align-items: center; gap: 4px; min-width: 0; margin-left: 6px; }
 #gfApp .cd-prst, #gfApp .cd-pr-ic { display: inline-flex; flex: none; }
 #gfApp .gf-kind-github .cd-pr-ic { width: 13px; height: 13px; }
+/* THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the sidebar gives way to the settings' own left menu; the picked
+   section under a big title in the middle. The existing pages sit in it as they are, without their own title. */
+#gfApp .cd-page.cd-set-page { display: flex; overflow: hidden; background: #faf9f7; }
+#gfApp .cd-set-nav { flex: none; width: 250px; box-sizing: border-box; background: #f4f3f0; border-right: 1px solid #e8e5df; padding: 14px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+#gfApp .cd-set-back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; border: 0; background: none; font: inherit; font-size: 13.5px; color: #5c5850; padding: 6px 10px 6px 4px; border-radius: 8px; cursor: pointer; margin-bottom: 10px; }
+#gfApp .cd-set-back:hover { background: #ebe8e2; color: #1f1e1d; }
+#gfApp .cd-set-group { font-size: 12px; font-weight: 500; color: #8a857c; padding: 14px 10px 6px; }
+#gfApp .cd-set-item { border: 0; background: none; text-align: left; font: inherit; font-size: 14px; color: #3a3833; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+#gfApp .cd-set-item:hover { background: #ebe8e2; }
+#gfApp .cd-set-item.on { background: #e6e3dd; color: #1f1e1d; font-weight: 600; }
+#gfApp .cd-set-main { flex: 1 1 auto; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 40px 56px 64px; box-sizing: border-box; }
+#gfApp .cd-set-title { max-width: 620px; margin: 0 0 20px; font-size: 28px; font-weight: 700; line-height: 1.2; color: #1f1e1d; }
+#gfApp .cd-set-body { max-width: 620px; }
+#gfApp .cd-set-page[data-page="memory"] .cd-set-body, #gfApp .cd-set-page[data-page="memory"] .cd-set-title { max-width: 980px; }
+#gfApp .cd-set-page[data-page="memory"] .cd-mempage { height: calc(100vh - 170px); }
+#gfApp .cd-set-body .cd-sure.cd-in-page { padding: 0 !important; }
+#gfApp .cd-set-body .cd-in-page > .cd-sure-box { max-width: none !important; margin: 0; }
+#gfApp .cd-set-body .cd-in-page > .cd-sure-box > .cd-sure-title:first-child, #gfApp .cd-set-body .cd-mem-h1, #gfApp .cd-set-body .cd-set-ghpart > .cd-set-head:first-child, #gfApp .cd-set-body .cx-top > .cx-h, #gfApp .cd-set-body .cd-tl-x, #gfApp .cd-set-body .cx-x { display: none; }
+#gfApp .cd-set-body .cd-in-page > .cd-sure-box.cd-tools > .cd-sure-title { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+#gfApp .cd-set-sub { font-size: 18px; font-weight: 600; margin: 36px 0 8px; color: #1f1e1d; }
+#gfApp .cd-set-card { background: #fff; border: 1px solid #e8e5df; border-radius: 12px; margin-bottom: 16px; }
+#gfApp .cd-set-who { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+#gfApp .cd-set-av { width: 44px; height: 44px; border-radius: 50%; background: #e4e0d9; color: #3a3833; display: grid; place-items: center; font-size: 18px; font-weight: 600; flex: none; }
+#gfApp .cd-set-whot { display: flex; flex-direction: column; min-width: 0; }
+#gfApp .cd-set-whot b { font-size: 15px; }
+#gfApp .cd-set-whot span { color: #6b665e; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .cd-set-rows > * + * { border-top: 1px solid #efece6; }
+#gfApp .cd-set-kv { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 18px; }
+#gfApp .cd-set-kv > span { color: #4a4741; }
+#gfApp .cd-set-kv > b { font-weight: 500; color: #1f1e1d; }
+#gfApp .cd-set-kv > b.cd-set-ok { color: #2f7d4f; }
+#gfApp .cd-set-kv > b.cd-set-no { color: #6b665e; }
+#gfApp .cd-set-rows > .cd-set-row { padding: 13px 18px; margin: 0; }
+#gfApp .cd-set-out { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 9px; cursor: pointer; }
+#gfApp .cd-set-out:hover:not(:disabled) { background: #f3f1ed; }
+@media (max-width: 760px) {
+  #gfApp .cd-page.cd-set-page { flex-direction: column; overflow-y: auto; }
+  #gfApp .cd-set-nav { width: auto; border-right: 0; border-bottom: 1px solid #e8e5df; }
+  #gfApp .cd-set-main { overflow: visible; padding: 24px 16px 48px; }
+}

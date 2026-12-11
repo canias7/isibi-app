@@ -66,7 +66,7 @@ const noConnect = (p, sel) => p.evaluate((s) => { window.__sawConnect = false; c
 test("RR4 browser: Settings' GitHub row waits for the status (no Not connected), then shows Connected as ana", skip, () => withBrowser(async (browser) => {
   const st = { connected: true, started: 0, asks: 0, delay: 30000, fail: true };
   const { p } = await site(browser, st);
-  await p.evaluate(() => document.querySelector("#gfSettings").click());
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" })));
   await p.waitForSelector("#cdSetGhFail", { timeout: 10000 });
   assert.equal(await p.$("#cdSetGhOn"), null);
   st.fail = false;

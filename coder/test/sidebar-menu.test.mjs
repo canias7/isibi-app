@@ -49,28 +49,23 @@ async function open(browser, width = 1200) {
   return { page, errors };
 }
 
-test("sidebar: Pages and Schedule sit under New chat (Repositories back above them, 2026-12-10); Plugins and More fold open", { skip: !chromium && "playwright not installed" }, async () => {
+test("sidebar: Pages and Schedule sit under New chat (Repositories back above them, 2026-12-10); Plugins is one item", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser);
     const order = await page.$$eval(".gf-nav", (b) => b.map((x) => x.id));
     assert.deepEqual(order.slice(0, 4), ["cdSideNew", "cdSideRepos", "cdSidePages", "cdSideSchedule"]);
-    assert.equal(await page.$("#cdSideConnectors"), null, "Plugins starts folded");
-    await page.click("#cdSidePlugins");
-    assert.deepEqual(await page.$$eval('.gf-sub[aria-label="Plugins"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Skills", "Connectors"]);
-    // (Plugins shows only Skills and Connectors: the owner, 2026-11-29.)
-    for (const id of ["cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks"]) assert.equal(await page.$("#" + id), null, id);
-    await page.click("#cdSideMore");
-    // (Since 2026-11-24 More holds Tools alone; Settings and Notifications are in the gear's menu: tools-page.test.mjs.)
-    assert.deepEqual(await page.$$eval('.gf-sub[aria-label="More"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Tools", "Memory", "Permission rules"]);
-    for (const id of ["cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null, id);
+    // (THE SETTINGS SCREEN, 2026-12-11: Plugins is one item, no drop-down; no More; Tools, Memory, Permission rules,
+    // Connectors, Settings and Notifications are settings sections.)
+    assert.deepEqual(order.slice(4), ["cdSidePlugins"]);
+    for (const id of ["cdSideMore", "cdSideSkills", "cdSideConnectors", "cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideSettings", "cdSideNotify", "cdSideTools"]) assert.equal(await page.$("#" + id), null, id);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-menu.png") });
     assert.equal(await page.$("#cdSideSearch"), null);
     assert.equal(await page.$("#cdSideArtifacts"), null);
     // Skills in an open chat.
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector(".cd-filecard");
-    await page.click("#cdSideSkills .gf-sname");
+    await page.click("#cdSidePlugins");
     await page.waitForSelector(".sk [data-sk-open='deploy']");
     assert.match(await page.textContent(".sk"), /\/deploy[\s\S]*How we deploy the shop/);
     await page.click(".cd-page-back");
