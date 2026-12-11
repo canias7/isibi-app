@@ -8,6 +8,9 @@ log (81,000 lines) is in git history.
 ## 2026-12-11: The files a turn changed are one card (mockup 41de)
 
 Under Coder's answer, the files it made or changed are now in one outlined card with rounded corners and no fill, instead of a separate box per file. The top line says what happened in plain words ("Created 3 files", "Changed 2 files", or "Created 1 file and changed 2 files") with one Undo on the right, which puts the code back as it was before your message, as before. Under a thin line, each file has its own row: a small grey file icon, the name, and the lines added in green and removed in red on the right. No Undo on each row and no lines between rows. The last line is the total, for example "Total +100 −5". Tests: coder/test/filescard-1211.test.mjs, and files-box updated.
+## 2026-12-11: Output tokens on the turn's line
+
+The grey line over the chat box now reads like Claude Code's: "5s · ↓ 1.1k tokens". After each Grok call in the turn, Coder adds up the output tokens Grok reports and sends the running total to the page (Grok gives the count per call, not while it types, so it jumps after each call). Under 1,000 it shows "640 tokens", from 1,000 "1.1k tokens". Until the first count arrives only the time shows. Still no spinner, dots or Esc hint, and the line goes when the turn ends. Tests: coder/test/tokens-1211.test.mjs.
 
 ## 2026-12-11: Question card restyled (mockups 41bq and 41cn)
 

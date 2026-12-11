@@ -2384,6 +2384,9 @@ export const CODER_URLS_LINE = "IMPORTANT: You must NEVER generate or guess URLs
 /** What the commit title's request asks (Claude Code's commits: a short imperative summary line). */
 export const COMMIT_ASK = "(Note from Coder's app, not the owner: do not answer or use any tool. Write only a git commit title for the file changes you made in this turn: imperative mood, at most 60 characters, no period, no quotes, e.g. Fix sum to add instead of subtract.)";
 /** One commit title from its request (`ask`), cleaned: '' when none, too slow, or unusable. */
+/** Output tokens in one call's usage (Grok's `out`, or an OpenAI/Anthropic-shaped one's). */
+export function tokensOut(u) { if (!u || typeof u !== "object") return 0; const n = Number(u.out ?? u.output_tokens ?? u.completion_tokens); return Number.isFinite(n) && n > 0 ? n : 0; }
+
 export async function commitTitleFor(ask, usage = null) {
   let r = null;
   try { r = await Promise.race([ask(), new Promise((ok) => setTimeout(() => ok(null), SUGGEST_WAIT_MS))]); } catch { r = null; }
@@ -3048,6 +3051,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const todosNow = async () => { if (!todoState) { try { todoState = readTodos({ todos: ownTodos && deps.todos && typeof deps.todos.load === "function" ? await deps.todos.load() : [] }); } catch { todoState = []; } } return todoState; };
   // (What each model call used: Coder's answers, the checker's, and prompt and agent hooks'.)
   const usage = [];
+  // THE TURN'S OUTPUT TOKENS, RUNNING (2026-12-11, as Claude Code's "↓ 1.1k tokens"): each model call's usage adds its output
+  // tokens (Grok's usage.out, after each call: no streamed counts), and the page is sent the total as a `tokens` event.
+  let outTokens = 0;
+  usage.push = function (...xs) { const n = Array.prototype.push.apply(this, xs); let add = 0; for (const u of xs) add += tokensOut(u); if (add > 0) { outTokens += add; emit({ type: "tokens", out: outTokens }); } return n; };
   // (When each call started running, past its questions and its PreToolUse hooks, and when its result came: duration_ms.)
   const ranAt = new Map(), doneAt = new Map();
   // (And when a call started at its group's start ended, for its turn's result: coder-parallel.mjs.)
