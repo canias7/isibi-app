@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — Christian Serif is now Newsreader
+
+Compared 7 free serifs side by side (`fonts/serif-compare.png`) and picked Newsreader, the closest to Claude's greeting look. Christian Serif (Regular and SemiBold) is now Newsreader under our name, with its license file kept next to it.
+
 ## 2026-12-11 — Two more fonts in the Claude/ChatGPT app style
 
 Added Christian Text (clean app text, like the Claude and ChatGPT apps) and Christian Serif (a calm serif for headings, like Claude's greeting), each in Regular and SemiBold, in `fonts/`. They're based on the free open fonts Inter and Source Serif under new names; their license allows that, and the license files are kept next to them. An attempt to draw the app-style font from scratch looked clunky, so it was dropped.
