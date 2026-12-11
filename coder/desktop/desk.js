@@ -162,7 +162,11 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     // (Windows: PowerShell 7 when installed, else Windows PowerShell; as VS Code and Windows Terminal start.)
     const sh = win ? (onPath("pwsh.exe") || onPath("pwsh") ? "pwsh.exe" : "powershell.exe") : env.SHELL || "/bin/bash";
     const c = Math.max(20, Math.min(500, Number(cols) || 80)), r = Math.max(5, Math.min(200, Number(rows) || 24));
-    const p = pty().spawn(sh, win ? [] : ["-l"], { name: "xterm-256color", cols: c, rows: r, cwd: folder, env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" } });
+    // (node-pty missing, built for another Electron, or the shell refused to start: said plainly in the pane, never a blank
+    // pane. 2026-12-12, from a live test.)
+    let p;
+    try { p = pty().spawn(sh, win ? [] : ["-l"], { name: "xterm-256color", cols: c, rows: r, cwd: folder, env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" } }); }
+    catch (e) { return { ok: false, error: "The terminal couldn't start: " + String((e && e.message) || e).split("\n")[0].slice(0, 300) }; }
     const t = { p, folder, buf: "" };
     terms.set(id, t);
     p.onData((d) => { t.buf = (t.buf + d).slice(-TERM_KEEP); send("desk:term", { id, data: String(d) }); });

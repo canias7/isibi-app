@@ -90,7 +90,7 @@ test("AB2 browser: chips in the box, a long paste is a chip, a click previews, E
     await p.waitForSelector("#cdForm .cd-boxatt .cd-pic img");
     await p.setInputFiles("#cdFile", { name: "tour-data.csv", mimeType: "text/csv", buffer: Buffer.from("city,date,tickets\nAustin,2026-12-01,420\nDenver,2026-12-04,388\n") });
     await p.waitForSelector("#cdForm .cd-attach-list .cd-file-chip:not(.is-up)");
-    assert.match(await p.textContent("#cdForm .cd-file-chip"), /tour-data\.csv.*KB/);
+    assert.match(await p.textContent("#cdForm .cd-file-chip"), /tour-data\.csv\s*62 B/, "62 bytes in bytes (2026-12-12)");
     // A long paste.
     await p.focus("#cdIn");
     await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/plain", Array.from({ length: 84 }, (_, i) => "line " + (i + 1)).join("\n")); document.querySelector("#cdIn").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
@@ -102,7 +102,7 @@ test("AB2 browser: chips in the box, a long paste is a chip, a click previews, E
     // Click previews.
     await p.click("#cdForm .cd-file-chip .cd-file-n");
     await p.waitForSelector("#cdPeek");
-    assert.equal(await p.textContent("#cdPeek .cd-peek-t"), "tour-data.csv · 1 KB");
+    assert.equal(await p.textContent("#cdPeek .cd-peek-t"), "tour-data.csv · 62 B");
     assert.match(await p.textContent("#cdPeek .cd-peek-text"), /Austin,2026-12-01,420/);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "attach-box-preview.png") });
     await p.keyboard.press("Escape");

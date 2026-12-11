@@ -1311,7 +1311,7 @@
       let at = null;
       const keep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
       // (Its own place: the chat's right side near the top, just under its bar. Owner, 2026-11-30.)
-      const home = () => { const r = S.root.getBoundingClientRect(); const tw = (document.getElementById('gfApp') || {}).classList && document.getElementById('gfApp').classList.contains('has-term') ? (parseFloat(getComputedStyle(document.getElementById('gfApp')).getPropertyValue('--term-w')) || 0) : 0; return { x: r.right - tw - BB_SIZE - 24, y: r.top + 96 }; };
+      const home = () => { const r = S.root.getBoundingClientRect(); const ga = document.getElementById('gfApp'), tw = ga ? (parseFloat(getComputedStyle(ga).getPropertyValue('--pane-w')) || 0) + (ga.classList.contains('has-term') ? (parseFloat(getComputedStyle(ga).getPropertyValue('--term-w')) || 0) : 0) : 0; return { x: r.right - tw - BB_SIZE - 24, y: r.top + 96 }; };
       // (NEVER OVER THE FOLDER'S PATH, 2026-12-05: the button sat on the end of the path under Environment in the right
       // panel. Where the button is over that section, the section's rows end before it.)
       BB.clear = () => {
@@ -6468,7 +6468,9 @@
   }
   // FILES FOR GLOOPY (2026-11-09: "4"): anything but a picture is sent to the Worker at once (at most 25 MB) and goes with
   // the next message; a chip shows it until then.
-  const sizeWords = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  // (Under 1 KB in bytes, "29 B"; under 10 KB with one decimal, "2.4 KB"; then whole KB, then MB. Owner, 2026-12-12: a 29-byte
+  // file said "1 KB".)
+  const sizeWords = (n) => { n = Math.max(0, Number(n) || 0); return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n < 1024 ? n + ' B' : n < 10240 ? (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB' : Math.round(n / 1024) + ' KB'; };
   const readB64 = (f) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
   async function addFiles(files) {
     for (const f of files) {
@@ -6544,7 +6546,10 @@
     wrap.innerHTML = '<canvas class="cd-peek-canvas"></canvas>';
     wrap.classList.add('is-real');
     const cv = wrap.querySelector('canvas');
-    let at = 1, task = null;
+    // (EVERY PAGE AT ONE SCALE, fitted to the panel's inner width, no sideways scroll, owner 2026-12-12: page 1 was measured
+    // before its own scrollbar came, so it ran wider than the panel and page 2 came out smaller. The scrollbar's room is kept
+    // from the start (scrollbar-gutter) and the width is measured once.)
+    let at = 1, task = null, fitW = 0;
     const show = async (k) => {
       at = Math.min(n, Math.max(1, k));
       o.querySelector('.cd-peek-pg').textContent = 'Page ' + at + ' of ' + n;
@@ -6552,7 +6557,8 @@
       o.querySelector('.cd-peek-next').disabled = at >= n;
       const page = await doc.getPage(at);
       if (!o.isConnected) return;
-      const w = Math.max(200, wrap.clientWidth - 24), base = page.getViewport({ scale: 1 }), dpr = window.devicePixelRatio || 1;
+      if (!fitW) { const cs = getComputedStyle(wrap); fitW = Math.max(200, Math.floor(wrap.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0))); }
+      const w = fitW, base = page.getViewport({ scale: 1 }), dpr = window.devicePixelRatio || 1;
       const vp = page.getViewport({ scale: (w / base.width) * dpr });
       if (task) { try { task.cancel(); } catch (e) { /* the last page's drawing */ } }
       cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
@@ -10010,10 +10016,11 @@
       '<h2 class="cd-nl-ptitle">What do you want to work on?</h2>' +
       '<p class="cd-nl-psub">Pick a repository, a folder on this computer, or just start typing.</p>' +
       '<div class="cd-nl-ptabs">' +
-        '<span class="cd-nl-ptab is-cur">' + ICON.gh + '<span>GitHub repository</span></span>' +
+        '<span class="cd-nl-ptab is-cur" id="cdNlGhTab" role="button" tabindex="0" title="Your repositories">' + ICON.gh + '<span>GitHub repository</span></span>' +
         '<button type="button" class="cd-nl-pfold' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder" title="' + esc(folderOn ? L.pick : 'Open a folder on this computer') + '" aria-label="Open a folder on this computer"><span class="cd-nl-pplus" aria-hidden="true">+</span>' + FOLDER_IC + '</button>' +
       '</div>' +
-      (body ? '<div class="cd-nl-pcard">' + body + '</div>' : '') +
+      // (A FOLDER PICKED: the repository list closes; the tab opens it again. Owner, 2026-12-12, from a live test.)
+      (body && !(folderOn && !S.nlShowRepos) ? '<div class="cd-nl-pcard">' + body + '</div>' : '') +
     '</div>';
   }
   const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
@@ -10084,6 +10091,9 @@
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
+          // (A FOLDER PICKED HERE SHOWS UNDER THE BOX, owner 2026-12-12 from a live test: its name with the folder icon, the full
+          //  path on hover; a click opens the folder picker again. A repository's pick still shows only in the picker above.)
+          (L.pick && !L.pickRepo && !env ? '<button type="button" class="cd-nl-chip cd-nl-fchip" id="cdNlPickFolder" title="' + esc(L.pick) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(fold) + '</span></button>' : '') +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
           // (NO REPO / BRANCH / FOLDER CHIP UNDER THE BOX HERE, owner 2026-12-11: the pick shows only in the picker above, its row ticked;
           //  the ghLine or folder chip shows under the box once the chat is made.)
@@ -10127,8 +10137,11 @@
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
     const plan = !!S.nlPlan, picked = !!S.nlPicked;
     const own = [S.local.pickRepo ? S.local.pick : ''].filter(Boolean);
+    // (THE MESSAGE SHOWS AT ONCE, owner 2026-12-12 from a live test: the chat stayed blank for about two seconds while it was
+    // made. Your message and the working line show now; the chat's own events take over once it is sent.)
+    S.nlPending = { text, at: Date.now() }; draw();
     await startLocalChat({ env: env ? env.id : '' });
-    if (!S.project || S.project.where !== 'local') return;
+    if (!S.project || S.project.where !== 'local') { S.nlPending = null; return draw(); }
     // (The chat's own worktrees: kept as long as the chat is, never swept as left. desktop/folders.js claim.)
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.claimWorktree === 'function') for (const p of own) DESKTOP_LOCAL.claimWorktree(p, S.project.id).catch(() => null);
     S.nlPlan = false; S.nlPicked = false;
@@ -10137,7 +10150,7 @@
     // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
     if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
     S.draft = '';
-    return send(text);
+    try { return await send(text); } finally { S.nlPending = null; }
   }
   // TRUST THIS FOLDER? (like the reference app's workspace trust dialog, "Trust this folder in the reference app?" in VS Code): the
   // first time a folder is used, with its path. Cancel leaves it untrusted.
@@ -10195,7 +10208,7 @@
     if (f.trusted) {
       const i = look ? await DESKTOP_LOCAL.inspect(f.path).catch(() => null) : null;
       if (i && i.problem) { S.local.error = i.problem; S.local.pick = ''; return draw(); }
-      S.local.pick = f.path; return draw();
+      S.local.pick = f.path; S.nlShowRepos = false; return draw();
     }
     const ask = S.local.trustAsk = { ...f, checking: look };
     draw();
@@ -10217,7 +10230,7 @@
     if (yes) {
       let ok = false; try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; }
       if (ok && S.local.trustFor === 'env' && S.envDlg) { S.local.trustFor = ''; if (!S.envDlg.folders.some((x) => x.path === f.path)) S.envDlg.folders.push({ path: f.path, label: f.label || f.path }); return loadLocal(); }
-      if (ok) { S.local.pick = f.path; return loadLocal(); }
+      if (ok) { S.local.pick = f.path; S.local.pickRepo = ''; S.nlShowRepos = false; S.nlMenu = ''; return loadLocal(); }
       S.local.error = 'That folder can’t be trusted. Choose a folder inside your home folder instead.';
     }
     draw();
@@ -11035,6 +11048,9 @@
     // localSendStopped).
     const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: Date.now(), text, bang: !!bang, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), loop: (opts && opts.loop) || null };
     LT_SENDING.set(p.id, me);
+    // (YOUR MESSAGE SHOWS AT ONCE, with its pictures and files, owner 2026-12-12: it waited for the runner's first answer. A
+    // stand-in until the runner's own copy comes (ltPoll drops it then); never saved.)
+    if (own) { S.events = S.events.concat([{ at: me.at, type: 'user', text: me.shown, pending: true, ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }]); S.nlPending = null; }
     draw(true);
     try {
       // (A message stopped just before this one is saved first: the saved chat keeps the order they were sent in.)
@@ -11069,6 +11085,7 @@
       // THE RUNNER IS STILL IN A TURN THIS PAGE NO LONGER FOLLOWS ("busy", 2026-12-05): not a red line and a lost message.
       // The turn it is in is followed again, and this message waits for it as one typed while Coder works does.
       if (r && r.status === 409 && r.body && r.body.error === 'busy' && own && !pics.length && !att.length && !(opts && opts.loop)) {
+        S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
         S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, ...(bang ? { shell: true } : {}) }];
         ltStart(p, '', { head: settled, keys: new Set(S.events.map(evKey).filter(Boolean)), msgs: S.localMsgs || [] });
         return draw(true);
@@ -11220,6 +11237,7 @@
         // own record, so they are still there when the chat is left and opened again mid-turn; never saved: localEvsKept.)
         if (S.localThumbs && S.localThumbs.id === run.id) { const u = fresh.find((e) => e && e.type === 'user' && e.images && !e.thumbs); if (u) { u.thumbs = S.localThumbs.urls; S.localThumbs = null; } }
         run.evs.push(...fresh);
+        if (on && fresh.some((e) => e && e.type === 'user')) S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
         if (on) S.events = S.events.concat(fresh);
         // (THE CHAT'S NEW NAME, as a cloud chat's look takes it (live test 2026-12-03 e: "This chat is now named …" showed, but
         // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, ltEnd.)
@@ -12398,13 +12416,19 @@
     app.style.setProperty('--term-h', th + 'px');
     // THE BROWSER IS A PANE ON THE RIGHT (owner, 2026-12-11): about 470 of 1280, full height; the chat narrows to its left.
     const bw = b ? Math.round(Math.max(340, Math.min(r.width * 0.367, 640))) : 0;
-    app.style.setProperty('--term-w', tw + 'px'); app.style.setProperty('--br-w', bw + 'px');
-    const tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
+    // ALL FOUR PANES FLOAT THE SAME WAY (owner, 2026-12-12, mock 44f): Terminal, Changes, Browser and Files sit inset 10px under
+    // the top bar, the same width and place; the chat (not the top bar) narrows to their left by the same room.
+    const sOn = !!((D.chg && D.chg.open) || (D.fl && D.fl.open)) && deskOk(S.project), tFloat = !!t && !low && side === 'right';
+    const box = deskPaneBox(r, tFloat && (D.term.w || D.term.big) ? tw : 0), room = (tFloat || b || sOn) ? box.room : 0;
+    app.classList.toggle('has-pane', room > 0); app.style.setProperty('--pane-w', room + 'px');
+    app.style.setProperty('--term-w', (tFloat ? 0 : tw) + 'px'); app.style.setProperty('--br-w', '0px');
+    const tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser') || S.deskBrEl; // (S.deskBrEl: a redraw took it out of the page while it was closed, 2026-12-12)
     if (tp) {
       tp.hidden = !tOn; tp.classList.toggle('is-min', !!(tOn && D.term.min)); tp.dataset.side = side;
       const slot = tOn && D.term.min ? document.getElementById('cdRpMin') : null, sr = slot && slot.offsetParent ? slot.getBoundingClientRect() : null;
-      tp.classList.toggle('is-inpanel', !!sr);
-      if (t) Object.assign(tp.style, low ? { left: r.left + 'px', top: (window.innerHeight - th) + 'px', width: r.width + 'px', height: th + 'px' } : { left: (side === 'left' ? r.left : r.right - tw) + 'px', top: top0 + 'px', width: tw + 'px', height: (window.innerHeight - top0) + 'px' });
+      tp.classList.toggle('is-inpanel', !!sr); tp.classList.toggle('is-float', tFloat);
+      if (tFloat) Object.assign(tp.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' });
+      else if (t) Object.assign(tp.style, low ? { left: r.left + 'px', top: (window.innerHeight - th) + 'px', width: r.width + 'px', height: th + 'px' } : { left: (side === 'left' ? r.left : r.right - tw) + 'px', top: top0 + 'px', width: tw + 'px', height: (window.innerHeight - top0) + 'px' });
       else if (sr) {
         // MINIMIZED WITH THE SIDE PANEL SHOWING (the docs: "sits below the panel's cards, where you can't move or resize it").
         const h = Math.max(120, Math.min(200, window.innerHeight - sr.top - 12));
@@ -12420,7 +12444,7 @@
         tp.dataset.corner = M.c;
       }
     }
-    if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); bp.classList.toggle('is-dock', bOpen); if (bOpen) Object.assign(bp.style, { position: 'fixed', left: (r.right - bw) + 'px', top: Math.max(0, r.top) + 'px', width: bw + 'px', height: (window.innerHeight - Math.max(0, r.top)) + 'px' }); }
+    if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); bp.classList.toggle('is-dock', bOpen); if (bOpen) Object.assign(bp.style, { position: 'fixed', left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' }); }
     if (D.term && D.term.fit) try { D.term.fit(); } catch (e) {}
     deskBrowserPlace(); if (BB && BB.put) BB.put();
     deskSidePlace(r);
@@ -12464,7 +12488,7 @@
     pane.querySelector('#cdTermExp').onclick = () => { S.desk.term.min = false; draw(); const c = deskTab(); if (c && c.xt) c.xt.focus(); };
     // RESIZE: the left edge while docked; the corner nearest the chat's center while minimized.
     const drag = (e, fn) => { if (e.button !== 0) return; e.preventDefault(); const mv = (m) => { fn(m); deskLayout(); }; const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); };
-    pane.querySelector('#cdTermEdge').addEventListener('pointerdown', (e) => drag(e, (m) => { const app = document.getElementById('gfApp'); if (!app) return; const a = app.getBoundingClientRect(), T = S.desk.term, sd = T.side || 'right'; if (sd === 'bottom') T.h = window.innerHeight - m.clientY; else T.w = sd === 'left' ? m.clientX - a.left : a.right - m.clientX; }));
+    pane.querySelector('#cdTermEdge').addEventListener('pointerdown', (e) => drag(e, (m) => { const app = document.getElementById('gfApp'); if (!app) return; const a = app.getBoundingClientRect(), T = S.desk.term, sd = T.side || 'right'; if (sd === 'bottom') T.h = window.innerHeight - m.clientY; else T.w = sd === 'left' ? m.clientX - a.left : a.right - 10 - m.clientX; })); // (10: the floating pane's inset, 2026-12-12)
     // MOVE IT (the docs: "Drag a pane by its tab or the handle at its top to reposition it"): drop it on the chat's left,
     // right or bottom.
     pane.querySelector('.cd-tp-head').addEventListener('pointerdown', (e) => {
@@ -12516,7 +12540,9 @@
     T.tabs.push(x); T.cur = x.id;
     const el = document.createElement('div'); el.className = 'cd-tp-x'; el.dataset.term = x.id; pane.querySelector('#cdTermBody').append(el); x.el = el;
     deskTermPaint(); deskLayout();
-    try { await loadXterm(); } catch (e) { el.textContent = 'The terminal could not load.'; return; }
+    // (A terminal that can't start says why in the pane, never a blank pane. 2026-12-12, from a live test.)
+    const fail = (why) => { x.failed = true; el.innerHTML = '<p class="cd-tp-err" role="alert">' + esc(/^The terminal couldn.t start/.test(why) ? why : 'The terminal couldn’t start: ' + why) + '</p>'; };
+    try { await loadXterm(); } catch (e) { return fail('its screen didn’t load.'); }
     const xt = new window.Terminal({ allowProposedApi: true, cursorBlink: true, fontSize: 12.5, fontFamily: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace', theme: { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' } });
     const fit = new window.FitAddon.FitAddon(); xt.loadAddon(fit); xt.open(el); x.xt = xt;
     x.fit = () => { if (!el.offsetParent) return; fit.fit(); DESKTOP_DESK.termResize({ id: x.id, cols: xt.cols, rows: xt.rows }).catch(() => null); };
@@ -12534,7 +12560,10 @@
     try { x.find = new window.SearchAddon.SearchAddon(); xt.loadAddon(x.find); } catch (e) {}
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); deskTermMenu(x, e.clientX, e.clientY); });
     xt.onData((d) => DESKTOP_DESK.termInput({ id: x.id, data: d }));
-    try { await DESKTOP_DESK.termStart({ id: x.id, folder: T.folder, cols: xt.cols, rows: xt.rows }); } catch (e) { xt.write(deskErr(e) + '\r\n'); }
+    // (The shell starts in the chat's folder: the desktop app sets it as the terminal's working folder.)
+    let r = null;
+    try { r = await DESKTOP_DESK.termStart({ id: x.id, folder: T.folder, cols: xt.cols, rows: xt.rows }); } catch (e) { r = { ok: false, error: deskErr(e) }; }
+    if (r && r.ok === false) { x.fit = null; x.xt = null; return fail(String(r.error || 'no reason given.')); }
     xt.focus();
   }
   // ── THE TERMINAL'S OWN ACTIONS: copy, paste, clear, select all, find (keys and the right-click menu) ──
@@ -12627,42 +12656,21 @@
     // THE BROWSER'S WINDOW (owner, 2026-12-03): a floating window with a title bar and buttons; the app's own web view
     // fills its page area. Dev servers are in its ⋮ menu.
     pane = document.createElement('div'); pane.id = 'cdBrowser'; pane.className = 'cd-bw cd-bw-local'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', 'Coder’s browser');
+    // THE HEADER (owner, 2026-12-12, mock 44f): the globe, one address bar with "● Live" inside it, ↻ and ×. "● Live" opens the
+    // dev servers (and Clear browsing data); with no page yet, they show on the pane's empty page.
     pane.innerHTML = '<div class="cd-web cd-bw-web">' +
-      '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span><span class="cd-web-addr"></span>' +
-        '<button type="button" class="cd-web-x" id="cdBrwMore" aria-label="More" title="Dev servers and more" aria-expanded="false">⋮</button>' +
-        '<button type="button" class="cd-web-x cd-bw-size" id="cdBrwSize" aria-label="Expand" title="Expand">⤢</button>' +
-        '<button type="button" class="cd-web-x" id="cdBrwClose" aria-label="Close the browser">✕</button></div>' +
-      '<div class="cd-web-tools cd-web-nav"><button type="button" data-bn="back" aria-label="Back">‹</button><button type="button" data-bn="forward" aria-label="Forward">›</button><button type="button" data-bn="reload" aria-label="Reload">↻</button>' +
-        '<form class="cd-brw-url" id="cdBrwForm"><input class="cd-web-in" id="cdBrwUrl" type="text" inputmode="url" placeholder="No page yet" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address"></form></div>' +
+      '<div class="cd-web-bar cd-bw-title cd-brw-head"><span class="cd-brw-globe" aria-hidden="true">' + SIDE_ICON.globe + '</span>' +
+        '<form class="cd-brw-url" id="cdBrwForm"><input class="cd-web-in" id="cdBrwUrl" type="text" inputmode="url" placeholder="No page yet" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address">' +
+          '<button type="button" class="cd-brw-live" id="cdBrwMore" aria-label="Dev servers" title="Dev servers" aria-expanded="false"><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span></button></form>' +
+        '<button type="button" class="cd-web-x" data-bn="reload" aria-label="Reload" title="Reload">↻</button>' +
+        '<button type="button" class="cd-web-x" id="cdBrwClose" aria-label="Close the browser" title="Close">✕</button></div>' +
       '<div class="cd-brw-menu" id="cdBrwMenu" hidden></div>' +
-      '<div class="cd-web-screen cd-brw-view" id="cdBrwView"><p class="cd-web-empty" id="cdBrwEmpty">Coder hasn’t opened a page in this chat yet. Type an address, start a dev server from ⋮, or ask Coder to preview your app.</p></div>' +
+      '<div class="cd-web-screen cd-brw-view" id="cdBrwView"><p class="cd-web-empty" id="cdBrwEmpty">Coder hasn’t opened a page in this chat yet. Type an address, start a dev server from “Live”, or ask Coder to preview your app.</p></div>' +
       '</div>';
     (S.root || document.body).append(pane); S.deskBrEl = pane;
     const B = () => S.desk.br;
-    // (Placed and dragged like the cloud window: bottom right above the message box; ⤢ or a double-click fills the chat.)
-    let pos = null, big = bwPhone();
-    const area = () => ({ w: pane.parentNode.clientWidth, h: pane.parentNode.clientHeight });
-    const fit = (x, y) => { const a = area(); return { x: Math.max(0, Math.min(a.w - BW_W, x)), y: Math.max(0, Math.min(a.h - BW_H, y)) }; };
-    pane.place = () => {
-      // (Docked on the right since 2026-12-11: deskLayout sizes it; nothing to drag.)
-      if (pane.classList.contains('is-dock')) return deskBrowserPlace();
-      pane.classList.toggle('is-big', big);
-      const sz = pane.querySelector('#cdBrwSize'); sz.setAttribute('aria-label', big ? 'Restore' : 'Expand'); sz.title = big ? 'Restore' : 'Expand';
-      if (big) { pane.style.left = pane.style.top = ''; }
-      else { if (!pos) { const a = area(); pos = { x: a.w - BW_W - 20, y: a.h - BW_H - 130 }; } const p = fit(pos.x, pos.y); pane.style.left = p.x + 'px'; pane.style.top = p.y + 'px'; }
-      deskBrowserPlace();
-    };
-    const size = () => { big = !big; pane.place(); };
-    pane.querySelector('#cdBrwSize').onclick = size;
-    pane.addEventListener('dblclick', (e) => { if (e.target.closest('.cd-bw-title') && !e.target.closest('button')) size(); });
-    pane.addEventListener('pointerdown', (e) => {
-      if (!e.target.closest('.cd-bw-title') || e.target.closest('button') || big || e.button !== 0) return;
-      e.preventDefault();
-      const sx = e.clientX, sy = e.clientY, p0 = fit(pos.x, pos.y);
-      const mv = (m) => { pos = fit(p0.x + m.clientX - sx, p0.y + m.clientY - sy); pane.place(); };
-      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
-      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
-    });
+    // (It floats in the panes' one place, set by deskLayout; nothing to drag.)
+    pane.place = () => deskBrowserPlace();
     pane.querySelectorAll('[data-bn]').forEach((b) => { b.onclick = () => DESKTOP_DESK.paneNav({ folder: B().folder, action: b.dataset.bn }).catch(() => null); });
     pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (v) DESKTOP_DESK.paneNav({ folder: B().folder, action: 'go', url: v }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
     pane.querySelector('#cdBrwMore').onclick = () => { B().menu = B().menu === 'more' ? '' : 'more'; B().note = ''; deskBrowserPaint(); if (B().menu) deskServers(B().folder); };
@@ -12681,8 +12689,9 @@
     pane.querySelector('#cdBrwMore').setAttribute('aria-expanded', B.menu === 'more');
     const st = pane.querySelector('#cdBrwSt'); st.className = 'cd-web-st' + (B.url ? ' is-work' : ''); st.innerHTML = '<i></i>' + (B.url ? 'Live' : 'Closed');
     const m = pane.querySelector('#cdBrwMenu'), L = S.desk.launch && S.desk.launch.folder === B.folder ? S.desk.launch : null;
-    m.hidden = !B.menu && !B.note;
-    m.innerHTML = (B.menu === 'more' ? '<b class="cd-desk-h">Dev servers</b>' + (!L ? '<span class="cd-desk-none">Looking…</span>'
+    const srv = B.menu === 'more' || !B.url; // (no page yet: the dev servers show on the empty page)
+    m.hidden = !srv && !B.note;
+    m.innerHTML = (srv ? '<b class="cd-desk-h">Dev servers</b>' + (!L ? '<span class="cd-desk-none">Looking…</span>'
       : (L.errors || []).map((e) => '<span class="cd-desk-err">' + esc(e) + '</span>').join('') +
         (L.configurations.length ? L.configurations.map((c) => '<span class="cd-desk-srv"><span class="cd-desk-dot' + (c.running ? ' on' : '') + '"></span><span class="cd-ell">' + esc(c.name) + ' · ' + esc(c.url.replace(/^https?:\/\//, '')) + '</span>' +
           (c.running ? '<button type="button" data-desk="pv-open" data-desk-name="' + esc(c.name) + '">Open</button><button type="button" data-desk="pv-stop" data-desk-name="' + esc(c.name) + '">Stop</button>'
@@ -12758,6 +12767,8 @@
   }
   /** A path as the folder sees it: the chat folder's own prefix taken off, "/" between parts. */
   function deskRel(p, f) { f = String(f || '').replace(/\\/g, '/'); const root = String((p && p.folder) || '').replace(/\\/g, '/').replace(/\/+$/, ''); return root && f.startsWith(root + '/') ? f.slice(root.length + 1) : f.replace(/^\.\//, ''); }
+  /** THE FILES PANE'S FOLDER, ONE LINE (2026-12-12): ~/name, ~/…/name, or only the name outside your home folder. */
+  const deskShort = (f) => { const h = deskHome(f), parts = h.split(/[\\/]/).filter(Boolean), n = parts[parts.length - 1] || h; return h.startsWith('~') ? (parts.length <= 2 ? '~/' + n : '~/…/' + n) : n; };
   const deskHome = (f) => String(f || '').replace(/^\/(?:Users|home)\/[^/]+/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+/, '~');
   function deskOnly(which) {
     const D = S.desk;
@@ -12868,7 +12879,7 @@
   function deskFilesHTML() {
     const p = S.project, F = S.desk.fl, gh = !!p.repo, changed = deskChangedMap();
     const branch = p.branch || (S.desk.chg && S.desk.chg.data && S.desk.chg.data.branch) || p.base || 'main';
-    const head = '<div class="cd-sp-head"><b>Files</b>' + (gh ? '' : '<span class="cd-sp-grey">· ' + esc(deskHome(p.folder)) + '</span>') + '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Files">×</button></div>' +
+    const head = '<div class="cd-sp-head"><b>Files</b>' + (gh ? '' : '<span class="cd-sp-grey cd-sp-path" title="' + esc(p.folder) + '">· ' + esc(deskShort(p.folder)) + '</span>') + '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Files">×</button></div>' +
       (gh ? '<div class="cd-sp-sub">' + ICON.gh + '<span class="cd-sp-repo">' + esc(p.repo.split('/').pop()) + '</span><span class="cd-sp-grey">· ' + esc(branch) + '</span></div>' : '');
     const search = '<label class="cd-ft-search">' + SIDE_ICON.search + '<input type="search" id="cdFtQ" placeholder="Search files" autocomplete="off" spellcheck="false" value="' + esc(F.q) + '" aria-label="Search files"></label>';
     const tree = !F.list ? '<p class="cd-sp-empty">Loading files…</p>' : F.err ? '<p class="cd-sp-empty">' + esc(F.err) + '</p>' : filesTreeHTML(F.list, F, changed) + (F.cutList ? '<p class="cd-sp-empty">Showing the first 5000 files.</p>' : '');
@@ -12929,9 +12940,14 @@
   function deskSidePlace(r) {
     const pane = document.getElementById('cdSidePane'), D = S.desk || {};
     if (!pane || pane.hidden || !((D.chg && D.chg.open) || (D.fl && D.fl.open))) return;
-    const head = S.root && S.root.querySelector('.cd-head'), hb = head ? head.getBoundingClientRect().bottom : r.top + 52, g = 10;
-    const w = Math.round(Math.max(320, Math.min(r.width * 0.36, 560)));
-    Object.assign(pane.style, { position: 'fixed', left: (r.right - w - g) + 'px', top: (Math.max(0, hb) + 8) + 'px', width: w + 'px', height: (window.innerHeight - Math.max(0, hb) - 8 - g) + 'px' });
+    const b = deskPaneBox(r);
+    Object.assign(pane.style, { position: 'fixed', left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
+  }
+  /** THE ONE PLACE EVERY PANE FLOATS (2026-12-12): inset 10px from the window's edges, 8px under the top bar; w0 a wider terminal. */
+  function deskPaneBox(r, w0) {
+    const head = S.root && S.root.querySelector('.cd-head'), hb = head && head.getClientRects().length ? head.getBoundingClientRect().bottom : r.top + 52, g = 10;
+    const w = Math.round(w0 || Math.max(340, Math.min(r.width * 0.367, 560))), top = Math.max(0, hb) + 8;
+    return { left: r.right - w - g, top, width: w, height: Math.max(120, window.innerHeight - top - g), room: w + 2 * g };
   }
   /** A file name in Coder's answer (`notes.md`): the file in the folder it names, or ''. */
   function deskMatchFile(list, text) {
@@ -13065,15 +13081,19 @@
   }
   function pickHTML() {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
+    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return '<div class="cd-log" id="cdLog"><div class="cd-thread">' + nlPendingHTML() + '</div></div>' + '<div class="cd-composewrap cd-nl-pendwrap">' + '<div class="cd-turnline" role="status" aria-label="Coder is working">' + secsHTML(S.nlPending.at) + '</div></div>';
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
     // (CODER IS LOCAL ONLY, 2026-12-04: the cloud repository picker is gone; outside the desktop app the page points to it.)
     return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
   }
+  /** The first message of a chat still being made (nlSend), as its bubble will look. */
+  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(S.nlPending.text) + '</div></div>' : '';
   function chatHTML() {
     // chat
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
     // it asks "What should we work on?" (the owner, 2026-11-15: "fix"; it said "What should we work on in ?").
-    const empty = !S.events.length && !S.running;
+    const pend = !GLOOPY && S.nlPending && !S.events.some((e) => e && e.type === 'user') ? nlPendingHTML() : '';
+    const empty = !S.events.length && !S.running && !pend;
     // A CHAT STILL LOADING (the frontend audit of 2026-11-24: opening Coder showed an empty "What should we work on?" for a
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
     const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error;
@@ -13083,7 +13103,7 @@
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Tools page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprCardHTML()) + '</div>' +
+        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprCardHTML()) + '</div>' + (pend ? '<div class="cd-thread">' + pend + '</div>' : '') +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
       composerHTML() + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
@@ -13327,6 +13347,8 @@
     });
     if (S.root) S.root.querySelectorAll('[data-nl-br]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBrPick(b.getAttribute('data-nl-br')); }));
     if (S.root) S.root.querySelectorAll('[data-clone]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBranchStep(b.getAttribute('data-clone')); }));
+    on('#cdNlPickFolder', 'click', () => { S.nlMenu = ''; chooseFolder(); });
+    on('#cdNlGhTab', 'click', () => { if (S.local && S.local.pick && !S.local.pickRepo && !S.nlShowRepos) { S.nlShowRepos = true; draw(); } });
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; S.local.pickRepo = ''; draw(); chooseFolder(); });
     // (Three options since 2026-12-07: Manual, Plan (on or off, as before), Auto.)
     // (The mode dropdown, 2026-12-11: the button opens the menu; a row picks Plan or Auto.)
