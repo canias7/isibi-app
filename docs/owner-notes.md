@@ -11,6 +11,15 @@ log (81,000 lines) is in git history.
 - **Auto follows your Tools page exactly** (your correction): a tool set to Ask still shows a card, Always allow runs, Never is refused. No permission logic changed.
 - **Model and effort:** the separate "Grok 4.7" and "Low" controls are now one button, "Grok 4.7 · Low ▾", just left of Auto. It opens a small menu: Model (ticked), then Effort: Low · fastest, Medium · balanced, High · thinks longer, Extra high · thinks longest. Esc or a click outside closes it.
 
+## 2026-12-11 — Each GitHub chat gets its own copy and branch picker
+
+- **What you asked:** GitHub chats on the computer should work like cloud sessions: a fresh copy each, their own branch, and a way to pick the starting branch.
+- **What changed:** picking a repository now shows its branches inside the same card ("‹ owner/repo · pick a branch", "Start on main", search, Enter picks). Each chat gets its own copy of the repository (a git worktree under `~/.coder/worktrees/`), made from that branch, freshly fetched. The shared copy in `~/.coder/repos/` is only kept up to date and no chat works in it any more, so one chat's work can never land in another's, and nothing commits another chat's unsaved work.
+- **The bug you saw is gone:** the red line "The copy here has its own changes, so it was left as it is." no longer appears. If GitHub can't be reached it says "Couldn't reach GitHub; starting from the copy already on this computer."
+- **Cleanup:** a chat's copy is removed about 30 days after the chat is archived or last opened, whichever is later. Removing a chat removes its copy right away, and the window warns you first if there are unsaved files or commits not on GitHub (those commits stay on the branch on your computer).
+- **One chat, one repository, one branch:** the "+ Repository" button under the message box is gone, and a GitHub chat can't add another repository. Chats that already have extra repositories keep them.
+- **Older chats** that used the shared copy keep working there.
+
 ## 2026-12-11 — Tool sizes list updated
 
 The Tools page's size list was out of date after today's new GitHub tools, which failed the deploy check. It is regenerated now.

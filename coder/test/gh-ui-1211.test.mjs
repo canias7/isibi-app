@@ -214,12 +214,12 @@ test("GU9 the new-chat picker: no separate Connect GitHub; without GitHub its re
   assert.equal(PAGE.includes('id="cdNlGhConnect"'), false);
   assert.equal(PAGE.includes("data-nl-ghc"), false);
   assert.match(PAGE, /class="cd-nl-pbtn is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository"/);
-  assert.match(PAGE, /class="cd-nl-item is-off" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository"/);
+  // (The + Repository menu's greyed item went with + Repository, 2026-12-11.)
   assert.match(PAGE, /on\('\[data-nl-ghoff\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
   assert.match(CSS, /#gfApp \.cd-nl-pbtn\.is-off/);
   assert.match(PAGE, /id="cdNlOpenFolder"/);
 });
 
 test("GU10 the greyed picker option reads plainly: Connect GitHub to pick a repository", () => {
-  assert.equal(PAGE.split("<span>Connect GitHub to pick a repository</span>").length - 1, 2);
+  assert.equal(PAGE.split("<span>Connect GitHub to pick a repository</span>").length - 1, 1, "the picker's option (+ Repository's menu went 2026-12-11)");
 });

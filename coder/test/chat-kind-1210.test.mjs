@@ -20,7 +20,10 @@ test("CK1 the rule: kind from the stored value or the folder; a GitHub chat adds
   assert.equal(K.chatKind("", REPO1), "github");
   assert.equal(K.chatKind(undefined, FOLDER), "folder");
   assert.equal(K.chatKind("folder", REPO1), "folder", "the stored kind wins");
-  assert.equal(K.addProblem("github", REPO2), "");
+  assert.equal(K.addProblem("github", REPO2), "", "a chat that already has one keeps it");
+  assert.equal(K.newDirProblem("github", REPO2), K.ONE_REPO);
+  assert.equal(K.newDirProblem("github", FOLDER), K.GITHUB_ONLY);
+  assert.equal(K.newDirProblem("folder", FOLDER), "");
   assert.equal(K.addProblem("github", FOLDER), "This chat works with GitHub repositories. Start a new chat to work in a folder.");
   assert.equal(K.addProblem("folder", FOLDER), "");
   assert.equal(K.addProblem("folder", REPO2), K.FOLDER_ONLY);
@@ -46,8 +49,9 @@ test("CK3 the Worker: a GitHub chat refuses a folder, a folder chat refuses a re
   await bucket.put("coder/" + uid + "/local-fo1/meta.json", JSON.stringify(L.localChatMeta("local-fo1", { folder: FOLDER, computer: "Mac", computerId: INSTALL, kind: "folder" })));
   let r = await go("permissions", post({ chat: "local-gh1", kind: "dirs", add: FOLDER }));
   assert.equal(r.status, 400); assert.equal(r.data.error, K.GITHUB_ONLY);
+  // (One chat, one repository, one branch, owner 2026-12-11: no other repository either.)
   r = await go("permissions", post({ chat: "local-gh1", kind: "dirs", add: REPO2 }));
-  assert.equal(r.status, 200); assert.deepEqual(r.data.rules.dirs, [REPO2]);
+  assert.equal(r.status, 400); assert.equal(r.data.error, K.ONE_REPO);
   r = await go("permissions", post({ chat: "local-fo1", kind: "dirs", add: REPO2 }));
   assert.equal(r.status, 400); assert.equal(r.data.error, K.FOLDER_ONLY);
   r = await go("permissions", post({ chat: "local-fo1", kind: "dirs", add: "/Users/ana/more" }));
@@ -67,10 +71,10 @@ test("CK4 the runner: a job's working folders and a hook's addDirectories keep t
   assert.match(DOCKER, / chat-kind\.mjs /);
 });
 
-test("CK5 the page: the chat is made with its kind; + Repository only in a GitHub chat; /add-dir and Add folder refuse across kinds", () => {
+test("CK5 the page: the chat is made with its kind; no + Repository (one chat, one repository, 2026-12-11); /add-dir and Add folder refuse across kinds", () => {
   assert.match(PAGE, /kind: L\.pickRepo \? 'github' : 'folder' \}\)/);
-  assert.match(PAGE, /if \(!nlCanClone\(\) \|\| !L\.pick \|\| !L\.pickRepo\) return '';/);
-  assert.match(PAGE, /if \(S\.local\.pick && !S\.local\.pickRepo\) \{ S\.nlMenu = ''; S\.local\.error = KIND_FOLDER_ONLY;/);
+  assert.doesNotMatch(PAGE, /id="cdNlAddRepo"/);
+  assert.ok(PAGE.includes("'" + K.ONE_REPO + "'"), "a GitHub chat adds no other repository");
   assert.match(PAGE, /if \(kindAddProblem\(p, dir\)\) return note\(kindAddProblem\(p, dir\)\);/);
   assert.match(PAGE, /async function localAddDirPick\(\) \{\s*if \(localKind\(S\.project\) === 'github'\) return note\(KIND_GITHUB_ONLY\);/);
   assert.ok(PAGE.includes("'" + K.GITHUB_ONLY + "'") && PAGE.includes("'" + K.FOLDER_ONLY + "'"), "the same words as the runner's");

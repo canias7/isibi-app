@@ -162,6 +162,10 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     child.on("error", (e) => { const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });
     runners.set(chat, r);
     if (envs && !before) { envs.remember(chat, { env: envId, worktree: wt }); envs.used(folder); }
+    // (A GITHUB CHAT'S OWN WORKTREE, 2026-12-11, folders.js clone: noted for the chat, so it is removed about 30 days after the
+    // chat is archived or last opened, or when the chat is removed; its branch is the chat's coder/<chat>.)
+    const own = envs && typeof folders.worktreeInfo === "function" ? folders.worktreeInfo(folder) : null;
+    if (own && typeof envs.noteWorktree === "function" && !(typeof envs.worktreeOf === "function" && envs.worktreeOf(chat))) envs.noteWorktree(chat, { path: own.path, root: own.root, branch: "coder/" + (chat.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 12)) });
     if (envs) envs.opened(chat);
     // (Settings > Worktree location and Branch prefix, for a new worktree.)
     const wset = envs ? envs.settings() : { worktreeLocation: "", branchPrefix: "" };

@@ -227,7 +227,14 @@ ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && 
 // (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)
 ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));
 // (Archived chats' worktrees past their 30 days, removed as the app starts.)
-app.whenReady().then(() => { try { envList().sweep(); } catch { /* next start */ } });
+app.whenReady().then(() => { try { envList().sweep(); } catch { /* next start */ } fold().sweepLoose(envList().paths()).catch(() => 0); });
+// (EACH GITHUB CHAT ITS OWN WORKTREE, 2026-12-11, folders.js: the branch control's list of GitHub's branches; a worktree picked
+// and then left, removed when nothing is in it; what a chat's worktree would lose, for the remove window; the chat removed.)
+ipcMain.handle("local:branches", allowed((r, a) => fold().branches(String(r || ""), { auth: (repo) => loc().gitToken({ token: String((a && a.token) || ""), proof: String((a && a.proof) || ""), repo }) })));
+ipcMain.handle("local:dropWorktree", allowed((p) => fold().drop(String(p || ""))));
+ipcMain.handle("local:claimWorktree", allowed((p, chat) => fold().claim(String(p || ""), String(chat || ""))));
+ipcMain.handle("local:worktreeState", allowed((chat) => { const w = envList().worktreeOf(String(chat || "")); return w ? fold().worktreeState(w.path) : null; }));
+ipcMain.handle("local:removeWorktree", allowed((chat) => envList().removeFor(String(chat || ""))));
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));

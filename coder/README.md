@@ -3414,6 +3414,26 @@ Code: `container/coder-sandbox-config.mjs` (settings),
 `test/sandbox-page-1205.test.mjs`, and SB1 to SB8 in
 `test/local-safe-1202.test.mjs`.
 
+## Each GitHub chat its own copy (2026-12-11)
+
+Like the reference app's cloud sessions ("start from a fresh clone of your repository", "Each task gets its own session and
+its own branch"). `desktop/folders.js` `clone(repo, branch)`: `~/.coder/repos/<owner>__<repo>` is only a mirror (cloned once,
+then `fetch --prune`; never pulled, never worked in, its branch never changed). Each pick makes a git worktree of its own,
+`~/.coder/worktrees/<owner>__<repo>/<date>-<id>`, detached at GitHub's branch (the default branch unless another was
+picked); the runner puts it on `coder/<chat>` before the first change (`local-git.mjs` `ensureChatBranch`, which no longer
+commits another chat's uncommitted work: an old chat still in the shared copy is refused, with the files named). GitHub
+unreachable: "Couldn't reach GitHub; starting from the copy already on this computer." The token stays in git's environment
+(`githubAuthEnv`). The page: clicking a repository turns the card into its branches (`nlBranchStepHTML`, classes
+`cd-nl-br-*`; `folders.js` `branches`, `git ls-remote`), "Start on <default>", search, Enter picks; the chip under the box
+reads "owner/repo · branch" and opens the step again. `chat-kind.mjs` `clonedRepoOf` counts a worktree as a GitHub chat.
+Cleanup: `local.js` notes the worktree for the chat (`envs.js` `noteWorktree`); `envs.js` `sweep` removes it about 30 days
+after the chat is archived or last opened, whichever is later; removing the chat removes it at once (`removeFor`; the window
+names uncommitted files and commits not on GitHub). Its `coder/<chat>` branch goes too when GitHub has all its commits,
+else it stays in the mirror. A worktree picked and left (no chat claimed it, `folders.js` `claim`) is removed after a day
+when empty (`sweepLoose`). One chat, one repository, one branch: "+ Repository" is gone and a GitHub chat adds no
+other repository or folder (`chat-kind.mjs` `newDirProblem`, the Worker's working-folders route, the page's /add-dir);
+a chat that already has more keeps them (`splitDirs`). Tests: `desktop/test/chat-worktree-1211.test.mjs`, `test/chat-worktree-1211.test.mjs`.
+
 ## GitHub tools in a local GitHub chat (2026-12-10)
 
 A local chat whose folder's `origin` is on github.com gets the cloud's `push_branch` and `pull_request` back

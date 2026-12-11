@@ -2,8 +2,8 @@
 // with no git sign-in on the computer.
 //   GC1  The Worker's POST /api/coder/desktop/git-token: the desktop app's main process only (sign-in, CODER_USERS, the app's
 //        credential, no Origin), no chat needed; a READ token for the one repository (even when write is asked); refusals.
-//   GC2  folders.js clone uses the token through git's environment only (clone, the copy's fetch and pull, a branch's fetch):
-//        real git, nothing in .git/config or the remote; a dirty copy still refuses to switch branch.
+//   GC2  folders.js clone uses the token through git's environment only (clone, the mirror's fetch; never a pull):
+//        real git, nothing in .git/config or the remote; each pick its own worktree, from the branch picked.
 //   GC3  No GitHub connection: the computer's own git (no token env), and a failed clone says "Connect GitHub in Repositories
 //        to open private repositories."; a refusal's reason is said.
 //   GC4  local.js gitToken: signs in first when needed, sends the credential, gives back only the token; wiring in main,
@@ -117,23 +117,25 @@ test("GC2 clone uses the app's token through git's environment only; nothing lef
   assert.equal(cl.env.GIT_CONFIG_VALUE_0, "", "the computer's own credential helpers are off");
   assert.ok(!cl.args.join(" ").includes(TOKEN), "never on the command line");
   const b64 = Buffer.from("x-access-token:" + TOKEN).toString("base64");
-  const cfg = readFileSync(path.join(r.path, ".git", "config"), "utf8");
+  const mirror = path.join(home, ".coder", "repos", "ana__secret");
+  const cfg = readFileSync(path.join(mirror, ".git", "config"), "utf8");
   assert.ok(!cfg.includes(TOKEN) && !cfg.includes(b64) && !/extraheader/i.test(cfg), "nothing kept in .git/config");
   assert.equal(git(r.path, "remote", "get-url", "origin"), bare, "the remote address is the plain one");
-  // (Already here: fetch and pull with the token; then a pull request's branch, fetched with it.)
+  // (Already here: the mirror is fetched with the token, never pulled; a branch picked: the new worktree starts from it.)
   g.seen.length = 0;
   const r2 = await f.clone("ana/secret", "fix", { auth });
   assert.equal(r2.note, undefined, JSON.stringify(r2));
-  for (const op of ["fetch", "pull"]) assert.deepEqual(g.seen.find((x) => x.args[0] === op).env, githubAuthEnv(TOKEN), op);
-  const bf = g.seen.find((x) => x.args[0] === "fetch" && x.args.some((a) => a.includes("refs/heads/fix")));
-  assert.deepEqual(bf.env, githubAuthEnv(TOKEN));
-  assert.equal(git(r2.path, "branch", "--show-current"), "fix");
-  assert.ok(!readFileSync(path.join(r.path, ".git", "config"), "utf8").includes(b64));
-  // (Uncommitted changes: it stays on its branch.)
+  assert.deepEqual(g.seen.find((x) => x.args[0] === "fetch").env, githubAuthEnv(TOKEN), "fetch");
+  assert.equal(g.seen.some((x) => x.args[0] === "pull"), false, "never a pull");
+  assert.equal(r2.branch, "fix");
+  assert.equal(readFileSync(path.join(r2.path, "b.txt"), "utf8"), "two\n");
+  assert.ok(!readFileSync(path.join(mirror, ".git", "config"), "utf8").includes(b64));
+  // (Changes in one chat's copy don't touch another's or the mirror.)
   writeFileSync(path.join(r.path, "a.txt"), "changed\n");
   const r3 = await f.clone("ana/secret", "main", { auth });
-  assert.match(r3.note, /own changes/);
-  assert.equal(git(r.path, "branch", "--show-current"), "fix");
+  assert.equal(r3.note, undefined);
+  assert.equal(readFileSync(path.join(r3.path, "a.txt"), "utf8"), "one\n");
+  assert.equal(git(mirror, "status", "--porcelain"), "");
 });
 
 test("GC3 no GitHub connection: the computer's own git; a failed clone says to connect GitHub; a refusal's reason is said", async () => {
@@ -179,7 +181,7 @@ test("GC4 local.js gitToken: signs in first, sends the app's credential, gives b
   assert.match(MAIN, /auth: \(repo\) => loc\(\)\.gitToken\(\{ token: String\(\(a && a\.token\) \|\| ""\), proof: String\(\(a && a\.proof\) \|\| ""\), repo \}\)/);
   assert.match(PRELOAD, /"local:clone", String\(repo \|\| ""\), String\(branch \|\| ""\), \{ token: String\(\(a && a\.token\) \|\| ""\), proof: String\(\(a && a\.proof\) \|\| ""\) \}\)/);
   const calls = [...PAGE.matchAll(/DESKTOP_LOCAL\.clone\(([^)]*\))/g)].map((m) => m[1]);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2, "+ Repository removed 2026-12-11: the pick and a GitHub event's chat");
   for (const c of calls) assert.match(c, /await authPair\(\)$/);
   assert.doesNotMatch(PAGE, /git-token/, "the page never asks for a GitHub token");
 });

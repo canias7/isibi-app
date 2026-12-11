@@ -36,12 +36,13 @@ function setup() {
   return { home, origin, work, f };
 }
 
-test("GL2 clone: into ~/.coder/repos/<owner>__<repo>, trusted, on the list; a bad name clones nothing", async () => {
+test("GL2 clone: mirror in ~/.coder/repos/<owner>__<repo>, the chat's own worktree under ~/.coder/worktrees, trusted, on the list; a bad name clones nothing", async () => {
   const { home, f } = setup();
   try {
     const r = await f.clone("ana/shop");
-    assert.equal(r.path, path.join(home, ".coder", "repos", "ana__shop"));
-    assert.equal(r.trusted, true); assert.equal(r.repo, "ana/shop");
+    assert.equal(path.dirname(r.path), path.join(home, ".coder", "worktrees", "ana__shop"));
+    assert.ok(existsSync(path.join(home, ".coder", "repos", "ana__shop", ".git")));
+    assert.equal(r.trusted, true); assert.equal(r.repo, "ana/shop"); assert.equal(r.branch, "main"); assert.equal(r.worktree, true);
     assert.equal(readFileSync(path.join(r.path, "a.txt"), "utf8"), "1\n");
     assert.equal(f.isTrusted(r.path), true);
     assert.ok(f.recent().some((x) => x.path === r.path));
@@ -50,20 +51,21 @@ test("GL2 clone: into ~/.coder/repos/<owner>__<repo>, trusted, on the list; a ba
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
-test("GL3 already there: fetched and fast-forwarded; local changes are never thrown away", async () => {
+test("GL3 already there: the mirror is fetched, never pulled; each pick is a fresh worktree from GitHub's newest", async () => {
   const { home, work, f } = setup();
   try {
     const r = await f.clone("ana/shop");
     writeFileSync(path.join(work, "a.txt"), "2\n"); G(["commit", "-am", "two"], work); G(["push", "origin", "HEAD:main"], work);
     const r2 = await f.clone("ana/shop");
-    assert.equal(r2.path, r.path); assert.equal(r2.note, undefined);
-    assert.equal(readFileSync(path.join(r.path, "a.txt"), "utf8"), "2\n");
-    // A local edit that conflicts: the pull refuses, the edit stays.
+    assert.notEqual(r2.path, r.path); assert.equal(r2.note, undefined);
+    assert.equal(readFileSync(path.join(r2.path, "a.txt"), "utf8"), "2\n");
+    // The first chat's copy is its own: untouched.
     writeFileSync(path.join(r.path, "a.txt"), "mine\n");
     writeFileSync(path.join(work, "a.txt"), "3\n"); G(["commit", "-am", "three"], work); G(["push", "origin", "HEAD:main"], work);
     const r3 = await f.clone("ana/shop");
-    assert.equal(r3.path, r.path); assert.ok(r3.note);
+    assert.equal(r3.note, undefined);
     assert.equal(readFileSync(path.join(r.path, "a.txt"), "utf8"), "mine\n");
+    assert.equal(readFileSync(path.join(r3.path, "a.txt"), "utf8"), "3\n");
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
@@ -90,9 +92,8 @@ test("GL5 wiring: local:clone in the app and preload; the page offers it only wh
   assert.match(PAGE, /'data-clone="' \+ esc\(x\.repo\)/);
   assert.doesNotMatch(PAGE, /data-nl-side/);
   assert.match(FOLDERS, /GIT_TERMINAL_PROMPT: "0"/);
-  assert.match(PAGE, /const NL_EXTRA_MAX = 3;/);
-  const a = PAGE.indexOf("await nlAttachExtra();"), b = PAGE.indexOf("return send(text);", a);
-  assert.ok(a > 0 && b > a, "extra folders are added before the first message is sent");
+  // (+ Repository removed, owner 2026-12-11: one chat, one repository, one branch.)
+  assert.doesNotMatch(PAGE, /NL_EXTRA_MAX|nlAttachExtra|id="cdNlAddRepo"/);
   assert.match(FOLDERS, /"https:\/\/github\.com\/" \+ repo \+ "\.git"/);
 });
 
@@ -159,12 +160,8 @@ test("GL6 GitHub repository… lists the repos, picking one clones it here and t
     await p.waitForSelector('[data-clone="ana/blog"]');
     await p.click('[data-clone="ana/shop"]');
     await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlFolder") || {}).textContent || ""), null, { timeout: 15000 });
-    // + Repository: up to 3 more, as tags with ×.
-    for (const r of ["ana/blog", "ana/api", "ana/web"]) { await p.click("#cdNlAddRepo"); await p.click('[data-extra="' + r + '"]'); await p.waitForSelector('[data-extra-tag="' + r + '"]'); }
-    assert.equal(await p.$("#cdNlAddRepo"), null, "4 in all: no more");
-    await p.click('[data-extra-x="ana/web"]');
-    await p.waitForSelector("#cdNlAddRepo");
-    assert.equal(await p.$('[data-extra-tag="ana/web"]'), null);
+    // (No + Repository: one chat, one repository, one branch. Owner, 2026-12-11.)
+    assert.equal(await p.$("#cdNlAddRepo"), null);
     await p.fill("#cdNlIn", "HEY");
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "start"), null, { timeout: 15000 });
@@ -174,7 +171,7 @@ test("GL6 GitHub repository… lists the repos, picking one clones it here and t
     assert.deepEqual(calls.find((c) => c[0] === "start"), ["start", "local-gl1", SCR]);
     assert.equal(posted[0].folder, SCR);
     await p.waitForFunction(() => window.__calls.some((c) => c[2] === "/turn"), null, { timeout: 15000 });
-    assert.deepEqual(perms, ["ana__blog", "ana__api"].map((n) => ({ chat: "local-gl1", kind: "dirs", add: "/Users/ana/.coder/repos/" + n })), "each extra copy a working folder, before the first message");
+    assert.deepEqual(perms, [], "no extra repositories");
     assert.equal(await p.$("#cdNlErr"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

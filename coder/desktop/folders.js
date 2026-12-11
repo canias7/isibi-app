@@ -18,6 +18,16 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   const same = (x) => (win ? x.toLowerCase() : x);
   const show = (p) => (home && (same(p) === same(home) || same(p).startsWith(same(home) + paths.sep)) ? "~" + p.slice(home.length) : p);
   const view = (x) => ({ path: x.path, label: show(x.path), name: paths.basename(x.path) || x.path, trusted: !!x.trusted, ...(typeof x.at === "number" ? { at: x.at } : {}) });
+  // (The worktrees chats took, beside the folder list: userData/local-worktrees.json.)
+  const claimFile = paths.join(paths.dirname(file), "local-worktrees.json");
+  const readClaims = () => { try { const v = JSON.parse(fs.readFileSync(claimFile, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+  const writeClaims = (c) => { try { const keys = Object.keys(c); for (const k of keys.slice(0, Math.max(0, keys.length - 2000))) delete c[k]; fs.writeFileSync(claimFile, JSON.stringify(c)); } catch { /* not kept */ } };
+  // The app's GitHub read token for one repository, as git's environment: { env, why }.
+  const authEnv = async (name, auth) => {
+    let a = null;
+    if (typeof auth === "function") { try { a = await auth(name); } catch { a = null; } }
+    return { env: a && typeof a.token === "string" && a.token ? githubAuthEnv(a.token) : null, why: a && typeof a.error === "string" && a.error ? a.error.replace(/^error: /, "") : "" };
+  };
   return {
     // The remembered folders, newest first, that still exist.
     recent: () => read().filter((x) => isDir(x.path)).map(view),
@@ -54,58 +64,139 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       write([{ path: p, trusted: true, at: now, scratch: true }, ...read().filter((x) => x.path !== p)]);
       return view({ path: p, trusted: true });
     },
-    // A GITHUB REPOSITORY, ON THIS COMPUTER (2026-12-10; the owner: "just like we had it, but instead of Cloud, Local"):
-    // cloned into ~/.coder/repos/<owner>__<repo> (a path made here, never one the page gives), or, when it is already
-    // there, brought up to date with fetch and pull --ff-only (nothing local is ever thrown away: a pull that can't
-    // fast-forward leaves the folder as it is and says so). Then trusted and on the list, like a chosen folder.
-    // (A PULL REQUEST'S BRANCH, 2026-12-10, for @coder on GitHub: `branch` given, the copy then moves onto it, fetched from
-    // GitHub; only when the copy has no uncommitted changes, otherwise it is left as it is and the note says so.)
+    // A GITHUB REPOSITORY, ON THIS COMPUTER (2026-12-10; the owner: "just like we had it, but instead of Cloud, Local").
+    // EACH CHAT ITS OWN COPY (owner, 2026-12-11, as the reference app's cloud sessions: "start from a fresh clone of your
+    // repository", "Each task gets its own session and its own branch"): ~/.coder/repos/<owner>__<repo> is only a mirror,
+    // cloned once and then kept up to date with fetch --prune. No chat works in it, and nothing here changes its files or its
+    // branch (no pull: a copy left on a chat's branch with no upstream made the pull fail, and the page said "its own
+    // changes"). Each pick makes a git worktree of its own from the mirror, ~/.coder/worktrees/<owner>__<repo>/<id>, at
+    // GitHub's `branch` (the branch control under the box; "" = the repository's default branch), detached: the runner puts
+    // it on the chat's coder/<chat> branch before its first change (container/local-git.mjs ensureChatBranch). Paths are
+    // made here, never given by the page. GitHub unreachable: the worktree starts from the copy already here, and says so.
     // CLONED WITH THE GITHUB CONNECTION MADE IN THE APP (owner, 2026-12-10): `auth(repo)` (main.js: this process asks Coder's
     // server with the app's own credential, local.js gitToken) gives a short-lived read token for this one repository, used
     // through git's environment only (githubAuthEnv): never in the remote address, .git/config, a command line or the page.
     // No GitHub connection in the app (or no answer): the computer's own git, as before; public repositories still clone.
-    async clone(repo, branch = "", { auth = null } = {}) {
+    async clone(repo, branch = "", { auth = null, now = Date.now(), rand = () => require("node:crypto").randomBytes(4).toString("hex") } = {}) {
       const name = repoName(repo);
       const br = branchName(branch);
+      if (branch && !br) return { error: "That isn't a branch name." };
       if (!name || !home) return { error: "That isn't a GitHub repository name." };
       const top = paths.join(home, ".coder", "repos");
       const p = paths.join(top, name.replace("/", "__"));
       let note = "";
       try { fs.mkdirSync(top, { recursive: true, mode: 0o700 }); } catch { return { error: "The folder for repositories could not be made." }; }
-      let a = null;
-      if (typeof auth === "function") { try { a = await auth(name); } catch { a = null; } }
-      const env = a && typeof a.token === "string" && a.token ? githubAuthEnv(a.token) : null;
-      const why = a && typeof a.error === "string" && a.error ? a.error.replace(/^error: /, "") : "";
-      const g = (args, cwd) => git(args, cwd, env);
+      const env = await authEnv(name, auth);
+      const g = (args, cwd) => git(args, cwd, env.env);
       if (fs.existsSync(p)) {
         let link = true; try { link = fs.lstatSync(p).isSymbolicLink(); } catch { /* gone */ }
         if (link || folderProblem(real(p), { home, paths }) || !isDir(paths.join(p, ".git"))) return { error: "~/.coder/repos/" + paths.basename(p) + " is already there and isn't a copy of this repository. Move it away and try again." };
-        try { await g(["fetch", "--prune", "origin"], p); } catch { note = "Couldn't fetch from GitHub; using the copy already here."; }
-        if (!note) try { await g(["pull", "--ff-only"], p); } catch { note = "The copy here has its own changes, so it was left as it is."; }
+        try { await g(["fetch", "--prune", "origin"], p); } catch { note = OFFLINE; }
       } else {
         try { await g(["clone", "--", remote(name), p], top); }
         catch (e) {
           try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* nothing made */ }
-          return { error: "The repository could not be cloned." + (env ? "" : why ? " " + why : " " + CONNECT_GITHUB) };
+          return { error: "The repository could not be cloned." + (env.env ? "" : env.why ? " " + env.why : " " + CONNECT_GITHUB) };
         }
       }
-      if (br) {
-        let dirty = "";
-        try { dirty = String(await git(["status", "--porcelain"], p) || ""); } catch { dirty = "?"; }
-        if (dirty.trim()) note = "The copy here has its own changes, so it stayed on its branch instead of " + br + ".";
-        else {
-          try { await g(["fetch", "origin", "+refs/heads/" + br + ":refs/remotes/origin/" + br], p); await git(["switch", "-C", br, "--track", "origin/" + br], p); }
-          catch { note = "The branch " + br + " could not be fetched from GitHub."; }
-        }
-      }
-      const rp = real(p);
+      // (The default branch as GitHub says it, when it can be asked: origin/HEAD is set only by the clone.)
+      if (!note && !br) { try { await g(["remote", "set-head", "origin", "--auto"], p); } catch { /* origin/HEAD as it was */ } }
+      let def = "";
+      try { def = String(await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], p) || "").trim().replace(/^origin\//, ""); } catch { def = ""; }
+      const want = br || def;
+      let from = "";
+      if (want) { try { await git(["rev-parse", "--verify", "-q", "refs/remotes/origin/" + want + "^{commit}"], p); from = "refs/remotes/origin/" + want; } catch { from = ""; } }
+      if (!from && br) return { error: note ? "Couldn't reach GitHub, and the branch " + br + " isn't in the copy on this computer." : "The branch " + br + " isn't on GitHub." };
+      if (!from) from = "HEAD";
+      const wtTop = paths.join(home, ".coder", "worktrees", name.replace("/", "__"));
+      try { fs.mkdirSync(wtTop, { recursive: true, mode: 0o700 }); } catch { return { error: "The folder for this chat's copy could not be made." }; }
+      const wt = paths.join(wtTop, new Date(now).toISOString().slice(0, 10) + "-" + rand());
+      try { await git(["worktree", "add", "--detach", wt, from], p); }
+      catch { try { fs.rmSync(wt, { recursive: true, force: true }); } catch { /* nothing made */ } return { error: "This chat's copy of the repository could not be made." }; }
+      const rp = real(wt);
       if (folderProblem(rp, { home, paths })) return { error: "The repository's folder can't be used." };
-      write([{ path: rp, trusted: true, at: Date.now(), repo: name }, ...read().filter((x) => x.path !== rp)]);
-      return { ...view({ path: rp, trusted: true }), repo: name, ...(note ? { note } : {}) };
+      write([{ path: rp, trusted: true, at: now, repo: name, worktree: true }, ...read().filter((x) => x.path !== rp)]);
+      return { ...view({ path: rp, trusted: true }), repo: name, branch: want || "", ...(def ? { defaultBranch: def } : {}), worktree: true, ...(note ? { note } : {}) };
+    },
+    // THE BRANCH CONTROL'S LIST (2026-12-11): GitHub's branches of the repository (git ls-remote with the same read token), the
+    // default branch first. → { branches, defaultBranch } or { error }.
+    async branches(repo, { auth = null } = {}) {
+      const name = repoName(repo);
+      if (!name) return { error: "That isn't a GitHub repository name." };
+      const env = await authEnv(name, auth);
+      let out = "";
+      try { out = String(await git(["ls-remote", "--symref", "--", remote(name), "HEAD", "refs/heads/*"], home || undefined, env.env) || ""); }
+      catch { return { error: "Couldn't reach GitHub to list the branches." }; }
+      let def = "";
+      const list = [];
+      for (const line of out.split("\n")) {
+        const s = /^ref: refs\/heads\/(\S+)\s+HEAD$/.exec(line.trim());
+        if (s) { def = s[1]; continue; }
+        const m = /^[0-9a-f]{40,64}\s+refs\/heads\/(\S+)$/.exec(line.trim());
+        if (m && branchName(m[1])) list.push(m[1]);
+      }
+      const branches = [...new Set(def ? [def, ...list.filter((b) => b !== def).sort()] : list.sort())].slice(0, 1000);
+      return { branches, defaultBranch: def };
+    },
+    // A worktree under ~/.coder/worktrees: { path, root (the mirror), repo } or null (any other folder).
+    worktreeInfo(p) {
+      if (!home || typeof p !== "string") return null;
+      const m = /^([A-Za-z0-9-]+)__([A-Za-z0-9_.-]+)$/.exec(paths.basename(paths.dirname(p)) || "");
+      if (!m || paths.dirname(paths.dirname(p)) !== paths.join(home, ".coder", "worktrees") || !/^[A-Za-z0-9._-]+$/.test(paths.basename(p))) return null;
+      return { path: p, root: paths.join(home, ".coder", "repos", m[1] + "__" + m[2]), repo: m[1] + "/" + m[2] };
+    },
+    // WHAT WOULD BE LOST (the delete window, 2026-12-11): the files changed and not committed, and the commits no branch on
+    // GitHub has. → { files, unpushed } or null (not a worktree here).
+    async worktreeState(p) {
+      const w = this.worktreeInfo(p);
+      if (!w || !isDir(p)) return null;
+      let files = [], unpushed = 0;
+      try { files = String(await git(["status", "--porcelain"], p) || "").split("\n").filter(Boolean).map((l) => l.slice(3).trim()).slice(0, 50); } catch { files = []; }
+      try { unpushed = Number(String(await git(["rev-list", "--count", "HEAD", "--not", "--remotes"], p) || "0").trim()) || 0; } catch { unpushed = 0; }
+      return { files, unpushed };
+    },
+    // A worktree picked and then left (another branch picked, the chat never started): removed when nothing is in it.
+    async drop(p) {
+      const w = this.worktreeInfo(p);
+      if (!w) return false;
+      const st = await this.worktreeState(p);
+      if (!st || st.files.length || st.unpushed) return false;
+      try { await git(["worktree", "remove", p], w.root); } catch { return false; }
+      write(read().filter((x) => x.path !== p));
+      return true;
+    },
+    // A worktree a chat took (its own, or one more repository added before 2026-12-11 with + Repository): never swept as left.
+    claim(p, chat) {
+      if (!this.worktreeInfo(p) || !/^[a-z0-9][a-z0-9-]{2,40}$/.test(String(chat || ""))) return false;
+      const c = readClaims(); c[p] = { chat: String(chat), at: Date.now() }; writeClaims(c); return true;
+    },
+    // WORKTREES NO CHAT TOOK (run as the app starts): older than a day, with nothing in them, removed; then git's own records
+    // of worktrees already gone pruned. `keep`: the paths chats use (envs.js). → how many were removed.
+    async sweepLoose(keep = new Set(), at = Date.now()) {
+      if (!home) return 0;
+      const top = paths.join(home, ".coder", "worktrees");
+      const claims = readClaims();
+      let n = 0, repos = [];
+      try { repos = fs.readdirSync(top); } catch { return 0; }
+      for (const r of repos) {
+        let ids = [];
+        try { ids = fs.readdirSync(paths.join(top, r)); } catch { continue; }
+        for (const id of ids) {
+          const p = paths.join(top, r, id);
+          if (keep.has(p) || claims[p]) continue;
+          let age = 0; try { age = at - fs.statSync(p).mtimeMs; } catch { continue; }
+          if (age < DAY_MS) continue;
+          if (await this.drop(p)) n++;
+        }
+        const w = this.worktreeInfo(paths.join(top, r, "x"));
+        if (w && isDir(w.root)) { try { await git(["worktree", "prune"], w.root); } catch { /* next start */ } }
+      }
+      return n;
     },
     forget(p) { write(read().filter((x) => x.path !== p)); return true; },
     // (Phase 2: a Local chat starts only in a folder on the list, trusted, still there, and never the home folder.)
-    isTrusted(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && read().some((x) => x.path === p && x.trusted === true); },
+    // (A chat's own worktree of a repository, made by clone above, stays trusted when it has left the list's 50.)
+    isTrusted(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && (read().some((x) => x.path === p && x.trusted === true) || (!!this.worktreeInfo(p) && real(p) === p && fs.existsSync(paths.join(p, ".git")) && !folderProblem(p, { home, paths }))); },
     // CHECKED WHEN THE FOLDER IS CHOSEN (2026-12-03): why a Local chat can't work in it ("" when it can), the same checks the
     // runner makes (container/server.mjs localDirProblem), so a refusal shows in the trust dialog, not on the first message.
     // No check of the folder's parent: on this computer the folder itself is the project (the cloud's /work check is not
@@ -131,6 +222,9 @@ function repoName(r) {
   return m[1] + "/" + m[2].replace(/\.git$/i, "");
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Said when GitHub can't be reached as a repository is picked.
+const OFFLINE = "Couldn't reach GitHub; starting from the copy already on this computer.";
 // Said when a clone fails with no GitHub connection in the app.
 const CONNECT_GITHUB = "Connect GitHub in Repositories to open private repositories.";
 /** The environment that gives one git command the app's GitHub token (container/local-git.mjs githubAuthEnv, the same keys):
@@ -190,4 +284,4 @@ function folderGrants(p, { paths = path } = {}) {
   return out;
 }
 
-module.exports = { makeFolders, repoName, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB };
+module.exports = { makeFolders, repoName, branchName, OFFLINE, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB };

@@ -128,7 +128,13 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     if (!wt.root || !fs.existsSync(wt.root)) return false;
     const r = git(["worktree", "remove", "--force", wt.path], wt.root);
     if (!r || r.status !== 0) return !fs.existsSync(wt.path);
-    // (Its branch stays: commits on it are never thrown away.)
+    // (A GitHub chat's own coder/<chat> branch goes with it when GitHub has all its commits, or it has none of its own; one
+    // with commits GitHub doesn't have stays, so nothing is thrown away. Any other branch stays. 2026-12-11.)
+    if (/^coder\//.test(String(wt.branch || ""))) {
+      const c = git(["rev-list", "--count", "refs/heads/" + wt.branch, "--not", "--remotes"], wt.root);
+      if (c && c.status === 0 && String(c.stdout || "").trim() === "0") git(["branch", "-D", "--", wt.branch], wt.root);
+    }
+    git(["worktree", "prune"], wt.root);
     return true;
   };
   return {
@@ -175,7 +181,8 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
       if (!c) return { kept: false, removed: false };
       if (!yes) { delete c.archivedAt; write(s); return { kept: !!c.wt, removed: false }; }
       c.archivedAt = now(); write(s);
-      if (c.wt && !dirty(c.wt.path)) { const ok = removeWt(c.wt); if (ok) { delete c.wt; write(s); } return { kept: false, removed: ok }; }
+      // (A GitHub chat's own worktree, coder/<chat>, waits the 30 days even when clean, so an unarchived chat goes on there.)
+      if (c.wt && !/^coder\//.test(String(c.wt.branch || "")) && !dirty(c.wt.path)) { const ok = removeWt(c.wt); if (ok) { delete c.wt; write(s); } return { kept: false, removed: ok }; }
       return { kept: !!c.wt, removed: false };
     },
     // Run when the app starts: archived chats' worktrees past their 30 days.
@@ -189,6 +196,16 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
       if (n) write(s);
       return n;
     },
+    // A CHAT REMOVED (2026-12-11): its worktree goes now, not 30 days later. → whether it is gone.
+    removeFor(chat) {
+      const s = read(), c = s.chats[String(chat || "")];
+      if (!c || !c.wt) return false;
+      const ok = removeWt(c.wt);
+      if (ok) { delete s.chats[String(chat)]; write(s); }
+      return ok;
+    },
+    // The worktrees chats still use, for folders.js sweepLoose.
+    paths() { return new Set(Object.values(read().chats).filter((c) => c && c.wt && typeof c.wt.path === "string").map((c) => c.wt.path)); },
     // (The worktree a chat is in, for the page's remove window, which says it stays on disk: { path, branch } or null. 2026-12-05.)
     worktreeOf(chat) { const c = read().chats[String(chat || "")]; return c && c.wt && typeof c.wt.path === "string" && c.wt.path ? { path: c.wt.path, branch: String(c.wt.branch || "") } : null; },
     chat(chat) { const c = read().chats[String(chat || "")]; return c && typeof c === "object" ? { env: String(c.env || ""), worktree: c.worktree === true } : null; },

@@ -306,6 +306,8 @@ export async function openPullRequest(token, repo, { head, base, title, body, dr
   const open = await gh(token, "/repos/" + repo + "/pulls?state=open&head=" + encodeURIComponent(owner + ":" + head), { fetchFn });
   const pr = open.ok && Array.isArray(open.data) ? open.data[0] : null;
   if (pr) return { url: pr.html_url, number: pr.number, existed: true };
+  // (NO PUSH ACCESS, owner 2026-12-11: said plainly; no fork is made.)
+  if (made.status === 403 || made.status === 404) return { why: "You can't push to " + repo + ". It isn't your repository." };
   // GITHUB'S OWN REASON (like Claude Code: "they now give the reason or a link to GitHub instead of saying Try again").
   return { why: prRefusal(made.data) };
 }

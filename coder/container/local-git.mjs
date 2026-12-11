@@ -74,6 +74,10 @@ export function githubRepoOf(url) {
 // never in the remote address or .git/config, never on a command line, never shown to Coder's AI or in what a tool says.
 // Without a GitHub connection in the app, the computer's own git is used, as before.
 export const CONNECT_GITHUB = "Connect GitHub in Repositories to push.";
+/** A push or pull request refused because the person can't push to the repository (owner, 2026-12-11; no fork is made). */
+export const noPushText = (repo) => "You can't push to " + repo + ". It isn't your repository.";
+/** True when git's or GitHub's answer says the person has no push access (not a missing sign-in). */
+export const noPushAccess = (t) => /Permission to [^ ]+ denied|denied to |403|Resource not accessible|not have (push|write)|no (push|write) access/i.test(String(t || ""));
 /** The environment that gives one git command the token (and turns off the computer's own credential helpers for it). */
 export function githubAuthEnv(token) {
   const basic = Buffer.from("x-access-token:" + String(token)).toString("base64");
@@ -159,10 +163,10 @@ async function push(run, cwd, body, auth) {
     if (c.code !== 0) return { ok: false, error: "Your changes could not be committed" + (/user\.(name|email)|identity/i.test(c.err + c.out) ? ": git doesn't know your name and email yet on this computer." : ".") };
   }
   const ga = await gitAuth(auth, repo, true);
-  if (ga.error) return { ok: false, error: ga.error, branch };
+  if (ga.error) return { ok: false, error: noPushAccess(ga.error) ? noPushText(repo) : ga.error, branch };
   const p = await run("git", ["push", "-u", "origin", "HEAD"], { timeout: 120000, env: ga.env });
   if (p.code !== 0) {
-    const why = /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer changes on this branch. Pull them first, then push." : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (ga.env ? "GitHub refused the push with your GitHub connection. Check you may push to " + repo + "." : CONNECT_GITHUB) : "The push didn't go through. Check your connection and try again.";
+    const why = /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer changes on this branch. Pull them first, then push." : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (ga.env ? (noPushAccess(p.err) ? noPushText(repo) : "GitHub refused the push with your GitHub connection. Check you may push to " + repo + ".") : CONNECT_GITHUB) : "The push didn't go through. Check your connection and try again.";
     return { ok: false, error: why, branch };
   }
   return { ok: true, repo, branch, ...(pr ? { url: "https://github.com/" + repo + "/compare/" + (base && base !== branch ? encodeURIComponent(base) + "..." : "") + encodeURIComponent(branch) + "?expand=1" } : {}) };
@@ -242,42 +246,37 @@ export function localGithubRepoSync(cwd, env = process.env) {
   } catch { return ""; }
 }
 /**
- * EACH CHAT ITS OWN BRANCH (owner, 2026-12-11, as Claude Code: a chat never continues another chat's branch). The working
- * copy ~/.coder/repos/<owner>__<repo> is shared by every chat on that repository, so at the start of each turn the copy is
- * put on this chat's coder/<chat> branch:
+ * EACH CHAT ITS OWN BRANCH (owner, 2026-12-11, as Claude Code: a chat never continues another chat's branch). Since
+ * 2026-12-11 (later) each GitHub chat has its own worktree (~/.coder/worktrees/<owner>__<repo>/<id>, desktop/folders.js clone),
+ * made detached at the branch picked; before the chat's first change it is put on coder/<chat>:
  * - already there: nothing to do;
  * - the branch exists (an older chat reopened): switched back to it;
- * - a new chat: made from the branch the copy is on when that is the picker's branch (or the default branch), else, when the
- *   copy is on another chat's coder/… branch, from the default branch (GitHub's, origin/<default>, when known).
- * Uncommitted work is never lost: on another chat's coder/… branch it is committed there first (a local commit, nothing
- * pushed), so it stays with that chat; on the picker's branch it comes along. When that commit can't be made, the copy is left
- * as it is and the reason given. → { ok, branch, moved, saved? } or { ok: false, why }.
+ * - a new chat: made from where the copy is (the branch picked).
+ * A chat from before that still works in the shared copy ~/.coder/repos/<owner>__<repo>: on another chat's coder/… branch, its
+ * new branch starts from the default branch, and only when that copy is clean; another chat's uncommitted work is never
+ * committed or carried over (the files are named, and the copy stays as it is). → { ok, branch, moved } or { ok: false, why }.
  */
 export async function ensureChatBranch(run, chat) {
   if (!(await isRepo(run))) return { ok: false, why: "This folder isn't a git repository." };
   const cur = (await run("git", ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim();
-  const def = await defaultBranch(run);
   const want = chatBranchFor(chat);
   if (cur === want) return { ok: true, branch: want, moved: false };
   const otherChat = cur.startsWith("coder/");
-  let saved = "";
-  const dirty = (await run("git", ["status", "--porcelain"])).out.trim() !== "";
-  if (dirty && otherChat) {
-    const a = await run("git", ["add", "-A"]);
-    const c = a.code === 0 ? await run("git", ["commit", "-m", "Work in progress (kept on this chat's branch when another chat opened)"]) : a;
-    if (c.code !== 0) return { ok: false, why: "The copy has uncommitted changes on " + cur + " that could not be put aside, so it stayed there." };
-    saved = cur;
+  if (otherChat) {
+    const st = (await run("git", ["status", "--porcelain"])).out.split("\n").filter(Boolean).map((l) => l.slice(3).trim());
+    if (st.length) return { ok: false, why: "This copy has another chat's uncommitted changes on " + cur + " (" + st.slice(0, 5).join(", ") + (st.length > 5 ? ", …" : "") + "), so it stayed there. Start a new chat on the repository to get a copy of its own." };
   }
   const has = await run("git", ["rev-parse", "--verify", "-q", "refs/heads/" + want]);
   let s;
   if (has.code === 0) s = await run("git", ["switch", want]);
   else {
     let from = "";
-    if (otherChat && def) for (const r of ["refs/remotes/origin/" + def, "refs/heads/" + def]) { if ((await run("git", ["rev-parse", "--verify", "-q", r])).code === 0) { from = r.replace(/^refs\/(remotes|heads)\//, ""); break; } }
+    const def = otherChat ? await defaultBranch(run) : "";
+    if (def) for (const r of ["refs/remotes/origin/" + def, "refs/heads/" + def]) { if ((await run("git", ["rev-parse", "--verify", "-q", r])).code === 0) { from = r.replace(/^refs\/(remotes|heads)\//, ""); break; } }
     s = await run("git", ["switch", "-c", want, ...(from ? ["--no-track", from] : [])]);
   }
   if (s.code !== 0) return { ok: false, why: "The chat's own branch " + want + " could not be opened (" + String(s.err || "").trim().split("\n").pop().slice(0, 160) + "), so the copy stayed on " + (cur || "its branch") + "." };
-  return { ok: true, branch: want, moved: true, ...(saved ? { saved } : {}) };
+  return { ok: true, branch: want, moved: true };
 }
 /** Whether a branch may be pushed to from a chat: never GitHub's default branch (nor main or master). "" or the reason. */
 export function protectedWhy(branch, def) {
@@ -309,10 +308,10 @@ export async function localPushNow(run, { chat, message = "", auth = null } = {}
   }
   const sha = (await run("git", ["rev-parse", "HEAD"])).out.trim();
   const a = await gitAuth(auth, repo, true);
-  if (a.error) return { ok: false, why: "error: " + a.error, changed, sha, branch };
+  if (a.error) return { ok: false, why: "error: " + (noPushAccess(a.error) ? noPushText(repo) : a.error), changed, sha, branch };
   const p = await run("git", ["push", "-u", "origin", "HEAD:refs/heads/" + branch], { timeout: 120000, env: a.env });
   if (p.code !== 0) {
-    const why = /protected branch|GH006/i.test(p.err) ? "GitHub refused: " + branch + " is protected" : /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer commits on " + branch : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (a.env ? "GitHub refused the push with the person's GitHub connection (may they push to " + repo + "?)" : CONNECT_GITHUB) : "the push didn't go through";
+    const why = /protected branch|GH006/i.test(p.err) ? "GitHub refused: " + branch + " is protected" : /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer commits on " + branch : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (a.env ? (noPushAccess(p.err) ? noPushText(repo) : "GitHub refused the push with the person's GitHub connection (may they push to " + repo + "?)") : CONNECT_GITHUB) : "the push didn't go through";
     return { ok: false, why: "error: " + why, changed, sha, branch };
   }
   return { ok: true, pushed: !/Everything up-to-date/i.test(p.err + p.out), changed, sha, branch, repo };
