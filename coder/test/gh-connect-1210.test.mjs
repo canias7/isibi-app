@@ -14,8 +14,9 @@ const ROUTES = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url),
 
 test("GC1 the page's code: one connectGithub (GET /github/start, then GitHub in this window); Settings and the picker use it", () => {
   assert.match(PAGE, /async function connectGithub\(\) \{\s*const r = await call\('\/github\/start'\);\s*if \(r\.status === 200 && r\.data && r\.data\.url\) \{ location\.href = r\.data\.url;/);
-  assert.match(PAGE, /id="cdSetGhOn">Connect GitHub<\/button>/);
-  assert.match(PAGE, /id="cdSetGhOff">Disconnect<\/button>/);
+  // (Settings' Connect and Disconnect moved to the Connectors page: owner, 2026-12-11, gh-ui-1211.)
+  assert.ok(!/id="cdSetGhOn"/.test(PAGE) && !/id="cdSetGhOff"/.test(PAGE));
+  assert.match(PAGE, /data-act="ghon" id="cxGhConnect"/);
   assert.match(PAGE, /id="cdNlGhConnect" data-gh-connect>' \+ ICON\.gh \+ '<span>Connect GitHub<\/span><\/button>/);
   assert.equal(PAGE.includes("Connect GitHub in Settings"), false);
   assert.match(PAGE, /on\('#cdNlGhConnect, \[data-nl-ghc\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
@@ -71,23 +72,16 @@ async function site(browser, st) {
 }
 const openSettings = async (p) => { await p.click("#gfGear"); await p.click("#gfSettings"); await p.waitForSelector(".cd-settings #cdSetGh", { timeout: 10000 }); };
 
-test("GC3 browser: Settings' Connect GitHub starts the sign-in and comes back connected, as ana, with Disconnect", skip, async () => {
+test("GC3 browser: Settings has no Connect or Disconnect GitHub (owner, 2026-12-11): it points to the Connectors page", skip, async () => {
   const browser = await chromium.launch();
   try {
     const st = { connected: false, started: 0 };
     const { p, errors } = await site(browser, st);
     await openSettings(p);
-    assert.match(await p.textContent("#cdSetGh"), /Not connected/);
-    st.connected = true; // GitHub's return: the server has the connection now.
-    await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdSetGhOn")]);
-    assert.equal(st.started, 1);
-    await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
-    await openSettings(p);
-    assert.equal(await p.textContent("#cdSetGhLogin"), "ana");
-    await p.click("#cdSetGhOff");
-    await p.click(".cd-sure:not(.cd-settings) .cd-sure-yes, .cd-sure-box:not(.cd-settings) .cd-sure-yes");
-    for (let i = 0; i < 100 && st.connected; i++) await new Promise((ok) => setTimeout(ok, 50));
-    assert.equal(st.connected, false);
+    assert.match(await p.textContent("#cdSetGh"), /Connect it on the Connectors page/);
+    assert.equal(await p.$("#cdSetGhOn"), null);
+    assert.equal(await p.$("#cdSetGhOff"), null);
+    assert.equal(st.started, 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

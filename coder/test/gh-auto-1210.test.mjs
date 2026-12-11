@@ -245,15 +245,14 @@ test("GA13 desktop Schedule: a GitHub-event task never runs on the clock; fireEv
   assert.equal(runs[0].via, "github");
 });
 
-test("GA14 the page: Create PR back on the Changes card, asked first, through the runner's /git/pr; one set of buttons", () => {
+test("GA14 the page: no GitHub buttons on the Changes card (2026-12-11); Auto-fix and Code review per repository in Settings", () => {
+  // (The runner's /git/pr stays for the connector's tools; the page no longer calls it: gh-ui-1211.)
   assert.ok(LOCAL_PATHS.has("/git/pr"));
-  assert.match(PAGE, /btn\('push', 'Push'\) \+ \(pr \? '' : btn\('pr', 'Create PR'\)\)/);
-  assert.ok(!/btn\('pr', 'Pull request'\)/.test(PAGE), "the old Pull request button is gone (no duplicate)");
-  assert.match(PAGE, /askSure\('Create a draft pull request\?'/);
-  assert.match(PAGE, /localCall\('POST', '\/git\/pr'/);
-  assert.match(PAGE, /data-lpr="autofix"/);
-  assert.match(PAGE, /Auto-fix stopped after 3 tries in a row/);
-  assert.match(PAGE, /waiting for the desktop app/);
+  assert.ok(!/btn\('pr', 'Create PR'\)/.test(PAGE));
+  assert.ok(!/localCall\('POST', '\/git\/pr'/.test(PAGE));
+  assert.ok(!/data-lpr="autofix"/.test(PAGE));
+  assert.match(PAGE, /\[data-af-repo\]/);
+  assert.match(PAGE, /'autofix-repo'/);
   assert.match(PAGE, /\['github', 'GitHub event'\]/);
   assert.match(PAGE, /id="cdSetRv"/);
   assert.match(PAGE, /ghaHuman\(p\.id\)/);

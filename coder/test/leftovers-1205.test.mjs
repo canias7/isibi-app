@@ -172,9 +172,9 @@ test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect i
   await p.click(".cd-sure-yes");
   await p.waitForSelector(".cx-ghpanel", { state: "detached", timeout: 10000 });
   await p.waitForFunction(() => /GitHub was disconnected\./.test((document.querySelector(".cx") || document.body).textContent), null, { timeout: 10000 });
-  // The Connectors page: GitHub has left the list, with no button to bring it back.
+  // The Connectors page (2026-12-11): GitHub's row stays, with Connect, the only place to connect it again.
   assert.equal(await p.$('[data-row="github"]'), null);
-  assert.doesNotMatch(await p.textContent(".cx"), WALL);
+  assert.ok(await p.$("#cxGhRow #cxGhConnect"));
   await shot(p, "2-github-after-disconnect-connectors");
   await p.click('.cx [data-act="close"]');
   await p.waitForSelector(".cx", { state: "detached" });
@@ -187,10 +187,10 @@ test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect i
   assert.equal(await p.$$eval("button, a", (xs) => xs.filter((x) => /connect\s+(your\s+)?github/i.test(x.textContent)).length), 0);
   await shot(p, "2-github-after-disconnect-new-chat");
   // The words on the way there promise no way back: there is none on the page.
-  assert.match(card, /Chats on your computer don’t use it/); assert.match(card, /Once disconnected it leaves this list\./);
+  assert.match(card, /Used in GitHub workspaces\./);
   assert.match(ask, /Disconnect GitHub\?/);
   assert.doesNotMatch(ask, /until you connect again/);
-  assert.match(ask, /You can connect it again in Settings\./);
+  assert.match(ask, /You can connect it again on the Connectors page\./);
   assert.match(ask, /stays valid on GitHub: to cancel it there, remove Coder under GitHub's Settings > Applications > Authorized GitHub Apps/);
   assert.deepEqual(st.hits.filter((h) => /github\/disconnect/.test(h)), ["POST /api/coder/github/disconnect"]);
   assert.deepEqual(st.hits.filter((h) => /github\/(start|finish)/.test(h)), []);

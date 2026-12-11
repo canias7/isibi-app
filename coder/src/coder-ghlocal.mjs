@@ -12,7 +12,7 @@
 //
 // Stored (R2), small on purpose:
 //   coder/<uid>/gh-auto.json              the switches: { chats: { <chat>: { repo, pr, branch, autofix, tries, seen } },
-//                                          review: { <repo>: { on, inst } }, events: [ { id, repo, events } ] }
+//                                          review: { <repo>: { on, inst } }, autofix: { <repo>: { on } }, events: [ { id, repo, events } ] }
 //   coder/<uid>/gh-queue.json             { items: [...] } the commands waiting for the desktop app (at most QUEUE_MAX)
 //   coder/gh-auto-repos/<owner__repo>.json { uids: [...] } which accounts want news of a repository (one read per webhook)
 import { readAutofix, readMention, seenKeyOf, AUTOFIX_MAX, UNTRUSTED, MENTION, installationToken, profileKey } from "./coder-mentions.mjs";
@@ -44,11 +44,11 @@ const randomId = (now) => { const b = new Uint8Array(6); crypto.getRandomValues(
 /** An account's switches, always in shape. */
 export function stateOf(raw) {
   const s = raw && typeof raw === "object" ? raw : {};
-  return { chats: s.chats && typeof s.chats === "object" ? s.chats : {}, review: s.review && typeof s.review === "object" ? s.review : {}, events: Array.isArray(s.events) ? s.events : [], indexed: Array.isArray(s.indexed) ? s.indexed : [] };
+  return { chats: s.chats && typeof s.chats === "object" ? s.chats : {}, review: s.review && typeof s.review === "object" ? s.review : {}, autofix: s.autofix && typeof s.autofix === "object" ? s.autofix : {}, events: Array.isArray(s.events) ? s.events : [], indexed: Array.isArray(s.indexed) ? s.indexed : [] };
 }
 /** Whether anything is switched on (the page then has the desktop app look for commands). */
-export const anyOn = (s) => Object.values(s.chats).some((c) => c && (c.autofix || c.mention)) || Object.values(s.review).some((r) => r && r.on) || s.events.length > 0;
-const reposOf = (s) => [...new Set([...Object.values(s.chats).filter((c) => c && c.repo).map((c) => c.repo.toLowerCase()), ...Object.entries(s.review).filter(([, r]) => r && r.on).map(([k]) => k.toLowerCase()), ...s.events.map((e) => String(e.repo).toLowerCase())])];
+export const anyOn = (s) => Object.values(s.chats).some((c) => c && (c.autofix || c.mention)) || Object.values(s.review).some((r) => r && r.on) || Object.values(s.autofix || {}).some((r) => r && r.on) || s.events.length > 0;
+const reposOf = (s) => [...new Set([...Object.values(s.chats).filter((c) => c && c.repo).map((c) => c.repo.toLowerCase()), ...Object.entries(s.review).filter(([, r]) => r && r.on).map(([k]) => k.toLowerCase()), ...Object.entries(s.autofix || {}).filter(([, r]) => r && r.on).map(([k]) => k.toLowerCase()), ...s.events.map((e) => String(e.repo).toLowerCase())])];
 
 /** The repository index follows the switches: a repository is added or dropped only when that changed. */
 async function saveState(bucket, uid, s) {
@@ -143,9 +143,13 @@ export async function localGithubEvent(env, deps, event, p) {
     }
     // AUTO-FIX: a failed check, or the owner's review or review comment, on a pull request a chat has Auto-fix on for.
     if (fx) {
-      const id = Object.keys(s.chats).find((k) => { const c = s.chats[k]; return c && c.autofix && same(c.repo, repo) && c.branch === fx.branch; });
+      // (AUTO-FIX PER REPOSITORY, 2026-12-11: Settings > GitHub. With it on, a pull request in that repository is fixed in the
+      // chat that has its branch, or in a new local chat on the computer when none has; that chat then owns it: POST own.)
+      const repoOn = Object.entries(s.autofix || {}).some(([k, r]) => r && r.on && same(k, repo));
+      const id = Object.keys(s.chats).find((k) => { const c = s.chats[k]; return c && (c.autofix || repoOn) && same(c.repo, repo) && c.branch === fx.branch; });
       const c = id ? s.chats[id] : null;
       const ok = c && (fx.kind !== "review" || (login && same(fx.login, login)));
+      if (!c && repoOn && fx.branch && BRANCH_OK.test(fx.branch) && (fx.kind !== "review" || (login && same(fx.login, login)))) items.push({ kind: "fix", chat: "", repo, pr: fx.number || null, branch: fx.branch, text: fixText(fx).slice(0, 18000) });
       const sk = seenKeyOf(fx);
       const seen = c && Array.isArray(c.seen) ? c.seen : [];
       if (ok && !(sk && seen.includes(sk))) {
@@ -197,6 +201,7 @@ export async function queueSync(bucket, uid, done = []) {
  *   POST human          { chat }          the person wrote in the chat: its tries in a row start again
  *   POST own            { chat, repo, pr, branch }  a chat made for an @coder comment owns that pull request
  *   POST review         { repo, on }      code review for a repository
+ *   POST autofix-repo   { repo, on }      Auto-fix for every pull request in a repository (Settings > GitHub)
  *   POST events         { tasks: [ { id, repo, events } ] }  the desktop's GitHub-event Schedule tasks
  *   POST post           { kind: "review", repo, pr, sha, checkId, summary, comments } | { kind: "reply", repo, pr, body }
  *   GET  diff?repo&pr   the pull request's files and patches, for a review on the computer
@@ -206,14 +211,14 @@ export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = 
   const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
   if (!what && request.method === "GET") {
     const q = await getJson(bucket, ghQueueKey(uid), { items: [] });
-    return json({ ok: true, chats: s.chats, review: s.review, events: s.events, on: anyOn(s), waiting: (q.items || []).map((x) => ({ id: x.id, kind: x.kind, chat: x.chat || "", repo: x.repo, pr: x.pr || null, at: x.at })), eventNames: GH_EVENTS });
+    return json({ ok: true, chats: s.chats, review: s.review, autofix: s.autofix, events: s.events, on: anyOn(s), waiting: (q.items || []).map((x) => ({ id: x.id, kind: x.kind, chat: x.chat || "", repo: x.repo, pr: x.pr || null, at: x.at })), eventNames: GH_EVENTS });
   }
   if (what === "diff" && request.method === "GET") {
     const url = new URL(request.url);
     const repo = String(url.searchParams.get("repo") || ""), n = Number(url.searchParams.get("pr"));
     if (!REPO.test(repo) || !(n > 0)) return json({ error: "bad pull request" }, 400);
     const t = await userToken(env, bucket, uid, { fetchFn });
-    if (!t) return json({ error: "Connect GitHub in Settings first." }, 400);
+    if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
     const pr = await gh(t.token, "/repos/" + repo + "/pulls/" + n, { fetchFn }).catch(() => null);
     if (!pr || !pr.ok) return json({ error: "GitHub shows no pull request #" + n + " in " + repo }, 404);
     const f = await gh(t.token, "/repos/" + repo + "/pulls/" + n + "/files?per_page=100", { fetchFn }).catch(() => null);
@@ -254,7 +259,7 @@ export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = 
     if (b.on === true) {
       // (As the cloud's: the person must be able to push to it, and Coder's app must be installed there.)
       const t = await userToken(env, bucket, uid, { fetchFn });
-      if (!t) return json({ error: "Connect GitHub in Settings first." }, 400);
+      if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
       const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
       if (!acc.ok) return json({ error: "GitHub shows you no repository " + repo + ". Is Coder's GitHub App installed on it?" }, 400);
       if (acc.readOnly) return json({ error: "You can't push to " + repo + ", so Code review can't be turned on for it." }, 400);
@@ -262,6 +267,20 @@ export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = 
     } else delete s.review[repo];
     await saveState(bucket, uid, s);
     return json({ ok: true, review: s.review });
+  }
+  if (what === "autofix-repo") {
+    const repo = String(b.repo || "");
+    if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
+    if (b.on === true) {
+      const t = await userToken(env, bucket, uid, { fetchFn });
+      if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
+      const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
+      if (!acc.ok) return json({ error: "GitHub shows you no repository " + repo + ". Is Coder's GitHub App installed on it?" }, 400);
+      if (acc.readOnly) return json({ error: "You can't push to " + repo + ", so Auto-fix can't be turned on for it." }, 400);
+      s.autofix[repo] = { on: true };
+    } else for (const k of Object.keys(s.autofix)) if (same(k, repo)) delete s.autofix[k];
+    await saveState(bucket, uid, s);
+    return json({ ok: true, autofix: s.autofix });
   }
   if (what === "events") {
     const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 50).map((t) => ({ id: String((t && t.id) || "").slice(0, 80), repo: String((t && t.repo) || ""), events: (Array.isArray(t && t.events) ? t.events : []).map(String).filter((e) => EVENT_NAMES.has(e)) })).filter((t) => t.id && REPO.test(t.repo) && t.events.length);
@@ -275,7 +294,7 @@ export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = 
     if (b.kind === "reply") {
       // (As the person, with their own GitHub sign-in, marked as Coder's so auto-fix never takes it for theirs.)
       const t = await userToken(env, bucket, uid, { fetchFn });
-      if (!t) return json({ error: "Connect GitHub in Settings first." }, 400);
+      if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
       const r = await updatePullRequest(t.token, repo, n, { op: "comment", body: String(b.body || "").slice(0, 8000) }, { fetchFn });
       return json(r.error ? { error: r.error } : { ok: true });
     }

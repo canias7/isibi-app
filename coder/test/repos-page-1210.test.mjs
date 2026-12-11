@@ -16,7 +16,7 @@ const FN = PAGE.slice(PAGE.indexOf("  async function showRepos() {"), PAGE.index
 
 test("RP1 the page's code: the sidebar item, its page and route; no code review controls", () => {
   assert.ok(FN.length > 1500);
-  assert.match(PAGE, /id="cdSideRepos">' \+ ICON\.gh/);
+  assert.match(PAGE, /id="cdSideRepos"' \+ \(S\.github && !S\.github\.connected \? ' data-off="1"/);
   assert.match(PAGE, /on\(sd\.tools, '#cdSideRepos', 'click'/);
   assert.match(PAGE, /repositories: showRepos,/);
   assert.match(FN, /listPage\('repositories', 'Repositories'/);
@@ -65,18 +65,19 @@ async function site(browser, st, { desktop = true, path = "/" } = {}) {
 const withBrowser = async (fn) => { const b = await chromium.launch(); try { await fn(b); } finally { await b.close(); } };
 const openRepos = async (p) => { await p.click("#cdSideRepos"); await p.waitForSelector(".cd-page .cd-repos-page", { timeout: 10000 }); };
 
-test("RP2 browser: not connected, the page offers Connect GitHub, which starts the sign-in", skip, () => withBrowser(async (browser) => {
+test("RP2 browser: not connected, Repositories is greyed out and a click opens Connectors, with GitHub's Connect (owner, 2026-12-11)", skip, () => withBrowser(async (browser) => {
   const st = { connected: false, started: 0 };
   const { p, errors } = await site(browser, st);
   assert.match(await p.textContent("#cdSideRepos"), /Repositories/);
   assert.ok(await p.$("#cdSideRepos svg"), "GitHub icon");
-  await openRepos(p);
-  assert.match(p.url(), /\/repositories$/);
-  assert.match(await p.textContent(".cd-page"), /Repositories/);
-  await p.waitForSelector("#cdRpConnect");
+  assert.equal(await p.getAttribute("#cdSideRepos", "data-off"), "1");
+  assert.match(await p.getAttribute("#cdSideRepos", "class"), /is-off/);
+  await p.click("#cdSideRepos");
+  await p.waitForSelector(".cx #cxGhConnect", { timeout: 10000 });
+  assert.equal(await p.$(".cd-page .cd-repos-page"), null);
   await shot(p, "not-connected");
   st.connected = true;
-  await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdRpConnect")]);
+  await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cxGhConnect")]);
   assert.equal(st.started, 1);
   assert.deepEqual(errors, []);
 }));
@@ -88,7 +89,7 @@ test("RP3 browser: connected, the page lists the repositories; a click clones it
   await p.waitForSelector('[data-rp-repo="ana/shop"]', { timeout: 10000 });
   const text = await p.textContent(".cd-repos-page");
   assert.match(text, /Signed in as ana\./);
-  assert.match(text, /Disconnect GitHub/);
+  assert.doesNotMatch(text, /Disconnect GitHub|Connect GitHub/);
   assert.match(text, /Or open any public repository/);
   assert.match(text, /Add repositories on GitHub/);
   assert.doesNotMatch(text, /review/i);
@@ -135,14 +136,13 @@ test("RP5 browser: outside the desktop app the rows are off and the page says to
   assert.deepEqual(errors, []);
 }));
 
-test("RP6 browser: Disconnect GitHub on the page asks, then the page shows Connect GitHub", skip, () => withBrowser(async (browser) => {
+test("RP6 browser: the page has no Disconnect GitHub (it is on the Connectors page only, 2026-12-11)", skip, () => withBrowser(async (browser) => {
   const st = { connected: true, started: 0 };
   const { p, errors } = await site(browser, st);
   await openRepos(p);
-  await p.waitForSelector("#cdRpDisconnect", { timeout: 10000 });
-  await p.click("#cdRpDisconnect");
-  await p.click(".cd-sure:not(.cd-in-page) .cd-sure-yes");
-  await p.waitForSelector("#cdRpConnect", { timeout: 10000 });
-  assert.equal(st.connected, false);
+  await p.waitForSelector('[data-rp-repo="ana/shop"]', { timeout: 10000 });
+  assert.equal(await p.$("#cdRpDisconnect"), null);
+  assert.equal(await p.$("#cdRpConnect"), null);
+  assert.equal(await p.getAttribute("#cdSideRepos", "data-off"), null);
   assert.deepEqual(errors, []);
 }));

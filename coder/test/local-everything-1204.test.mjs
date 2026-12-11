@@ -184,7 +184,8 @@ test("LE6 tools page: the cloud-only rows (RemoteTrigger, Undo) are hidden, not 
   assert.equal(SHOWN_TOOL_GROUPS.includes("Scheduling"), true);
   for (const id of ["bash", "read", "write", "artifact", "browser", "agent", "enterworktree"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id), id);
   // The GitHub card on Connectors (shown only while GitHub is connected) says what it is for now.
-  assert.match(PAGE, /Chats on your computer don’t use it: there Coder works with your own <code>git<\/code> and <code>gh<\/code>\./);
+  // (The GitHub connector's text, 2026-12-11: "Used in GitHub workspaces.")
+  assert.match(PAGE, /Used in GitHub workspaces\./);
 });
 
 // ── 7. SHARE, RENAME, ARCHIVE, DELETE ─────────────────────────────────────────────────────────────────────────────────────

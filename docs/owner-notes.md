@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: No GitHub buttons anywhere; GitHub is connected on the Connectors page only
+
+- **The chat:** the GitHub part of the Changes card is gone (Push, Create PR, Pull, "GitHub has newer changes", the pull
+  request's row with its Auto-fix switch). So are "Pull request #N" in the chat's header and "#N" on Recents rows. The GitHub
+  and folder icons on Recents stay. Coder does GitHub's work itself, through the GitHub connector's tools.
+- **Connectors:** the GitHub row is always in the list. Not connected, it has a Connect button. Connected, its page shows its
+  tools and Disconnect. Its text now just says "Used in GitHub workspaces."
+- **Repositories (sidebar):** greyed out while GitHub isn't connected; a click opens Connectors. The Repositories page no longer
+  has Connect or Disconnect GitHub.
+- **Settings → GitHub:** only Code review On/Off and Auto-fix On/Off, per repository ("Add a repository…" adds a row). Auto-fix
+  per repository is new: a failing check or your review comments on any pull request in that repository are fixed on your
+  computer, in the chat that has its branch, or in a new local chat when none has.
+- **Kept:** the repository and branch picker at the start of a chat (it still has its own Connect GitHub when not connected),
+  GitHub-event scheduled tasks, and the Repositories page.
+- Tests: `coder/test/gh-ui-1211.test.mjs`, and the older GitHub tests updated to match.
+
 ## 2026-12-10: Repositories no longer says "Connect GitHub" while GitHub is connected
 
 - **What you saw:** in the desktop app, a little after start with a chat open, Repositories said "Connect GitHub to see your

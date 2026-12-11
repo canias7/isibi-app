@@ -326,7 +326,7 @@
 
   // DISCONNECT GITHUB (like the reference app's, under its connectors): Coder forgets its copy of the sign-in; it is not cancelled
   // on GitHub (the reference app: "the token remains valid on GitHub. To invalidate the token itself, revoke it on GitHub").
-  const GH_OFF_TEXT = 'Coder forgets its copy of your GitHub sign-in. You can connect it again in Settings. The sign-in itself stays valid on GitHub: to cancel it there, remove Coder under GitHub\'s Settings > Applications > Authorized GitHub Apps.';
+  const GH_OFF_TEXT = 'Coder forgets its copy of your GitHub sign-in. You can connect it again on the Connectors page. The sign-in itself stays valid on GitHub: to cancel it there, remove Coder under GitHub\'s Settings > Applications > Authorized GitHub Apps.';
   // CONNECT GITHUB AGAIN (live test, 2026-12-10: the local repository picker pointed to Settings, which had no way to connect):
   // the server's GitHub App sign-in (GET /github/start), opened in this window. In the desktop app GitHub's sign-in pages stay in
   // the window (desktop/links.js GITHUB_INSIDE) and its return comes back here with ?github=connected.
@@ -379,7 +379,7 @@
     if (!force && !ghStale()) return Promise.resolve(true);
     if (S.ghAsk) return S.ghAsk;
     S.ghAsk = call('/github').then((g) => {
-      if (g && g.status === 200 && g.data) { S.github = g.data; S.ghAt = Date.now(); S.ghFail = false; return true; }
+      if (g && g.status === 200 && g.data) { const was = !!(S.github && S.github.connected); S.github = g.data; S.ghAt = Date.now(); S.ghFail = false; if (was !== !!g.data.connected) drawSide(); return true; }
       S.ghFail = true; return ghKnown();
     }, () => { S.ghFail = true; return ghKnown(); }).finally(() => { S.ghAsk = null; });
     return S.ghAsk;
@@ -502,9 +502,8 @@
         return;
       }
       if (!gh.connected) {
-        body.innerHTML = '<div class="cd-repos-page"><p class="cd-sub">Connect GitHub to see your repositories here and start a chat in one.</p>' +
-          '<button type="button" class="cd-btn" id="cdRpConnect">' + ICON.gh + ' Connect GitHub</button>' + (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') + '</div>';
-        body.querySelector('#cdRpConnect').onclick = async (e) => { e.currentTarget.disabled = true; if (!(await connectGithub())) { err = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; paint(); } };
+        // (Connect GitHub lives on the Connectors page only: owner, 2026-12-11.)
+        body.innerHTML = '<div class="cd-repos-page"><p class="cd-sub" id="cdRpNotConn">GitHub isn’t connected. Connect it on the Connectors page to see your repositories here.</p>' + (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') + '</div>';
         return;
       }
       const busy = (S.local && S.local.cloning) || '';
@@ -513,7 +512,6 @@
         : repos.length ? '<div class="cd-repos">' + repos.map(row).join('') + '</div>' : '<p class="cd-sub">Coder can’t see any repositories yet.</p>';
       body.innerHTML = '<div class="cd-repos-page">' +
         '<p class="cd-sub">Signed in as <b>' + esc(gh.login || '') + '</b>. Coder will work on its own branch and never touch your main branch.</p>' +
-        '<p class="cd-sub cd-gh-off"><button type="button" class="cd-btn-2" id="cdRpDisconnect">Disconnect GitHub</button></p>' +
         (can ? '' : '<p class="cd-sub" id="cdRpNeedDesktop">Open the desktop app to work on a repository.</p>') +
         list +
         '<form class="cd-open" id="cdRpOpenForm"><label for="cdRpOpenRepo">Or open any public repository</label>' +
@@ -521,7 +519,6 @@
         (gh.install ? '<a class="cd-btn-2" href="' + esc(gh.install) + '" target="_blank" rel="noopener">Add repositories on GitHub</a>' : '') +
         (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') + '</div>';
       const n = body.querySelector('#cdRpOpenRepo'); if (n && typed) n.value = typed;
-      body.querySelector('#cdRpDisconnect').onclick = async () => { await disconnectGithub(); paint(); };
       body.querySelectorAll('[data-rp-repo]').forEach((b) => { b.onclick = () => open(b.dataset.rpRepo); });
       body.querySelector('#cdRpOpenForm').onsubmit = (e) => {
         e.preventDefault();
@@ -1514,15 +1511,12 @@
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
-        // GITHUB (live test, 2026-12-10): connect it here (for the repository picker and pull requests), see who, disconnect.
+        // GITHUB (owner, 2026-12-11): only Code review and Auto-fix, per repository. Connecting and disconnecting GitHub is on
+        // the Connectors page only.
         '<div class="cd-set-head">GitHub</div>' +
         (!ghKnown() ? '<div class="cd-set-row" id="cdSetGh">' + ghUnknownHTML('cdSetGh') + '</div>' : S.github.connected
-          ? '<div class="cd-set-row" id="cdSetGh"><span><b>Connected</b><br>As <b id="cdSetGhLogin">' + esc(S.github.login || '') + '</b>. Used to list and clone your repositories.</span><button type="button" class="cd-set-btn" id="cdSetGhOff">Disconnect</button></div>'
-          : '<div class="cd-set-row" id="cdSetGh"><span><b>Not connected</b><br>Connect GitHub to list and clone your repositories.</span><button type="button" class="cd-set-btn" id="cdSetGhOn">Connect GitHub</button></div>') +
-        // CODE REVIEW, PER REPOSITORY (owner, 2026-12-10, back for local): a pull request opened or pushed to in a repository
-        // with it on is reviewed on this computer while the desktop app is open; findings are posted as comments, never an
-        // approval or a block, with the Coder Review check. (No Repositories page on this version: the switch lives here.)
-        (S.github && S.github.connected ? '<div id="cdSetRvBox">' + rvSetHTML() + '</div>' : '') +
+          ? '<div id="cdSetRvBox">' + rvSetHTML() + '</div>'
+          : '<p class="cd-set-fact" id="cdSetGh">GitHub isn’t connected. Connect it on the Connectors page to turn on Code review and Auto-fix for a repository.</p>') +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -1598,10 +1592,8 @@
       const $ = (id) => box.querySelector('#' + id);
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
-      { const on = $('cdSetGhOn'), off = $('cdSetGhOff'), again = $('cdSetGhRetry');
-        if (again) again.onclick = () => { S.ghFail = false; paint(); ghEnsure(true).then(() => { if (box.isConnected) paint(); }); };
-        if (on) on.onclick = async () => { on.disabled = true; if (!(await connectGithub())) { err = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; paint(); } };
-        if (off) off.onclick = async () => { await disconnectGithub(); if (!(S.github && S.github.connected)) { note = 'GitHub was disconnected.'; err = ''; } paint(); }; }
+      { const again = $('cdSetGhRetry');
+        if (again) again.onclick = () => { S.ghFail = false; paint(); ghEnsure(true).then(() => { if (box.isConnected) paint(); }); }; }
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       rcSettingsWire(box, paint);
       rvSetWire(box);
@@ -1835,8 +1827,10 @@
     // THIS COMPUTER'S CONNECTORS (2026-12-09): in the desktop app, the MCP servers a chat on this computer runs, for the folder
     // of the open chat (or the latest chat here), read from its runner: local-mcp.mjs.
     st.lm = { p: DESKTOP_LOCAL ? mcpTarget() : null, servers: null, err: '' };
-    // (The GitHub connector's tools and the owner's choices for them; no row when GitHub is not signed in.)
+    // (The GitHub connector's tools and the owner's choices for them. Its row is always there, owner 2026-12-11: Connect while
+    // GitHub isn't connected; this page is the only place GitHub is connected or disconnected.)
     const gh = { rows: [], choices: {}, busy: '' };
+    if (!ghKnown() || ghStale()) await ghEnsure();
     if (S.github && S.github.connected) { const t = await call('/tool-choices'); if (t.status === 200 && t.data && Array.isArray(t.data.github)) { gh.rows = t.data.github; gh.choices = t.data.choices || {}; } }
     const ghOn = () => !!(S.github && S.github.connected && gh.rows.length);
     const GH_NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
@@ -1853,12 +1847,14 @@
     const typeCell = (c) => '<span class="cx-type">Web</span>' + (c.custom ? '<span class="cx-pill">Custom</span>' : '');
     const listView = () => {
       const added = new Set(list.map((c) => c.url));
-      const ghRow = st.tab === 'yours' && ghOn() && match({ name: 'GitHub', url: 'github built in' }) ? '<div class="cx-row cx-click cx-gh" data-row="github" tabindex="0"><div class="cx-name"><span class="cx-badge cx-ghmark">' + GH_MARK(26) + '</span><span><span>GitHub</span><span class="cx-about">Pull requests, review comments, auto-fix, your repositories</span></span></div><div class="cx-tcol"><span class="cx-type">Built in</span></div><div class="cx-scol cx-ghstat"><span class="cx-conn">Connected</span><span class="cx-about">as ' + esc(S.github.login || '') + '</span></div></div>' : '';
+      const ghIn = !!(S.github && S.github.connected);
+      const ghRow = st.tab === 'yours' && ghKnown() && match({ name: 'GitHub', url: 'github built in' }) ? '<div class="cx-row' + (ghOn() ? ' cx-click' : '') + ' cx-gh" id="cxGhRow"' + (ghOn() ? ' data-row="github" tabindex="0"' : '') + '><div class="cx-name"><span class="cx-badge cx-ghmark">' + GH_MARK(26) + '</span><span><span>GitHub</span><span class="cx-about">Used in GitHub workspaces.</span></span></div><div class="cx-tcol"><span class="cx-type">Built in</span></div><div class="cx-scol cx-ghstat">' +
+        (ghIn ? '<span class="cx-conn">Connected</span><span class="cx-about">as ' + esc(S.github.login || '') + '</span>' : '<button type="button" class="cx-btn cx-btn-dark" data-act="ghon" id="cxGhConnect"' + (st.busy === 'github' ? ' disabled' : '') + '>' + (st.busy === 'github' ? 'Connecting…' : 'Connect') + '</button>') + '</div></div>' : '';
       const rows = ghRow + (st.tab === 'yours'
         ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol">' + statusCell(c) + '</div></div>').join('')
         : catalog.filter((k) => !added.has(k.url) && match(k)).map((k, i, all) => (i === 0 || all[i - 1].group !== k.group ? '<div class="cx-group-h">' + esc(k.group || '') + '</div>' : '') + '<div class="cx-row"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol"><button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(k.url) + '" data-name="' + esc(k.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === k.url ? 'Connecting…' : 'Connect') + '</button></div></div>').join(''));
       const soon = st.tab === 'discover' ? later.filter(match).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
-      const empty = st.tab === 'yours' ? (list.length || ghOn() ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add for any MCP server.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
+      const empty = st.tab === 'yours' ? (list.length || ghKnown() ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add for any MCP server.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
       return '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
         '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>' +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
@@ -1979,7 +1975,7 @@
     const ghView = () => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
       '<div class="cx-ghpanel"><div class="cx-dhead"><div class="cx-name cx-dname"><span class="cx-badge cx-ghmark">' + GH_MARK(22) + '</span><span>GitHub</span></div><div class="cx-dacts">' +
       '<button type="button" class="cx-btn" data-act="ghoff">Disconnect</button></div></div>' +
-      '<p class="cx-desc">Connected with your GitHub sign-in' + (S.github && S.github.login ? ' as <b>' + esc(S.github.login) + '</b>' : '') + '. Chats on your computer don’t use it: there Coder works with your own <code>git</code> and <code>gh</code>. These ' + gh.rows.length + ' tools were for cloud chats, which are paused. Built in. Once disconnected it leaves this list.</p>' +
+      '<p class="cx-desc">Connected with your GitHub sign-in' + (S.github && S.github.login ? ' as <b>' + esc(S.github.login) + '</b>' : '') + '. Used in GitHub workspaces.</p>' +
       (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
       '<div class="cx-ph">Tools</div><p class="cx-desc">For each tool: ask you first, always allow it, or never use it. Your permission rules come first: they can name these tools as <code>mcp__github__push_branch</code>, or all of them as <code>mcp__github</code>.</p>' +
       '<div class="cd-tl-card cx-ghtools">' + gh.rows.map(ghToolRow).join('') + '</div></div>';
@@ -2108,6 +2104,7 @@
         return paint();
       }
       // (GitHub, built in: disconnected through the GitHub sign-in's own Disconnect, which asks first.)
+      if (what === 'ghon') { st.busy = 'github'; st.note = ''; paint(); if (!(await connectGithub())) { st.busy = ''; st.note = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; } return paint(); }
       if (what === 'ghoff') { await disconnectGithub(); if (!(S.github && S.github.connected)) { st.open = ''; st.note = 'GitHub was disconnected.'; } return paint(); }
       if (what === 'connect') {
         const k = catalog.find((y) => y.url === b.getAttribute('data-url'));
@@ -5597,7 +5594,6 @@
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
-      (p && p.pr && p.pr.url ? '<a class="cd-pr" href="' + esc(p.pr.url) + '" target="_blank" rel="noopener">Pull request #' + esc(p.pr.number) + '</a>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
       (p && (lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
@@ -5663,7 +5659,8 @@
       // THE SIDEBAR'S OTHER ITEMS (the owner, 2026-11-23, with a picture of the reference app's sidebar: "under repo ... put plugins
       // with a drop down and it has connectors, skills, etc"): Plugins (folds open) and More (owner: no Search or Artifacts).
       // (REPOSITORIES, back under New chat: the owner, 2026-12-10.)
-      '<button type="button" class="gf-nav" id="cdSideRepos">' + ICON.gh.replace('width="16" height="16"', 'width="18" height="18"') + 'Repositories</button>' +
+      // (GREYED OUT WHILE GITHUB ISN'T CONNECTED, owner 2026-12-11: a click opens Connectors, where GitHub is connected.)
+      '<button type="button" class="gf-nav' + (S.github && !S.github.connected ? ' is-off' : '') + '" id="cdSideRepos"' + (S.github && !S.github.connected ? ' data-off="1" title="Connect GitHub on the Connectors page first"' : '') + '>' + ICON.gh.replace('width="16" height="16"', 'width="18" height="18"') + 'Repositories</button>' +
       (sharedView ? '' :
         // (PAGES AND SCHEDULE, right under Repositories.)
         '<button type="button" class="gf-nav" id="cdSidePages"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.pages + 'Pages</button>' +
@@ -5699,7 +5696,7 @@
   const row = (x) =>
       '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' +
         '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + x.repo.split('/').pop()) + '</span>' +
-        (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : x.pr ? '<em class="gf-prn">#' + esc(x.pr) + '</em>' : '') +
+        (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
@@ -5715,7 +5712,7 @@
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
-    on(sd.tools, '#cdSideRepos', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showRepos(); });
+    on(sd.tools, '#cdSideRepos', 'click', () => { if (S.phase === 'shared') location.href = '/'; else if (S.github && !S.github.connected) showConnectors(); else showRepos(); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
     on(sd.tools, '#cdSidePlugins', 'click', () => { S.sidePlugins = !S.sidePlugins; drawSide(); });
@@ -10859,18 +10856,12 @@
     return s;
   }
   const ghaChat = (id) => (GHA.state && GHA.state.chats && GHA.state.chats[id]) || null;
-  const ghaWaiting = (id) => ((GHA.state && GHA.state.waiting) || []).filter((x) => x.chat === id).length;
   /** The person wrote in a chat that has Auto-fix on: its tries in a row start again (the 3-in-a-row cap). */
   function ghaHuman(id) {
     const c = ghaChat(id);
     if (!c || !(c.tries || c.capped)) return;
     c.tries = 0; delete c.capped;
     call('/gh-auto/human', { method: 'POST', body: JSON.stringify({ chat: id }) }).catch(() => {});
-  }
-  async function ghaAutofix(id, on) {
-    const r = await call('/gh-auto/autofix', { method: 'POST', body: JSON.stringify({ chat: id, on }) }).catch(() => null);
-    if (!r || r.status !== 200) return note((r && r.data && r.data.error) || 'Auto-fix could not be changed.');
-    await ghaLoad(); draw();
   }
   // THE GITHUB-EVENT TASKS ON THIS COMPUTER, told to the Worker so it queues their events (after each change on Schedule).
   async function ghaSyncEvents() {
@@ -10946,6 +10937,13 @@
       await DESKTOP_SCHED.event({ task: c.task, repo: c.repo, event: c.event, text: c.text }).catch(() => null);
       lscChanged(); return true;
     }
+    if (c.kind === 'fix' && !c.chat) {
+      // AUTO-FIX PER REPOSITORY (2026-12-11, Settings > GitHub): no chat has this pull request's branch yet, so a new local chat on
+      // it does the fix, and owns the pull request from then on (its next fixes go to it).
+      const id = await ghaNewChat(c.repo, c.branch, c.text, 'Auto-fix' + (c.pr ? ' #' + c.pr : '')).catch((er) => { note('Auto-fix on ' + c.repo + ': ' + ipcWhy(er)); return ''; });
+      if (id && c.pr) await call('/gh-auto/own', { method: 'POST', body: JSON.stringify({ chat: id, repo: c.repo, pr: c.pr, branch: c.branch }) }).catch(() => null);
+      return true;
+    }
     if (c.kind === 'fix') {
       // (Its chat is on another computer, or gone: left for the app that has it; dropped once it is gone everywhere.)
       if (!ghaHave(c.chat)) return !(S.projects || []).some((x) => x.id === c.chat);
@@ -10988,12 +10986,20 @@
       if (done) GHA.done.push(c.id);
     }
   }
+  // CODE REVIEW AND AUTO-FIX, PER REPOSITORY (owner, 2026-12-11; src/coder-ghlocal.mjs /gh-auto/review and /gh-auto/autofix-repo).
+  // Code review: a pull request opened or pushed to is reviewed on this computer while the desktop app is open; findings are
+  // posted as comments, never an approval or a block. Auto-fix: a failing check or your review comments on a pull request are
+  // fixed in the chat that has its branch, or in a new local chat. Each repository has its own On/Off for both.
   function rvSetHTML() {
-    const rv = (GHA.state && GHA.state.review) || {}, on = Object.keys(rv).filter((k) => rv[k] && rv[k].on);
-    const repos = (S.repos || []).map((r) => r.full_name || r.repo || r.name).filter((n) => n && !on.includes(n));
-    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review</b><br>Pull requests in these repositories are reviewed on this computer while the desktop app is open. Findings are posted as comments; never an approval or a block.</span></div>' +
-      on.map((r) => '<div class="cd-set-row cd-set-rvrow"><span><code>' + esc(r) + '</code></span><select data-rv-repo="' + esc(r) + '" aria-label="Code review for ' + esc(r) + '"><option value="on" selected>On</option><option value="off">Off</option></select></div>').join('') +
-      '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Turn code review on for a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Turn it on for a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select></div>' +
+    const rv = (GHA.state && GHA.state.review) || {}, af = (GHA.state && GHA.state.autofix) || {};
+    const isOn = (m, r) => Object.keys(m).some((k) => k.toLowerCase() === r.toLowerCase() && m[k] && m[k].on);
+    const shown = [...new Set([...Object.keys(rv).filter((k) => rv[k] && rv[k].on), ...Object.keys(af).filter((k) => af[k] && af[k].on), ...(GHA.rvExtra || [])])];
+    const repos = (S.repos || []).map((r) => r.full_name || r.repo || r.name).filter((n) => n && !shown.some((x) => x.toLowerCase() === n.toLowerCase()));
+    const sel = (kind, r, on, label) => '<select data-' + kind + '-repo="' + esc(r) + '" aria-label="' + label + ' for ' + esc(r) + '"><option value="on"' + (on ? ' selected' : '') + '>On</option><option value="off"' + (on ? '' : ' selected') + '>Off</option></select>';
+    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Code review: pull requests are reviewed on this computer while the desktop app is open, with findings posted as comments, never an approval or a block. Auto-fix: failing checks and your review comments on a pull request are fixed on this computer.</span></div>' +
+      (shown.length ? '<div class="cd-set-row cd-set-rvrow cd-set-rvhead"><span></span><span class="cd-set-rvcols"><span>Code review</span><span>Auto-fix</span></span></div>' : '') +
+      shown.map((r) => '<div class="cd-set-row cd-set-rvrow" data-gh-repo-row="' + esc(r) + '"><span><code>' + esc(r) + '</code></span><span class="cd-set-rvcols">' + sel('rv', r, isOn(rv, r), 'Code review') + sel('af', r, isOn(af, r), 'Auto-fix') + '</span></div>').join('') +
+      '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Add a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Add a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select></div>' +
       (GHA.rvErr ? '<p class="cd-set-err" role="alert">' + esc(GHA.rvErr) + '</p>' : '');
   }
   function rvSetWire(box) {
@@ -11002,15 +11008,16 @@
     const paint = () => { const el = box.querySelector('#cdSetRvBox'); if (!el || !box.isConnected) return; const h = rvSetHTML(); if (el.innerHTML !== h) { el.innerHTML = h; rvSetWire(box); } };
     if (!GHA.state && !GHA.rvAsked) { GHA.rvAsked = true; ghaLoad().then(paint); }
     if (S.repos == null && !GHA.reposAsked) { GHA.reposAsked = true; call('/github/repos').then((r) => { S.repos = (r.status === 200 && r.data && r.data.repos) || []; paint(); }).catch(() => {}); }
-    const set = async (repo, on) => {
-      const r = await call('/gh-auto/review', { method: 'POST', body: JSON.stringify({ repo, on }) }).catch(() => null);
+    const set = async (path, repo, on) => {
+      const r = await call('/gh-auto/' + path, { method: 'POST', body: JSON.stringify({ repo, on }) }).catch(() => null);
       GHA.rvErr = r && r.status === 200 ? '' : (r && r.data && r.data.error) || 'It could not be changed.';
       await ghaLoad();
       if (box.isConnected) paint();
     };
-    box.querySelectorAll('[data-rv-repo]').forEach((el) => { el.onchange = () => set(el.getAttribute('data-rv-repo'), el.value === 'on'); });
+    box.querySelectorAll('[data-rv-repo]').forEach((el) => { el.onchange = () => set('review', el.getAttribute('data-rv-repo'), el.value === 'on'); });
+    box.querySelectorAll('[data-af-repo]').forEach((el) => { el.onchange = () => set('autofix-repo', el.getAttribute('data-af-repo'), el.value === 'on'); });
     const pick = box.querySelector('#cdSetRvPick');
-    if (pick) pick.onchange = () => { if (pick.value) set(pick.value, true); };
+    if (pick) pick.onchange = () => { if (pick.value) { GHA.rvExtra = [...new Set([...(GHA.rvExtra || []), pick.value])]; paint(); } };
   }
   async function rcTick() {
     if (GLOOPY || !DESKTOP_REMOTE || RC.busy) return;
@@ -11427,78 +11434,16 @@
     const L = S.lpr;
     if (!isLocalChat() || !L || !S.project || L.id !== S.project.id || !L.changes || !L.changes.repo) return '';
     const c = L.changes;
-    if (!c.files.length && !c.gh) return '';
+    if (!c.files.length) return '';
     return '<div class="cd-lpr" id="cdLpr">' +
       (c.files.length ? '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" title="See the changes">' + lprNum(c.add, c.del) + '</button></div>' +
       '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' : '') +
-      lprGitHubHTML(c.gh) +
       (L.waiting ? '<p class="cd-lpr-wait" id="cdLprWait" role="status">Your comments will be sent when Coder finishes.</p>' : '') +
     '</div>';
   }
-  // GITHUB ON THE CARD (2026-12-10, the owner's plan C and E): for a folder whose origin is on github.com, what isn't on GitHub
-  // yet (uncommitted files and commits not pushed) with Push and Pull request, GitHub's newer commits with Pull, or "Up to date
-  // with GitHub". Each runs only from the person's own click (local-git.mjs /git/push, /git/pull).
-  function lprGitHubHTML(g) {
-    if (!g || !g.repo) return '';
-    const L = S.lpr || {}, busy = L.ghBusy || '';
-    const n = (Number(g.dirty) || 0) + (Number(g.ahead) || 0), behind = Number(g.behind) || 0;
-    const btn = (a, l) => '<button type="button" class="cd-hbtn' + (a === 'pr' ? ' cd-lpr-pr' : '') + '" data-lpr="' + a + '"' + (busy ? ' disabled' : '') + (busy === a ? ' aria-busy="true"' : '') + '>' + (busy === a ? (a === 'pull' ? 'Pulling…' : a === 'pr' ? 'Creating PR…' : 'Pushing…') : l) + '</button>';
-    // CREATE PR IS BACK (owner, 2026-12-10), as one set with Push: Push sends the work to GitHub; Create PR asks first, then
-    // pushes the chat's own branch and opens a DRAFT pull request through Coder's server. Once the chat has a pull request,
-    // its row shows instead, with Auto-fix (off until turned on).
-    const p = S.project || {}, pr = p.pr && p.pr.url ? p.pr : null;
-    return '<div class="cd-lpr-gh" id="cdLprGh">' +
-      '<div class="cd-lpr-h">' + ICON.gh + '<span class="cd-ell">' + esc(g.repo) + '</span></div>' +
-      (behind ? '<p class="cd-lpr-wait" id="cdGhBehind">GitHub has newer changes</p><div class="cd-lpr-ghbtns">' + btn('pull', 'Pull') + '</div>' : '') +
-      (n ? '<p class="cd-lpr-wait" id="cdGhAhead">' + n + ' change' + (n === 1 ? '' : 's') + ' not on GitHub yet</p><div class="cd-lpr-ghbtns">' + btn('push', 'Push') + (pr ? '' : btn('pr', 'Create PR')) + '</div>' : '') +
-      (pr ? lprPrRowHTML(p, pr) : '') +
-      (!n && !behind ? '<p class="cd-lpr-wait" id="cdGhClean">Up to date with GitHub</p>' : '') +
-      (L.ghNote ? '<p class="cd-lpr-wait" role="status" id="cdGhNote">' + esc(L.ghNote) + '</p>' : '') +
-      (L.ghErr ? '<p class="cd-errline" role="alert" id="cdGhErr">' + esc(L.ghErr) + '</p>' : '') +
-    '</div>';
-  }
-  /** The chat's pull request: its link, Auto-fix's switch, and what waits for the desktop app. */
-  function lprPrRowHTML(p, pr) {
-    const c = ghaChat(p.id), on = !!(c && c.autofix), w = ghaWaiting(p.id);
-    return '<div class="cd-lpr-prrow" id="cdLprPr"><div class="cd-lpr-prt"><span class="cd-lpr-ic" aria-hidden="true">⇄</span><a href="' + esc(pr.url) + '" target="_blank" rel="noopener">Pull request #' + esc(pr.number) + '</a></div>' +
-      '<button type="button" class="cd-lpr-mi" data-lpr="autofix" role="switch" aria-checked="' + on + '" id="cdLprAf"><span>Auto-fix<small>Fix failing checks and your review comments, here on this computer</small></span><span class="cd-lpr-tog' + (on ? ' on' : '') + '"></span></button>' +
-      (on && c.capped ? '<p class="cd-lpr-wait" id="cdLprAfCap">Auto-fix stopped after 3 tries in a row. Write in the chat to let it go on.</p>' : '') +
-      (w ? '<p class="cd-lpr-wait" id="cdLprAfWait">' + w + ' waiting for the desktop app' + (DESKTOP_REMOTE ? '' : ' (open it on your computer)') + '</p>' : '') +
-    '</div>';
-  }
-  async function lprGh(a) {
-    const L = S.lpr, p = S.project;
-    if (!L || L.ghBusy || !p) return;
-    if (a === 'autofix') { const c = ghaChat(p.id); return ghaAutofix(p.id, !(c && c.autofix)); }
-    if (a === 'pr') {
-      // (IT ALWAYS ASKS FIRST: nothing goes to GitHub without the person's yes.)
-      const repo = (L.changes && L.changes.gh && L.changes.gh.repo) || 'GitHub';
-      if (!(await askSure('Create a draft pull request?', 'Coder commits this chat’s changes on its own branch, pushes that branch to ' + repo + ' and opens a draft pull request. Nothing is pushed to the default branch.', 'Create PR'))) return;
-      L.ghBusy = 'pr'; L.ghErr = ''; L.ghNote = ''; draw();
-      const r = await localCall('POST', '/git/pr', { title: p.title || '' }).catch(() => null);
-      if (S.lpr !== L) return;
-      L.ghBusy = '';
-      const b = (r && r.body) || {};
-      if (!b.ok) L.ghErr = b.error || 'The pull request could not be created.';
-      else {
-        L.ghNote = (b.existed ? 'Pull request #' : 'Draft pull request #') + b.number + (b.existed ? ' is already open.' : ' opened.');
-        if (S.project && S.project.id === p.id) S.project = { ...S.project, pr: { number: b.number, url: b.url }, prRepo: b.repo, prHead: b.branch };
-        if (b.url && /^https:\/\/github\.com\//.test(b.url)) { try { window.open(b.url, '_blank', 'noopener'); } catch (er) { /* the link is on the card */ } }
-      }
-      draw();
-      return lprRefresh();
-    }
-    L.ghBusy = a; L.ghErr = ''; L.ghNote = ''; draw();
-    const r = await localCall('POST', a === 'pull' ? '/git/pull' : '/git/push', {}).catch(() => null);
-    if (S.lpr !== L) return;
-    L.ghBusy = '';
-    const b = r && r.body;
-    if (!b || !b.ok) L.ghErr = (b && b.error) || (a === 'pull' ? 'The pull didn\'t go through.' : 'The push didn\'t go through.');
-    else if (a === 'pull') L.ghNote = 'Pulled GitHub\'s changes.';
-    else L.ghNote = 'Pushed ' + b.branch + ' to GitHub.';
-    draw();
-    return lprRefresh();
-  }
+  // (NO GITHUB BUTTONS ON THE CARD, owner 2026-12-11: Push, Create PR, Pull, the pull request's row with Auto-fix and "GitHub
+  // has newer changes" are gone. Coder does GitHub's work through the GitHub connector's tools; Auto-fix is per repository in
+  // Settings > GitHub.)
   /** owner/repo when a local chat's folder is a GitHub repository: its origin (the card's answer), or a copy cloned here under
    * ~/.coder/repos/<owner>__<repo>. "" for a plain folder. */
   function localGhRepo(p) {
@@ -12025,7 +11970,6 @@
       if (a === 'line') { if (L.open && L.open.file === t.dataset.lprFile && L.open.idx === Number(t.dataset.lprIdx)) return; const code = t.querySelector('.cd-lpr-code'); L.open = { file: t.dataset.lprFile, idx: Number(t.dataset.lprIdx), line: Number(t.dataset.lprLine), quote: code ? code.textContent : '' }; draw(); const i = document.getElementById('cdLprIn'); if (i) i.focus(); return; }
       if (a === 'uncomment') { L.comments.splice(Number(t.dataset.lprC), 1); return draw(); }
       if (a === 'send') return lprSendComments();
-      if (a === 'push' || a === 'pr' || a === 'pull' || a === 'autofix') return lprGh(a);
     }, true);
     document.addEventListener('keydown', (e) => {
       const L = S.lpr;

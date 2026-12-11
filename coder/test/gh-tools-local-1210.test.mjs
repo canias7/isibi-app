@@ -151,7 +151,8 @@ test("GT4 the Worker opens a draft pull request with the desktop credential only
   // (Without localRepo, the cloud's pull_request is still not a local chat's.)
   assert.match((await w2.ask({ action: "pull_request", title: "x", body: "y" })).data.error, /not available in a local chat/);
   // (And the page's Recents shows the number from the chat's record: the same entry the cloud used.)
-  assert.match(readFileSync(path.join(ROOT, "public/coder.js"), "utf8"), /x\.pr \? '<em class="gf-prn">#'/);
+  // (Recents no longer shows "#N": owner, 2026-12-11, gh-ui-1211. The number is still saved on the chat.)
+  assert.ok(!/gf-prn/.test(readFileSync(path.join(ROOT, "public/coder.js"), "utf8")));
 });
 
 function harness(spec) {

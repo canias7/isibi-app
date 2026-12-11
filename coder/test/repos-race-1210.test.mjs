@@ -100,7 +100,8 @@ test("RR4 browser: Settings' GitHub row waits for the status (no Not connected),
   assert.equal(await p.$("#cdSetGhOn"), null);
   st.fail = false;
   await p.click("#cdSetGhRetry");
-  await p.waitForSelector("#cdSetGhLogin", { timeout: 10000 });
-  assert.equal(await p.textContent("#cdSetGhLogin"), "ana");
+  // (Connected: Settings shows only Code review and Auto-fix per repository, 2026-12-11.)
+  await p.waitForSelector("#cdSetRv", { timeout: 10000 });
+  assert.equal(await p.$("#cdSetGh"), null);
   assert.equal(await p.$("#cdSetGhOn"), null);
 }));

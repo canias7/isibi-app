@@ -10,8 +10,8 @@ const js = read("coder.js"), css = read("coder.css"), dark = read("coder-dark.cs
 test("NC1 the chat bar: no Push, Create PR, Create draft PR, Auto-fix switch, Read-only badge or patch download", () => {
   for (const gone of ['id="cdPush"', 'id="cdMakePr"', 'id="cdMakeDraft"', 'id="cdAutofix"', 'class="cd-ro"', 'id="cdPatch"', "Download patch",
     "function pushBranch", "function downloadPatch", "PR_ASK", "not pushed to GitHub yet"]) assert.equal(js.includes(gone), false, gone);
-  // The pull request link and See changes stay (they read GitHub, not a machine).
-  assert.match(js, /'<a class="cd-pr" href="'/);
+  // (The pull request link in the header is gone too: owner, 2026-12-11. See changes stays.)
+  assert.equal(js.includes('class="cd-pr"'), false);
   assert.match(js, /id="cdChanges"/);
 });
 

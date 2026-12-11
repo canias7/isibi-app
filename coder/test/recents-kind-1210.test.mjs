@@ -87,7 +87,8 @@ test("RK2 browser: GitHub rows show the GitHub icon, folder rows the folder icon
     const oldFo = await kindOf("c5");
     assert.match(oldFo.cls, /gf-kind-folder/); assert.equal(oldFo.tip, "site");
     // (The pull request number still shows.)
-    assert.equal((await p.textContent('.gf-item[data-chat="c1"] .gf-prn')).trim(), "#12");
+    // (No "#12" on the row any more: owner, 2026-12-11.)
+    assert.equal(await p.$('.gf-item[data-chat="c1"] .gf-prn'), null);
     if (SHOT) { mkdirSync(dirname(SHOT), { recursive: true }); await (await p.$("#gfApp .gf-side, #gfApp aside, #gfApp nav") || p).screenshot({ path: SHOT }); }
     assert.deepEqual(errors, []);
   } finally { await b.close(); }
