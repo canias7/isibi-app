@@ -138,6 +138,9 @@ test("HK3 the ask: three lines, a short question, Yes and No-and-tell, no From h
     assert.deepEqual((await d.locator("[data-perm-choice]").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Yes ↵", "No, and tell Coder what to do differently esc"]);
     assert.equal(await d.locator(".cd-pl-wait").innerText(), "Waiting for your approval");
     assert.equal(await p.locator(".cd-perm-from").count(), 0);
+    // No "Started an agent …" row under the helper's box: its header says it runs.
+    assert.equal(await p.locator(".cd-boot-step").count(), 0);
+    assert.doesNotMatch(await p.locator(".cd-log").innerText(), /Started an agent/);
     assert.doesNotMatch(await d.innerText(), /Tools page|From helper|Its agent/);
     // No asks for words: the box opens for them.
     await d.locator('[data-perm-choice="no"]').click();
@@ -159,6 +162,9 @@ test("HK4 Show command opens the whole command in a grey mono box and becomes Hi
     assert.match(await pre.innerText(), /--glob '!node_modules' src\/ lib\//);
     const st = await pre.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).fontFamily]);
     assert.notEqual(st[0], "rgba(0, 0, 0, 0)"); assert.match(st[1], /Mono|monospace/);
+    // The grey box first, then the question, then the buttons.
+    const ys = await p.evaluate(() => [".cd-pl-more pre", ".cd-pl-q", ".cd-pl-opts"].map((q) => document.querySelector('.cd-pl[data-perm="p1"] ' + q).getBoundingClientRect().top));
+    assert.ok(ys[0] < ys[1] && ys[1] < ys[2], "box, question, buttons: " + ys);
     const tog = await p.locator('.cd-pl[data-perm="p1"] .cd-pl-tog').evaluate((el) => getComputedStyle(el).textDecorationLine);
     assert.equal(tog, "underline");
     await p.locator(".cd-hl-kids .cd-fold1 .cd-group-head").click();

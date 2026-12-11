@@ -5079,7 +5079,9 @@
   function stepLineHTML(lastUser, results) {
     const turn = S.events.slice(lastUser + 1);
     if (GLOOPY || turn.some((e) => e.type === 'text' || e.type === 'done')) return '';
-    const run = turn.filter((e) => e.type === 'bash' && !results[e.id]).pop();
+    // (A helper's call and its steps: its header line says it is running, with its time; no second row. Mockup 38, 2026-12-11.)
+    const hl = helperLines(S.events);
+    const run = turn.filter((e) => e.type === 'bash' && !results[e.id] && !hl[e.id] && !(e.parent && hl[e.parent])).pop();
     if (!run) return '';
     // (A step waiting on its card has not run: no "Edited app.py 36s" line under the card. Live test, 2026-12-09.)
     const asked = new Set(S.events.filter((x) => x.type === 'permanswer').map((x) => x.pid));
@@ -8378,7 +8380,7 @@
       if (e.outside === 'retry' || e.outside === 'excluded') return { icon: PL_ICON.term, verb: 'Run outside the sandbox?', obj: lines[0] || '', mono: true, openFirst: lines.length > 1, detail: [e.desc, e.outside === 'retry' ? 'It failed inside the sandbox' : 'Your settings list it to run outside', 'Outside, it has your full access to this computer', lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
       // (A HELPER'S COMMAND ASK, owner-approved 2026-12-11, mockup 38: the file ask's three lines. ">_ Run <short command …>
       // Show command", a short question, then Yes and No-and-tell; no Tools-page sentence.)
-      if (isHelperAsk(e)) { const one = lines.join(' ').replace(/\s+/g, ' ').trim(); const short = one.length > 44 || lines.length > 1 ? one.slice(0, 40).trim() + ' …' : one; return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: short, objTitle: one, mono: true, file: true, ask: helperAskQ(lines[0] || ''), count: '', detail: [], more: 'command' }; }
+      if (isHelperAsk(e)) { const one = lines.join(' ').replace(/\s+/g, ' ').trim(); const short = one.length > 44 || lines.length > 1 ? one.slice(0, 40).trim() + ' …' : one; return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: short, objTitle: one, mono: true, file: true, ask: helperAskQ(lines[0] || ''), count: '', detail: [], more: 'command', helper: true }; }
       const openFirst = lines.length > 1 && (/^\s*(#|$)/.test(lines[0]) || lines.some(hiddenIn));
       return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: lines[0] || '', mono: true, openFirst, detail: [e.desc, lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
     }
@@ -8470,13 +8472,14 @@
     const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : L.view ? 'View ' : 'Show ') + L.more + '</button>' : '';
     const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + (L.objTitle ? ' title="' + esc(L.objTitle) + '"' : '') + '>' + (L.mono ? seeAll(L.obj) : esc(L.obj)) + '</b>' : '') +
       (L.file ? (L.count ? ' <span class="cd-pl-n"><i>·</i> ' + esc(L.count) + '</span>' : '') + (toggle ? ' ' + toggle : '') : '') + '</div>' +
-      (L.file ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
+      (L.file && !(L.helper && open) ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
     const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
     const fileCls = L.file ? ' cd-pl-file' : '';
     // (A file ask you said No to: a red ✕ in the icon column and "Denied." with your words. It is the only record: the
     // step's own "not run" row is not drawn after it, deniedByYou.)
     const ansHTML = !ans ? '' : L.file && ans.choice === 'no' && ans.hook !== true ? '<div class="cd-perm-done cd-pl-ans cd-pl-denied"><span class="cd-pl-x" aria-hidden="true">✕</span><b>Denied.</b>' + (ans.comment ? ' \u201c' + esc(ans.comment) + '\u201d' : '') + '</div>' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';
-    const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
+    // (A helper's opened command: the grey box first, then the question, then the buttons. Mockup 38, 2026-12-11.)
+    const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '') + (L.file && L.helper && open ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
     // Allowed once leaves no card behind: the step below shows what ran (owner 2026-12-04: "it stays there").
     if (!live && ans && ans.choice === 'yes' && ans.hook !== true && !ans.comment && !(e.tool === 'exit_worktree' && e.keepRemove)) return '';
     if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
