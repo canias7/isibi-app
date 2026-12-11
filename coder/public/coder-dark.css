@@ -1568,10 +1568,13 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sf-sum .cd-add, #gfApp .cd-sf-file .cd-add { color: #88e1ae }
 #gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del { color: #d26a6a }
 #gfApp .cd-sf-fail { color: #d26a6a }
-#gfApp .cd-sf-file { border: 1px solid #484642 }
-#gfApp .cd-sf-file svg { color: #85837f }
-#gfApp .cd-sf-file .cd-fbox-undo { color: #85837f }
-#gfApp .cd-sf-file .cd-fbox-undo:hover { color: #ecebeb }
+#gfApp .cd-sf-files { border: 1px solid #4c4a45 }
+#gfApp .cd-sf-fhead { border-bottom: 1px solid #46443f }
+#gfApp .cd-sf-fhead .cd-fbox-undo { color: #b4b4b4 }
+#gfApp .cd-sf-fhead .cd-fbox-undo:hover { color: #ecebeb }
+#gfApp .cd-sf-fi { color: #808080 }
+#gfApp .cd-sf-files .cd-add { color: #88e1ae }
+#gfApp .cd-sf-files .cd-del { color: #d26a6a }
 #gfApp .cd-turnline { color: #85837f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }

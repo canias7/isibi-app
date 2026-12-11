@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: The files a turn changed are one card (mockup 41de)
+
+Under Coder's answer, the files it made or changed are now in one outlined card with rounded corners and no fill, instead of a separate box per file. The top line says what happened in plain words ("Created 3 files", "Changed 2 files", or "Created 1 file and changed 2 files") with one Undo on the right, which puts the code back as it was before your message, as before. Under a thin line, each file has its own row: a small grey file icon, the name, and the lines added in green and removed in red on the right. No Undo on each row and no lines between rows. The last line is the total, for example "Total +100 −5". Tests: coder/test/filescard-1211.test.mjs, and files-box updated.
+
 ## 2026-12-11: Question card restyled (mockups 41bq and 41cn)
 
 When Coder asks a multiple-choice question, each choice is a row with a round button, its name in bold and its explanation in grey under it, with thin lines between rows, in a white card with rounded corners. Other keeps its own "Type your own answer" box with a 0/2000 count inside it. The "Type my own answer" link at the bottom is gone (Other does the same job), and so is the "Notes:" box that was always showing. Instead, once you pick a choice, a small "Add notes" box (same look, its own count) appears under that choice only, and moves if you pick another; the notes still go with your answer as before. Both boxes grow taller as you type, with no scrolling inside. Skip and Submit sit on the right; Submit is black with a small grey "Ctrl ↵". The boxes now take up to 2,000 characters each. Tests: coder/test/qcard-1211.test.mjs, and the older card tests updated.

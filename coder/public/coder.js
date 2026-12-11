@@ -5223,9 +5223,14 @@
         (f.kind !== 'delete' ? '<span class="cd-add">+' + f.add + '</span>' : '') + (f.kind !== 'create' ? '<span class="cd-del">−' + f.del + '</span>' : '') + '</span></div>').join('') +
       (shown.length < files.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') + '</div>';
   }
-  // THE FILES A TURN CHANGED, one quiet row each under the answer (owner-approved 2026-12-11, the step-fold video): the
-  // file, +N −M, and Undo on the latest turn, which puts the code back as it was before the message (the turn's checkpoint:
-  // rewind's "Restore code only"; there is no undo for one file alone, so a turn of several files has one Undo, on the last).
+  // THE FILES A TURN CHANGED, one outlined card under the answer (owner, 2026-12-11, mockup 41de): a header ("Created 3 files",
+  // "Changed 2 files", "Created 1 file and changed 2 files") with one Undo on the latest turn, which puts the code back as it
+  // was before the message (the turn's checkpoint: rewind's "Restore code only"); then one row per file, +N −M on the right; then the total.
+  function filesCardWords(files) {
+    const nf = (k) => k + (k === 1 ? ' file' : ' files');
+    const made = files.filter((f) => f.kind === 'create').length, changed = files.length - made;
+    return made && changed ? 'Created ' + nf(made) + ' and changed ' + nf(changed) : made ? 'Created ' + nf(made) : 'Changed ' + nf(changed);
+  }
   function filesRowsHTML(i) {
     const files = turnFiles(S.events, i);
     if (!files.length) return '';
@@ -5234,10 +5239,14 @@
     const latest = !S.events.slice(i + 1).some((x) => x.type === 'user' || x.type === 'done');
     const undo = mark && latest && !S.running && !S.rewinding && codeToRestore(S.project.commits || [], Number(mark.turn));
     const shown = files.slice(0, 20), base = (p) => p.replace(/\/+$/, '').split('/').pop() || p;
-    return '<div class="cd-sf-files">' + shown.map((f, k) => '<div class="cd-sf-file">' + ICON.doc + '<span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span>' +
-      (f.kind !== 'delete' ? '<span class="cd-add">+' + f.add + '</span>' : '') + (f.kind !== 'create' && f.del ? '<span class="cd-del">−' + f.del + '</span>' : '') +
-      (undo && k === shown.length - 1 ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div>').join('') +
-      (files.length > shown.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') + '</div>';
+    const add = files.reduce((n, f) => n + (f.kind !== 'delete' ? Number(f.add) || 0 : 0), 0), del = files.reduce((n, f) => n + (f.kind !== 'create' ? Number(f.del) || 0 : 0), 0);
+    const nums = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '');
+    return '<div class="cd-sf-files"><div class="cd-sf-fhead"><span>' + esc(filesCardWords(files)) + '</span>' +
+      (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div><div class="cd-sf-fbody">' +
+      shown.map((f) => '<div class="cd-sf-file"><span class="cd-sf-fi">' + ICON.doc + '</span><span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-sf-fc">' +
+        nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span></div>').join('') +
+      (files.length > shown.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') +
+      '<div class="cd-sf-ftot">Total <span class="cd-sf-fc">' + (nums(add, del) || '<span class="cd-add">+0</span>') + '</span></div></div></div>';
   }
   function aiMetaHTML(e, i) {
     const k = String(e.at || i), t = (S.rated || {})[k] || '';

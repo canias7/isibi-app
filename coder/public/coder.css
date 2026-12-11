@@ -2975,11 +2975,19 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-sum .cd-add, #gfApp .cd-sf-file .cd-add { color: #1f8a4c; }
 #gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del { color: #c43c3c; }
 #gfApp .cd-sf-fail { color: #c43c3c; margin-left: 4px; }
-#gfApp .cd-sf-files { margin: 12px 0 4px; display: flex; flex-direction: column; gap: 6px; }
-#gfApp .cd-sf-file { display: flex; align-items: center; gap: 8px; border: 1px solid #ebe8e3; border-radius: 10px; padding: 9px 14px; font-size: 13.5px; }
-#gfApp .cd-sf-file svg { width: 15px; height: 15px; color: #8a8884; flex: none; }
-#gfApp .cd-sf-file .cd-add, #gfApp .cd-sf-file .cd-del { margin-left: 0; font-weight: 400; font-size: 13px; }
-#gfApp .cd-sf-file .cd-fbox-undo { margin-left: auto; background: none; border: 0; color: #8a8884; font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
-#gfApp .cd-sf-file .cd-fbox-undo:hover { color: #1f1e1d; }
+#gfApp .cd-sf-files { margin: 14px 0 4px; border: 1px solid #e6e3de; border-radius: 12px; background: transparent; font-size: 13.5px; }
+#gfApp .cd-sf-fhead { display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid #eeebe6; }
+#gfApp .cd-sf-fhead .cd-fbox-undo { margin-left: auto; background: none; border: 0; color: #555; font: inherit; font-size: 13.5px; cursor: pointer; padding: 0; }
+#gfApp .cd-sf-fhead .cd-fbox-undo:hover { color: #1f1e1d; }
+#gfApp .cd-sf-fbody { padding: 6px 16px 10px; }
+#gfApp .cd-sf-file { display: flex; align-items: center; padding: 5px 0; }
+#gfApp .cd-sf-fi { width: 22px; flex: none; display: flex; align-items: center; color: #999; }
+#gfApp .cd-sf-fi svg { width: 13px; height: 13px; }
+#gfApp .cd-sf-fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sf-file .cd-sf-fc { margin-left: auto; padding-left: 12px; }
+#gfApp .cd-sf-fc { display: inline-flex; gap: 6px; }
+#gfApp .cd-sf-files .cd-add { color: #1f8a4c; margin-left: 0; font-weight: 400; }
+#gfApp .cd-sf-files .cd-del { color: #c43c3c; margin-left: 0; font-weight: 400; }
+#gfApp .cd-sf-ftot { padding: 5px 0 0; }
 #gfApp .cd-turnline { color: #8a8884; font-size: 13px; margin: 0 0 6px 4px; }
 #gfApp .cd-turnline .cd-boot-s { color: inherit; }

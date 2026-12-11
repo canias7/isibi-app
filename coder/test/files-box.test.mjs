@@ -110,7 +110,7 @@ test("in the page: a quiet row per file under the answer, +N, Undo on the latest
     assert.equal((await page.textContent("#gfApp .cd-sf-sum")).replace(/\s+/g, " ").trim(), "Created hello.html and hello.css +15 ›");
     assert.deepEqual(await page.$$eval("#gfApp .cd-sf-fn", (a) => a.map((x) => [x.textContent, x.title])), [["hello.html", "public/hello.html"], ["hello.css", "public/hello.css"]]);
     assert.equal(await page.$("#gfApp .cd-fbox"), null);
-    await page.click("#gfApp .cd-sf-file .cd-fbox-undo");
+    await page.click("#gfApp .cd-sf-fhead .cd-fbox-undo");
     await page.waitForFunction(() => !document.querySelector("#gfApp .cd-sure"));
     await page.waitForTimeout(300);
     assert.deepEqual(st.rewound, { turn: 1, code: true, chat: false, undo: true });
