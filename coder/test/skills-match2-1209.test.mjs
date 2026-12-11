@@ -14,7 +14,7 @@ const put = (f, t) => { mkdirSync(f.replace(/\/[^/]*$/, ""), { recursive: true }
 
 test("an inline skill gets Run in background while it runs (not background: false, not in a helper)", () => {
   assert.match(AGENT, /sk && !sk\.fork && sk\.background !== false && !subagent && sk\.model \? \{ skillBg: sk\.name \}/);
-  assert.match(PAGE, /data-skill-bg="/);
+  assert.doesNotMatch(PAGE, /data-skill-bg="' \+ esc\(e\.skillBg\)/); // (no button on a Skill step since 2026-12-11: it is only for commands)
   assert.match(PAGE, /function skillBgNow\(e\)/);
   assert.match(PAGE, /localSend\(skillBgPrompt\(name\), \{ shown: 'Run \/' \+ name \+ ' in the background' \}\)/);
   assert.match(PAGE, /const skillBgPrompt = \(name\) => '\/subtask Finish the \//);

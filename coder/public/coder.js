@@ -4159,7 +4159,7 @@
       (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
       // A HELPER CODER WAITS FOR (2026-12-07; the reference's "Run in background" below a subagent's call, and Ctrl+B): it goes
       // on in the background, Coder goes on, and is told when it ends.
-      (e.tool === 'skill' && e.skillBg && skillBgNow(e) ? '<button type="button" class="cd-bgmove" data-skill-bg="' + esc(e.skillBg) + '" title="Stop here and let a helper finish this skill in the background; you are told when it ends">Run in background</button>' : '') +
+      // (NO "Run in background" ON A SKILL STEP, owner 2026-12-11: that button is only for commands.)
       (state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like the reference app's).
       stepAutoBlock(r) +
@@ -4469,6 +4469,8 @@
     if (e.tool === 'write') return 'Wrote ' + stepFile(e);
     if (e.tool === 'edit' || e.tool === 'notebook_edit') return 'Edited ' + (stepFile(e) || first);
     if (e.tool === 'read') return 'Read ' + first;
+    // (A SKILL STEP FOLDS LIKE THE REST, owner-approved 2026-12-11, mockup 42b: "Loaded the <name> skill".)
+    if (e.tool === 'skill') return 'Loaded the ' + first + ' skill';
     if (!e.tool && typeof e.desc === 'string' && e.desc.trim()) return e.desc.trim();
     if (!e.tool) return 'Ran ' + first;
     return String(e.verb || 'Did') + (first ? ' ' + first : '');
@@ -4517,7 +4519,7 @@
   // one "Queried {server}" line for connector reads and searches): the files by name and what was done to them ("Created and
   // edited summary.txt"), then the other steps by kind (groupWords), the lines added and taken out in all.
   function stepFoldWords(items) {
-    const files = new Map(), servers = [], rest = [];
+    const files = new Map(), servers = [], rest = [], parts0 = [];
     let add = 0, del = 0, bad = 0;
     const n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
     for (const it of items) {
@@ -4532,6 +4534,7 @@
       }
       const fl = it.r && it.r.files && Array.isArray(it.r.files.files) ? it.r.files.files : [];
       for (const x of fl) if (x && !x.binary) { add += n(x.add); del += n(x.del); }
+      if (it.e.tool === 'skill' && !it.failed) { parts0.push('loaded the ' + String(it.e.command || '').split('\n')[0].trim() + ' skill'); continue; }
       if (it.e.tool === 'connector' && it.e.readOnly === true && !it.failed) { const sv = String(it.e.command || '').split(':')[0].trim() || 'a connector'; if (!servers.includes(sv)) servers.push(sv); continue; }
       rest.push(it);
     }
@@ -4541,6 +4544,7 @@
     const parts = [...byAct].map(([act, l]) => act + ' ' + names(l));
     if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind, failed: it.failed, file: stepFile(it.e) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
     for (const sv of servers) parts.push('queried ' + sv);
+    parts.push(...parts0);
     const line = parts.join(', ');
     return { line: line.charAt(0).toUpperCase() + line.slice(1), bad, add, del };
   }
@@ -4549,7 +4553,7 @@
   function stepLiveHTML(e) {
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first = cmd.split('\n')[0].slice(0, 120);
     const ing = { Read: 'Reading', Wrote: 'Writing', Edited: 'Editing', Searched: 'Searching', Used: 'Using', Fetched: 'Fetching', Found: 'Finding' };
-    const label = !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
+    const label = !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
     return '<div class="cd-sf-live" role="status"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">›</span>' +
       (!e.tool && !e.noBg && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>';
   }
@@ -8439,7 +8443,7 @@
   // (A helper's command ask in a local chat: Yes and No-and-tell like a file ask. Owner-approved 2026-12-11, mockup 38.)
   function isHelperAsk(e) { return !!(e && e.agent && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   function helperAskQ(cmd) { const w = String(cmd || '').trim().split(/\s+/)[0] || ''; return /^(rg|grep|ag|ack|find|fd|ls|tree|git\s*grep)$/.test(w) ? 'Let the helper search the code?' : /^(cat|head|tail|less|wc|sed)$/.test(w) ? 'Let the helper read this file?' : 'Let the helper run this command?'; }
-  function isEditCard(e) { return isHelperAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  function isEditCard(e) { return isHelperAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script)) && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   // THE PLAN CARD'S CHOICES (the owner, 2026-12-08, matching the reference app's approval prompt): "Yes, and use Auto",
   // "Yes, manually approve edits" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
   // clears the planning conversation and names how much of the context the planning used. A helper's plan: the reference
@@ -8633,7 +8637,9 @@
     const title = String(PERM_TITLE[e.tool] || 'Coder asks').replace(/^GitHub · /, '');
     const w = String(e.what || ''), k = w.indexOf(': ');
     // (A WORKFLOW'S CARD, the workflows docs' "View raw script: read the script before deciding". 2026-12-03.)
-    if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) return { icon: PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), more: 'raw script', view: true };
+    // (THE WORKFLOW ASK'S THREE LINES, owner-approved 2026-12-11, mockup 42b, as the file and helper asks: "Workflow" and its
+    // name with "Show script" on the right; "Let Coder run this workflow?"; then Yes and No.)
+    if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) return { icon: PL_ICON.tool, verb: 'Workflow', obj: k > 0 ? w.slice(k + 2) : w, file: true, wf: true, ask: 'Let Coder run this workflow?', count: '', detail: [], more: 'script' };
     return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh };
   }
   /** Whether a file step was not run only because you said No on its card (not a hook, a rule or a refusal). */
@@ -8690,7 +8696,7 @@
       (L.file ? (L.count ? ' <span class="cd-pl-n"><i>·</i> ' + esc(L.count) + '</span>' : '') + (toggle ? ' ' + toggle : '') : '') + '</div>' +
       (L.file && !(L.helper && open) ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
     const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
-    const fileCls = L.file ? ' cd-pl-file' : '';
+    const fileCls = L.file ? ' cd-pl-file' + (L.wf ? ' cd-pl-wf' : '') : '';
     // (A file ask you said No to: a red ✕ in the icon column and "Denied." with your words. It is the only record: the
     // step's own "not run" row is not drawn after it, deniedByYou.)
     const ansHTML = !ans ? '' : L.file && ans.choice === 'no' && ans.hook !== true ? '<div class="cd-perm-done cd-pl-ans cd-pl-denied"><span class="cd-pl-x" aria-hidden="true">✕</span><span class="cd-pl-dt' + (S.denyOpen && S.denyOpen[e.pid] ? ' is-open' : '') + '"><b>Denied.</b>' + (ans.comment ? ' \u201c' + esc(ans.comment) + '\u201d' : '') + '</span>' + (ans.comment ? '<button type="button" class="cd-pl-more" data-deny-more="' + esc(e.pid) + '" hidden>' + (S.denyOpen && S.denyOpen[e.pid] ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';

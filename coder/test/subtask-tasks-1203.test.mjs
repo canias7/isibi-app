@@ -108,13 +108,13 @@ test("ST9 Explore's thoroughness level: quick, medium or very thorough", () => {
   assert.match(G.AGENT_TOOL.function.description, /very thorough/);
 });
 
-test("ST10 the workflow card carries its script; the page offers View raw script", async () => {
+test("ST10 the workflow card carries its script; the page offers Show script (2026-12-11: the three-line workflow ask)", async () => {
   const script = "export const meta = { name: 'audit', description: 'Audit' };\nawait agent('look');";
   const t = await job([say("", [call("workflow", { script }, "w1")]), say("done")], { mode: "default", deps: { ask: async () => ({ choice: "no" }) } });
   const card = t.events.find((e) => e.type === "permission" && e.tool === "workflow");
   assert.ok(card, "a workflow card");
   assert.equal(card.script, script);
-  assert.match(PAGE, /more: 'raw script', view: true/);
+  assert.match(PAGE, /more: 'script' \};/);
   assert.match(PAGE, /\(open \? 'Hide ' : L\.view \? 'View ' : 'Show '\) \+ L\.more/);
   assert.match(PAGE, /cd-wf-raw/);
 });
