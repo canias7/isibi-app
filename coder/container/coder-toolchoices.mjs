@@ -73,7 +73,7 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "browser-read", "group": "Web", "name": "Browser reading", "line": "Read a page's text, find things on it, see its console and network", "tip": "Lets Coder read what is on a page in its browser: its text, the parts that match some words, its console messages and its network requests. It never clicks or types.", "rules": ["find", "get_page_text", "read_console_messages", "read_network_requests"], "def": "allow"},
   {"id": "browser-plan", "group": "Web", "name": "Browser plan", "line": "Tell you the sites and steps before a browser task", "tip": "Lets Coder show you the sites it will visit and the steps it plans before a browser task. You approve the plan on its card.", "rules": ["update_plan", "request_access"], "def": "allow"},
   {"id": "browser-gif", "group": "Web", "name": "Browser recording", "line": "Record the browser as a GIF", "tip": "Lets Coder record what it does in its browser as an animated GIF and save it.", "rules": ["gif_creator"], "def": "ask"},
-  {"id": "agent", "group": "Helpers", "name": "Agent", "line": "Start a helper AI", "tip": "Lets Coder start a helper AI for part of the job. Each helper uses more Grok (at most 3 at once, 10 per job).", "rules": ["Agent"], "def": "ask", "choices": ["ask", "allow"]},
+  {"id": "agent", "hidden": true, "fixed": "allow", "group": "Helpers", "name": "Agent", "line": "Start a helper AI", "tip": "Lets Coder start a helper AI for part of the job. Each helper uses more Grok (at most 3 at once, 10 per job).", "rules": ["Agent"], "def": "allow"},
   {"id": "workflow", "group": "Helpers", "name": "Workflow", "line": "Run several helpers from a script", "tip": "Lets Coder run several helpers from a script. Uses more Grok.", "rules": ["Workflow"], "def": "ask"},
   {"id": "sendmessage", "group": "Helpers", "name": "SendMessage", "line": "Message a helper or another of your chats", "tip": "Lets Coder send a follow-up to a helper it already started, or a message to another of your open chats on this computer. Never: your chats can't message each other.", "rules": ["SendMessage"], "def": "ask"},
   {"id": "listagents", "group": "Helpers", "name": "ListAgents", "line": "See the helpers and chats it can message", "tip": "Lets Coder list the helpers this job started and your other open chats on this computer, so it can send one a message. It never changes anything.", "rules": ["ListAgents", "list_agents"], "def": "allow"},
@@ -123,6 +123,9 @@ export const TOOL_ROWS = Object.freeze([
 // (ASKUSERQUESTION IS ALWAYS ALLOWED, the owner, 2026-12-07: its row left the Tools page and its value is fixed at Always
 // allow (`fixed`): an old saved Ask or Never for it is ignored and can't be set again. Rules the owner writes in settings and
 // hooks still apply to it as before.)
+// (AGENT IS ALWAYS ALLOWED, the owner, 2026-12-11: its row left the Tools page and its value is fixed at Always allow, as
+// AskUserQuestion's: an old saved Ask or Never for it is ignored, never deleted. Rules the owner writes (Agent(...) deny or ask)
+// still apply; the tools the helpers call keep their own choices.)
 // Cards name a tool the way its row does (live check, 2026-12-06: the Ask card said rename_chat, not Rename chat).
 setRowNames(TOOL_ROWS.flatMap((r) => r.rules.filter((t) => (/^[A-Za-z]\w*_\w*$/.test(t) || (r.name.startsWith("Browser ") && /^\w+$/.test(t)))).map((t) => [t, r.name])));
 export const SHOWN_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden));

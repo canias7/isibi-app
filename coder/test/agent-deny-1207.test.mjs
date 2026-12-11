@@ -41,8 +41,8 @@ test("AD1 a written `Agent` deny (or Agent(*), Task) takes the agent tool away a
   }
 });
 
-test("AD2 the Tools page has no Never on Agent (the owner, 2026-12-07): a Never saved before reads as Ask, a card before the helper starts", async () => {
-  const r = await run(page({ agent: "deny" }), "auto"); assert.equal(r.offered, true); assert.equal(r.asked, 1); assert.equal(r.ran, 1);
+test("AD2 Agent is always allowed (the owner, 2026-12-11): an old saved Never or Ask on the Tools page is ignored, no card, in every mode", async () => {
+  for (const v of ["deny", "ask"]) for (const mode of ["auto", "default", "plan"]) { const r = await run(page({ agent: v }), mode); assert.equal(r.offered, true); assert.equal(r.asked, 0, v + " " + mode); assert.equal(r.ran, 1, v + " " + mode); }
 });
 
 test("AD3 Agent(Explore) deny refuses Explore only; a general-purpose helper still runs", async () => {
@@ -53,8 +53,8 @@ test("AD3 Agent(Explore) deny refuses Explore only; a general-purpose helper sti
   assert.equal(r.ran, 1);
 });
 
-test("AD4 Ask (the page's default, or a written `Agent` ask rule) shows a card before the helper starts; Always allow runs it with no card", async () => {
-  for (const rules of [page({ agent: "ask" }), { ...EMPTY, ask: ["Agent"] }]) { const r = await run(rules, "auto"); assert.equal(r.asked, 1, JSON.stringify(rules)); assert.equal(r.ran, 1); }
+test("AD4 a written `Agent` ask rule still shows a card before the helper starts; the page's choice runs it with no card", async () => {
+  for (const rules of [{ ...EMPTY, ask: ["Agent"] }]) { const r = await run(rules, "auto"); assert.equal(r.asked, 1, JSON.stringify(rules)); assert.equal(r.ran, 1); }
   const r = await run(page({ agent: "allow" }), "default");
   assert.equal(r.asked, 0); assert.equal(r.ran, 1);
 });
