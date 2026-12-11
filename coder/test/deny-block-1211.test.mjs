@@ -109,6 +109,7 @@ test("DB1 a denied file ask: three lines, Show changes on line 1, the question s
     assert.equal(await d.locator(".cd-pl-q").innerText(), "Make this file in this chat's folder?");
     assert.equal((await d.locator(".cd-pl-denied").innerText()).replace(/\s+/g, " ").trim(), "✕ Denied. “Name it hello.txt instead”");
     assert.equal(await d.locator(".cd-pl-denied b").innerText(), "Denied.");
+    assert.equal(await d.locator("[data-deny-more]").isVisible(), false, "short words: no Show more");
     // The ✕ stands in the icon column, under the pencil.
     const [ic, x] = await Promise.all([d.locator(".cd-pl-ic").boundingBox(), d.locator(".cd-pl-x").boundingBox()]);
     assert.ok(Math.abs(ic.x + ic.width / 2 - (x.x + x.width / 2)) <= 1.5, "the ✕ is centred in the icon column");
