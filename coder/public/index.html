@@ -50,9 +50,12 @@
       <form class="gf-card" id="gfForm" novalidate>
         <div class="gf-cardbrand"><span class="gf-logo" aria-hidden="true">GF</span><b>Go Farther</b><span class="gf-tag">Coder</span></div>
         <h1 id="gfTitle">Sign in</h1>
-        <p class="gf-sub" id="gfSub">Coder works on your code on your own computer.</p>
+        <p class="gf-sub" id="gfSub">New here? Signing in makes your account.</p>
+        <!-- SIGN IN WITH APPLE (Mac only), GOOGLE, GITHUB (owner, 2026-12-11): drawn by app.js, then "or" and the email. -->
+        <div class="gf-providers" id="gfProviders"></div>
+        <div class="gf-or" id="gfOr">or</div>
         <div id="gfStep1">
-          <label>Email<input type="email" id="gfMail" autocomplete="email" required /></label>
+          <input type="email" id="gfMail" autocomplete="email" placeholder="you@example.com" aria-label="Email" required />
         </div>
         <div id="gfStep2" hidden>
           <label>The code we emailed you<input type="text" id="gfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" /></label>
@@ -60,6 +63,8 @@
         <p class="gf-msg" id="gfMsg" role="alert"></p>
         <button type="submit" class="gf-go" id="gfGo">Email me a code</button>
         <div class="gf-codeacts" id="gfCodeActs" hidden><button type="button" class="gf-switch" id="gfResend">Send a new code</button><button type="button" class="gf-switch" id="gfBack">Use another email</button></div>
+        <p class="gf-small" id="gfSmall">We’ll email you a code.</p>
+        <p class="gf-small gf-legal">By continuing, you agree to the Terms and Privacy Policy.</p>
       </form>
     </section>
     <div class="gf-shell" id="gfShell" hidden>

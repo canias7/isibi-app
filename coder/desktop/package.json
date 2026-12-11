@@ -22,6 +22,14 @@
   },
   "build": {
     "appId": "dev.gofarther.desktop",
+    "protocols": [
+      {
+        "name": "Go Farther sign-in",
+        "schemes": [
+          "gofarther"
+        ]
+      }
+    ],
     "productName": "Go Farther",
     "copyright": "Go Farther",
     "directories": {

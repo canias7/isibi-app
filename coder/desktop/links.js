@@ -67,4 +67,15 @@ function mayAllow(permission, details, wc, frameUrl) {
   return isAppPage(url) && (!wc || typeof wc.getURL !== "function" || isAppPage(wc.getURL()));
 }
 
-module.exports = { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, mayAllow };
+// SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11): the start opens in the computer's browser (where the user is signed in
+// to the provider); the finished sign-in comes back as gofarther://signin?id=<43 characters>.
+function isSigninStart(raw) {
+  try { const u = new URL(String(raw)); return isAppPage(raw) && u.pathname === "/api/auth/oauth/start"; } catch { return false; }
+}
+/** The one-time id in a gofarther://signin link, or "" for anything else. */
+function signinIdOf(raw) {
+  const m = /^gofarther:\/\/signin\/?\?id=([A-Za-z0-9_-]{43})$/.exec(String(raw || ""));
+  return m ? m[1] : "";
+}
+
+module.exports = { HOME, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, mayAllow };

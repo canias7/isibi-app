@@ -90,7 +90,7 @@
     draw();
   }
   // THE LANDING PAGE: "Sign in", or sending from the ask box, opens the card.
-  function openSignin() { $('gfGate').classList.add('signing'); draw(); setTimeout(() => $('gfMail').focus(), 0); }
+  function openSignin() { $('gfGate').classList.add('signing'); drawProviders(); draw(); setTimeout(() => $('gfMail').focus(), 0); }
   // What was typed in the ask box is kept for Coder's chat box after sign-in.
   function keepAsk() { try { const v = $('gfAskIn').value.trim(); if (v) sessionStorage.setItem('gf_ask', v); } catch (e) { /* private mode */ } }
   $('gfSignin').addEventListener('click', () => { keepAsk(); step = 1; openSignin(); });
@@ -100,13 +100,63 @@
   // the code we send it; a new email's first code makes its account.
   function draw() {
     $('gfTitle').textContent = step === 2 ? 'Check your email' : 'Sign in';
-    $('gfSub').textContent = step === 2 ? 'We sent a code to ' + $('gfMail').value.trim() + '.' : 'We\u2019ll email you a code. New here? The same code makes your account.';
+    $('gfSub').textContent = step === 2 ? 'We sent a code to ' + $('gfMail').value.trim() + '.' : 'New here? Signing in makes your account.';
+    $('gfProviders').hidden = step === 2;
+    $('gfOr').hidden = step === 2;
+    $('gfSmall').hidden = step === 2;
     $('gfStep1').hidden = step === 2;
     $('gfStep2').hidden = step !== 2;
     $('gfCodeActs').hidden = step !== 2;
-    $('gfGo').textContent = busy ? 'One moment\u2026' : step === 2 ? 'Sign in' : 'Email me a code';
+    $('gfGo').textContent = busy ? 'One moment\u2026' : step === 2 ? 'Sign in' : 'Continue with email';
     $('gfGo').disabled = busy;
     $('gfResend').disabled = busy;
+  }
+  // THE PROVIDER BUTTONS (owner, 2026-12-11): on a Mac (the desktop app on macOS, or a Mac browser) Apple, Google, GitHub;
+  // everywhere else Google, GitHub. Then "or" and the email, which works as before.
+  const isMac = (window.gofartherDesktop && window.gofartherDesktop.platform === 'darwin') || (/Macintosh|Mac OS X/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1));
+  const PROVIDERS = isMac ? ['apple', 'google', 'github'] : ['google', 'github'];
+  const NAMES = { apple: 'Apple', google: 'Google', github: 'GitHub' };
+  const ICONS = {
+    apple: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.6 1.3-.1 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8 1.4 0 2.2-1.2 3-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.6-1-2.6-3.9zM13.9 5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>',
+    google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.7V6.6H1.4a12 12 0 0 0 0 10.8l4-3z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"/></svg>',
+    github: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>',
+  };
+  // Which are switched on (asked once); unknown counts as on, and the Worker checks again.
+  let providersOn = null;
+  const offText = (p) => (NAMES[p] || 'This') + ' sign-in isn\u2019t set up yet. Use email for now.';
+  function drawProviders() {
+    const box = $('gfProviders');
+    if (box.dataset.drawn) return;
+    box.dataset.drawn = '1';
+    box.innerHTML = PROVIDERS.map((p) => '<button type="button" class="gf-prov" data-provider="' + p + '">' + ICONS[p] + '<span>Continue with ' + NAMES[p] + '</span></button>').join('');
+    box.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest('.gf-prov') : null; if (b) provider(b.dataset.provider); });
+    try { fetch('/api/auth/providers').then((r) => r.json()).then((d) => { providersOn = (d && d.providers) || null; }).catch(() => {}); } catch (e) { /* asked again by the Worker at the start */ }
+  }
+  async function provider(p) {
+    if (busy) return;
+    say('');
+    if (providersOn && providersOn[p] === false) return say(offText(p));
+    try {
+      const to = await window.Auth.oauthStart(p, inDesktop);
+      // In the desktop app the provider's page opens in the computer's browser, which hands back through gofarther://.
+      if (inDesktop) { window.open(location.origin + to, '_blank'); say('Finish signing in in your browser.', true); }
+      else location.href = to;
+    } catch (err) { say((err && err.message) || 'Something went wrong.'); }
+  }
+  // BACK FROM THE PROVIDER: #gf_oauth=<id> (signed in), #gf_oauth_off=<provider>, #gf_oauth_error=1.
+  async function oauthReturn() {
+    const hash = String(location.hash || '');
+    if (hash.indexOf('gf_oauth') < 0) return false;
+    const h = new URLSearchParams(hash.slice(1));
+    if (!h.has('gf_oauth') && !h.has('gf_oauth_off') && !h.has('gf_oauth_error')) return false;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    step = 1; openSignin();
+    if (h.has('gf_oauth_off')) { say(offText(h.get('gf_oauth_off'))); return true; }
+    if (h.has('gf_oauth_error')) { say('Sign-in didn\u2019t finish. Try again, or use email.'); return true; }
+    busy = true; draw();
+    try { await window.Auth.oauthClaim(h.get('gf_oauth')); busy = false; showApp(); }
+    catch (err) { busy = false; draw(); say((err && err.message) || 'Sign-in didn\u2019t finish. Try again.'); }
+    return true;
   }
   // (`ok`: good news, such as a new code sent, not an error.)
   function say(t, ok) { $('gfMsg').textContent = t || ''; $('gfMsg').classList.toggle('gf-ok', !!ok); }
@@ -173,6 +223,9 @@
       let outNote = null;
       try { outNote = sessionStorage.getItem('gf_out_note'); sessionStorage.removeItem('gf_out_note'); } catch (e) {}
       if (outNote) { step = 1; openSignin(); say('You are signed out on this device, but your other devices could not be signed out. Sign in and press Sign out again.'); }
+      oauthReturn();
+      // (The desktop app brings a finished sign-in back by changing the address's #.)
+      addEventListener('hashchange', () => { if (!window.Auth.isSignedIn()) oauthReturn(); });
     }
   });
 })();

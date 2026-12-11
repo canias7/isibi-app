@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: New sign-in card with Google, GitHub and Apple
+
+- **What you asked:** the sign-in card in the mockup's look, with "Continue with Apple" (Mac only), "Continue with Google",
+  "Continue with GitHub", then "or" and email, plus a Terms line.
+- **What changed:** the card now shows the brand row, "Sign in", "New here? Signing in makes your account.", the provider
+  buttons (pill outlines with their icons), "or", the email box, a dark "Continue with email" button, "We'll email you a
+  code." and "By continuing, you agree to the Terms and Privacy Policy." (plain text: the site has no terms or privacy page
+  yet). Email works exactly as before (the 6-digit code).
+- **How the buttons work:** they go through Coder's Worker to Supabase (with PKCE and a one-time check), and come back to
+  the site signed in. In the desktop app the provider opens in your normal browser and comes back into the app through a
+  `gofarther://` link (this part needs a new desktop build). Only the browser or app that started a sign-in can finish it.
+- **Not switched on yet:** until you set a provider up in Supabase, its button says "Google sign-in isn't set up yet. Use
+  email for now." The steps are in `coder/README.md` under "Setting up Google / GitHub / Apple sign-in".
+- Only the emails in the allowed list can use Coder, whichever way they sign in.
+
 ## 2026-12-11: The desktop app opens on the sign-in box only
 
 - **What you asked:** in the desktop app, signed out, skip the landing page and show only the sign-in box, also after

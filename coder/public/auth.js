@@ -40,6 +40,28 @@ const Auth = (() => {
     return session;
   }
 
+  // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11; the Worker's side: src/coder-oauth.mjs). The page makes a secret,
+  // keeps it here, and sends only its SHA-256 to the start; the finished sign-in is handed out only with the secret.
+  const OAUTH_KEY = 'gf_oauth_k';
+  const b64 = (bytes) => { let t = ''; for (const b of new Uint8Array(bytes)) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  /** The address that starts the provider's sign-in (the secret is kept for the claim, 10 minutes). */
+  async function oauthStart(provider, desktop) {
+    const k = b64(crypto.getRandomValues(new Uint8Array(32)));
+    try { localStorage.setItem(OAUTH_KEY, JSON.stringify({ k, x: Date.now() + 10 * 60 * 1000 })); } catch (e) { throw new Error('Sign-in needs this browser to keep a little data. Use email instead.'); }
+    const h = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)));
+    return '/api/auth/oauth/start?' + new URLSearchParams({ provider, h, from: desktop ? 'desktop' : 'web' }).toString();
+  }
+  /** The finished sign-in (its one-time id from the address) → signed in, with the proof. */
+  async function oauthClaim(id) {
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(OAUTH_KEY) || 'null'); localStorage.removeItem(OAUTH_KEY); } catch (e) { kept = null; }
+    if (!kept || typeof kept.k !== 'string' || !(Date.now() < kept.x)) throw new Error('Sign-in didn\u2019t finish. Try again.');
+    const d = await post('oauth/claim', { id, k: kept.k });
+    save({ ...d.session, proof: d.proof });
+    if (!session) throw new Error('Sign-in didn\u2019t finish. Try again.');
+    return session;
+  }
+
   // ONE REFRESH AT A TIME, across tabs too: two refreshes with the same token
   // would end the session everywhere. `refused`: the token Coder just refused,
   // renewed even when it looks fresh (a clock running behind), unless another
@@ -123,7 +145,7 @@ const Auth = (() => {
   // signing this tab out (the audit, 2026-11-06, after review).
   try { if (!session && localStorage.getItem(SESSION_KEY)) localStorage.removeItem(SESSION_KEY); } catch (e) {}
   return {
-    sendCode, verifyCode, refresh, accessToken, signOut, end, justEnded,
+    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded,
     isSignedIn: () => !!session,
     proof: () => (session && session.proof) || '',
     email: () => (session && session.user && session.user.email) || '',
