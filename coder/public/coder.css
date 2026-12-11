@@ -1871,7 +1871,10 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 /* PAGES ROUND 2 (2026-11-30): the page card's preview, facts and Open beside; the notice and quickstart cards; the
    capability lines on a publish card; the Versions list's View, Compare and diff; comments on a /pages row. */
 #gfApp .cd-pagecard-thumb { position: relative; width: 64px; height: 44px; flex: none; border: 1px solid #e5e3dd; border-radius: 8px; overflow: hidden; background: #fff; }
-#gfApp .cd-pagecard-thumb iframe { position: absolute; left: 0; top: 0; width: 640px; height: 440px; border: 0; transform: scale(0.1); transform-origin: 0 0; pointer-events: none; }
+#gfApp .cd-pagecard-thumb { background: #f4f2ee; }
+#gfApp .cd-pagecard-ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8a8780; }
+#gfApp .cd-pagecard-thumb iframe { position: absolute; left: 0; top: 0; width: 640px; height: 440px; border: 0; transform: scale(0.1); transform-origin: 0 0; pointer-events: none; opacity: 0; background: #fff; transition: opacity .15s; }
+#gfApp .cd-pagecard-thumb iframe.is-shown { opacity: 1; }
 #gfApp .cd-pagecard-facts { font-size: 12px; color: #8a8780; }
 #gfApp .cd-qscard { display: flex; align-items: center; gap: 10px; border: 1px solid #ece9e3; border-radius: 12px; background: #faf9f7; padding: 8px 12px; margin: 8px 0; }
 #gfApp .cd-qscard-ic { display: inline-flex; color: #6b7280; flex: none; }
@@ -2092,6 +2095,11 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @media (max-width: 760px) { #gfApp .cd-sc-split { grid-template-columns: minmax(0, 1fr); } }
 /* The new-task form (the owner's reference, 2026-12-01): rows with a label on the left and a picker on the right. */
 #gfApp .cd-sc-form { max-width: 600px; }
+/* THE FOLDER ROW FITS THE FORM (2026-12-11, live in the desktop app: a long folder path made the picker wider than the
+   form, and the form scrolled sideways): the picker shrinks and cuts the path, the form never scrolls sideways. */
+#gfApp .cd-sc-form { overflow-x: hidden; }
+#gfApp .cd-sc-ffolder > .cd-sc-pick { flex: 1 1 auto; min-width: 0; width: 0; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#gfApp .cd-sc-ffolder > .cd-list-btn { flex: none; }
 #gfApp .cd-sc-pick { box-sizing: border-box; font: 13.5px Inter, system-ui, sans-serif; color: #1f1e1d; background: #fff; border: 1px solid #dcd9d1; border-radius: 9px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 6px; }
 #gfApp .cd-sc-ibox { border: 1px solid #dcd9d1; border-radius: 12px; background: #fff; overflow: hidden; }
 #gfApp .cd-sc-ita { box-sizing: border-box; display: block; width: 100%; min-height: 110px; resize: vertical; font: 14px/1.45 Inter, system-ui, sans-serif; color: #1f1e1d; background: #fff; border: 0; padding: 10px 12px; outline: none; }

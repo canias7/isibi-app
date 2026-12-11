@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: Search rows in the chat, the page card's preview, the task form's folder, the window's size
+
+- **Searches have their own rows.** On Mac and Linux Grok searches with terminal commands (Glob and Grep are off there by
+  default, as Claude Code's own builds do). A grep, rg, find or ls on its own now reads "Searched for TODO · found 12
+  results" or "Listed src" instead of "Ran a command", and opens to its results; a group says "Searched for 2 patterns".
+- **The page card's preview** shows the page icon until the page inside has drawn, so it is never an empty grey box.
+- **New local scheduled task:** a long folder path no longer makes the form scroll sideways; the folder picker shortens it.
+- **Desktop window:** after a restart, a saved size smaller than 960x600 (or a place on no screen) is not used; the window
+  opens at 1280x800, and can't be made narrower than 960 so the sidebar always shows.
+
 ## 2026-12-11: The Connectors page answers right after the desktop app starts
 
 - **What you saw:** just after starting the desktop app, before opening the current chat, Connectors → On this computer →

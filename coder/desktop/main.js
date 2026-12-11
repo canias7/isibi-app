@@ -5,7 +5,8 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, screen } = require("electron");
+const { windowBounds } = require("./window-state");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -37,8 +38,8 @@ function openOutside(url) { if (isSafeOutside(url)) shell.openExternal(url); }
 function createWindow() {
   const st = readState();
   win = new BrowserWindow({
-    width: st.width || 1280, height: st.height || 860, x: st.x, y: st.y,
-    minWidth: 380, minHeight: 520,
+    // (A sane size and place after a restart: window-state.js windowBounds, 2026-12-11.)
+    ...windowBounds(st, screen.getAllDisplays().map((d) => d.workArea)),
     title: "Go Farther", backgroundColor: "#faf9f7", show: false,
     autoHideMenuBar: process.platform !== "darwin",
     // backgroundThrottling off: a minimized window still watches the chats for Coder's notifications (owner item 8).
