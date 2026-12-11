@@ -176,7 +176,7 @@ test("AC5 Esc on a question card skips it, from a choice, the Other box or the N
 // THE BOX IS LOCKED WHILE A QUESTION CARD WAITS (owner, 2026-12-07; as Claude Code): it cannot answer the card; "Type my own
 // answer" closes the card and unlocks the box, whose next message is the reply; Esc skips and unlocks; Stop still works.
 const CHATLOCK_SHOT = process.env.CHATLOCK_SHOT || "";
-test("AC6 a waiting question card locks the box; Type my own answer unlocks it; Esc skips; no Stop", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC6 a waiting question card locks the box; no Type my own answer link (2026-12-11); Esc skips; no Stop", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     // Locked: disabled, with the placeholder, the Reply arrow greyed out; Enter sends nothing.
@@ -184,25 +184,11 @@ test("AC6 a waiting question card locks the box; Type my own answer unlocks it; 
     const box = page.locator("#cdIn");
     assert.equal(await box.isDisabled(), true);
     assert.equal(await box.getAttribute("placeholder"), "Answer the question above, or press Esc to skip");
-    assert.equal(await page.locator(".cd-ask.is-live [data-ask-own]").innerText(), "Type my own answer");
+    assert.equal(await page.locator(".cd-ask.is-live [data-ask-own]").count(), 0, "no Type my own answer link since 2026-12-11; Other does that");
     // (No Stop while a question waits, as FA11: the Reply arrow shows, greyed out.)
     assert.equal(await page.$("#cdStop"), null);
     assert.equal(await page.locator("#cdForm .cd-send").isDisabled(), true);
     if (CHATLOCK_SHOT) { await page.mouse.move(0, 0); await page.screenshot({ path: CHATLOCK_SHOT }); }
-    assert.deepEqual(errors, []);
-    await ctx.close();
-    // Type my own answer: the card closes, the box unlocks with focus, and the message goes out as the reply.
-    ({ page, st, errors, ctx } = await openPage(browser, [ASKQ]));
-    const sent = [];
-    page.on("request", (r) => { const u = new URL(r.url()).pathname; if (r.method() === "POST" && /\/(message|messages|queue|send)$/.test(u)) sent.push(u); });
-    await page.click(".cd-ask.is-live [data-ask-own]");
-    await page.waitForFunction(() => !document.querySelector(".cd-ask.is-live") && !document.getElementById("cdIn").disabled && document.activeElement && document.activeElement.id === "cdIn", null, { timeout: 15000 });
-    assert.equal(await page.locator(".cd-ask.is-typing").count(), 1);
-    assert.deepEqual(st.answers, [], "the card's step still waits for the typed reply");
-    await page.keyboard.type("Neither, use a table.");
-    await page.keyboard.press("Enter");
-    await page.waitForFunction(() => true); for (let t = 0; t < 50 && !sent.length; t++) await new Promise((r) => setTimeout(r, 100));
-    assert.deepEqual(sent, ["/api/coder/projects/c1/message"], "the typed reply goes out (the Worker passes it to the waiting card as its reply)");
     assert.deepEqual(errors, []);
     await ctx.close();
     // Esc from the page (not on the card) skips, and the box unlocks.
@@ -293,8 +279,8 @@ test("2026-12-07 counter: N of M answered follows picks and Other text, not note
     await page.locator('.cd-ask-one[data-q="0"] input[value="0"]').check();
     assert.equal(await count(), "1 of 3 answered");
     if (process.env.ASK_COUNTER_SHOT) { await page.setViewportSize({ width: 1100, height: 1900 }); await page.locator(".cd-ask.is-live .cd-ask-btns").scrollIntoViewIfNeeded(); await page.locator(".cd-ask.is-live").screenshot({ path: process.env.ASK_COUNTER_SHOT }); }
-    await page.locator('.cd-ask-one[data-q="1"] .cd-ask-note').fill("only notes");
-    assert.equal(await count(), "1 of 3 answered");
+    // (Notes alone cannot count: since 2026-12-11 the notes box shows only under a picked option.)
+    assert.equal(await page.locator('.cd-ask-one[data-q="1"] .cd-ask-note').count(), 0);
     await page.locator('.cd-ask-one[data-q="2"] input[value="__other"]').check();
     assert.equal(await count(), "1 of 3 answered");
     await page.locator('.cd-ask-one[data-q="2"] .cd-ask-in').fill("Sepia");

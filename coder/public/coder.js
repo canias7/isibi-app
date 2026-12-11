@@ -201,6 +201,12 @@
     const left = Math.max(0, ms - (Date.now() - a.at));
     return left <= ASK_COUNTDOWN_MS ? 'Continuing without you in ' + Math.ceil(left / 1000) + 's · press any key to wait' : '';
   }
+  // THE QUESTION CARD'S BOXES (owner, 2026-12-11, mockup 41bq): Other's box and the "Add notes" box under the picked option,
+  // each with its count; the notes box sits under the first picked option that is not Other.
+  const ASK_BOX_MAX = 2000;
+  const askCnt = (v) => String((v || '').length) + '/' + ASK_BOX_MAX;
+  const askNoteAt = (picked) => (picked || []).find((x) => x !== '__other') || null;
+  const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes) + '</span></span>';
   const ASK_NEEDS = 'Needs your input<span class="cd-ask-hint"> · answer above to continue</span>';
   const askWaitHTML = (pid) => { const c = askWaitLabel(pid); return '<div class="cd-ask-wait' + (c ? ' is-counting' : '') + '">' + (c || ASK_NEEDS) + '</div>'; };
   function askTick() {
@@ -4771,14 +4777,15 @@
           const kind = q.multi ? 'checkbox' : 'radio', name = 'cdq' + i + '-' + k;
           // (An answer as long as the reference app takes one, 32,768 characters; notes 8,192. 2026-11-14.)
           return '<div class="cd-ask-one" data-q="' + k + '"><div class="cd-ask-q">' + (q.header ? '<span class="cd-ask-h">' + esc(q.header) + '</span>' : '') + '<span class="cd-ask-qt">' + esc(q.text) + '</span>' + (q.multi ? '<span class="cd-ask-multi">Choose any</span>' : '') + '</div><div class="cd-ask-list" role="' + (q.multi ? 'group' : 'radiogroup') + '">' +
-            q.options.map((o, n) => '<label class="cd-ask-row"><input type="' + kind + '" name="' + name + '" value="' + n + '"' + (a.picked.includes(String(n)) ? ' checked' : '') + off + '><span class="cd-ask-t"><b>' + esc(o.label) + '</b>' + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</span></label>').join('') +
-            '<label class="cd-ask-row cd-ask-other"><input type="' + kind + '" name="' + name + '" value="__other"' + (a.picked.includes('__other') ? ' checked' : '') + off + '><span class="cd-ask-t"><b>Other</b>' + (live ? '<input type="text" class="cd-ask-in" placeholder="Type your own answer" value="' + esc(a.other) + '" maxlength="32768" autocomplete="off"' + (sent ? ' disabled' : '') + '>' : a.other ? '<small>' + esc(a.other) + '</small>' : '') + '</span></label>' +
+            q.options.map((o, n) => '<label class="cd-ask-row"><input type="' + kind + '" name="' + name + '" value="' + n + '"' + (a.picked.includes(String(n)) ? ' checked' : '') + off + '><span class="cd-ask-t"><b>' + esc(o.label) + '</b>' + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + (live && askNoteAt(a.picked) === String(n) ? askNoteHTML(q, a, sent) : '') + '</span></label>').join('') +
+            '<label class="cd-ask-row cd-ask-other"><input type="' + kind + '" name="' + name + '" value="__other"' + (a.picked.includes('__other') ? ' checked' : '') + off + '><span class="cd-ask-t"><b>Other</b>' + (live ? '<span class="cd-ask-box"><textarea class="cd-ask-in" rows="1" placeholder="Type your own answer" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.other) + '</textarea><span class="cd-ask-cnt">' + askCnt(a.other) + '</span></span>' : a.other ? '<small>' + esc(a.other) + '</small>' : '') + '</span></label>' +
             '</div>' +
             // (THE REFERENCE APP'S PREVIEWS, on a single-select question with previews: the chosen option's preview in a monospace
-            // box, 2026-11-14. Its "Notes:" field on EVERY question, which goes with the answer: the owner, 2026-12-07.)
-            (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '<label class="cd-ask-notes"><span>Notes:</span><input type="text" class="cd-ask-note" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" value="' + esc(a.notes || '') + '" maxlength="8192" autocomplete="off"' + (sent ? ' disabled' : '') + '></label>' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
+            // box, 2026-11-14. Notes go with the answer; since 2026-12-11 (mockup 41bq) an "Add notes" box shows under the picked
+            // option only, not an always-on "Notes:" field.)
+            (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
-        }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + (e.pid ? '<button type="button" class="cd-ask-own" data-ask-own="' + esc(e.pid) + '"' + (sent ? ' disabled' : '') + '>Type my own answer</button>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
+        }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
           (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue</span></div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
         // ONE LINE ONCE ANSWERED (the owner, 2026-12-11, approved mockup 35c): an answered or skipped card becomes one quiet line
         // per question, its tag, the question, the answer in bold and a green check, with "Show" opening the full card in a
@@ -12906,6 +12913,9 @@
     const askWaiting = () => { const x = S.ask ? S.events[S.ask.at] : null; return x && x.type === 'question' && x.pid ? x : null; };
     const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return; S.ask = null; send(t); };
     const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
+    // (The boxes grow with their words, as the No field's does (tellFit), with the count top-right, red at the limit.)
+    const askBoxCount = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; const c = el.parentElement && el.parentElement.querySelector('.cd-ask-cnt'); if (c) { c.textContent = askCnt(el.value); c.classList.toggle('is-full', el.value.length >= ASK_BOX_MAX); } };
+    root.querySelectorAll('.cd-ask.is-live .cd-ask-in, .cd-ask.is-live .cd-ask-note').forEach(askBoxCount);
     const askOf = (el) => { const one = el.closest('.cd-ask-one'); return S.ask && one ? S.ask.answers[Number(one.dataset.q)] : null; };
     on('.cd-ask.is-live input[type="radio"], .cd-ask.is-live input[type="checkbox"]', 'change', (e) => {
       const a = askOf(e.currentTarget);
@@ -12915,20 +12925,27 @@
       // (The preview beside a question with previews follows the option chosen.)
       const pv = one.querySelector('.cd-ask-pv'), q = S.ask && S.ask.qs[Number(one.dataset.q)];
       if (pv && q) pv.outerHTML = askPreviewHTML(q, a.picked);
+      // The "Add notes" box moves under the picked option (or goes when none is picked).
+      const at = askNoteAt(a.picked), old = one.querySelector('.cd-ask-nbox'), row = at === null ? null : one.querySelector('.cd-ask-row > input[value="' + at + '"]');
+      if (!row) { if (old) old.remove(); }
+      else if (!old || old.closest('.cd-ask-row') !== row.parentElement) { if (old) old.remove(); row.parentElement.querySelector('.cd-ask-t').insertAdjacentHTML('beforeend', askNoteHTML(q || {}, a, false));
+        const n = one.querySelector('.cd-ask-nbox .cd-ask-note');
+        n.addEventListener('input', () => { a.notes = n.value; askBoxCount(n); });
+        n.addEventListener('keydown', (k) => { if (k.key === 'Enter' && !k.shiftKey && !k.isComposing) { k.preventDefault(); askSend(); } }); askBoxCount(n); }
       if (e.currentTarget.value === '__other' && e.currentTarget.checked) { const t = one.querySelector('.cd-ask-in'); if (t) t.focus(); }      askCount();
     });
     // "Show" on an answered question's line: the full card, read-only, in a popup (✕, Esc or the backdrop closes it).
     on('[data-qline-show]', 'click', (e) => { const t = e.currentTarget.closest('.cd-qlines').querySelector('.cd-qline-full'); if (t) askShowFull(t.innerHTML); });
-    on('.cd-ask-in', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.other = e.currentTarget.value; askCount(); });
-    on('.cd-ask-note', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.notes = e.currentTarget.value; });
-    on('.cd-ask-note', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askSend(); } });
+    on('.cd-ask-in', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.other = e.currentTarget.value; askBoxCount(e.currentTarget); askCount(); });
+    on('.cd-ask-note', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.notes = e.currentTarget.value; askBoxCount(e.currentTarget); });
+    on('.cd-ask-note', 'keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); askSend(); } });
     on('#cdIn', 'focus', () => loadMentionConnectors());
     on('.cd-ask-in', 'focus', (e) => {
       // Typing your own answer chooses Other.
       const r = e.currentTarget.closest('.cd-ask-row').querySelector('input[value="__other"]');
       if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change')); }
     });
-    on('.cd-ask-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askSend(); } });
+    on('.cd-ask-in', 'keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); askSend(); } });
     on('.cd-ask.is-live', 'keydown', (e) => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askSend(); return; }
       if (askDigit(e)) return;

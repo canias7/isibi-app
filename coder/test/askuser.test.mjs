@@ -365,7 +365,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   // once its answer is on its way, and once answered, what was chosen and how it ended; an older card as before.
   const helpers = new Function(ui.slice(ui.indexOf("  const askQuestions = "), ui.indexOf("  };", ui.indexOf("  const askReply = ")) + 4) + "\nreturn { askQuestions, askReply };")();
   const block = ui.slice(ui.indexOf("      else if (e.type === 'question') {") + "      else ".length, ui.indexOf("      else if (e.type === 'writeask') {"));
-  const draw = new Function("S", "esc", "askQuestions", "askShown", "askDone", "askPreviewHTML", "e", "i", "out", block);
+  const draw = new Function("S", "esc", "askQuestions", "askShown", "askDone", "askPreviewHTML", "e", "i", "out", ui.slice(ui.indexOf("  const ASK_BOX_MAX = "), ui.indexOf("  const ASK_NEEDS = ")) + block);
   const card = { type: "question", pid: "p1abcdef", text: "Which database?", header: "Database", options: [{ label: "Postgres (Recommended)", description: "x" }, { label: "SQLite", description: "y" }], questions: [{ text: "Which database?", header: "Database", options: [{ label: "Postgres (Recommended)", description: "x" }, { label: "SQLite", description: "y" }] }, { text: "Which ways?", header: "Sign-in", multi: true, options: [{ label: "Email", description: "" }, { label: "Google", description: "" }] }] };
   const html = (S, events = [card]) => { S.events = events; const o = []; draw(S, esc, helpers.askQuestions, askShown, askDone, askPreviewHTML, events[0], 0, o); return o.join(""); };
   let S0 = { running: true, project: { id: "c1" } };
@@ -375,12 +375,12 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   assert.match(h, /<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue<\/span><\/div>$/);
   assert.deepEqual(S0.ask.answers.map((x) => x.picked), [[], []], "nothing starts chosen (owner, 2026-12-07)");
   assert.doesNotMatch(h, / checked/, "no option is checked when the card opens");
-  assert.match(h, /maxlength="32768"/, "an answer as long as Claude Code takes one");
+  assert.match(h, /maxlength="2000"/, "the Other box takes 2,000 characters, as its count shows (2026-12-11)");
   assert.doesNotMatch(h, /maxlength="500"/);
   h = html({ ...S0, permSent: { p1abcdef: "answers" } });
   assert.match(h, /data-ask-skip="0" disabled>Skip<\/button>/);
-  assert.equal((h.match(/ disabled/g) || []).length, 13, "every choice, each Other box, each notes field and the three buttons wait, greyed");
-  assert.match(h, /data-ask-own="p1abcdef" disabled>Type my own answer<\/button>/, "the card's Type my own answer (owner, 2026-12-07)");
+  assert.equal((h.match(/ disabled/g) || []).length, 10, "every choice, each Other box and the two buttons wait, greyed (no notes box until a pick, 2026-12-11)");
+  assert.doesNotMatch(h, /Type my own answer/, "no Type my own answer link; Other does that (2026-12-11)");
   // Type my own answer chosen: the card closes and says to type below; the step still waits (no answer sent).
   h = html({ ...S0, askOwn: { p1abcdef: true } });
   assert.match(h, /cd-ask is-typing/); assert.match(h, /Type your answer in the box below/); assert.doesNotMatch(h, /cd-ask is-live/);
@@ -479,8 +479,10 @@ test("AQ12 Claude Code's limits on the card: no length cap on a question, a head
   assert.deepEqual([Q.ANSWER_MAX, Q.NOTES_MAX, Q.CARD_FRAME_MAX], [32768, 8192, 48000]);
   // Gloopy's own card keeps its caps, as before.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui, /class="cd-ask-in" placeholder="Type your own answer" value="' \+ esc\(a\.other\) \+ '" maxlength="32768"/);
-  assert.match(ui, /class="cd-ask-note" placeholder="' \+ \(q\.previews \? 'Add notes on this design' : 'Add notes'\) \+ '" value="' \+ esc\(a\.notes \|\| ''\) \+ '" maxlength="8192"/);
+  // (Since 2026-12-11 the page's boxes take 2,000 each, as their N/2000 count shows; the machine still takes as much as above.)
+  assert.match(ui, /class="cd-ask-in" rows="1" placeholder="Type your own answer" maxlength="' \+ ASK_BOX_MAX \+ '"/);
+  assert.match(ui, /class="cd-ask-note" rows="1" placeholder="' \+ \(q\.previews \? 'Add notes on this design' : 'Add notes'\) \+ '" maxlength="' \+ ASK_BOX_MAX \+ '"/);
+  assert.match(ui, /const ASK_BOX_MAX = 2000;/);
 });
 
 test("AQ13 the page's previews and notes field, as Claude Code's dialog has them: the chosen option's preview in a monospace box (\"No preview available\" for one with none, none for Other), \"Notes:\" with \"Add notes on this design\", the notes sent with the picks and shown once answered", async () => {
@@ -489,14 +491,16 @@ test("AQ13 the page's previews and notes field, as Claude Code's dialog has them
   const { askPicks, askShown, askDone, askPreviewHTML } = new Function("esc", ui.slice(ui.indexOf("  const askPicks = "), ui.indexOf("\n", ui.indexOf("  const askDone = "))) + "\nreturn { askPicks, askShown, askDone, askPreviewHTML };")(esc);
   const helpers = new Function(ui.slice(ui.indexOf("  const askQuestions = "), ui.indexOf("  };", ui.indexOf("  const askReply = ")) + 4) + "\nreturn { askQuestions };")();
   const block = ui.slice(ui.indexOf("      else if (e.type === 'question') {") + "      else ".length, ui.indexOf("      else if (e.type === 'writeask') {"));
-  const draw = new Function("S", "esc", "askQuestions", "askShown", "askDone", "askPreviewHTML", "e", "i", "out", block);
+  const draw = new Function("S", "esc", "askQuestions", "askShown", "askDone", "askPreviewHTML", "e", "i", "out", ui.slice(ui.indexOf("  const ASK_BOX_MAX = "), ui.indexOf("  const ASK_NEEDS = ")) + block);
   const card = { type: "question", pid: "p2abcdef", text: LAYOUTQ, questions: [{ text: LAYOUTQ, header: "Layout", options: [{ label: "Compact", description: "", preview: "<b>1,284</b>" }, { label: "Wide", description: "" }], previews: true }] };
   const html = (S, events = [card]) => { S.events = events; const o = []; draw(S, esc, helpers.askQuestions, askShown, askDone, askPreviewHTML, events[0], 0, o); return o.join(""); };
   const S0 = { running: true, project: { id: "c3" } };
   let h = html(S0);
-  assert.match(h, /<pre class="cd-ask-pv" hidden><\/pre><label class="cd-ask-notes"><span>Notes:<\/span><input type="text" class="cd-ask-note" placeholder="Add notes on this design" value="" maxlength="8192" autocomplete="off"><\/label>/, "nothing chosen at first, so no preview yet (2026-12-07)");
+  assert.match(h, /<pre class="cd-ask-pv" hidden><\/pre><\/div>/, "nothing chosen at first, so no preview and no notes box yet (2026-12-07, 2026-12-11)");
+  assert.doesNotMatch(h, /cd-ask-note"|Notes:/);
   S0.ask.answers[0].picked = ["0"]; h = html(S0);
   assert.match(h, /<pre class="cd-ask-pv">&lt;b&gt;1,284&lt;\/b&gt;<\/pre>/, "the first option, once chosen, shows its preview (escaped)");
+  assert.match(h, /<b>Compact<\/b><span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="Add notes on this design" maxlength="2000" autocomplete="off"><\/textarea><span class="cd-ask-cnt">0\/2000<\/span><\/span>/, "the notes box under the picked option (2026-12-11)");
   assert.equal(askPreviewHTML(helpers.askQuestions(card)[0], ["1"]), '<pre class="cd-ask-pv"><span class="cd-ask-pv-none">No preview available</span></pre>');
   assert.equal(askPreviewHTML(helpers.askQuestions(card)[0], ["__other"]), '<pre class="cd-ask-pv" hidden></pre>');
   S0.ask.answers[0].notes = "  bigger  ";
@@ -506,7 +510,7 @@ test("AQ13 the page's previews and notes field, as Claude Code's dialog has them
   assert.match(h, /value="0" checked disabled>[\s\S]*<pre class="cd-ask-pv">&lt;b&gt;1,284&lt;\/b&gt;<\/pre><p class="cd-ask-notes-said">Notes: bigger<\/p>/);
   // The preview follows the option chosen, and the notes field is kept through redraws and sends with Enter.
   assert.match(ui, /if \(pv && q\) pv\.outerHTML = askPreviewHTML\(q, a\.picked\);/);
-  assert.match(ui, /on\('\.cd-ask-note', 'input', \(e\) => \{ const a = askOf\(e\.currentTarget\); if \(a\) a\.notes = e\.currentTarget\.value; \}\);/);
+  assert.match(ui, /on\('\.cd-ask-note', 'input', \(e\) => \{ const a = askOf\(e\.currentTarget\); if \(a\) a\.notes = e\.currentTarget\.value; askBoxCount\(e\.currentTarget\); \}\);/);
   // A card that does not wait (no pid) shows no previews.
   assert.equal(helpers.askQuestions({ type: "question", questions: card.questions })[0].previews, false);
   // Its style.
@@ -572,7 +576,7 @@ test("AQ-NOTES (2026-12-07) every question has the notes field, as Claude Code's
   const post = t.hookCalls.find((x) => x.hook_event_name === "PostToolUse");
   assert.deepEqual(post.tool_response.annotations, { "Which database?": { notes: "small app" }, "Which checks?": { notes: "both fast" } });
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui, /\(q\.previews \? askPreviewHTML\(q, a\.picked\) : ''\) \+ \(live \? '<label class="cd-ask-notes">/, "the notes field is outside the previews check");
+  assert.match(ui, /\(live && askNoteAt\(a\.picked\) === String\(n\) \? askNoteHTML\(q, a, sent\) : ''\)/, "the notes box under the picked option on any question, previews or not (2026-12-11)");
   assert.match(ui, /placeholder="' \+ \(q\.previews \? 'Add notes on this design' : 'Add notes'\) \+ '"/);
   assert.match(ui, /const notes = String\(x\.notes \|\| ''\)\.trim\(\);/, "notes sent for any question");
 });
