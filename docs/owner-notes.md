@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+
+## 2026-12-11 — File asks as tidy blocks; Denied shows your words; Recents fills the sidebar
+
+- A file ask (Create/Edit) now reads in three lines: "Create notes.txt · +1 line  Show changes", then a short question
+  ("Make this file in this chat's folder?") in place of the long path (hover the name for the full path), then the buttons.
+- Saying No shows a red ✕ and "Denied. “your words”" in the same block; the extra "not run · you said no" row is gone.
+- Waiting asks have a dark left line, answered ones a light one, with more room between them.
+- The Recents list in the sidebar stretches down to your profile row.
+
 ## 2026-12-11 — Page shortcut under the chat box removed
 
 The small chip under the chat box that reopened a page the chat had published (for example "Hello Coder") is gone: that row is for the repository and branch. A chat's pages still open from their card in the chat, with Copy link and Open in chat. No stored data was touched. Tests: `coder/test/no-page-pill-1211.test.mjs`; the old chip tests were removed.

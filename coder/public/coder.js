@@ -4587,6 +4587,8 @@
         // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like the reference app): the start-up line says it ran; it
         // shows here only if it failed.
         if (e.tool === 'setup' && !GLOOPY && !(results[e.id] && Number(results[e.id].code) !== 0)) return;
+        // (A FILE STEP YOU SAID NO TO, owner-approved 2026-12-11: its card's "Denied." is the only record, no "not run" row.)
+        if (!GLOOPY && deniedByYou(e, results[e.id])) return;
         // A STEP THAT NEVER RAN (refused by a rule, auto mode's checker, a hook, Coder's own checks or your answer) stands
         // on its own row, out of the group and out of its count, so "Ran 2 commands" counts only commands that ran: the reference app
         // Code takes a step that needs its own row out of its group the same way (Bash docs pass 9, part F).
@@ -4607,7 +4609,7 @@
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' : '<span class="cd-file-chip">') + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>')).join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
-      else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { group.push(hs); flush(); } }
+      else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { group.push(hs); flush(); } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
       // (the reference app's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
@@ -8378,7 +8380,12 @@
       const own = e.change && Number.isInteger(e.change.add) && Number.isInteger(e.change.del);
       const add = own ? e.change.add : upd ? all.filter((l) => l[0] === '+').length : all.length, del = own ? (upd ? e.change.del : 0) : upd ? all.filter((l) => l[0] === '-').length : 0;
       const verb = e.tool === 'notebook_edit' ? 'Edit notebook' : e.tool === 'write' && !upd ? 'Create' : 'Edit';
-      return { icon: PL_ICON.pencil, verb, obj: e.path || '', mono: true, detail: [(add || del ? '+' + add + (del ? ' −' + del : '') + ' lines' : ''), why].filter(Boolean), more: 'changes' };
+      // (THE FILE ASK'S THREE LINES, owner-approved 2026-12-11: the file's name, its counts and "Show changes" on one line; a
+      // short plain question under it in place of the long path (the whole path is the name's hover title); then the answer.)
+      const path = String(e.path || ''), name = path.split(/[\\/]/).filter(Boolean).pop() || path;
+      const n = add + del;
+      const ask = verb === 'Create' ? 'Make this file in this chat\'s folder?' : e.tool === 'notebook_edit' ? 'Change this notebook in this chat\'s folder?' : 'Change this file in this chat\'s folder?';
+      return { icon: PL_ICON.pencil, verb, obj: name, objTitle: path, mono: true, file: true, ask, count: n ? '+' + add + (del ? ' −' + del : '') + (n === 1 ? ' line' : ' lines') : '', detail: [why].filter(Boolean), more: 'changes' };
     }
     if (e.tool === 'web_fetch') { let host = ''; try { host = new URL(String(e.url)).host; } catch (er) { host = String(e.url || ''); } return { icon: PL_ICON.globe, verb: 'Fetch', obj: host, detail: [e.url, why].filter(Boolean) }; }
     if (e.tool === 'web_search') return { icon: PL_ICON.search, verb: 'Search the web for', obj: after(e.what), detail: [why].filter(Boolean) };
@@ -8400,6 +8407,12 @@
     // (A WORKFLOW'S CARD, the workflows docs' "View raw script: read the script before deciding". 2026-12-03.)
     if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) return { icon: PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), more: 'raw script', view: true };
     return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh };
+  }
+  /** Whether a file step was not run only because you said No on its card (not a hook, a rule or a refusal). */
+  function deniedByYou(e, r) {
+    if (!e || !e.id || !r || r.ran !== false || r.denied === true || r.hookDenied === true || !/^Not run: you said no/i.test(String(r.output || ''))) return false;
+    const card = S.events.find((x) => x.type === 'permission' && x.id === e.id && (x.tool === 'write' || x.tool === 'edit' || x.tool === 'notebook_edit'));
+    return !!card && S.events.some((x) => x.type === 'permanswer' && x.pid === card.pid && x.choice === 'no' && x.hook !== true);
   }
   /** The worktree card's list: the uncommitted files and the commits removing would lose. */
   function wtLostHTML(e) {
@@ -8444,13 +8457,19 @@
     // (A command whose first line is a comment or blank, or that holds a hidden character, opens with its card, so the
     // lines that run are seen without asking: the reference app's fix for "multi-line commands whose first line is a comment".)
     const open = S.permOpen && typeof S.permOpen[e.pid] === 'boolean' ? S.permOpen[e.pid] : !!L.openFirst;
-    const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + '>' + (L.mono ? seeAll(L.obj) : esc(L.obj)) + '</b>' : '') + '</div>';
     const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : L.view ? 'View ' : 'Show ') + L.more + '</button>' : '';
-    const detail = L.detail.length || toggle ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join(L.stack ? '' : '<i>·</i>') + toggle + '</div>' : '';
+    const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + (L.objTitle ? ' title="' + esc(L.objTitle) + '"' : '') + '>' + (L.mono ? seeAll(L.obj) : esc(L.obj)) + '</b>' : '') +
+      (L.file ? (L.count ? ' <span class="cd-pl-n"><i>·</i> ' + esc(L.count) + '</span>' : '') + (toggle ? ' ' + toggle : '') : '') + '</div>' +
+      (L.file ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
+    const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
+    const fileCls = L.file ? ' cd-pl-file' : '';
+    // (A file ask you said No to: a red ✕ in the icon column and "Denied." with your words. It is the only record: the
+    // step's own "not run" row is not drawn after it, deniedByYou.)
+    const ansHTML = !ans ? '' : L.file && ans.choice === 'no' && ans.hook !== true ? '<div class="cd-perm-done cd-pl-ans cd-pl-denied"><span class="cd-pl-x" aria-hidden="true">✕</span><b>Denied.</b>' + (ans.comment ? ' \u201c' + esc(ans.comment) + '\u201d' : '') + '</div>' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';
     const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
     // Allowed once leaves no card behind: the step below shows what ran (owner 2026-12-04: "it stays there").
     if (!live && ans && ans.choice === 'yes' && ans.hook !== true && !ans.comment && !(e.tool === 'exit_worktree' && e.keepRemove)) return '';
-    if (!live) return '<div class="cd-perm cd-pl is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + (ans ? '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>' : '') + '</div></div>';
+    if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
       const words = BROWSER_CARDS.includes(e.tool) || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
@@ -8460,7 +8479,7 @@
       const tip = String(label).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
       return '<button type="button" class="cd-perm-opt cd-pl-btn is-' + c + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '" title="' + esc(tip) + '"' + (sent ? ' disabled' : '') + '><span>' + words + '</span>' + key + '</button>';
     };
-    return '<div class="cd-perm cd-pl is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
+    return '<div class="cd-perm cd-pl' + fileCls + ' is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
       '<div class="cd-perm-opts cd-pl-opts">' + opts.map(pill).join('') + '</div>' +
       // (The No's words, the reference app's "tell Coder what to do differently": typed here, sent with the No.)
       (S.permTell && S.permTell[e.pid] && !sent ? '<input type="text" class="cd-perm-note cd-pl-tell" data-perm-tell="' + esc(e.pid) + '" value="' + esc((S.permNotes && S.permNotes[e.pid]) || '') + '" maxlength="2000" autocomplete="off" placeholder="Tell Coder what to do differently, then Enter (Esc to just say No)" aria-label="Tell Coder what to do differently">' : '') +

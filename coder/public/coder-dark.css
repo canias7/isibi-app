@@ -566,6 +566,14 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-pl.is-done .cd-pl-t { color: #a3a29e }
 .cd-pl .cd-perm-done.cd-pl-ans { color: #85837f }
 .cd-pl .cd-pl-ans .cd-perm-ok, .cd-pl .cd-pl-ans .cd-perm-no { color: #ecebeb }
+.cd-perm.cd-pl.cd-pl-file { border-left-color: #4d4d4d }
+.cd-perm.cd-pl.cd-pl-file.is-live { border-left-color: #dddddd }
+.cd-pl-file.is-done .cd-pl-t { color: #ecebeb }
+.cd-pl-n { color: #85837f }
+.cd-pl-n i { color: #888377 }
+.cd-pl-q { color: #a3a29e }
+.cd-pl .cd-perm-done.cd-pl-ans.cd-pl-denied { color: #ecebeb }
+.cd-pl-x { color: #d86564 }
 .cd-permhint { color: #85837f }
 .cd-st-wait { color: #e4c394 }
 .cd-rules-h { color: #ecebeb }

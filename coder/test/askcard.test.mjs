@@ -131,8 +131,9 @@ test("AC4 a file edit: Show changes opens the diff under the line and Hide chang
     for (const dark of SHOTS ? [false, true] : [false]) {
       const { page, st, errors, ctx } = await openPage(browser, [EDIT], { dark });
       const l = line(page, "pedit");
-      assert.equal(await l.locator(".cd-pl-t").innerText(), "Edit src/auth/login.js");
-      assert.match(await l.locator(".cd-pl-d").innerText(), /\+2 −1 lines/);
+      // (The file ask, 2026-12-11: the file's name, its counts and Show changes on one line; a plain question under it.)
+      assert.match(await l.locator(".cd-pl-t").innerText(), /^Edit login\.js\s*·\s*\+2 −1 lines\s*Show changes$/);
+      assert.equal(await l.locator(".cd-pl-q").innerText(), "Change this file in this chat's folder?");
       assert.equal(await l.locator(".cd-perm-pre").count(), 0);
       await l.locator("[data-perm-open]").click();
       await page.waitForSelector('.cd-pl[data-perm="pedit"] .cd-perm-pre');

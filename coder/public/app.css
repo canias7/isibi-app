@@ -43,7 +43,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-cardbrand { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
 .gf-cardbrand b { font-size: 16px; }
 .gf-shell { flex: 1; min-height: 0; display: flex; }
-.gf-sidewrap { display: flex; flex: none; background: #f5f3ef; border-right: 1px solid #ece8e1; }
+.gf-sidewrap { display: flex; flex: none; min-height: 0; align-self: stretch; background: #f5f3ef; border-right: 1px solid #ece8e1; }
 .gf-rail { width: 64px; border-right: 1px solid #e6e2db; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0; }
 .gf-tab { width: 46px; height: 46px; border: 0; background: none; border-radius: 12px; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .gf-tab:hover { background: #ece9e3; }
@@ -59,7 +59,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-nav:disabled { color: #b5b1aa; cursor: default; }
 .gf-nav svg { flex: none; }
 .gf-rec { font: 500 13px Inter, system-ui, sans-serif; color: #8a857d; padding: 18px 10px 6px; }
-.gf-recents { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.gf-recents { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .gf-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; font: 15px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; }
 .gf-item:hover { background: #ece9e3; }
 .gf-item.on { background: #e4e0d9; }
