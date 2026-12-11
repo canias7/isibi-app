@@ -63,6 +63,12 @@
     if (window.coderLogoHTML) $('gfTabCoder').innerHTML = window.coderLogoHTML(34);
     document.querySelectorAll('.gf-tab').forEach((t) => t.addEventListener('click', () => pick(t.dataset.agent, true)));
     $('gfGear').addEventListener('click', (e) => { e.stopPropagation(); $('gfMenu').hidden = !$('gfMenu').hidden; });
+    // THE ACCOUNT MENU FROM THE NAME TOO (2026-12-11: Sign out could not be found; only the gear opened the menu). The avatar
+    // and the name open it as the gear does, with Settings, Connectors… and Sign out at its end.
+    const meToggle = (e) => { e.stopPropagation(); $('gfMenu').hidden = !$('gfMenu').hidden; };
+    $('gfMeAv').addEventListener('click', meToggle);
+    $('gfEmail').addEventListener('click', meToggle);
+    $('gfEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); meToggle(e); } });
     document.addEventListener('click', () => { $('gfMenu').hidden = true; });
     $('gfScrim').addEventListener('click', () => sideOpen(false));
     addEventListener('gf:side', (e) => sideOpen(e.detail !== false));

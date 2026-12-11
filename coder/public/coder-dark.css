@@ -78,6 +78,11 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .gf-sidewrap .gf-stip { background: #dfdfdf; color: #212121; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2) }
 .gf-removing { color: #8c877f }
 .gf-loading { color: #8c877f }
+.gf-menu .gf-menu-out { border-top: 1px solid #514e49 }
+.gf-search { border: 1px solid #514e49; color: #8c877f; background: #252525 }
+.gf-search input { color: #ebedef }
+.gf-search-k { color: #898276 }
+.gf-rowmenu .gf-rowmenu-del { color: #da746c }
 .cd { background: #2b2a27; color: #ebedef }
 .cd-head { border-bottom: 1px solid #494642 }
 .cd-proj { border: 1px solid #4e4b46; background: #252525 }
