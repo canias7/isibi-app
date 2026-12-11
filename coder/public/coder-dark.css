@@ -83,6 +83,11 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .gf-search input { color: #ebedef }
 .gf-search-k { color: #898276 }
 .gf-rowmenu .gf-rowmenu-del { color: #da746c }
+.gf-prov { border: 1px solid #57554f; background: #252525; color: #ebecef }
+.gf-prov:hover { background: #2e2d2a }
+.gf-or { color: #737c8c }
+.gf-or::before, .gf-or::after { background: #363532 }
+.gf-small { color: #737c8c }
 .cd { background: #2b2a27; color: #ebedef }
 .cd-head { border-bottom: 1px solid #494642 }
 .cd-proj { border: 1px solid #4e4b46; background: #252525 }
