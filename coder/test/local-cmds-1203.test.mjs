@@ -32,7 +32,7 @@ test("LD1 /memory's files on this computer: listed with their text, written (new
     symlinkSync(join(home, ".coder", "CODER.md"), join(d, "CODER.local.md"));
     assert.equal(RUN.memoryCall(at, "POST", { key: "local", text: "x" }).status, 409, "never through a link");
     assert.equal(readFileSync(join(home, ".coder", "CODER.md"), "utf8"), "be brief\n");
-    assert.ok(RUN.LOCAL_PATHS.has("/memory") && PATHS.has("/memory") && PATHS.size === RUN.LOCAL_PATHS.size + 2, "the app's list still names the two removed pull request paths (/git/pr is back, 2026-12-10)");
+    assert.ok(RUN.LOCAL_PATHS.has("/memory") && PATHS.has("/memory") && PATHS.size === RUN.LOCAL_PATHS.size + 2 - 2, "the app's list still names the two removed pull request paths (/git/pr is back, 2026-12-10)");
   } finally { for (const x of [home, d, mem]) rmSync(x, { recursive: true, force: true }); }
 });
 

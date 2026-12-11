@@ -40,7 +40,7 @@ test("agent's inputs are Claude Code's AgentInput, with Coder's models; its desc
   assert.match(d, /The old name of this tool, Task, still works/);
   assert.match(d, /no agent teams and no remote agents/);
   assert.deepEqual(Object.keys(G.WORKFLOW_TOOL.function.parameters.properties), ["script", "name", "scriptPath", "args", "resumeFromRunId", "title", "description"]);
-  assert.deepEqual(Object.keys(G.SEND_MESSAGE_TOOL.function.parameters.properties), ["to", "message", "summary"]);
+  assert.deepEqual(Object.keys(G.SEND_MESSAGE_TOOL.function.parameters.properties), ["to", "message", "summary", "notify_when_idle"]);
   assert.match(G.SUBAGENT_HANDBACK_TOOL.function.description, /^Deliver your final report to the agent that spawned you \(your caller\)/);
   assert.ok(H.HOOK_EVENTS.includes("SubagentStart") && H.HOOK_EVENTS.includes("SubagentStop"));
 });

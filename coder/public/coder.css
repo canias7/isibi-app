@@ -2735,3 +2735,12 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-rvcols { display: flex; gap: 8px; align-items: center; }
 #gfApp .cd-set-rvcols > span { width: 84px; font-size: 12px; color: #6b7280; }
 #gfApp .cd-set-rvcols select { width: 84px; }
+/* MESSAGES FROM THE OWNER'S OTHER CHATS (2026-12-11): a small "From chat" bubble, and a held one with Approve and Deny. */
+#gfApp .cd-chatmsg { margin: 6px 0; padding: 8px 12px; border-left: 3px solid #8b7cf6; background: #f5f3ff; border-radius: 8px; font-size: 13px; color: #374151; }
+#gfApp .cd-chatmsg.is-notice { border-left-color: #9ca3af; background: #f3f4f6; }
+#gfApp .cd-chatmsg.is-held { border-left-color: #d97706; background: #fffbeb; }
+#gfApp .cd-chatmsg-from { font-weight: 600; font-size: 12px; color: #6b7280; margin-bottom: 2px; }
+#gfApp .cd-chatmsg-body { white-space: pre-wrap; word-break: break-word; }
+#gfApp .cd-chatmsg-why { font-size: 12px; color: #6b7280; margin-top: 4px; }
+#gfApp .cd-chatmsg-act .cd-btn { padding: 6px 14px; font-size: 13px; }
+#gfApp .cd-btn-ghost { background: transparent; color: #0d1b2a; box-shadow: inset 0 0 0 1px #d1d5db; }

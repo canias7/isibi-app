@@ -19,7 +19,7 @@ const CALL_MS = 60_000;
 // (And /mcp, the chat's MCP servers: coder-local.mjs, 2026-12-02.)
 // (And /files, the folder's files for the @ list, 2026-12-04; the page asks it as /state?files=1, which older builds pass on too.)
 // (And /sandbox and /sandbox/test, the sandbox panel's routes, 2026-12-05; older builds are asked /state?sandbox=1, =save or =test.)
-const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff", "/git/push", "/git/pull", "/git/pr", "/git/prstatus", "/git/merge"]);
+const PATHS = new Set(["/peerhold", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff", "/git/push", "/git/pull", "/git/pr", "/git/prstatus", "/git/merge"]);
 
 /** This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept). */
 function installId(file) {
@@ -147,6 +147,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
         if (typeof onBrowser !== "function") answer({ ok: false, error: "there is no Browser pane" });
         else Promise.resolve().then(() => onBrowser({ chat, folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, lane: Number(m.lane) || 0 })).then((value) => answer({ ok: true, value }), (e) => answer({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
       }
+      // (THE OWNER'S OTHER CHATS, 2026-12-11: this chat lists them or messages one; passed on here, never through the network.)
+      else if (m.type === "peer" && Number.isInteger(m.id)) { Promise.resolve().then(() => peer(chat, String(m.op || ""), m.args && typeof m.args === "object" ? m.args : {})).then((value) => { try { child.send({ type: "peerReply", id: m.id, value }); } catch { /* gone */ } }, () => { try { child.send({ type: "peerReply", id: m.id, value: null }); } catch { /* gone */ } }); }
       else if (m.type === "wake" && m.chat === chat && typeof onWake === "function") { try { onWake({ chat }); } catch { /* the page looks again itself */ } }
       else if (m.type === "reply" && r.waiting.has(m.id)) { const w = r.waiting.get(m.id); r.waiting.delete(m.id); w({ status: m.status, body: m.body }); }
     });
@@ -188,6 +190,36 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     });
   }
 
+  /**
+   * ONE CHAT'S RUNNER ASKED BY THE APP ITSELF (for another chat's message: /peerinfo, /peerin), not by the page, so not
+   * limited to PATHS; 15 seconds at most.
+   */
+  async function peerCall(chat, method, p, body) {
+    const r = runners.get(String(chat || ""));
+    if (!r) return null;
+    try { await r.ready; } catch { return null; }
+    const id = ++r.n;
+    return new Promise((ok) => {
+      const t = setTimeout(() => { r.waiting.delete(id); ok(null); }, 15_000);
+      r.waiting.set(id, (x) => { clearTimeout(t); ok(x && x.status === 200 ? x.body : null); });
+      try { r.child.send({ type: "call", id, method, path: p, body: body === undefined ? null : body }); } catch { clearTimeout(t); r.waiting.delete(id); ok(null); }
+    });
+  }
+  /** `from` lists the other open chats ("list") or hands one a message ("deliver", { to, text, notify, kind, fromName, senderBypass }). */
+  async function peer(from, op, args) {
+    if (op === "list") {
+      const rows = await Promise.all([...runners.keys()].filter((c) => c !== from).map((c) => peerCall(c, "GET", "/peerinfo?project=" + encodeURIComponent(c))));
+      return rows.filter((x) => x && x.ok && CHAT_ID.test(String(x.chat || ""))).map((x) => ({ chat: x.chat, name: String(x.name || "").slice(0, 120), busy: x.busy === true, bypass: x.bypass === true, inbound: String(x.inbound || ""), where: String(x.where || "").slice(0, 120) }));
+    }
+    if (op === "deliver") {
+      const to = String(args.to || "");
+      if (!CHAT_ID.test(to) || to === from || !runners.has(to)) return { ok: false, status: "refused", why: "Not delivered: that chat is not open on this computer." };
+      const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 120), senderBypass: args.senderBypass === true });
+      return got || { ok: false, status: "refused", why: "Not delivered: that chat did not answer." };
+    }
+    return null;
+  }
+
   function stop({ chat }) {
     const r = runners.get(String(chat || ""));
     if (!r) return { ok: true, stopped: false };
@@ -197,7 +229,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   }
   const stopAll = () => { for (const chat of [...runners.keys()]) stop({ chat }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
-  return { signin, gitToken, start, call, stop, stopAll, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, gitToken, start, call, stop, stopAll, peer, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS };

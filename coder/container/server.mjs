@@ -95,6 +95,7 @@ import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secre
 import { secretsIn } from "./coder-secretscan.mjs";
 import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
+import { makeChatInbox, makeStreak, chatRef, bypassClass, inboundSetting, inboundDecision, tooBig, resolveChat, peerNote, STREAK_REFUSAL } from "./coder-chatmsg.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
 /** The owner's own command in Gloopy's terminal (2026-11-12) is ended after this many seconds. */
@@ -1163,7 +1164,96 @@ export function helpersOf(project, now = Date.now()) {
   return [...HELPERS.values()].filter((r) => r.project === project && (!r.end || (r.end.status !== "completed" && now - r.end.at < HELPER_KEEP_MS))).map((r) => ({ id: r.key, desc: r.desc, command: "", at: r.at, deadline: 0, helper: r.kind, ...(r.id ? { agentId: r.id } : {}), ...(r.b && r.b.entry && r.b.entry.model ? { model: String(r.b.entry.model).slice(0, 60) } : {}), ...(r.b && r.b.entry && r.b.entry.effort ? { effort: String(r.b.entry.effort).slice(0, 20) } : {}), ...(r.end ? { ended: r.end.status === "killed" ? "stopped" : "failed" } : {}) }));
 }
 /** Those that ended and Coder was not told of yet (rows shaped for wakeIdle's look). */
-export const helperNewsOf = (project) => [...HELPERS.values()].filter((r) => r.project === project && r.end && !r.told).map((r) => ({ id: r.key, end: r.end }));
+// (With the messages from other chats that wait to be read, coder-chatmsg.mjs: news that wakes an idle chat too.)
+export const helperNewsOf = (project) => [...[...HELPERS.values()].filter((r) => r.project === project && r.end && !r.told).map((r) => ({ id: r.key, end: r.end })), ...chatNewsOf(project)];
+/**
+ * MESSAGES FROM THE OWNER'S OTHER CHATS ON THIS COMPUTER (coder-chatmsg.mjs, 2026-12-11): each chat's inbox, what it last was
+ * (its name and mode, for the other chats' list), its loop brake, and how this runner reaches the others (`setChatPeer`: the
+ * desktop app's IPC channel, coder-local.mjs; none on a Coder machine).
+ */
+export const CHAT_INBOXES = new Map();
+export const chatInboxOf = (project) => { if (!CHAT_INBOXES.has(project)) CHAT_INBOXES.set(project, makeChatInbox()); return CHAT_INBOXES.get(project); };
+export const CHAT_META = new Map();
+const CHAT_STREAKS = new Map();
+const streakOf = (project) => { if (!CHAT_STREAKS.has(project)) CHAT_STREAKS.set(project, makeStreak()); return CHAT_STREAKS.get(project); };
+let CHAT_PEER = null;
+export const setChatPeer = (fn) => { CHAT_PEER = typeof fn === "function" ? fn : null; };
+export const chatNewsOf = (project) => { const ib = CHAT_INBOXES.get(project); return ib && ib.count() ? [{ id: "chatmsg", end: null, readAt: ib.count() }] : []; };
+/** The receiver's crossSessionInbound, read fresh: ~/.coder/settings.json, then the project's .coder/settings.local.json and settings.json. */
+export function chatInboundOf(project) {
+  const m = CHAT_META.get(project) || {};
+  const read = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return null; } };
+  const home = String(process.env.HOME || os.homedir() || "");
+  return inboundSetting([home ? read(join(home, ".coder", "settings.json")) : null, ...(m.dir ? [read(join(m.dir, ".coder", "settings.local.json")), read(join(m.dir, ".coder", "settings.json"))] : [])]);
+}
+/** A running turn takes what its inbox holds into its queue: read at its next step, as a message typed while it works is. */
+export function chatMoveIn(project, t) {
+  if (!t || !t.running || t.result || t.answerDone || !Array.isArray(t.queue)) return 0;
+  const got = chatInboxOf(project).take();
+  for (const m of got) t.queue.push({ qid: "p" + m.id, text: m.text, at: Date.now(), read: false, peer: { fromName: m.fromName, fromRef: m.fromRef, kind: m.kind } });
+  return got.length;
+}
+/** A message or a notify_when_idle request from another chat (`body`: from the desktop app). → what the sender is told. */
+export function chatArrived(project, t, body) {
+  const from = String((body && body.from) || "");
+  if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(from) || from === project) return { ok: false, status: "refused", why: "Not delivered: bad sender." };
+  const ib = chatInboxOf(project), setting = chatInboundOf(project), m = CHAT_META.get(project) || {};
+  const bypass = bypassClass(t && t.running ? t.mode : m.mode);
+  const busy = !!(t && t.running && !t.result && !t.answerDone);
+  const meta = { from, fromName: String(body.fromName || "").slice(0, 120), fromRef: chatRef(from), senderBypass: body.senderBypass === true };
+  let sub = false;
+  // (notify_when_idle: refused by this chat's settings, dropped without a word, as Claude Code's; idle now, told at once.)
+  if (body.notify === true && inboundDecision({ setting, receiverBypass: bypass, senderBypass: meta.senderBypass }) !== "refuse") { ib.subscribe(from, meta.fromName); sub = true; }
+  let r = { status: sub ? "subscribed" : "refused" };
+  if (typeof body.text === "string" && body.text.trim()) {
+    r = ib.receive({ ...meta, text: body.text, kind: body.kind === "notice" ? "notice" : "message" }, { setting, bypass });
+    if (r.status === "delivered") { if (busy) { chatMoveIn(project, t); r = { status: "queued" }; } }
+  }
+  if (sub && !busy) setTimeout(() => chatTellIdle(project, null), 0);
+  return { ok: r.status !== "refused", ...r, ...(sub ? { subscribed: true } : {}), busy };
+}
+/** Tells the chats waiting for this one's idle (one notice each). */
+export function chatTellIdle(project, result) {
+  if (!CHAT_PEER) return;
+  const ib = chatInboxOf(project), m = CHAT_META.get(project) || {};
+  const subs = ib.idleSubs();
+  if (!subs.length) return;
+  const hold = chatInboundOf(project) === "hold";
+  const line = result && typeof result.text === "string" ? result.text.trim().split("\n")[0].slice(0, 160) : "";
+  const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const text = "chat “" + (m.name || "unnamed chat") + "” (chat:" + chatRef(project) + ") is idle now: it finished its turn at " + at + "." + (line && !hold ? " Its last words: " + line : "");
+  for (const to of subs) Promise.resolve(CHAT_PEER("deliver", { to, text, kind: "notice", fromName: m.name || "", senderBypass: bypassClass(m.mode) })).catch(() => {});
+}
+/** The turn ended: unread messages from other chats go back to the inbox (they wake it); the idle notices go out. */
+export function chatTurnEnded(project, t) {
+  const left = (t.queue || []).filter((q) => q.peer && !q.read);
+  if (left.length) chatInboxOf(project).putBack(left.map((q) => ({ id: q.qid.slice(1), from: "", fromName: q.peer.fromName, fromRef: q.peer.fromRef, text: q.text, kind: q.peer.kind, at: q.at })));
+  if (!chatInboxOf(project).count()) chatTellIdle(project, t.result);
+}
+/** send_message and list_agents' reach to the other chats, for one turn (`deps.chats` of coder-agent.mjs). */
+export function chatTools(project, t) {
+  if (!CHAT_PEER) return null;
+  const peers = async () => { const v = await CHAT_PEER("list", {}); return (Array.isArray(v) ? v : []).filter((p) => p && p.chat && p.chat !== project).map((p) => ({ ...p, ref: chatRef(p.chat) })); };
+  return {
+    list: peers,
+    resolve: async (to) => resolveChat(await peers(), to),
+    send: async ({ to, message = "", notify = false }) => {
+      const big = message ? tooBig(message) : null;
+      if (big) return { status: "refused", why: big };
+      const st = streakOf(project);
+      if (message && st.blocked()) return { status: "refused", why: STREAK_REFUSAL };
+      const ps = await peers();
+      const r = resolveChat(ps, to);
+      if (!r.peer) return { status: "missing", why: r.error || "" };
+      if (r.peer.inbound === "refuse") return { status: "refused", why: "Not sent: that chat can't receive messages from other chats (off in that chat)." };
+      const m = CHAT_META.get(project) || {};
+      const got = await CHAT_PEER("deliver", { to: r.peer.chat, text: message, notify: notify === true, fromName: m.name || "", senderBypass: bypassClass(t ? t.mode : m.mode) });
+      if (message && got && got.ok) st.sent();
+      return { ...(got && typeof got === "object" ? got : { status: "refused", why: "Not delivered: the desktop app did not answer." }), peer: { name: r.peer.name, ref: r.peer.ref, busy: r.peer.busy } };
+    },
+    note: peerNote,
+  };
+}
 /** Their notifications, once (for the turn that tells Coder). */
 export function takeHelperNews(project) {
   const out = [];
@@ -6514,6 +6604,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const fail = (status, why) => { if (sender) sender.stop(); if (t.resume) { t.resume(); t.resume = null; } t.running = false; turns.delete(project); return [status, { error: why }]; };
     // (This job's pass, for the chat's wake once it has ended: wakeIdle.)
     noteWake(project, body.egress);
+    // (What the other chats see of this one, and its loop brake: a message the owner typed lets it send to other chats again.)
+    { const was = CHAT_META.get(project) || {}; CHAT_META.set(project, { ...was, name: typeof body.chatTitle === "string" && body.chatTitle.trim() ? body.chatTitle.trim().slice(0, 120) : was.name || "", mode: t.mode, dir: projectDir(project) }); }
+    streakOf(project).turn(typeof body.text === "string" && !!body.text.trim() && body.wake !== true, body.wake === true && chatNewsOf(project).length > 0);
     // THE FIRST MESSAGE SINCE THIS MACHINE STARTED, of a chat that has some (a resumed session, Bash docs pass 8): its
     // SessionStart hooks run as `resume` (runCoder).
     const firstSeen = !SEEN_CHATS.has(project);
@@ -8025,7 +8118,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // top-level CODER.md or AGENTS.md (topNotes); the rest stays as it was read before any command ran.
         freshContext: async () => contextFor(await topNotes(dir, notes), (await readMemory(memFile)) ?? "", later),
         // THE OWNER'S MESSAGES SENT WHILE CODER WORKS (Coder's Worker hands them here, /queue): each taken once, in order.
-        queued: () => { const out = t.queue.filter((q) => !q.read); for (const q of out) q.read = true; return out.map((q) => ({ qid: q.qid, text: q.text })); },
+        queued: () => { const out = t.queue.filter((q) => !q.read); for (const q of out) q.read = true; return out.map((q) => (q.peer ? { qid: q.qid, text: q.text, peer: q.peer } : { qid: q.qid, text: q.text })); },
+        // (MESSAGES FROM THE OWNER'S OTHER CHATS that waited while it was idle: read when the turn begins. coder-chatmsg.mjs.)
+        chatNews: () => chatInboxOf(project).take(),
+        chats: chatTools(project, t),
         // (Whether a message of the owner's waits, without taking it: a running page fetch or search moves to the background. Batch 8 WF4.)
         queuedWaiting: () => t.queue.some((q) => !q.read && typeof q.text === "string" && q.text.trim()),
         // THE PERMISSION MODE (the owner's pick; they may change it while Coder works: /mode), and THE OWNER'S ANSWERS TO
@@ -8181,6 +8277,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             t.ended = Date.now();
             t.running = false; t.drafting = null;
             if (!gloopy) idleSoon(project, t);
+            // (Messages from other chats it never read go back to its inbox, so they wake it; and the chats waiting for its
+            // idle hear of it now, once: notify_when_idle.)
+            if (!gloopy) chatTurnEnded(project, t);
           }
         });
     };
@@ -8414,7 +8513,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").
-      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), late: lateCardsOf(project), earlier: earlierView(readEarlier(earlierFileOf(memRoot, project), project)), hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
+      // ANOTHER CHAT ON THIS COMPUTER (only from the desktop app's main process, never the page: desktop/local.js peerCall).
+      if (url.pathname === "/peerinfo" && req.method === "GET") { const m = CHAT_META.get(project) || {}; const mode = t && t.running ? t.mode : m.mode; return send(200, { ok: true, chat: project, ref: chatRef(project), name: m.name || "", busy: !!(t && t.running && !t.result), bypass: bypassClass(mode), inbound: chatInboundOf(project), where: m.dir ? basename(m.dir) : "" }); }
+      if (url.pathname === "/peerin" && req.method === "POST") return send(200, chatArrived(project, t, body));
+      // THE OWNER'S APPROVE OR DENY ON A HELD MESSAGE (the page's card).
+      if (url.pathname === "/peerhold" && req.method === "POST") { const ib = chatInboxOf(project), id = String(body.id || ""); const ok = body.approve === true ? ib.approve(id) : ib.deny(id); if (ok && body.approve === true) chatMoveIn(project, t); return send(200, { ok, held: ib.held() }); }
+      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), chatHeld: chatInboxOf(project).held(), late: lateCardsOf(project), earlier: earlierView(readEarlier(earlierFileOf(memRoot, project), project)), hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
       // ONE'S OUTPUT, FOR THE OWNER (the page's background list, like Claude Code's tasks list, where a task shows its
       // output): its last lines and its output file's path; once it ended, its exit too.
       if (url.pathname === "/bgout") {
@@ -8452,6 +8556,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!MODES.includes(body.mode) && modeIn(body.mode) !== body.mode) return send(400, { ok: false, why: "bad mode" });
         if (!t || !t.running || t.result || t.answerDone) return send(200, { ok: false, notRunning: true });
         t.mode = body.mode;
+        { const m = CHAT_META.get(project); if (m) m.mode = t.mode; chatInboxOf(project).recheck({ setting: chatInboundOf(project), bypass: bypassClass(t.mode) }); }
         return send(200, { ok: true });
       }
       // THE OWNER'S ANSWER TO A CARD (Claude Code's permission prompt: Yes, don't ask again, switch to auto mode, No with a

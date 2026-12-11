@@ -4731,6 +4731,8 @@
       else if (e.type === 'startup') { if (!GLOOPY) out.push(startupHTML(e, i, results)); }
       // WHAT THE LANGUAGE SERVERS REPORTED, as the reference app's row (diagnosticsHTML).
       else if (e.type === 'diagnostics') out.push(diagnosticsHTML(e, i));
+      // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11): a small "From chat" bubble, never the owner's.
+      else if (e.type === 'chatmsg') out.push(chatMsgHTML(e));
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
       // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
       else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '">' + (e.state === 'met' ? '◎ Goal achieved: ' + esc(e.condition || '') : e.state === 'impossible' ? '◎ Goal failed: judged impossible' : e.state === 'stalled' ? '◎ Goal loop stopped' : e.state === 'paused' ? '◎ Goal paused' : '◎ Goal not yet met · check ' + (Number(e.turns) || 1)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
@@ -4762,6 +4764,7 @@
     // reaches a tool call that needs permission, the reference app surfaces the prompt in your main session and names the subagent
     // that is asking"): from the background list's look, kept with the chat (project.lateCards), so a reload shows it too.
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
+    if (!GLOOPY) out.push(chatHeldHTML());
     if (!GLOOPY && !S.running && !S.sending) out.push(bgWaitHTML());
     out.push(queueHTML());
     return out.join('');
@@ -4948,6 +4951,16 @@
   function queuedNow() {
     const read = new Set(S.events.filter((e) => e.type === 'user' && e.qid).map((e) => e.qid));
     return (Array.isArray(S.queue) ? S.queue : []).filter((q) => q && q.qid && !read.has(q.qid));
+  }
+  // MESSAGES FROM THE OWNER'S OTHER CHATS (coder-chatmsg.mjs, 2026-12-11): one that arrived, and one held for the owner's
+  // approval (the chat's settings, or the default for a chat that bypasses permissions), with Approve and Deny.
+  function chatMsgHTML(e) {
+    const who = String(e.from || '') || 'unnamed chat';
+    return '<div class="cd-chatmsg' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-chatmsg-from">' + (e.kind === 'notice' ? 'Notice from chat ' : 'From chat ') + esc(who) + '</div><div class="cd-chatmsg-body">' + esc(String(e.text || '')) + '</div></div>';
+  }
+  function chatHeldHTML() {
+    const list = Array.isArray(S.chatHeld) ? S.chatHeld : [];
+    return list.map((h) => '<div class="cd-chatmsg is-held" role="group" aria-label="Message held for your approval"><div class="cd-chatmsg-from">Held · from chat ' + esc(String(h.fromName || '') || 'unnamed chat') + '</div><div class="cd-chatmsg-body">' + esc(String(h.text || '').slice(0, 600)) + '</div><div class="cd-chatmsg-why">Another of your chats sent this. Coder reads it only if you approve.</div><div class="cd-chatmsg-act"><button type="button" class="cd-btn" data-peerhold="' + esc(h.id) + '" data-peerok="1">Approve</button> <button type="button" class="cd-btn cd-btn-ghost" data-peerhold="' + esc(h.id) + '">Deny</button></div></div>').join('');
   }
   function queueHTML() {
     const list = queuedNow();
@@ -7739,6 +7752,17 @@
     if (!S.project || S.running || (S.sending && S.sendingFor === S.project.id)) return;
     const id = S.project.id;
     if (!bgBusy()) {
+      // (AN OPEN LOCAL CHAT: messages from the owner's other chats held for approval, and those that wait to be read, from its
+      // runner. coder-chatmsg.mjs, 2026-12-11.)
+      if (S.project.where === 'local' && DESKTOP_LOCAL) {
+        const lb = await localCall('GET', '/bgstate?project=' + encodeURIComponent(id)).catch(() => null);
+        if (!S.project || S.project.id !== id || S.running) return;
+        if (lb && lb.status === 200 && lb.body && lb.body.ok) {
+          const held = Array.isArray(lb.body.chatHeld) ? lb.body.chatHeld : [];
+          if (JSON.stringify(held) !== JSON.stringify(S.chatHeld || [])) { S.chatHeld = held; draw(); }
+          if (Number(lb.body.untold) > 0 && !lb.body.running) { S.bgUntold = Number(lb.body.untold) || 0; return localWake(id); }
+        }
+      }
       const was = turnMark(S.project);
       const l = await call('/projects/' + encodeURIComponent(id));
       if (!S.project || S.project.id !== id || S.running || (S.sending && S.sendingFor === id)) return;
@@ -7749,7 +7773,7 @@
     if (!S.project || S.project.id !== id || S.running) return;
     // (A LOCAL CHAT: news Coder was not told of starts the turn that tells it, here; its runner holds no saved chat to reload.)
     if (S.project.where === 'local') {
-      if (r.status === 200 && r.data && r.data.ok) { S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; draw(); if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
+      if (r.status === 200 && r.data && r.data.ok) { S.background = r.data.background || []; if (Array.isArray(r.data.chatHeld)) S.chatHeld = r.data.chatHeld; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; draw(); if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
       return startBgWatch();
     }
     if (r.status === 200 && r.data && r.data.ok) {
@@ -10396,7 +10420,7 @@
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), chatTitle: String(p.title || p.name || '').slice(0, 120), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -10659,7 +10683,7 @@
     const st = r && r.status === 200 && r.body && r.body.ok ? r.body : null;
     if (!st) return gone;
     const project = { ...p, lateCards: Array.isArray(st.late) ? st.late : [] };
-    return { status: 200, data: { ok: true, background: Array.isArray(st.background) ? st.background : [], finished: Array.isArray(st.finished) ? st.finished : [], earlier: Array.isArray(st.earlier) ? st.earlier : [], untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project, ...(stopped ? { stopped: true } : {}) } };
+    return { status: 200, data: { ok: true, chatHeld: Array.isArray(st.chatHeld) ? st.chatHeld : [], background: Array.isArray(st.background) ? st.background : [], finished: Array.isArray(st.finished) ? st.finished : [], earlier: Array.isArray(st.earlier) ? st.earlier : [], untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project, ...(stopped ? { stopped: true } : {}) } };
   }
   // THE TURN THAT TELLS CODER A BACKGROUND COMMAND OR HELPER ENDED, IN A LOCAL CHAT (2026-12-03; the reference: it "interjects
   // when an event arrives"): the cloud's Worker starts it with `wake`; here the runner tells the desktop app (onWake), or the
@@ -12381,6 +12405,14 @@
     on('[data-bg-tr]', 'click', (e) => openBgPanel(e.currentTarget.dataset.bgTr));
     on('[data-bg-more]', 'click', () => { if (S.bgTr) { S.bgTr.more = !S.bgTr.more; draw(); } });
     on('[data-bg-sec]', 'click', (e) => { const k = e.currentTarget.dataset.bgSec; S.bgShut = { ...(S.bgShut || {}), [k]: !(S.bgShut && S.bgShut[k]) }; draw(); });
+    on('[data-peerhold]', 'click', async (e) => {
+      const b = e.currentTarget, id = S.project && S.project.id;
+      if (!id) return;
+      b.disabled = true;
+      const r = await localCall('POST', '/peerhold', { project: id, id: b.dataset.peerhold, approve: b.dataset.peerok === '1' }).catch(() => null);
+      if (r && r.body && Array.isArray(r.body.held)) S.chatHeld = r.body.held; else S.chatHeld = (S.chatHeld || []).filter((h) => h.id !== b.dataset.peerhold);
+      draw(); startBgWatch();
+    });
     on('[data-unqueue-local]', 'click', (e) => {
       const lid = e.currentTarget.dataset.unqueueLocal, it = (S.localQ || []).find((q) => q.shell && (q.lid || '') === lid);
       if (!it) return;

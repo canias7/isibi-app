@@ -105,7 +105,7 @@ export const SEARCH_HINTS = Object.freeze({
   exit_worktree: "leave the worktree, keeping or removing it",
   send_feedback: "draft a feedback report about Coder for the owner",
   // (Claude Code's SendMessage, held back as it is: coder-agents.mjs, 2026-11-23.)
-  send_message: "send a message to an agent this job started, resuming it",
+  send_message: "send a message to an agent this job started (resuming it), or to another of the owner's open chats on this computer",
   // (Claude Code's plugin and skill tools held back: coder-plugins.mjs, 2026-11-23.)
   ...PLUGIN_HINTS,
   // (Claude in Chrome's tools, held back: coder-chrome.mjs, 2026-11-23.)

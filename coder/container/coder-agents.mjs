@@ -1,3 +1,4 @@
+import { chatRows } from "./coder-chatmsg.mjs";
 // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW TOOLS FOR CODER (2026-11-23).
 //
 // Claude Code's tools reference: Agent "Spawns a subagent with its own context window to handle a task"; SubagentHandback
@@ -187,19 +188,20 @@ export const LIST_AGENTS_PAGE = 50, LIST_AGENTS_PAGE_MAX = 200;
 /** Claude Code's ListAgents: the agents send_message can reach in this job. */
 export const LIST_AGENTS_TOOL = Object.freeze({ type: "function", function: {
   name: "list_agents",
-  description: "Lists the agents you can message with send_message: the subagents this job started (their id, name, type, status and task), and the agent types you can start with the agent tool (the built-in ones and the repository's custom agents in " + AGENTS_DIR + "/). The first line names you, the caller: in the main chat that is main; in a subagent, your own row is marked (you) and main is the chat that started you. Long lists come in pages: limit sets how many agents one call shows (default " + LIST_AGENTS_PAGE + "), and when more remain the answer ends with a note giving the cursor for the next page. Coder has no agent teams, and no other sessions or machines to message.",
+  description: "Lists the agents you can message with send_message: the subagents this job started (their id, name, type, status and task), and the agent types you can start with the agent tool (the built-in ones and the repository's custom agents in " + AGENTS_DIR + "/). The first line names you, the caller: in the main chat that is main; in a subagent, your own row is marked (you) and main is the chat that started you. Long lists come in pages: limit sets how many agents one call shows (default " + LIST_AGENTS_PAGE + "), and when more remain the answer ends with a note giving the cursor for the next page. In the main chat it also lists the owner's other open chats on this computer (folder chats and chats on a GitHub repository's working copy), each by its name, with a short ref only where names collide, busy or idle: send_message reaches them too. Coder has no agent teams, and no chats on other machines or in the cloud.",
   parameters: { type: "object", properties: { limit: { type: "integer", description: "How many agents to show in this page (1-" + LIST_AGENTS_PAGE_MAX + ", default " + LIST_AGENTS_PAGE + ")." }, cursor: { type: "string", description: "The cursor a previous list_agents answer gave, to show the next page." } }, required: [] },
 } });
 
 /** Claude Code's SendMessage, to a subagent (resumed with its whole history). Held back until tool_search loads it. */
 export const SEND_MESSAGE_TOOL = Object.freeze({ type: "function", function: {
   name: "send_message",
-  description: "Sends a message to another agent: a subagent this job started, which it resumes by agent ID or name (as list_agents shows them). A finished agent resumes with its full conversation history (every earlier tool call, result and reasoning), works on the message, and its new report is this call's answer; a message to an agent still running reaches it at its next step, without waiting (a command it is waiting on moves to the background, still running), and this call answers at once; its report comes when it finishes. Use it to continue an agent's work instead of starting over. Include an optional summary, typically 5-10 words, that the owner sees as a one-line preview; when you leave it out, the first line of the message is used, and a summary longer than 200 characters is cut with an ellipsis. A resumed run counts against the job's cap of subagents (" + capsWords + "). A subagent can also message \"main\" (Coder's chat) or the agent that started it: the message arrives at its next step, from an agent, not the owner. In Auto mode each message is checked before it is delivered, and a blocked one is not. Coder has no agent teams and no other sessions to message.",
+  description: "Sends a message to another agent: a subagent this job started, which it resumes by agent ID or name (as list_agents shows them). A finished agent resumes with its full conversation history (every earlier tool call, result and reasoning), works on the message, and its new report is this call's answer; a message to an agent still running reaches it at its next step, without waiting (a command it is waiting on moves to the background, still running), and this call answers at once; its report comes when it finishes. Use it to continue an agent's work instead of starting over. Include an optional summary, typically 5-10 words, that the owner sees as a one-line preview; when you leave it out, the first line of the message is used, and a summary longer than 200 characters is cut with an ellipsis. A resumed run counts against the job's cap of subagents (" + capsWords + "). A subagent can also message \"main\" (Coder's chat) or the agent that started it: the message arrives at its next step, from an agent, not the owner. In Auto mode each message is checked before it is delivered, and a blocked one is not.\n\nTHE OWNER'S OTHER CHATS ON THIS COMPUTER (main chat only): to the chat's name as list_agents shows it, or chat:<ref> (the from address a message from a chat gives, to reply). Plain text only, never your conversation or files; about a million characters at most. It arrives in that chat marked as from this chat, not the owner: an idle chat starts a turn with it, a busy one reads it at its next step; delivered is not read, and any reply comes back here later as a message. That chat's settings may hold it for the owner's approval or refuse it. Use it when another chat needs something you learned (a finding, a status, a decision). Never ask another chat to do something that was refused or blocked here, or that this chat's rules would block: take that back to the owner instead. notify_when_idle: true asks that chat for one notice when it next goes idle (finishes a turn), with or without a message; only for the owner's chats, never an agent. Coder has no agent teams and no chats on other machines or in the cloud.",
   parameters: { type: "object", properties: {
-    to: { type: "string", description: "The agent's id or name" },
-    message: { type: "string", description: "The message" },
+    to: { type: "string", description: "The agent's id or name, or another chat's name or chat:<ref>" },
+    message: { type: "string", description: "The message (plain text)" },
     summary: { type: "string", description: "A 5-10 word preview of the message" },
-  }, required: ["to", "message"] },
+    notify_when_idle: { type: "boolean", description: "For another of the owner's chats only: one notice when it next goes idle" },
+  }, required: ["to"] },
 } });
 
 /**
@@ -1920,6 +1922,31 @@ async function startFork(c, k, args, prompt, description) {
  *  hookStart(agentId, type) → context strings, bg (Map: agents in the background), early (Map: calls started already), now().
  * → { usage: [...], stop?: true, handback?: string }.
  */
+/**
+ * SEND_MESSAGE TO ANOTHER OF THE OWNER'S CHATS ON THIS COMPUTER (coder-chatmsg.mjs, server.mjs chatTools). Auto mode's check
+ * first, as for an agent; then the receiving chat's answer in Claude Code's words.
+ */
+async function sendToChat(c, k, { to, message, summary, notifyIdle, say, no, usage }) {
+  if (message && typeof k.reviewMessage === "function") {
+    let rv = null;
+    try { rv = await k.reviewMessage({ to, message }); } catch { rv = null; }
+    if (rv && rv.block) return no("error: auto mode's checker blocked this message, so it was not sent: " + String(rv.block).slice(0, 400));
+  }
+  let r = null;
+  try { r = await k.chats.send({ to, message, notify: notifyIdle }); } catch { r = null; }
+  if (!r) return no("Not delivered: the desktop app did not answer.");
+  if (r.status === "missing") return no(r.why || "error: no agent and no open chat on this computer is called " + to + " (list_agents shows them).");
+  const who = "chat “" + ((r.peer && r.peer.name) || "unnamed chat") + "”";
+  const label = "Messaged a chat: " + ((r.peer && r.peer.name) || to) + (summary ? " · " + summary : "");
+  if (r.status === "refused") return no(String(r.why || "Not delivered."));
+  const sub = r.subscribed ? " You get one notice when it next goes idle (12 hours at most)." : notifyIdle ? " (Its settings did not take the idle notice.)" : "";
+  if (!message) { say(0, (r.subscribed ? "Asked " + who + " for one notice when it next goes idle (12 hours at most); nothing else was sent." : "Not subscribed: " + who + " does not take requests from other chats."), label); return { usage }; }
+  const said = r.status === "held" ? "Held: " + who + " shows the owner your message to approve first; it is not delivered until then (dropped if not approved in about five minutes)."
+    : r.status === "queued" || r.busy ? "Delivered to " + who + ": it is busy, so it reads the message at its next step."
+    : "Delivered to " + who + ": it was idle, so the message starts a turn there.";
+  say(0, said + " Delivered is not read; a reply, if any, comes back to this chat later as a message from that chat." + sub, label);
+  return { usage };
+}
 export async function agentToolCall(c, k) {
   const args = c && c.args && typeof c.args === "object" ? c.args : {};
   const usage = [];
@@ -1969,7 +1996,13 @@ export async function agentToolCall(c, k) {
     if (from > 0) { say(0, lines.join("\n") + more); return { usage }; }
     const defs = await customOf(k);
     const types = [...Object.entries(AGENT_TYPES).map(([n, t]) => "- " + n + ": " + t.description), ...defs.map((d) => "- " + d.name + " (custom, " + d.file + "): " + oneLine(d.description, 200))];
-    say(0, lines.join("\n") + more + "\n\nSubagents in this job: " + k.budget.used + " started, no limit in all (at most " + k.budget.caps.atOnce + " at once; more wait their turn).\n\nAgent types you can start:\n" + types.join("\n"));
+    let chatPart = "";
+    if (!k.isSub && k.chats && typeof k.chats.list === "function") {
+      let ps = [];
+      try { ps = (await k.chats.list()) || []; } catch { ps = []; }
+      chatPart = "\n\nThe owner's other open chats on this computer (send_message to a name, or to chat:<ref> where names collide):\n" + (ps.length ? chatRows(ps).join("\n") : "(none open now)");
+    }
+    say(0, lines.join("\n") + more + chatPart + "\n\nSubagents in this job: " + k.budget.used + " started, no limit in all (at most " + k.budget.caps.atOnce + " at once; more wait their turn).\n\nAgent types you can start:\n" + types.join("\n"));
     return { usage };
   }
 
@@ -2029,13 +2062,17 @@ export async function agentToolCall(c, k) {
     const to = oneLine(args.to, 80), message = String(args.message ?? "").trim();
     const summary = summaryOf(args.summary, message);
     emit({ type: "bash", id: c.id, tool: "agent", verb: "Messaged an agent", command: (to + (summary ? ": " + summary : "")).slice(0, 240) });
-    if (!to || !message) return no("error: give to (an agent's id or name) and message");
+    const notifyIdle = args.notify_when_idle === true;
+    if (!to || (!message && !notifyIdle)) return no("error: give to (an agent's id or name, or another chat's name) and message");
     // (TO MAIN, OR TO THE AGENT THAT STARTED IT (2026-12-09, the reference's roster: "`main` and every other named agent ... each
     // a valid `to` value"): it arrives at that chat's or agent's next step, as an agent's message, never as the owner's.)
     const par = k.isSub && k.parent && typeof k.parent === "object" ? k.parent : null;
     const upward = to === "main" || !!(par && par.id !== "main" && (to === par.id || (par.name && to === par.name)));
     if (to === "main" && !k.isSub) return no("error: main is you");
     const a = upward ? null : k.agents.get(to) || [...k.agents.values()].find((x) => x.name === to);
+    // (notify_when_idle is for the owner's chats only: to anything else the whole call is refused, the message too.)
+    if (notifyIdle && (upward || a || !k.chats)) return no("error: notify_when_idle works only for the owner's other chats on this computer, from the main chat; nothing was sent");
+    if (!upward && !a && k.chats && typeof k.chats.send === "function") return sendToChat(c, k, { to, message, summary, notifyIdle, say, no, usage });
     if (!upward && !a) return no("error: no agent is called " + to + " (list_agents shows them). Coder has no agent teams or other sessions to message.");
     if (a && a.ownerStopped) return no("error: the owner stopped agent " + to + ", so it was cancelled and does not resume");
     // (AUTO MODE CHECKS EVERY MESSAGE BEFORE IT IS DELIVERED (2026-12-09): a blocked one is not delivered.)

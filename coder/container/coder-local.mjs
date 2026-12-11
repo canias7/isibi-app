@@ -54,7 +54,7 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
-export const LOCAL_PATHS = new Set(["/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/peerhold", "/peerinfo", "/peerin", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
  *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform, folder }
@@ -569,6 +569,23 @@ export function makePaneHub(ask) {
     stage: (x) => ask("stage", x || {}, 0),
   };
 }
+/**
+ * THE OTHER CHATS, OVER THIS PROCESS'S IPC CHANNEL (2026-12-11): `ask(op, args)` → the desktop app's answer (desktop/local.js
+ * peer): "list" → the other open chats' rows; "deliver" → the receiving chat's answer. 20 seconds at most.
+ */
+export function peerAsker(send, ms = 20_000) {
+  const waiting = new Map();
+  let n = 0;
+  return {
+    ask: (op, args) => new Promise((ok) => {
+      const id = ++n;
+      const t = setTimeout(() => { waiting.delete(id); ok(op === "list" ? [] : { ok: false, status: "refused", why: "Not delivered: the desktop app did not answer." }); }, ms);
+      waiting.set(id, (v) => { clearTimeout(t); ok(v); });
+      try { send({ type: "peer", id, op: String(op), args: args && typeof args === "object" ? args : {} }); } catch { clearTimeout(t); waiting.delete(id); ok(op === "list" ? [] : { ok: false, status: "refused", why: "Not delivered: the desktop app did not answer." }); }
+    }),
+    replies: (m) => { const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w(m.value); } },
+  };
+}
 /** `ask` over process.send: one step at a time per id, a minute at most. `replies` is handed each browserReply. */
 export function paneAsker(send, ms = 60_000) {
   const waiting = new Map();
@@ -683,7 +700,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -717,6 +734,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), bypass: false, shellUnset, shells: shells && typeof shells === "object" ? shells : localShells(platform, cmdEnv, fileExists, { sh }) };
   const S = await import("./server.mjs");
   const { createApp } = S;
+  // (THE OWNER'S OTHER CHATS ON THIS COMPUTER, 2026-12-11: listed and messaged through the desktop app, coder-chatmsg.mjs.)
+  if (typeof peer === "function") S.setChatPeer(peer);
   // THE PERSON'S PLUGINS AND MCP SERVERS (2026-12-02): read before each message (plugins), and the servers kept running for
   // the runner's life, started again when their configuration changes (local-mcp.mjs). The account's connectors from Coder's
   // Settings come through Coder's Worker with the same sign-in as the AI calls (accountConnectors).
@@ -1026,13 +1045,15 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
   if (typeof process.send !== "function") { console.error("coder-local: run only by the desktop app"); process.exit(2); }
   let runner = null;
   const pane = paneAsker((x) => process.send(x));
+  const peers = peerAsker((x) => process.send(x));
   process.on("message", async (m) => {
     if (!m || typeof m !== "object") return;
     if (m.type === "browserReply") { pane.replies(m); return; }
+    if (m.type === "peerReply") { peers.replies(m); return; }
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), chat: m.model && m.model.chat, model: m.model, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

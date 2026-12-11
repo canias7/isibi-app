@@ -4,6 +4,32 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: Your chats can message each other (same computer)
+
+- Copied from Claude Code's "message your other sessions" (the same-machine part). Every chat open in the desktop app, a
+  folder chat or a chat on a GitHub repository, can now see the others and send them a message, both ways. Nothing goes
+  through our server: the desktop app passes the message from one chat to the other.
+- **list_agents** (in the main chat) now also lists your other open chats: each by its title, busy or idle, with a short ref
+  only when two chats have the same name.
+- **send_message** to a chat's name sends plain text (about a million characters at most). In the other chat it shows as a
+  small "From chat <name>" bubble and Coder reads it as another chat's words, not yours: it never counts as your approval,
+  can't answer a card, a slash command in it doesn't run, and that chat's own permission asks still come up. It carries a
+  from address (chat:<ref>) so Coder can reply.
+- If that chat is busy, it reads the message at its next step; if it's idle, the message starts a turn there. Delivered
+  doesn't mean read.
+- **notify_when_idle:** Coder can ask another chat for one notice when it next finishes a turn (12 hours at most).
+- **Your control:** `crossSessionInbound` in `~/.coder/settings.json` (or a project's `.coder/settings.json`): `accept`,
+  `hold` or `refuse`. With nothing set, a normal chat accepts; a chat in Bypass permissions holds each message for you, with
+  an Approve / Deny card in that chat (dropped after about five minutes). A message from a Bypass chat to a normal one is
+  held too. The ListAgents and SendMessage rows on the Tools page (Ask / Always allow / Never) still decide whether Coder may
+  use them at all.
+- **Limits:** 100 held messages kept, 50 waiting to be read; a burst from one chat is refused and an identical repeat
+  dropped; a chat that keeps answering other chats with no word from you stops sending until you type in it. Coder is told
+  never to ask another chat to do something that was refused here.
+- Held messages show only in the chat that's open on screen (as in Claude Code's desktop app, they can expire unseen).
+  Only chats whose desktop runner is started (opened or used since the app started) are listed.
+- Tests: `coder/test/chat-msg-1211.test.mjs`.
+
 ## 2026-12-11: The new-chat picker needs GitHub for a repository
 
 - Without GitHub connected, the picker's repository option is greyed out and reads "Connect GitHub to pick a repository".

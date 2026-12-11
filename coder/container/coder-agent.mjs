@@ -88,6 +88,7 @@ import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
+import { peerNote } from "./coder-chatmsg.mjs";
 import { helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords, midRunNote } from "./coder-agents.mjs";
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
@@ -4552,6 +4553,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     for (const q of got.filter((x) => x && typeof x.text === "string" && x.text.trim()).slice(0, 20)) {
       // (A MESSAGE FROM AN AGENT to this helper while it works (send_message, coder-agents.mjs deliverMidRun): not the owner's,
       // so no owner bubble and no UserPromptSubmit hooks; read at this step, as Claude Code's 2.1.317.)
+      // (A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS, coder-chatmsg.mjs: its "From chat" bubble, read as that chat's words.)
+      if (q.peer && typeof q.peer === "object") { emit({ type: "chatmsg", from: String(q.peer.fromName || ""), ref: String(q.peer.fromRef || ""), kind: q.peer.kind === "notice" ? "notice" : "message", text: scrub(q.text.trim()).slice(0, 4000) }); convo.push({ role: "user", appNote: true, agentNote: true, content: peerNote({ fromName: q.peer.fromName, fromRef: q.peer.fromRef, text: q.text.trim(), kind: q.peer.kind }) }); continue; }
       if (typeof q.from === "string") { emit({ type: "note", text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", agentNote: true, content: midRunNote(q.from, q.text.trim()) }); continue; }
       emit({ type: "user", text: q.text.trim(), queued: true, ...(q.qid ? { qid: String(q.qid) } : {}) });
       // (Claude Code runs UserPromptSubmit hooks on a message sent while it works too, and one can block it: audit M-c-05.)
@@ -5206,6 +5209,18 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
     }
   }
+  // MESSAGES FROM THE OWNER'S OTHER CHATS ON THIS COMPUTER that came while this one was idle (coder-chatmsg.mjs, 2026-12-11):
+  // each shown in the chat as a "From chat" bubble, and read as another chat's words, never the owner's.
+  if (!(subagent && typeof subagent === "object") && typeof deps.chatNews === "function" && !(compact && typeof compact === "object")) {
+    let got = [];
+    try { got = (await deps.chatNews()) || []; } catch { got = []; }
+    if (got.length && !((typeof text === "string" && text.trim()) || (typeof shell === "string" && shell.trim()))) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the owner sent no message. This turn started because another of the owner's chats on this computer messaged this one. Handle it, reply to that chat with send_message if it helps, and end with a short answer for the owner.)" });
+    for (const m of got.slice(0, 50)) {
+      if (!m || typeof m.text !== "string" || !m.text.trim()) continue;
+      emit({ type: "chatmsg", from: String(m.fromName || ""), ref: String(m.fromRef || ""), kind: m.kind === "notice" ? "notice" : "message", text: scrub(m.text).slice(0, 4000) });
+      convo.push({ role: "user", appNote: true, agentNote: true, content: peerNote({ fromName: m.fromName, fromRef: m.fromRef, text: m.text, kind: m.kind }) });
+    }
+  }
   // WHAT THE LANGUAGE SERVERS REPORTED AFTER CODER'S LAST STEP, with this message, as Claude Code delivers a late report with
   // the next prompt (lspNews; not for /compact, which answers nothing).
   if (!(compact && typeof compact === "object")) { const n = await lspNews(); if (n) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner:\n" + n + ")" }); }
@@ -5650,6 +5665,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       emit: emitK, reply, deliverReport: (from, report) => { handedReports.push({ from, report }); }, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), ...(isSubHere() && subagent && typeof subagent === "object" ? { self: { id: String(subagent.id || ""), name: String((deps.selfRef && deps.selfRef.name) || ""), type: String(subagent.type || "") } } : {}), stopped, now,
       // (send_message to main or to the agent that started this one; a message that came too late told back to its sender;
       // Auto mode's check of each message before delivery. 2026-12-09.)
+      // (The owner's other chats on this computer, for list_agents and send_message in the main chat only. 2026-12-11.)
+      chats: !isSubHere() && deps.chats && typeof deps.chats.send === "function" ? deps.chats : null,
       toMain: isSubHere() ? mainDeliver : null, parent: isSubHere() ? deps.parentRef || null : null,
       tellBack: isSubHere() ? (t) => { if (deps.selfRef && typeof deps.selfRef.deliver === "function") deps.selfRef.deliver(t, "Coder's app"); } : (t) => mainDeliver(t, "Coder's app"),
       reviewMessage: async ({ to, message }) => {
