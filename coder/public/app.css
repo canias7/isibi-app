@@ -197,3 +197,17 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; }
 .gf-search-k { font: 11px Inter, system-ui, sans-serif; color: #a39e95; }
 .gf-rowmenu .gf-rowmenu-del { color: #b42318; }
+
+/* THE SIGN-IN CARD'S NEW LOOK (owner, 2026-12-11, the mockup): provider buttons as pill outlines, "or", the email, the dark
+   "Continue with email" button and the small lines under it. */
+.gf-providers { display: flex; flex-direction: column; gap: 10px; }
+.gf-providers[hidden], .gf-or[hidden], .gf-small[hidden] { display: none; }
+.gf-prov { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 42px; border-radius: 999px; border: 1px solid #d9d6cf; background: #fff; color: #0f1b2a; font: 500 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.gf-prov:hover { background: #f6f5f1; }
+.gf-prov svg { width: 18px; height: 18px; flex: none; }
+.gf-or { display: flex; align-items: center; gap: 10px; color: #9ca3af; font-size: 12px; margin: 4px 0; }
+.gf-or::before, .gf-or::after { content: ""; flex: 1; height: 1px; background: #ece9e2; }
+.gf-card #gfStep1 input { width: 100%; box-sizing: border-box; height: 42px; }
+.gf-card .gf-go { height: 42px; padding: 0 18px; }
+.gf-small { margin: 0; font-size: 12px; color: #9ca3af; text-align: center; }
+.gf-legal { margin-top: -4px; }

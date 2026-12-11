@@ -10,7 +10,7 @@ const { windowBounds } = require("./window-state");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, isInsideApp, isSafeOutside, isPageLink, fromAppFrame, mayAllow, isAppPage } = require("./links");
+const { HOME, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isPageLink, fromAppFrame, mayAllow, isAppPage } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
@@ -56,15 +56,16 @@ function createWindow() {
   win.on("closed", () => { win = null; });
 
   // LINKS: the app's own pages (and GitHub's sign-in) stay; everything else opens in the browser.
-  win.webContents.setWindowOpenHandler(({ url }) => { if (isPageLink(url)) openOutside(url); else if (isInsideApp(url)) win.loadURL(url); else openOutside(url); return { action: "deny" }; });
-  win.webContents.on("will-navigate", (e, url) => { if (!isInsideApp(url)) { e.preventDefault(); openOutside(url); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (isSigninStart(url) || isPageLink(url)) openOutside(url); else if (isInsideApp(url)) win.loadURL(url); else openOutside(url); return { action: "deny" }; });
+  win.webContents.on("will-navigate", (e, url) => { if (isSigninStart(url) || !isInsideApp(url)) { e.preventDefault(); openOutside(url); } });
   win.webContents.on("will-redirect", (e, url) => { if (!isInsideApp(url)) { e.preventDefault(); openOutside(url); } });
 
   // NO INTERNET: a small page with "Try again" instead of a blank window.
   win.webContents.on("did-fail-load", (_e, code, _desc, url, isMain) => {
     if (isMain && code !== -3 /* cancelled */ && isInsideApp(url)) win.loadFile(path.join(__dirname, "offline.html"));
   });
-  win.loadURL(HOME);
+  win.loadURL(pendingSignin ? HOME + "#gf_oauth=" + pendingSignin : HOME);
+  pendingSignin = "";
 }
 
 function buildMenu() {
@@ -347,7 +348,22 @@ app.whenReady().then(() => {
   powerMonitor.on("resume", () => { if (sched) sched.woke(); });
   app.on("activate", () => { if (!win) createWindow(); });
 });
-app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); showWin(); } });
+// THE SIGN-IN COMES BACK (2026-12-11): gofarther://signin?id=… from the computer's browser. Only that exact form is read; the
+// page then takes the sign-in with the secret it kept (coder-oauth.mjs), so a link from anywhere else signs nobody in.
+if (process.defaultApp) app.setAsDefaultProtocolClient("gofarther", process.execPath, [path.resolve(process.argv[1] || ".")]);
+else app.setAsDefaultProtocolClient("gofarther");
+let pendingSignin = "";
+function signinBack(raw) {
+  const id = signinIdOf(raw);
+  if (!id) return;
+  if (!win) { pendingSignin = id; return; }
+  win.loadURL(HOME + "#gf_oauth=" + id);
+  showWin();
+}
+app.on("open-url", (e, url) => { e.preventDefault(); signinBack(url); });
+const firstLink = process.argv.find((a) => String(a).startsWith("gofarther://"));
+if (firstLink) pendingSignin = signinIdOf(firstLink);
+app.on("second-instance", (_e, argv) => { const link = (argv || []).find((a) => String(a).startsWith("gofarther://")); if (link) signinBack(link); if (win) { if (win.isMinimized()) win.restore(); showWin(); } });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 // No other window or frame may load anything but the app and GitHub's sign-in.
 app.on("web-contents-created", (_e, wc) => {

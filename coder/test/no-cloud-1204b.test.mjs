@@ -48,7 +48,8 @@ test("NC7 sign-in tagline, PowerShell row and permission rules help use local wo
   const idx = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const man = readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8");
   assert.ok(!(idx + man).includes("in your own GitHub"));
-  assert.ok(idx.includes("Coder works on your code on your own computer."));
+  // (The card's tagline became "New here? Signing in makes your account." with the new sign-in card, 2026-12-11.)
+  assert.ok(idx.includes("New here? Signing in makes your account."));
   assert.match(TOOL_ROWS.find((r) => r.id === "powershell").note, /on your computer/);
   assert.ok(!js.includes("machine\\'s root") && js.includes("computer\\'s root") && js.includes("at your home folder"));
 });

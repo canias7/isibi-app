@@ -671,8 +671,8 @@ test("CD89 (the audit, 2026-11-06) the page keeps the ticket of the code sent (a
   let verifyErr = Object.assign(new Error("That code did not work."), { restart: false });
   let sendErr = null;
   const card = runApp({ isSignedIn: () => false, justEnded: () => false, sendCode: async (e) => { seen.push(["sendCode", e]); if (sendErr) throw sendErr; return { ok: true, step: "code", type: "email", ticket: "T" }; }, verifyCode: async (e, c, type) => { seen.push(["verify", e, c, type]); throw verifyErr; } });
-  assert.deepEqual([card.els.gfTitle.textContent, card.els.gfGo.textContent, card.els.gfStep1.hidden, card.els.gfStep2.hidden, card.els.gfCodeActs.hidden], ["Sign in", "Email me a code", false, true, true]);
-  assert.match(card.els.gfSub.textContent, /New here\? The same code makes your account\./);
+  assert.deepEqual([card.els.gfTitle.textContent, card.els.gfGo.textContent, card.els.gfStep1.hidden, card.els.gfStep2.hidden, card.els.gfCodeActs.hidden], ["Sign in", "Continue with email", false, true, true]);
+  assert.match(card.els.gfSub.textContent, /New here\? Signing in makes your account\./);
   await card.submit();
   assert.deepEqual([card.els.gfMsg.textContent, seen.length], ["Enter your email.", 0], "no email, nothing sent");
   card.els.gfMail.value = "me@example.com";

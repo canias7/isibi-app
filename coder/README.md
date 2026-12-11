@@ -3677,3 +3677,29 @@ to `/download/files/<version>/GoFarther-windows.exe` or `GoFarther-mac.dmg`, whi
 `gofarther-coder` bucket under `desktop/<version>/`; `desktop/latest.json` names the newest version
 (`src/coder-desktop-dl.mjs`). The desktop build's "publish" uploads them and keeps the newest 2. Before the first such
 publish the links fall back to the GitHub release. The in-app updater still reads GitHub's `latest.yml`.
+
+## Setting up Google / GitHub / Apple sign-in (2026-12-11)
+
+The sign-in card shows "Continue with Google" and "Continue with GitHub" everywhere, and "Continue with Apple" on a Mac. Each one
+works once it is switched on in Supabase; until then the card says "Google sign-in isn't set up yet. Use email for now."
+(Code: `src/coder-oauth.mjs`, the card in `public/app.js`, the desktop return in `desktop/main.js`.)
+
+First, in Supabase: **Authentication → URL Configuration → Redirect URLs**, add
+`https://gofarther.dev/api/auth/oauth/callback**` (and the same for `test.gofarther.dev` / `jessica.gofarther.dev` if those copies are used).
+Each provider's own "callback URL" is Supabase's: `https://<project>.supabase.co/auth/v1/callback` (Supabase shows it on the provider's page).
+
+- **Google:** in Google Cloud Console, APIs & Services → OAuth consent screen (app name, support email), then Credentials →
+  Create credentials → OAuth client ID → Web application. Authorized redirect URI: Supabase's callback URL. Copy the
+  **Client ID** and **Client secret** into Supabase → Authentication → Sign In / Providers → Google, and switch it on.
+- **GitHub:** GitHub → Settings → Developer settings → OAuth Apps → New OAuth App. Homepage `https://gofarther.dev`,
+  Authorization callback URL: Supabase's callback URL. Generate a client secret. Copy the **Client ID** and **Client secret**
+  into Supabase → Providers → GitHub, and switch it on. (This is a separate OAuth App, not the Coder GitHub App.)
+- **Apple:** needs a paid Apple Developer account. In Certificates, Identifiers & Profiles: an **App ID** with "Sign in with
+  Apple", a **Services ID** (this is the client ID) with Sign in with Apple configured for domain `<project>.supabase.co` and
+  return URL Supabase's callback URL, and a **Key** with Sign in with Apple (download the .p8 once). In Supabase → Providers →
+  Apple, enter the Services ID, and make the secret from the Team ID, Key ID and .p8 (Supabase's Apple page explains how;
+  the secret runs out every 6 months and must be made again).
+
+Who may use Coder is still `CODER_USERS`: any account can sign in, but only those emails can use Coder.
+The desktop app opens the provider in the computer's browser and comes back through `gofarther://signin` (a new desktop
+build is needed for that link to open the app).
