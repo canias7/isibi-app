@@ -4534,6 +4534,8 @@
           (cut ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
       }
     }
+    // (A helper's row, opened, still names its own worktree, as its step row did before the fold: worktree-chat-1130 WC9.)
+    if (open && e.tool === 'agent') body = helperWtLine(e.id) + (body || '');
     return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + esc(more) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + body + '</div>';
   }
   // THE SUMMARY LINE'S WORDS, short counts and no names (owner, 2026-12-11, as the reference app's "Read 2 files ›"): the steps
@@ -4575,7 +4577,9 @@
     const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
     const label = e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
     return '<div class="cd-sf-live" role="status"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">›</span>' +
-      (!e.tool && !e.noBg && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>';
+      (!e.tool && !e.noBg && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
+      // (A helper Coder waits for keeps its Run in background on the one line too, as before the fold: 2026-12-07, AB10.)
+      (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>';
   }
   function stepFoldHTML(steps, results, kindOf, isBad) {
     const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = !!S.open[k];

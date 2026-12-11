@@ -17,7 +17,7 @@ const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 const SLASH = new Function("return " + /const SLASH = (\[[^\n]+\]);\n/.exec(PAGE)[1])();
 const NEW_CMDS = ["/plan", "/diff", "/config", "/skills", "/hooks", "/copy", "/fork", "/feedback"];
 
-test("TC1 the new commands are in the / list with one plain line each; /settings is /config's other name; /permissions says Manual or Plan", () => {
+test("TC1 the new commands are in the / list with one plain line each; /settings is /config's other name; /permissions says Plan or Auto", () => {
   for (const c of NEW_CMDS) {
     const row = SLASH.find((r) => r[0] === c);
     assert.ok(row, c + " is in the list");
@@ -25,7 +25,7 @@ test("TC1 the new commands are in the / list with one plain line each; /settings
     assert.equal(/Claude|Anthropic|\.coder/.test(row[1]), false, c);
   }
   assert.deepEqual(SLASH.find((r) => r[0] === "/config")[2], ["settings"]);
-  assert.match(SLASH.find((r) => r[0] === "/permissions")[1], /Manual, Plan or Auto/);
+  assert.match(SLASH.find((r) => r[0] === "/permissions")[1], /the mode is Plan or Auto/ /* (Manual is gone, 2026-12-11) */);
   assert.equal(PAGE.includes("Auto or Plan"), false);
 });
 
@@ -135,7 +135,7 @@ async function chat(browser) {
 async function cmd(p, text) { await type(p, "#cdIn", text); await p.press("#cdIn", "Enter"); }
 const noUnknown = async (p) => assert.equal((await p.textContent("#cdLog")).includes("Unknown command"), false);
 
-test("TC3 in a local chat: typing / lists the new commands, and /permissions says Manual or Plan", skip, async () => {
+test("TC3 in a local chat: typing / lists the new commands, and /permissions says Plan or Auto", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
@@ -143,7 +143,7 @@ test("TC3 in a local chat: typing / lists the new commands, and /permissions say
     await p.waitForSelector(".cd-slash[role=listbox]");
     const rows = await p.$$eval(".cd-slash [data-slash]", (l) => l.map((b) => [b.dataset.slash, b.querySelector("span").textContent]));
     for (const c of NEW_CMDS) assert.ok(rows.some((r) => r[0] === c), c);
-    assert.match(rows.find((r) => r[0] === "/permissions")[1], /Manual, Plan or Auto/);
+    assert.match(rows.find((r) => r[0] === "/permissions")[1], /the mode is Plan or Auto/ /* (Manual is gone, 2026-12-11) */);
     await shot(p, "01-chat-slash-list");
     await type(p, "#cdIn", "/co");
     await p.waitForSelector(".cd-slash [data-slash='/config']");

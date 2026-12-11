@@ -1209,7 +1209,7 @@ test("Coder has only Auto and Plan (2026-11-29): an approved plan says Auto, the
   assert.match(make(false)(card, { choice: "acceptEdits" }), /✓ Approved · Auto</);
   assert.match(make(false)(card, { choice: "auto" }), /✓ Approved · Auto</);
   assert.match(make(true)(card, { choice: "acceptEdits" }), /✓ Approved · Accept edits</);
-  assert.ok(src.includes("'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)'"));
+  assert.ok(src.includes("'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)'")); // (Manual is gone, 2026-12-11)
   assert.ok(src.includes("Needs approval: it asks you first. In Plan mode nothing changes until you approve the plan."));
   assert.ok(!src.includes("in Accept edits and Plan mode"));
   const docs = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8");

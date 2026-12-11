@@ -225,7 +225,12 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     assert.match(await chip.innerText(), /worktree-fix\s*worktree/);
     assert.ok(await a.page.locator(".cd-head .cd-branch-wt .cd-wt-tag").count() === 1);
     assert.match(await chip.getAttribute("title"), /the chat's branch is coder\/c1/);
+    // (Finished steps fold into one summary line since 2026-12-11; the helper's row, with its worktree, is in the box.)
+    // (Its row opens to show it.)
+    if (await a.page.getAttribute('.cd-sf-sum[data-hd-tog="sfag1"]', "aria-expanded") !== "true") await a.page.locator('.cd-sf-sum[data-hd-tog="sfag1"]').click();
+    await a.page.locator('[data-hd-tog="sfag1:ag1"]').click();
     const line = a.page.locator(".cd-wt-line");
+    await line.first().waitFor({ timeout: 5000 });
     assert.equal(await line.count(), 1);
     assert.match(await line.innerText(), /Worktree · worktree-agent-1-ab12 · \/data\/work\/c1\/\.coder\/worktrees\/agent-1-ab12/);
     await shot(a.page, "inside");

@@ -5,6 +5,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: The deploy's tests pass again
+
+The live deploy stopped because 33 of Coder's tests failed. Most of them still described how things looked before today's approved changes (Light and Dark only, the one steps line with counted summaries, the new question card and plan card, the new-chat picker, Manual gone, Agent always allowed, Repositories gone from the sidebar, the pull request icons in the sidebar, the token count events). Those tests now check today's behaviour instead; none was deleted or skipped.
+
+Three were real bugs, now fixed:
+- A helper Coder was waiting for lost its "Run in background" button (and Ctrl+B) once steps became one line. It is back on that line.
+- A helper's worktree no longer showed after the steps folded. Opening the helper's row in the steps box shows it again.
+- The answered-question line and two of the Workflow/browser ask styles were not kept inside Coder's own page area, so they could leak onto other parts of the page. They now are.
+
 ## 2026-12-11: The browser ask looks like the workflow ask (mockup 44h)
 
 When Coder's browser wants to open a new site, the card now has the same three lines as the workflow and helper asks: a thin grey globe, bold "Browser", the site and grey "in Coder's own browser"; then "Let Coder open <address>?"; then only Yes (once) and "No, and tell Coder what to do differently", which opens the box and sends your words with the No. "Allow for this chat" and "Always allow" are gone from this card; the Tools page still has Always for the Browser tool. Tests: browserask-1211 (new); browser-gaps-1130, browser-round2-1130 and wfask-1211 updated.

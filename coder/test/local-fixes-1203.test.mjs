@@ -178,7 +178,7 @@ test("LF8 + LF1 in the page: the trust dialog lists the folder's grants; a folde
   } finally { await browser.close(); }
 });
 
-test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the pill says Manual and the turn goes in Manual, in Recents after its first message, no cloud-only requests", skip, async () => {
+test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the pill says Auto (Manual is gone, 2026-12-11) and the turn goes in the default mode, in Recents after its first message, no cloud-only requests", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);
@@ -193,7 +193,7 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
     for (const sel of ["#cdEnv", "#cdChanges", "#cdAddRepo", "#cdEnvSel", ".cd-pick-env", ".cd-bb", ".cd-branch"]) assert.equal(await p.$(sel), null, sel);
     assert.equal(await p.$(".cd-head .cd-repo-bar"), null);
     // (Since 2026-12-03 a local chat has the full mode menu, Manual first: local-like-local-1203.test.mjs.)
-    assert.equal(await p.locator("#cdMode").count(), 0, "no four-mode menu (2026-12-04)"); assert.match(await p.textContent("#cdPlanSw span"), /Manual/);
+    assert.equal(await p.locator("#cdMode").count(), 0, "no four-mode menu (2026-12-04)"); assert.match(await p.textContent("#cdPlanSw span"), /Auto/); // (Manual is gone: the "Auto ▾" button, owner 2026-12-11)
     await shot(p, "3-new-local-chat");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
     await p.waitForSelector('.gf-item[data-chat="local-shop1"]', { timeout: 5000 });

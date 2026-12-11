@@ -80,6 +80,7 @@ const LOCAL = { id: "local-new1", name: "my-app", repo: "", title: "", base: "",
 
 async function site(browser, colorScheme = "light") {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2, colorScheme, serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] });
+  if (colorScheme === "dark") await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch {} }); // (Dark is chosen on the device since 2026-12-11; the computer's own setting is no longer followed.)
   await ctx.addInitScript(BRIDGE);
   const errors = [];
   const st = { made: false, title: "Fix login redirect", turn: 0, events: [] };

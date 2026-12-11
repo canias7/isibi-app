@@ -368,10 +368,10 @@ test("CD532 the owner's /compact runs on the chat's machine with its hooks, as C
   assert.equal(t.r.messages[0].summaryOf, "the conversation before the owner's /compact, focused on: keep the API notes");
   assert.deepEqual(t.r.messages[0].reread, ["src/totals.js"], "the files it worked on, read again by the next job");
   assert.deepEqual(t.r.compact, { done: true, from: 0, to: 6 });
-  assert.deepEqual(t.events.map((e) => e.type), ["user", "note"]);
+  assert.deepEqual(t.events.filter((e) => e.type !== "tokens").map((e) => e.type), ["user", "note"]); // (a model call also says its tokens: 2026-12-11)
   assert.equal(t.events[0].text, "/compact keep the API notes");
   // (Claude Code's compact boundary, "Conversation compacted", since 2026-11-14.)
-  assert.deepEqual([t.events[1].text, t.events[1].compacted], ["Conversation compacted", { trigger: "manual" }]);
+  { const n = t.events.find((e) => e.type === "note"); assert.deepEqual([n.text, n.compacted], ["Conversation compacted", { trigger: "manual" }]); }
   // An "auto" matcher does not run for the owner's /compact; a "startup" SessionStart neither.
   t = await run({ hooks: { PreCompact: hk("auto"), SessionStart: hk("startup") }, focus: "" });
   assert.deepEqual(t.hookCalls, []);

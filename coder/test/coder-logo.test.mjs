@@ -314,7 +314,7 @@ test("TW8 the logo's two files are served like the page's others (Coder's Worker
     assert.equal(r.headers.get("x-content-type-options"), "nosniff");
   }
   assert.deepEqual(served, ["/coder-logo.js", "/coder-logo.css"], "each is its own file, not the page");
-  assert.doesNotMatch(read("public/index.html").replace(/<script src="\/[\w.-]+" defer><\/script>/g, ""), /<script/, "no inline script");
+  assert.doesNotMatch(read("public/index.html").replace(/<script src="\/[\w.-]+"( defer)?><\/script>/g, ""), /<script/, "no inline script");
   const sw = read("public/sw.js");
   assert.match(sw, /It caches nothing and\n\/\/ handles no requests: the page always comes from the network\./);
   assert.doesNotMatch(sw, /addEventListener\(\s*["']fetch["']|caches\./, "no fetch handler, no cache");

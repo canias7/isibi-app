@@ -94,7 +94,7 @@ test("CD4 the loop: Coder writes a file with a heredoc, reads it, runs it, and f
   assert.equal(await readFile(join(dir, "hello.js"), "utf8"), "console.log('hello from coder')\n");
   const out = events.filter((e) => e.type === "result").map((e) => e.output).join("\n");
   assert.match(out, /hello from coder/);
-  assert.deepEqual(events.map((e) => e.type), ["user", "text", "bash", "result", "bash", "result", "done"]);
+  assert.deepEqual(events.filter((e) => e.type !== "tokens").map((e) => e.type), ["user", "text", "bash", "result", "bash", "result", "done"]); // (each model call also says its tokens: 2026-12-11)
   assert.equal(s.seen[0].messages[0].role, "system");
   // (web_search after web_fetch since it became a tool like Claude Code's WebSearch, 2026-11-14: coder-websearch.mjs.)
   // (Claude Code's environment tools, here from 2026-11-14, were deleted with the cloud environments on 2026-12-05.)
@@ -646,7 +646,7 @@ test("CD21 the screen asks the server: the commands, the model list and pick, an
   assert.match(ui, /body: JSON\.stringify\(\{ mid, text, comments, images: pics\.map\(\(x\) => \(\{ type: x\.type, data: x\.data \}\)\), \.\.\.\(att\.length \? \{ files: att\.map\(\(f\) => f\.id\) \} : \{\}\), model: S\.pick\.model, effort: S\.pick\.effort, \.\.\.\(!GLOOPY && S\.modelVia \? \{ modelVia: S\.modelVia \} : \{\}\), \.\.\.\(GLOOPY \? \{\} : \{ mode: chatMode\(\) \}\), \.\.\.\(opts && opts\.card \? \{ card: true \} : \{\}\), \.\.\.\(opts && opts\.marked \? \{ marked: opts\.marked \} : \{\}\), \.\.\.\(opts && opts\.taught \? \{ taught: opts\.taught \} : \{\}\), tz: deviceZone\(\) \}\)/);
   assert.doesNotMatch(ui, /Comments on the changes:/, "the server writes the comments in, not the page");
   // The pick is kept on the account; only the desktop app's own notifications switch (owner item 8) is kept on the device.
-  assert.doesNotMatch(ui.replace(/  const localNotifyOn = [^\n]*\n  const setLocalNotify = [^\n]*\n/, "").replace(/  function rpOpen\(\) [^\n]*\n  function rpSet\(on\) [^\n]*\n/, "").replace(/  function devGet\(k\) [^\n]*\n  function devSet\(k, v\) [^\n]*\n/, ""), /localStorage/, "the pick is kept on the account");
+  assert.doesNotMatch(ui.replace(/  const localNotifyOn = [^\n]*\n  const setLocalNotify = [^\n]*\n/, "").replace(/  function rpOpen\(\) [^\n]*\n  function rpSet\(on\) [^\n]*\n/, "").replace(/  function devGet\(k\) [^\n]*\n  function devSet\(k, v\) [^\n]*\n/, "").replace(/  function pinnedIds\(\) [^\n]*\n  function isPinned\(id\) [^\n]*\n  function setPinned\(id, on\) [^\n]*\n/, ""), /localStorage/, "the pick is kept on the account");
   assert.match(ui, /r\.background \? 'bg'/);
 });
 
@@ -2335,7 +2335,7 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   assert.match(ui, /S\.ask = \{ chat: chatId, at: i, qs, answers: qs\.map\(\(\) => \(\{ picked: \[\], other: '', notes: '' \}\)\) \}/, "nothing starts chosen (owner, 2026-12-07), and the choices are kept across redraws");
   assert.match(ui, /<input type="' \+ kind \+ '" name="' \+ name \+ '" value="' \+ n \+ '"/);
   assert.match(ui, /<b>' \+ esc\(o\.label\) \+ '<\/b>' \+ \(o\.description \? '<small>' \+ esc\(o\.description\) \+ '<\/small>' : ''\)/);
-  assert.match(ui, /<b>Other<\/b>' \+ \(live \? '<input type="text" class="cd-ask-in" placeholder="Type your own answer"/);
+  assert.match(ui, /<b>Other<\/b>' \+ \(live \? '<span class="cd-ask-box"><textarea class="cd-ask-in" rows="1" placeholder="Type your own answer"/); // (its own box with a count: qcard-1211)
   // (Its buttons wait, greyed, once its answer is on its way to a card Coder waits on: 2026-11-14.)
   assert.match(ui, /data-ask-skip="' \+ i \+ '"' \+ \(sent \? ' disabled' : ''\) \+ '>Skip<\/button><button type="button" class="cd-ask-go" data-ask-go="' \+ i \+ '"' \+ \(sent \? ' disabled' : ''\) \+ '>Submit' \+ \(many \? ' answers' : ''\) \+ ' <kbd>Ctrl ↵<\/kbd><\/button>/);
   assert.match(ui, /<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input<\/span><span class="cd-ask-hint"> · answer above to continue<\/span><\/div>/);
@@ -2344,7 +2344,7 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   assert.match(ui, /x\.picked\.map\(\(v\) => \(v === '__other' \? x\.other\.trim\(\) : String\(\(\(a\.qs\[k\] \|\| \{\}\)\.options \|\| \[\]\)\[Number\(v\)\] \? a\.qs\[k\]\.options\[Number\(v\)\]\.label : ''\)\)\)\.filter\(Boolean\)\.join\(', '\)/, "Other sends what you typed; several choices are sent together (test/questions.test.mjs tries it)");
   assert.match(ui, /typeof o === 'string' \? \{ label: o, description: '' \}/, "questions in older chats still show");
   const css = readFileSync(HERE("public/coder.css"), "utf8");
-  for (const c of [".cd-ask-row{", ".cd-ask-t small{", ".cd-ask-in{", ".cd-ask-btns{", ".cd-ask-go{", ".cd-ask-wait{"]) assert.ok(css.includes(c), c);
+  for (const c of [".cd-ask-row{", ".cd-ask-t small{", ".cd-ask-in,", ".cd-ask-btns{", ".cd-ask-go{", ".cd-ask-wait{"]) assert.ok(css.includes(c), c);
   // 3. Undo: the Worker sends the last job that changed files and whether it was the last job.
   assert.deepEqual(lastJobFor({ turn: 5, commits: [{ turn: 3, title: "Add a.txt" }, { turn: 5, title: "Add one.txt" }] }), { title: "Add one.txt", changed: true });
   assert.deepEqual(lastJobFor({ turn: 6, commits: [{ turn: 5, title: "Add one.txt" }] }), { title: "Add one.txt", changed: false }, "the last job was a review: it changed nothing");

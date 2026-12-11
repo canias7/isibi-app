@@ -115,6 +115,7 @@ const LOCALP = { id: "local-shop1", name: "shop", repo: "", title: "Fix the cart
 /** The page with a local chat open (`web`: a plain browser, no desktop bridge, an older chat on a repository open). */
 async function site(browser, o = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", deviceScaleFactor: 2, colorScheme: o.dark ? "dark" : "light" });
+  if (o.dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch {} }); // (Dark is chosen on the device since 2026-12-11; the computer's own setting is no longer followed.)
   if (!o.web) await ctx.addInitScript(bridge(o));
   const errors = [];
   const meta = { ...LOCALP };

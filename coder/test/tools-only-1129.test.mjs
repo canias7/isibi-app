@@ -6,9 +6,10 @@ import { TOOL_ROWS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, applyToolChoices, change
 // (2026-12-04, Coder is local only: the scheduling tools and Undo were cloud chats' own; a local chat does not have them, so
 // their rows are hidden too. test/local-everything-1204.test.mjs LE6.)
 // (2026-12-07, local-cron-1207: CronCreate, CronList, CronDelete and ScheduleWakeup are a local chat's again: shown.)
-const HIDDEN = ["remotetrigger", "senduserfile", "connector-tools", "install-plugin", "save-skill", "askuserquestion", "undo"];
+// (2026-12-11: Agent is always allowed, so it has no row on the Tools page.)
+const HIDDEN = ["agent", "remotetrigger", "senduserfile", "connector-tools", "install-plugin", "save-skill", "askuserquestion", "undo"];
 // (2026-12-09, the owner: "Connector files" is shown on the Tools page, in its own Connectors group.)
-const KEPT = ["connector-files", "read", "write", "edit", "notebookedit", "grep", "glob", "lsp", "bash", "powershell", "monitor", "repl", "taskstop", "webfetch", "websearch", "browser", "agent", "workflow", "sendmessage", "artifact", "pushnotification", "enterworktree", "exitworktree", "skill", "task-list", "plan-mode", "reportfindings", "sendfeedback", "browser-read", "browser-plan", "browser-gif", "listagents", "page-comments", "page-data", "listskills", "searchskills", "suggestskills", "listplugins", "searchplugins", "rolepicker", "suggestconnectors", "renamechat", "croncreate", "cronlist", "crondelete", "schedulewakeup"];
+const KEPT = ["connector-files", "read", "write", "edit", "notebookedit", "grep", "glob", "lsp", "bash", "powershell", "monitor", "repl", "taskstop", "webfetch", "websearch", "browser", "workflow", "sendmessage", "artifact", "pushnotification", "enterworktree", "exitworktree", "skill", "task-list", "plan-mode", "reportfindings", "sendfeedback", "browser-read", "browser-plan", "browser-gif", "listagents", "page-comments", "page-data", "listskills", "searchskills", "suggestskills", "listplugins", "searchplugins", "rolepicker", "suggestconnectors", "renamechat", "croncreate", "cronlist", "crondelete", "schedulewakeup"];
 
 test("TO1 only the agent's tools are shown; the rest are hidden, not removed", () => {
   assert.deepEqual(TOOL_ROWS.filter((r) => r.hidden).map((r) => r.id), HIDDEN);

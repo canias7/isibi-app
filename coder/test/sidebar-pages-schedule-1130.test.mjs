@@ -143,12 +143,12 @@ const sample = () => ({
   ],
 });
 
-test("browser: the sidebar has Pages right under New chat and Schedule right under Pages (Repositories back above Pages, 2026-12-10)", { skip: !chromium && "playwright not installed" }, async () => {
+test("browser: the sidebar has Pages right under New chat and Schedule right under Pages (Repositories removed again, 2026-12-11)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openApp(browser, "/", sample());
     const ids = await page.$$eval("#gfColTools .gf-nav:not(.gf-subnav)", (l) => l.map((b) => b.id));
-    assert.deepEqual(ids.slice(0, 4), ["cdSideNew", "cdSideRepos", "cdSidePages", "cdSideSchedule"]);
+    assert.deepEqual(ids.slice(0, 3), ["cdSideNew", "cdSidePages", "cdSideSchedule"]);
     assert.equal(await page.$$eval("#cdSidePages svg, #cdSideSchedule svg", (l) => l.length), 2);
     await shot(page, "sidebar");
     assert.deepEqual(errors, []);

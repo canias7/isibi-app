@@ -107,7 +107,7 @@ test("in the page: a quiet row per file under the answer, +N, Undo on the latest
     const at = Date.now();
     const { page, st, errors } = await openPage(browser, { width: 900, events: turn(at), commits: [{ turn: 1, sha: "abc", edited: ["public/hello.html"], tracked: true }] });
     await page.waitForSelector("#gfApp .cd-sf-file");
-    assert.equal((await page.textContent("#gfApp .cd-sf-sum")).replace(/\s+/g, " ").trim(), "Created hello.html and hello.css +15 ›");
+    assert.equal((await page.textContent("#gfApp .cd-sf-sum")).replace(/\s+/g, " ").trim(), "Created 2 files +15 ›"); // (counted summary, no names: 2026-12-11 one steps line)
     assert.deepEqual(await page.$$eval("#gfApp .cd-sf-fn", (a) => a.map((x) => [x.textContent, x.title])), [["hello.html", "public/hello.html"], ["hello.css", "public/hello.css"]]);
     assert.equal(await page.$("#gfApp .cd-fbox"), null);
     await page.click("#gfApp .cd-sf-fhead .cd-fbox-undo");

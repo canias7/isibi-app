@@ -120,7 +120,7 @@ async function turn(x, project, body, { answer = "yes", n = 800 } = {}) {
 }
 const page = (bash) => ({ allow: [], ask: [], deny: [], toolsPage: { bash } });
 /** A turn's end as the page and the model see it: the steps after the message, the status, and how many times the model was asked. */
-const ending = (a, x) => ({ steps: a.events.slice(a.events.findIndex((e) => e.type === "user") + 1).map((e) => e.type + (e.type === "result" ? ":" + e.output : e.type === "permanswer" ? ":" + e.choice : "")), status: a.st.result.status, asked: x.sent.length, lastTold: String((a.st.result.messages.filter((m) => m.role === "tool").pop() || {}).content || "").slice(0, 60) });
+const ending = (a, x) => ({ steps: a.events.slice(a.events.findIndex((e) => e.type === "user") + 1).filter((e) => e.type !== "tokens").map((e) => e.type + (e.type === "result" ? ":" + e.output : e.type === "permanswer" ? ":" + e.choice : "")), status: a.st.result.status, asked: x.sent.length, lastTold: String((a.st.result.messages.filter((m) => m.role === "tool").pop() || {}).content || "").slice(0, 60) });
 
 test("PO2 Deny on \"Run outside the sandbox?\" ends the turn exactly as Deny on an ordinary Bash card does: not run, the AI told, and no further request to the model", async () => {
   const c = computer();
