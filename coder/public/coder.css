@@ -3059,6 +3059,11 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 .cd-peek-page{width:300px;min-height:390px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12);padding:24px;box-sizing:border-box;display:flex;flex-direction:column}
 .cd-peek-page pre{margin:0;flex:1;font:13px/1.6 Inter,system-ui,sans-serif;white-space:pre-wrap;color:#1f1e1d}
 .cd-peek-pno{margin:12px 0 0;text-align:center;color:#8a857d;font-size:12px}
+.cd-peek-pdf.is-real{display:block;padding:12px;min-height:0;overflow:auto;box-sizing:border-box}
+.cd-peek-canvas{display:block;margin:0 auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.cd-peek-nav{display:inline-flex;align-items:center;gap:6px;margin-left:auto;margin-right:8px;color:#5f5b54;font-size:13px;white-space:nowrap}
+.cd-peek-nav button{width:28px;height:28px;border:1px solid #e2dfd8;border-radius:6px;background:#fff;color:#1f1e1d;font-size:18px;line-height:1;cursor:pointer}
+.cd-peek-nav button:disabled{opacity:.4;cursor:default}
 .cd-compose:has(> .cd-boxatt){flex-wrap:wrap}
 .cd-compose > .cd-boxatt{flex:0 0 100%;order:-1}
 .cd-compose:has(> .cd-boxatt) textarea{flex:1 1 0}

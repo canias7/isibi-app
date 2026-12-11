@@ -6492,8 +6492,53 @@
   function pdfPages(b64) { try { const bin = atob(String(b64 || '')); const n = (bin.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length; return n || 0; } catch (e) { return 0; } }
   function peekRemember(f, b64, type) { const pages = /pdf/.test(type || '') || /\.pdf$/i.test(f.name) ? pdfPages(b64) : 0; PEEKS.set(peekKey(f), { b64, type: type || '', pages }); return pages; }
   // THE FLOATING PREVIEW: a card over a softly blurred page; ×, Esc or a click outside closes it.
-  function peekClose() { const o = document.getElementById('cdPeek'); if (o) o.remove(); document.removeEventListener('keydown', peekKey_, true); }
-  function peekKey_(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); peekClose(); } }
+  let PEEK_NAV = null;
+  function peekClose() { const o = document.getElementById('cdPeek'); if (o) o.remove(); PEEK_NAV = null; document.removeEventListener('keydown', peekKey_, true); }
+  function peekKey_(e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); peekClose(); }
+    else if (PEEK_NAV && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); PEEK_NAV(e.key === 'ArrowLeft' ? -1 : 1); }
+  }
+  // A PDF'S REAL PAGES (owner, 2026-12-11): pdf.js (public/vendor/pdfjs, pdfjs-dist 4.10.38, served from this address like the
+  // page's other files, so the page's rules need no change) is loaded only when a PDF preview opens; each page is drawn on a
+  // canvas fitted to the preview's width; ‹ › or the arrow keys turn the pages.
+  const PDFJS = '/vendor/pdfjs/pdf.min.mjs', PDFJS_WORKER = '/vendor/pdfjs/pdf.worker.min.mjs';
+  let pdfjsLoad = null;
+  function loadPdfjs() {
+    if (!pdfjsLoad) pdfjsLoad = import(PDFJS).then((m) => { m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return m; }).catch((e) => { pdfjsLoad = null; throw e; });
+    return pdfjsLoad;
+  }
+  async function peekPdfPages(o, b64) {
+    const lib = await loadPdfjs();
+    const bin = atob(String(b64 || ''));
+    const doc = await lib.getDocument({ data: Uint8Array.from(bin, (c) => c.charCodeAt(0)), isEvalSupported: false }).promise;
+    if (!o.isConnected) return;
+    const n = doc.numPages, wrap = o.querySelector('.cd-peek-pdf');
+    o.querySelector('.cd-peek-head .cd-peek-x').insertAdjacentHTML('beforebegin', '<span class="cd-peek-nav"><button type="button" class="cd-peek-prev" aria-label="Previous page">‹</button><span class="cd-peek-pg"></span><button type="button" class="cd-peek-next" aria-label="Next page">›</button></span>');
+    wrap.innerHTML = '<canvas class="cd-peek-canvas"></canvas>';
+    wrap.classList.add('is-real');
+    const cv = wrap.querySelector('canvas');
+    let at = 1, task = null;
+    const show = async (k) => {
+      at = Math.min(n, Math.max(1, k));
+      o.querySelector('.cd-peek-pg').textContent = 'Page ' + at + ' of ' + n;
+      o.querySelector('.cd-peek-prev').disabled = at <= 1;
+      o.querySelector('.cd-peek-next').disabled = at >= n;
+      const page = await doc.getPage(at);
+      if (!o.isConnected) return;
+      const w = Math.max(200, wrap.clientWidth - 24), base = page.getViewport({ scale: 1 }), dpr = window.devicePixelRatio || 1;
+      const vp = page.getViewport({ scale: (w / base.width) * dpr });
+      if (task) { try { task.cancel(); } catch (e) { /* the last page's drawing */ } }
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      cv.style.width = Math.floor(vp.width / dpr) + 'px'; cv.style.height = Math.floor(vp.height / dpr) + 'px';
+      cv.dataset.page = String(at);
+      task = page.render({ canvasContext: cv.getContext('2d'), viewport: vp });
+      try { await task.promise; cv.dataset.drawn = String(at); } catch (e) { /* replaced by the next page */ }
+    };
+    o.querySelector('.cd-peek-prev').addEventListener('click', () => show(at - 1));
+    o.querySelector('.cd-peek-next').addEventListener('click', () => show(at + 1));
+    PEEK_NAV = (d) => show(at + d);
+    await show(1);
+  }
   function peekOpen(title, bodyHTML, after) {
     peekClose();
     const o = document.createElement('div');
@@ -6513,7 +6558,8 @@
     if (isPdf(f)) {
       const txt = k ? (b64Text(k.b64).match(/\(([^()\\]{3,200})\)\s*Tj/g) || []).map((x) => x.replace(/^\(|\)\s*Tj$/g, '')).slice(0, 60).join('\n') : '';
       return peekOpen(f.name + ' · ' + (pages ? pages + ' page' + (pages > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)),
-        '<div class="cd-peek-pdf"><div class="cd-peek-page">' + (txt ? '<pre>' + esc(txt) + '</pre>' : '<p class="cd-peek-none">' + chipIcon(f) + ' ' + esc(f.name) + '</p>') + '<p class="cd-peek-pno">' + (pages ? 'Page 1 of ' + pages : 'PDF') + '</p></div></div>');
+        '<div class="cd-peek-pdf"><div class="cd-peek-page">' + (txt ? '<pre>' + esc(txt) + '</pre>' : '<p class="cd-peek-none">' + chipIcon(f) + ' ' + esc(f.name) + '</p>') + '<p class="cd-peek-pno">' + (pages ? 'Page 1 of ' + pages : 'PDF') + '</p></div></div>',
+        k ? (o) => { peekPdfPages(o, k.b64).catch(() => { /* the words found above stay */ }); } : null);
     }
     const title = f.name + ' · ' + sizeWords(Number(f.size) || 0);
     if (k && (/^image\//.test(k.type) && !/svg/.test(k.type))) return peekOpen(title, '<img class="cd-peek-img" src="data:' + esc(k.type) + ';base64,' + esc(k.b64) + '" alt="">');

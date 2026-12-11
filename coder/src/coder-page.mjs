@@ -139,5 +139,7 @@ export async function servePage(request, env) {
   if (path !== "/" && isAppPath(path)) return withPageHeaders(await env.ASSETS.fetch(new Request(new URL("/", request.url), request)));
   let res = await env.ASSETS.fetch(request);
   if (res.status === 404) res = await env.ASSETS.fetch(new Request(new URL("/", request.url), request));
+  // A module script (pdf.js for the PDF preview, public/vendor/pdfjs) must say it is JavaScript, or the browser (nosniff) refuses it.
+  else if (path.endsWith(".mjs") && res.status === 200) { const out = withPageHeaders(res); out.headers.set("content-type", "text/javascript; charset=utf-8"); return out; }
   return withPageHeaders(res);
 }

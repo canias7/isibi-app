@@ -1590,6 +1590,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cd-peek-page { background: #252525; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) }
 .cd-peek-page pre { color: #ecebeb }
 .cd-peek-pno { color: #8c877f }
+.cd-peek-canvas { background: #252525; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) }
+.cd-peek-nav { color: #b5b1ab }
+.cd-peek-nav button { border: 1px solid #504e49; background: #252525; color: #ecebeb }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
