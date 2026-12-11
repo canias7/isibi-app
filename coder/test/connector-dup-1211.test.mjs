@@ -94,3 +94,20 @@ test("CD6 an add answers once saved, without waiting for a slow connection (live
   const src = readFileSync(join(here, "../public/coder.js"), "utf8");
   assert.match(src, /lmSettle\(\); \}\);/);
 });
+
+test("CD7 a runner just started answers the Connectors page in time (live: \"no answer\" right after the app starts)", async () => {
+  const R = await import("../container/coder-local.mjs");
+  assert.ok(R.MCP_PAGE_MS / 2 + L.ADD_WAIT_MS < 60_000, "an add, after the account's plugins, inside the app's 60 s");
+  assert.ok(R.MCP_PAGE_MS / 2 + R.MCP_PAGE_MS < 60_000, "the list inside the app's 60 s");
+  const t = Date.now();
+  assert.equal(await R.withinMs(new Promise(() => {}), 100), undefined);
+  assert.ok(Date.now() - t < 1000);
+  assert.equal(await R.withinMs(Promise.resolve(7), 100), 7);
+  assert.equal(await R.withinMs(Promise.reject(new Error("x")), 100), undefined);
+  const src = readFileSync(join(here, "../container/coder-local.mjs"), "utf8");
+  assert.match(src, /await withinMs\(readSynced\(\), MCP_PAGE_MS \/ 2\);/);
+  assert.match(src, /const all = await withinMs\(mcp\.sync\(\), MCP_PAGE_MS\);/);
+  // The page starts the chat's runner when it is not running, then asks again.
+  const page = readFileSync(join(here, "../public/coder.js"), "utf8");
+  assert.match(page, /async function mcpAsk[\s\S]{0,300}notRunning\) \{ try \{ await localRunner\(p\); r = await ask\(\);/);
+});

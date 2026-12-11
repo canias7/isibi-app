@@ -54,6 +54,13 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
+/** How long the Connectors page's ask of this computer's servers may take before it is answered with what is known (the app waits 60 s). */
+export const MCP_PAGE_MS = 25_000;
+/** `p`'s value, or undefined once `ms` have passed (p goes on). */
+export function withinMs(p, ms) {
+  let t = null;
+  return Promise.race([Promise.resolve(p).catch(() => undefined), new Promise((ok) => { t = setTimeout(() => ok(undefined), ms); })]).finally(() => clearTimeout(t));
+}
 export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
@@ -861,7 +868,11 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // (/mcp: GET the servers' status, read again first; POST { action, server } one of /mcp's choices. 2026-12-02.)
       if (p === "/mcp") {
         readPlugins();
-        await readSynced();
+        // (A RUNNER JUST STARTED, 2026-12-11, live: the Connectors page right after the app starts, its chat not opened yet,
+        // gave "no answer". The page starts the chat's runner, then asks; a fresh runner first fetches the account's plugins
+        // and connects every server, which can take longer than the app waits (60 s). The page's ask is answered within
+        // MCP_PAGE_MS; what is still connecting goes on and shows as "Connecting…".)
+        await withinMs(readSynced(), MCP_PAGE_MS / 2);
         // (The folder's trust when the caller says it, as a turn does; else the last turn's.)
         { const tq = /[?&]trust=([01])(?:&|$)/.exec(String(path || "")); if (body && typeof body.trust === "boolean") mcp.setTrusted(body.trust); else if (tq) mcp.setTrusted(tq[1] === "1"); }
         if (method === "POST") { const r = await mcp.act(body || {}); return { status: r.ok ? 200 : 400, body: { ...r, servers: mcp.status() } }; }
@@ -870,7 +881,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (/[?&]pending=1(?:&|$)/.test(String(path || ""))) return { status: 200, body: { pending: mcp.pending() } };
         // (?importable=1: the servers in another app's settings file that can be imported, for the Connectors page. 2026-12-09.)
         if (/[?&]importable=1(?:&|$)/.test(String(path || ""))) return { status: 200, body: mcp.importable() };
-        return { status: 200, body: { servers: await mcp.sync() } };
+        const all = await withinMs(mcp.sync(), MCP_PAGE_MS);
+        return { status: 200, body: { servers: Array.isArray(all) ? all : mcp.status() } };
       }
       // (Every turn: no repository and no Coder git, but not "no repository" either: `local` turns off only the cloud-only
       // GitHub tools, so worktrees work in the person's own git folder; the chat's own mode; the person's ~/.claude settings,

@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: The Connectors page answers right after the desktop app starts
+
+- **What you saw:** just after starting the desktop app, before opening the current chat, Connectors → On this computer →
+  + Add a connector → Add said "no answer". After one message in a chat, the same add worked at once.
+- **Why:** the page starts the chat's background helper when it isn't running, then asks again. A helper that has just
+  started first fetches your account's plugins and connects every connector on this computer, and that could take longer
+  than the desktop app waits (60 seconds).
+- **Now:** the helper answers the Connectors page within about 25 seconds (an add within about 30) with what it knows. A
+  connector still connecting shows "Connecting…" and the page reads the list again until it is done.
+- Tests: `coder/test/connector-dup-1211.test.mjs` (CD7).
+
 ## 2026-12-11: Adding a connector on this computer no longer ends in "no answer"
 
 - **What you saw:** Connectors → On this computer → + Add a connector, a web address (https://mcp.deepwiki.com/mcp/): "Adding…"
