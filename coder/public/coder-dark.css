@@ -249,8 +249,9 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-ask-btns .cd-ask-own { color: #a1a09e }
 .cd-ask-btns .cd-ask-own:hover { color: #ecebeb }
 .cd-ask-btns .cd-ask-count { color: #a1a09e }
-.cd-ask-wait { color: #e4c394; background: #343230 }
-.cd-ask-wait.is-counting { color: #dd7f77; background: #312d2d }
+.cd-ask-wait { color: #c5c5c5; border-left: 2px solid #dddddd }
+.cd-ask-hint { color: #818181 }
+.cd-ask-wait.is-counting { color: #dd7f77 }
 .cd-secret { border: 1px solid #4d4b46; background: #2b2b28 }
 .cd-secret-icon { background: #e1e0df; color: #212121 }
 .cd-secret-t { color: #ecebeb }

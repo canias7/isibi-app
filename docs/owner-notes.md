@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: the "Needs your input" line is quieter
+
+The yellow pill under a question card (and the other waiting lines in the chat) is now a plain line with a thin dark rule on its left: "Needs your input · answer above to continue", the second half in grey. Same place, shows and hides as before. Tests in `coder/test/askuser.test.mjs` (NIY5).
+
 ## 2026-12-11 — The Tasks list is plain
 
 - The chat's task list no longer sits in a white box. It is a small grey "TASKS · 1/3 done" line, then each task with a

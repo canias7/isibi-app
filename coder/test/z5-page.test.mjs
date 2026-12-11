@@ -71,7 +71,7 @@ test("Z5-P1 the question card goes on by itself after askUserQuestionTimeout awa
     // A key restarts the timer.
     await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })));
     await page.clock.runFor(2_000);
-    assert.equal(await page.textContent(".cd-ask-wait"), "Needs your input");
+    assert.equal(await page.textContent(".cd-ask-wait"), "Needs your input · answer above to continue");
     await page.clock.runFor(61_000);
     for (let k = 0; k < 50 && !st.posts.some((p) => /\/answer$/.test(p.path)); k++) await page.waitForTimeout(50);
     const ans = st.posts.find((p) => /\/answer$/.test(p.path));
@@ -107,7 +107,7 @@ test("Z5-P2b a parked (background) job's question card never counts down or goes
     await page.clock.runFor(700_000);
     await page.waitForTimeout(200);
     assert.ok(!st.posts.some((p) => /\/answer$/.test(p.path)));
-    assert.equal(await page.textContent(".cd-ask-wait"), "Needs your input");
+    assert.equal(await page.textContent(".cd-ask-wait"), "Needs your input · answer above to continue");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
