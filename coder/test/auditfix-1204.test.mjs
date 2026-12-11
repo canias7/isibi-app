@@ -535,7 +535,7 @@ test("AX8b browser: the 'Trust this folder?' window says what really applies: ho
   const { p, errors } = await site(browser, { bridgeOpts: { grants } });
   await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
   await p.evaluate(() => { window.__choose = "/Users/ana/blog"; });
-  await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+  await p.click("#cdNlOpenFolder");
   await p.waitForSelector("#cdTrustWrap .cd-trust-grants", { timeout: 10000 });
   const t = await p.textContent("#cdTrustWrap");
   assert.doesNotMatch(t, /also apply/);

@@ -225,7 +225,7 @@ test("GF9 browser: what to work on: the repositories as rows with a search box, 
     await p.fill("#cdNlRepoQ", "");
     await p.click('[data-clone="ana/shop"]');
     await p.waitForFunction(() => document.querySelector('[data-clone="ana/shop"]').getAttribute("aria-pressed") === "true");
-    assert.match(await p.textContent("#cdNlFolder"), /ana\/shop/);
+    assert.match(await p.textContent("#cdNlRepoList .is-on"), /ana\/shop/);
     assert.equal(await p.$("#cdNlAddRepo"), null, "no + Repository in a GitHub chat either");
     await shot(p, "picker1-chosen.png");
     assert.equal(await p.evaluate(() => Object.keys(localStorage).filter((k) => /nlSide/.test(k)).length), 0, "nothing remembered");
@@ -253,7 +253,7 @@ test("GF11 browser: owner/repo shows under the chat box; no Push, Create PR, Pul
     const { p, ctx, errors } = await site(browser);
     await p.waitForSelector('[data-clone="ana/shop"]');
     await p.click('[data-clone="ana/shop"]');
-    await p.waitForFunction(() => /ana\/shop/.test(document.querySelector("#cdNlFolder").textContent));
+    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlRepoList .is-on") || {}).textContent || ""));
     await p.fill("#cdNlIn", "Fix the thing"); await p.press("#cdNlIn", "Enter");
     // (2026-12-11: owner/repo moved from the header to under the chat box.)
     await p.waitForSelector("#cdGhLine", { timeout: 15000 });

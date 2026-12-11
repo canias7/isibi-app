@@ -110,7 +110,7 @@ test("NC2 the empty new chat: the box, then This computer, Choose folder, and mo
     assert.equal(await p.$(".cd-folder"), null, "no folder list");
     assert.equal(await p.getAttribute("#cdNlIn", "placeholder"), "Describe a task or ask a question");
     assert.equal(await p.$("#cdNlCard"), null, "no folder card (owner, 2026-12-10)");
-    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "No folder"]); // (no Worktree chip: the owner, 2026-12-05, no-worktree-ui-1205)
+    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer"]); // (no Worktree chip, 2026-12-05; no folder chip under the box while picking, owner 2026-12-11)
     assert.ok(await p.$(".cd-nl-right #cdModelEff") && await p.$(".cd-nl-right #cdNlPlan"));
     assert.equal(await p.textContent("#cdNlPlan span"), "Auto");
     // The order: box, row.
@@ -165,7 +165,7 @@ test("NC4 what to work on: one Select folder to work in in the middle; a folder 
     await p.waitForSelector("#cdTrustWrap");
     assert.equal(await p.textContent(".cd-trust-path"), NEW);
     await p.click("#cdTrustYes");
-    await p.waitForFunction(() => document.querySelector("#cdNlFolder span").textContent === "my-project");
+    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "my-project"));
     assert.deepEqual((await calls(p)).filter((c) => c[0] !== "call").map((c) => c.join(" ")), ["choose", "trust " + NEW]);
     assert.equal(await p.getAttribute("#cdNlOpenFolder", "aria-pressed"), "true");
     assert.equal(await p.textContent("#cdNlOpenFolder"), "my-project");
@@ -180,7 +180,7 @@ test("NC5 an app with no scratch folder (before 2026-12-10): sending with No fol
     const { p, errors, api } = await site(browser);
     await p.waitForSelector("#cdNlForm");
     // (Nothing picked is a no-folder chat.)
-    assert.equal(await p.textContent("#cdNlFolder span"), "No folder");
+    assert.equal(await p.$("#cdNlOpenFolder.is-on"), null);
     await p.fill("#cdNlIn", "say hi");
     await p.press("#cdNlIn", "Enter");
     await p.waitForSelector("#cdNlErr");
@@ -199,8 +199,8 @@ test("NC6 the first message starts the local chat (its record, the runner in the
     const { p, errors, api } = await site(browser);
     await p.waitForSelector("#cdNlForm");
     await p.evaluate((d) => { window.__choose = d; }, SHOP);
-    await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
-    await p.waitForFunction(() => document.querySelector("#cdNlFolder span").textContent === "shop");
+    await p.click("#cdNlOpenFolder");
+    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "shop"));
     await p.fill("#cdNlIn", "list the files");
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
@@ -222,8 +222,8 @@ test("NC7 Plan picked on the new chat: the first turn goes in Plan", skip, async
     await p.evaluate(() => { const b = document.querySelector('#cdNlPlan'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdNlPlan"][data-sw="' + w + '"]'); if (r) r.click(); });
     assert.match(await p.textContent("#cdNlPlan span"), /Plan/);
     await p.evaluate((d) => { window.__choose = d; }, SHOP);
-    await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
-    await p.waitForFunction(() => document.querySelector("#cdNlFolder span").textContent === "shop");
+    await p.click("#cdNlOpenFolder");
+    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "shop"));
     await p.fill("#cdNlIn", "plan it");
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
@@ -236,7 +236,7 @@ test("NC8 dark mode: the menus are dark", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { dark: true });
-    await p.waitForSelector("#cdNlFolder");
+    await p.waitForSelector("#cdNlOpenFolder");
     // (Read in the page, from the element that is there now: the page redraws while it loads, and a handle taken a moment
     // earlier is of an element already replaced, whose colour reads as "". The deploy's runner, 2026-12-04.)
     const bg = (sel) => p.waitForFunction((q) => { const e = document.querySelector(q); const c = e && e.isConnected ? getComputedStyle(e).backgroundColor : ""; return c === "rgb(38, 38, 36)" ? c : false; }, sel, { timeout: 15000 }).then((h) => h.jsonValue(), () => p.evaluate((q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).backgroundColor : "(none)"; }, sel));

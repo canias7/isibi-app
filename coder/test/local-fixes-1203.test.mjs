@@ -150,7 +150,7 @@ async function site(browser, { openLocal = false } = {}) {
 // THE NEW-CHAT SCREEN (2026-12-03): a folder comes from Open folder… in the folder chip's menu (the stub's dialog gives __choose).
 async function openFolder(p, dir) {
   await p.evaluate((d) => { window.__choose = d; }, dir);
-  await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+  await p.click("#cdNlOpenFolder");
 }
 const CLOUD_ONLY = /\/(changes|branches|env|background|environment|browser|message|state)(\?|$)/;
 const calls = (p) => p.evaluate(() => window.__calls);
@@ -184,7 +184,7 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
     const { p, errors, api } = await site(browser);
     await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
     await openFolder(p, SHOP);
-    await p.waitForFunction(() => document.querySelector("#cdNlFolder").textContent.includes("shop"));
+    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.includes("shop"));
     assert.equal(await p.$(`.gf-item[data-chat="local-shop1"]`), null, "not listed before its first message");
     // (The first message starts the chat now, 2026-12-03: the empty chat after Start is no longer shown.)
     await p.fill("#cdNlIn", "list the files");
@@ -213,7 +213,7 @@ test("LF2 a first message that can't start stays in the chat with its error, and
     await p.evaluate(() => { window.__failStart = true; });
     await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
     await openFolder(p, SHOP);
-    await p.waitForFunction(() => document.querySelector("#cdNlFolder").textContent.includes("shop"));
+    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.includes("shop"));
     await p.fill("#cdNlIn", "make a readme");
     await p.press("#cdNlIn", "Enter");
     await p.waitForSelector(".cd-errbar");

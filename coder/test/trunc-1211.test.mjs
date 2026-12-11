@@ -10,11 +10,11 @@ const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 
-test("TR1 the repo / branch line, the new-chat chip and the folder chip use ellSpan", () => {
+test("TR1 the repo / branch line, and the folder chip use ellSpan", () => {
   assert.match(JS, /var ellSpan = \(name, extra\) =>[^\n]*<= 10 \? 'cd-ell-short' : 'cd-ell-10'/);
   assert.match(JS, /ICON\.gh \+ ellSpan\(repo\)[^\n]*prIcon\(repo, br\) \+ ellSpan\(br\)/);
   assert.match(JS, /FOLDER_IC \+ ellSpan\(name, n \? ' \+' \+ n : ''\)/);
-  assert.match(JS, /ellSpan\(L\.pickRepo\) \+ \(L\.pickBranch \? '<span class="cd-nl-dot">·<\/span>' \+ ellSpan\(L\.pickBranch\)/);
+  assert.doesNotMatch(JS, /id="cdNlFolder"/); // (no chip under the box on the new-chat page, owner 2026-12-11)
   assert.match(CSS, /\.cd-ell-10[^{]*\{[^}]*min-width: 11ch/);
   assert.match(CSS, /\.cd-ell-short[^{]*\{[^}]*flex: none/);
 });

@@ -111,18 +111,18 @@ test("browser: in the desktop app, Local lists folders, asks to trust a new one,
     assert.match(await p.textContent(".cd-local-conn"), /Connected: Ana’s MacBook · desktop app open/);
     await shot(p, "2-local-desktop");
     // Open folder…: the app's dialog gives a new one, which asks; Cancel leaves it untrusted.
-    await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+    await p.click("#cdNlOpenFolder");
     await p.waitForSelector("#cdTrustWrap");
     assert.equal(await p.textContent(".cd-trust-path"), "/Users/ana/projects/new app");
     await p.click("#cdTrustNo");
     await p.waitForSelector("#cdTrustWrap", { state: "detached" });
     assert.deepEqual(await p.evaluate(() => window.__trusted), []);
     // Again, and Trust folder trusts and picks it: the chip shows its name.
-    await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+    await p.click("#cdNlOpenFolder");
     await p.waitForSelector("#cdTrustWrap");
     await shot(p, "4-trust");
     await p.click("#cdTrustYes");
-    await p.waitForFunction(() => document.querySelector("#cdNlFolder").textContent.includes("new app"));
+    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.includes("new app"));
     assert.deepEqual(await p.evaluate(() => window.__trusted), ["/Users/ana/projects/new app"]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

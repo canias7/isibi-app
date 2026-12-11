@@ -140,9 +140,9 @@ async function site(browser) {
 }
 // The live test's way in: Open folder…, Trust folder, then the first message.
 async function firstMessage(p, text) {
-  await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+  await p.click("#cdNlOpenFolder");
   await p.waitForSelector("#cdTrustWrap"); await p.click("#cdTrustYes");
-  await p.waitForFunction(() => document.querySelector("#cdNlFolder span").textContent === "my-project");
+  await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.endsWith("/" + "my-project"));
   await p.fill("#cdNlIn", text);
   await p.press("#cdNlIn", "Enter");
 }

@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: No repo, branch or folder chip under the box on the new-chat page
+
+While you pick a repository or folder, the pick shows only in the picker above (its row highlighted). The repo and branch line, or the folder chip, appears under the box once the chat is made. "This computer", the model menu and the mode menu stay. Tests: `coder/test/ncnochip-1211.test.mjs`; the older tests now read the pick from the picker.
+
 ## 2026-12-11: Names cut with "…" keep at least 10 characters
 
 The line under the chat box (repository and branch), the new-chat repository chip and the folder chip no longer squeeze a name down to a few letters: a name of 10 characters or fewer (like "main") is never cut, and a longer one always shows at least 10 characters before the "…". Test: coder/test/trunc-1211.test.mjs (in the browser, at 1280px and 360px).

@@ -9732,7 +9732,8 @@
         '<div class="cd-nl-left">' +
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
-          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + (L.pickRepo && L.pick ? ICON.gh : FOLDER_IC) + (L.pickRepo && L.pick ? ellSpan(L.pickRepo) + (L.pickBranch ? '<span class="cd-nl-dot">·</span>' + ellSpan(L.pickBranch) : '') : ellSpan(fold)) + '</button></div>') +
+          // (NO REPO / BRANCH / FOLDER CHIP UNDER THE BOX HERE, owner 2026-12-11: the pick shows only in the picker above, its row ticked;
+          //  the ghLine or folder chip shows under the box once the chat is made.)
         '</div>' +
         '<div class="cd-nl-right">' +
           modelEffortHTML(m) +
@@ -12686,7 +12687,6 @@
     on('#cdRetry', 'click', load);
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
-    on('#cdNlFolder', 'click', (e) => { e.stopPropagation(); if (S.local && S.local.pickRepo && S.local.pick && nlCanBranch()) { nlBranchStep(S.local.pickRepo); return; } const k = S.root.querySelector('#cdNlPick'); if (k && k.scrollIntoView) k.scrollIntoView({ block: 'nearest' }); });
     on('.cd-nl-menu', 'click', (e) => e.stopPropagation());
     on('#cdNlEnvQ', 'input', (e) => { S.nlEnvQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdNlLocal', 'click', () => pickEnv(''));

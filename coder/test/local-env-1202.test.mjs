@@ -327,7 +327,7 @@ test("E5 the selector: This computer, the saved environments with their gear, an
     await shot(p, "02-environment-chosen");
     // Back to This computer: the folder control returns.
     await p.click("#cdNlEnv"); await p.click("#cdNlLocal");
-    assert.ok(await p.$("#cdNlFolder"));
+    assert.ok(await p.$("#cdNlOpenFolder"));
     assert.equal(await p.$("#cdNlWt"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

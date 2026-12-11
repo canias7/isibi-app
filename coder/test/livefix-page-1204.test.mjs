@@ -605,7 +605,7 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   await p.waitForSelector("#cdSideNew:not([disabled])");
   await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
   await p.evaluate(() => { window.__choose = "/Users/ana/blog"; });
-  await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+  await p.click("#cdNlOpenFolder");
   await p.waitForSelector("#cdTrustWrap #cdTrustYes:not([disabled])", { timeout: 10000 });
   const trust = await p.textContent("#cdTrustWrap .cd-sure-text");
   assert.match(trust, /^Coder will read, change and run files in this folder on this computer\./);

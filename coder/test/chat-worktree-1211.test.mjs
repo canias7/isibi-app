@@ -1,7 +1,7 @@
 // EACH GITHUB CHAT ITS OWN WORKTREE (owner, 2026-12-11): the wiring around desktop/folders.js clone (its own tests are in
 // desktop/test/chat-worktree-1211.test.mjs).
 //   CWP1 a chat's worktree under ~/.coder/worktrees/<owner>__<repo>/<id> is a GitHub chat (chat-kind.mjs and the page alike).
-//   CWP2 the branch step inside the repository card (the owner's design brD); the chip "owner/repo · branch" opens it again.
+//   CWP2 the branch step inside the repository card (the owner's design brD); the repo row opens it again; no chip under the box.
 //   CWP3 the app's calls: branches, dropWorktree, claimWorktree, worktreeState, removeWorktree; the sweep at start.
 //   CWP4 removing a chat removes its worktree and names what would be lost; local.js notes the chat's worktree.
 import { test } from "node:test";
@@ -32,14 +32,14 @@ test("CWP1 a chat's own worktree is a GitHub chat; nothing else under .coder cou
   assert.match(PAGE, /const clonedRepoOf = \(x\) => copyRepoOf\(x\);/);
 });
 
-test("CWP2 the branch step inside the repository card; the chip reads owner/repo · branch and opens it again", () => {
+test("CWP2 the branch step inside the repository card; no chip under the box; the repo row opens it again", () => {
   assert.match(PAGE, /: S\.nlBr \? nlBranchStepHTML\(\)/);
   assert.match(PAGE, /<span class="cd-nl-br-sub">· pick a branch<\/span>/);
   assert.match(PAGE, /'>Start on ' \+ esc\(b\.def\) \+ '<\/button>'/);
   assert.match(PAGE, /placeholder="Search branches"/);
   assert.match(PAGE, /DESKTOP_LOCAL\.branches\(repo, await authPair\(\)\)/);
   assert.match(PAGE, /nlBranchStep\(b\.getAttribute\('data-clone'\)\)/);
-  assert.match(PAGE, /L\.pickRepo \+ \(L\.pickBranch \? ' · ' \+ L\.pickBranch : ''\)/);
+  assert.doesNotMatch(PAGE, /id="cdNlFolder"/); // (no chip under the box while picking, owner 2026-12-11; the repo row opens the step again)
   assert.match(PAGE, /DESKTOP_LOCAL\.clone\(repo, branch \|\| '', await authPair\(\)\)/);
   assert.match(PAGE, /if \(was && was !== f\.path && typeof DESKTOP_LOCAL\.dropWorktree === 'function'\) DESKTOP_LOCAL\.dropWorktree\(was\)/);
   assert.match(PAGE, /DESKTOP_LOCAL\.claimWorktree\(p, S\.project\.id\)/);
@@ -90,7 +90,7 @@ const BRIDGE = `(() => { window.__calls = []; let ev = [], n = 0;
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const PROJ = { id: "local-cw1", name: "w2", repo: "", title: "", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: WT + "w2", kind: "github", mode: "default", turn: 0, at: Date.now(), status: "idle" };
 
-test("CWP5 in the page: the branch step in the card, Start on main, the chip opens it again, Enter picks; a new worktree; the chat claims it", skip, async () => {
+test("CWP5 in the page: the branch step in the card, Start on main, the repo row opens it again, Enter picks; a new worktree; the chat claims it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
@@ -130,13 +130,13 @@ test("CWP5 in the page: the branch step in the card, Start on main, the chip ope
     if (process.env.CW_SHOT) await p.screenshot({ path: process.env.CW_SHOT });
     // (Start on main.)
     await p.click("#cdNlBr .cd-nl-br-start");
-    await p.waitForFunction(() => /ana\/shop · main/.test((document.querySelector("#cdNlFolder") || {}).textContent || ""), null, { timeout: 15000 });
-    // (The chip opens the step again; search, Enter picks the highlighted one.)
-    await p.click("#cdNlFolder");
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "clone" && c[2] === "") && /ana\/shop/.test((document.querySelector("#cdNlRepoList .is-on") || {}).textContent || "") && !document.querySelector("#cdNlFolder"), null, { timeout: 15000 });
+    // (The repo row opens the step again; search, Enter picks the highlighted one.)
+    await p.click('[data-clone="ana/shop"]');
     await p.waitForSelector("#cdNlBrQ");
     await p.fill("#cdNlBrQ", "fi");
     await p.press("#cdNlBrQ", "Enter");
-    await p.waitForFunction(() => /ana\/shop · fix/.test((document.querySelector("#cdNlFolder") || {}).textContent || ""), null, { timeout: 15000 });
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "clone" && c[2] === "fix"), null, { timeout: 15000 });
     if (process.env.CW_SHOT2) await p.screenshot({ path: process.env.CW_SHOT2 });
     await p.fill("#cdNlIn", "HEY");
     await p.press("#cdNlIn", "Enter");

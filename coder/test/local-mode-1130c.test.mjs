@@ -78,8 +78,8 @@ test("browser: a local chat in the desktop app: Start, a message through the bri
     await p.click("#cdSideNew");
     await p.waitForSelector("#cdNlForm");
     await p.evaluate(() => { window.__choose = "/Users/ana/projects/shop"; });
-    await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
-    await p.waitForFunction(() => document.querySelector("#cdNlFolder").textContent.includes("shop"));
+    await p.click("#cdNlOpenFolder");
+    await p.waitForFunction(() => (document.querySelector("#cdNlOpenFolder.is-on") || {title: ""}).title.includes("shop"));
     // (2026-12-03: the first message, typed on the new-chat screen, starts the chat.)
     await p.fill("#cdNlIn", "run the tests");
     await p.press("#cdNlIn", "Enter");
