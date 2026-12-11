@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — Our own font: Christian Sans
+
+Made our first font, Christian Sans: clean and modern, every letter the same line thickness with rounded ends. It has A–Z, a–z, 0–9 and basic punctuation. The font file is `fonts/christian-sans/ChristianSans-Regular.ttf` (double-click it to install). `build.py` makes the font, and `preview.png` shows it.
+
 ## 2026-12-11: Adding a connector on this computer no longer ends in "no answer"
 
 - **What you saw:** Connectors → On this computer → + Add a connector, a web address (https://mcp.deepwiki.com/mcp/): "Adding…"
