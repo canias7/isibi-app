@@ -268,7 +268,7 @@ test("F8 in Chromium: /feedback lists all drafts with Send and Discard; /bug and
     await a.page.waitForFunction(() => /every feedback draft/.test(document.body.innerText));
     await a.page.fill("#cdIn", "");
     // Settings: the switch, then Off, and /feedback explains it.
-    await a.page.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await a.page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await a.page.waitForSelector("#cdSetFbDraft");
     assert.equal(await a.page.isChecked("#cdSetFbDraft"), true);
     await a.page.uncheck("#cdSetFbDraft");

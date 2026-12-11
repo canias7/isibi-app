@@ -240,7 +240,7 @@ test("NW6 Settings: no Worktrees section, and nothing of it is saved", skip, asy
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await p.waitForSelector("#cdSetAdv");
     assert.equal(await p.$("#cdSetWtLoc"), null); assert.equal(await p.$("#cdSetWtPre"), null);
     assert.equal(/Worktree|Branch prefix/.test(await p.textContent(".cd-settings")), false);

@@ -23,10 +23,22 @@
   // Worker serves the app's page at these paths (src/coder-page.mjs APP_PATHS). The quick in-chat menus (mode, model, effort, this chat's connectors, environment) stay pop-ups.
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
-    const PATHS = { tools: '/tools', permissions: '/permissions', settings: '/settings', notifications: '/notifications', repositories: '/repositories',
-      pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
-    // (Plugins' own parts under it: /plugins/skills, /plugins/connectors…)
-    ['skills', 'connectors', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
+    const PATHS = { repositories: '/repositories', pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
+    // (Plugins' own parts under it: /plugins/skills…)
+    ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
+    // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
+    // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
+    const SET_MENU = [
+      ['Account', [['profile', 'Profile', 'profile'], ['notifications', 'Notifications', 'notifications']]],
+      ['App', [['settings', 'General', 'general'], ['appearance', 'Appearance', 'appearance'], ['tools', 'Tools & permissions', 'tools'], ['memory', 'Memory', 'memory']]],
+      ['Connections', [['github', 'GitHub', 'github'], ['connectors', 'Connectors', 'connectors']]],
+    ];
+    const SET_KEYS = {};
+    SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
+    // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
+    const OLD = { '/tools': 'tools', '/permissions': 'tools', '/permission-rules': 'tools', '/settings': 'profile', '/notifications': 'notifications',
+      '/memory': 'memory', '/connectors': 'connectors', '/plugins/connectors': 'connectors' };
+    const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h === 'permissions' ? 'tools' : h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
     const setHash = (h) => {
@@ -40,11 +52,34 @@
       if (typeof sureCloseAll === 'function') sureCloseAll();
       const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect();
       try { c.close(); } catch (e) {}
+      (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} if (x.wrap.isConnected) x.wrap.remove(); });
       if (c.wrap.isConnected) c.wrap.remove();
-      c.page.remove(); if (!keepHash) setHash('');
+      c.page.remove();
+      if (c.set) setOpen(false);
+      if (!keepHash) { if (c.set) P.back(); else setHash(''); }
     };
+    // ("‹ Back to app" and Escape: the chat or page the settings were opened from.)
+    P.back = () => {
+      const from = P.from || (gl() ? '/gloopy' : '/'); P.from = '';
+      if (P.cur) { const c = P.cur; P.cur = null; c.obs.disconnect(); try { c.close(); } catch (e) {} (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} }); c.page.remove(); setOpen(false); }
+      try { if (location.pathname + location.search !== from) history.pushState(null, '', from); } catch (e) {}
+      const h = P.hash(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h }));
+    };
+    P.isSet = isSet;
+    P.setKeys = SET_KEYS;
+    // (A second page under the open settings section: Tools & permissions holds Tools, then Permission rules.)
+    P.appendNext = false;
     P.mount = (wrap, hash, close) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
+      if (P.appendNext && P.cur && P.cur.set) {
+        P.appendNext = false;
+        wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
+        const bx = wrap.querySelector('[aria-modal]'); if (bx) bx.removeAttribute('aria-modal');
+        P.cur.body.append(wrap); P.cur.extra.push({ wrap, close: close || (() => wrap.remove()) });
+        return;
+      }
+      P.appendNext = false;
+      if (isSet(hash)) return P.mountSet(wrap, hash === 'permissions' ? 'tools' : hash, close);
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
       page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
@@ -58,10 +93,42 @@
       page.querySelector('.cd-page-back').onclick = () => P.close();
       setHash(hash);
     };
+    // (The sidebar gives way while the settings screen is open.)
+    const setOpen = (on) => { document.body.classList.toggle('cd-set-open', on); ['gfSideWrap', 'gfScrim'].forEach((id) => { const x = document.getElementById(id); if (x) x.style.display = on ? 'none' : ''; }); };
+    const SET_BACK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+    P.mountSet = (wrap, hash, close) => {
+      const wasSet = !!(P.cur && P.cur.set);
+      if (!wasSet) { const p = location.pathname; const k = Object.keys(PATHS).find((x) => PATHS[x] === p || (gl() && '/gloopy' + PATHS[x] === p)); P.from = k && isSet(k) || OLD[p] ? (gl() ? '/gloopy' : '/') : p + location.search; }
+      P.close(true);
+      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
+      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + 'Back to app</button>' +
+        SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
+        '</nav><main class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></main>';
+      wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
+      const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
+      const body = page.querySelector('.cd-set-body'); body.append(wrap);
+      const where = host(); where.append(page);
+      setOpen(true);
+      const cur = { wrap, page, hash, where, body, set: true, extra: [], close: close || (() => wrap.remove()) };
+      cur.obs = new MutationObserver(() => { if (P.cur === cur && !wrap.isConnected && !cur.extra.some((x) => x.wrap.isConnected)) P.back(); });
+      cur.obs.observe(body, { childList: true });
+      P.cur = cur;
+      page.querySelector('.cd-set-back').onclick = () => P.back();
+      page.querySelectorAll('[data-set]').forEach((b) => { b.onclick = () => { const k = b.dataset.set; if (k === hash) return; setHash(k); window.dispatchEvent(new CustomEvent('gf:route', { detail: k })); }; });
+      setHash(hash);
+    };
     P.setHash = setHash;
     P.paths = PATHS;
     // (The page the address names, as its key: /plugins/skills → skills, /gloopy/settings → settings; '' for a chat.)
-    P.hash = () => { const p = location.pathname.replace(/^\/gloopy(?=\/|$)/, '').replace(/\/+$/, '') || '/'; const k = Object.keys(PATHS).find((x) => PATHS[x] === p); return k || ''; };
+    P.hash = () => {
+      const p = location.pathname.replace(/^\/gloopy(?=\/|$)/, '').replace(/\/+$/, '') || '/'; const k = Object.keys(PATHS).find((x) => PATHS[x] === p);
+      if (k) return k;
+      // (An old address: its section, and the address made the new one.)
+      if (OLD[p] && !gl()) { try { history.replaceState(history.state, '', PATHS[OLD[p]] + location.search); } catch (e) {} return OLD[p]; }
+      if (gl() && OLD[p]) return OLD[p] === 'profile' ? 'settings' : OLD[p];
+      return '';
+    };
     if (typeof window !== 'undefined') {
       window.CoderPage = P;
       window.addEventListener('popstate', () => { const h = P.hash(); if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); });
@@ -1473,7 +1540,10 @@
   const PAGE_WATCH_HOURS = [[1, '1 hour'], [3.5, '3.5 hours (default)'], [8, '8 hours'], [24, '1 day']];
   // (The Project instructions values by their short names, as the Worker takes them: or, and, only.)
   const insShort = (v) => (/-and-/.test(v || '') ? 'and' : !v || /-or-/.test(v) ? 'or' : 'only');
-  async function showSettings() {
+  // (`part`, 2026-12-11: the settings screen shows this page twice, as General and as GitHub; each shows its own rows, the
+  // others stay in the page hidden, so every switch is wired as before.)
+  async function showSettings(part) {
+    const gh = part === 'github';
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
@@ -1483,7 +1553,7 @@
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
-    wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
+    wrap.append(box); PAGE.mount(wrap, gh ? 'github' : 'settings', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -1546,13 +1616,15 @@
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
-        '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
+        '<div class="cd-sure-text" id="cdSetTop"' + (gh ? ' hidden' : '') + '>' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         // GITHUB (owner, 2026-12-11): only Code review and Auto-fix, per repository. Connecting and disconnecting GitHub is on
         // the Connectors page only.
+        '<div class="cd-set-ghpart"' + (gh ? '' : ' hidden') + '>' +
         '<div class="cd-set-head">GitHub</div>' +
         (!ghKnown() ? '<div class="cd-set-row" id="cdSetGh">' + ghUnknownHTML('cdSetGh') + '</div>' : S.github.connected
           ? '<div id="cdSetRvBox">' + rvSetHTML() + '</div>'
           : '<p class="cd-set-fact" id="cdSetGh">GitHub isn’t connected. Connect it on the Connectors page to turn on Code review and Auto-fix for a repository.</p>') +
+        '</div><div class="cd-set-genpart"' + (gh ? ' hidden' : '') + '>' +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -1621,7 +1693,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        rcSettingsHTML() +
+        rcSettingsHTML() + '</div>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -1665,12 +1737,78 @@
     };
     paint();
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
-    { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
+    if (!gh) { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
     }
     if (DESKTOP_LOCAL && !sbxNot) sbxGet(sbxProj).then((d) => { sbx = d; sbxAsked = true; if (d) sbxSee(sbxChat, sbxFrom(d)); if (wrap.isConnected) paint(); }, () => { sbxAsked = true; if (wrap.isConnected) paint(); });
+  }
+  // THE SETTINGS SCREEN'S OWN SECTIONS (owner's approved design, 2026-12-11): Profile, Appearance, and Tools & permissions,
+  // which holds the Tools page and, under a heading, this chat's Permission rules. The other sections are the pages as they were.
+  function setSection(label, cls) {
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-set-sec ' + cls; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', label);
+    wrap.append(box);
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.cd-sure:not(.cd-in-page)')) close(); };
+    document.addEventListener('keydown', key);
+    return { wrap, box, close };
+  }
+  const SET_PROVIDER = { email: 'Email', google: 'Google', github: 'GitHub', apple: 'Apple' };
+  async function showProfile() {
+    if (!ghKnown() || ghStale()) await ghEnsure().catch(() => {});
+    const { wrap, box, close } = setSection('Profile', 'cd-set-profile');
+    PAGE.mount(wrap, 'profile', () => close());
+    const A = window.Auth || {};
+    const mail = (A.email && A.email()) || '';
+    const name = (A.name && A.name()) || mail.split('@')[0] || mail;
+    const prov = (A.provider && A.provider()) || '';
+    const gh = S.github && S.github.connected ? S.github.login || '' : null;
+    let out = false;
+    const paint = () => {
+      box.innerHTML =
+        '<div class="cd-set-card cd-set-who"><span class="cd-set-av" aria-hidden="true">' + esc((name[0] || mail[0] || '?').toUpperCase()) + '</span>' +
+          '<span class="cd-set-whot"><b id="cdSetName">' + esc(name) + '</b><span id="cdSetMail">' + esc(mail) + '</span></span></div>' +
+        '<div class="cd-set-card cd-set-rows">' +
+          '<div class="cd-set-kv"><span>Signed in with</span><b id="cdSetProv">' + esc(SET_PROVIDER[prov] || 'Email') + '</b></div>' +
+          '<div class="cd-set-kv"><span>GitHub</span>' + (gh !== null ? '<b class="cd-set-ok" id="cdSetGhLogin">Connected as ' + esc(gh) + '</b>' : '<b class="cd-set-no" id="cdSetGhLogin">Not connected</b>') + '</div>' +
+          '<div class="cd-set-kv"><span>Plan</span><b>Free while testing</b></div>' +
+        '</div>' +
+        '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
+      box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
+    };
+    paint();
+  }
+  const THEMES = [['system', 'Match system', 'Light or dark, as your computer is set.'], ['light', 'Light', ''], ['dark', 'Dark', '']];
+  function showAppearance() {
+    const { wrap, box, close } = setSection('Appearance', 'cd-set-appear');
+    PAGE.mount(wrap, 'appearance', () => close());
+    const T = window.gfTheme;
+    const paint = () => {
+      const now = T ? T.get() : 'system';
+      box.innerHTML = '<div class="cd-set-card cd-set-rows">' +
+        '<label class="cd-set-row"><span><b>Theme</b><br>' + esc(THEMES.find((t) => t[0] === now)[2] || 'Saved on this device.') + '</span>' +
+        '<select id="cdSetTheme" aria-label="Theme">' + THEMES.map(([v, l]) => '<option value="' + v + '"' + (v === now ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label></div>';
+      box.querySelector('#cdSetTheme').onchange = (e) => { if (T) T.set(e.currentTarget.value); paint(); };
+    };
+    paint();
+  }
+  async function showSetTools() {
+    await showTools();
+    const cur = PAGE.cur;
+    // (Tools could not be read: the section still holds the rules.)
+    if (!cur || !cur.set || cur.hash !== 'tools') { if (S.project) await showRules(); return; }
+    const head = document.createElement('h2'); head.className = 'cd-set-sub'; head.textContent = 'Permission rules';
+    cur.body.append(head);
+    if (!S.project) { const p = document.createElement('p'); p.className = 'cd-set-fact cd-set-norules'; p.textContent = 'Open a chat first: permission rules are kept for each folder.'; cur.body.append(p); return; }
+    PAGE.appendNext = true;
+    await showRules();
+    PAGE.appendNext = false;
+    // (The section opens at its top, on Tools: the rules' box takes no focus there.)
+    const m = cur.page.querySelector('.cd-set-main');
+    if (document.activeElement && cur.body.querySelector('.cd-rules') && cur.body.querySelector('.cd-rules').contains(document.activeElement)) document.activeElement.blur();
+    if (m) m.scrollTop = 0;
   }
   // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the
   // open item on the right, its text as plain read-only text. All adding, changing and deleting happens through Coder in a
@@ -5722,30 +5860,6 @@
     clock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   };
-  // THE SIDE MENU'S ITEMS AND THEIR "!" NOTES (the owner's approved layout, 2026-11-24).
-  // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. Commands, helpers, hooks and installed plugins still work
-  // as before; their pages are only off the menu, and their old addresses open Skills.)
-  const SIDE_PLUGINS = [
-    ['cdSideSkills', 'Skills', 'Saved instructions Coder follows for a kind of job, from the project or saved by you. Plugins can add their own.'],
-    ['cdSideConnectors', 'Connectors', 'Apps Coder can use once you connect them, like Notion or Linear. Plugins can add their own.'],
-  ];
-  const SIDE_MORE = [
-    ['cdSideTools', 'Tools', 'For each of Coder\'s tools: ask you first, always allow it, or never use it.', 'tools'],
-    ['cdSideMemory', 'Memory', 'Your personal instructions and rules, and what Coder remembers about each folder.', 'memory'],
-    ['cdSideRules', 'Permission rules', 'Your written rules for one folder, like Bash(npm test *): allow, ask or deny. They come before the Tools page.', 'shield'],
-  ];
-  const subNav = (id, name, tip, icon) => '<button type="button" class="gf-nav gf-subnav' + (icon ? ' gf-subnav-ic' : '') + '" id="' + id + '">' + icon + '<span class="gf-sname">' + esc(name) + '</span>' +
-    '<span class="gf-sinfo" role="button" tabindex="0" aria-label="About ' + esc(name) + '">i<span class="gf-stip" role="tooltip">' + esc(tip) + '</span></span></button>';
-  // (The "!" of a side menu item: hover, a tap or keyboard focus shows its note beside the sidebar, never opening the item.)
-  function sideTips(root) {
-    const place = (i) => { const t = i.querySelector('.gf-stip'), r = i.getBoundingClientRect(); const w = Math.min(280, window.innerWidth - 24); t.style.width = w + 'px'; t.style.left = Math.max(12, Math.min(r.right + 10, window.innerWidth - w - 12)) + 'px'; t.style.top = (r.right + 10 + w > window.innerWidth ? r.bottom + 8 : r.top - 6) + 'px'; };
-    root.querySelectorAll('.gf-sinfo').forEach((i) => {
-      i.addEventListener('mouseenter', () => place(i));
-      i.addEventListener('focus', () => place(i));
-      i.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); root.querySelectorAll('.gf-sinfo.show').forEach((x) => x.classList.remove('show')); if (on) { place(i); i.classList.add('show'); } else i.blur(); });
-      i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); i.click(); } });
-    });
-  }
   const KIND_FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   function drawSide() {
     const sd = S.side;
@@ -5769,14 +5883,9 @@
         // (PAGES AND SCHEDULE, right under Repositories.)
         '<button type="button" class="gf-nav" id="cdSidePages"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.pages + 'Pages</button>' +
         '<button type="button" class="gf-nav" id="cdSideSchedule"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.clock + 'Schedule</button>' +
-        '<button type="button" class="gf-nav" id="cdSidePlugins" aria-expanded="' + !!S.sidePlugins + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins<span class="gf-chev' + (S.sidePlugins ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
-        (S.sidePlugins && ready ? '<div class="gf-sub" role="group" aria-label="Plugins">' +
-          // (THE SIDE MENU, the owner's approved layout of 2026-11-24, side3: Plugins holds the plugin parts only, each with a "!".)
-          SIDE_PLUGINS.map(([id, name, tip]) => subNav(id, name, tip, '')).join('') + '</div>' : '') +
-        '<button type="button" class="gf-nav" id="cdSideMore" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + 'More<span class="gf-chev' + (S.sideMore ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
-        (S.sideMore && ready ? '<div class="gf-sub" role="group" aria-label="More">' +
-          // (THE TOOLS PAGE, the owner, 2026-11-24: More holds Tools alone; Settings and Notifications are in the gear's menu.)
-          SIDE_MORE.map(([id, name, tip, icon]) => subNav(id, name, tip, SIDE_ICON[icon])).join('') + '</div>' : '') +
+        // (PLUGINS, ONE ITEM, the owner's settings design of 2026-12-11: no drop-down; it opens the Skills page for now. Tools,
+        // Memory, Permission rules and Connectors are sections of the settings screen, under the gear.)
+        '<button type="button" class="gf-nav" id="cdSidePlugins"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins</button>' +
         '');
     const cur = S.project && S.phase === 'chat' ? S.project.id : '';
     // ARCHIVED CHATS (round 6, 2026-11-21; the reference app on the web: an archived session leaves the list and can be shown and
@@ -5826,15 +5935,8 @@
     on(sd.tools, '#cdSideRepos', 'click', () => { if (S.phase === 'shared') location.href = '/'; else if (S.github && !S.github.connected) showConnectors(); else showRepos(); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
-    on(sd.tools, '#cdSidePlugins', 'click', () => { S.sidePlugins = !S.sidePlugins; drawSide(); });
-    on(sd.tools, '#cdSideMore', 'click', () => { S.sideMore = !S.sideMore; drawSide(); });
-    on(sd.tools, '#cdSideConnectors', 'click', () => showConnectors());
-    on(sd.tools, '#cdSideRules', 'click', () => showRules());
-    on(sd.tools, '#cdSideTools', 'click', () => showTools());
-    on(sd.tools, '#cdSideMemory', 'click', () => showMemory());
-    sideTips(sd.tools);
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
-    on(sd.tools, '#cdSideSkills', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(skillsPage()) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
+    on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(skillsPage()) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
     on(sd.recents, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-x') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
     on(sd.recents, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter') openProject(e.currentTarget.dataset.chat); });
@@ -13278,7 +13380,8 @@
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
-      tools: showTools, permissions: () => showRules(), settings: showSettings, connectors: () => showConnectors(), notifications: showNotifications,
+      tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => showSettings('github'), connectors: () => showConnectors(), notifications: showNotifications,
+      profile: showProfile, appearance: showAppearance, memory: showMemory,
       // (/repositories: the Repositories page, back 2026-12-10.)
       repositories: showRepos,
       pages: showPagesList, schedule: showSchedule,
@@ -13331,7 +13434,7 @@
       // SETTINGS IN GLOOPY'S TAB ARE GLOOPY'S (owner, 2026-11-13: "fix 2"): the gear's Settings opens the same Settings as
       // Gloopy's own button there; Coder's (its machine's background commands, disk and memory warnings, hooks, Auto mode)
       // are in Coder's tab, as they do nothing for Gloopy.
-      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else showSettings(); } }); }
+      if (!S.settingsHook) { S.settingsHook = true; window.addEventListener('gf:settings', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) { if (GLOOPY) showGloopySettings(); else showProfile(); } }); }
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });

@@ -81,12 +81,13 @@ test("CL5 the GitHub icon only for GitHub-workspace chats", () => {
   assert.equal(rowKind({ where: "local", folder: "/Users/ana/.coder/chats/abc" }), null);
 });
 
-test("CL6 the account menu opens from the name and has Sign out", () => {
-  assert.match(HTML, /id="gfEmail" role="button" tabindex="0" aria-haspopup="menu"/);
-  assert.match(HTML, /class="gf-menu-out" id="gfOut">Sign out<\/button>/);
-  assert.match(APP, /\$\('gfEmail'\)\.addEventListener\('click', meToggle\)/);
-  assert.match(APP, /\$\('gfMeAv'\)\.addEventListener\('click', meToggle\)/);
-  assert.match(APP, /\$\('gfOut'\)\.addEventListener\('click', async \(\) => \{\s*const done = await window\.Auth\.signOut\(\);/);
+// (Since the settings screen, 2026-12-11: the name, the avatar and the gear open Settings at Profile, where Sign out is.)
+test("CL6 the name opens the settings screen, whose Profile has Sign out", () => {
+  assert.match(HTML, /id="gfEmail" role="button" tabindex="0" aria-label="Settings"/);
+  assert.doesNotMatch(HTML, /id="gfOut"/);
+  assert.match(APP, /\$\('gfEmail'\)\.addEventListener\('click', openSettings\)/);
+  assert.match(APP, /\$\('gfMeAv'\)\.addEventListener\('click', openSettings\)/);
+  assert.match(APP, /window\.gfSignOut = async \(\) => \{\s*const done = await window\.Auth\.signOut\(\);/);
 });
 
 test("CL7 'are you sure?' closes on answer, on a second one and on navigation", async () => {

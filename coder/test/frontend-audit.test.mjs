@@ -231,7 +231,8 @@ test("FA8 live: a new title and the end of the job reach the sidebar without a r
   } finally { await browser.close(); }
 });
 
-test("FA9 More > Tools opens on a click in the middle of the item, the ! sits at its right edge; Plugins holds only Skills and Connectors", { skip }, async () => {
+// (THE SETTINGS SCREEN, 2026-12-11: no More group and no ! buttons; Tools is a settings section; Plugins is one item.)
+test("FA9 the gear opens Tools & permissions; Escape leaves it; Plugins is one item with no sub-items", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openPage(browser, {
@@ -241,20 +242,15 @@ test("FA9 More > Tools opens on a click in the middle of the item, the ! sits at
         if (path === "/api/coder/plugins") return { installed: [] };
       },
     });
-    await page.waitForSelector("#cdSideMore:not([disabled])", { timeout: 15000 });
-    await page.click("#cdSideMore");
-    await page.waitForSelector("#cdSideTools");
-    const btn = await page.locator("#cdSideTools").boundingBox(), bang = await page.locator("#cdSideTools .gf-sinfo").boundingBox();
-    assert.ok(bang.x + bang.width >= btn.x + btn.width - 16, "the ! at the right edge");
-    await shot(page, "G-after-more-menu.png", "#gfColTools");
-    await clickCenter(page, "#cdSideTools");
+    await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
+    assert.equal(await page.$("#cdSideMore"), null);
+    assert.equal(await page.$("#gfColTools .gf-sinfo"), null);
+    await page.click("#gfGear");
+    await page.click('.cd-set-item[data-set="tools"]');
     await page.waitForSelector(".cd-tools-modal", { timeout: 3000 });
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector(".cd-tools-modal"));
-    // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. Hooks is off the menu.)
-    await page.click("#cdSidePlugins");
-    await page.waitForSelector("#cdSideSkills");
-    assert.deepEqual(await page.$$eval("#gfColTools .gf-sub[aria-label=Plugins] .gf-sname", (n) => n.map((x) => x.textContent)), ["Skills", "Connectors"]);
+    assert.equal(await page.$("#gfColTools .gf-sub"), null, "no sub-items");
     assert.equal(await page.$("#cdSideHooks"), null, "no Hooks item");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

@@ -38,7 +38,8 @@ test("real files, /docs and the API are not taken over", async () => {
 
 test("the page opens the sidebar's panels as pages with their own addresses", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const k of ["tools", "permissions", "settings", "connectors", "notifications"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
+  for (const k of ["tools", "permissions", "connectors", "notifications", "profile", "appearance"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
+  assert.match(js, /PAGE\.mount\(wrap, gh \? 'github' : 'settings'/);
   assert.match(js, /history\.pushState\(null, '', want/);
   assert.match(js, /addEventListener\('popstate'/);
   assert.doesNotMatch(js, /CoderProjectsUI|cdSideProjects/, "Projects removed (2026-11-29)");
@@ -83,43 +84,35 @@ async function openApp(browser, start = "/") {
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto("https://gofarther.test" + start, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#cdSideMore:not([disabled])", { timeout: 15000 });
+  await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
   return { page, errors, ctx };
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "pages-1129-" + name + ".jpg"), type: "jpeg", quality: 72 }); };
 const at = (page) => new URL(page.url()).pathname;
 
-test("pages: Tools and Permission rules open in the main area with their address; back, forward, Recents, Back to chat", { skip: !chromium && "playwright not installed" }, async () => {
+// (Since the settings screen, 2026-12-11: Tools and Permission rules are one section, /settings/tools, opened from the gear.)
+test("pages: Tools & permissions opens as a settings section with its address; back, forward, Back to app", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openApp(browser);
-    await page.click("#cdSideMore");
-    await page.click("#cdSideTools .gf-sname");
+    await page.click("#gfGear");
+    await page.click('.cd-set-item[data-set="tools"]');
     await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row");
-    assert.equal(at(page), "/tools");
-    assert.ok(await page.isVisible("#gfColTools"), "the sidebar stays");
-    assert.equal(await page.$("body > .cd-sure"), null, "not a pop-up");
-    assert.equal((await page.textContent(".cd-page .cd-sure-title")).trim(), "Tools");
-    await shot(page, "tools");
-    await page.click("#cdSideRules .gf-sname");
     await page.waitForSelector(".cd-page .cd-rules");
-    assert.equal(at(page), "/permissions");
-    assert.equal(await page.$$eval(".cd-page", (x) => x.length), 1, "one page at a time");
-    await shot(page, "permissions");
-    await page.goBack();
-    await page.waitForSelector(".cd-page .cd-tools");
-    assert.equal(at(page), "/tools");
-    await page.goBack();
-    await page.waitForFunction(() => !document.querySelector(".cd-page"));
-    await page.goForward();
-    await page.waitForSelector(".cd-page .cd-tools");
-    await page.click("#gfRecents .gf-item");
-    await page.waitForFunction(() => !document.querySelector(".cd-page") && location.pathname === "/");
-    await page.click("#gfGear"); await page.click("#gfSettings");
+    assert.equal(at(page), "/settings/tools");
+    assert.equal(await page.$("body > .cd-sure"), null, "not a pop-up");
+    await shot(page, "tools");
+    await page.click('.cd-set-item[data-set="settings"]');
     await page.waitForSelector(".cd-page .cd-settings");
-    assert.equal(at(page), "/settings");
+    assert.equal(at(page), "/settings/general");
+    assert.equal(await page.$$eval(".cd-page", (x) => x.length), 1, "one page at a time");
+    await page.goBack();
+    await page.waitForSelector(".cd-page .cd-tools");
+    assert.equal(at(page), "/settings/tools");
+    await page.goForward();
+    await page.waitForSelector(".cd-page .cd-settings");
     await shot(page, "settings");
-    await page.click(".cd-page-back");
+    await page.click(".cd-set-back");
     await page.waitForFunction(() => !document.querySelector(".cd-page") && location.pathname === "/");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -130,9 +123,10 @@ test("pages: opening /tools or /plugins/skills directly shows that page, and a r
   try {
     const { page, errors } = await openApp(browser, "/tools");
     await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row", { timeout: 15000 });
+    assert.equal(at(page), "/settings/tools", "the old address leads to its section");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row", { timeout: 15000 });
-    assert.equal(at(page), "/tools");
+    assert.equal(at(page), "/settings/tools");
     const p2 = await openApp(browser, "/plugins/skills");
     await p2.page.waitForSelector(".cd-page .sk", { timeout: 15000 });
     assert.equal(at(p2.page), "/plugins/skills");

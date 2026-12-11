@@ -140,8 +140,8 @@ test("PF2 /memory + Enter: its row of the / list goes with the text, behind the 
     assert.equal(await p.evaluate(() => document.querySelector("#cdForm").classList.contains("has-text")), false, "the Send button is back to its empty look");
     // The Memory page and back: still no list.
     await p.locator(".cd-sure-box .cd-pick-col button", { hasText: "Open the Memory page" }).click();
-    await p.locator(".cd-page-back").click();
-    await p.waitForFunction(() => !document.querySelector(".cd-page-back") && !!document.querySelector("#cdIn") && document.querySelector("#cdIn").getBoundingClientRect().height > 0, null, T);
+    await p.locator(".cd-set-back").click(); // (Memory is a settings section since 2026-12-11)
+    await p.waitForFunction(() => !document.querySelector(".cd-set-back") && !!document.querySelector("#cdIn") && document.querySelector("#cdIn").getBoundingClientRect().height > 0, null, T);
     await listGone(p);
     // The list still comes when a "/" is typed again.
     await p.fill("#cdIn", "/mem");

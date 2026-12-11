@@ -76,7 +76,7 @@ test("L-ops-20: Disconnect GitHub asks first, says the sign-in stays valid on Gi
     // nobody saw it fail because the deploy ran no browser test.)
     const OFF = '.cx-ghpanel [data-act="ghoff"]';
     await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
-    await page.click("#cdSidePlugins"); await page.click("#cdSideConnectors .gf-sname");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
     await page.waitForSelector('[data-row="github"]', { timeout: 10000 });
     await page.click('[data-row="github"]');
     await page.waitForSelector(OFF, { timeout: 10000 });
@@ -96,12 +96,12 @@ test("L-ops-20: Disconnect GitHub asks first, says the sign-in stays valid on Gi
     await page.waitForSelector(".cx-ghpanel", { state: "detached", timeout: 10000 });
     assert.deepEqual(st.posts, ["/api/coder/github/disconnect"]);
     // Coder's copy is forgotten, and the page goes on working: local chats need no GitHub (no Connect screen, the sidebar live).
-    await page.waitForSelector("#cdSideNew:not([disabled])", { timeout: 10000 });
+    // (The sidebar is hidden behind the settings screen since 2026-12-11: it is there and live.)
+    await page.waitForSelector("#cdSideNew:not([disabled])", { state: "attached", timeout: 10000 });
     assert.equal(await page.$("#cdConnect"), null);
     // The Connectors page no longer lists GitHub.
-    if (!(await page.$("#cdSideConnectors"))) await page.click("#cdSidePlugins");
-    await page.click("#cdSideConnectors .gf-sname");
-    await page.waitForSelector(".cx-top", { timeout: 10000 });
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
+    await page.waitForSelector(".cx-top", { state: "attached", timeout: 10000 });
     assert.equal(await page.$('[data-row="github"]'), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

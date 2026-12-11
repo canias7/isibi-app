@@ -450,7 +450,7 @@ test("E12 a chat the app starts in a worktree (an older one) shows its branch an
     assert.match(await p.getAttribute(".cd-branch-wt", "title"), /\/Users\/ana\/projects\/shop\/\.coder\/worktrees\/local-shop1, on branch ana\/worktree-local-shop1/);
     await p.waitForSelector("text=Done here.");
     await shot(p, "06-chat-worktree-branch");
-    await p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await p.waitForSelector("#cdSetAdv");
     assert.equal(await p.$("#cdSetWtLoc"), null); assert.equal(await p.$("#cdSetWtPre"), null);
     assert.equal(/Worktree/.test(await p.textContent(".cd-settings")), false, "no Worktrees section (the owner, 2026-12-05)");

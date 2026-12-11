@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — Settings is now a full page
+
+- **What you asked:** the approved settings design: one full-page Settings screen instead of the account pop-up and the sidebar's More menu.
+- **What changed:** the gear, your picture letter and your name at the bottom of the sidebar all open Settings at Profile. While it is open the sidebar is replaced by Settings' own menu: Account (Profile, Notifications), App (General, Appearance, Tools & permissions, Memory) and Connections (GitHub, Connectors). "‹ Back to app" at the top, or Escape, takes you back to where you were. Each section has its own address (for example gofarther.dev/settings/profile), so back and forward work.
+- **Profile (new):** your name and email, how you signed in, whether GitHub is connected (and as whom), the plan (Free while testing) and Sign out. There is no Delete account button, because there is no way to delete an account yet.
+- **The old pages moved in as they were:** Notifications, the old Settings page (now General), Tools with Permission rules under it (Tools & permissions), Memory, the GitHub part of the old Settings page (GitHub) and Connectors.
+- **Appearance (new):** there was no theme setting before, so this holds one: Match system (default), Light or Dark, saved on this device.
+- **Sidebar:** the small account pop-up and the "More" group are gone. "Plugins" is now one item with no drop-down and no ⓘ buttons; for now it opens the Skills page.
+- **Old addresses still work:** /tools, /memory, /connectors, /permission-rules, /settings and /notifications open the matching section.
+
 ## 2026-12-11 — Each GitHub chat gets its own copy and branch picker
 
 - **What you asked:** GitHub chats on the computer should work like cloud sessions: a fresh copy each, their own branch, and a way to pick the starting branch.

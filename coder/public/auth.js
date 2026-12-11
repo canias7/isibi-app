@@ -150,6 +150,9 @@ const Auth = (() => {
     proof: () => (session && session.proof) || '',
     email: () => (session && session.user && session.user.email) || '',
     userId: () => (session && session.user && session.user.id) || '',
+    // (For the settings screen's Profile, 2026-12-11: the name the account gave, and how it signed in, when known.)
+    name: () => { const m = (session && session.user && session.user.user_metadata) || {}; return String(m.full_name || m.name || m.user_name || '').trim(); },
+    provider: () => { const m = (session && session.user && session.user.app_metadata) || {}; return String(m.provider || '').toLowerCase(); },
   };
 })();
 

@@ -123,8 +123,7 @@ async function openPage(browser, { saved, running }) {
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
-  if (!(await page.$("#cdSideSkills"))) await page.click("#cdSidePlugins");
-  await page.click("#cdSideSkills .gf-sname");
+  await page.click("#cdSidePlugins");
   await page.waitForSelector(".sk [data-sk-open='standup']");
   return { page, errors };
 }

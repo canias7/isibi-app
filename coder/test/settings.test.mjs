@@ -117,12 +117,13 @@ test("CD380b Stop's choice: on (the default), stopping a background command also
 
 test("CD380c the page: Settings in the gear's menu opens a dialog with the three, each saved when it changes", () => {
   // (Connectors sits between Settings and Notifications since the connectors work was merged, 2026-11-13.)
-  assert.match(read("public/index.html"), /<button type="button" role="menuitem" id="gfSettings">Settings<\/button><button type="button" role="menuitem" id="gfConnectors">Connectors<\/button><button type="button" role="menuitem" id="gfRules">Permission rules<\/button><button type="button" role="menuitem" id="gfNotify">Notifications<\/button>/);
-  assert.match(read("public/app.js"), /\$\('gfSettings'\)\.addEventListener\('click', \(\) => \{ \$\('gfMenu'\)\.hidden = true; [^\n]*new CustomEvent\('gf:settings'\)\); \}\);/);
+  // (The gear opens the settings screen since 2026-12-11; this page is its General section.)
+  assert.match(read("public/app.js"), /\$\('gfGear'\)\.addEventListener\('click', openSettings\);/);
+  assert.match(read("public/coder.js"), /\['settings', 'General', 'general'\]/);
   const page = read("public/coder.js");
   // (Opened by the view that is showing: the page has Coder's and Gloopy's, each listening; merged 2026-11-13.)
   // (In Gloopy's tab, Gloopy's own Settings: owner, 2026-11-13, "fix 2".)
-  assert.match(page, /window\.addEventListener\('gf:settings', \(\) => \{ if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\) \{ if \(GLOOPY\) showGloopySettings\(\); else showSettings\(\); \} \}\);/);
+  assert.match(page, /window\.addEventListener\('gf:settings', \(\) => \{ if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\) \{ if \(GLOOPY\) showGloopySettings\(\); else showProfile\(\); \} \}\);/);
   assert.match(page, /const BG_HOURS = \[2, 4, 8, 12, 24\], DISK_GIB = \[0, 1, 2, 5, 10, 20\], MEM_GIB = \[0, 1, 2, 4, 8\];/);
   assert.match(page, /body: JSON\.stringify\(\{ prefs: \{ \[field\]: value \} \}\)/);
   for (const words of ["Longest one may run", "Stopping one also stops what it started in the background", "Warn Coder when the disk has less than", "<summary>Advanced</summary>"]) assert.ok(page.includes(words), words);

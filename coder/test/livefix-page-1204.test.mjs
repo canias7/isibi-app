@@ -582,7 +582,7 @@ test("LP7 words: the Tools page speaks of Manual and your Permission rules and h
   const { p, errors } = await site(browser, { runner: R.handler, scale: SCALE });
   await first(p);
   // The Tools page.
-  await p.click("#cdSideMore"); await p.click("#cdSideTools .gf-sname");
+  await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
   await p.waitForSelector(".cd-tools .cd-tl-row");
   const tools = await p.textContent(".cd-tools");
   assert.match(tools, /In Manual, each tool does what this page says\./);
@@ -591,9 +591,9 @@ test("LP7 words: the Tools page speaks of Manual and your Permission rules and h
   assert.doesNotMatch(tools, /SendUserFile|your phone/);
   assert.match(tools, /PushNotification!?.*Send you a notification/);
   await shot(p, "6a-tools-page");
-  await p.click(".cd-page-back, [data-close]"); await first(p);
+  await p.click(".cd-set-back"); await first(p);
   // Settings.
-  await p.goto("https://gofarther.test/settings", { waitUntil: "domcontentloaded" });
+  await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSetStop", { timeout: 20000 });
   const set = await p.evaluate(() => document.querySelector("#cdSetStop").closest(".cd-sure-box, .cd-settings, body").textContent);
   assert.doesNotMatch(set, /2 hours|Longest one may run/);
