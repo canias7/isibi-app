@@ -1266,6 +1266,8 @@ body:has(#gfApp) .cd-brw-view { background: #252525 }
 body:has(#gfApp) .cd-brw-empty { color: #918a80 }
 #gfApp .cd-nl-gear { color: #aba69f }
 #gfApp .cd-nl-gear:hover { background: #383734; color: #ebedef }
+#gfApp .cd-env-n { color: #8d887f }
+#gfApp .cd-env-help { color: #8d887f }
 #gfApp .cd-envdlg-tab { background: #302f2d; color: #ebedef }
 #gfApp .cd-envdlg-lbl { color: #c8c5bf }
 #gfApp .cd-envdlg-in, #gfApp .cd-envdlg-vars { border: 1px solid #53514c; color: #ebedef; background: #252525 }

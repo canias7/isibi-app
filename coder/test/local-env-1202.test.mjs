@@ -63,28 +63,18 @@ test("E1 saved environments: create, edit, delete; a name and a trusted folder n
   assert.deepEqual(v.skipped, ["PATH", "CODER_LOCAL", "bad line", "1X=3"]);
 });
 
-test("E2 up to eight environments made for you from the folders used most in the last month, only the first time", () => {
+test("E2 no environments are made for you from the folders used most (owner, 2026-12-11); ones made before stay", () => {
   const { d, home, folders } = box(0);
-  assert.equal(AUTO_MAX, 8);
   const now = 10 * MONTH_MS;
-  // (f7 was last used two months ago.)
-  const dirs = Array.from({ length: 8 }, (_, i) => { const p = join(home, "f" + i); mkdirSync(p); folders.add(p); folders.trust(p); return p; });
-  writeFileSync(join(d, "local-folders.json"), JSON.stringify(JSON.parse(readFileSync(join(d, "local-folders.json"), "utf8")).map((x) => ({ ...x, at: 0 }))));
-  const uses = [];
-  for (let i = 0; i < 7; i++) for (let k = 0; k < 7 - i; k++) uses.push({ path: dirs[i], at: now - 1000 });
-  uses.push({ path: dirs[7], at: now - 2 * MONTH_MS });
+  const dirs = Array.from({ length: 3 }, (_, i) => { const p = join(home, "f" + i); mkdirSync(p); folders.add(p); folders.trust(p); return p; });
   const file = join(d, "local-envs.json");
-  writeFileSync(file, JSON.stringify({ seeded: false, envs: [], uses, chats: {} }));
+  writeFileSync(file, JSON.stringify({ seeded: false, envs: [], uses: dirs.map((p) => ({ path: p, at: now - 1000 })), chats: {} }));
   const envs = makeEnvs({ file, folders, now: () => now });
-  const list = envs.list();
-  assert.deepEqual(list.map((x) => x.name), ["f0", "f1", "f2", "f3", "f4", "f5", "f6"], "most used first; not one older than a month");
-  assert.ok(list.every((x) => x.auto && x.folders.length === 1 && !x.worktree && !("vars" in x) && x.varNames.length === 0));
-  // Made once: a deleted one does not come back.
-  envs.remove(list[0].id);
-  assert.equal(envs.list().length, 6);
-  // A folder chosen this month counts too, with no chats yet.
-  const d2 = box(0), g = join(d2.home, "g"); mkdirSync(g); d2.folders.add(g); d2.folders.trust(g);
-  assert.deepEqual(makeEnvs({ file: join(d2.d, "local-envs.json"), folders: d2.folders }).list().map((x) => x.name), ["g"]);
+  assert.deepEqual(envs.list(), []);
+  envs.used(dirs[0]);
+  assert.deepEqual(envs.list(), []);
+  writeFileSync(file, JSON.stringify({ seeded: true, envs: [{ id: "env-aaaaaaaaaaaa", name: "old", folders: [dirs[0]], worktree: false, auto: true }], uses: [], chats: {} }));
+  assert.deepEqual(envs.list().map((x) => x.name), ["old"]);
 });
 
 function fakeSpawn(seen) {
@@ -136,6 +126,8 @@ test("E4 the runner: variables over the person's own, extra folders, and the ses
   // Variables: theirs over the person's, never PATH, HOME or Coder's own.
   const out = RUN.withEnvVars({ PATH: "/usr/bin", HOME: "/h", API_URL: "old", CODER_LOCAL: "1" }, { API_URL: "new", PATH: "/evil", HOME: "/x", CODER_LOCAL: "0", XAI_API_KEY: "k", NEW: "1" });
   assert.deepEqual(out, { PATH: "/usr/bin", HOME: "/h", API_URL: "new", CODER_LOCAL: "1", NEW: "1" });
+  // "Claude Code ignores the value if that variable is already in the environment Desktop starts the session with" (2026-12-11).
+  assert.deepEqual(RUN.withEnvVars({ API_URL: "launch", X: "s" }, { API_URL: "env", X: "env", NEW: "1" }, { API_URL: "launch" }), { API_URL: "launch", X: "env", NEW: "1" });
   assert.deepEqual(RUN.withExtraDirs({ allow: [], dirs: ["/a"] }, ["/a", "/b"]).dirs, ["/a", "/b"]);
   // The worktree, in a real repository.
   const top = tmp("wt"), proj = join(top, "proj"), other = join(top, "plain");
@@ -185,17 +177,14 @@ test("E4b the bridge and the app: the environment calls are only for the app's o
 });
 
 
-test("E9 the folder list keeps a month of folders, so the environments made for you are the eight most used of many", () => {
+test("E9 the folder list keeps a month of folders, and none of them becomes an environment by itself", () => {
   const { MAX } = require("../desktop/folders.js");
   assert.ok(MAX >= 50, "50 folders kept");
   const { d, home, folders } = box(0);
-  const now = 10 * MONTH_MS;
   const dirs = Array.from({ length: 12 }, (_, i) => { const p = join(home, "m" + i); mkdirSync(p); folders.add(p); folders.trust(p); return p; });
   assert.equal(folders.recent().length, 12);
-  const uses = [];
-  dirs.forEach((p, i) => { for (let k = 0; k <= i; k++) uses.push({ path: p, at: now - 1000 }); });
-  writeFileSync(join(d, "local-envs.json"), JSON.stringify({ seeded: false, envs: [], uses, chats: {} }));
-  assert.deepEqual(makeEnvs({ file: join(d, "local-envs.json"), folders, now: () => now }).list().map((x) => x.name), ["m11", "m10", "m9", "m8", "m7", "m6", "m5", "m4"]);
+  assert.deepEqual(makeEnvs({ file: join(d, "local-envs.json"), folders }).list(), []);
+  void dirs;
 });
 
 function repo(top, name = "proj") {
@@ -281,7 +270,7 @@ const BRIDGE = `(() => { const F = [{ path: '${SHOP}', label: '~/projects/shop',
 const LOCAL = { id: "local-shop1", name: "shop", repo: "", title: "", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: SHOP, mode: "default", turn: 0, at: Date.now(), status: "idle" };
 
 async function site(browser) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", deviceScaleFactor: 1 });
   await ctx.addInitScript(BRIDGE);
   const errors = [], api = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -325,6 +314,7 @@ test("E5 the selector: This computer, the saved environments with their gear, an
     await p.click("#cdNlEnv");
     await p.waitForSelector("#cdNlEnvMenu");
     assert.deepEqual(await p.$$eval("#cdNlEnvMenu .cd-nl-item span", (l) => l.map((x) => x.textContent)), ["This computer", "shop", "Shop + API", "New environment"], "no cloud environment (Default) in the list: cloud parts deleted, 2026-12-03");
+    assert.deepEqual(await p.$$eval("#cdNlEnvMenu .cd-env-n", (l) => l.map((x) => x.textContent)), ["· 1 folder", "· 2 folders"]);
     assert.equal(await p.$eval("#cdNlNewEnv", (b) => b.disabled), false);
     await p.hover("[data-nl-env='env-bbbbbbbbbbbb']");
     await shot(p, "01-selector-saved-environments");
@@ -362,12 +352,11 @@ test("E6 New environment: name, folders (a new one asks to trust it), variables 
     await p.click("#cdEnvAddFolder");
     await p.waitForFunction(() => document.querySelectorAll(".cd-envdlg-folder").length === 2);
     assert.deepEqual(await p.$$eval(".cd-envdlg-folder span", (l) => l.map((x) => x.textContent)), ["~/projects/web", "~/projects/api"]);
-    await p.click("#cdEnvVarsOpen");
-    await p.waitForSelector("#cdEnvVars");
+    assert.equal(await p.$(".cd-envdlg-tabs"), null, "no Local/SSH/Cloud tabs (owner, 2026-12-11)");
+    assert.equal(await p.textContent("#cdEnvAddFolder"), "+ Add folder");
+    await p.waitForSelector("#cdEnvVars:not([disabled])");
     await p.fill("#cdEnvVars", "API_URL=http://localhost:3000\nDEBUG=1");
-    await shot(p, "04-environment-variables");
-    await p.click("#cdEnvVarsDone");
-    assert.equal(await p.textContent("#cdEnvVarsOpen small"), "2 variables");
+    assert.equal(await p.textContent("#cdEnvKept"), "One KEY=value per line. Kept encrypted on this computer.");
     assert.equal(await p.$("#cdEnvWt"), null, "no Worktree box in the form (the owner, 2026-12-05)");
     assert.equal(/worktree/i.test(await p.textContent("#cdEnvDlg")), false);
     await shot(p, "03-new-environment");
@@ -391,7 +380,7 @@ test("E7 the gear opens Edit environment: Save, and Delete environment", skip, a
     await p.waitForSelector("#cdEnvDlg");
     assert.equal(await p.textContent("#cdEnvT"), "Edit environment");
     assert.equal(await p.inputValue("#cdEnvName"), "shop");
-    assert.equal(await p.textContent("#cdEnvSave"), "Save");
+    assert.equal(await p.textContent("#cdEnvSave"), "Save changes");
     await shot(p, "05-edit-environment");
     await p.fill("#cdEnvName", "Shop (main)");
     await p.click("#cdEnvSave");

@@ -9298,39 +9298,33 @@
         if (S.envDlg !== d || !r) return;
         d.kept = r.encrypted ? 'encrypted' : 'plain';
         if (r.locked) d.locked = true; else if (d.vars === null) d.vars = String(r.vars || '');
-        if (d.varsOpen) draw();
-      }).catch(() => { if (S.envDlg === d && d.vars === null) d.locked = true; });
+        draw();
+      }).catch(() => { if (S.envDlg === d && d.vars === null) { d.locked = true; draw(); } });
     } else if (d.vars === null) d.vars = '';
   }
   function envDialogHTML() {
     const d = S.envDlg;
     if (!d) return '';
     const edit = !!d.id;
-    if (d.varsOpen) return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvVarsT">' +
-      '<div class="cd-sure-title" id="cdEnvVarsT">Environment variables</div>' +
-      '<p class="cd-envdlg-note">One <code>KEY=value</code> per line. Only chats you start from this environment get them.</p>' +
-      '<textarea id="cdEnvVars" class="cd-envdlg-vars" rows="8" spellcheck="false" autocomplete="off" aria-label="Environment variables" placeholder="API_URL=http://localhost:3000"' + (d.vars === null && !d.locked ? ' disabled' : '') + '>' + esc(d.vars || '') + '</textarea>' +
-      '<p class="cd-envdlg-note">PATH and the variables the app sets itself are not taken from here.</p>' +
-      (d.locked && d.vars === null ? '<p class="cd-envdlg-note" id="cdEnvLocked">The saved variables could not be unlocked on this computer. Type them again to replace them.</p>' : '') +
-      (d.kept === 'encrypted' ? '<p class="cd-envdlg-note" id="cdEnvKept">Saved encrypted on this computer.</p>' : d.kept === 'plain' ? '<p class="cd-envdlg-note" id="cdEnvKept">This computer has no keychain the app can use, so these are saved as plain text on this computer.</p>' : '') +
-      '<div class="cd-sure-row"><button type="button" class="cd-trust-yes" id="cdEnvVarsDone">Done</button></div>' +
-    '</div></div>';
-    const nVars = d.vars === null && Number.isInteger(d.nVars) ? d.nVars : String(d.vars || '').split(/\r?\n/).filter((l) => /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=/.test(l)).length;
-    return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' +
+    // (THE OWNER'S DESIGN, 2026-12-11: one box, no Local/SSH/Cloud tabs; the variables typed right in it.)
+    const varsOff = d.vars === null && !d.locked;
+    return '<div class="cd-sure cd-envdlg-wrap cd-env-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg cd-env-box" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' +
       '<div class="cd-sure-title" id="cdEnvT">' + (edit ? 'Edit environment' : 'New environment') + '</div>' +
-      '<div class="cd-envdlg-tabs" role="tablist"><span class="cd-envdlg-tab is-on" role="tab" aria-selected="true">' + MONITOR_IC + 'Local</span></div>' +
       '<label class="cd-envdlg-lbl" for="cdEnvName">Name</label>' +
       '<input id="cdEnvName" class="cd-envdlg-in" type="text" maxlength="80" autocomplete="off" placeholder="My project" value="' + esc(d.name || '') + '">' +
       '<div class="cd-envdlg-lbl">Folders</div>' +
-      '<div class="cd-envdlg-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">×</button></div>').join('') +
-        '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder…</button></div>' +
-      '<button type="button" class="cd-envdlg-row" id="cdEnvVarsOpen"><span>Environment variables</span><small>' + (nVars ? nVars + (nVars === 1 ? ' variable' : ' variables') : 'None') + '</small>' + ICON.chev + '</button>' +
+      '<div class="cd-envdlg-folders cd-env-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder cd-env-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">✕</button></div>').join('') +
+        '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder</button></div>' +
+      '<label class="cd-envdlg-lbl" for="cdEnvVars">Environment variables</label>' +
+      '<textarea id="cdEnvVars" class="cd-envdlg-vars cd-env-vars" rows="5" spellcheck="false" autocomplete="off" placeholder="API_URL=http://localhost:3000"' + (varsOff ? ' disabled' : '') + '>' + esc(d.vars || '') + '</textarea>' +
+      '<p class="cd-envdlg-note cd-env-help" id="cdEnvKept">' + (d.kept === 'plain' ? 'One KEY=value per line. This computer has no keychain the app can use, so they are kept as plain text on this computer.' : 'One KEY=value per line. Kept encrypted on this computer.') + '</p>' +
+      (d.locked && d.vars === null ? '<p class="cd-envdlg-note" id="cdEnvLocked">The saved variables could not be unlocked on this computer. Type them again to replace them.</p>' : '') +
       (d.error ? '<p class="cd-errline" role="alert" id="cdEnvErr">' + esc(d.error) + '</p>' : '') +
       (d.confirmDel ? '<p class="cd-envdlg-note cd-envdlg-del-q">Delete this environment? Chats started from it keep working.</p>' : '') +
       '<div class="cd-sure-row cd-envdlg-foot">' +
-        (edit ? (d.confirmDel ? '<button type="button" class="cd-envdlg-del" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="cd-envdlg-del" id="cdEnvDel">Delete environment</button>') : '') +
+        (edit ? (d.confirmDel ? '<button type="button" class="cd-envdlg-del" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="cd-envdlg-del cd-env-del" id="cdEnvDel">Delete environment</button>') : '') +
         '<span class="cd-envdlg-gap"></span><button type="button" class="cd-sure-no" id="cdEnvCancel">Cancel</button>' +
-        '<button type="button" class="cd-trust-yes" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save' : 'Create environment') + '</button>' +
+        '<button type="button" class="cd-trust-yes" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save changes' : 'Create environment') + '</button>' +
       '</div>' +
     '</div></div>';
   }
@@ -9388,7 +9382,7 @@
       ((fit('This computer') || mine.length) ? '<div class="cd-nl-group">Local</div>' : '') +
       (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
       // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
-      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
+      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span><small class="cd-env-n">· ' + x.folders.length + (x.folders.length === 1 ? ' folder' : ' folders') + '</small>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
       '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
@@ -12422,9 +12416,7 @@
     on('#cdEnvName', 'input', (e) => { if (S.envDlg) S.envDlg.name = e.target.value; });
     on('#cdEnvAddFolder', 'click', () => envAddFolder());
     on('[data-env-unfold]', 'click', (e) => { if (!S.envDlg) return; S.envDlg.folders.splice(Number(e.currentTarget.dataset.envUnfold), 1); draw(); });
-    on('#cdEnvVarsOpen', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = true; draw(); const t = S.root.querySelector('#cdEnvVars'); if (t) t.focus(); });
     on('#cdEnvVars', 'input', (e) => { if (S.envDlg) S.envDlg.vars = e.target.value; });
-    on('#cdEnvVarsDone', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = false; draw(); });
     on('#cdEnvCancel', 'click', () => { S.envDlg = null; draw(); });
     on('#cdEnvSave', 'click', () => envSave());
     on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });

@@ -5,8 +5,8 @@
 // its Worktree default. Kept on this computer only (userData/local-envs.json), never on Coder's server; the variables
 // encrypted with the system's keychain (see makeEnvs).
 //
-// "Environments that Desktop creates for you": the first time the list is read, up to eight are made from the local folders
-// used most in the last month. Only Local: the Cloud tab is paused and there is no SSH or WSL here.
+// NONE MADE FOR YOU (owner, 2026-12-11): environments are only the ones the person creates with New environment; none are
+// made from the folders used most. Ones made that way before stay until deleted. Only Local: no SSH, WSL or cloud here.
 "use strict";
 
 const fs = require("node:fs");
@@ -98,17 +98,6 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
   const newId = () => "env-" + crypto.randomBytes(6).toString("hex");
   const view = (e) => ({ id: e.id, name: e.name, folders: e.folders.map((p) => ({ path: p, label: folders.show(p), name: paths.basename(p) || p, trusted: folders.isTrusted(p) })), varNames: namesOf(e), worktree: !!e.worktree, auto: !!e.auto });
 
-  // "The first time you open the Code tab … Desktop creates up to eight environments. The environments come from the local …
-  // folders you used most in the last month." Counted from the chats started here, and the folder list's own dates.
-  function seed(s) {
-    const since = now() - MONTH_MS, count = new Map();
-    for (const u of s.uses) if (u.at >= since) count.set(u.path, (count.get(u.path) || 0) + 1);
-    for (const f of folders.recent()) if (f.trusted && !count.has(f.path) && typeof f.at === "number" && f.at >= since) count.set(f.path, 0);
-    const top = [...count.entries()].filter(([p]) => folders.isTrusted(p)).sort((a, b) => b[1] - a[1]).slice(0, AUTO_MAX);
-    for (const [p] of top) s.envs.push({ id: newId(), name: (paths.basename(p) || p).slice(0, 80), folders: [p], worktree: false, auto: true });
-    s.seeded = true;
-  }
-
   function clean(o) {
     const name = String((o && o.name) || "").trim().slice(0, 80);
     if (!name) throw new Error("Give the environment a name.");
@@ -138,7 +127,7 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     return true;
   };
   return {
-    list() { const s = read(); if (!s.seeded) { seed(s); write(s); } return s.envs.map(view); },
+    list() { return read().envs.map(view); },
     get(id) { const e = read().envs.find((x) => x.id === id); return e ? view(e) : null; },
     save(o) {
       const s = read(), c = clean(o || {});

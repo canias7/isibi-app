@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — Saved environments: your design
+
+- **What you asked:** the environment button under the message box opens your approved menu and box.
+- **What changed:** the menu shows "Search environments", Local, This computer, then each saved environment with "· N folders", a tick on the one in use and a gear to edit, then "+ New environment". The box has no Local/SSH/Cloud tabs: Name, Folders (each with ✕, "+ Add folder" opens the computer's folder picker), Environment variables typed right in the box ("One KEY=value per line. Kept encrypted on this computer."), Cancel and Create environment. Editing says "Save changes" and has "Delete environment", which asks first.
+- **No environments made for you any more:** the app used to make up to eight from your most-used folders. It doesn't now; ones already made stay until you delete them.
+- **Variables:** only chats started from that environment get them. If a name is already set in what the app starts the chat with, that value wins (as the docs say). Values stay encrypted on the computer and never go to the server.
+
 ## 2026-12-11 — Each GitHub chat gets its own copy and branch picker
 
 - **What you asked:** GitHub chats on the computer should work like cloud sessions: a fresh copy each, their own branch, and a way to pick the starting branch.
