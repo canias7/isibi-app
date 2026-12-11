@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — Page shortcut under the chat box removed
+
+The small chip under the chat box that reopened a page the chat had published (for example "Hello Coder") is gone: that row is for the repository and branch. A chat's pages still open from their card in the chat, with Copy link and Open in chat. No stored data was touched. Tests: `coder/test/no-page-pill-1211.test.mjs`; the old chip tests were removed.
+
 ## 2026-12-11 — Chat menu: Rename, Pin, Delete; wider sidebar
 
 The ··· menu on a chat in the sidebar now has Rename, Pin, a line, then Delete in red. Rename turns the chat's name into a box right in the sidebar: Enter or clicking away saves, Esc cancels, 80 characters at most. Pin moves the chat into a "Pinned" group above Recents (the menu then says Unpin); pins are kept in this browser. Delete asks "Delete this chat? This can't be undone." with Cancel and Delete, and still says what stays on disk or on GitHub. Archive is gone from the menu and the × on each row is gone; chats archived before still show under "Archived (N)". The sidebar is a little wider: 300px instead of 272px. Tests: rowmenu-1211 RM0-RM6; chatlist-1211 CL2 and CL4, and the delete steps in cc-way, cc-remove-fail, frontend-audit, local-fixes-1203 and no-worktree-ui-1205 now go through the menu.

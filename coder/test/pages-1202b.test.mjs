@@ -18,43 +18,6 @@ const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 const PV = readFileSync(new URL("../public/page-view.js", import.meta.url), "utf8");
 const SRC = readFileSync(new URL("../src/coder-artifacts.mjs", import.meta.url), "utf8");
 
-// ── 1. THE PILL ──
-const pill = JS.slice(JS.indexOf("function pagePillHTML()"), JS.indexOf("// EACH PAGE ITS OWN LINK (owner, 2026-11-30)"));
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const pageLinkOk = (u) => /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(u || ""));
-const make = (S) => new Function("S", "esc", "pageLinkOk", pill + "; return pagePillHTML();")(S, esc, pageLinkOk);
-const L = (c) => "https://gofarther.dev/page/" + c.repeat(22);
-
-test("P1 one page: the pill is its name and opens it", () => {
-  const h = make({ project: { id: "c" }, events: [{ type: "page", id: "p1", title: "Q4 plan", artifact: true, pageLink: L("a") }] });
-  assert.match(h, /cd-pagepill-t">Q4 plan</);
-  assert.ok(h.includes('data-page-win="' + L("a") + '"'));
-  assert.doesNotMatch(h, /data-pagepill-list|pages</);
-});
-
-test("P2 several pages: the pill is a count; clicked, it lists the chat's pages newest first, each opening as Open in chat", () => {
-  const ev = [{ type: "page", id: "p1", title: "Q4 plan", artifact: true, pageLink: L("a") }, { type: "user" }, { type: "page", id: "p2", title: "Budget <draft>" }, { type: "page", id: "p1", title: "Q4 plan", artifact: true, pageLink: L("a") }, { type: "page", id: "p3", title: "Launch", artifact: true, pageLink: L("c") }];
-  const shut = make({ project: { id: "c" }, events: ev });
-  assert.match(shut, /cd-pagepill-t">3 pages</, "a republished page counts once");
-  assert.match(shut, /data-pagepill-list[^>]*aria-expanded="false"/);
-  assert.doesNotMatch(shut, /cd-pagepill-list"/);
-  assert.doesNotMatch(shut, /data-page-win/, "the count itself opens no page");
-  const open = make({ project: { id: "c" }, events: ev, pagePillOpen: true });
-  assert.match(open, /aria-expanded="true"/);
-  const items = [...open.matchAll(/class="cd-pagepill-item" ([^>]*)>.*?cd-pagepill-t">([^<]*)</g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(items.map((x) => x[1]), ["Launch", "Q4 plan", "Budget &lt;draft&gt;"]);
-  assert.ok(items[0][0].includes('data-page-win="' + L("c") + '"'));
-  assert.ok(items[2][0].includes('data-page-winid="p2"'));
-  assert.equal(make({ project: { id: "c" }, events: [] }), "");
-});
-
-test("P3 the list opens and closes from the pill, closes on any other click, and is styled", () => {
-  assert.match(JS, /closest\('\[data-pagepill-list\]'\);\s*if \(pill && PAGE_MINE\(pill\)\) \{ e\.preventDefault\(\); S\.pagePillOpen = !S\.pagePillOpen; draw\(\); return; \}/);
-  assert.match(JS, /if \(S\.pagePillOpen\) setTimeout\(\(\) => \{ if \(S\.pagePillOpen\) \{ S\.pagePillOpen = false; draw\(\); \} \}, 0\);/);
-  assert.match(CSS, /\.cd-pagepill-list\{position:absolute;[^}]*bottom:36px/);
-  assert.match(CSS, /\.cd-pagepill-item\{/);
-});
-
 // ── 2. CONNECTOR ANSWERS CACHED IN THE VIEWER'S BROWSER ──
 const cacheSrc = PV.slice(PV.indexOf("  var MCP_CACHE_MAX"), PV.indexOf("  // ── THE PAGE'S CALLS ──"));
 function wrapper({ info, store, calls }) {

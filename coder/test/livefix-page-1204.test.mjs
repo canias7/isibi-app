@@ -469,9 +469,9 @@ test("LP5 a page deleted on the Pages page is no longer watched by its chat and 
   const R = stubRunner();
   const { p, errors, state } = await site(browser, { runner: R.handler, events: PAGE_EVENTS, pages: [PAGE1], scale: SCALE });
   await first(p);
-  // While the page exists: its pill, and the chat watches it.
-  await p.waitForSelector(".cd-pagepill");
-  assert.match(await p.textContent(".cd-pagepill"), /LIVETEST hi/);
+  // While the page exists: its card, and the chat watches it (no pill under the box since 2026-12-11).
+  await p.waitForSelector(".cd-pagecard [data-page-win]");
+  assert.equal(await p.locator(".cd-pagepill").count(), 0);
   assert.match(await p.textContent(".cd-bglink"), /^1 running task$/);
   assert.equal(await p.locator(".cd-pagecard [data-page-win]").count(), 1);
   // Deleted on the Pages page.

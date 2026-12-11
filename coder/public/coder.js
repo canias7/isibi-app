@@ -5279,12 +5279,8 @@
       };
     };
   }
-  // THE PAGE PILL (owner's pick A, 2026-12-02; the reference app's ⧉ button): when the open chat has published a page, one small
-  // pill under the box reads "⧉ <newest page's title>" and opens it as the card's Open in chat does (the same data-page-win
-  // or data-page-winid, so pageBtnAct handles it). Gloopy publishes pages in its chat too, so it shows there as well.
-  // ONE OR SEVERAL (2026-12-02, the reference app: "a ⧉ pill below the prompt shows the artifact's name, or a count when the session
-  // has several ... click it to open the /artifacts list"): with one page the pill is its name and opens it; with several it
-  // reads "⧉ N pages" and opens a list of the chat's pages, newest first, each opening as Open in chat does.
+  // (THE PAGE PILL UNDER THE BOX was removed, owner 2026-12-11: that row is for the repository and branch. A chat's pages
+  // open from their cards in the chat, Copy link and Open in chat.)
   // A PAGE THAT WAS DELETED (2026-12-04, the live test: after the page was deleted on the Pages page, its chat still showed
   // "1 running task" (Watching page) and the page's pill, also after a restart). The chat's own steps still name the page;
   // the list of the pages that exist says it is gone: read when the chat opens, when the Pages page opens, and at a delete.
@@ -5295,20 +5291,6 @@
   // the app started. The card framed the page before the list of pages had come, so before it was known to be deleted.)
   const pageKnown = (e) => GLOOPY || !(e && e.artifact && S.project && S.project.where === 'local') || !!S.pagesHave;
   const pageGone = (e) => !GLOOPY && !!e && !!e.artifact && !!(S.project && S.project.where === 'local') && !!S.pagesHave && !S.pagesHave.ids.has(e.id) && Number(e.at) > 0 && Number(e.at) < S.pagesHave.at;
-  function pagePillHTML() {
-    if (!S.project) return '';
-    const seen = new Set(), pages = [];
-    for (const x of [...(S.events || [])].reverse()) if (x && x.type === 'page' && x.id && !seen.has(x.id)) { seen.add(x.id); if (!(typeof pageGone === 'function' && pageGone(x))) pages.push(x); }
-    if (!pages.length) return '';
-    const open = (e) => { const t = esc(e.title || 'Page'), own = e.artifact && pageLinkOk(e.pageLink) ? e.pageLink : ''; return (own ? 'data-page-win="' + esc(own) + '"' : 'data-page-winid="' + esc(e.id) + '"') + ' data-page-title="' + t + '"'; };
-    if (pages.length === 1) {
-      const e = pages[0], t = esc(e.title || 'Page');
-      return '<div class="cd-pagepill-row"><button type="button" class="cd-pagepill" ' + open(e) + ' title="Open ' + t + ' in the chat"><span class="cd-pagepill-ic" aria-hidden="true">⧉</span><span class="cd-pagepill-t">' + t + '</span></button></div>';
-    }
-    const on = !!S.pagePillOpen;
-    return '<div class="cd-pagepill-row"><button type="button" class="cd-pagepill" data-pagepill-list aria-haspopup="true" aria-expanded="' + on + '" title="This chat\'s pages"><span class="cd-pagepill-ic" aria-hidden="true">⧉</span><span class="cd-pagepill-t">' + pages.length + ' pages</span></button>' +
-      (on ? '<div class="cd-pagepill-list" role="menu">' + pages.map((e) => '<button type="button" role="menuitem" class="cd-pagepill-item" ' + open(e) + '><span class="cd-pagepill-ic" aria-hidden="true">⧉</span><span class="cd-pagepill-t">' + esc(e.title || 'Page') + '</span></button>').join('') + '</div>' : '') + '</div>';
-  }
   // EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, opened in a new tab; Copy link copies it.
   const pageLinkOk = (u) => /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(u || ''));
   // (Live test 2026-11-30: while the chat was still "Saving to the branch…", Open in chat sometimes did nothing on the first
@@ -5350,13 +5332,6 @@
     document.addEventListener('pointerdown', (e) => { const b0 = e.target && e.target.closest ? e.target.closest(PAGE_BTN) : null; const b = PAGE_MINE(b0) ? b0 : null; if (!b0) pageArm = null; else if (b) pageArm = { el: b, d: { ...b.dataset }, at: Date.now() }; }, true);
     document.addEventListener('pointerup', () => { const a = pageArm; if (a && !a.el.isConnected && Date.now() - a.at < 2000) { pageArm = null; pageBtnAct(a.d, null); } }, true);
     document.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest(PAGE_BTN) : null; if (!PAGE_MINE(b)) return; pageArm = null; e.preventDefault(); pageBtnAct({ ...b.dataset }, b); }, true);
-    // (The pill's list: its button opens and closes it; a page picked from it, or a click anywhere else, closes it.)
-    document.addEventListener('click', (e) => {
-      const t = e.target && e.target.closest ? e.target : null;
-      const pill = t && t.closest('[data-pagepill-list]');
-      if (pill && PAGE_MINE(pill)) { e.preventDefault(); S.pagePillOpen = !S.pagePillOpen; draw(); return; }
-      if (S.pagePillOpen) setTimeout(() => { if (S.pagePillOpen) { S.pagePillOpen = false; draw(); } }, 0);
-    });
   }
   function copyPageLink(btn, url) {
     const said = (t) => { btn.textContent = t; setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copy link'; }, 1800); };
@@ -9351,7 +9326,6 @@
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes</div>' +
-      pagePillHTML() +
       '<div class="cd-picks">' +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
