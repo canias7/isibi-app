@@ -2338,7 +2338,7 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   assert.match(ui, /<b>Other<\/b>' \+ \(live \? '<input type="text" class="cd-ask-in" placeholder="Type your own answer"/);
   // (Its buttons wait, greyed, once its answer is on its way to a card Coder waits on: 2026-11-14.)
   assert.match(ui, /data-ask-skip="' \+ i \+ '"' \+ \(sent \? ' disabled' : ''\) \+ '>Skip<\/button><button type="button" class="cd-ask-go" data-ask-go="' \+ i \+ '"' \+ \(sent \? ' disabled' : ''\) \+ '>Submit' \+ \(many \? ' answers' : ''\) \+ ' <kbd>Ctrl ↵<\/kbd><\/button>/);
-  assert.match(ui, /<div class="cd-ask-wait">Needs your input<\/div>/);
+  assert.match(ui, /<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue<\/span><\/div>/);
   assert.match(ui, /if \(e\.key === 'Enter' && \(e\.ctrlKey \|\| e\.metaKey\)\) \{ e\.preventDefault\(\); askSend\(\); (return; )?\}/);
   assert.match(ui, /'I skipped your question\. Decide for yourself and go on\.'/);
   assert.match(ui, /x\.picked\.map\(\(v\) => \(v === '__other' \? x\.other\.trim\(\) : String\(\(\(a\.qs\[k\] \|\| \{\}\)\.options \|\| \[\]\)\[Number\(v\)\] \? a\.qs\[k\]\.options\[Number\(v\)\]\.label : ''\)\)\)\.filter\(Boolean\)\.join\(', '\)/, "Other sends what you typed; several choices are sent together (test/questions.test.mjs tries it)");

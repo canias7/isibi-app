@@ -342,10 +342,10 @@
 
 .cd-ask-go kbd{font:inherit;font-size:11px;font-weight:500;opacity:.7;margin-left:6px}
 .cd-ask:not(.is-live) .cd-ask-row{cursor:default;opacity:.6}
-.cd-ask-wait{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:#9a5b00;background:#fdf1d8;border-radius:999px;padding:3px 10px;margin:0 0 10px}
-.cd-ask-wait::before{content:"";width:8px;height:8px;border-radius:50%;background:#e8a10c}
-.cd-ask-wait.is-counting{color:#a3271c;background:#fde4e1}
-.cd-ask-wait.is-counting::before{background:#d93a2b}
+/* The waiting line under a card (owner, 2026-12-11): no fill, a dark rule on the left. */
+.cd-ask-wait{display:block;font-size:13px;font-weight:500;color:#444;background:none;border-left:2px solid #222;border-radius:0;padding:0 0 0 12px;margin:0 0 10px}
+.cd-ask-hint{color:#888}
+.cd-ask-wait.is-counting{color:#a3271c;background:none}
 /* THE SECRET CARD (owner, 2026-11-06): the reference app's network-secret card, in Coder's colours. */
 .cd-secret{border:1px solid #e5e3dd;border-radius:18px;padding:22px 20px 18px;margin:10px 0;background:#faf9f5;text-align:center}
 .cd-secret-icon{width:52px;height:52px;margin:0 auto 12px;border-radius:12px;background:#1f1e1d;color:#fff;display:flex;align-items:center;justify-content:center}
@@ -921,7 +921,7 @@
 .cd-pl .cd-perm-opt.cd-pl-btn kbd { border: 0; background: #ebe8e1; color: #8a8884; padding: 1px 5px; min-width: 0; }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-sent { box-shadow: 0 0 0 2px #1f1e1d; }
 .cd-pl .cd-perm-opt.cd-pl-btn:disabled:not(.is-sent) { opacity: .45; }
-.cd-pl .cd-ask-wait.cd-pl-wait { display: block; background: none; padding: 0; margin: 8px 0 0; font-size: 12px; font-weight: 500; color: #8a8884; }
+.cd-pl .cd-ask-wait.cd-pl-wait { display: block; background: none; border-left: 0; padding: 0; margin: 8px 0 0; font-size: 12px; font-weight: 500; color: #8a8884; }
 .cd-pl .cd-ask-wait.cd-pl-wait::before { display: none; }
 .cd-perm.cd-pl.is-done { opacity: 1; }
 .cd-pl.is-done .cd-pl-t { color: #6b6a66; }
@@ -2626,8 +2626,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 }
 
 /* THE CHAT'S FOLDER CHIP AND ITS MENU, and the side panel's added folders (2026-12-09, /add-dir). */
-#gfApp .cd-dir-wrap{position:relative;display:inline-flex}
-#gfApp .cd-dir-chip{display:inline-flex;align-items:center;gap:5px;cursor:pointer;border:0;background:transparent;font:inherit}
+#gfApp .cd-dir-wrap{position:relative;display:inline-flex;min-width:0;margin-right:auto}
+#gfApp .cd-dir-chip{display:inline-flex;align-items:center;gap:6px;min-width:0;cursor:pointer;border:0;background:transparent;padding:0 8px;font:13px Inter,system-ui,sans-serif;color:#4b5563}
 #gfApp .cd-dir-chip svg{width:14px;height:14px}
 #gfApp .cd-dir-menu{left:0;bottom:34px;min-width:200px}
 #gfApp .cd-dir-menu b{width:16px;text-align:center;color:#6b6a68}

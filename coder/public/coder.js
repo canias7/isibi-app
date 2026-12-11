@@ -201,13 +201,14 @@
     const left = Math.max(0, ms - (Date.now() - a.at));
     return left <= ASK_COUNTDOWN_MS ? 'Continuing without you in ' + Math.ceil(left / 1000) + 's · press any key to wait' : '';
   }
-  const askWaitHTML = (pid) => { const c = askWaitLabel(pid); return '<div class="cd-ask-wait' + (c ? ' is-counting' : '') + '">' + (c || 'Needs your input') + '</div>'; };
+  const ASK_NEEDS = 'Needs your input<span class="cd-ask-hint"> · answer above to continue</span>';
+  const askWaitHTML = (pid) => { const c = askWaitLabel(pid); return '<div class="cd-ask-wait' + (c ? ' is-counting' : '') + '">' + (c || ASK_NEEDS) + '</div>'; };
   function askTick() {
     if (GLOOPY) return;
     const t = askIdle(Date.now(), typeof document.hasFocus === 'function' && document.hasFocus() && !document.hidden);
     const el = (S.root || document).querySelector('.cd-ask.is-live .cd-ask-wait');
-    if (!t) { if (el) el.textContent = 'Needs your input'; return; }
-    if (el) el.textContent = askWaitLabel(t.pid) || 'Needs your input';
+    if (!t) { if (el) el.innerHTML = ASK_NEEDS; return; }
+    if (el) { const c = askWaitLabel(t.pid); if (c) el.textContent = c; else el.innerHTML = ASK_NEEDS; }
     if (el) el.classList.toggle('is-counting', t.left <= ASK_COUNTDOWN_MS);
     if (t.left > 0) return;
     S.askIdleAt = null;
@@ -4590,7 +4591,7 @@
             (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '<label class="cd-ask-notes"><span>Notes:</span><input type="text" class="cd-ask-note" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" value="' + esc(a.notes || '') + '" maxlength="8192" autocomplete="off"' + (sent ? ' disabled' : '') + '></label>' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
         }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + (e.pid ? '<button type="button" class="cd-ask-own" data-ask-own="' + esc(e.pid) + '"' + (sent ? ' disabled' : '') + '>Type my own answer</button>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
-          (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input</div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
+          (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue</span></div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
         // ONE LINE ONCE ANSWERED (the owner, 2026-12-11, approved mockup 35c): an answered or skipped card becomes one quiet line
         // per question, its tag, the question, the answer in bold and a green check, with "Show" opening the full card in a
         // popup over the page. The chat never grows, so what comes after never moves. Old chats too.
@@ -5788,7 +5789,8 @@
         (S.renaming ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
         // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
         // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
-        (p.where === 'local' && localGhRepo(p) ? '' : p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
+        // (A local folder chat's folder moved under the chat box too, owner 2026-12-11: a chat is a repository OR a folder.)
+        (p.where === 'local' ? ''
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
@@ -8721,7 +8723,7 @@
       '<div class="cd-perm-head"><span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span><b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" title="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
       (e.tool ? '<p class="cd-el-from">While using ' + esc(String(e.tool)) + '</p>' : '') + body +
       (live ? '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
-    '</div>' + (live ? '<div class="cd-ask-wait">Needs your input</div>' : '');
+    '</div>' + (live ? '<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
   }
   // (A field's message under it: the reference app's words for what is wrong, or none.)
   function elFieldSay(f, t) { const p = f.querySelector('.cd-el-err'); if (p) { p.textContent = t; p.hidden = !t; } f.classList.toggle('is-bad', !!t); }
@@ -9362,6 +9364,8 @@
         // (A LOCAL GITHUB CHAT, owner 2026-12-11: on the left, the repository, then the branch its copy is on now with its pull
         // request status, as plain text; no folder chip.)
         (ghLineHTML()) +
+        // (A LOCAL FOLDER CHAT, owner 2026-12-11: the folder in the same spot, plain text, its menu on a click.)
+        (S.project && !GLOOPY && !localGhRepo(S.project) ? dirChipHTML() : '') +
         (S.project && !GLOOPY && !(isLocalChat() && localGhRepo(S.project)) && S.project.branch && (S.project.turn || S.running || S.sending)
           ? '<span class="cd-pick cd-pick-ro cd-pick-branch" title="Coder\'s branch for this chat">' + ICON.branch + '<span>' + esc(S.project.branch) + '</span></span>'
           : '') +
@@ -9371,8 +9375,6 @@
         (S.project && !GLOOPY ? modeHTML() : '') +
         // THE "Sandboxed" MARK of a local chat whose commands run inside the sandbox (2026-12-05).
         (S.project && !GLOOPY ? sbxChipHTML() : '') +
-        // THE CHAT'S FOLDER, with "Add another folder…" (2026-12-09).
-        (S.project && !GLOOPY && !localGhRepo(S.project) ? dirChipHTML() : '') +
         // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
@@ -10255,7 +10257,7 @@
     if (!isLocalChat() || !S.project.folder || !DESKTOP_LOCAL) return '';
     const f = S.project.folder, n = localDirs(S.project.id).length;
     const name = String(f).split(/[\\/]/).filter(Boolean).pop() || f;
-    return '<div class="cd-dir-wrap"><button type="button" class="cd-pick cd-dir-chip" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + ICON.doc + '<span>' + esc(name) + (n ? ' +' + n : '') + '</span></button>' +
+    return '<div class="cd-dir-wrap"><button type="button" class="cd-dir-chip cd-dirline" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(name) + (n ? ' +' + n : '') + '</span></button>' +
       (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu">' +
         // (THE ADDED FOLDERS, each with ✕, moved here from the side panel when it was removed, 2026-12-11.)
         (S.project ? localDirs(S.project.id).map((d) => '<span class="cd-dir-row" title="' + esc(d) + '"><span class="cd-ell">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '">✕</button></span>').join('') : '') +

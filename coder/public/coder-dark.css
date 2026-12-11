@@ -249,8 +249,9 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-ask-btns .cd-ask-own { color: #a1a09e }
 .cd-ask-btns .cd-ask-own:hover { color: #ecebeb }
 .cd-ask-btns .cd-ask-count { color: #a1a09e }
-.cd-ask-wait { color: #e4c394; background: #343230 }
-.cd-ask-wait.is-counting { color: #dd7f77; background: #312d2d }
+.cd-ask-wait { color: #c5c5c5; border-left: 2px solid #dddddd }
+.cd-ask-hint { color: #818181 }
+.cd-ask-wait.is-counting { color: #dd7f77 }
 .cd-secret { border: 1px solid #4d4b46; background: #2b2b28 }
 .cd-secret-icon { background: #e1e0df; color: #212121 }
 .cd-secret-t { color: #ecebeb }
@@ -1393,6 +1394,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-wfc-ln::after { border-left: 5px solid #65625b }
 #gfApp .cd-wfc-ln.is-on { background: #d5d5d2 }
 #gfApp .cd-wfc-ln.is-on::after { border-left-color: #c9c8c5 }
+#gfApp .cd-dir-chip { color: #abb1ba }
 #gfApp .cd-dir-menu b { color: #a1a09e }
 #gfApp .cd-rp-rmdir { color: #89867f }
 #gfApp .cd-rp-rmdir:hover { background: #343230; color: #ecebeb }

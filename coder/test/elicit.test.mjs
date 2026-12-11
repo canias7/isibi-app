@@ -596,7 +596,7 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   assert.match(html, /<option value="web">Web team<\/option><option value="api">API team<\/option>/);
   assert.match(html, /<input type="checkbox" value="bug" data-el-name="tags"><span>bug<\/span>/);
   assert.match(html, /<button type="button" class="cd-secret-no" data-el-decline>Decline<\/button><button type="button" class="cd-secret-save" data-el-accept>Submit<\/button>/);
-  assert.match(html, /<div class="cd-ask-wait">Needs your input<\/div>/);
+  assert.match(html, /<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue<\/span><\/div>/);
   assert.doesNotMatch(html, /type="password"/);
   // A URL card: Open link (a new tab, nothing of Coder's page passed to it) and I'm done, continue; the host in bold.
   const u = { ...ev, mode: "url", url: "https://linear.example.com/oauth?state=abc", requestedSchema: undefined, order: undefined };
