@@ -12,6 +12,14 @@ While you pick a repository or folder, the pick shows only in the picker above (
 ## 2026-12-11: Names cut with "…" keep at least 10 characters
 
 The line under the chat box (repository and branch), the new-chat repository chip and the folder chip no longer squeeze a name down to a few letters: a name of 10 characters or fewer (like "main") is never cut, and a longer one always shows at least 10 characters before the "…". Test: coder/test/trunc-1211.test.mjs (in the browser, at 1280px and 360px).
+## 2026-12-11: Steps while Coder works: one live line, tasks on top, file rows at the end
+
+While Coder works, only one line shows the step running now, in plain words with a timer and a light shimmer ("Counting lines in each file 3s"); no output until it ends, then it folds into the summary line, which updates as it goes. The summary line now reads like Claude Code's collapsed tool line: files by name and what was done ("Created and edited summary.txt"), other steps by kind ("ran 2 commands", "Listed 2 directories"), "· 1 failed" when something failed, and the lines added in green. Connector reads and searches show as one "Queried <connector>" phrase. Rows say "Failed" in red. The Tasks list stays right under your message while Coder works and goes away when it finishes. Under the answer, each changed file has a quiet row with its +N and Undo (Undo puts back the whole turn's code, as before: there is no single-file undo). While a turn runs, a small grey line just above the chat box shows how long it has run ("5s"), with no spinner, no dots and no changing words; it goes when the turn ends and the stop button turns back into the send arrow. The page is not given the turn's token count, so only the time shows for now. Esc stops a running turn. Test: coder/test/stepfold-1211.test.mjs.
+
+## 2026-12-11: Finished steps fold into one line (mockup 40c)
+
+In Coder's chat, a run of finished steps (writing, editing, commands, reads, any tool) is now one small grey line such as "Created 1 file" or "Edited 1 file, ran 1 command", the same look as a finished helper. Coder's words between steps start a new line. Clicking it opens a rounded box with one row per step ("Wrote hello.txt +1", "Edited app.py +3 −2", "Ran ls -la"); clicking a row shows the change (numbered lines, red for removed, green for added) or the command and its output, long ones cut with "Show all N lines". The "Created N files" card under the answer is gone. Questions waiting for Yes/No, denied steps and a step still running look as before. Test: coder/test/stepfold-1211.test.mjs.
+
 ## 2026-12-11: All code text uses Geist Mono
 
 Every place the page shows code or commands (code blocks, the shell box, file names, the terminal, the logo feed) now uses the Geist Mono font first, the same one code blocks already used. Only the font lines changed. Test: coder/test/mono-1211.test.mjs.

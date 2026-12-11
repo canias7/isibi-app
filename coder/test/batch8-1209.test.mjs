@@ -342,16 +342,16 @@ const BRIDGE = `(() => {
       call: async (o) => window.__runner({ op: 'call', chat: o.chat, method: o.method, path: o.path, body: o.body }) },
     scheduled: { list: async () => [], ready: async () => true, onRun: () => () => {} } };
 })();`;
-function runner({ servers = [], background = [] } = {}) {
+function runner({ servers = [], background = [], running = false } = {}) {
   const calls = [];
   const handler = async (o) => {
     if (o.op !== "call") return { ok: true };
     const [p] = String(o.path || "").split("?");
     calls.push([o.method, p, o.body]);
     if (p === "/mcp") return { status: 200, body: { servers } };
-    if (p === "/state") return { status: 200, body: { running: false, events: [], next: 0, background } };
+    if (p === "/state") return { status: 200, body: { running, ...(running ? { started: Date.now() } : {}), events: [], next: 0, background } };
     if (p === "/git/changes") return { status: 200, body: { ok: true, repo: false } };
-    if (p === "/bgstate") return { status: 200, body: { ok: true, background, finished: [], untold: 0, late: [], running: false } };
+    if (p === "/bgstate") return { status: 200, body: { ok: true, background, finished: [], untold: 0, late: [], running } };
     if (p === "/wfctl") return { status: 200, body: { ok: true } };
     return { status: 200, body: { ok: true } };
   };
@@ -392,8 +392,9 @@ const item = (text, status) => ({ text, status });
 const TODO7 = [item("Read the cart code", "done"), item("Find the rounding bug", "done"), item("Fix the total", "in_progress"), item("Add a test", "pending"), item("Run the tests", "pending"), item("Check the checkout page", "pending"), item("Write the summary", "pending")];
 
 test("T5 and T3 on the page: the checklist shows 5 of 7 with '+ 2 more', hides and shows (title and Ctrl+T), remembers per chat; /todos lists all", skip, () => withBrowser(async (browser) => {
-  const R = runner();
-  const evs = [{ at: 10, type: "user", text: "Fix the cart total" }, { at: 11, type: "todo", items: TODO7 }, { at: 12, type: "done", text: "Working through the list." }];
+  // (The list shows while Coder works, under your message, since 2026-12-11: a running turn.)
+  const R = runner({ running: true });
+  const evs = [{ at: 10, type: "user", text: "Fix the cart total" }, { at: 11, type: "todo", items: TODO7 }];
   const { ctx, p, errors } = await site(browser, R.handler, evs);
   await p.waitForSelector(".cd-todo .cd-todo-head");
   assert.equal(await p.locator(".cd-todo-i").count(), 5, "at most 5 shown");
@@ -421,7 +422,7 @@ test("T5 and T3 on the page: the checklist shows 5 of 7 with '+ 2 more', hides a
   assert.deepEqual(errors, []);
   await ctx.close();
   // An empty list starts shut.
-  const e2 = await site(browser, runner().handler, [{ at: 10, type: "user", text: "Plan it" }, { at: 11, type: "todo", items: [] }, { at: 12, type: "done", text: "Nothing yet." }]);
+  const e2 = await site(browser, runner({ running: true }).handler, [{ at: 10, type: "user", text: "Plan it" }, { at: 11, type: "todo", items: [] }]);
   await e2.p.waitForSelector(".cd-todo.is-shut");
   await e2.ctx.close();
 }));

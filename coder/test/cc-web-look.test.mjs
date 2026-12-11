@@ -118,12 +118,12 @@ test("in Chromium: rows under messages, copy, thumbs, rewind, Working… counter
     await page.fill("#cdIn", "Run the tests");
     await page.press("#cdIn", "Enter");
     // (2026-11-16: no step named by the server: the dots and the seconds.)
-    await page.waitForSelector("#gfApp .cd-wait");
-    const a = await page.textContent("#gfApp .cd-wait .cd-boot-s");
+    await page.waitForSelector("#gfApp .cd-turnline"); // (the time over the chat box since 2026-12-11)
+    const a = await page.textContent("#gfApp .cd-turnline .cd-boot-s");
     assert.match(a, /^\d+s$/);
     // (Waited for until it has counted two seconds on, not read once after a fixed 2.6 s: on a slow machine the count starts
     // again when the server's answer to the message lands late, and the one read saw "0s → 1s".)
-    await page.waitForFunction((a0) => { const el = document.querySelector("#gfApp .cd-wait .cd-boot-s"); return !!el && /^\d+s$/.test(el.textContent) && parseInt(el.textContent) >= a0 + 2; }, parseInt(a), { timeout: 30000 });
+    await page.waitForFunction((a0) => { const el = document.querySelector("#gfApp .cd-turnline .cd-boot-s"); return !!el && /^\d+s$/.test(el.textContent) && parseInt(el.textContent) >= a0 + 2; }, parseInt(a), { timeout: 30000 });
     assert.equal(await page.getAttribute("#cdIn", "placeholder"), "Queue another message…");
     assert.equal(await page.locator("#gfApp #cdStop").count(), 1);
     assert.equal(await page.locator("#gfApp .cd-meta-u .cd-meta-t").last().textContent(), "✓ Just now");
@@ -139,7 +139,7 @@ test("in Chromium: the dots while the chat's start is marked and no step is name
     const { page } = await openPage(browser, { starting: true });
     await page.fill("#cdIn", "Go");
     await page.press("#cdIn", "Enter");
-    await page.waitForSelector("#gfApp .cd-wait");
+    await page.waitForSelector("#gfApp .cd-turnline"); // (the time over the chat box since 2026-12-11)
     assert.equal(await page.locator("#gfApp .cd-boot-w").count(), 0);
     await shot(page, "p-starting.png");
     await page.context().close();

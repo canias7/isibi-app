@@ -335,7 +335,8 @@ test("TK7 the chat's list on the machine: root's own file beside the chat's memo
 
 test("TK8 the page: in Coder's chat a checklist update doesn't split a run of commands (Claude Code's changelog: \"Fixed consecutive shell commands splitting into multiple … rows when todo/task updates were interleaved between them\"): the latest is drawn after the group it came in; Gloopy's as before", () => {
   const ui = read("public/coder.js");
-  assert.match(ui, /if \(e\.type === 'result' \|\| e\.type === 'agent'\) return;\n\s+if \(e\.type === 'todo' && !GLOOPY\) \{ if \(!S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'todo'\)\) plan = todoHTML\(e\); if \(!group\.length\) flush\(\); return; \}/);
+  // (Since 2026-12-11 the list is drawn under your message while Coder works, liveTodo, and gone when the turn ends.)
+  assert.match(ui, /if \(e\.type === 'todo' && !GLOOPY\) \{ if \(S\.running && i > lastUser && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'todo'\)\) liveTodo = todoHTML\(e\); if \(!group\.length\) flush\(\); return; \}/);
   assert.match(ui, /const flush = \(\) => \{\n\s+if \(!group\.length\) \{ if \(plan\) \{ out\.push\(plan\); plan = ''; \} return; \}/);
   assert.match(ui, /\n\s+group = \[\];\n\s+if \(plan\) \{ out\.push\(plan\); plan = ''; \}\n\s+\};/);
   assert.match(ui, /else if \(e\.type === 'todo'\) \{ if \(S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'todo'\)\) return; out\.push\(todoHTML\(e\)\); \}/);

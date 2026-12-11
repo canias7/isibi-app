@@ -211,8 +211,10 @@ test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads GitH
     assert.deepEqual(errors, []);
     const events = [{ type: "user", text: "make a PR" }, { type: "bash", id: "s1", tool: "pull_request", verb: "Pull request", command: "git push and open the pull request" }, { type: "result", id: "s1", code: 0, output: "ok" }, { type: "answer", text: "Opened." }];
     ({ page, errors } = await open(browser, { choices: {}, posts: [] }, { events }));
-    await page.waitForSelector(".cd-cmd-verb");
-    const verbs = await page.$$eval(".cd-cmd-verb", (x) => x.map((y) => y.textContent));
+    // (Finished steps fold into one line since 2026-12-11: open it; each step's row names it.)
+    await page.click(".cd-sf-sum");
+    await page.waitForSelector(".cd-sf-rh");
+    const verbs = await page.$$eval(".cd-sf-rh", (x) => x.map((y) => y.textContent.replace(/\s*[›⌄]\s*$/, "").trim()));
     assert.ok(verbs.includes("GitHub · Create pull request"), JSON.stringify(verbs));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "5-step-label.png") });
     assert.deepEqual(errors, []);
