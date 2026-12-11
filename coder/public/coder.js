@@ -1293,7 +1293,7 @@
     if (!localBr) { if (BB && BB.isConnected) BB.remove(); return; }
     if (!BB) {
       BB = document.createElement('button');
-      BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser');
+      BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser'); BB.title = 'Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)';
       BB.innerHTML = '<span class="cd-bb-c">' + SIDE_ICON.globe.replace('width="18" height="18"', 'width="26" height="26"').replace('stroke-width="2"', 'stroke-width="1.6"') + '<i class="cd-bb-dot"></i></span><span class="cd-bb-t">Browser</span>';
       let at = null;
       const keep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
@@ -5678,6 +5678,9 @@
     return ev ? '<div class="cd-wt-line">Worktree · ' + (ev.branch ? '<code>' + esc(ev.branch) + '</code> · ' : '') + '<code>' + esc(ev.path) + '</code></div>' : '';
   }
   const LOCK_IC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="locked" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const SHARE_IC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>';
+  // (The bar shows at most 30 characters of the name, then "…"; the full name on hover and in the rename box. Owner, 2026-12-11.)
+  const shortTitle = (t) => { const a = Array.from(String(t || '')); return a.length > 30 ? a.slice(0, 30).join('').trimEnd() + '…' : a.join(''); };
   function headHTML() {
     if (GLOOPY) return gloopyHeadHTML();
     const p = S.project;
@@ -5685,11 +5688,14 @@
     return '<div class="cd-head">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
-      (p ? '<b class="cd-title-bar" title="' + esc(title) + '">' + esc(title) + '</b>' +
-        // THE TITLE'S ▾ MENU, like the reference app's (2026-11-15): Rename, an inline edit (Enter saves, Esc cancels) in the title's place.
-        (S.renaming ? '<input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '">' : '') +
-        (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
-          (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button>' + (DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<button type="button" role="menuitemcheckbox" aria-checked="' + rcIsOn(p.id) + '" id="cdRcToggle">Remote Control' + (rcIsOn(p.id) ? ' ✓' : '') + '</button>' : '') + '</span>' : '') + '</span>') +
+      (p ? (S.renaming
+        // INLINE RENAME (owner, 2026-12-11): a click on the title turns it into a text box in its place; Enter or a click away saves,
+        // Esc cancels, an empty name cancels. A small hint sits under it while editing.
+        ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"><span class="cd-title-hint" aria-hidden="true">Enter to save · Esc to cancel</span></span>'
+        : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" title="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
+        // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
+        (S.renaming ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
+        // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
         (p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
@@ -5698,9 +5704,11 @@
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+      // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
+      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<label class="cd-rc-sw-wrap"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
-      (p && (lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
+      (p && (lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
@@ -11704,7 +11712,8 @@
   function deskPanesCardHTML() {
     const D = S.desk || {}, T = D.term, B = D.br;
     const st = (o, min) => o && o.open ? (min ? 'Minimized' : 'Open') : '';
-    const row = (a, l, s) => '<button type="button" class="cd-rp-pane" data-desk="' + a + '"><span>' + l + '</span>' + (s ? '<i>' + s + '</i>' : '') + '</button>';
+    const tip = { term: 'Terminal (Ctrl+`)', browser: 'Browser (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+B)' };
+    const row = (a, l, s) => '<button type="button" class="cd-rp-pane" data-desk="' + a + '" title="' + tip[a] + '"><span>' + l + '</span>' + (s ? '<i>' + s + '</i>' : '') + '</button>';
     return '<div class="cd-rp-sec cd-rp-panes"><span class="cd-rp-h">Panes<span class="cd-desk-wrap cd-rp-add"><button type="button" data-desk="menu-rp" id="cdRpAdd" aria-label="Open a pane" title="Open a pane" aria-haspopup="menu" aria-expanded="' + (D.menu === 'rp') + '">+</button>' +
       (D.menu === 'rp' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '</span>' : '') + '</span></span>' +
       row('term', 'Terminal', st(T, T && T.min)) + row('browser', 'Browser', st(B)) + '</div>';
@@ -11724,9 +11733,7 @@
       (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
       // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
       '<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
-      // ⋮ BESIDE THE BUTTONS (the docs: "If the pane has no button, select it from the ⋮ menu beside the buttons").
-      '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn cd-desk-more" data-desk="menu-more" id="cdDeskMore" aria-label="More panes" title="More panes" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">⋮</button>' +
-      (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '<button type="button" role="menuitem" data-desk="rp">' + (rpOpen() ? 'Hide side panel' : 'Show side panel') + '</button></span>' : '') + '</span>' +
+      // (No ⋮ menu any more, owner 2026-12-11: Terminal, Browser and the side panel each have their own button; shortcuts are in their hover titles.)
       ''; /* (the Browser opens from its 🌐 bubble, as on cloud chats; ⌘⇧B still does) */
   }
   const deskPaneItems = () => { const D = S.desk || {}; return [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join(''); };
@@ -13048,10 +13055,12 @@
     on('[data-uncomment]', 'click', (e) => { S.comments.splice(Number(e.currentTarget.dataset.uncomment), 1); draw(); });
     on('[data-rewind]', 'click', (e) => { S.rewindPick = false; rewind(Number(e.currentTarget.dataset.rewind), null, e.currentTarget.dataset.rewindQ ? { qid: e.currentTarget.dataset.rewindQ } : {}); });
     on('#cdTitleMore', 'click', () => { S.titleMenu = !S.titleMenu; draw(); });
-    on('#cdRcToggle', 'click', () => { S.titleMenu = false; draw(); rcToggle(S.project.id, !rcIsOn(S.project.id), S.project.title || ''); });
+    on('#cdRcToggle', 'click', () => { rcToggle(S.project.id, !rcIsOn(S.project.id), S.project.title || ''); });
     on('#cdRcPill', 'click', () => rcPanel(S.project));
-    on('#cdRename', 'click', () => { S.titleMenu = false; S.renaming = true; draw(); const i = root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } });
-    on('#cdShare', 'click', () => { S.titleMenu = false; draw(); shareDialog(); });
+    const startRename = () => { S.titleMenu = false; S.renaming = true; draw(); const i = root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } };
+    on('#cdTitleBar', 'click', startRename);
+    on('#cdTitleBar', 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startRename(); } });
+    on('#cdShare', 'click', () => { S.titleMenu = false; shareDialog(); });
     on('[data-fb-review]', 'click', (e) => fbAct('review', Number(e.currentTarget.dataset.fbReview)));
     on('[data-fb-send]', 'click', (e) => fbAct('send', Number(e.currentTarget.dataset.fbSend)));
     on('[data-fb-dismiss]', 'click', (e) => fbAct('dismiss', Number(e.currentTarget.dataset.fbDismiss)));
@@ -13060,18 +13069,25 @@
     on('[data-fb-tr]', 'change', (e) => { const st = fbState(Number(e.currentTarget.dataset.fbTr)); st.transcript = e.currentTarget.checked; const sc = e.currentTarget.closest('.cd-fbcard-form').querySelector('[data-fb-scope]'); if (sc) sc.disabled = !st.transcript; });
     on('[data-fb-scope]', 'change', (e) => { fbState(Number(e.currentTarget.dataset.fbScope)).scope = e.currentTarget.value; });
     on('[data-fb-f]', 'input', (e) => { const [k, f] = e.currentTarget.dataset.fbF.split(':'); const ev = S.events[Number(k)]; const st = fbState(Number(k)); st.edit = { title: ev.title || '', area: ev.area || '', details: ev.details || '', ...(st.edit || {}), [f]: e.currentTarget.value }; });
-    on('#cdTitleIn', 'keydown', async (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); S.renaming = false; return draw(); }
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      const v = e.currentTarget.value.replace(/\s+/g, ' ').trim();
+    // (One save for Enter and a click away; Esc and an empty name cancel. S.renaming is cleared first, so a blur after Enter or Esc does nothing.)
+    const saveTitle = async (raw) => {
+      if (!S.renaming) return;
+      const v = String(raw || '').replace(/\s+/g, ' ').trim();
       S.renaming = false;
       if (!v || v === (S.project.title || '')) return draw();
       const r = await call('/projects/' + encodeURIComponent(S.project.id), { method: 'POST', body: JSON.stringify({ title: v.slice(0, 80) }) });
       if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, title: r.data.project.title, titleCustom: true }; syncEntry(); drawSide(); }
       else S.error = (r.data && r.data.error) || 'The chat could not be renamed.';
       draw();
+    };
+    on('#cdTitleIn', 'keydown', async (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); S.renaming = false; return draw(); }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      return saveTitle(e.currentTarget.value);
     });
+    // (A click away saves; a redraw that replaces the box, e.g. while Coder works, is not a click away: the old box is gone then.)
+    on('#cdTitleIn', 'blur', (e) => { const el = e.currentTarget; setTimeout(() => { if (el.isConnected && document.activeElement !== el) saveTitle(el.value); }, 0); });
     const pickFile = () => { const f = root.querySelector('#cdFile'); if (f) f.click(); };
     on('#cdAttach', 'click', (e) => {
       if (GLOOPY || !S.project) return pickFile();

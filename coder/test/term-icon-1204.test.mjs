@@ -26,7 +26,7 @@ test("TI1 the page's code: the Terminal button is the >_ icon with its name and 
   assert.match(head, /<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal \(Ctrl\+`\)" aria-pressed="' \+ !!\(D\.term && D\.term\.open\) \+ '">' \+ ICON\.term \+ '<\/button>'/);
   assert.doesNotMatch(head, />Terminal<\/button>/, "no word on the button");
   assert.match(head, />Open in ▾<\/button>/, "Open in is as it was");
-  assert.match(head, />⋮<\/button>/, "the three dots are as they were");
+  assert.doesNotMatch(head, />⋮<\/button>/, "no three dots since 2026-12-11");
   assert.match(ui, /\[\['term', 'Terminal', 'Ctrl\+`'/, "the word stays in the panes' list");
   assert.match(ui, /term: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"[^']*><path d="M4 17l6-5-6-5M12 19h8"\/><\/svg>'/, "the page's own >_ icon");
   assert.ok(css.includes("#gfApp .cd-head .cd-hbtn.cd-term-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }"));
@@ -140,9 +140,11 @@ test("TI2 in the browser: the icon, no word, its name and tooltip, the side-pane
       assert.deepEqual(await size("#cdTermBtn"), [30, 30]);
       assert.deepEqual(await size("#cdTermBtn"), await size("#cdRpToggle"), "as big as the side-panel button");
       assert.deepEqual(await size("#cdTermBtn svg"), [16, 16]);
-      // Between "Open in" and the three dots, on one line.
+      // After "Open in", on one line (no three dots since 2026-12-11).
       const x = (s) => p.locator(s).boundingBox().then((b) => b.x);
-      assert.ok((await x("#cdOpenIn")) < (await x("#cdTermBtn")) && (await x("#cdTermBtn")) < (await x("#cdDeskMore")));
+      assert.ok((await x("#cdOpenIn")) < (await x("#cdTermBtn")));
+      assert.equal(await p.$("#cdDeskMore"), null);
+      assert.equal(await p.getAttribute("#cdTermBtn", "title"), "Terminal (Ctrl+`)");
       assert.equal(await p.textContent("#cdOpenIn"), "Open in ▾");
     }
     // A click opens the terminal; the button is pressed.
@@ -159,11 +161,7 @@ test("TI2 in the browser: the icon, no word, its name and tooltip, the side-pane
     await whole(p, TAG + "-open.png"); await bar(p, TAG + "-bar-open.png");
     if (!BEFORE) {
       assert.equal(await p.locator("#cdTermBtn svg").count(), 1, "still the icon");
-      // The word stays where it was: the three-dots menu and the Panes list.
-      await p.click("#cdDeskMore");
-      assert.match(await p.textContent(".cd-desk-menu [data-desk=term]"), /^Terminal/);
-      await p.keyboard.press("Escape");
-      if (await p.$(".cd-desk-menu")) await p.click("#cdDeskMore");
+      // The word stays in the Panes list.
       if (await p.$(".cd-rp-panes")) assert.match(await p.textContent(".cd-rp-panes"), /Terminal/);
     }
     // Another click closes it.
@@ -181,12 +179,12 @@ test("TI3 in the dark: the icon shows light on the dark bar, pressed too", skip,
     await settled(p);
     await whole(p, TAG + "-dark.png"); await bar(p, TAG + "-bar-dark.png");
     const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); return (m[0] * 299 + m[1] * 587 + m[2] * 114) / 1000; };
-    const look = () => p.evaluate(() => { const b = document.getElementById("cdTermBtn"), h = document.querySelector(".cd-head"); return { ink: getComputedStyle(b).color, bg: getComputedStyle(b).backgroundColor, page: getComputedStyle(document.body).backgroundColor, more: getComputedStyle(document.getElementById("cdDeskMore")).color }; });
+    const look = () => p.evaluate(() => { const b = document.getElementById("cdTermBtn"), h = document.querySelector(".cd-head"); return { ink: getComputedStyle(b).color, bg: getComputedStyle(b).backgroundColor, page: getComputedStyle(document.body).backgroundColor, more: getComputedStyle(document.getElementById("cdOpenIn")).color }; });
     const a = await look();
     assert.ok(lum(a.page) < 80, "the page is dark: " + a.page);
     assert.ok(lum(a.ink) > 120, "the icon is light: " + a.ink);
     if (!BEFORE) {
-      assert.equal(a.ink, a.more, "the same ink as the three dots");
+      assert.equal(a.ink, a.more, "the same ink as Open in");
       assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#cdTermBtn svg")).stroke), a.ink, "the icon takes the button's ink");
     }
     await p.click("#cdTermBtn");

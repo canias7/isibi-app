@@ -379,7 +379,7 @@ test("RT2 approving a plan does not rename a chat the owner named by hand: no 'R
     const { p, errors, saved, chats } = await site(browser, { runner: R.runner, scale: SCALE });
     await first(p);
     // THE OWNER NAMES THE CHAT, in the title's menu.
-    await p.click("#cdTitleMore"); await p.click("#cdRename");
+    await p.click("#cdTitleBar");
     await p.fill("#cdTitleIn", "LIVETEST2"); await p.press("#cdTitleIn", "Enter");
     await p.waitForFunction(() => (document.querySelector(".cd-title-bar") || {}).textContent === "LIVETEST2");
     assert.equal(await sideName(p, "local-shop1"), "LIVETEST2");

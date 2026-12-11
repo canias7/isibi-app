@@ -225,12 +225,14 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     assert.ok(tr >= pr, "inside the panel");
     assert.match(await p.textContent(".cd-rp-panes"), /Terminal\s*Minimized/);
     await shot(p, "2h-terminal-in-panel.png");
-    await p.click("#cdDeskMore");
-    await p.waitForSelector(".cd-desk-menu [data-desk=rp]");
-    assert.deepEqual(await p.$$eval(".cd-desk-menu [data-desk]", (b) => b.map((x) => x.textContent.replace(/[⌘⇧]|Ctrl.*$/g, "").trim())), ["Terminal", "Browser", "Hide side panel"]);
-    await p.click(".cd-desk-menu [data-desk=rp]");
+    // (No ⋮ menu since 2026-12-11: the side-panel button hides and shows it, its title says which.)
+    assert.equal(await p.$("#cdDeskMore"), null);
+    assert.equal(await p.getAttribute("#cdRpToggle", "title"), "Hide side panel");
+    assert.equal(await p.getAttribute(".cd-rp-panes [data-desk=term]", "title"), "Terminal (Ctrl+`)");
+    assert.match(await p.getAttribute(".cd-rp-panes [data-desk=browser]", "title"), /^Browser \((Ctrl|Cmd)\+Shift\+B\)$/);
+    await p.click("#cdRpToggle");
     await p.waitForFunction(() => !document.querySelector(".cd-rpanel") && document.getElementById("cdTerm").classList.contains("is-min") && !document.getElementById("cdTerm").classList.contains("is-inpanel"));
-    await p.click("#cdDeskMore"); await p.click(".cd-desk-menu [data-desk=rp]");
+    assert.equal(await p.getAttribute("#cdRpToggle", "title"), "Show side panel"); await p.click("#cdRpToggle");
     await p.waitForSelector("#cdTerm.is-inpanel");
     await p.click(".cd-rp-panes [data-desk=term]");
     await p.waitForFunction(() => !document.getElementById("cdTerm").classList.contains("is-min"));
