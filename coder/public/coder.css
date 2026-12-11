@@ -2280,6 +2280,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-nl-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: none; border-radius: 9px; padding: 6px 9px; cursor: pointer; font: 13.5px Inter, system-ui, sans-serif; color: #4b4740; max-width: 240px; }
 #gfApp .cd-nl-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-nl-chip:hover, #gfApp .cd-nl-chip.is-open { border-color: #e0dbd2; background: #fff; }
+#gfApp .cd-nl-fchip svg { flex: none; width: 15px; height: 15px; }
+#gfApp #cdNlGhTab { cursor: pointer; }
 #gfApp .cd-nl-caret { font-style: normal; font-size: 11px; color: #8a857c; }
 #gfApp .cd-nl-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; min-width: 240px; background: #fff; border: 1px solid #e6e2db; border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(13,27,42,.14); text-align: left; display: flex; flex-direction: column; gap: 1px; }
 #gfApp .cd-nl-envmenu { min-width: 280px; }
@@ -2353,6 +2355,11 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp.has-term.term-left { padding-right: 0; padding-left: var(--term-w, 0px); }
 #gfApp.has-term.term-bottom { padding-right: 0; padding-bottom: var(--term-h, 0px); }
 #gfApp.has-browser { padding-right: var(--br-w, 0px); box-sizing: border-box; }
+/* ALL FOUR PANES FLOAT ALIKE (owner, 2026-12-12, mock 44f): the chat narrows by the pane's room, the top bar stays full width. */
+#gfApp.has-pane .cd { padding-right: var(--pane-w, 0px); box-sizing: border-box; }
+body:has(#gfApp) .cd-tp .cd-tp-err { margin: 14px; padding: 10px 12px; border-radius: 8px; background: #fbf1ee; color: #a3361f; font: 13px/1.45 Inter, system-ui, sans-serif; }
+#gfApp.has-pane .cd > .cd-head { margin-right: calc(-1 * var(--pane-w, 0px)); }
+body:has(#gfApp) .cd-tp.is-float, #gfApp .cd-bw.cd-bw-local.is-dock, #gfApp .cd-sp { background: #ffffff; border: 1px solid #e8e5e0; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.08); overflow: hidden; }
 #gfApp .cd-desk-wrap { position: relative; display: inline-flex; }
 #gfApp .cd-desk-menu { left: auto; right: 0; min-width: 180px; }
 #gfApp .cd-desk-menu i { display: inline-block; width: 16px; font-style: normal; color: #8a8378; font-size: 11.5px; }
@@ -2407,6 +2414,7 @@ body:has(#gfApp) .cd-brw .cd-desk-srv .cd-ell { flex: 1; min-width: 0; overflow:
 body:has(#gfApp) .cd-brw .cd-desk-srv button, body:has(#gfApp) .cd-brw .cd-desk-all { border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; border-radius: 7px; padding: 3px 9px; font: 12px Inter, system-ui, sans-serif; cursor: pointer; }
 body:has(#gfApp) .cd-brw .cd-desk-all { align-self: flex-start; margin-top: 2px; }
 #gfApp .cd-bw-local .cd-desk-all { align-self: flex-start; margin-top: 2px; }
+#gfApp .cd-bw-local .cd-desk-srv button, #gfApp .cd-bw-local .cd-desk-all { border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; border-radius: 7px; padding: 3px 9px; font: 12px Inter, system-ui, sans-serif; cursor: pointer; }
 body:has(#gfApp) .cd-brw-view { position: relative; flex: 1; min-height: 0; background: #fff; }
 body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #8a8378; font: 13px Inter, system-ui, sans-serif; }
 /* SAVED LOCAL ENVIRONMENTS (2026-12-02): the selector's saved entries with their gear, the Worktree switch in the row, and
@@ -2960,6 +2968,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-row + .cd-sf-row { border-top: 1px solid #ebe8e3; }
 #gfApp .cd-sf-rh { color: #8a8884; font-size: 13.5px; }
 #gfApp .cd-sf-row.is-open .cd-sf-rh { color: #1f1e1d; }
+#gfApp .cd-sf-watch { margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: #1f1e1d; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+#gfApp .cd-sf-watch:hover { color: #000; }
 #gfApp .cd-sf-out.cd-sf-wf { font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.55; }
 #gfApp .cd-sf-ws + .cd-sf-ws { margin-top: 10px; }
 #gfApp .cd-sf-ws b { font-weight: 600; }
@@ -3034,9 +3044,21 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* THE TOP BAR'S PANE BUTTONS SHOW WHICH PANE IS OPEN (owner, 2026-12-11): a grey rounded square behind a darker icon. */
 #gfApp .cd-head .cd-hbtn.cd-term-btn.is-sel { width: 30px; height: 28px; border-radius: 7px; background: #e6e3de; color: #1f1d1a; }
 /* The Browser docked on the right, full height, like the terminal pane; the chat narrows to its left. */
-#gfApp .cd-bw.cd-bw-local.is-dock { border-radius: 0; box-shadow: none; border-left: 1px solid #e6e3de; z-index: 30; }
-#gfApp .cd-bw.cd-bw-local.is-dock .cd-bw-size { display: none; }
+#gfApp .cd-bw.cd-bw-local.is-dock { z-index: 30; }
 #gfApp .cd-bw.cd-bw-local.is-dock .cd-web-st.is-work i { background: #2f9e5b; }
+/* The Browser's header (owner, 2026-12-12, mock 44f): globe · address bar with "● Live" inside · ↻ · ×. */
+#gfApp .cd-bw-local .cd-brw-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #fff; border-bottom: 0; cursor: default; }
+#gfApp .cd-bw-local .cd-brw-globe { display: inline-flex; color: #6b6a66; flex: none; }
+#gfApp .cd-bw-local .cd-brw-globe svg { width: 15px; height: 15px; }
+#gfApp .cd-bw-local .cd-brw-head .cd-brw-url { align-items: center; height: 30px; padding: 0 6px 0 10px; background: #f3f1ed; border-radius: 8px; }
+#gfApp .cd-bw-local .cd-brw-head .cd-brw-url input { border: 0; background: transparent; outline: 0; font: 13px Inter, system-ui, sans-serif; color: #1f1e1d; padding: 0; height: 28px; }
+#gfApp .cd-bw-local .cd-brw-live { flex: none; border: 0; background: none; padding: 2px 4px; cursor: pointer; border-radius: 6px; }
+#gfApp .cd-bw-local .cd-brw-live:hover { background: #e9e6e0; }
+#gfApp .cd-bw-local .cd-brw-live .cd-web-st { display: inline-flex; align-items: center; gap: 4px; font: 11.5px Inter, system-ui, sans-serif; color: #8a8884; }
+#gfApp .cd-bw-local .cd-brw-live .cd-web-st i { width: 6px; height: 6px; border-radius: 50%; background: #c9c2b6; }
+#gfApp .cd-bw-local .cd-brw-live .cd-web-st.is-work { color: #2f9e5b; }
+#gfApp .cd-bw-local .cd-brw-head .cd-web-x { flex: none; width: 26px; height: 26px; border: 0; background: none; color: #6b6a66; border-radius: 6px; cursor: pointer; font-size: 14px; }
+#gfApp .cd-bw-local .cd-brw-head .cd-web-x:hover { background: #f1eee8; }
 /* ATTACHMENTS INSIDE THE BOX and the floating preview (owner, 2026-12-11). */
 #gfApp .cd-boxatt{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:4px 0 8px}
 #gfApp .cd-boxatt .cd-pics,#gfApp .cd-boxatt .cd-attach-list{display:contents}
@@ -3074,7 +3096,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-peek-page{width:300px;min-height:390px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12);padding:24px;box-sizing:border-box;display:flex;flex-direction:column}
 #gfApp .cd-peek-page pre{margin:0;flex:1;font:13px/1.6 Inter,system-ui,sans-serif;white-space:pre-wrap;color:#1f1e1d}
 #gfApp .cd-peek-pno{margin:12px 0 0;text-align:center;color:#8a857d;font-size:12px}
-#gfApp .cd-peek-pdf.is-real{display:block;padding:12px;min-height:0;overflow:auto;box-sizing:border-box}
+#gfApp .cd-peek-pdf.is-real{display:block;padding:12px;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;box-sizing:border-box}
 #gfApp .cd-peek-canvas{display:block;margin:0 auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
 #gfApp .cd-peek-nav{display:inline-flex;align-items:center;gap:6px;margin-left:auto;margin-right:8px;color:#5f5b54;font-size:13px;white-space:nowrap}
 #gfApp .cd-peek-nav button{width:28px;height:28px;border:1px solid #e2dfd8;border-radius:6px;background:#fff;color:#1f1e1d;font-size:18px;line-height:1;cursor:pointer}
@@ -3088,6 +3110,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sp-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 4px; }
 #gfApp .cd-sp-head b { font-weight: 600; font-size: 13.5px; }
 #gfApp .cd-sp-grey { color: #8a8884; font-size: 12.5px; }
+#gfApp .cd-sp-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-sp-nums { display: inline-flex; gap: 4px; font-size: 12px; }
 #gfApp .cd-sp .cd-add { color: #1f9d55; }
 #gfApp .cd-sp .cd-del { color: #c43c3c; }

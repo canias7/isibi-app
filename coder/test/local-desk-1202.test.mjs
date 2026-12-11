@@ -224,10 +224,12 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     if (await p.$eval("#cdTerm", (e) => !e.hidden)) await p.keyboard.press("Control+Backquote");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
     // The Browser (2026-12-03, owner: the cloud browser's window): opened from the 🌐 bubble, its title bar as the cloud
-    // window's; Dev servers in its ⋮ menu (launch.json), Start, the server's card in the chat, then Stop.
+    // window's; Dev servers behind its Live pill (launch.json; on its empty page too, 2026-12-12), Start, the server's card in the chat, then Stop.
     await p.click("#cdBrBtn");
     await p.waitForSelector("#cdBrowser.cd-bw:not([hidden])");
-    assert.match(await p.textContent("#cdBrowser .cd-bw-title"), /Browser/);
+    // (Its header since 2026-12-12, mock 44f: globe, one address bar with the Live/Closed pill inside, ↻, ×; no ‹ › ⋮ ⤢.)
+    assert.equal(await p.textContent("#cdBrowser .cd-bw-title"), "Closed↻✕");
+    for (const gone of ["[data-bn=back]", "[data-bn=forward]", "#cdBrwSize", ".cd-bw-name"]) assert.equal(await p.$("#cdBrowser " + gone), null, gone);
     await shot(p, "2b-browser-window.png");
     await p.click("#cdBrwMore");
     await p.waitForSelector("[data-desk=pv-start][data-desk-name=web]");

@@ -131,9 +131,17 @@ async function turnPages(p) {
   assert.ok((await ink()) > 50, "the page's words are drawn");
   const w = await p.$eval("#cdPeek canvas", (c) => [c.getBoundingClientRect().width, c.closest(".cd-peek-pdf").clientWidth]);
   assert.ok(w[0] > w[1] - 40 && w[0] <= w[1], "fitted to the width: " + w);
+  // (EVERY PAGE AT ONE SCALE, NO SIDEWAYS SCROLL, 2026-12-12: page 1 ran wider than the panel, page 2 came out smaller.)
+  const fit = () => p.$eval("#cdPeek canvas", (c) => { const w = c.closest(".cd-peek-pdf"), cs = getComputedStyle(w); return { cw: Math.round(c.getBoundingClientRect().width), inner: w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), sideways: w.scrollWidth > w.clientWidth }; });
+  const f1 = await fit();
+  assert.equal(f1.sideways, false, "no horizontal scroll on page 1");
+  assert.ok(Math.abs(f1.cw - f1.inner) <= 1, "page 1 fills the inner width: " + JSON.stringify(f1));
   await p.click("#cdPeek .cd-peek-next");
   await drawn(p, 2);
   assert.equal(await pageNo(p), "Page 2 of 2");
+  const f2 = await fit();
+  assert.equal(f2.cw, f1.cw, "page 2 at the same scale as page 1");
+  assert.equal(f2.sideways, false);
   assert.ok(await p.$eval("#cdPeek .cd-peek-next", (b) => b.disabled));
   await p.keyboard.press("ArrowLeft");
   await drawn(p, 1);
@@ -145,12 +153,14 @@ async function turnPages(p) {
 }
 
 test("PV3 browser: a PDF chip in the box and on a sent message shows the real pages; arrows turn them", skip, async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   try {
     const { p, errors } = await site(browser);
     const loaded = [], csp = [];
     p.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()); });
     p.on("request", (r) => { if (/pdfjs/.test(r.url())) loaded.push(new URL(r.url()).pathname); });
+    // (A classic scrollbar, as the desktop app on Windows and Linux has: the one that pushed page 1 wider than the panel.)
+    await p.addStyleTag({ content: "#cdPeek .cd-peek-pdf::-webkit-scrollbar{width:15px}#cdPeek .cd-peek-pdf::-webkit-scrollbar-thumb{background:#ccc}" });
     await p.setInputFiles("#cdFile", { name: "tour.pdf", mimeType: "application/pdf", buffer: twoPagePdf() });
     await p.waitForSelector("#cdForm .cd-file-chip:not(.is-up)");
     assert.match(await p.textContent("#cdForm .cd-file-chip"), /tour\.pdf\s*2 pages/);
@@ -164,6 +174,8 @@ test("PV3 browser: a PDF chip in the box and on a sent message shows the real pa
     await p.fill("#cdIn", "Read this");
     await p.press("#cdIn", "Enter");
     await p.waitForSelector(".cd-user-att .cd-file-chip");
+    // (The message shows at once since 2026-12-12, while the chat redraws for the turn: click its chip once the turn is done.)
+    await p.waitForFunction(() => document.body.textContent.includes("added once."));
     await p.click(".cd-user-att .cd-file-chip");
     await turnPages(p);
     assert.deepEqual(errors, []);

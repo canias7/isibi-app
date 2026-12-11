@@ -15,6 +15,25 @@ Three things you approved, following the reference app's desktop docs:
 
 Needs the next desktop build for saving and Show in Finder.
 
+## 2026-12-12: fixes from the live test in the desktop app
+
+What the live test in the real desktop app showed, now fixed:
+- **The four panes look the same.** Terminal, Changes, Browser and Files are all the same white floating card (rounded corners, thin border, soft shadow), 10px in from the window's edges, under the top bar, the same width and place. The chat narrows to their left; the top bar keeps its full width.
+- **The Browser's header is the approved one** (mock 44f): a globe, one address bar with "● Live" inside it, reload, close. Back, forward, the ⋮ menu, expand and the separate "Browser" title are gone. The dev servers now open from the "Live" pill, and show on the Browser's empty page.
+- **The Browser came back blank after another pane.** Opening it again after Files or Changes showed nothing; it now comes back.
+- **The terminal never stays blank without a reason.** If it can't start (its part of the app is missing or the shell refused), the pane says "The terminal couldn't start: …" with the reason. It starts in the chat's folder. On this computer, with the app from the code, its prompt shows; the blank pane from the live test did not happen again. The packed app's settings for the terminal (kept outside the app's archive, built for the app by the build button) were checked and are right.
+- **The Files pane's folder is one line**: `~/name`, `~/…/name`, or only the folder's name when it is outside your home folder, cut with "…" if it is long. The whole path shows on hover.
+- **A folder picked on the new-chat page shows clearly.** After "Trust folder" the repository list closes and the folder's name shows under the box with a folder icon. A click on it picks another folder; a click on "GitHub repository" shows the list again. (This is a folder chip under the box, which the 2026-12-11 decision had left out; a repository's pick still shows only in the picker.)
+- **Your message shows at once.** The first message of a new chat, and any message in a chat, shows straight away with its files and the working timer, instead of after a two-second blank.
+- **File sizes**: under 1 KB in bytes ("29 B"), under 10 KB with one decimal ("2.4 KB").
+- **PDF preview**: every page is fitted to the panel's width at the same size, with no sideways scroll bar.
+
+New tests: `coder/test/livefix2-1212.test.mjs`, two in `coder/desktop/test/desk.test.mjs` (DK5d, DK5e), and the PDF test now checks the size of each page.
+
+## 2026-12-12: one steps line per turn in a real local chat, the browser's summary, no second Changes card
+
+The live test in the desktop app showed three things, now fixed. First, Coder's words and the ask cards between steps split a turn into separate rows ("Ran 1 command ›", "Created 1 file +3 ›"). Now every step of a turn goes into ONE line, placed where the first step was. While the turn runs, that line shows the current step with one timer. When it ends, it turns into a grey summary such as "Ran 1 command, created 1 file +3 ›". Coder's words stay above and below it. Second, browser steps now read "Used the browser 2 times ›", with rows like "Opened https://example.com" plus a Watch link, and "Read the page text". The Browser pane no longer opens by itself: Watch or the globe opens it. Third, the CHANGES card no longer repeats under every answer. It shows in the chat only for files that no files card in that chat already lists. New test: coder/test/live-turn-1212.test.mjs plays a real-shaped local turn through the page.
+
 ## 2026-12-11: the desktop build's own tests, fixed
 
 The first desktop build of the night stopped before making the apps. Two of the app's own tests were behind: one keeps the list of what the page may ask the app, and it did not yet have the three new read-only calls for the Files and Changes panes; and on the Windows build machine, the worktree tests compared a short Windows folder name (RUNNER~1) with the long one. Both are fixed; nothing in the app itself changed.
