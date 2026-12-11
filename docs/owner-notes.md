@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — Tool sizes list updated
+
+The Tools page's size list was out of date after today's new GitHub tools, which failed the deploy check. It is regenerated now.
+
 ## 2026-12-11: The desktop app opens on the sign-in box only
 
 - **What you asked:** in the desktop app, signed out, skip the landing page and show only the sign-in box, also after
