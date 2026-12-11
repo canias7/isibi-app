@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: Output tokens on the turn's line
+
+The grey line over the chat box now reads like Claude Code's: "5s · ↓ 1.1k tokens". After each Grok call in the turn, Coder adds up the output tokens Grok reports and sends the running total to the page (Grok gives the count per call, not while it types, so it jumps after each call). Under 1,000 it shows "640 tokens", from 1,000 "1.1k tokens". Until the first count arrives only the time shows. Still no spinner, dots or Esc hint, and the line goes when the turn ends. Tests: coder/test/tokens-1211.test.mjs.
+
 ## 2026-12-11: Question card restyled (mockups 41bq and 41cn)
 
 When Coder asks a multiple-choice question, each choice is a row with a round button, its name in bold and its explanation in grey under it, with thin lines between rows, in a white card with rounded corners. Other keeps its own "Type your own answer" box with a 0/2000 count inside it. The "Type my own answer" link at the bottom is gone (Other does the same job), and so is the "Notes:" box that was always showing. Instead, once you pick a choice, a small "Add notes" box (same look, its own count) appears under that choice only, and moves if you pick another; the notes still go with your answer as before. Both boxes grow taller as you type, with no scrolling inside. Skip and Submit sit on the right; Submit is black with a small grey "Ctrl ↵". The boxes now take up to 2,000 characters each. Tests: coder/test/qcard-1211.test.mjs, and the older card tests updated.

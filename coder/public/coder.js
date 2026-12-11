@@ -5264,14 +5264,21 @@
     return '';
   }
   // THE TURN'S LINE OVER THE CHAT BOX (owner-approved 2026-12-11, the final step video): "5s" while Coder works, no spinner,
-  // no rotating words; gone when the turn ends. (The page is not given the turn's output tokens, so only the time shows.)
+  // no rotating words; gone when the turn ends. "5s · ↓ 1.1k tokens" once the agent's first `tokens` event (the turn's
+  // running output tokens) has come (2026-12-11).
   function turnLineHTML() {
     if (GLOOPY || !S.running || S.ending) return '';
     let u = -1; S.events.forEach((e, i) => { if (e.type === 'user') u = i; });
     const ev = u >= 0 ? S.events[u] : null;
     if (!S.workFrom || S.workFrom.k !== u) S.workFrom = { k: u, at: Date.now() };
     const from = Math.max(ev && Number(ev.at) > 0 && Number(ev.at) <= Date.now() ? Number(ev.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
-    return '<div class="cd-turnline" role="status" aria-label="Coder is working">' + secsHTML(from) + '</div>';
+    let tk = 0; for (let i = S.events.length - 1; i > u; i--) { const e = S.events[i]; if (e && e.type === 'tokens') { tk = Number(e.out) || 0; break; } }
+    return '<div class="cd-turnline" role="status" aria-label="Coder is working">' + secsHTML(from) + (tk > 0 ? '<span class="cd-turntok"> · ↓ ' + tokensText(tk) + '</span>' : '') + '</div>';
+  }
+  function tokensText(n) {
+    if (n < 1000) return n + ' tokens';
+    const k = Math.round(n / 100) / 10;
+    return (k >= 100 ? Math.round(k) : k) + 'k tokens';
   }
   const workingHTML = (lastUser) => waitHTML(lastUser);
   // A STEP RUNNING BEFORE CODER'S FIRST WORDS: its short description (or what it runs), live, with its seconds.
