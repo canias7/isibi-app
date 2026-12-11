@@ -1184,9 +1184,10 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   assert.match(h, /<b>Coder's plan<\/b>/);
   assert.match(h, /<p class="cd-perm-q">Would you like to proceed\?<\/p>/);
   // (Since 2026-12-08, the reference app's three choices in its own words: test/exitplan-1208.test.mjs.)
-  assert.match(h, /data-perm-choice="auto"><kbd>1<\/kbd><span>Yes, and use Auto<\/span>/);
-  assert.match(h, /data-perm-choice="acceptEdits"><kbd>2<\/kbd><span>Yes, manually approve edits<\/span>/);
-  assert.match(h, /data-perm-choice="no"><kbd>3<\/kbd><span>No, keep planning<\/span>/);
+  // (2026-12-11, mockup 41-two: two choices only.)
+  assert.match(h, /data-perm-choice="acceptEdits"><kbd>1<\/kbd><span>Yes, and use Auto<\/span>/);
+  assert.match(h, /data-perm-choice="no"><kbd>2<\/kbd><span>No, keep planning<\/span>/);
+  assert.doesNotMatch(h, /manually approve/);
   assert.match(h, /<p class="cd-plan-keys">Ctrl\+Shift\+M to approve with Auto · Esc to keep planning · Ctrl\+G to edit the plan in your editor<\/p>/);
   assert.match(h, /placeholder="Tell Coder what to change"/);
   assert.match(h, /<code>cartTotal\(\)<\/code>/);

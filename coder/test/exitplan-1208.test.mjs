@@ -390,7 +390,7 @@ test("E5 a turn cut off while in Plan, taken up after the chat left Plan, stops 
 });
 
 test("E6 no user-visible words name the reference app", () => {
-  for (const w of ["Yes, and use Auto", "Yes, manually approve edits", "Yes, clear context (planning used ", "Yes, and switch to Auto for this session", "to approve with Auto", "Implement the following plan:"]) assert.ok(PAGE_JS.includes(w), w);
+  for (const w of ["Yes, and use Auto", "Yes, clear context (planning used ", "Yes, and switch to Auto for this session", "to approve with Auto", "Implement the following plan:"]) assert.ok(PAGE_JS.includes(w), w);
   const shown = PAGE_JS.split("\n").filter((l) => /Yes, clear context|Offer to clear context|to approve with Auto|Yes, and use Auto/.test(l));
   for (const l of shown) assert.doesNotMatch(l.replace(/\/\/.*$/, "").replace(/the reference app/g, ""), /Claude|Anthropic/);
 });
