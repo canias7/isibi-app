@@ -1420,7 +1420,40 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-title-menu { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: 4px; min-width: 120px; padding: 4px; border-radius: 8px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 #gfApp .cd-title-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13.5px; }
 #gfApp .cd-title-menu button:hover { background: #f3f0ea; }
-#gfApp .cd-title-in { font: inherit; font-size: 14.5px; font-weight: 600; max-width: 34ch; padding: 2px 6px; border-radius: 6px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; }
+/* INLINE RENAME (2026-12-11): the title becomes a box in place, same font; a small grey hint sits under it. */
+#gfApp .cd-title-bar[role="button"] { cursor: text; border-radius: 6px; padding: 2px 6px; margin: 0 -6px; }
+#gfApp .cd-title-bar[role="button"]:hover { background: rgba(127,127,127,.12); }
+#gfApp .cd-title-edit { position: relative; display: inline-flex; flex: 0 2 auto; min-width: 12ch; }
+#gfApp .cd-title-in { font: inherit; font-size: 14.5px; font-weight: 600; width: 30ch; max-width: 100%; padding: 2px 6px; border-radius: 6px; border: 1.5px solid #0d1b2a; background: #fff; color: #0d1b2a; outline: none; }
+#gfApp .cd-title-hint { position: absolute; top: 100%; left: 2px; margin-top: 3px; font-size: 11px; font-weight: 400; color: #8a8a8a; white-space: nowrap; pointer-events: none; z-index: 5; }
+#gfApp .cd-dir-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12.5px; max-width: 320px; }
+#gfApp .cd-dir-row .cd-ell { flex: 1; min-width: 0; }
+/* THE RIGHT-HAND GROUP starts at the env pill or Remote Control (2026-12-11). */
+#gfApp .cd-head > .cd-envp-wrap, #gfApp .cd-head > .cd-rc-sw-wrap { margin-left: auto; }
+#gfApp .cd-head > .cd-envp-wrap + .cd-rc-sw-wrap { margin-left: 0; }
+/* THE CHAT'S SAVED ENVIRONMENT: a grey pill and its card (2026-12-11). */
+#gfApp .cd-envp-wrap { position: relative; flex: 0 1 auto; min-width: 0; display: inline-flex; }
+#gfApp .cd-envpill { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; padding: 3px 10px; border: 0; border-radius: 999px; background: #ecebe8; color: #3d3a35; font: inherit; font-size: 13px; cursor: pointer; }
+#gfApp .cd-envpill:hover, #gfApp .cd-envpill[aria-expanded="true"] { background: #e2e0dc; }
+#gfApp .cd-envc { position: absolute; top: 100%; right: 0; z-index: 40; margin-top: 6px; width: 300px; padding: 12px 14px; border-radius: 10px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; box-shadow: 0 8px 24px rgba(0,0,0,.15); font-size: 13px; }
+#gfApp .cd-envc-name { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 8px; }
+#gfApp .cd-envc-h { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: #6b6760; }
+#gfApp .cd-envc-f { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+#gfApp .cd-envc-f i { font-style: normal; font-size: 11px; color: #8a8a8a; }
+#gfApp .cd-envc-v { display: block; padding: 1px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+#gfApp .cd-envc-none { color: #8a8a8a; }
+#gfApp .cd-envc-hr { border: 0; border-top: 1px solid #ebe7e0; margin: 12px 0 10px; }
+#gfApp .cd-envc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#gfApp .cd-envc-foot span { color: #8a8a8a; font-size: 12px; }
+#gfApp .cd-envc-foot button { white-space: nowrap; flex: 0 0 auto; }
+/* REMOTE CONTROL: the words and an on/off switch in the bar (2026-12-11). */
+#gfApp .cd-rc-sw-wrap { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+#gfApp .cd-rc-sw { position: relative; width: 30px; height: 17px; flex: 0 0 30px; padding: 0; border: 0; border-radius: 999px; background: #cfcdc9; cursor: pointer; transition: background .15s; }
+#gfApp .cd-rc-sw[aria-checked="true"] { background: #1a7f37; }
+#gfApp .cd-rc-sw i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+#gfApp .cd-rc-sw[aria-checked="true"] i { left: 15px; }
+/* SHARE, AN ICON-ONLY BUTTON left of Open in (2026-12-11). */
+#gfApp .cd-share-btn { flex: 0 0 auto; margin-left: -2px; display: inline-flex; align-items: center; justify-content: center; padding: 4px 7px; }
 #gfApp .cd-head:has(> .cd-title-in) > .cd-title-bar { display: none; }
 /* LIKE THE REFERENCE APP ON THE WEB (the owner's recording, 2026-11-15), Coder only (#gfApp): the grey "Working… 3s" line; the small
    grey row under each message (✓ Just now, copy, rewind; under an answer copy, thumbs up and down, the time); the panel on

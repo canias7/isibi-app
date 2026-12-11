@@ -258,14 +258,14 @@ test("RC11 browser (desktop): the switch asks once (Esc is no), the pill goes on
   try {
     const { p, errors } = await site(browser, { init: desktopBridge(true) });
     await p.click('.gf-item[data-chat="local-rc1"]');
-    await p.waitForSelector("#cdTitleMore");
-    await p.click("#cdTitleMore"); await p.click("#cdRcToggle");
+    await p.waitForSelector("#cdRcToggle");
+    await p.click("#cdRcToggle");
     await p.waitForSelector(".cd-sure-box");
     assert.match(await p.textContent(".cd-sure-box"), /Your chat keeps running on this computer\. Your phone is only a window into it\./);
     await p.keyboard.press("Escape");
     await p.waitForFunction(() => !document.querySelector(".cd-sure-box"));
     assert.equal(await p.evaluate(() => window.__rc.filter((x) => x[0] === "connect").length), 0, "Esc is no");
-    await p.click("#cdTitleMore"); await p.click("#cdRcToggle");
+    await p.click("#cdRcToggle");
     await p.click(".cd-sure-yes");
     await p.waitForSelector("#cdRcPill.is-on", { timeout: 10000 });
     assert.equal(await p.textContent("#cdRcPill"), "Remote on");
@@ -291,7 +291,7 @@ test("RC12 browser (desktop): a failed connection shows its reason in red on the
   try {
     const { p, errors } = await site(browser, { init: desktopBridge(false) });
     await p.click('.gf-item[data-chat="local-rc1"]');
-    await p.waitForSelector("#cdTitleMore");
+    await p.waitForSelector("#cdRcToggle");
     await p.fill("#cdIn", "/remote-control"); await p.press("#cdIn", "Enter");
     await p.click(".cd-sure-yes");
     await p.waitForSelector("#cdRcPill.is-failed", { timeout: 10000 });
@@ -356,7 +356,7 @@ test("RC15 browser (desktop): /rc <name> renames the chat (as /rename does), and
   try {
     const { p, errors, renames } = await site(browser, { init: desktopBridge(true) });
     await p.click('.gf-item[data-chat="local-rc1"]');
-    await p.waitForSelector("#cdTitleMore");
+    await p.waitForSelector("#cdRcToggle");
     await p.fill("#cdIn", "/rc Cart on phone"); await p.press("#cdIn", "Enter");
     await p.click(".cd-sure-yes");
     await p.waitForSelector("#cdRcPill", { timeout: 10000 });

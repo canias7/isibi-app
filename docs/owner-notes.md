@@ -11,6 +11,18 @@ The small chip under the chat box that reopened a page the chat had published (f
 ## 2026-12-11 — Chat menu: Rename, Pin, Delete; wider sidebar
 
 The ··· menu on a chat in the sidebar now has Rename, Pin, a line, then Delete in red. Rename turns the chat's name into a box right in the sidebar: Enter or clicking away saves, Esc cancels, 80 characters at most. Pin moves the chat into a "Pinned" group above Recents (the menu then says Unpin); pins are kept in this browser. Delete asks "Delete this chat? This can't be undone." with Cancel and Delete, and still says what stays on disk or on GitHub. Archive is gone from the menu and the × on each row is gone; chats archived before still show under "Archived (N)". The sidebar is a little wider: 300px instead of 272px. Tests: rowmenu-1211 RM0-RM6; chatlist-1211 CL2 and CL4, and the delete steps in cc-way, cc-remove-fail, frontend-audit, local-fixes-1203 and no-worktree-ui-1205 now go through the menu.
+## 2026-12-11 — The chat's top bar: rename in place, Share icon, Remote Control switch
+
+- Click the chat's name to rename it right there: it turns into a white box with the name selected and a small grey hint under it ("Enter to save · Esc to cancel"). Enter or clicking away saves, Esc cancels, an empty name cancels.
+- The name in the bar shows at most 30 characters, then "…". Hover shows the full name, and the rename box has all of it. Names can still be up to 80 characters; the sidebar is unchanged.
+- Share is now a small icon button (an arrow up out of a tray) right after the chat's name, so it follows the name's end. It opens the same Share chat window as before.
+- The ▾ menu next to the name is gone. Remote Control is now the words "Remote Control" with an on/off switch in the bar (grey off, green on). It turns Remote Control on or off the same way the menu did, first-time explainer included.
+- The right-hand side panel (Environment, Panes, the round Browser button) and its show/hide button are gone. The chat uses the room, centred as before. The Changes card now shows in the chat, under the latest messages, and its buttons work as before. Folders added with /add-dir or "Add another folder…" are listed, each with ✕, in the folder chip's menu under the box.
+- A globe button after the >_ terminal button opens the Browser ("Browser (Ctrl+Shift+B)" on hover, Cmd on Mac).
+- A chat started from a saved environment shows a small grey pill with its name before Remote Control. Clicking it opens a card: its folders (the first marked "main"), its environment variables' names only (never their values), "Changes apply to new chats" and an Edit environment button. Esc or a click outside closes it. A chat from "This computer" has no pill.
+- On the right, in order: environment pill (if any), Remote Control switch, >_, globe, Open in ▾.
+- The ⋮ (three dots) menu is gone; Terminal and Browser have their own buttons, with their shortcuts on hover. The keyboard shortcuts still work.
+- Tests: titlebar-1211 TB1–TB8; rename-chat, batch19, cc-way-batch7, retestfix-1204, frontend-audit, remote-control-1210, local-desk-1202, term-icon-1204, local-pr-1203, page-faults-1205, read-mcpres-1209, cc-web-look and coder.test updated; BL7 and PF5 (the round Browser button) are skipped since that button is gone.
 
 ## 2026-12-11 — "Initialized session" line removed from chats
 

@@ -78,8 +78,9 @@ test("RN2 POST /projects/:id renames the owner's own chat: 1-80 characters of pl
 test("RN3 the page: the title's ▾ menu with Rename (inline edit, Enter saves, Esc cancels), Coder's 'Renamed chat' step, the new name live; styles only under #gfApp", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(js, /id="cdTitleMore"[^\n]*▾/);
-  assert.match(js, /role="menuitem" id="cdRename">Rename</);
+  assert.doesNotMatch(js, /id="cdTitleMore"/, "no ▾ menu by the title (2026-12-11)");
+  assert.doesNotMatch(js, /id="cdRename"/, "Rename left the menu: a click on the title renames (2026-12-11)");
+  assert.match(js, /on\('#cdTitleBar', 'click', startRename\)/);
   assert.match(js, /on\('#cdTitleIn', 'keydown'[\s\S]{0,200}e\.key === 'Escape'[\s\S]{0,200}e\.key !== 'Enter'/);
   assert.match(js, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\), \{ method: 'POST', body: JSON\.stringify\(\{ title:/);
   assert.match(js, /e\.type === 'renamed'\) out\.push\([^\n]*Renamed chat/);

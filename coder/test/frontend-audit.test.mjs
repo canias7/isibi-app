@@ -262,15 +262,9 @@ test("FA10 Esc and a click outside close the title menu and the row menu (the En
     const { page, errors } = await openPage(browser, {
       api: (m, path) => (path === "/api/coder/projects/c1/env" ? { envId: "e1", name: "Staging", environments: [{ id: "e1", name: "Staging" }], script: "", vars: [], varsText: "", secrets: [], network: { mode: "full", hosts: [] } } : undefined),
     });
-    await page.waitForSelector("#cdTitleMore", { timeout: 15000 });
-    await page.click("#cdTitleMore");
-    await page.waitForSelector(".cd-title-menu");
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(() => !document.querySelector(".cd-title-menu"));
-    await page.click("#cdTitleMore");
-    await page.waitForSelector(".cd-title-menu");
-    await page.mouse.click(700, 500);
-    await page.waitForFunction(() => !document.querySelector(".cd-title-menu"), null, { timeout: 2000 });
+    // (2026-12-11: the title's ▾ menu holds only Remote Control, so a chat on the web has none; its close is tested in remote-control-1210.)
+    await page.waitForSelector("#cdTitleBar", { timeout: 15000 });
+    assert.equal(await page.$("#cdTitleMore"), null, "no empty ▾ menu");
     await shot(page, "H-after-title-menu-closed.png");
     await page.hover('.gf-item[data-chat="c1"]');
     await page.click('[data-rowmenu="c1"]');

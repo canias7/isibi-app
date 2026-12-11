@@ -2279,7 +2279,7 @@ test("CD82 (owner 2026-11-06) the chat's top bar stays on one line on a computer
   assert.match(css, /@media \(min-width: 761px\) and \(max-width: 1099px\) \{\s*\.gf-app \.cd-head > \.cd-repo-bar \{ flex: 0 1 auto;/, "the repository only on narrow windows");
   assert.match(css, /\.cd-ell \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; \}/);
   const js = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(js, /<b class="cd-title-bar" title="' \+ esc\(title\) \+ '">/);
+  assert.match(js, /<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" title="' \+ esc\(title\) \+ '">' \+ esc\(shortTitle\(title\)\)/);
   assert.match(js, /<span class="cd-repo-bar" title="' \+ esc\(p\.repo\) \+ '">' \+ ICON\.gh \+ '<span class="cd-ell">' \+ esc\(p\.repo\)/);
   assert.match(js, /<span class="cd-branch" title="' \+ esc\(p\.branch\) \+ '">' \+ ICON\.branch \+ '<span class="cd-ell">' \+ esc\(p\.branch\)/);
   // Phones keep their own layout (the owner: don't worry about the phone layout).

@@ -283,8 +283,7 @@ test("MISS-54 the page: Share in the chat's ▾ menu, Private or Public with Cla
   try {
     const { page, st, errors } = await openChat(browser, project, events);
     await page.route("https://gofarther.test/api/coder/projects/c1/share", (route) => { st.posts.push("share " + route.request().postData()); return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, visibility: JSON.parse(route.request().postData()).visibility, project: { ...project, visibility: JSON.parse(route.request().postData()).visibility } }) }); });
-    await page.waitForSelector("#cdTitleMore", { timeout: 15000 });
-    await page.click("#cdTitleMore");
+    await page.waitForSelector("#cdShare", { timeout: 15000 });
     await page.click("#cdShare");
     await page.waitForSelector(".cd-share");
     assert.match(await page.textContent(".cd-share"), /Share chat.*Private.*Only you can see this chat\..*Public.*Anyone signed in to Coder can open the link\..*Check your chat before sharing\. Chats may contain code and credentials from your private projects\./s);
