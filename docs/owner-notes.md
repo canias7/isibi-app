@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: one more test that failed only on the deploy machine
+
+The third live deploy stopped on HK4, which checks that a helper card's "Show command" box uses the code font. On the busy deploy machine it checked before the page's style sheet had arrived, so it saw no font at all. It now waits for the styles first.
+
 ## 2026-12-11: a test that failed only on the busy deploy machine
 
 The live deploy stopped on one test (PF4), which checks that nothing on the page is redrawn when the window gets focus back. It passed every time on our side. On the deploy machine, something the page was still loading at the start was counted as a redraw. The test now waits for the page to finish loading before it starts watching, and if it ever fails again it names what was added.

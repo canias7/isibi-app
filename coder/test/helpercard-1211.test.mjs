@@ -160,6 +160,8 @@ test("HK4 Show command opens the whole command in a grey mono box and becomes Hi
     assert.equal(await p.locator('.cd-pl[data-perm="p1"] .cd-pl-tog').innerText(), "Hide command");
     const pre = p.locator('.cd-pl[data-perm="p1"] .cd-pl-more pre');
     assert.match(await pre.innerText(), /--glob '!node_modules' src\/ lib\//);
+    // On a busy machine the style sheet can land a moment after the box (the deploy of 2026-12-11): wait for it.
+    await p.waitForFunction(() => { const el = document.querySelector('.cd-pl[data-perm="p1"] .cd-pl-more pre'); return el && getComputedStyle(el).fontFamily !== ""; }, null, { timeout: 10000 }).catch(() => {});
     const st = await pre.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).fontFamily]);
     assert.notEqual(st[0], "rgba(0, 0, 0, 0)"); assert.match(st[1], /Mono|monospace/);
     // The grey box first, then the question, then the buttons.
