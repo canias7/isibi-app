@@ -385,16 +385,26 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   h = html({ ...S0, askOwn: { p1abcdef: true } });
   assert.match(h, /cd-ask is-typing/); assert.match(h, /Type your answer in the box below/); assert.doesNotMatch(h, /cd-ask is-live/);
   h = html({ running: false, project: { id: "c1" } }, [card, { type: "permanswer", pid: "p1abcdef", choice: "answers", picks: [{ options: [1] }, { options: [0], other: "Apple" }] }]);
-  assert.match(h, /^<div class="cd-ask is-many" data-ask="0">/);
-  assert.match(h, /value="1" checked disabled><span class="cd-ask-t"><b>SQLite<\/b>/);
-  assert.match(h, /value="0" checked disabled><span class="cd-ask-t"><b>Email<\/b>/);
-  assert.match(h, /<b>Other<\/b><small>Apple<\/small>/);
-  assert.match(h, /<div class="cd-perm-done"><span class="cd-perm-ok">✓ Answered<\/span><\/div>$/);
+  // (Answered: one line per question in the chat, the full card only inside its popup's template: the owner, 2026-12-11.)
+  assert.match(h, /^<div class="cd-qlines" data-qline="0">/);
+  const tpl = h.slice(h.indexOf('<template class="cd-qline-full">'));
+  assert.match(tpl, /<div class="cd-ask is-many" data-ask="0">/);
+  assert.match(tpl, /value="1" checked disabled><span class="cd-ask-t"><b>SQLite<\/b>/);
+  assert.match(tpl, /value="0" checked disabled><span class="cd-ask-t"><b>Email<\/b>/);
+  assert.match(tpl, /<b>Other<\/b><small>Apple<\/small>/);
+  assert.match(tpl, /<div class="cd-perm-done"><span class="cd-perm-ok">✓ Answered<\/span><\/div><\/template>/);
+  assert.match(h, /<b class="cd-qline-a">SQLite<\/b><span class="cd-qline-ok"[^>]*>✓<\/span>/);
+  assert.match(h, /<b class="cd-qline-a">Email, Apple<\/b>/, "multi-select comma-joined, Other's text");
+  assert.equal((h.match(/class="cd-qline"/g) || []).length, 2, "one line per question");
+  assert.equal((h.match(/data-qline-show/g) || []).length, 1);
   assert.doesNotMatch(h, /cd-ask-btns|Needs your input/);
   h = html({ running: true, project: { id: "c1" } }, [card, { type: "permanswer", pid: "p1abcdef", choice: "chat" }]);
-  assert.match(h, /✓ Answered in the chat<\/span><\/div>$/, "answered by a message, while the job goes on");
+  assert.match(h, /<b class="cd-qline-a">Answered in the chat<\/b>/, "answered by a message, while the job goes on");
+  h = html({ running: false, project: { id: "c1" } }, [card, { type: "permanswer", pid: "p1abcdef", choice: "skip" }]);
+  assert.match(h, /<span class="cd-qline-a is-none">Skipped<\/span>/); assert.doesNotMatch(h.slice(0, h.indexOf('<template')), /cd-qline-ok/, "no check when skipped");
   const old = { type: "question", text: "Which name?", options: ["one.txt", "two.txt"] };
   assert.match(html({ running: false, project: { id: "c1" } }, [old]), /^<div class="cd-ask is-live" data-ask="0">[\s\S]*data-ask-go="0">Submit <kbd>/, "an older card, live once the job ended");
+  assert.match(html({ running: false, project: { id: "c1" } }, [old, { type: "user", text: "two.txt" }]), /^<div class="cd-qlines"[\s\S]*<b class="cd-qline-a">two\.txt<\/b>/, "an old chat's answered card, one line too");
   assert.doesNotMatch(html({ running: true, project: { id: "c1" } }, [old]), /is-live/);
   // (An older card's answer is still its labels, as a message: askReply, from the choices' places.)
   assert.equal(helpers.askReply({ qs: helpers.askQuestions(old), answers: [{ picked: ["1"], other: "" }] }), "two.txt");

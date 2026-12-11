@@ -332,7 +332,7 @@ test("RT1b a question card and a plan card left waiting by Stop say Stopped, wit
   await p.click("#cdStop");
   await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
   assert.deepEqual(await liveCards(p), NONE_LIVE);
-  assert.match(await p.textContent(".cd-ask + .cd-perm-done"), /Stopped/, "the question card");
+  assert.match(await p.textContent(".cd-qline"), /Stopped/, "the question card, one line (2026-12-11)");
   assert.match(await p.textContent(".cd-plan .cd-perm-done"), /Stopped/, "the plan card");
   assert.equal(await p.locator(".cd-ask input:not([disabled])").count(), 0, "its choices cannot be changed");
   await shot(p, "1d-question-and-plan-stopped");

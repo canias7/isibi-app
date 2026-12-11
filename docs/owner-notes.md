@@ -8,6 +8,13 @@ log (81,000 lines) is in git history.
 ## 2026-12-11: Agent (helpers) is always allowed
 
 The Agent row is gone from the Tools page, and Coder never asks before starting a helper, in Plan or Auto. An old saved Ask or Never for Agent is ignored (kept, not deleted). A rule you write yourself, like an `Agent` deny or ask rule in settings, still applies, and the tools the helpers use still follow their own rows. Tests in `coder/test/agent-deny-1207.test.mjs` (AD2, AD4), `tools-numbers-1207.test.mjs` (TN2, TN3) and the Tools page tests.
+## 2026-12-11 — An answered question is one line
+
+- Once you answer (or skip) a question card, the big greyed card and its "Answered" line are gone. In their place is one
+  quiet line per question: its tag, the question, an arrow, your answer in bold (several picks joined with commas, what you
+  typed under Other) and a green check. Skipped shows "Skipped" in grey, with no check.
+- A small "Show" at the end opens the full card in a popup over the page, with every option and your pick marked. Close it
+  with the X, Esc or a click outside. The chat itself never grows, so nothing after it moves. Old chats show the same way.
 
 ## 2026-12-11: the "Needs your input" line is quieter
 
