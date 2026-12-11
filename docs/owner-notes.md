@@ -5,6 +5,9 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: Names cut with "…" keep at least 10 characters
+
+The line under the chat box (repository and branch), the new-chat repository chip and the folder chip no longer squeeze a name down to a few letters: a name of 10 characters or fewer (like "main") is never cut, and a longer one always shows at least 10 characters before the "…". Test: coder/test/trunc-1211.test.mjs (in the browser, at 1280px and 360px).
 ## 2026-12-11: All code text uses Geist Mono
 
 Every place the page shows code or commands (code blocks, the shell box, file names, the terminal, the logo feed) now uses the Geist Mono font first, the same one code blocks already used. Only the font lines changed. Test: coder/test/mono-1211.test.mjs.

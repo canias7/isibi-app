@@ -2843,7 +2843,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* A local GitHub chat's line under the box: repository, then branch with its pull request status (2026-12-11). */
 #gfApp .cd-ghline { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; padding: 0 8px; font: 13px Inter, system-ui, sans-serif; color: #4b5563; }
 #gfApp .cd-ghline > svg { flex: none; width: 14px; height: 14px; }
-#gfApp .cd-ghline-br { display: inline-flex; align-items: center; gap: 4px; min-width: 0; margin-left: 6px; }
+#gfApp .cd-ghline-br { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; margin-left: 6px; }
 #gfApp .cd-prst, #gfApp .cd-pr-ic { display: inline-flex; flex: none; }
 #gfApp .gf-kind-github .cd-pr-ic { width: 13px; height: 13px; }
 /* THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the sidebar gives way to the settings' own left menu; the picked
@@ -2926,3 +2926,15 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-hd-out { margin-top: 8px; background: #f1efeb; border: 0; border-radius: 6px; padding: 9px 12px; font: 12px/1.6 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; overflow-x: auto; }
 #gfApp .cd-hd-c, #gfApp .cd-hd-o { white-space: pre-wrap; overflow-wrap: anywhere; }
 #gfApp .cd-hd-all { margin-top: 4px; color: #6b6a66; font: 12px Inter, system-ui, sans-serif; text-decoration: underline; }
+
+/* NAMES CUT WITH "…" (owner, 2026-12-11): a name of 10 characters or fewer is never cut; a longer one keeps at least 10
+   characters before the "…". Used by the repository / branch line under the box, the new-chat repo chip and the folder chip. */
+#gfApp .cd-ell-short, #gfApp .cd-nl-chip span.cd-ell-short { flex: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
+#gfApp .cd-ell-10, #gfApp .cd-nl-chip span.cd-ell-10 { flex: 0 1 auto; min-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-nl-chip span.cd-nl-dot { flex: none; overflow: visible; }
+#gfApp .cd-ghline-br:has(> .cd-ell-short), #gfApp .cd-dir-wrap:has(.cd-ell-short), #gfApp .cd-dir-chip:has(.cd-ell-short) { flex: none; }
+#gfApp .cd-ghline-br:has(> .cd-ell-10) { min-width: calc(11ch + 17px); }
+#gfApp .cd-dir-wrap:has(.cd-ell-10), #gfApp .cd-dir-chip:has(.cd-ell-10) { min-width: calc(11ch + 36px); }
+#gfApp .cd-ghline:has(.cd-ell-10) { min-width: calc(11ch + 36px); }
+#gfApp .cd-ghline:has(.cd-ghline-br > .cd-ell-short) { min-width: calc(11ch + 80px); }
+#gfApp .cd-ghline:has(.cd-ghline-br > .cd-ell-10) { min-width: calc(22ch + 70px); }

@@ -9732,7 +9732,7 @@
         '<div class="cd-nl-left">' +
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
-          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + (L.pickRepo && L.pick ? ICON.gh : FOLDER_IC) + '<span>' + esc(L.pickRepo && L.pick ? L.pickRepo + (L.pickBranch ? ' · ' + L.pickBranch : '') : fold) + '</span></button></div>') +
+          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + (L.pickRepo && L.pick ? ICON.gh : FOLDER_IC) + (L.pickRepo && L.pick ? ellSpan(L.pickRepo) + (L.pickBranch ? '<span class="cd-nl-dot">·</span>' + ellSpan(L.pickBranch) : '') : ellSpan(fold)) + '</button></div>') +
         '</div>' +
         '<div class="cd-nl-right">' +
           modelEffortHTML(m) +
@@ -10324,20 +10324,22 @@
   var prIcon = (repo, branch) => { const pr = prOf(repo, branch); return '<span class="cd-prst" data-pr="' + pr.state + '" title="' + esc(PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '">' + PR_IC[pr.state] + '</span>'; };
   /** The branch a local GitHub chat's copy is on right now (git's answer), else the one it was started on. */
   var chatBranchNow = (p) => (p && S.lpr && S.lpr.id === p.id && S.lpr.changes && S.lpr.changes.branch) || (p && p.branch) || '';
+  /** A name that may be cut with "…": a name of 10 characters or fewer is never cut; a longer one keeps at least 10 before the "…" (owner, 2026-12-11). */
+  var ellSpan = (name, extra) => { const t = String(name || ''); return '<span class="cd-ell ' + (t.length + (extra ? extra.length : 0) <= 10 ? 'cd-ell-short' : 'cd-ell-10') + '">' + esc(t) + (extra ? esc(extra) : '') + '</span>'; };
   /** A local GitHub chat's line under the box: GitHub icon, owner/repo, then its branch's status icon and name (plain text). */
   function ghLineHTML() {
     const p = S.project;
     if (!p || GLOOPY || !isLocalChat()) return '';
     const repo = localGhRepo(p), br = chatBranchNow(p);
     if (!repo) return '';
-    return '<span class="cd-ghline" id="cdGhLine">' + ICON.gh + '<span class="cd-ell">' + esc(repo) + '</span>' + (br ? '<span class="cd-ghline-br" id="cdGhBranch" data-branch="' + esc(br) + '">' + prIcon(repo, br) + '<span class="cd-ell">' + esc(br) + '</span></span>' : '') + '</span>';
+    return '<span class="cd-ghline" id="cdGhLine">' + ICON.gh + ellSpan(repo) + (br ? '<span class="cd-ghline-br" id="cdGhBranch" data-branch="' + esc(br) + '">' + prIcon(repo, br) + ellSpan(br) + '</span>' : '') + '</span>';
   }
   /** The folder chip of a local chat, under the box: the chat's folder, and its menu (Add another folder…). */
   function dirChipHTML() {
     if (!isLocalChat() || !S.project.folder || !DESKTOP_LOCAL) return '';
     const f = S.project.folder, n = localDirs(S.project.id).length;
     const name = String(f).split(/[\\/]/).filter(Boolean).pop() || f;
-    return '<div class="cd-dir-wrap"><button type="button" class="cd-dir-chip cd-dirline" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(name) + (n ? ' +' + n : '') + '</span></button>' +
+    return '<div class="cd-dir-wrap"><button type="button" class="cd-dir-chip cd-dirline" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + FOLDER_IC + ellSpan(name, n ? ' +' + n : '') + '</button>' +
       (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu">' +
         // (THE ADDED FOLDERS, each with ✕, moved here from the side panel when it was removed, 2026-12-11.)
         (S.project ? localDirs(S.project.id).map((d) => '<span class="cd-dir-row" title="' + esc(d) + '"><span class="cd-ell">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '">✕</button></span>').join('') : '') +
