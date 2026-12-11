@@ -5,6 +5,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: The Terminal and Browser buttons show which pane is open; Watch opens the Browser on the right
+
+In a local chat on the desktop app, the >_ and globe buttons at the top right now get a grey
+rounded square while their pane is open. Only one pane is open at a time: opening the Browser
+closes the Terminal and the other way round. Closing a pane with its x clears the grey square.
+The Browser is now a pane on the right, full height (about 470 of 1280 wide), and the chat
+narrows to its left with the message box still usable. Watch on a browser step opens it with
+that step's address in the URL bar. Tests: coder/test/watch-pane-1211.test.mjs.
+
 ## 2026-12-11: A workflow row opens in place (mockup 42o3)
 
 In the opened steps box, "Ran workflow <name>" no longer has a View progress button or popup. Clicking the row opens it right there, like a command row: its header says "· 2 steps · 9s", and the grey box lists each step in bold ("1. Count files · 6s") with its result under it; a step still running shimmers. Each workflow step now keeps its result text so it can show here. The skill row opens to the skill's first lines and "… N more lines", which shows the rest. The background tasks panel is unchanged. Tests: wfinline-1211 (new), oneline-1211 updated.

@@ -4153,7 +4153,7 @@
         changeCounts(r) + tail +
       '</button>' +
       // (WATCH, on a step of Coder's own browser: opens its window, the desktop app's browser. The owner, 2026-11-30.)
-      (!GLOOPY && e.tool === 'browser' && S.project && S.project.where === 'local' && DESKTOP_DESK ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1">Watch</button>' : '') +
+      (!GLOOPY && e.tool === 'browser' && S.project && S.project.where === 'local' && DESKTOP_DESK ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1" data-bw-url="' + esc(watchUrl(e, what)) + '">Watch</button>' : '') +
       // A COMMAND STILL RUNNING: how long it has run and its timeout (the reference app 2.1.23), its last lines (1.0.48), and a way to
       // move it to the background (the reference app's Ctrl+B): Coder goes on, and is told when it ends.
       (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
@@ -12215,9 +12215,9 @@
     const D = S.desk || {};
     const apps = D.apps || [];
     // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
-    return '<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
+    return '<button type="button" class="cd-hbtn cd-term-btn' + (D.term && D.term.open ? ' is-sel' : '') + '" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
       // THE BROWSER BUTTON, a globe after the terminal's (owner, 2026-12-11): opens the Browser pane as the side panel's entry did.
-      '<button type="button" class="cd-hbtn cd-term-btn cd-br-btn" data-desk="browser" id="cdBrBtn" aria-label="Browser" title="Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)" aria-pressed="' + !!(D.br && D.br.open) + '">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
+      '<button type="button" class="cd-hbtn cd-term-btn cd-br-btn' + (D.br && D.br.open ? ' is-sel' : '') + '" data-desk="browser" id="cdBrBtn" aria-label="Browser" title="Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)" aria-pressed="' + !!(D.br && D.br.open) + '">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
       // (No ⋮ menu any more, owner 2026-12-11: Terminal, Browser and the side panel each have their own button; shortcuts are in their hover titles.)
       // OPEN IN ▾ LAST, after the globe (owner, 2026-12-11).
       '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
@@ -12238,9 +12238,11 @@
   }
 
   // ── THE PANES' PLACE: the chat gives up the room they take (no pane covers the message box) ──
+  // THE URL A BROWSER STEP OPENED (2026-12-11): Watch shows it in the Browser pane's address bar.
+  function watchUrl(e, what) { const m = String((e && e.url) || what || '').match(/https?:\/\/[^\s"'<>]+/); return m ? m[0] : ''; }
   function deskLayout() {
     const app = document.getElementById('gfApp'); if (!app) return;
-    const D = S.desk || {}, tOn = D.term && D.term.open && !D.term.allPopped, t = tOn && !D.term.min, b = false, bOpen = !!(D.br && D.br.open);
+    const D = S.desk || {}, tOn = D.term && D.term.open && !D.term.allPopped, t = tOn && !D.term.min, bOpen = !!(D.br && D.br.open), b = bOpen;
     app.classList.toggle('has-term', !!t); app.classList.toggle('has-browser', !!b);
     const r = app.getBoundingClientRect();
     // The terminal is a panel on the right, full height (owner, 2026-12-03: like the reference app's); ⤢ makes it wider.
@@ -12250,7 +12252,8 @@
     const tw = t && !low ? Math.round(D.term.w ? Math.max(280, Math.min(r.width - 360, D.term.w)) : D.term.big ? Math.max(420, r.width * 0.6) : Math.max(340, Math.min(r.width * 0.36, 640))) : 0;
     const top0 = Math.max(0, r.top), th = t && low ? Math.round(D.term.h ? Math.max(140, Math.min(window.innerHeight - top0 - 260, D.term.h)) : D.term.big ? (window.innerHeight - top0) * 0.6 : Math.max(200, Math.min((window.innerHeight - top0) * 0.38, 420))) : 0;
     app.style.setProperty('--term-h', th + 'px');
-    const bw = b ? Math.round(Math.max(360, Math.min(r.width * 0.46, 900))) : 0;
+    // THE BROWSER IS A PANE ON THE RIGHT (owner, 2026-12-11): about 470 of 1280, full height; the chat narrows to its left.
+    const bw = b ? Math.round(Math.max(340, Math.min(r.width * 0.367, 640))) : 0;
     app.style.setProperty('--term-w', tw + 'px'); app.style.setProperty('--br-w', bw + 'px');
     const tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
     if (tp) {
@@ -12273,7 +12276,7 @@
         tp.dataset.corner = M.c;
       }
     }
-    if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); if (bp.place) bp.place(); }
+    if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); bp.classList.toggle('is-dock', bOpen); if (bOpen) Object.assign(bp.style, { position: 'fixed', left: (r.right - bw) + 'px', top: Math.max(0, r.top) + 'px', width: bw + 'px', height: (window.innerHeight - Math.max(0, r.top)) + 'px' }); }
     if (D.term && D.term.fit) try { D.term.fit(); } catch (e) {}
     deskBrowserPlace(); if (BB && BB.put) BB.put();
   }
@@ -12295,6 +12298,8 @@
     if (open === undefined && T.open && T.min) { T.min = false; deskLayout(); const c = deskTab(); if (c && c.xt) c.xt.focus(); return; }
     T.open = open === undefined ? !T.open : !!open;
     if (!T.open) T.min = false;
+    // ONE PANE AT A TIME (owner, 2026-12-11): opening the terminal closes the Browser.
+    if (T.open && S.desk.br) S.desk.br.open = false;
     if (T.open && T.folder !== p.folder) { for (const x of T.tabs) DESKTOP_DESK.termStop({ id: x.id }).catch(() => null); T.tabs = []; T.cur = ''; T.folder = p.folder; const old = document.getElementById('cdTerm'); if (old) old.remove(); }
     if (T.open) deskTermPane();
     if (T.open && !T.tabs.length) deskTermNew();
@@ -12464,6 +12469,8 @@
     const B = S.desk.br = S.desk.br || { open: false, url: '', title: '', menu: '' };
     B.open = open === undefined ? !B.open : !!open;
     B.folder = p.folder;
+    // (Opening the Browser closes the terminal pane; its shells keep running.)
+    if (B.open && S.desk.term) { S.desk.term.open = false; S.desk.term.min = false; }
     if (B.open) { deskBrowserPane(); deskServers(p.folder); }
     deskLayout(); draw();
   }
@@ -12490,6 +12497,8 @@
     const area = () => ({ w: pane.parentNode.clientWidth, h: pane.parentNode.clientHeight });
     const fit = (x, y) => { const a = area(); return { x: Math.max(0, Math.min(a.w - BW_W, x)), y: Math.max(0, Math.min(a.h - BW_H, y)) }; };
     pane.place = () => {
+      // (Docked on the right since 2026-12-11: deskLayout sizes it; nothing to drag.)
+      if (pane.classList.contains('is-dock')) return deskBrowserPlace();
       pane.classList.toggle('is-big', big);
       const sz = pane.querySelector('#cdBrwSize'); sz.setAttribute('aria-label', big ? 'Restore' : 'Expand'); sz.title = big ? 'Restore' : 'Expand';
       if (big) { pane.style.left = pane.style.top = ''; }
@@ -13639,7 +13648,7 @@
     document.querySelectorAll('[data-agv-del]').forEach((b) => { b.onclick = () => agentsAsk(agentsDeletePrompt(b.dataset.agvDel)); });
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
     on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.resource) return pickMention({ resource: e.currentTarget.dataset.resource }); if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
-    on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); deskBrowser(true); draw(); });
+    on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); const u = e.currentTarget && e.currentTarget.dataset ? e.currentTarget.dataset.bwUrl : ''; if (u && S.desk) S.desk.br = Object.assign(S.desk.br || { open: false, title: '', menu: '' }, { url: (S.desk.br && S.desk.br.url) || u }); deskBrowser(true); deskBrowserPaint(); draw(); });
     on('#cdChanges', 'click', () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); });
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; S.compareAgainst = v === ((S.project && S.project.base) || 'main') ? '' : v; loadChanges(); });
     // (The pick keeps its other parts, the mode new chats start in too: before, changing the model dropped it, and the

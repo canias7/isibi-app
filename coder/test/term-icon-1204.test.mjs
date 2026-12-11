@@ -23,7 +23,7 @@ const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 test("TI1 the page's code: the Terminal button is the >_ icon with its name and tooltip, no word", () => {
   const head = (ui.match(/function deskHeadHTML[\s\S]*?\n  }\n/) || [""])[0];
   assert.ok(head.length > 500);
-  assert.match(head, /<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal \(Ctrl\+`\)" aria-pressed="' \+ !!\(D\.term && D\.term\.open\) \+ '">' \+ ICON\.term \+ '<\/button>'/);
+  assert.match(head, /<button type="button" class="cd-hbtn cd-term-btn' \+ \(D\.term && D\.term\.open \? ' is-sel' : ''\) \+ '" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal \(Ctrl\+`\)" aria-pressed="' \+ !!\(D\.term && D\.term\.open\) \+ '">' \+ ICON\.term \+ '<\/button>'/);
   assert.doesNotMatch(head, />Terminal<\/button>/, "no word on the button");
   assert.match(head, />Open in ▾<\/button>/, "Open in is as it was");
   assert.doesNotMatch(head, />⋮<\/button>/, "no three dots since 2026-12-11");
@@ -157,7 +157,7 @@ test("TI2 in the browser: the icon, no word, its name and tooltip, the side-pane
     await p.mouse.move(700, 500); await p.waitForTimeout(400);
     const on = await p.evaluate(() => getComputedStyle(document.getElementById("cdTermBtn")).backgroundColor);
     assert.notEqual(on, rest, "it looks pressed");
-    assert.equal(on, "rgb(235, 231, 224)", "the bar's own pressed colour");
+    assert.equal(on, "rgb(230, 227, 222)", "the selected grey (2026-12-11)");
     await whole(p, TAG + "-open.png"); await bar(p, TAG + "-bar-open.png");
     if (!BEFORE) {
       assert.equal(await p.locator("#cdTermBtn svg").count(), 1, "still the icon");
