@@ -1013,6 +1013,9 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-wt-lost { color: #c6c4c0 }
 #gfApp .cd-wt-more { color: #85837f }
 #gfApp .cd-pagecard-thumb { border: 1px solid #4d4b46; background: #252525 }
+#gfApp .cd-pagecard-thumb { background: #2f2e2c }
+#gfApp .cd-pagecard-ph { color: #89867f }
+#gfApp .cd-pagecard-thumb iframe { background: #252525 }
 #gfApp .cd-pagecard-facts { color: #89867f }
 #gfApp .cd-qscard { border: 1px solid #484641; background: #2b2a27 }
 #gfApp .cd-qscard-ic { color: #8a919d }

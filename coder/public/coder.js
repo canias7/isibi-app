@@ -579,6 +579,21 @@
   function noticeCardHTML(notes) {
     return '<div class="cd-noticecard" role="note">' + notes.slice(0, 10).map((n) => { const u = (n.match(/https:\/\/[^\s)]+\/page\/[A-Za-z0-9]{22}/) || [])[0]; return '<div class="cd-noticecard-row"><span class="cd-noticecard-ic">' + ICON.page + '</span><span class="cd-noticecard-t">' + esc(n.slice(0, 300)) + '</span>' + (u && pageLinkOk(u) ? '<a class="cd-noticecard-a" href="' + esc(u) + '" target="_blank" rel="noopener">Open page</a>' : '<a class="cd-noticecard-a" href="#pages" data-notice-pages>Pages</a>') + '</div>'; }).join('') + '</div>';
   }
+  // THE PAGE CARD'S SMALL PREVIEW SHOWS ONLY ONCE THE PAGE HAS DRAWN (2026-12-11, live in the desktop app: the card's
+  // preview was an empty grey box). Under it is the page icon; the frame fades in over it when the page inside has content,
+  // so a page that cannot be drawn there keeps a clean icon, not a blank box.
+  function pageThumbLoaded(f) {
+    const show = () => f.classList.add('is-shown');
+    let d = null;
+    try { d = f.contentDocument; } catch (_) { show(); return; }
+    if (!d || !d.body) return;
+    const inner = d.querySelector('iframe');
+    if (!inner) { if (d.body.innerText.trim() || d.body.querySelector('img,svg,canvas,video')) show(); return; }
+    const check = () => { let id = null; try { id = inner.contentDocument; } catch (_) { show(); return; } if (id && id.body && (id.body.innerText.trim() || id.body.children.length)) show(); };
+    inner.addEventListener('load', check);
+    check();
+  }
+  document.addEventListener('load', (ev) => { const f = ev.target; if (f && f.tagName === 'IFRAME' && f.hasAttribute('data-pthumb')) pageThumbLoaded(f); }, true);
   // THE PAGE WINDOW (the owner's pick, 2026-11-30: "C expanded, D normal"): Open in chat shows the page's own link in a small
   // floating window at the top right of the chat, dragged by its bar; ⤢ makes it a big centred window over a dim backdrop with
   // Copy link. One at a time; Escape, ✕ or the backdrop closes it. Its place is not remembered: it opens at the top right.
@@ -969,7 +984,7 @@
       '<label class="cd-sc-lab" for="cdLscDesc">Description <span class="cd-sc-opt">(optional)</span></label><input class="cd-sc-in" id="cdLscDesc" value="' + esc(f.description) + '" placeholder="Left empty, it is filled in from the instructions" maxlength="300" autocomplete="off">' +
       '<label class="cd-sc-lab" for="cdLscPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdLscPrompt" rows="5" placeholder="What Coder should do when the task runs">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdLscMode" aria-label="Permission mode"', lscModeOpts(f.mode), f.mode) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscModel" aria-label="Model"', [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])], f.model) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscEffort" aria-label="Effort"', lscEfforts(f.model).map(([k, n]) => [k, n + ' effort']), f.effort) + '</div></div>' +
       '<span class="cd-sc-hint" id="cdLscModeHint">' + esc(lscModeHint(f.mode)) + '</span>' +
-      '<div class="cd-sc-frow"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
+      '<div class="cd-sc-frow cd-sc-ffolder"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', LSC_KINDS, s.kind) +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
@@ -4195,8 +4210,37 @@
    * for five, calc.py written twice; the owner: "Yes fix that"): the reference app's group line counts the different files
    * (its `readFilePaths`, a set), not the steps; a step with no `file` counts as one.
    */
+  /**
+   * A TERMINAL COMMAND THAT ONLY SEARCHES (2026-12-11, live in the desktop app: Grok's grep and find showed as a bare "Ran a
+   * command ›", with nothing naming the search). On Mac and Linux Coder's chats search with the terminal (Glob and Grep are
+   * off there by default, as the reference app's own builds that search through its terminal), and the reference app names
+   * such commands in its rows: "Searched for 1 pattern", "Listed 1 directory". `{ kind: 'search' | 'list', what }` for one grep, rg, ag, find,
+   * fd, ls or tree (piped only into head, tail, sort, uniq, wc, cut), else null.
+   */
+  function bashSearch(cmd) {
+    const one = String(cmd || '').trim();
+    if (!one || /\n/.test(one) || /(;|&&|\|\||`|\$\(|(^|[^2&])>)/.test(one.replace(/2>\s*\/dev\/null/g, ''))) return null;
+    const toks = (seg) => { const out = []; const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g; let m; while ((m = re.exec(seg))) out.push(m[1] != null ? m[1] : m[2] != null ? m[2] : m[3]); return out; };
+    const segs = one.split('|').map((x) => x.trim());
+    if (segs.slice(1).some((x) => !/^(head|tail|sort|uniq|wc|cut)(\s|$)/.test(x))) return null;
+    const t = toks(segs[0]).filter((x) => x !== '2>/dev/null');
+    const prog = (t[0] || '').replace(/^.*\//, '');
+    const args = t.slice(1), plain = args.filter((x) => !/^-/.test(x));
+    if (/^(grep|egrep|fgrep|rg|ag|ack)$/.test(prog)) {
+      const ei = args.findIndex((x) => x === '-e' || x === '--regexp');
+      const what = ei >= 0 ? args[ei + 1] : plain[0];
+      return what ? { kind: 'search', what } : null;
+    }
+    if (prog === 'find') {
+      const ni = args.findIndex((x) => /^-i?(name|path|regex)$/.test(x));
+      return { kind: 'search', what: ni >= 0 && args[ni + 1] ? args[ni + 1] : plain[0] || '.' };
+    }
+    if (prog === 'fd' || prog === 'fdfind') return { kind: 'search', what: plain[0] || '.' };
+    if (prog === 'ls' || prog === 'tree') return { kind: 'list', what: plain[0] || '.' };
+    return null;
+  }
   function groupWords(steps) {
-    const W = { bash: ['ran', 'command', 'commands', 'command'], read: ['read', 'file', 'files', 'read'], write: ['wrote', 'file', 'files', 'write'], edit: ['edited', 'file', 'files', 'edit'], notebook_edit: ['edited', 'notebook', 'notebooks', 'edit'], grep: ['searched for', 'pattern', 'patterns', 'search'], glob: ['searched for', 'pattern', 'patterns', 'search'], lsp: ['made', 'code lookup', 'code lookups', 'lookup'], web_fetch: ['fetched', 'page', 'pages', 'fetch'], browser: ['took', 'browser step', 'browser steps', 'browser step'], sign_in: ['asked you to sign in', '', '', 'sign-in'], sign_in_saved: ['signed in with a saved login', '', '', 'sign-in'], pay: ['asked you for a card', '', '', 'card request'], pay_saved: ['filled in your saved card', '', '', 'card fill'], pay_result: ['said how the order went', '', '', 'order note'], vault: ['updated your Vault', '', '', 'Vault change'], webhook: ['worked with', 'webhook', 'webhooks', 'webhook step'], files: ['worked with', 'file', 'files', 'file step'], handoff: ['asked you to take over', '', '', 'handoff'], schedule: ['worked with', 'schedule', 'schedules', 'schedule step'], helpers: ['started', 'helper team', 'helper teams', 'helper team'], page: ['published', 'page', 'pages', 'page'], web_search: ['searched the web', '', '', 'web search'], monitor: ['checked', 'background job', 'background jobs', 'check'], monitor_start: ['started', 'monitor', 'monitors', 'monitor'], stop_job: ['stopped', 'background job', 'background jobs', 'stop'], review: ['reviewed the changes', '', '', 'review'], undo: ['undid the last job', '', '', 'undo'], setup: ['ran the setup script', '', '', 'setup'] };
+    const W = { bash: ['ran', 'command', 'commands', 'command'], read: ['read', 'file', 'files', 'read'], write: ['wrote', 'file', 'files', 'write'], edit: ['edited', 'file', 'files', 'edit'], notebook_edit: ['edited', 'notebook', 'notebooks', 'edit'], grep: ['searched for', 'pattern', 'patterns', 'search'], bash_search: ['searched for', 'pattern', 'patterns', 'search'], bash_list: ['listed', 'directory', 'directories', 'list'], glob: ['searched for', 'pattern', 'patterns', 'search'], lsp: ['made', 'code lookup', 'code lookups', 'lookup'], web_fetch: ['fetched', 'page', 'pages', 'fetch'], browser: ['took', 'browser step', 'browser steps', 'browser step'], sign_in: ['asked you to sign in', '', '', 'sign-in'], sign_in_saved: ['signed in with a saved login', '', '', 'sign-in'], pay: ['asked you for a card', '', '', 'card request'], pay_saved: ['filled in your saved card', '', '', 'card fill'], pay_result: ['said how the order went', '', '', 'order note'], vault: ['updated your Vault', '', '', 'Vault change'], webhook: ['worked with', 'webhook', 'webhooks', 'webhook step'], files: ['worked with', 'file', 'files', 'file step'], handoff: ['asked you to take over', '', '', 'handoff'], schedule: ['worked with', 'schedule', 'schedules', 'schedule step'], helpers: ['started', 'helper team', 'helper teams', 'helper team'], page: ['published', 'page', 'pages', 'page'], web_search: ['searched the web', '', '', 'web search'], monitor: ['checked', 'background job', 'background jobs', 'check'], monitor_start: ['started', 'monitor', 'monitors', 'monitor'], stop_job: ['stopped', 'background job', 'background jobs', 'stop'], review: ['reviewed the changes', '', '', 'review'], undo: ['undid the last job', '', '', 'undo'], setup: ['ran the setup script', '', '', 'setup'] };
     const said = new Map(), bad = new Map();
     for (const s of steps) {
       const w = Object.prototype.hasOwnProperty.call(W, s.tool || 'bash') ? W[s.tool || 'bash'] : ['did', 'step', 'steps', 'step'];
@@ -4321,7 +4365,9 @@
         // ONE FINISHED COMMAND, FOLDED (2026-11-16, the reference app on the web's "Ran a command ›"): opened with a click.
         if (!GLOOPY && !e.tool && e.monitor !== true && (st === 'ok' || st === 'bad') && !neverRan(results[e.id])) {
           const fk = 'f' + key, open = !!S.open[fk];
-          out.push('<div class="cd-group cd-fold1' + (open ? ' is-open' : ' is-shut') + '"><button type="button" class="cd-group-head" data-group="' + esc(fk) + '" aria-expanded="' + open + '">Ran a command <span class="cd-chev">›</span>' + sbxOutMark(e) + (st === 'bad' ? '<span class="cd-bad">' + esc(groupWords([{ tool: '', failed: true }]).failed) + '</span>' : '') + '</button>' + (open ? '<div class="cd-group-box">' + cmdHTML(e, results[e.id], st, key) + '</div>' : sbxViolations(results[e.id])) + '</div>');
+          const bs = bashSearch(e.command), outN = bs && st === 'ok' ? String((results[e.id] && results[e.id].output) || '').split('\n').filter((x) => x.trim()).length : 0;
+          const head = !bs ? 'Ran a command' : (bs.kind === 'list' ? 'Listed ' : 'Searched for ') + bs.what + (bs.kind === 'search' && st === 'ok' ? ' · ' + (outN ? 'found ' + outN + (outN === 1 ? ' result' : ' results') : 'no matches') : '');
+          out.push('<div class="cd-group cd-fold1' + (bs ? ' cd-search1' : '') + (open ? ' is-open' : ' is-shut') + '"><button type="button" class="cd-group-head" data-group="' + esc(fk) + '" aria-expanded="' + open + '">' + esc(head) + ' <span class="cd-chev">›</span>' + sbxOutMark(e) + (st === 'bad' ? '<span class="cd-bad">' + esc(groupWords([{ tool: '', failed: true }]).failed) + '</span>' : '') + '</button>' + (open ? '<div class="cd-group-box">' + cmdHTML(e, results[e.id], st, key) + '</div>' : sbxViolations(results[e.id])) + '</div>');
         } else out.push(cmdHTML(e, results[e.id], st, key));
       }
       else {
@@ -4330,7 +4376,7 @@
         // The line names each kind of step and what failed, as the reference app's does (groupWords).
         // A sign-in Gloopy did with a saved login, with no card (2026-11-09), is said so, not "asked you to sign in"; a saved card
         // that filled itself in, or Gloopy saying how an order went, is not "asked you for a card" (live test, 2026-11-13).
-        const kindOf = (e) => { const r = results[e.id]; if (e.tool === 'sign_in' && r && r.saved === true) return 'sign_in_saved'; if (e.tool === 'pay' && r && (r.saved === true || /^Filled your saved /.test(String(r.label || '')))) return 'pay_saved'; if (e.tool === 'pay' && ((r && r.receipt === true) || /^(Paid|Not paid)$/.test(String(e.verb || '')))) return 'pay_result'; return e.tool || ''; };
+        const kindOf = (e) => { const r = results[e.id]; if (e.tool === 'sign_in' && r && r.saved === true) return 'sign_in_saved'; if (e.tool === 'pay' && r && (r.saved === true || /^Filled your saved /.test(String(r.label || '')))) return 'pay_saved'; if (e.tool === 'pay' && ((r && r.receipt === true) || /^(Paid|Not paid)$/.test(String(e.verb || '')))) return 'pay_result'; if (!e.tool && e.monitor !== true && typeof bashSearch === 'function' && bashSearch(e.command)) return 'bash_' + bashSearch(e.command).kind; return e.tool || ''; };
         const words = groupWords(group.map(([e, i]) => ({ tool: !e.tool && e.monitor === true ? 'monitor_start' : kindOf(e), failed: stateOf(e, i) === 'bad', file: stepFile(e) })));
         out.push('<div class="cd-group' + (shut ? ' is-shut' : '') + '">' +
           '<button type="button" class="cd-group-head" data-group="' + esc(gk) + '">' + esc(words.line) + ' <span class="cd-caret">' + (shut ? '▸' : '▾') + '</span>' + (words.failed ? '<span class="cd-bad">' + esc(words.failed) + '</span>' : '') + '</button>' +
@@ -4686,7 +4732,7 @@
         // by the browser (a CORS error in the console at every redraw) and the preview stayed blank. The wrapper is Coder's
         // own page; the published page inside it stays in the wrapper's own sandboxed frame.)
         // (Not while Coder works: the chat is drawn again every second or so then, and each time the frame would load anew.)
-        const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><iframe src="' + esc(own) + '" tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
+        const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><span class="cd-pagecard-ph">' + ICON.page + '</span><iframe src="' + esc(own) + '" data-pthumb tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
         out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + (gone ? '' : pubLink + btns) + '</div>');
       }
       else if (e.type === 'quickstart') {

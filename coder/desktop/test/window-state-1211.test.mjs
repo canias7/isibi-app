@@ -1,0 +1,26 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+const require = createRequire(import.meta.url);
+const { windowBounds, MIN_W } = require("../window-state.js");
+const A = [{ x: 0, y: 0, width: 1440, height: 875 }];
+
+test("WS1: a tiny saved window (640x520) opens at the default size, centred", () => {
+  assert.deepEqual(windowBounds({ x: 10, y: 10, width: 640, height: 520 }, A), { width: 1280, height: 800, minWidth: 960, minHeight: 600 });
+});
+test("WS2: a good saved window on a screen is kept", () => {
+  assert.deepEqual(windowBounds({ x: 50, y: 40, width: 1100, height: 700 }, A), { x: 50, y: 40, width: 1100, height: 700, minWidth: 960, minHeight: 600 });
+});
+test("WS3: a saved place on no screen is dropped; a size bigger than the screen fits it", () => {
+  const b = windowBounds({ x: 5000, y: 40, width: 3000, height: 2000 }, A);
+  assert.equal(b.x, undefined); assert.equal(b.width, 1440); assert.equal(b.height, 875);
+});
+test("WS4: nothing saved: the default; the least width keeps the sidebar", () => {
+  assert.equal(windowBounds({}, A).width, 1280);
+  assert.ok(MIN_W >= 900);
+  const src = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(src, /\.\.\.windowBounds\(st, screen\.getAllDisplays\(\)/);
+  assert.doesNotMatch(src, /minWidth: 380/);
+  assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"window-state\.js"/);
+});

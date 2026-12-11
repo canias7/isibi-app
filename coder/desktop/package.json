@@ -55,6 +55,7 @@
     ],
     "files": [
       "main.js",
+      "window-state.js",
       "links.js",
       "route.js",
       "preload.js",

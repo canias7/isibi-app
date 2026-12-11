@@ -52,7 +52,7 @@ test("F9-1 a step waiting for your yes shows only its card, reading 'Run …', n
     const at = Date.now();
     const events = [
       { type: "user", text: "Run the tests", at },
-      { type: "bash", id: "s1", command: "ls", at }, { type: "result", id: "s1", code: 0, output: "a", at },
+      { type: "bash", id: "s1", command: "echo a", at }, { type: "result", id: "s1", code: 0, output: "a", at },
       { type: "bash", id: "s2", command: "pwd", at }, { type: "result", id: "s2", code: 0, output: "/", at },
       { type: "bash", id: "s3", command: "npm test", at },
       { type: "permission", pid: "p1abc", id: "s3", tool: "bash", lines: ["npm test"], at },
