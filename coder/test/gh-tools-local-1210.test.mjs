@@ -92,7 +92,8 @@ test("GT3 merging is refused; pushes and pull requests by command still ask firs
   assert.equal(A.localToolOff("push_branch", { localGh: { repo: "ana/shop" } }), false);
   assert.equal(A.localToolOff("pull_request", { localGh: { repo: "ana/shop" } }), false);
   assert.equal(A.localToolOff("pr_update", { localGh: { repo: "ana/shop" } }), false, "pr_update too since 2026-12-11");
-  assert.equal(A.localToolOff("pr_comments", { localGh: { repo: "ana/shop" } }), true, "the cloud-only ones stay off");
+  assert.equal(A.localToolOff("pr_comments", { localGh: { repo: "ana/shop" } }), false, "pr_comments too since 2026-12-11 (gh-review-1211)");
+  assert.equal(A.localToolOff("reply_review", { localGh: { repo: "ana/shop" } }), true, "reply_review stays the cloud's");
 });
 
 // ── The Worker's route ──

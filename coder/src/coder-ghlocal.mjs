@@ -146,10 +146,11 @@ export async function localGithubEvent(env, deps, event, p) {
       // (AUTO-FIX PER REPOSITORY, 2026-12-11: Settings > GitHub. With it on, a pull request in that repository is fixed in the
       // chat that has its branch, or in a new local chat on the computer when none has; that chat then owns it: POST own.)
       const repoOn = Object.entries(s.autofix || {}).some(([k, r]) => r && r.on && same(k, repo));
+      // (A chat whose auto_fix tool turned it on is watched by polling instead (`poll`, pollChat below): never fixed twice.)
       const id = Object.keys(s.chats).find((k) => { const c = s.chats[k]; return c && (c.autofix || repoOn) && same(c.repo, repo) && c.branch === fx.branch; });
-      const c = id ? s.chats[id] : null;
+      const c = id && !s.chats[id].poll ? s.chats[id] : null;
       const ok = c && (fx.kind !== "review" || (login && same(fx.login, login)));
-      if (!c && repoOn && fx.branch && BRANCH_OK.test(fx.branch) && (fx.kind !== "review" || (login && same(fx.login, login)))) items.push({ kind: "fix", chat: "", repo, pr: fx.number || null, branch: fx.branch, text: fixText(fx).slice(0, 18000) });
+      if (!id && repoOn && fx.branch && BRANCH_OK.test(fx.branch) && (fx.kind !== "review" || (login && same(fx.login, login)))) items.push({ kind: "fix", chat: "", repo, pr: fx.number || null, branch: fx.branch, text: fixText(fx).slice(0, 18000) });
       const sk = seenKeyOf(fx);
       const seen = c && Array.isArray(c.seen) ? c.seen : [];
       if (ok && !(sk && seen.includes(sk))) {
@@ -172,6 +173,79 @@ export async function localGithubEvent(env, deps, event, p) {
     if (items.length) { await enqueue(bucket, uid, items, now); queued += items.length; }
   }
   return { queued };
+}
+
+/**
+ * A GITHUB WORKSPACE'S auto_fix TOOL (owner, 2026-12-11: the Connectors page's Auto-fix row works in local chats): turns
+ * watching on or off for this chat's pull request. Watched by POLLING (pollChat, from the open desktop app) rather than by
+ * GitHub's news, so it works whatever events Coder's GitHub App gets; `poll` keeps the webhook path from fixing it twice.
+ */
+export async function setChatAutofix(bucket, uid, chat, { repo, branch, pr, on }) {
+  const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
+  const was = s.chats[chat] || {};
+  if (on) s.chats[chat] = { ...was, repo, branch, pr: Number(pr), autofix: true, poll: true, stopped: false, tries: 0, seen: Array.isArray(was.seen) ? was.seen : [], ...(was.base && Number(was.pr) === Number(pr) ? {} : { base: false }) };
+  // (Kept as stopped, so per-repository Auto-fix doesn't start watching it again: the owner said stop.)
+  else s.chats[chat] = { ...was, repo, branch, pr: Number(pr), autofix: false, stopped: true, poll: false };
+  await saveState(bucket, uid, s);
+  return s.chats[chat];
+}
+
+/** How often the desktop app looks at a watched pull request (Claude Code's auto-fix reacts within minutes, too). */
+export const POLL_MS = 2 * 60_000;
+const FAILED = new Set(["failure", "timed_out", "cancelled", "action_required"]);
+/**
+ * ONE LOOK AT A WATCHED PULL REQUEST (POST /gh-auto/poll { chat }), with the person's own GitHub sign-in: its failed checks on
+ * the newest commit and the owner's new review comments and reviews (never Coder's own words, never other people's: they
+ * can't spend the owner's Grok). The first look only notes the comments already there. A closed or merged pull request turns
+ * watching off. At most AUTOFIX_MAX fixes in a row without the person writing in the chat. Per-repository Auto-fix
+ * (Settings > GitHub) also watches a GitHub workspace's pull request with no auto_fix call. → { text } (a fix to run),
+ * { off } or {}.
+ */
+export async function pollChat(env, bucket, uid, chat, { fetchFn = fetch, now = Date.now() } = {}) {
+  const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
+  let c = s.chats[chat];
+  if (!c || !c.poll || !c.autofix) {
+    // (Per repository: a GitHub workspace chat with an open pull request in a repository whose Auto-fix is On.)
+    const meta = await getJson(bucket, metaKey(uid, chat), null);
+    const repo = meta && meta.where === "local" ? String(meta.prRepo || "") : "";
+    const repoOn = repo && Object.entries(s.autofix || {}).some(([k, r]) => r && r.on && same(k, repo));
+    if (!repoOn || !meta.pr || !meta.prHead) return {};
+    if (c && c.stopped) return {};
+    c = s.chats[chat] = { ...(c || {}), repo, branch: String(meta.prHead), pr: Number(meta.pr.number), autofix: true, poll: true, tries: (c && c.tries) || 0, seen: (c && c.seen) || [], base: false };
+  }
+  const t = await userToken(env, bucket, uid, { fetchFn });
+  if (!t) return {};
+  const base = "/repos/" + c.repo + "/pulls/" + Number(c.pr);
+  const pr = await gh(t.token, base, { fetchFn }).catch(() => null);
+  if (!pr || !pr.ok || !pr.data) return {};
+  if (pr.data.state !== "open") { c.autofix = false; delete c.poll; if (!c.mention) delete s.chats[chat]; await saveState(bucket, uid, s); return { off: pr.data.merged ? "merged" : "closed" }; }
+  const conn = await getJson(bucket, "coder/" + uid + "/github.json", null);
+  const login = String((conn && conn.login) || "");
+  const sha = String((pr.data.head && pr.data.head.sha) || "");
+  const found = [];
+  const cr = sha ? await gh(t.token, "/repos/" + c.repo + "/commits/" + sha + "/check-runs?per_page=100", { fetchFn }).catch(() => null) : null;
+  for (const r of (cr && cr.ok && cr.data && Array.isArray(cr.data.check_runs) ? cr.data.check_runs : [])) {
+    if (r && r.status === "completed" && FAILED.has(r.conclusion) && r.name !== CHECK_NAME) found.push({ key: "check:" + r.id, text: "Check \"" + String(r.name || "").slice(0, 200) + "\" " + r.conclusion + " on " + sha.slice(0, 12) + ": " + String((r.output && (r.output.title || r.output.summary)) || "").slice(0, 1500) + " " + String(r.html_url || "") });
+  }
+  const rc = await gh(t.token, base + "/comments?per_page=100", { fetchFn }).catch(() => null);
+  const rv = await gh(t.token, base + "/reviews?per_page=100", { fetchFn }).catch(() => null);
+  const mine = (x) => x && x.user && login && same(x.user.login, login) && !isOwnText(x.body);
+  const notes = [];
+  for (const x of (rc && rc.ok && Array.isArray(rc.data) ? rc.data : [])) if (mine(x) && String(x.body || "").trim()) notes.push({ key: "rc:" + x.id, text: "Review comment [" + x.id + "] on " + String(x.path || "") + ":" + (x.line || x.original_line || "") + ": " + String(x.body).slice(0, 3000) });
+  for (const x of (rv && rv.ok && Array.isArray(rv.data) ? rv.data : [])) if (mine(x) && String(x.body || "").trim()) notes.push({ key: "rv:" + x.id, text: "Review (" + String(x.state || "").toLowerCase() + "): " + String(x.body).slice(0, 3000) });
+  const seen = Array.isArray(c.seen) ? c.seen : [];
+  if (c.base === false) {
+    // (The first look: the comments already there were written before watching began.)
+    c.seen = [...seen, ...notes.map((n) => n.key)].slice(-300); c.base = true; await saveState(bucket, uid, s);
+    notes.length = 0;
+  }
+  const fresh = [...found, ...notes].filter((n) => !(c.seen || []).includes(n.key));
+  if (!fresh.length) { if (c.base !== true) { c.base = true; await saveState(bucket, uid, s); } return {}; }
+  c.seen = [...(c.seen || []), ...fresh.map((n) => n.key)].slice(-300);
+  if ((Number(c.tries) || 0) >= AUTOFIX_MAX) { c.capped = now; await saveState(bucket, uid, s); return { capped: true }; }
+  c.tries = (Number(c.tries) || 0) + 1;
+  await saveState(bucket, uid, s);
+  return { text: fixText({ number: c.pr, branch: c.branch, text: fresh.map((n) => n.text).join("\n\n") }).slice(0, 18000) };
 }
 
 /** Adds commands to an account's queue (the oldest dropped past QUEUE_MAX). */
@@ -199,6 +273,7 @@ export async function queueSync(bucket, uid, done = []) {
  *   GET                 the switches and the commands waiting
  *   POST autofix        { chat, on }      Auto-fix for a local chat's open pull request (off until turned on)
  *   POST human          { chat }          the person wrote in the chat: its tries in a row start again
+ *   POST poll           { chat }          one look at a watched pull request (pollChat): { text } is a fix to run in the chat
  *   POST own            { chat, repo, pr, branch }  a chat made for an @coder comment owns that pull request
  *   POST review         { repo, on }      code review for a repository
  *   POST autofix-repo   { repo, on }      Auto-fix for every pull request in a repository (Settings > GitHub)
@@ -245,6 +320,11 @@ export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = 
     else if (s.chats[chat]) { s.chats[chat].autofix = false; if (!s.chats[chat].mention) delete s.chats[chat]; }
     await saveState(bucket, uid, s);
     return json({ ok: true, chat: s.chats[chat] || null });
+  }
+  if (what === "poll") {
+    const chat = String(b.chat || "");
+    if (!CHAT_ID.test(chat)) return json({ error: "bad chat" }, 400);
+    return json({ ok: true, ...(await pollChat(env, bucket, uid, chat, { fetchFn })) });
   }
   if (what === "own") {
     const chat = String(b.chat || ""), repo = String(b.repo || ""), branch = String(b.branch || "");

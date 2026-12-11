@@ -78,7 +78,8 @@ test("GH1 the tools are a GitHub workspace's only, with GitHub connected; pull n
   // (The lists: the workspace's five come back; the cloud-only ones stay off; pull is never a cloud machine's.)
   const ws = { localGh: { repo: "ana/shop" } };
   for (const n of ["push_branch", "pull_request", "pull", "pr_read", "pr_update"]) { assert.equal(A.localToolOff(n, ws), false, n); assert.equal(A.localToolOff(n, {}), true, n + " off in a folder chat"); }
-  for (const n of ["pr_comments", "reply_review", "auto_fix", "review"]) assert.equal(A.localToolOff(n, ws), true, n);
+  // (review, pr_comments and auto_fix came back the same day: gh-review-1211.test.mjs; reply_review stays the cloud's.)
+  for (const n of ["reply_review"]) assert.equal(A.localToolOff(n, ws), true, n);
   assert.equal(A.cloudGhOff("pull", false), true); assert.equal(A.cloudGhOff("pull", true), false); assert.equal(A.cloudGhOff("bash", false), false);
   assert.ok(A.NO_REPO_OFF.includes("pull") && A.NOT_FROM_GITHUB.includes("pull"));
   assert.ok(GITHUB_CONNECTOR_TOOLS.includes("pull")); assert.equal(githubMcpName("pull"), "mcp__github__pull");
@@ -96,7 +97,7 @@ test("GH1b end to end: offered in a GitHub workspace with GitHub connected; not 
   const names = ["push_branch", "pull_request", "pull", "pr_read", "pr_update"];
   const yes = await harness({ folder: c.work, turn: { kind: "github" }, ghConnected: true, calls: [] });
   for (const n of names) assert.ok(yes.tools.includes(n), n + ": " + yes.tools.join(","));
-  assert.ok(!yes.tools.includes("pr_comments") && !yes.tools.includes("auto_fix"));
+  assert.ok(!yes.tools.includes("reply_review"));
   const folder = await harness({ folder: c.work, turn: { kind: "folder" }, ghConnected: true, calls: [] });
   for (const n of names) assert.ok(!folder.tools.includes(n), "folder chat: " + n);
   const off = await harness({ folder: c.work, turn: { kind: "github" }, calls: [] });

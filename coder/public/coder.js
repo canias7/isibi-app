@@ -11023,6 +11023,25 @@
       if (done) GHA.done.push(c.id);
     }
   }
+  // AUTO-FIX BY LOOKING (owner, 2026-12-11; src/coder-ghlocal.mjs pollChat): while the desktop app is open, a GitHub workspace
+  // chat's watched pull request (its auto_fix tool, or Auto-fix On for its repository in Settings > GitHub) is looked at every
+  // 2 minutes through the GitHub connector; a failed check or a new review comment of the owner's wakes the chat to fix it.
+  const GHA_POLL_MS = 2 * 60000;
+  async function ghaPollTick() {
+    if (GLOOPY || !DESKTOP_LOCAL || GHA.polling) return;
+    GHA.polling = true;
+    try {
+      const st = GHA.state || (await ghaLoad()) || {};
+      const watched = Object.keys(st.chats || {}).filter((k) => st.chats[k] && st.chats[k].poll && st.chats[k].autofix);
+      const repoOn = Object.values(st.autofix || {}).some((r) => r && r.on);
+      const ws = repoOn ? (S.projects || []).filter((x) => x.where === 'local' && x.kind === 'github' && x.pr && !x.archived).map((x) => x.id) : [];
+      for (const id of [...new Set([...watched, ...ws])].filter(ghaHave).slice(0, 10)) {
+        const r = await call('/gh-auto/poll', { method: 'POST', body: JSON.stringify({ chat: id }) }).catch(() => null);
+        if (r && r.status === 200 && r.data && r.data.text) await ghaSendIn(id, r.data.text).catch(() => {});
+      }
+    } finally { GHA.polling = false; }
+  }
+  if (!GLOOPY && DESKTOP_LOCAL) setInterval(() => { ghaLoad().then(ghaPollTick).catch(() => {}); }, GHA_POLL_MS);
   // CODE REVIEW AND AUTO-FIX, PER REPOSITORY (owner, 2026-12-11; src/coder-ghlocal.mjs /gh-auto/review and /gh-auto/autofix-repo).
   // Code review: a pull request opened or pushed to is reviewed on this computer while the desktop app is open; findings are
   // posted as comments, never an approval or a block. Auto-fix: a failing check or your review comments on a pull request are

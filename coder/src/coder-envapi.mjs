@@ -15,6 +15,7 @@ import { commentsNow } from "./coder-artifact-live.mjs";
 import { resourceCall, connectorWait } from "./coder-mcp.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
 import { appJwt } from "./coder-mentions.mjs";
+import { setChatAutofix } from "./coder-ghlocal.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
@@ -126,7 +127,9 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   // (A GITHUB WORKSPACE'S CONNECTOR TOOLS, 2026-12-11: whether GitHub is connected (they are offered only then), and pr_read
   // and pr_update on the workspace's own repository, with the person's GitHub sign-in; no token leaves.)
   if (action === "gh_status") return answer({ connected: !!(await userToken(env, bucket, uid, { fetchFn: (deps && deps.fetchFn) || fetch })) });
-  if ((action === "pr_read" || action === "pr_update") && typeof body.localRepo === "string") return answer(await localPrCall(env, bucket, uid, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch }));
+  // (And, the same day, the Connectors page's three that were the cloud's only: review reads a pull request's diff (pr_diff),
+  // pr_comments posts a review with comments on its lines (pr_review), auto_fix watches it (autofix).)
+  if (LOCAL_PR_ACTIONS.includes(action) && typeof body.localRepo === "string") return answer(await localPrCall(env, bucket, uid, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch, chat: id }));
   if (action === "git_token") return answer(await localGitToken(env, bucket, uid, body, { fetchFn: (deps && deps.fetchFn) || fetch, appJwtFn: (deps && deps.appJwtFn) || appJwt }));
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
@@ -226,6 +229,7 @@ export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = 
   return r;
 }
 const REPO_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+export const LOCAL_PR_ACTIONS = Object.freeze(["pr_read", "pr_update", "pr_diff", "pr_review", "autofix"]);
 
 /**
  * A GITHUB WORKSPACE'S pr_read AND pr_update (2026-12-11): on the workspace's own repository only (`body.localRepo`), a pull
@@ -233,7 +237,7 @@ const REPO_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
  * resolve, reply and comment: never a merge, a branch or tag delete. A repository the person can only read is refused for
  * pr_update. → { text } (pr_read), { ok, text } (pr_update) or { error }.
  */
-export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetch } = {}) {
+export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetch, chat = "" } = {}) {
   const repo = String(body.localRepo || "").trim();
   if (!REPO_NAME.test(repo)) return { error: "error: this workspace's GitHub repository could not be read" };
   let n = Number(body.pr);
@@ -248,11 +252,40 @@ export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetc
   if (!acc.ok) return { error: "error: GitHub shows the owner no repository " + repo + "; is Coder's GitHub App installed on it?" };
   try {
     if (body.action === "pr_read") return await readPullRequestComments(t.token, repo, n, { fetchFn });
+    if (body.action === "pr_diff") return await readPullRequestDiff(t.token, repo, n, fetchFn);
     if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
+    if (body.action === "pr_review") {
+      const comments = (Array.isArray(body.comments) ? body.comments : []).slice(0, 30).map((c) => ({ path: String((c && c.path) || "").slice(0, 300), line: Number(c && c.line), body: String((c && c.body) || "").slice(0, 3000) })).filter((c) => c.path && Number.isInteger(c.line) && c.line > 0 && c.body);
+      if (!comments.length) return { error: "error: give at least one comment with a path, a line and a body" };
+      const x = await postReview(t.token, repo, n, { summary: String(body.summary || "").slice(0, 4000), comments }, fetchFn).catch(() => null);
+      return x && x.ok ? { ok: true, text: "Review posted on pull request #" + n + (x.inline ? "" : " (as one comment: GitHub took no line comments)") + ": " + String(x.url || "") } : { error: "error: GitHub did not post the review on pull request #" + n };
+    }
+    if (body.action === "autofix") {
+      if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return { error: "error: not a local chat" };
+      const on = body.on !== false;
+      const pr = await gh(t.token, "/repos/" + repo + "/pulls/" + n, { fetchFn }).catch(() => null);
+      if (!pr || !pr.ok || !pr.data) return { error: "error: GitHub shows no pull request #" + n + " in " + repo };
+      const head = pr.data.head || {}, branch = String(head.ref || "");
+      if (on && pr.data.state !== "open") return { error: "error: pull request #" + n + " is " + (pr.data.merged ? "merged" : pr.data.state) + ", so there is nothing to watch" };
+      if (on && !(head.repo && String(head.repo.full_name || "").toLowerCase() === repo.toLowerCase())) return { error: "error: pull request #" + n + " comes from a fork; Coder can't push fixes to it" };
+      await setChatAutofix(bucket, uid, chat, { repo, branch, pr: n, on });
+      return { ok: true, text: on ? "Auto-fix is on for pull request #" + n + " (" + branch + "): while the desktop app is open, Coder looks at its checks and your review comments every 2 minutes and fixes them in this chat (at most 3 fixes in a row without you writing here)." : "Auto-fix is off for pull request #" + n + "." };
+    }
     const op = String(body.op || "");
     if (!["ready", "draft", "resolve", "reply", "comment"].includes(op)) return { error: "error: op is ready, draft, resolve, reply or comment" };
     return await updatePullRequest(t.token, repo, n, { op, commentId: body.comment_id, body: body.body }, { fetchFn });
   } catch { return { error: "error: GitHub could not be reached" }; }
+}
+
+/** A pull request's title, description and diff (its files' patches, bounded), for the review tool in a GitHub workspace. */
+export async function readPullRequestDiff(token, repo, n, fetchFn = fetch) {
+  const pr = await gh(token, "/repos/" + repo + "/pulls/" + n, { fetchFn }).catch(() => null);
+  if (!pr || !pr.ok || !pr.data) return { error: "error: GitHub shows no pull request #" + n + " in " + repo };
+  const f = await gh(token, "/repos/" + repo + "/pulls/" + n + "/files?per_page=100", { fetchFn }).catch(() => null);
+  let size = 0;
+  const files = (f && f.ok && Array.isArray(f.data) ? f.data : []).map((x) => { const patch = size > 200_000 ? "(diff left out: the pull request is large)" : String(x.patch || "(no text diff)"); size += patch.length; return "--- " + x.filename + " (" + x.status + ", +" + (x.additions || 0) + " -" + (x.deletions || 0) + ")\n" + patch; });
+  const d = pr.data;
+  return { text: "Pull request #" + n + " in " + repo + ": " + String(d.title || "") + " (" + String((d.head && d.head.ref) || "") + " into " + String((d.base && d.base.ref) || "") + ", " + (d.merged ? "merged" : d.state) + (d.draft ? ", draft" : "") + ")\n" + String(d.body || "").slice(0, 4000) + "\n\n" + files.length + " file(s) changed:\n\n" + files.join("\n\n") };
 }
 
 /**

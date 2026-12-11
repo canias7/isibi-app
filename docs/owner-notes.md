@@ -4,6 +4,27 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: Review, Post review comments and Auto-fix work in local GitHub chats
+
+- **What you asked:** the GitHub connector's rows "Review a pull request", "Post review comments" and "Auto-fix" only
+  worked in the cloud. Make them work in local chats.
+- **What changed:** in a chat started on a GitHub repository (with GitHub connected), Coder now has all three, through
+  the GitHub connector, like Claude Code's pull request review, inline review comments and auto-fix:
+  - **Review a pull request:** "review PR 7" reads the pull request's diff from GitHub and Coder reviews it (changes nothing).
+    Without a number it still reviews the chat's own branch.
+  - **Post review comments:** Coder posts its findings as one review with comments on the lines (never an approval or a
+    block). Asks first by default: "Your Connectors page (GitHub) says to ask before Coder uses Post review comments."
+  - **Auto-fix:** "watch PR 7 and fix CI failures or my review comments" turns it on (asks first by default). While the
+    desktop app is open, Coder looks at the pull request every 2 minutes: a failed check, or a new review comment or review
+    of yours, wakes the chat to fix it and push with Push branch (still under its branch guards and your Push branch
+    setting). Comments that were already there, Coder's own words and other people's comments are never acted on. At most
+    3 fixes in a row until you write in the chat. A merged or closed pull request stops it; "stop watching" turns it off.
+  - **Settings → GitHub, Auto-fix per repository:** On also watches any GitHub chat's open pull request in that repository.
+- Ask / Always allow / Never on the three Connectors rows apply. Folder chats keep using your computer's own git and gh.
+- **How to try it:** open a GitHub chat with an open pull request, then say "review PR <n>", then "post those as comments",
+  then "watch PR <n> and fix failures"; push a failing commit or leave a review comment and wait up to 2 minutes.
+- Tests: `coder/test/gh-review-1211.test.mjs`.
+
 ## 2026-12-11: The Connectors page answers right after the desktop app starts
 
 - **What you saw:** just after starting the desktop app, before opening the current chat, Connectors → On this computer →
