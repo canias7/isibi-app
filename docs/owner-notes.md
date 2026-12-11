@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: New-chat picker and a Plan / Auto dropdown
+
+- **Picker:** "What do you want to work on?" now has one row: a wide "GitHub repository" tab and, beside it, a small box with a + and a big folder icon that opens this computer's own folder picker. Under it, one card with "Search repositories" and thin repository rows (about 5 show, then it scrolls). Without GitHub, the card shows the greyed "Connect GitHub to pick a repository".
+- **Mode:** Manual is gone. The sideways switch is now a small "Auto ▾" button that opens upward a menu: Plan (looks and plans first, changes nothing until you say go) and Auto (works on its own, following your Tools page). New chats start in Auto. Chats saved as Manual open as Auto. Ctrl/Cmd+Shift+M switches between them.
+- **Auto follows your Tools page exactly** (your correction): a tool set to Ask still shows a card, Always allow runs, Never is refused. No permission logic changed.
+- **Model and effort:** the separate "Grok 4.7" and "Low" controls are now one button, "Grok 4.7 · Low ▾", just left of Auto. It opens a small menu: Model (ticked), then Effort: Low · fastest, Medium · balanced, High · thinks longer, Extra high · thinks longest. Esc or a click outside closes it.
+
 ## 2026-12-11 — Tool sizes list updated
 
 The Tools page's size list was out of date after today's new GitHub tools, which failed the deploy check. It is regenerated now.

@@ -371,7 +371,7 @@ test("FA14 quick chat switches never show the chat clicked before; the model and
     });
     await page.waitForSelector("#cdPlanSw", { timeout: 15000 });
     // The model, then the Plan switch (one switch, 2026-11-28): the switch stays on while it is being saved.
-    await page.selectOption("#cdModel", { index: 0 });
+    await page.click("#cdModelEff"); await page.click("[data-me-model]");
     await page.click("#cdPlanSw");
     await wait(300);
     assert.equal(await page.getAttribute("#cdPlanSw", "aria-checked"), "true");

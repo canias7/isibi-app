@@ -2916,6 +2916,17 @@ charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
 Read, grep and glob outside the working folders run with no card (writes still ask); the read block and Read deny rules still refuse. `/add-dir <path>` and "Add another folder…" (folder chip under the box) add a working folder for the chat after "Trust this folder?"; the side panel lists them with ✕. Settings: "Reading from network drives" (Ask or Always allow, `netReads`). Connector resource reads: no size cap; text over 50,000 characters or the token limit (`CODER_MAX_MCP_OUTPUT_TOKENS`, 25,000) is saved to a file; a response over 16 MiB is refused. Tests: `test/read-mcpres-1209.test.mjs`.
 
+## The mode dropdown: Plan or Auto (2026-12-11)
+
+Manual is gone. A local chat (and the new-chat screen) has a small **Auto ▾** button
+(`localSwitchHTML` in `public/coder.js`) that opens upward a menu: **Plan** ("Looks and
+plans first, changes nothing until you say go") and **Auto** ("Works on its own,
+following your Tools page"). Auto is sent as `mode: "default"`, so it follows the Tools
+page exactly: Ask shows a card, Always allow runs, Never is refused. New chats start in
+Auto; chats saved as Manual or the older checker Auto open as Auto. Ctrl/⌘+Shift+M
+switches Plan and Auto. The section below describes the older checker Auto, which a
+local chat's menu no longer offers. Tests: `test/ncpick-1211.test.mjs`.
+
 ## Auto in a local chat (2026-12-07)
 
 A local chat's switch is **Manual | Plan | Auto** (`localSwitchHTML`, `nextLocalMode` in

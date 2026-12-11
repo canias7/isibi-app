@@ -111,7 +111,7 @@ test("NC2 the empty new chat: the box, then This computer, Choose folder, and mo
     assert.equal(await p.getAttribute("#cdNlIn", "placeholder"), "Describe a task or ask a question");
     assert.equal(await p.$("#cdNlCard"), null, "no folder card (owner, 2026-12-10)");
     assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "No folder"]); // (no Worktree chip: the owner, 2026-12-05, no-worktree-ui-1205)
-    assert.ok(await p.$(".cd-nl-right #cdModel") && await p.$(".cd-nl-right #cdEffort") && await p.$(".cd-nl-right #cdNlPlan"));
+    assert.ok(await p.$(".cd-nl-right #cdModelEff") && await p.$(".cd-nl-right #cdNlPlan"));
     assert.equal(await p.textContent("#cdNlPlan .is-cur"), "Manual");
     // The order: box, row.
     const ys = await p.evaluate(([s_, a_]) => ((l) => l.map((x) => x.getBoundingClientRect().top))([...document.querySelectorAll(s_)], a_), ["#cdNlForm, .cd-nl-row", null]);
