@@ -3172,7 +3172,7 @@
   // (AND THE / , @ AND ! LISTS ABOVE IT GO WITH ITS TEXT, 2026-12-05: emptying the box from here fires no "input", so a list
   // drawn for the old text stayed until something else redrew the chat. /memory opens a box over the chat and redraws
   // nothing, so its row stayed above the empty box, also after the Memory page and back. Taken out in place, no redraw.)
-  function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; listsGone(box); bangHintGone(); }
+  function boxEmpty() { S.draft = ''; S.pastes = []; const box = document.getElementById('cdIn'); if (box) box.value = ''; listsGone(box); bangHintGone(); }
   function listsGone(box) {
     S.mention = null; S.slashSel = 0;
     const wrap = box && box.closest ? box.closest('.cd-composewrap') : null, form = box && box.closest ? box.closest('form') : null;
@@ -3673,6 +3673,7 @@
     hook: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h8l-1 8 9-12h-8l1-8z"/></svg>',
     card: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/><path d="M6.5 15h4"/></svg>',
     lock: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     clip: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>',
     gh: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>',
     term: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"/></svg>',
@@ -4781,7 +4782,7 @@
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
-      if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' : '<span class="cd-file-chip">') + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>')).join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
@@ -6413,9 +6414,10 @@
   }
 
   // PICTURES (owner, 2026-11-05, "16"): attached or pasted, made smaller first, sent with the message.
+  // ATTACHMENTS IN THE BOX (owner, 2026-12-11): pictures, files and long pastes sit in a row at the top of the message box.
   function picsHTML() {
     if (!S.pics || !S.pics.length) return '';
-    return '<div class="cd-pics">' + S.pics.map((x, i) => '<span class="cd-pic"><img src="' + x.url + '" alt=""><button type="button" data-unpic="' + i + '" aria-label="Remove picture">×</button></span>').join('') + '</div>';
+    return '<div class="cd-pics">' + S.pics.map((x, i) => '<span class="cd-pic" data-peek="pic:' + i + '" title="Show the picture"><img src="' + x.url + '" alt=""><button type="button" data-unpic="' + i + '" aria-label="Remove picture">×</button></span>').join('') + '</div>';
   }
   function shrink(file) {
     return new Promise((done) => {
@@ -6440,6 +6442,7 @@
   // FILES FOR GLOOPY (2026-11-09: "4"): anything but a picture is sent to the Worker at once (at most 25 MB) and goes with
   // the next message; a chip shows it until then.
   const sizeWords = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  const readB64 = (f) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
   async function addFiles(files) {
     for (const f of files) {
       if ((S.attach || []).length >= 20) { note('At most 20 files with one message.'); break; }
@@ -6449,21 +6452,80 @@
       // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
       // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
       if (S.project && S.project.where === 'local') {
-        const data = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
+        const data = await readB64(f);
         S.attach = (S.attach || []).filter((x) => x !== chip);
-        if (data === null) note(f.name + ' could not be read.'); else S.attach = [...S.attach, { name: f.name, size: f.size, data }];
+        if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); S.attach = [...S.attach, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]; }
         draw(); continue;
       }
+      const peekData = f.size <= 10 * 1048576 ? await readB64(f) : null;
+      const pages = peekData ? peekRemember(f, peekData, f.type) : 0;
       const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files', { method: 'PUT', raw: f });
       S.attach = (S.attach || []).filter((x) => x !== chip);
       if (r.status !== 200 || !r.data || !r.data.file) note((r.data && r.data.error) || f.name + ' could not be attached.');
-      else S.attach = [...S.attach, { id: r.data.file.id, name: r.data.file.name, size: r.data.file.size }];
+      else { if (peekData) peekRemember(r.data.file, peekData, f.type); S.attach = [...S.attach, { id: r.data.file.id, name: r.data.file.name, size: r.data.file.size, type: f.type, ...(pages ? { pages } : {}) }]; }
       draw();
     }
   }
+  const isPdf = (f) => /\.pdf$/i.test(String(f && f.name || '')) || /pdf/.test(String(f && f.type || ''));
+  const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|ya?ml|html?|css|m?js|cjs|ts|tsx|jsx|py|rb|go|rs|java|c|h|cpp|sh|log|ini|toml|env|sql|ics|vcf|ipynb)$/i;
+  // What a chip says under its name: a PDF's pages when known, else its size.
+  const chipSub = (f) => (f.up ? 'attaching…' : isPdf(f) && f.pages ? f.pages + ' page' + (f.pages > 1 ? 's' : '') : sizeWords(Number(f.size) || 0));
+  const chipIcon = (f) => (isPdf(f) ? '<b class="cd-pdf-tag">PDF</b>' : ICON.doc);
+  const PASTE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
   function attachHTML() {
-    if (!S.attach || !S.attach.length) return '';
-    return '<div class="cd-attach-list">' + S.attach.map((f, i) => '<span class="cd-file-chip' + (f.up ? ' is-up' : '') + '">' + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + (f.up ? 'attaching…' : sizeWords(f.size)) + '</small>' + (f.up ? '' : '<button type="button" data-unattach="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button>') + '</span>').join('') + '</div>';
+    const files = S.attach || [], pastes = S.pastes || [];
+    if (!files.length && !pastes.length) return '';
+    return '<div class="cd-attach-list">' + files.map((f, i) => '<span class="cd-file-chip' + (f.up ? ' is-up' : '') + '"' + (f.up ? '' : ' data-peek="file:' + i + '" title="Show ' + esc(f.name) + '"') + '>' + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + chipSub(f) + '</small>' + (f.up ? '' : '<button type="button" data-unattach="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button>') + '</span>').join('') +
+      pastes.map((x, i) => '<span class="cd-file-chip cd-paste-chip" data-peek="paste:' + i + '" title="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + x.lines + ' line' + (x.lines > 1 ? 's' : '') + '</small><button type="button" data-unpaste="' + i + '" aria-label="Remove the pasted text">×</button></span>').join('') + '</div>';
+  }
+  function boxAttHTML() { const h = picsHTML() + attachHTML(); return h ? '<div class="cd-boxatt">' + h + '</div>' : ''; }
+  // A LONG PASTE (over 20 lines or 1000 characters) becomes a "Pasted text" chip; it is sent with the message, after the words.
+  const longPaste = (t) => t.length > 1000 || t.split('\n').length > 20;
+  function boxText(v) {
+    const t = String(v || ''), ps = (S.pastes || []).map((x) => x.text);
+    return ps.length ? [t.trim(), ...ps].filter(Boolean).join('\n\n') : t;
+  }
+  // Files' own bytes, kept on this page only, so a chip (in the box or on a sent message) can be shown again.
+  const PEEKS = new Map();
+  const peekKey = (f) => String(f.name) + '|' + Number(f.size || 0);
+  function b64Text(b64) { try { const bin = atob(String(b64 || '').slice(0, 400000)); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); } catch (e) { return ''; } }
+  function pdfPages(b64) { try { const bin = atob(String(b64 || '')); const n = (bin.match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length; return n || 0; } catch (e) { return 0; } }
+  function peekRemember(f, b64, type) { const pages = /pdf/.test(type || '') || /\.pdf$/i.test(f.name) ? pdfPages(b64) : 0; PEEKS.set(peekKey(f), { b64, type: type || '', pages }); return pages; }
+  // THE FLOATING PREVIEW: a card over a softly blurred page; ×, Esc or a click outside closes it.
+  function peekClose() { const o = document.getElementById('cdPeek'); if (o) o.remove(); document.removeEventListener('keydown', peekKey_, true); }
+  function peekKey_(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); peekClose(); } }
+  function peekOpen(title, bodyHTML, after) {
+    peekClose();
+    const o = document.createElement('div');
+    o.id = 'cdPeek'; o.className = 'cd-peek';
+    o.innerHTML = '<div class="cd-peek-card" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="cd-peek-head"><b class="cd-peek-t">' + esc(title) + '</b><button type="button" class="cd-peek-x" aria-label="Close">×</button></div><div class="cd-peek-body">' + bodyHTML + '</div></div>';
+    o.addEventListener('click', (e) => { if (e.target === o || (e.target.closest && e.target.closest('.cd-peek-x'))) peekClose(); });
+    document.body.appendChild(o);
+    document.addEventListener('keydown', peekKey_, true);
+    if (after) after(o);
+  }
+  function peekPicture(url) {
+    peekOpen('Image', '<img class="cd-peek-img" src="' + esc(url) + '" alt="">', (o) => { const im = o.querySelector('img'); const t = () => { if (im.naturalWidth) o.querySelector('.cd-peek-t').textContent = 'Image · ' + im.naturalWidth + '×' + im.naturalHeight; }; if (im.complete) t(); else im.addEventListener('load', t); });
+  }
+  function peekFile(f) {
+    const k = PEEKS.get(peekKey(f)) || (typeof f.data === 'string' ? { b64: f.data, type: f.type || '', pages: f.pages || 0 } : null);
+    const pages = f.pages || (k && k.pages) || 0;
+    if (isPdf(f)) {
+      const txt = k ? (b64Text(k.b64).match(/\(([^()\\]{3,200})\)\s*Tj/g) || []).map((x) => x.replace(/^\(|\)\s*Tj$/g, '')).slice(0, 60).join('\n') : '';
+      return peekOpen(f.name + ' · ' + (pages ? pages + ' page' + (pages > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)),
+        '<div class="cd-peek-pdf"><div class="cd-peek-page">' + (txt ? '<pre>' + esc(txt) + '</pre>' : '<p class="cd-peek-none">' + chipIcon(f) + ' ' + esc(f.name) + '</p>') + '<p class="cd-peek-pno">' + (pages ? 'Page 1 of ' + pages : 'PDF') + '</p></div></div>');
+    }
+    const title = f.name + ' · ' + sizeWords(Number(f.size) || 0);
+    if (k && (/^image\//.test(k.type) && !/svg/.test(k.type))) return peekOpen(title, '<img class="cd-peek-img" src="data:' + esc(k.type) + ';base64,' + esc(k.b64) + '" alt="">');
+    if (k && (TEXT_EXT.test(f.name) || /^text\/|json|xml/.test(k.type))) return peekOpen(title, '<pre class="cd-peek-text">' + esc(b64Text(k.b64)) + '</pre>');
+    peekOpen(title, '<p class="cd-peek-none">No preview for this kind of file.</p>');
+  }
+  function peekPaste(x) { peekOpen('Pasted text · ' + x.lines + ' line' + (x.lines > 1 ? 's' : ''), '<pre class="cd-peek-text">' + esc(x.text) + '</pre>'); }
+  function peekFrom(spec) {
+    const [kind, n] = String(spec || '').split(':'), i = Number(n);
+    if (kind === 'pic' && S.pics && S.pics[i]) return peekPicture(S.pics[i].url);
+    if (kind === 'file' && S.attach && S.attach[i]) return peekFile(S.attach[i]);
+    if (kind === 'paste' && S.pastes && S.pastes[i]) return peekPaste(S.pastes[i]);
   }
   // Why a picture could not be added, in the reference app's words.
   function picFailText(p) {
@@ -9631,10 +9693,10 @@
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
-    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
-      turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + '" id="cdForm">' +
+    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
+      turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div>' +
         '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
-        '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
+        '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (THE 📎 MENU, as the reference app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
         // The owner, 2026-11-29. Gloopy, and a box with no chat yet, keep the plain file picker.)
         (S.attachMenu && S.project && !GLOOPY ? '<div class="cd-attach-menu" id="cdAttachMenu" role="menu"><button type="button" role="menuitem" id="cdAttachFile">' + ICON.clip + 'Attach a file</button>' +
@@ -13629,8 +13691,12 @@
     on('#cdMic', 'click', () => { if (S.voice.phase === 'rec') voiceStop({}); else if (S.voice.phase === 'idle') voiceStart('button'); });
     on('#cdAttachConn', 'click', () => { S.attachMenu = false; draw(); showChatConnectors(); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
-    on('[data-unpic]', 'click', (e) => { S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
-    on('[data-unattach]', 'click', (e) => { S.attach.splice(Number(e.currentTarget.dataset.unattach), 1); draw(); });
+    on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
+    on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
+    on('[data-peek]', 'click', (e) => { if (e.target.closest && e.target.closest('button')) return; peekFrom(e.currentTarget.dataset.peek); });
+    on('[data-upeek-pic]', 'click', (e) => peekPicture(e.currentTarget.dataset.upeekPic));
+    on('[data-upeek-file]', 'click', (e) => { const d = e.currentTarget.dataset; const f = { name: d.upeekFile, size: Number(d.upeekSize) || 0, pages: Number(d.upeekPages) || 0 }; if (!PEEKS.has(peekKey(f)) && d.fileGet) return; e.stopImmediatePropagation(); peekFile(f); });
+    on('[data-unattach]', 'click', (e) => { e.stopPropagation(); S.attach.splice(Number(e.currentTarget.dataset.unattach), 1); draw(); });
     // A FILE TO SAVE (Gloopy's, or one the owner attached): fetched signed in, saved as a data: address (the page's rules block blob: ones).
     on('[data-file-get]', 'click', async (e) => {
       const b = e.currentTarget, id = b.dataset.fileGet, name = b.dataset.fileName || 'file';
@@ -13768,7 +13834,13 @@
         if (S.mention) await loadFiles();
         if (had || mentionMatches().length || slashHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
-      input.addEventListener('paste', (e) => { const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); } });
+      input.addEventListener('paste', (e) => {
+        const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); return; }
+        const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        if (t && longPaste(t) && !/^[!/]/.test(input.value)) { e.preventDefault(); S.draft = input.value; S.pastes = [...(S.pastes || []), { text: t, lines: t.replace(/\n$/, '').split('\n').length }]; const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
+      });
+      // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
+      { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'); const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
@@ -13811,10 +13883,10 @@
         }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
         // Code's docs; with nothing running both send.)
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(boxText(input.value), e.ctrlKey || e.metaKey ? { now: true } : undefined); }
       });
     }
-    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); send(input && input.value); });
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); send(boxText(input && input.value)); });
   }
 
   // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)

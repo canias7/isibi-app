@@ -5,6 +5,9 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: Attachments sit inside the message box, and open in a floating preview (mockups 45fl, 45d, 46q)
+
+Pictures, files and long pastes now sit in a row at the top of the message box instead of floating above it: a picture is a small rounded thumbnail with a little round x; a file is a white chip with its icon, name and grey size; a PDF has a small red PDF tag and its page count. Pasting more than about 20 lines (or 1000 characters) makes a "Pasted text · N lines" chip instead of filling the box; it is still sent, after your words. An @file in the box has a grey tag behind it. The paperclip is now a + (same menu). Clicking a chip (not its x) opens a floating card over a softly blurred page: the picture, or the text/CSV in monospace; x, Esc or a click outside closes it. Sent messages show the same small chips above the bubble (no big picture), and clicking one opens the same preview. A PDF shows its page count and any plain text it holds: the page's safety rules block showing the PDF itself in a frame. Tests: attach-box-1211 (new).
 ## 2026-12-11: The browser ask looks like the workflow ask (mockup 44h)
 
 When Coder's browser wants to open a new site, the card now has the same three lines as the workflow and helper asks: a thin grey globe, bold "Browser", the site and grey "in Coder's own browser"; then "Let Coder open <address>?"; then only Yes (once) and "No, and tell Coder what to do differently", which opens the box and sends your words with the No. "Allow for this chat" and "Always allow" are gone from this card; the Tools page still has Always for the Browser tool. Tests: browserask-1211 (new); browser-gaps-1130, browser-round2-1130 and wfask-1211 updated.
