@@ -268,6 +268,7 @@ test("AU11 browser (2026-12-11): a local GitHub chat shows owner/repo and its br
     assert.equal(await p.$("#cdDirChip"), null);
     assert.equal(await p.$('.cd-head .cd-repo-bar[data-kind="github"]'), null);
     await shot(p, "open-chat-ghline.png", ".cd-picks");
+    await p.setViewportSize({ width: 1280, height: 800 }); await shot(p, "combined-chat.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); Object.keys(LOCALP).forEach((k) => delete LOCALP[k]); Object.assign(LOCALP, keep); }
 });
