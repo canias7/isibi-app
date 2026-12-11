@@ -3063,7 +3063,9 @@
     const st = ghOwn && typeof DESKTOP_LOCAL.worktreeState === 'function' ? await Promise.resolve().then(() => DESKTOP_LOCAL.worktreeState(x.id)).catch(() => null) : null;
     const lose = st ? (st.files && st.files.length ? ' Changes not committed will be lost: ' + st.files.slice(0, 5).join(', ') + (st.files.length > 5 ? ', …' : '') + '.' : '') + (st.unpushed ? ' ' + st.unpushed + ' commit' + (st.unpushed === 1 ? '' : 's') + ' not on GitHub stay on the branch ' + wt.branch + ' in the copy on this computer.' : '') : '';
     const wtText = ghOwn ? ' Its copy of the repository on this computer is removed too.' + lose : wt ? ' This chat worked in a worktree: its copy at ' + wt.path + (wt.branch ? ' on branch ' + wt.branch : '') + ' stays on disk.' : '';
-    if (!x || !(await askSure('Remove “' + (x.title || 'New chat') + '”?', ghOwn ? 'The chat is removed.' + wtText : isLocal ? 'The chat is removed. Your files in its folder' + (x.computer ? ' on ' + x.computer : '') + ' stay as they are.' + wtText : 'Its branch and pull request stay on GitHub.', 'Remove'))) return;
+    // (DELETE FROM THE ROW'S MENU, owner 2026-12-11: "Delete this chat? This can't be undone.", Cancel or Delete; what stays on disk
+    // or on GitHub follows.)
+    if (!x || !(await askSure('Delete this chat?', "This can't be undone. " + (ghOwn ? 'The chat is removed.' + wtText : isLocal ? 'The chat is removed. Your files in its folder' + (x.computer ? ' on ' + x.computer : '') + ' stay as they are.' + wtText : 'Its branch and pull request stay on GitHub.'), 'Delete'))) return;
     // NOTHING OF THE CHAT CHANGES UNTIL THE SERVER SAYS IT IS GONE (live test, 2026-11-21: after a DELETE that failed, the chat
     // looked stopped): no stop, no poll ended, no card closed here. A failed delete leaves it exactly as it was.
     // REMOVING… (the frontend audit of 2026-11-24: the chat stayed in Recents, looking untouched, until the server answered):
@@ -5910,14 +5912,14 @@
   const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
   const row = (x) =>
       '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' +
-        '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + x.repo.split('/').pop()) + '</span>' +
+        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + '</span>') +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
-        '<button type="button" class="gf-x" data-remove="' + esc(x.id) + '" aria-label="Remove this chat">×</button>' +
-        // (THE ROW'S ⋯ MENU, 2026-12-11, like the reference app's session list: Rename, Archive and Delete, which asks first.)
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button><button type="button" role="menuitem" data-archive="' + esc(x.id) + '">Archive</button><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
+        // (THE ROW'S ⋯ MENU, owner 2026-12-11: Rename, Pin or Unpin, a line, then Delete in red, which asks first. No Archive in it
+        // and no × on the row: Delete lives only here. Chats archived before stay readable under "Archived (N)".)
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button><button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button><div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
@@ -5925,11 +5927,15 @@
     sideSearch(sd);
     const q = String(S.recentQ || '').trim().toLowerCase();
     const hit = (x) => !q || String(x.title || 'New chat').toLowerCase().includes(q);
-    const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x)), kept = S.projects.filter((x) => x.archived && hit(x));
+    const pins = pinnedIds(), pinned = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && pins.includes(x.id));
+    const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = S.projects.filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
     sd.recents.innerHTML = rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
+    // PINNED (owner, 2026-12-11): its own group above Recents, made once before the Recents heading.
+    const pinBox = sidePinned(sd);
+    if (pinBox) { pinBox.hidden = !pinned.length; pinBox.innerHTML = pinned.length ? '<div class="gf-rec gf-pin-h">Pinned</div><div class="gf-pin-list">' + pinned.map(row).join('') + '</div>' : ''; }
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSideRepos', 'click', () => { if (S.phase === 'shared') location.href = '/'; else if (S.github && !S.github.connected) showConnectors(); else showRepos(); });
@@ -5938,15 +5944,17 @@
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(skillsPage()) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
-    on(sd.recents, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-x') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
-    on(sd.recents, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter') openProject(e.currentTarget.dataset.chat); });
+    for (const box of [sd.recents, pinBox].filter(Boolean)) {
+      on(box, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-item-in') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
+      on(box, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('.gf-item-in')) openProject(e.currentTarget.dataset.chat); });
+      on(box, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
+      on(box, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
+      on(box, '[data-pin]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.pin; S.rowMenu = ''; setPinned(id, !isPinned(id)); drawSide(); });
+      on(box, '[data-delete]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); removeChat(e.currentTarget.dataset.delete); });
+      on(box, '[data-unarchive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.unarchive, false); });
+    }
     rcSideWire(sd.recents);
-    on(sd.recents, '.gf-x', 'click', (e) => { e.stopPropagation(); removeChat(e.currentTarget.dataset.remove); });
-    on(sd.recents, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
-    on(sd.recents, '[data-archive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.archive, true); });
-    on(sd.recents, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
-    on(sd.recents, '[data-delete]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); removeChat(e.currentTarget.dataset.delete); });
-    on(sd.recents, '[data-unarchive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.unarchive, false); });
+    sideRenameWire();
     on(sd.recents, '#cdSideArchived', 'click', () => { S.showArchived = !S.showArchived; drawSide(); });
   }
   // THE SEARCH BOX OVER RECENTS (2026-12-11): made once, above the list, so typing never loses its place when the list is drawn.
@@ -5969,11 +5977,26 @@
     const inp = document.getElementById('cdRecentsSearchIn'); if (!inp || !inp.getClientRects().length && !(S.root && !S.root.hidden)) return;
     e.preventDefault(); window.dispatchEvent(new CustomEvent('gf:side', { detail: true })); inp.focus(); inp.select();
   });
-  // RENAME FROM THE ROW'S ⋯ MENU (2026-12-11): the name box, then the chat's title on the server, as /rename does.
-  async function renameChat(id) {
-    S.rowMenu = ''; drawSide();
+  // RENAME FROM THE ROW'S ⋯ MENU (owner, 2026-12-11): the row's name becomes a box in the sidebar; Enter or leaving it saves,
+  // Esc puts it back. At most 80 characters, as the chat's title; saved as /rename does.
+  function renameChat(id) {
+    S.rowMenu = '';
+    const x = (S.projects || []).find((q) => q.id === id); if (!x) return drawSide();
+    S.sideRename = id; S.sideRenameVal = x.title || ''; drawSide();
+  }
+  function sideRenameWire() {
+    const i = document.getElementById('cdSideRenameIn'); if (!i) return;
+    const id = S.sideRename;
+    if (document.activeElement !== i) { i.focus(); const n = i.value.length; try { i.setSelectionRange(0, n); } catch (e) {} }
+    let done = false;
+    const end = (save) => { if (done) return; done = true; const v = i.value; S.sideRename = ''; S.sideRenameVal = null; drawSide(); if (save) saveChatTitle(id, v); };
+    i.addEventListener('click', (e) => e.stopPropagation());
+    i.addEventListener('input', () => { S.sideRenameVal = i.value; });
+    i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } });
+    i.addEventListener('blur', () => { if (S.sideRename === id && document.getElementById('cdSideRenameIn') === i) end(true); });
+  }
+  async function saveChatTitle(id, v) {
     const x = (S.projects || []).find((q) => q.id === id); if (!x) return;
-    const v = await askText('Rename chat', 'The new name of this chat.', 'Save', x.title || '', { max: 80 });
     const t = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!t || t === (x.title || '')) return;
     const r = await call('/projects/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ title: t }) });
@@ -5982,6 +6005,20 @@
       if (S.project && S.project.id === id) S.project = { ...S.project, title: r.data.project.title, titleCustom: true };
       drawSide(); draw();
     } else { S.error = (r.data && r.data.error) || 'The chat could not be renamed.'; draw(); }
+  }
+  // PINNED CHATS (owner, 2026-12-11): kept in this browser under gf_pinned, newest pin first.
+  function pinnedIds() { try { const a = JSON.parse(localStorage.getItem('gf_pinned') || '[]'); return Array.isArray(a) ? a.filter((v) => typeof v === 'string') : []; } catch (e) { return []; } }
+  function isPinned(id) { return pinnedIds().includes(id); }
+  function setPinned(id, on) { const a = pinnedIds().filter((v) => v !== id); if (on) a.unshift(id); try { localStorage.setItem('gf_pinned', JSON.stringify(a.slice(0, 200))); } catch (e) {} }
+  function sidePinned(sd) {
+    if (!sd.recents || !sd.recents.parentNode) return null;
+    let box = document.getElementById('cdPinned');
+    if (!box) {
+      box = document.createElement('div'); box.className = 'gf-pinned'; box.id = 'cdPinned';
+      const rec = sd.recents.parentNode.querySelector('.gf-rec');
+      sd.recents.parentNode.insertBefore(box, rec || sd.recents);
+    }
+    return box;
   }
   // A plain list in a box, for the sidebar's Skills.
   function sideList(title, items, hint, noChat, empty) {
@@ -9097,7 +9134,7 @@
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return false;
     if (!escCanStop()) return false;
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
-    if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.commenting) return false;
+    if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.sideRename || S.commenting) return false;
     if (liveCardEl() || (typeof waitsOnYou === 'function' && waitsOnYou())) return false;
     const a = document.activeElement;
     if (a && a.id === 'cdIn') { if (String(a.value || '').trim() || slashMatches().length || mentionMatches().length) return false; }

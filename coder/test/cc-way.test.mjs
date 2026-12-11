@@ -151,5 +151,5 @@ test("CC7 archiving a chat only marks it: it leaves the main list, shows under A
   assert.equal((await (await w.go("projects")).json()).projects.find((p) => p.id === w.id).archived, undefined);
   assert.equal((await w.go("projects/" + w.id + "/archive", { method: "POST", body: "{}" })).status, 400);
   const ui = read("public/coder.js");
-  assert.match(ui, /data-archive="/); assert.match(ui, /data-unarchive="/); assert.match(ui, /'Archived \(' \+ kept\.length/);
+  assert.match(ui, /archiveChat\(id, true\)/); assert.match(ui, /data-unarchive="/); assert.match(ui, /'Archived \(' \+ kept\.length/);
 });

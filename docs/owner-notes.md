@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — Chat menu: Rename, Pin, Delete; wider sidebar
+
+The ··· menu on a chat in the sidebar now has Rename, Pin, a line, then Delete in red. Rename turns the chat's name into a box right in the sidebar: Enter or clicking away saves, Esc cancels, 80 characters at most. Pin moves the chat into a "Pinned" group above Recents (the menu then says Unpin); pins are kept in this browser. Delete asks "Delete this chat? This can't be undone." with Cancel and Delete, and still says what stays on disk or on GitHub. Archive is gone from the menu and the × on each row is gone; chats archived before still show under "Archived (N)". The sidebar is a little wider: 300px instead of 272px. Tests: rowmenu-1211 RM0-RM6; chatlist-1211 CL2 and CL4, and the delete steps in cc-way, cc-remove-fail, frontend-audit, local-fixes-1203 and no-worktree-ui-1205 now go through the menu.
+
 ## 2026-12-11 — "Initialized session" line removed from chats
 
 The grey "Initialized session ›" line at the top of a chat is gone, as the owner asked. Coder still keeps the start-up record in the chat; it just isn't shown. Tests: startup-line ST-HIDE, dupesc DE3.

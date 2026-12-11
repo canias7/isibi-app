@@ -65,7 +65,8 @@ for (const failWith of ["json", "html", "network", "throws"]) {
       const log = () => page.evaluate(() => (document.querySelector("#cdLog") || {}).textContent || "");
       const before = await log();
       await page.hover('.gf-item[data-chat="c1"]');
-      await page.click('.gf-x[data-remove="c1"]', { force: true });
+      await page.click('.gf-item[data-chat="c1"] [data-rowmenu]', { force: true });
+      await page.click('.gf-rowmenu [data-delete]');
       if (failWith === "throws") await page.evaluate(() => { window.__tokenThrows = true; });
       await page.click(".cd-sure-yes");
       await page.waitForSelector("#cdRemoveFailed", { timeout: 5000 });

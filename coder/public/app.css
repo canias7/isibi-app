@@ -66,8 +66,6 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-item-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gf-dot { width: 7px; height: 7px; border-radius: 50%; background: #e8912d; flex: none; }
 .gf-prn { font: 600 11px Inter, system-ui, sans-serif; color: #0f766e; flex: none; }
-.gf-x { display: none; border: 0; background: none; color: #8a857d; font-size: 17px; line-height: 1; padding: 0 2px; cursor: pointer; flex: none; }
-.gf-item:hover .gf-x { display: block; }
 .gf-item:hover .gf-dot, .gf-item:hover .gf-prn { display: none; }
 .gf-none { color: #8a857d; font-size: 13px; padding: 4px 10px; margin: 0; }
 .gf-none a { color: inherit; text-decoration: underline; }
@@ -149,7 +147,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
    Gloopy switch is two small icons at the top of the one column (as the reference app's chat and code icons), not a second
    strip; no brand row. Browser view only (wide screens). */
 @media (min-width: 801px) {
-  .gf-sidewrap { flex-direction: column; width: 272px; }
+  .gf-sidewrap { flex-direction: column; width: 300px; } /* (a little wider, owner 2026-12-11: was 272px) */
   .gf-rail { width: auto; flex-direction: row; border-right: 0; padding: 12px 14px 6px; gap: 4px; justify-content: flex-start; }
   .gf-tab { width: 38px; height: 34px; border-radius: 9px; }
   .gf-tab .gf-av, .gf-tab .gf-av svg { width: 24px !important; height: 24px !important; }
@@ -182,7 +180,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 @media (hover: hover) { .gf-sidewrap .gf-sinfo:hover .gf-stip { display: block; } }
 /* A chat being removed, and the list still loading (the frontend audit of 2026-11-24). */
 .gf-item.is-removing { opacity: .5; cursor: default; pointer-events: none; }
-.gf-item.is-removing .gf-more, .gf-item.is-removing .gf-x { display: none; }
+.gf-item.is-removing .gf-more { display: none; }
 /* A scheduled run that is starting: its row is there before its chat is made, and opens nothing yet. */
 .gf-item.is-starting { cursor: default; }
 .gf-item.is-starting:hover { background: none; }
@@ -196,7 +194,11 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-search { display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px; padding: 5px 8px; border: 1px solid #e3ded6; border-radius: 8px; color: #8a857d; background: #fff; }
 .gf-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; }
 .gf-search-k { font: 11px Inter, system-ui, sans-serif; color: #a39e95; }
-.gf-rowmenu .gf-rowmenu-del { color: #b42318; }
+.gf-rowmenu .gf-rowmenu-del { color: #cf222e; }
+.gf-rowmenu .gf-rowmenu-sep { height: 1px; background: #e6e2db; margin: 4px 2px; }
+.gf-item-in { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: #0d1b2a; background: #fff; border: 1px solid #2783f2; border-radius: 6px; padding: 2px 6px; outline: none; }
+.gf-pinned[hidden] { display: none; }
+.gf-pinned .gf-pin-h { padding-top: 12px; }
 
 /* THE SIGN-IN CARD'S NEW LOOK (owner, 2026-12-11, the mockup): provider buttons as pill outlines, "or", the email, the dark
    "Continue with email" button and the small lines under it. */

@@ -30,7 +30,6 @@ body { background: #2b2a27; color: #ebedef }
 .gf-item:hover { background: #363431 }
 .gf-item.on { background: #3b3a37 }
 .gf-prn { color: #a5e8e3 }
-.gf-x { color: #8c877f }
 .gf-none { color: #8c877f }
 .gf-upd { color: #ebedef }
 .gf-upd:hover { background: #363431 }
@@ -82,7 +81,9 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .gf-search { border: 1px solid #514e49; color: #8c877f; background: #252525 }
 .gf-search input { color: #ebedef }
 .gf-search-k { color: #898276 }
-.gf-rowmenu .gf-rowmenu-del { color: #da746c }
+.gf-rowmenu .gf-rowmenu-del { color: #d8646c }
+.gf-rowmenu .gf-rowmenu-sep { background: #3a3836 }
+.gf-item-in { color: #ebedef; background: #252525 }
 .gf-prov { border: 1px solid #57554f; background: #252525; color: #ebecef }
 .gf-prov:hover { background: #2e2d2a }
 .gf-or { color: #737c8c }

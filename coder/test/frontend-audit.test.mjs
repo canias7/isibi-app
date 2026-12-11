@@ -317,7 +317,8 @@ test("FA12 removing a chat: greyed out with Removing… until the server says it
     });
     await page.waitForSelector('.gf-item[data-chat="c2"]', { timeout: 15000 });
     await page.hover('.gf-item[data-chat="c2"]');
-    await page.click('.gf-item[data-chat="c2"] .gf-x');
+    await page.click('.gf-item[data-chat="c2"] [data-rowmenu]');
+    await page.click('.gf-rowmenu [data-delete]');
     await page.click(".cd-sure .cd-sure-yes");
     await page.waitForSelector('.gf-item.is-removing[data-chat="c2"]', { timeout: 1000 });
     assert.match(await page.textContent('.gf-item[data-chat="c2"]'), /Removing…/);
