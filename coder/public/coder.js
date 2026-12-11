@@ -3005,11 +3005,11 @@
     return events.concat([{ type: 'user', text, at, local: true, ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
   async function openProject(id) {
+    stopPoll();
+    keepDraft(S, id);
     sureCloseAll();
     // (THE SIDE PANEL'S BRANCH, 2026-12-11: a chat showed the last chat's branch. Another chat's changes are dropped here.)
     if (S.lpr && S.lpr.id !== id) S.lpr = null;
-    stopPoll();
-    keepDraft(S, id);
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
     S.opening = id;
@@ -5799,10 +5799,10 @@
   // THE SEARCH BOX OVER RECENTS (2026-12-11): made once, above the list, so typing never loses its place when the list is drawn.
   function sideSearch(sd) {
     if (!sd.recents || !sd.recents.parentNode) return;
-    let box = document.getElementById('cdSideSearch');
+    let box = document.getElementById('cdRecentsSearch');
     if (!box) {
-      box = document.createElement('div'); box.className = 'gf-search'; box.id = 'cdSideSearch';
-      box.innerHTML = SIDE_ICON.search.replace('width="18" height="18"', 'width="14" height="14"') + '<input type="search" id="cdSideSearchIn" placeholder="Search chats" aria-label="Search chats" autocomplete="off" spellcheck="false"><kbd class="gf-search-k">' + (/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl K') + '</kbd>';
+      box = document.createElement('div'); box.className = 'gf-search'; box.id = 'cdRecentsSearch';
+      box.innerHTML = SIDE_ICON.search.replace('width="18" height="18"', 'width="14" height="14"') + '<input type="search" id="cdRecentsSearchIn" placeholder="Search chats" aria-label="Search chats" autocomplete="off" spellcheck="false"><kbd class="gf-search-k">' + (/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl K') + '</kbd>';
       const rec = sd.recents.parentNode.querySelector('.gf-rec');
       sd.recents.parentNode.insertBefore(box, rec ? rec.nextSibling : sd.recents);
       const inp = box.querySelector('input');
@@ -5813,7 +5813,7 @@
   }
   if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => {
     if (GLOOPY || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== 'k') return;
-    const inp = document.getElementById('cdSideSearchIn'); if (!inp || !inp.getClientRects().length && !(S.root && !S.root.hidden)) return;
+    const inp = document.getElementById('cdRecentsSearchIn'); if (!inp || !inp.getClientRects().length && !(S.root && !S.root.hidden)) return;
     e.preventDefault(); window.dispatchEvent(new CustomEvent('gf:side', { detail: true })); inp.focus(); inp.select();
   });
   // RENAME FROM THE ROW'S ⋯ MENU (2026-12-11): the name box, then the chat's title on the server, as /rename does.

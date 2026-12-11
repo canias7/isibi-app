@@ -107,7 +107,7 @@ test("CL7 'are you sure?' closes on answer, on a second one and on navigation", 
   // Navigation closes them.
   assert.match(PAGE, /P\.mount = \(wrap, hash, close\) => \{\s*if \(typeof sureCloseAll === 'function'\) sureCloseAll\(\);/);
   assert.match(PAGE, /P\.close = \(keepHash\) => \{\s*if \(typeof sureCloseAll === 'function'\) sureCloseAll\(\);/);
-  assert.match(PAGE, /async function openProject\(id\) \{\s*sureCloseAll\(\);/);
+  assert.match(PAGE, /async function openProject\(id\) \{\s*stopPoll\(\);\s*keepDraft\(S, id\);\s*sureCloseAll\(\);/);
   assert.match(PAGE, /async function showPicker\(mode\) \{\s*sureCloseAll\(\);/);
   // Disconnect: not twice, and nothing after the page closed.
   assert.match(PAGE, /if \(st\.removing === id\) return;/);
