@@ -19,6 +19,28 @@ const bridge = () => `(() => { window.__calls = [];
   let ev = [], last = null, stage = 0, ans = {}, n = 0;
   const push = (...xs) => { for (const x of xs) ev.push(Object.assign({ at: Date.now() + (n++) }, x)); };
   const step = () => {
+    if (stage === 0 && /live/.test(last.text)) {
+      push({ type: 'todo', items: [{ text: 'List files', status: 'done' }, { text: 'Count lines', status: 'active' }] },
+        { type: 'bash', id: 'l1', command: 'ls -la', desc: 'Listing all files in folder' },
+        { type: 'result', id: 'l1', code: 0, output: 'a.txt' },
+        { type: 'bash', id: 'l2', command: 'wc -l *', desc: 'Counting lines in each file', at: Date.now() - 3000 });
+      stage = 2; return; }
+    if (stage === 0 && /words/.test(last.text)) {
+      push({ type: 'bash', id: 'k1', command: 'git status', desc: 'Show git status' },
+        { type: 'result', id: 'k1', code: 128, output: 'fatal: not a git repository' },
+        { type: 'bash', id: 'k2', tool: 'write', verb: 'Wrote', command: 'summary.txt' },
+        { type: 'result', id: 'k2', code: 0, change: { kind: 'create', add: 6, del: 0, lines: ['+a', '+b', '+c', '+d', '+e', '+f'] } },
+        { type: 'bash', id: 'k3', tool: 'edit', verb: 'Edited', command: 'summary.txt' },
+        { type: 'result', id: 'k3', code: 0, change: { kind: 'update', add: 2, del: 0, lines: ['@@ -1,1 +1,3 @@', '+# Folder Summary', '+', ' a'] } },
+        { type: 'bash', id: 'k4', command: 'cat summary.txt', desc: 'Showed summary file' },
+        { type: 'result', id: 'k4', code: 0, output: '# Folder Summary' },
+        { type: 'text', text: 'Now the folders.' },
+        { type: 'bash', id: 'k5', command: 'ls src' }, { type: 'result', id: 'k5', code: 0, output: 'x' },
+        { type: 'bash', id: 'k6', command: 'ls docs' }, { type: 'result', id: 'k6', code: 0, output: 'y' },
+        { type: 'bash', id: 'k7', tool: 'connector', verb: 'Used', readOnly: true, command: 'Linear: list issues' }, { type: 'result', id: 'k7', code: 0, output: '[]' },
+        { type: 'bash', id: 'k8', tool: 'connector', verb: 'Used', readOnly: true, command: 'Linear: search' }, { type: 'result', id: 'k8', code: 0, output: '[]' },
+        { type: 'done', text: 'Done.' });
+      stage = 1; return; }
     if (stage === 0) {
       const long = Array.from({ length: 12 }, (_, k) => 'line ' + (k + 1)).join('\\n');
       push({ type: 'bash', id: 'w1', tool: 'write', verb: 'Wrote', command: 'hello.txt' },
@@ -40,7 +62,7 @@ const bridge = () => `(() => { window.__calls = [];
       previewList: async () => ({ found: false, errors: [], configurations: [] }), previewStart: async () => ({ ok: false }), previewStop: async () => ({ ok: true }), onPreview: () => () => {} },
     local: { info: async () => ({ computer: 'vm', computerId: '${CID}', platform: 'linux', signedIn: true }), recent: async () => [{ path: '${FOLDER}', label: '${FOLDER}', name: 'calc', trusted: true }],
     choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: '' }), signin: async () => ({ ok: true, computerId: '${CID}' }),
-    start: async () => ({ ok: true }), stop: async () => ({ ok: true }),
+    start: async () => ({ ok: true }), stop: async () => { window.__stopped = true; return { ok: true }; },
     call: async (q) => { const path = q.path.split('?')[0]; window.__calls.push([q.method, path, q.body]);
       if (path === '/turn') { last = q.body; stage = 0; ans = {}; ev = []; push({ type: 'user', text: q.body.text }); return { status: 200, body: { ok: true } }; }
       if (path === '/answer') { ans[q.body.pid] = { choice: q.body.choice, comment: q.body.comment }; return { status: 200, body: { ok: true } }; }
@@ -49,7 +71,7 @@ const bridge = () => `(() => { window.__calls = [];
       if (path === '/state') { const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0;
         if (!last) return { status: 200, body: { running: false, events: ev.slice(since), next: ev.length } };
         step();
-        return { status: 200, body: { running: false, events: ev.slice(since), next: ev.length } }; }
+        return { status: 200, body: { running: stage === 2, events: ev.slice(since), next: ev.length } }; }
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-hk1", name: "calc", repo: "", title: "Calc", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
@@ -107,7 +129,7 @@ test("SF1 closed: each run of finished steps is one grey line; Coder's words spl
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created 1 file ›", "Edited 1 file, listed 1 directory, ran 1 command ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created hello.txt +1 ›", "Edited app.py, listed 1 directory, ran 1 command +3 −2 ›"]);
     assert.equal(await p.locator(".cd-sf-box").count(), 0);
     assert.equal(await p.locator(".cd-log .cd-cmd").count(), 0, "no old step rows");
     assert.equal(await p.locator(".cd-fbox").count(), 0, "no Created-files card under the answer");
@@ -176,4 +198,64 @@ test("SF4 the page: the fold is there, no files card call, no Claude", () => {
   assert.ok(js.includes("function stepFoldHTML("));
   assert.ok(!/return filesBoxHTML\(i\)/.test(js));
   assert.ok(!/Claude|Anthropic/.test(js));
+});
+
+async function chatWith(browser, text, sel) {
+  const s = await site(browser);
+  await sendText(s.p, text);
+  try { await s.p.locator(sel).first().waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await s.p.locator(".cd-log").innerText().catch(() => "?"), s.errors); throw er; }
+  return s;
+}
+
+test("SF5 while working: one live line in plain words, shimmering, with a timer and no output; done steps above it in one line; Tasks right under your message", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live");
+    assert.equal(await p.locator(".cd-sf-live").count(), 1);
+    assert.equal(await p.locator(".cd-boot-step").count(), 0, "one live line only");
+    assert.match(await txt(p.locator(".cd-sf-live")), /^Counting lines in each file \d+s ›/);
+    assert.match(await p.locator(".cd-sf-sh").evaluate((el) => getComputedStyle(el).animationName), /cd-sf-sh/);
+    assert.equal(await p.locator(".cd-sf-sh").evaluate((el) => getComputedStyle(el).backgroundClip || getComputedStyle(el).webkitBackgroundClip), "text");
+    assert.equal(await p.locator(".cd-progress, .cd-cmd.is-run, .cd-spin").count(), 0, "no output, no dots");
+    assert.equal(await txt(p.locator(".cd-sf-sum")), "Listed 1 directory ›");
+    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-user, .cd-todo, .cd-sf-sum, .cd-sf-live")].map((n) => n.className.split(" ")[0]));
+    assert.deepEqual(order.slice(-4), ["cd-user", "cd-todo", "cd-sf", "cd-sf-live"].map((c) => c === "cd-sf" ? "cd-sf-sum" : c));
+    await shot(p, "stepfold-6-live.png");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("SF6 the line's words as the reference app's: files named, failures counted, lines added; Listed N directories; Queried <server>; red Failed on a row; tasks gone; file row under the answer", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await chatWith(browser, "Show the words.", ".cd-sf-files");
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command, created and edited summary.txt, ran 1 command · 1 failed +8 ›".replace("Ran 1 command, created and edited summary.txt, ran 1 command", "Created and edited summary.txt, ran 2 commands"), "Listed 2 directories, queried Linear ›"]);
+    assert.equal(await p.locator(".cd-sf-sum .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
+    await p.locator(".cd-sf-sum").first().click();
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Show git status Failed ›", "Wrote summary.txt +6 ›", "Edited summary.txt +2 ›", "Showed summary file ›"]);
+    assert.equal(await p.locator(".cd-sf-fail").evaluate((el) => getComputedStyle(el).color), "rgb(196, 60, 60)");
+    assert.equal(await p.locator(".cd-todo").count(), 0, "no tasks once the turn ended");
+    assert.match(await txt(p.locator(".cd-sf-file")), /^summary\.txt \+8/);
+    assert.equal(await p.locator(".cd-turnline").count(), 0, "the turn's line goes when it ends");
+    await shot(p, "stepfold-7-words.png");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("SF7 the turn's line over the chat box: just the time, no spinner, no words, no esc hint; Esc stops the turn", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-turnline");
+    assert.match(await txt(p.locator(".cd-turnline")), /^\d+s$/);
+    assert.equal(await p.locator(".cd-wait-dots, .cd-wait, .cd-thinking").count(), 0);
+    const [tl, form] = await Promise.all([p.locator(".cd-turnline").boundingBox(), p.locator("#cdForm").boundingBox()]);
+    assert.ok(tl.y + tl.height <= form.y + 1 && form.y - tl.y < 40, "just above the chat box");
+    await shot(p, "stepfold-8-turnline.png");
+    await p.focus("#cdIn");
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(() => window.__calls.some((c) => /stop/.test(c[1])) || window.__stopped === true, null, { timeout: 5000 }).catch(() => {});
+    const stopped = await p.evaluate(() => window.__calls.some((c) => /stop/.test(c[1])) || window.__stopped === true);
+    assert.ok(stopped, "Esc asked to stop: " + JSON.stringify(await p.evaluate(() => window.__calls.map((c) => c[1]))));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
 });

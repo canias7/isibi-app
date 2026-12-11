@@ -97,7 +97,7 @@ test("F9-2 the chat stays where you scrolled while Coder works when a new step c
     await page.evaluate(() => { document.querySelector("#cdLog").scrollTop = 1200; });
     // A new step arrives with the next look.
     extra.push({ type: "bash", id: "n1", command: "npm test", at: Date.now() });
-    await page.waitForSelector('[data-step="n1"]', { timeout: 10000 });
+    await page.waitForSelector('.cd-sf-live', { timeout: 10000 }); // (the running step's one live line, 2026-12-11)
     await page.waitForTimeout(400);
     const top = await page.evaluate(() => document.querySelector("#cdLog").scrollTop);
     assert.ok(Math.abs(top - 1200) < 5, "stayed where it was scrolled, at " + top);

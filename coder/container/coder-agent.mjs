@@ -6947,7 +6947,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const stepOf = (x) => {
       const a = x.args && typeof x.args === "object" && !Array.isArray(x.args) ? x.args : {};
       if (x.name === "bash") return { type: "bash", id: x.id, command: scrub(String(a.command || "")).slice(0, 2000) };
-      if (mcpByName.has(x.name)) return { type: "bash", id: x.id, tool: "connector", verb: "Used", command: scrub(mcpByName.get(x.name).label).slice(0, 200) };
+      if (mcpByName.has(x.name)) return { type: "bash", id: x.id, tool: "connector", verb: "Used", command: scrub(mcpByName.get(x.name).label).slice(0, 200), ...(mcpByName.get(x.name).readOnly === true ? { readOnly: true } : {}) };
       const spec = Object.hasOwn(RUN_TOOLS, x.name) ? RUN_TOOLS[x.name] : null;
       if (!spec) return null;
       const p = typeof a.path === "string" ? a.path : typeof a.file_path === "string" ? a.file_path : undefined;
@@ -7429,7 +7429,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (wfRule("deny")) { const m = "Permission to use Workflow has been denied by the rule " + wfRule("deny") + "."; emit({ type: "note", text: m, warn: true }); reply(m); continue; }
         // (A connector call that holds the account's email as a client's identity: refused, as Claude Code's privacy check refuses
         // such an MCP call, after the deny rules and before any card; coder-privacy.mjs.)
-        if (emailMark && mcpByName.has(c.name) && refusedNow(c.name, c.args, emailMark)) { const m = accountEmailRefused(c.name); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(mcpByName.get(c.name).label).slice(0, 200) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
+        if (emailMark && mcpByName.has(c.name) && refusedNow(c.name, c.args, emailMark)) { const m = accountEmailRefused(c.name); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(mcpByName.get(c.name).label).slice(0, 200), ...(mcpByName.get(c.name).readOnly === true ? { readOnly: true } : {}) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
         // (So is request_secret's call, by Claude Code's name for it: its claude-code-remote MCP tool,
         // mcp__claude-code-remote__…, which its privacy check reads as any MCP call; coder-privacy.mjs REMOTE_TOOLS. 2026-11-14.)
         // (Checked by Claude Code's name, but Coder is told its own tool's name, as in all it is shown: it never sees mcp__… names.)
@@ -10066,12 +10066,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (Not a subagent's: Claude Code's subagent asks on the chat's own permission card and waits for the answer. 2026-11-28.)
         if (offered && !subagent) {
           const step = ("Use " + t.label).slice(0, 300);
-          if (denied.has(step)) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: noAgain(step) }); reply(noAgain(step)); continue; }
+          if (denied.has(step)) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) }); emit({ type: "result", id: c.id, code: 1, output: noAgain(step) }); reply(noAgain(step)); continue; }
           if (t.perm === "ask" || t.always) {
             const id = "ap" + Math.random().toString(36).slice(2, 10);
             const app = String(t.label).split(":")[0].trim() || "the connector";
             const args = c.args && typeof c.args === "object" && !Array.isArray(c.args) ? c.args : {};
-            emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) });
+            emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) });
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
             reply("asked the owner on a card (" + (t.always ? "this connector's server asks for their OK every time" : "they set this connector tool to Needs approval") + "). Your turn ends here; the next message says what they decided, with the tool's answer if they allowed it, so don't call it again.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
@@ -10120,7 +10120,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // (A PermissionRequest hook's allow with a changed input: the call goes with it.)
           if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
         }
-        emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) });
+        emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}) });
         let r;
         // (Gloopy's started with its round, Coder's at its group's start, coder-parallel.mjs; else now: mcpRun, above.)
         const running = mcpEarly.get(c.id) || early.take(c.id, "mcp\n" + JSON.stringify(c.args)).then((x) => x || mcpRun(c));

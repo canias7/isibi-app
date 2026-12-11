@@ -4459,16 +4459,18 @@
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
     const first = cmd.split('\n')[0];
     if (r && typeof r.label === 'string' && r.label) return r.label;
+    if (!GLOOPY && GH_STEP[e.tool]) return 'GitHub · ' + (e.tool === 'review' && /^Security/.test(String(e.verb || '')) ? 'Security review' : e.tool === 'pull_request' && /^Update pull request$/.test(String(e.verb || '')) ? 'Update pull request' : GH_STEP[e.tool]);
     if (e.tool === 'write') return 'Wrote ' + stepFile(e);
     if (e.tool === 'edit' || e.tool === 'notebook_edit') return 'Edited ' + (stepFile(e) || first);
     if (e.tool === 'read') return 'Read ' + first;
+    if (!e.tool && typeof e.desc === 'string' && e.desc.trim()) return e.desc.trim();
     if (!e.tool) return 'Ran ' + first;
     return String(e.verb || 'Did') + (first ? ' ' + first : '');
   }
   // (Its label as HTML: a command's hidden characters marked, as on its own row (seeAll), and "+N more lines".)
   function stepFoldLabelHTML(e, r) {
     const cmd = String(e.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, ''), n = cmd.split('\n').length - 1;
-    if (e.tool || (r && r.label)) return esc(stepFoldLabel(e, r).slice(0, 160));
+    if (e.tool || (r && r.label) || (typeof e.desc === 'string' && e.desc.trim())) return esc(stepFoldLabel(e, r).slice(0, 160));
     return 'Ran ' + seeAll(cmd.split('\n')[0].slice(0, 160)) + (n ? ' <span class="cd-cmd-lines">+' + n + ' more line' + (n === 1 ? '' : 's') + '</span>' : '');
   }
   function stepFoldDiff(c) {
@@ -4487,7 +4489,7 @@
   }
   function stepFoldRow(e, r, failed, rk) {
     const open = !!S.open[rk], c = changeOf(r), all = !!S.open[rk + ':all'];
-    const counts = c && !c.big ? ' <span class="cd-add">+' + (Number(c.add) || 0) + '</span>' + (c.kind === 'update' ? ' <span class="cd-del">−' + (Number(c.del) || 0) + '</span>' : '') : '';
+    const counts = c && !c.big ? ' <span class="cd-add">+' + (Number(c.add) || 0) + '</span>' + (c.kind === 'update' && Number(c.del) > 0 ? ' <span class="cd-del">−' + Number(c.del) + '</span>' : '') : '';
     let body = '';
     if (open) {
       const rows = c && !c.big ? stepFoldDiff(c) : null;
@@ -4503,13 +4505,56 @@
           (cut ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
       }
     }
-    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + counts + (failed ? ' <span class="cd-bad">failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + body + '</div>';
+    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + body + '</div>';
+  }
+  // THE SUMMARY LINE'S WORDS, as the reference app's collapsed tool line (its changelog: "· 1 failed", "Listed N directories",
+  // one "Queried {server}" line for connector reads and searches): the files by name and what was done to them ("Created and
+  // edited summary.txt"), then the other steps by kind (groupWords), the lines added and taken out in all.
+  function stepFoldWords(items) {
+    const files = new Map(), servers = [], rest = [];
+    let add = 0, del = 0, bad = 0;
+    const n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
+    for (const it of items) {
+      if (it.failed) bad++;
+      const c = changeOf(it.r);
+      if (c && !it.failed && /^(write|edit|notebook_edit)$/.test(String(it.e.tool || ''))) {
+        const f = (stepFile(it.e) || String(it.e.command || '').replace(/ \(.*\)$/, '')).replace(/\/+$/, '').split('/').pop();
+        const a = files.get(f) || new Set();
+        a.add(c.kind === 'create' ? 'created' : it.e.tool === 'write' ? 'wrote' : 'edited'); files.set(f, a);
+        if (!c.big) { add += n(c.add); del += n(c.del); }
+        continue;
+      }
+      const fl = it.r && it.r.files && Array.isArray(it.r.files.files) ? it.r.files.files : [];
+      for (const x of fl) if (x && !x.binary) { add += n(x.add); del += n(x.del); }
+      if (it.e.tool === 'connector' && it.e.readOnly === true && !it.failed) { const sv = String(it.e.command || '').split(':')[0].trim() || 'a connector'; if (!servers.includes(sv)) servers.push(sv); continue; }
+      rest.push(it);
+    }
+    const byAct = new Map();
+    for (const [f, a] of files) { const act = ['created', 'wrote', 'edited'].filter((x) => a.has(x)).join(' and '); byAct.set(act, [...(byAct.get(act) || []), f]); }
+    const names = (l) => (l.length > 3 ? l.length + ' files' : l.length === 1 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
+    const parts = [...byAct].map(([act, l]) => act + ' ' + names(l));
+    if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind, failed: it.failed, file: stepFile(it.e) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
+    for (const sv of servers) parts.push('queried ' + sv);
+    const line = parts.join(', ');
+    return { line: line.charAt(0).toUpperCase() + line.slice(1), bad, add, del };
+  }
+  // THE ONE LIVE LINE (owner-approved 2026-12-11, the step-fold video): the running step in plain words, shimmering, with
+  // its timer ("Counting lines in each file 3s ›"); no output while it runs.
+  function stepLiveHTML(e) {
+    const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first = cmd.split('\n')[0].slice(0, 120);
+    const ing = { Read: 'Reading', Wrote: 'Writing', Edited: 'Editing', Searched: 'Searching', Used: 'Using', Fetched: 'Fetching', Found: 'Finding' };
+    const label = !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
+    return '<div class="cd-sf-live" role="status"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">›</span>' +
+      (!e.tool && !e.noBg && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>';
   }
   function stepFoldHTML(steps, results, kindOf, isBad) {
     const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = !!S.open[k];
     const kind = (e) => { const t = kindOf(e), c = changeOf(results[e.id]); return t === 'write' && c && c.kind === 'create' ? 'create' : t; };
-    const words = groupWords(steps.map(([e, i]) => ({ tool: kind(e), failed: isBad(e, i), file: stepFile(e) })));
-    return '<div class="cd-sf' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-sum" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '">' + esc(words.line) + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span>' + (words.failed ? '<span class="cd-bad">' + esc(words.failed) + '</span>' : '') + '</button>' +
+    const w = stepFoldWords(steps.map(([e, i]) => ({ e, r: results[e.id], failed: isBad(e, i), kind: kind(e) })));
+    return '<div class="cd-sf' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-sum" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '">' + esc(w.line) + (w.bad ? ' · ' + w.bad + ' failed' : '') +
+      (w.add ? ' <span class="cd-add">+' + w.add + '</span>' : '') + (w.del ? ' <span class="cd-del">−' + w.del + '</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span>' + steps.map(([e]) => sbxOutMark(e)).join('') + '</button>' +
+      // (What the sandbox stopped a step from doing, and its notes, stay in sight under the line: 2026-12-05's marks.)
+      steps.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('') +
       (open ? '<div class="cd-sf-box">' + steps.map(([e, i]) => stepFoldRow(e, results[e.id], isBad(e, i), k + ':' + String(e.id || i))).join('') + '</div>' : '') + '</div>';
   }
   function stepsHTML() {
@@ -4560,7 +4605,7 @@
     // (And one waiting on a card its paused job left open: coder-park.mjs.)
     const stateOf = (e, i) => { const r = results[e.id]; const end = r && r.background && r.job ? S.bgEnded[r.job] : null; return !r ? (S.running && i > lastUser ? (waitingIds.has(e.id) ? 'wait' : 'run') : waitingIds.has(e.id) && S.project && S.project.parked && S.project.parked.call === e.id ? 'wait' : 'gone') : end ? (end.ok ? 'ok' : 'bgend') : r.background ? 'bg' : r.code === 0 || r.ok === true ? 'ok' : 'bad'; };
     // Commands in a row (with nothing said between them) are one group.
-    let group = [], kidNow = false;
+    let group = [], kidNow = false, liveTodo = '', todoAt = -1;
     // CODER'S CHECKLIST DOESN'T SPLIT A RUN OF COMMANDS (the reference app's task list, the owner, 2026-11-14: "Do all the talk to
     // you tools execpt for the notify one"; the reference app's changelog: "Fixed consecutive shell commands splitting into multiple
     // "Ran 1 shell command" rows when todo/task updates were interleaved between them"): its latest showing is drawn after the
@@ -4583,12 +4628,15 @@
     const kindOf = (e) => { const r = results[e.id]; if (e.tool === 'sign_in' && r && r.saved === true) return 'sign_in_saved'; if (e.tool === 'pay' && r && (r.saved === true || /^Filled your saved /.test(String(r.label || '')))) return 'pay_saved'; if (e.tool === 'pay' && ((r && r.receipt === true) || /^(Paid|Not paid)$/.test(String(e.verb || '')))) return 'pay_result'; if (!e.tool && e.monitor !== true && typeof bashSearch === 'function' && bashSearch(e.command)) return 'bash_' + bashSearch(e.command).kind; if (!e.tool && e.monitor === true) return 'monitor_start'; return e.tool || ''; };
     // FINISHED STEPS FOLD INTO ONE LINE (2026-12-11, mockup 40c, as a finished helper's): a run of finished steps is one small
     // grey line ("Ran 2 commands, edited 1 file ›"); steps still running, waiting, or never run are drawn as before.
-    const doneStep = (e, i) => { const st = stateOf(e, i); return (st === 'ok' || st === 'bad' || st === 'bgend') && !neverRan(results[e.id]); };
+    // (A command you ran yourself, "! cmd", keeps its own "You ran" row.)
+    const doneStep = (e, i) => { const st = stateOf(e, i); return e.by !== 'owner' && (st === 'ok' || st === 'bad' || st === 'bgend') && !neverRan(results[e.id]); };
     const flush = () => {
       if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       if (!GLOOPY && !kidNow) {
         let k = 0; while (k < group.length && doneStep(group[k][0], group[k][1])) k++;
         if (k) { out.push(stepFoldHTML(group.slice(0, k), results, kindOf, (e, i) => stateOf(e, i) === 'bad')); group = group.slice(k); }
+        // (ONE LIVE LINE WHILE A STEP RUNS: its words, shimmering, and a timer; no output until it ends and folds in.)
+        if (group.length && group[0][0].by !== 'owner' && stateOf(group[0][0], group[0][1]) === 'run') { out.push(stepLiveHTML(group[0][0])); group = group.slice(1).filter(([e, i]) => stateOf(e, i) !== 'run'); }
         if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       }
       if (group.length === 1) {
@@ -4677,11 +4725,14 @@
         return;
       }
       if (e.type === 'result' || e.type === 'agent') return;
-      if (e.type === 'todo' && !GLOOPY) { if (!S.events.slice(i + 1).some((x) => x.type === 'todo')) plan = todoHTML(e); if (!group.length) flush(); return; }
+      // (THE TASKS LIST STAYS UNDER YOUR MESSAGE WHILE CODER WORKS, and goes when the turn ends: owner-approved 2026-12-11,
+      // the step-fold video. Everything else is drawn below it in order.)
+      if (e.type === 'todo' && !GLOOPY) { if (S.running && i > lastUser && !S.events.slice(i + 1).some((x) => x.type === 'todo')) liveTodo = todoHTML(e); if (!group.length) flush(); return; }
       // A line of Gloopy's said soon after another: the status line only (SAY_EVERY_MS), not the chat.
       if (e.type === 'text' && e.quiet === true) return;
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
+      if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
       if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' : '<span class="cd-file-chip">') + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>')).join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
@@ -5070,6 +5121,7 @@
       else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>Gloopy paused this task</b><p>' + esc(e.why || 'Something in it looked wrong.') + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell Gloopy how to carry on, or leave it.</p></div>');
     });
     flush();
+    if (liveTodo && todoAt >= 0) out.splice(todoAt, 0, liveTodo);
     // THE ANSWER AS GROK WRITES IT (2026-11-29, the owner: "make it arrive little by little"): its words so far, drawn as the
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
@@ -5164,10 +5216,25 @@
         (f.kind !== 'delete' ? '<span class="cd-add">+' + f.add + '</span>' : '') + (f.kind !== 'create' ? '<span class="cd-del">−' + f.del + '</span>' : '') + '</span></div>').join('') +
       (shown.length < files.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') + '</div>';
   }
+  // THE FILES A TURN CHANGED, one quiet row each under the answer (owner-approved 2026-12-11, the step-fold video): the
+  // file, +N −M, and Undo on the latest turn, which puts the code back as it was before the message (the turn's checkpoint:
+  // rewind's "Restore code only"; there is no undo for one file alone, so a turn of several files has one Undo, on the last).
+  function filesRowsHTML(i) {
+    const files = turnFiles(S.events, i);
+    if (!files.length) return '';
+    let u = i; while (u >= 0 && S.events[u].type !== 'user') u--;
+    const mark = u >= 0 && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === u && !m.noCode) : null;
+    const latest = !S.events.slice(i + 1).some((x) => x.type === 'user' || x.type === 'done');
+    const undo = mark && latest && !S.running && !S.rewinding && codeToRestore(S.project.commits || [], Number(mark.turn));
+    const shown = files.slice(0, 20), base = (p) => p.replace(/\/+$/, '').split('/').pop() || p;
+    return '<div class="cd-sf-files">' + shown.map((f, k) => '<div class="cd-sf-file">' + ICON.doc + '<span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span>' +
+      (f.kind !== 'delete' ? '<span class="cd-add">+' + f.add + '</span>' : '') + (f.kind !== 'create' && f.del ? '<span class="cd-del">−' + f.del + '</span>' : '') +
+      (undo && k === shown.length - 1 ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div>').join('') +
+      (files.length > shown.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') + '</div>';
+  }
   function aiMetaHTML(e, i) {
     const k = String(e.at || i), t = (S.rated || {})[k] || '';
-    // (No changed-files box under the answer since 2026-12-11, mockup 40c: the steps' summary line says it.)
-    return '<div class="cd-meta cd-meta-a">' +
+    return filesRowsHTML(i) + '<div class="cd-meta cd-meta-a">' +
       '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' +
       '<button type="button" class="cd-meta-b" data-rate="up" data-rate-k="' + esc(k) + '" aria-label="Good answer" aria-pressed="' + (t === 'up') + '" title="Good answer">' + META_ICON.up + '</button>' +
       '<button type="button" class="cd-meta-b" data-rate="down" data-rate-k="' + esc(k) + '" aria-label="Bad answer" aria-pressed="' + (t === 'down') + '" title="Bad answer">' + META_ICON.down + '</button>' +
@@ -5185,7 +5252,19 @@
     // start, not from the owner's last message. Live test 2026-12-11: "183s" on a turn that had just begun.)
     const from = Math.max(u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
     if (GLOOPY) return '<div class="cd-thinking"><span></span><span></span><span></span></div>';
-    return '<div class="cd-wait" role="status" aria-label="Coder is working"><span class="cd-wait-dots" aria-hidden="true"><i></i><i></i><i></i></span>' + secsHTML(from) + '</div>';
+    // (No dots in the chat since 2026-12-11: the turn's time is the grey line over the chat box, turnLineHTML.)
+    S.turnFrom = from;
+    return '';
+  }
+  // THE TURN'S LINE OVER THE CHAT BOX (owner-approved 2026-12-11, the final step video): "5s" while Coder works, no spinner,
+  // no rotating words; gone when the turn ends. (The page is not given the turn's output tokens, so only the time shows.)
+  function turnLineHTML() {
+    if (GLOOPY || !S.running || S.ending) return '';
+    let u = -1; S.events.forEach((e, i) => { if (e.type === 'user') u = i; });
+    const ev = u >= 0 ? S.events[u] : null;
+    if (!S.workFrom || S.workFrom.k !== u) S.workFrom = { k: u, at: Date.now() };
+    const from = Math.max(ev && Number(ev.at) > 0 && Number(ev.at) <= Date.now() ? Number(ev.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
+    return '<div class="cd-turnline" role="status" aria-label="Coder is working">' + secsHTML(from) + '</div>';
   }
   const workingHTML = (lastUser) => waitHTML(lastUser);
   // A STEP RUNNING BEFORE CODER'S FIRST WORDS: its short description (or what it runs), live, with its seconds.
@@ -5195,7 +5274,8 @@
     // (A helper's call and its steps: its header line says it is running, with its time; no second row. Mockup 38, 2026-12-11.)
     const hl = helperLines(S.events);
     const run = turn.filter((e) => e.type === 'bash' && !results[e.id] && !hl[e.id] && !(e.parent && hl[e.parent])).pop();
-    if (!run) return '';
+    // (Every other running step is the one live line in the chat itself, stepLiveHTML, since 2026-12-11: only the setup script's here.)
+    if (!run || run.tool !== 'setup') return '';
     // (A step waiting on its card has not run: no "Edited app.py 36s" line under the card. Live test, 2026-12-09.)
     const asked = new Set(S.events.filter((x) => x.type === 'permanswer').map((x) => x.pid));
     if (S.events.some((x) => x.type === 'permission' && x.id === run.id && !asked.has(x.pid))) return '';
@@ -9486,7 +9566,7 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
-      '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + '" id="cdForm">' +
+      turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + '" id="cdForm">' +
         '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
         // (THE 📎 MENU, as the reference app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
@@ -13629,6 +13709,8 @@
         // (CTRL+C WHILE IDLE stops it too, 2026-12-09, owner approved; the reference's "stop it with Ctrl+C while the agent is
         // idle". Not while text is selected: then Ctrl+C copies.)
         if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C') && !e.isComposing && !GLOOPY && S.project && S.project.where === 'local' && !S.running && !liveCardEl() && input.selectionStart === input.selectionEnd && !(window.getSelection && String(window.getSelection())) && lcEscWake(S.project.id)) { e.preventDefault(); S.escAt = 0; return draw(); }
+        // (Esc stops a running turn, as the reference app's.)
+        if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && S.running && !S.ending && !liveCardEl() && !S.mention) { e.preventDefault(); stop(); return; }
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && !liveCardEl()) {
           const now = Date.now(), twice = S.escAt && now - S.escAt < 800;
           S.escAt = twice ? 0 : now;

@@ -1556,6 +1556,22 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sf-dl.is-add { background: #2e322f; color: #b1e7c5 }
 #gfApp .cd-sf-dl.is-del { background: #2f2b2b; color: #d77575 }
 #gfApp .cd-sf-all { color: #a3a29e }
+#gfApp .cd-sf-live { color: #85837f }
+#gfApp .cd-sf-live .cd-boot-s { color: #85837f }
+#gfApp .cd-sf-sh { background: linear-gradient(90deg, #72706d 0%, #72706d 40%, #3d3b38 50%, #72706d 60%, #72706d 100%) }
+}
+@media (prefers-color-scheme: dark) and (prefers-reduced-motion: reduce) {
+#gfApp .cd-sf-sh { color: #85837f }
+}
+@media (prefers-color-scheme: dark) {
+#gfApp .cd-sf-sum .cd-add, #gfApp .cd-sf-file .cd-add { color: #88e1ae }
+#gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del { color: #d26a6a }
+#gfApp .cd-sf-fail { color: #d26a6a }
+#gfApp .cd-sf-file { border: 1px solid #484642 }
+#gfApp .cd-sf-file svg { color: #85837f }
+#gfApp .cd-sf-file .cd-fbox-undo { color: #85837f }
+#gfApp .cd-sf-file .cd-fbox-undo:hover { color: #ecebeb }
+#gfApp .cd-turnline { color: #85837f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

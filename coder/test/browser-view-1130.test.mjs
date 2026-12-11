@@ -177,7 +177,7 @@ test("BV6 browser (2026-12-04, cloud removed): an old cloud chat has no browser 
     const data = { state: "on", control: false, url: "https://shop.example/cart", pic: "", looks: 0, events: true };
     const { page, errors } = await openApp(browser, "/", data);
     await page.click("#gfRecents [data-chat='c1']");
-    await page.waitForSelector("#gfApp .cd-cmd", { timeout: 8000 });
+    await page.waitForSelector("#gfApp .cd-cmd, #gfApp .cd-sf-sum", { timeout: 8000 });
     await page.waitForTimeout(500);
     assert.equal(await page.$("#gfApp .cd-bb"), null, "no bubble");
     assert.equal(await page.$("[data-bw-watch]"), null, "no Watch");

@@ -2951,3 +2951,21 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-c, #gfApp .cd-sf-o { white-space: pre-wrap; overflow-wrap: anywhere; }
 #gfApp .cd-sf-all { margin: 4px 12px 0; color: #6b6a66; font: 12px Inter, system-ui, sans-serif; text-decoration: underline; }
 #gfApp .cd-sf-out:not(.cd-sf-diff) .cd-sf-all { margin-left: 0; }
+/* The step fold while working, the summary's counts, the turn's file rows (2026-12-11, the step-fold video). */
+#gfApp .cd-sf-live { color: #8a8884; font-size: 13px; line-height: 1.5; margin: 2px 0 6px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+#gfApp .cd-sf-live .cd-boot-s { color: #8a8884; }
+#gfApp .cd-sf-sh { background: linear-gradient(90deg, #8a8884 0%, #8a8884 40%, #e0ddd8 50%, #8a8884 60%, #8a8884 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: cd-sf-sh 1.6s linear infinite; }
+@keyframes cd-sf-sh { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { #gfApp .cd-sf-sh { animation: none; color: #8a8884; background: none; } }
+#gfApp .cd-sf-sum .cd-add, #gfApp .cd-sf-sum .cd-del { margin-left: 0; font-size: 13px; font-weight: 400; }
+#gfApp .cd-sf-sum .cd-add, #gfApp .cd-sf-file .cd-add { color: #1f8a4c; }
+#gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del { color: #c43c3c; }
+#gfApp .cd-sf-fail { color: #c43c3c; margin-left: 4px; }
+#gfApp .cd-sf-files { margin: 12px 0 4px; display: flex; flex-direction: column; gap: 6px; }
+#gfApp .cd-sf-file { display: flex; align-items: center; gap: 8px; border: 1px solid #ebe8e3; border-radius: 10px; padding: 9px 14px; font-size: 13.5px; }
+#gfApp .cd-sf-file svg { width: 15px; height: 15px; color: #8a8884; flex: none; }
+#gfApp .cd-sf-file .cd-add, #gfApp .cd-sf-file .cd-del { margin-left: 0; font-weight: 400; font-size: 13px; }
+#gfApp .cd-sf-file .cd-fbox-undo { margin-left: auto; background: none; border: 0; color: #8a8884; font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
+#gfApp .cd-sf-file .cd-fbox-undo:hover { color: #1f1e1d; }
+#gfApp .cd-turnline { color: #8a8884; font-size: 13px; margin: 0 0 6px 4px; }
+#gfApp .cd-turnline .cd-boot-s { color: inherit; }

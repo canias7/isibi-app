@@ -38,7 +38,7 @@ test("the code: Coder's only, its CSS under #gfApp, See all opens See changes, U
   const js = read("public/coder.js"), css = read("public/coder.css");
   assert.match(js, /\(GLOOPY \? '' : aiMetaHTML\(e, i\)\)/);
   // (No box under the answer since 2026-12-11, mockup 40c: the steps' folded line says it. stepfold-1211.)
-  assert.doesNotMatch(js, /return filesBoxHTML\(i\) \+/);
+  assert.match(js, /return filesRowsHTML\(i\) \+ '<div class="cd-meta cd-meta-a">'/);
   assert.match(js, /rewind\(Number\(e\.currentTarget\.dataset\.filesUndo\), 'code', \{ undo: true \}\)/);
   assert.match(js, /\[data-files-all\]', 'click', \(\) => \{ S\.showChanges = true; loadChanges\(\)/);
   for (const l of css.slice(css.indexOf("THE CHANGED-FILES BOX")).split("\n").filter((l) => /\{/.test(l) && !/^\s*@/.test(l))) assert.match(l, /#gfApp/, l);
@@ -101,14 +101,19 @@ const turn = (at) => [
   { type: "done", text: "Added the hello page.", at: at - 30000 },
 ];
 
-test("in the page: no box under the answer; the folded steps line says Created 2 files (2026-12-11, mockup 40c)", { skip: !chromium && "Playwright's Chromium is not installed" }, async () => {
+test("in the page: a quiet row per file under the answer, +N, Undo on the latest turn (2026-12-11, the step-fold video)", { skip: !chromium && "Playwright's Chromium is not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const at = Date.now();
-    const { page, errors } = await openPage(browser, { width: 900, events: turn(at), commits: [{ turn: 1, sha: "abc", edited: ["public/hello.html"], tracked: true }] });
-    await page.waitForSelector("#gfApp .cd-sf-sum");
-    assert.equal((await page.textContent("#gfApp .cd-sf-sum")).replace(/\s+/g, " ").trim(), "Created 2 files ›");
+    const { page, st, errors } = await openPage(browser, { width: 900, events: turn(at), commits: [{ turn: 1, sha: "abc", edited: ["public/hello.html"], tracked: true }] });
+    await page.waitForSelector("#gfApp .cd-sf-file");
+    assert.equal((await page.textContent("#gfApp .cd-sf-sum")).replace(/\s+/g, " ").trim(), "Created hello.html and hello.css +15 ›");
+    assert.deepEqual(await page.$$eval("#gfApp .cd-sf-fn", (a) => a.map((x) => [x.textContent, x.title])), [["hello.html", "public/hello.html"], ["hello.css", "public/hello.css"]]);
     assert.equal(await page.$("#gfApp .cd-fbox"), null);
+    await page.click("#gfApp .cd-sf-file .cd-fbox-undo");
+    await page.waitForFunction(() => !document.querySelector("#gfApp .cd-sure"));
+    await page.waitForTimeout(300);
+    assert.deepEqual(st.rewound, { turn: 1, code: true, chat: false, undo: true });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
