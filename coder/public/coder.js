@@ -4406,7 +4406,7 @@
     return null;
   }
   function groupWords(steps) {
-    const W = { bash: ['ran', 'command', 'commands', 'command'], read: ['read', 'file', 'files', 'read'], write: ['wrote', 'file', 'files', 'write'], create: ['created', 'file', 'files', 'write'], edit: ['edited', 'file', 'files', 'edit'], notebook_edit: ['edited', 'notebook', 'notebooks', 'edit'], grep: ['searched for', 'pattern', 'patterns', 'search'], bash_search: ['searched for', 'pattern', 'patterns', 'search'], bash_list: ['listed', 'directory', 'directories', 'list'], glob: ['searched for', 'pattern', 'patterns', 'search'], lsp: ['made', 'code lookup', 'code lookups', 'lookup'], web_fetch: ['fetched', 'page', 'pages', 'fetch'], browser: ['took', 'browser step', 'browser steps', 'browser step'], sign_in: ['asked you to sign in', '', '', 'sign-in'], sign_in_saved: ['signed in with a saved login', '', '', 'sign-in'], pay: ['asked you for a card', '', '', 'card request'], pay_saved: ['filled in your saved card', '', '', 'card fill'], pay_result: ['said how the order went', '', '', 'order note'], vault: ['updated your Vault', '', '', 'Vault change'], webhook: ['worked with', 'webhook', 'webhooks', 'webhook step'], files: ['worked with', 'file', 'files', 'file step'], handoff: ['asked you to take over', '', '', 'handoff'], schedule: ['worked with', 'schedule', 'schedules', 'schedule step'], helpers: ['started', 'helper team', 'helper teams', 'helper team'], page: ['published', 'page', 'pages', 'page'], web_search: ['searched the web', '', '', 'web search'], monitor: ['checked', 'background job', 'background jobs', 'check'], monitor_start: ['started', 'monitor', 'monitors', 'monitor'], stop_job: ['stopped', 'background job', 'background jobs', 'stop'], review: ['reviewed the changes', '', '', 'review'], undo: ['undid the last job', '', '', 'undo'], setup: ['ran the setup script', '', '', 'setup'] };
+    const W = { bash: ['ran', 'command', 'commands', 'command'], read: ['read', 'file', 'files', 'read'], write: ['wrote', 'file', 'files', 'write'], create: ['created', 'file', 'files', 'write'], edit: ['edited', 'file', 'files', 'edit'], notebook_edit: ['edited', 'notebook', 'notebooks', 'edit'], grep: ['searched for', 'pattern', 'patterns', 'search'], bash_search: ['searched for', 'pattern', 'patterns', 'search'], bash_list: ['listed', 'directory', 'directories', 'list'], glob: ['searched for', 'pattern', 'patterns', 'search'], lsp: ['made', 'code lookup', 'code lookups', 'lookup'], web_fetch: ['fetched', 'page', 'pages', 'fetch'], browser: ['took', 'browser step', 'browser steps', 'browser step'], browser_used: ['used the browser', '', '', 'browser step'], sign_in: ['asked you to sign in', '', '', 'sign-in'], sign_in_saved: ['signed in with a saved login', '', '', 'sign-in'], pay: ['asked you for a card', '', '', 'card request'], pay_saved: ['filled in your saved card', '', '', 'card fill'], pay_result: ['said how the order went', '', '', 'order note'], vault: ['updated your Vault', '', '', 'Vault change'], webhook: ['worked with', 'webhook', 'webhooks', 'webhook step'], files: ['worked with', 'file', 'files', 'file step'], handoff: ['asked you to take over', '', '', 'handoff'], schedule: ['worked with', 'schedule', 'schedules', 'schedule step'], helpers: ['started', 'helper team', 'helper teams', 'helper team'], page: ['published', 'page', 'pages', 'page'], web_search: ['searched the web', '', '', 'web search'], monitor: ['checked', 'background job', 'background jobs', 'check'], monitor_start: ['started', 'monitor', 'monitors', 'monitor'], stop_job: ['stopped', 'background job', 'background jobs', 'stop'], review: ['reviewed the changes', '', '', 'review'], undo: ['undid the last job', '', '', 'undo'], setup: ['ran the setup script', '', '', 'setup'] };
     const said = new Map(), bad = new Map();
     for (const s of steps) {
       const w = Object.prototype.hasOwnProperty.call(W, s.tool || 'bash') ? W[s.tool || 'bash'] : ['did', 'step', 'steps', 'step'];
@@ -4462,7 +4462,29 @@
   // counting them by kind; it opens a rounded box with a grey row per step ("Wrote hello.txt +1 ›", "Ran ls -la ›"), and a
   // row opens to its diff (line numbers, red and green lines) or "$ command" and its output, long ones cut with "Show all".
   const SF_CUT = 8;
+  // A BROWSER STEP IN PLAIN WORDS (live test 2026-12-12; mockup 44d): "Opened https://example.com", "Read the page text",
+  // "Clicked on the page", "Ran a script on the page". Its tool's name is on the step (`chrome`, coder-chrome.mjs); older
+  // steps are read from their verb and words.
+  const BR_NAMES = { get_page_text: 'Read the page text', read_page: 'Read the page', find: 'Looked for something on the page', javascript_tool: 'Ran a script on the page', form_input: 'Filled in a form field', read_console_messages: 'Read the page’s console', read_network_requests: 'Read the page’s network requests', tabs_context_mcp: 'Looked at the tabs', tabs_create_mcp: 'Opened a new tab', resize_window: 'Resized the window', gif_creator: 'Made a GIF', preview_start: 'Started a preview', request_access: 'Asked to use a site', update_plan: 'Planned the browser steps', file_upload: 'Uploaded a file', upload_image: 'Uploaded a picture', browser_batch: 'Took several browser steps' };
+  const BR_ACTS = { left_click: 'Clicked on the page', right_click: 'Right-clicked on the page', double_click: 'Double-clicked on the page', triple_click: 'Clicked on the page', middle_click: 'Clicked on the page', left_click_drag: 'Dragged on the page', type: 'Typed on the page', key: 'Pressed a key', screenshot: 'Took a screenshot of the page', zoom: 'Took a closer look at the page', scroll: 'Scrolled the page', scroll_to: 'Scrolled the page', hover: 'Hovered on the page', wait: 'Waited for the page' };
+  const brUrl = (e) => { const c = String(e.command || '').trim(); return /^(Open|Opened)$/.test(String(e.verb || '')) || e.chrome === 'navigate' ? (/^https?:\/\/\S+$|^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(c) ? c : '') : ''; };
+  function brWords(e) {
+    const c = String(e.command || '').trim(), v = String(e.verb || ''), name = e.chrome || (BR_NAMES[c] || c === 'computer' ? c : '');
+    if (e.chrome === 'navigate' || v === 'Open' || v === 'Opened') return c && c !== 'navigate' ? 'Opened ' + c : 'Opened a page';
+    if (BR_ACTS[e.act]) return BR_ACTS[e.act];
+    if (/gif_creator/.test(c)) return BR_NAMES.gif_creator;
+    if (BR_NAMES[name]) return BR_NAMES[name];
+    if (BR_ACTS[c]) return BR_ACTS[c];
+    if (v === 'Run') return 'Ran a script on the page';
+    if (v === 'Upload') return 'Uploaded a file';
+    if (v === 'Look') return 'Read the page';
+    if (/^\w+ed\b|^Took|^Went|^Chose/.test(v) && v !== 'Used') return v + (c ? ' ' + c : '');
+    return 'Used the browser';
+  }
+  const BR_ING = { Opened: 'Opening', Read: 'Reading', Looked: 'Looking', Ran: 'Running', Filled: 'Filling', Resized: 'Resizing', Made: 'Making', Started: 'Starting', Asked: 'Asking', Planned: 'Planning', Uploaded: 'Uploading', Took: 'Taking', Clicked: 'Clicking', 'Right-clicked': 'Right-clicking', 'Double-clicked': 'Double-clicking', Dragged: 'Dragging', Typed: 'Typing', Pressed: 'Pressing', Scrolled: 'Scrolling', Hovered: 'Hovering', Waited: 'Waiting for the page', Used: 'Using', Chose: 'Choosing', Went: 'Going' };
+  const brLive = (e) => { const w = brWords(e), m = /^(\S+)(.*)$/.exec(w); return m && BR_ING[m[1]] ? (m[1] === 'Waited' ? BR_ING.Waited : BR_ING[m[1]] + m[2]) : w; };
   function stepFoldLabel(e, r) {
+    if (e.tool === 'browser') return brWords(e);
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
     const first = cmd.split('\n')[0];
     if (r && typeof r.label === 'string' && r.label) return r.label;
@@ -4537,7 +4559,10 @@
     }
     // (A helper's row, opened, still names its own worktree, as its step row did before the fold: worktree-chat-1130 WC9.)
     if (open && e.tool === 'agent') body = helperWtLine(e.id) + (body || '');
-    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + esc(more) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + body + '</div>';
+    // (An opened page's row has "Watch": the Browser pane opens on that page. Mockup 44d, 2026-12-12.)
+    const wu = e.tool === 'browser' && !GLOOPY ? brUrl(e) : '';
+    const watch = wu ? '<button type="button" class="cd-sf-watch" data-br-watch="' + esc(wu) + '" title="Open the Browser pane on this page">Watch</button>' : '';
+    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + esc(more) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + (watch ? '' : ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span>') + '</button>' + watch + body + '</div>';
   }
   // THE SUMMARY LINE'S WORDS, short counts and no names (owner, 2026-12-11, as the reference app's "Read 2 files ›"): the steps
   // by kind ("Created 1 file, edited 2 files", groupWords), then skills, workflows and connector reads counted ("Loaded 1 skill,
@@ -4559,7 +4584,7 @@
       rest.push(it);
     }
     const parts = [];
-    if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind, failed: it.failed, file: stepFile(it.e) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
+    if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind === 'browser' ? 'browser_used' : it.kind, failed: it.failed, file: stepFile(it.e) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
     const VERB = { skill: 'loaded', workflow: 'ran', connector: 'queried' };
     for (const [k, m] of more) parts.push(VERB[k] + ' ' + m + ' ' + (k === 'connector' ? 'connector' : k) + (m === 1 ? '' : 's'));
     const line = parts.join(', ');
@@ -4576,7 +4601,7 @@
     const ing = { Read: 'Reading', Wrote: 'Writing', Edited: 'Editing', Searched: 'Searching', Used: 'Using', Fetched: 'Fetching', Found: 'Finding' };
     const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents : [], cur = ag.filter((a) => a && a.status === 'running').pop();
     const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
-    const label = e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
+    const label = e.tool === 'browser' ? brLive(e) : e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
     return '<div class="cd-sf-live" role="status"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">›</span>' +
       (!e.tool && !e.noBg && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // (A helper Coder waits for keeps its Run in background on the one line too, as before the fold: 2026-12-07, AB10.)
@@ -4717,6 +4742,22 @@
       group = [];
       if (plan) { out.push(plan); plan = ''; }
     };
+    // ONE STEPS LINE PER TURN (live test 2026-12-12, the real local chat: Coder's words and answered cards came between its
+    // steps, and each piece became its own "Ran 1 command ›" row): every step of a turn that ran goes into one line, put where
+    // the turn's first step was; Coder's words and the cards are drawn in order around it. turnAdd keeps a step for it,
+    // closeTurn draws it (at your next message, and at the end).
+    let turnSlot = -1, turnSteps = [];
+    const turnAdd = (x) => { if (turnSlot < 0) { flush(); turnSlot = out.length; out.push(''); } turnSteps.push(x); };
+    const closeTurn = () => {
+      if (turnSlot < 0) return;
+      flush();
+      // (While a card waits for your answer nothing runs: the line is the summary of what ran so far, not a live line.)
+      const n0 = out.length, was = lastFlush;
+      if (lastFlush && S.events.some((x, k) => k > lastUser && (x.type === 'permission' || x.type === 'question') && x.pid && !answered.has(x.pid))) lastFlush = false;
+      group = turnSteps; flush();
+      const made = out.splice(n0).join('');
+      out[turnSlot] = made; lastFlush = was; turnSlot = -1; turnSteps = [];
+    };
     // (A step shown again with a changed command, after a PermissionRequest hook changed it: its last showing only.)
     const lastStep = {};
     S.events.forEach((e, i) => { if (e.type === 'bash' && e.id) lastStep[e.id] = i; });
@@ -4772,6 +4813,7 @@
         if (stateOf(e, i) === 'wait') { if (!GLOOPY && waitingIds.has(e.id)) return; if (kid) return asKid(() => group.push([e, i])); flush(); group.push([e, i]); flush(); return; }
         if (kid) return asKid(() => group.push([e, i]));
         if (neverRan(results[e.id]) || (!GLOOPY && stateOf(e, i) === 'gone')) { flush(); group.push([e, i]); flush(); return; }
+        if (!GLOOPY) return turnAdd([e, i]);
         group.push([e, i]);
         return;
       }
@@ -4783,6 +4825,7 @@
       if (e.type === 'text' && e.quiet === true) return;
       // (A workflow run's progress in a local chat: on its step's one line, not a card; it does not split the steps.)
       if (!GLOOPY && e.type === 'note' && e.wfView && typeof e.wfView === 'object' && wfLinked.has(String(e.wfView.runId || ''))) return;
+      if (!GLOOPY && e.type === 'user') closeTurn();
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
@@ -4790,7 +4833,7 @@
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
-      else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { group.push(hs); flush(); } }
+      else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
       // (the reference app's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
@@ -5175,6 +5218,7 @@
       else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>Gloopy paused this task</b><p>' + esc(e.why || 'Something in it looked wrong.') + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell Gloopy how to carry on, or leave it.</p></div>');
     });
     lastFlush = true;
+    closeTurn();
     flush();
     if (liveTodo && todoAt >= 0) out.splice(todoAt, 0, liveTodo);
     // THE ANSWER AS GROK WRITES IT (2026-11-29, the owner: "make it arrive little by little"): its words so far, drawn as the
@@ -12258,6 +12302,17 @@
     finally { if (look) S.lprLooking = false; }
   }
   const lprNum = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (a && d ? ' ' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '') + (!a && !d ? '<span class="cd-lpr-z">0</span>' : '');
+  // NO SECOND CHANGES CARD (live test 2026-12-12: "CHANGES +3 summary.md" stood under every answer, the same files as the
+  // answer's own files card): in the chat the Changes card shows only when the folder holds changes no files card of this
+  // chat already shows (files changed outside Coder). The Changes pane shows them all.
+  function lprThreadHTML() {
+    const card = lprCardHTML();
+    if (!card) return '';
+    const ev = S.events || [], seen = new Set();
+    ev.forEach((e, i) => { if (e && e.type === 'done') for (const f of turnFiles(ev, i)) if (f && f.path) seen.add(String(f.path).replace(/^\.\//, '')); });
+    const shown = (p) => [...seen].some((x) => x === p || x.endsWith('/' + p) || p.endsWith('/' + x));
+    return S.lpr.changes.files.every((f) => shown(String(f.path))) ? '' : card;
+  }
   function lprCardHTML() {
     const L = S.lpr;
     if (!isLocalChat() || !L || !S.project || L.id !== S.project.id || !L.changes || !L.changes.repo) return '';
@@ -12650,6 +12705,14 @@
     if (B.open) { deskBrowserPane(); deskServers(p.folder); }
     deskLayout(); draw();
   }
+  function brWatch(url) {
+    const p = S.project, u = String(url || '');
+    if (!DESKTOP_DESK || !deskOk(p)) { if (/^https?:\/\//i.test(u)) window.open(u, '_blank', 'noopener'); return; }
+    const B = S.desk.br = S.desk.br || { open: false, url: '', title: '', menu: '' };
+    const go = u && B.url !== u && B.url !== u + '/';
+    deskBrowser(true);
+    if (go && DESKTOP_DESK.paneNav) DESKTOP_DESK.paneNav({ folder: p.folder, action: 'go', url: u }).catch(() => {});
+  }
   function deskBrowserPane() {
     let pane = document.getElementById('cdBrowser') || S.deskBrEl;
     if (pane) return pane;
@@ -13012,12 +13075,14 @@
     }, true);
     window.addEventListener('resize', () => deskLayout());
     DESKTOP_DESK.onPreview(() => { if (deskOk(S.project)) deskServers(S.project.folder); });
-    // CODER OPENED SOMETHING IN THE PANE (its browser steps, or a server it started): the pane opens to show it.
+    // CODER OPENED SOMETHING IN THE PANE (its browser steps, or a server it started): the pane's page is kept for when you open it.
     DESKTOP_DESK.onBrowser((m) => {
       const p = S.project; if (!deskOk(p) || m.folder !== p.folder) return;
       S.desk.br = S.desk.br || { open: false, menu: '' };
       S.desk.br.url = m.url; S.desk.br.title = m.title; S.desk.br.folder = m.folder;
-      if (m.open && !S.desk.br.open) deskBrowser(true); else deskBrowserPaint();
+      // (IT DOES NOT OPEN BY ITSELF, live test 2026-12-12: the pane opened when Coder's run ended. You open it with Watch on
+      // a browser step, or the globe; m.open only says the page asked to be seen.)
+      deskBrowserPaint();
     });
   }
   /** After each draw: the panes follow the chat that is open (another folder's, or none, hides them). */
@@ -13103,7 +13168,7 @@
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Tools page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprCardHTML()) + '</div>' + (pend ? '<div class="cd-thread">' + pend + '</div>' : '') +
+        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread">' + pend + '</div>' : '') +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
       composerHTML() + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
@@ -13961,6 +14026,8 @@
     on('#cdEarlier', 'click', () => { S.showEarlier = true; draw(); });
     on('.cd-group-head', 'click', (e) => { const k = e.currentTarget.dataset.group; S.open[k] = !S.open[k]; draw(); });
     on('[data-hd-tog]', 'click', (e) => { const k = e.currentTarget.dataset.hdTog; S.open[k] = !S.open[k]; draw(); });
+    // WATCH (2026-12-12, mockup 44d): the Browser pane opens, on the page the step opened when it shows another one.
+    on('[data-br-watch]', 'click', (e) => brWatch(e.currentTarget.dataset.brWatch));
     on('[data-todo-toggle]', 'click', () => { todoToggle(); });
     on('.cd-init-head', 'click', (e) => { const k = e.currentTarget.dataset.init; S.open[k] = !S.open[k]; draw(); });
     on('.cd-start', 'click', (e) => send(e.currentTarget.dataset.answer));

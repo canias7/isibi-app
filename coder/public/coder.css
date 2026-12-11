@@ -2968,6 +2968,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-row + .cd-sf-row { border-top: 1px solid #ebe8e3; }
 #gfApp .cd-sf-rh { color: #8a8884; font-size: 13.5px; }
 #gfApp .cd-sf-row.is-open .cd-sf-rh { color: #1f1e1d; }
+#gfApp .cd-sf-watch { margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: #1f1e1d; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+#gfApp .cd-sf-watch:hover { color: #000; }
 #gfApp .cd-sf-out.cd-sf-wf { font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.55; }
 #gfApp .cd-sf-ws + .cd-sf-ws { margin-top: 10px; }
 #gfApp .cd-sf-ws b { font-weight: 600; }

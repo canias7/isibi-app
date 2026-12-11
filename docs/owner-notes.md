@@ -20,6 +20,10 @@ What the live test in the real desktop app showed, now fixed:
 
 New tests: `coder/test/livefix2-1212.test.mjs`, two in `coder/desktop/test/desk.test.mjs` (DK5d, DK5e), and the PDF test now checks the size of each page.
 
+## 2026-12-12: one steps line per turn in a real local chat, the browser's summary, no second Changes card
+
+The live test in the desktop app showed three things, now fixed. First, Coder's words and the ask cards between steps split a turn into separate rows ("Ran 1 command ›", "Created 1 file +3 ›"). Now every step of a turn goes into ONE line, placed where the first step was. While the turn runs, that line shows the current step with one timer. When it ends, it turns into a grey summary such as "Ran 1 command, created 1 file +3 ›". Coder's words stay above and below it. Second, browser steps now read "Used the browser 2 times ›", with rows like "Opened https://example.com" plus a Watch link, and "Read the page text". The Browser pane no longer opens by itself: Watch or the globe opens it. Third, the CHANGES card no longer repeats under every answer. It shows in the chat only for files that no files card in that chat already lists. New test: coder/test/live-turn-1212.test.mjs plays a real-shaped local turn through the page.
+
 ## 2026-12-11: the desktop build's own tests, fixed
 
 The first desktop build of the night stopped before making the apps. Two of the app's own tests were behind: one keeps the list of what the page may ask the app, and it did not yet have the three new read-only calls for the Files and Changes panes; and on the Windows build machine, the worktree tests compared a short Windows folder name (RUNNER~1) with the long one. Both are fixed; nothing in the app itself changed.

@@ -199,7 +199,7 @@ test("TB7 a chat started from a saved environment: the grey pill before Remote C
 test("TB8 the source: no side panel; the Changes card is in the chat; a local chat's record keeps its saved environment's id", async () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(js, /function rpOpen\(\) \{ return false; \}/);
-  assert.match(js, /stepsHTML\(\) \+ \(GLOOPY \? '' : lprCardHTML\(\)\)/);
+  assert.match(js, /stepsHTML\(\) \+ \(GLOOPY \? '' : lprThreadHTML\(\)\)/);
   const { localChatMeta } = await import("../src/coder-local.mjs");
   const b = { folder: "/a/b", computer: "vm", computerId: "a".repeat(32) };
   assert.equal(localChatMeta("x", { ...b, env: "env1" }).envId, "env1");
