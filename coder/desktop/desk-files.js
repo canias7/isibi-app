@@ -1,6 +1,7 @@
 // THE CHANGES AND FILES PANES OF A LOCAL CHAT (owner, 2026-12-11): the chat's folder as a list of files, one file's text,
 // and what changed in it against the main branch (git diff). For a trusted folder only, and only files inside it.
-// Nothing here writes to the folder.
+// Writing (2026-12-12): fileWrite saves one file the Files pane edits, only an existing text file inside the folder, never
+// one of the settings files the pane shows as View only, and only over the text it was opened with unless told to.
 "use strict";
 
 const fs = require("node:fs");
@@ -85,9 +86,50 @@ function makeDeskFiles({ trusted, git = gitRun }) {
     }
     return { ok: true, git: true, branch, base: baseName, repo: repoOf(remote), files };
   }
-  return { filesList, fileRead, changes };
+  /** Save one file the Files pane edited. `expect` is the text it was opened with: when the file on disk no longer has
+   *  it, nothing is written and { changed: true } comes back, unless `force`. */
+  function fileWrite({ folder, file, text, expect, force }) {
+    folder = trusted(folder);
+    const { full, rel } = inside(folder, file);
+    if (isViewOnly(rel)) throw new Error(rel + " is view only.");
+    text = String(text == null ? "" : text);
+    if (text.includes("\0")) throw new Error("Only text can be saved.");
+    if (Buffer.byteLength(text) > MAX_BYTES) throw new Error("This file is too big to save here.");
+    let st;
+    try { st = fs.lstatSync(full); } catch { throw new Error("There is no file " + rel + "."); }
+    if (!st.isFile()) throw new Error("Only a file inside the chat's folder can be saved.");
+    // (A folder on the way that links outside the chat's folder: refused.)
+    const realRoot = fs.realpathSync(folder), real = fs.realpathSync(full), rr = path.relative(realRoot, real);
+    if (!rr || rr.startsWith("..") || path.isAbsolute(rr)) throw new Error("Only a file inside the chat's folder can be saved.");
+    const now = fs.readFileSync(full);
+    if (isBinary(now)) throw new Error("Only text can be saved.");
+    const crlf = now.includes("\r\n");
+    if (!force && expect != null) {
+      const was = now.toString("utf8").replace(/\r\n/g, "\n").replace(/\n$/, "");
+      if (was !== String(expect).replace(/\n$/, "")) return { ok: false, changed: true, file: rel };
+    }
+    let out = text;
+    if (now.length && now[now.length - 1] === 10 && !out.endsWith("\n")) out += "\n";
+    if (crlf) out = out.replace(/\r?\n/g, "\r\n");
+    fs.writeFileSync(full, out);
+    return { ok: true, file: rel };
+  }
+
+  /** The full path of a file or folder of the chat's folder, for Show in Finder. */
+  function revealPath({ folder, file }) {
+    folder = trusted(folder);
+    const { full } = inside(folder, file);
+    if (!fs.existsSync(full)) throw new Error("There is no file " + String(file) + ".");
+    return full;
+  }
+  return { filesList, fileRead, changes, fileWrite, revealPath };
 }
 
+/** The settings files the Files pane shows but never saves (the reference app's View only). */
+function isViewOnly(rel) {
+  rel = String(rel || "").replace(/\\/g, "/").replace(/^\.\//, "");
+  return rel === ".mcp.json" || rel === ".claude/settings.json" || /^\.coder\/settings[^/]*\.json$/.test(rel);
+}
 /** "owner/name" from a GitHub remote address, else "". */
 function repoOf(url) {
   const m = /github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(String(url || ""));
@@ -102,4 +144,4 @@ function gitRun(cwd, args) {
   return new Promise((ok, no) => execFile("git", args, { cwd, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (e, out) => (e ? no(e) : ok(String(out)))));
 }
 
-module.exports = { makeDeskFiles, repoOf, isBinary, MAX_LINES };
+module.exports = { makeDeskFiles, repoOf, isBinary, isViewOnly, MAX_LINES };

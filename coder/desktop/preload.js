@@ -100,6 +100,8 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     filesList: (o) => ipcRenderer.invoke("desk:filesList", { folder: String((o && o.folder) || "") }),
     fileRead: (o) => ipcRenderer.invoke("desk:fileRead", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),
     changes: (o) => ipcRenderer.invoke("desk:changes", { folder: String((o && o.folder) || "") }),
+    fileWrite: (o) => ipcRenderer.invoke("desk:fileWrite", { folder: String((o && o.folder) || ""), file: String((o && o.file) || ""), text: String((o && o.text) || ""), expect: o && typeof o.expect === "string" ? o.expect : null, force: !!(o && o.force) }),
+    reveal: (o) => ipcRenderer.invoke("desk:reveal", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),
     termStart: (o) => ipcRenderer.invoke("desk:termStart", { id: String((o && o.id) || ""), folder: String((o && o.folder) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),
     termInput: (o) => ipcRenderer.invoke("desk:termInput", { id: String((o && o.id) || ""), data: String((o && o.data) || "") }),
     termResize: (o) => ipcRenderer.invoke("desk:termResize", { id: String((o && o.id) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),

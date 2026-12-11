@@ -3137,3 +3137,48 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fv-l span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
 #gfApp .cd-fv-l.is-add { background: #eef8f0; }
 #gfApp .cd-fv-cut { color: #8a8884; font-size: 12px; margin: 6px 0; }
+/* LINE COMMENTS IN DIFFS (owner-approved 2026-12-12): + by a line's number, a box under it, chips, and the Changes pane's bar. */
+#gfApp .cd-sfd-l { position: relative; }
+#gfApp .cd-lc-add { position: absolute; left: 2px; top: 4px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; background: #2f6fde; color: #ffffff; font: 600 13px/16px Inter, system-ui, sans-serif; cursor: pointer; opacity: 0; }
+#gfApp .cd-lc-add::before { content: '+'; }
+#gfApp .cd-sfd-l:hover .cd-lc-add, #gfApp .cd-lc-add:focus-visible { opacity: 1; }
+#gfApp .cd-lc-box { margin: 4px 10px 6px 64px; font: 13px Inter, system-ui, sans-serif; }
+#gfApp .cd-lc-in { display: block; width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; border: 1px solid #d9d5cf; border-radius: 8px; padding: 6px 8px; font: 13px/1.4 Inter, system-ui, sans-serif; color: #1f1e1d; background: #ffffff; outline: none; }
+#gfApp .cd-lc-in:focus { border-color: #2f6fde; }
+#gfApp .cd-lc-hint { margin-top: 3px; color: #8a8884; font-size: 11.5px; }
+#gfApp .cd-lc-chip { display: flex; align-items: flex-start; gap: 6px; margin: 3px 10px 5px 64px; padding: 5px 8px; border: 1px solid #e3e0db; border-radius: 8px; background: #ffffff; font: 12.5px/1.4 Inter, system-ui, sans-serif; color: #1f1e1d; white-space: pre-wrap; }
+#gfApp .cd-lc-chip span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#gfApp .cd-lc-chip button { flex: none; background: none; border: 0; padding: 0 2px; color: #8a8884; font-size: 14px; line-height: 1; cursor: pointer; }
+#gfApp .cd-lc-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid #eeebe6; font-size: 12.5px; color: #3d3c39; }
+#gfApp .cd-lc-send { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; background: #1f1e1d; color: #ffffff; border: 0; border-radius: 8px; padding: 6px 12px; font: 500 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
+#gfApp .cd-lc-send kbd { font: 11.5px Inter, system-ui, sans-serif; color: #c9c6c0; }
+#gfApp .cd-bubble-lc { display: flex; flex-direction: column; gap: 8px; }
+#gfApp .cd-lc-mh { font-weight: 600; font-size: 12.5px; color: #6b6a66; }
+#gfApp .cd-lc-m code { font: 12px 'Geist Mono', ui-monospace, Menlo, monospace; background: #ebe8e3; border-radius: 4px; padding: 1px 5px; }
+#gfApp .cd-lc-q { margin: 4px 0 2px; padding-left: 8px; border-left: 2px solid #d9d5cf; color: #6b6a66; font: 12px 'Geist Mono', ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#gfApp .cd-lc-t { white-space: pre-wrap; }
+/* EDITING IN FILES (2026-12-12): the numbered rows behind a plain textarea; Save, Cancel, ⋯ Auto save, the changed-on-disk line. */
+#gfApp .cd-fe { position: relative; }
+#gfApp .cd-fe .cd-fv-l { height: 24px; }
+#gfApp .cd-fe-ta { position: absolute; top: 0; left: 46px; right: 0; margin: 0; padding: 0 8px 0 0; border: 0; resize: none; outline: none; background: transparent; color: #1f1e1d; font: inherit; line-height: 24px; white-space: pre; overflow-x: auto; overflow-y: hidden; tab-size: 4; }
+#gfApp .cd-fv-head .cd-fe-st { margin-left: auto; color: #8a8884; font-size: 12px; }
+#gfApp .cd-fv-head .cd-fe-st ~ .cd-desk-wrap { margin-left: 0; }
+#gfApp .cd-fv-head .cd-fe-save { background: #1f1e1d; border-color: #1f1e1d; color: #ffffff; }
+#gfApp .cd-fv-head .cd-fe-more + .cd-sp-menu { left: auto; right: 0; min-width: 150px; }
+#gfApp .cd-fv-tag { margin-left: auto; padding: 1px 7px; border-radius: 10px; background: #f0eeea; color: #6b6a66; font-size: 11.5px; }
+#gfApp .cd-fv-tag ~ .cd-desk-wrap { margin-left: 0; }
+#gfApp .cd-fe-warn { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 10px; border: 1px solid #f0d9a8; border-radius: 8px; background: #fdf6e7; font-size: 12.5px; color: #5c4a1f; }
+#gfApp .cd-fe-warn span { flex: 1; }
+/* A FILE'S RIGHT-CLICK MENU (2026-12-12). */
+#gfApp .cd-fctx { position: fixed; z-index: 80; min-width: 190px; padding: 4px; background: #ffffff; border: 1px solid #e3e0db; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); font: 13px Inter, system-ui, sans-serif; color: #1f1e1d; }
+#gfApp .cd-fctx button { display: flex; align-items: center; width: 100%; background: none; border: 0; border-radius: 6px; padding: 6px 10px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+#gfApp .cd-fctx button:hover, #gfApp .cd-fctx button:focus-visible { background: #f1efeb; outline: none; }
+#gfApp .cd-fctx hr { margin: 4px 6px; border: 0; border-top: 1px solid #eeebe6; }
+#gfApp .cd-fctx-subw { position: relative; }
+#gfApp .cd-fctx-chev { margin-left: auto; color: #8a8884; }
+#gfApp .cd-fctx-sub { position: absolute; left: 100%; top: -4px; margin-left: 4px; }
+#gfApp .cd-fctx.is-left .cd-fctx-sub { left: auto; right: 100%; margin: 0 4px 0 0; }
+#gfApp .cd-fctx-none { display: block; padding: 6px 10px; color: #8a8884; }
+#gfApp .cd-fv-head .cd-fv-act, #gfApp .cd-fv-head .cd-sp-grey, #gfApp .cd-fv-head .cd-fe-st { white-space: nowrap; flex: none; }
+#gfApp .cd-fv-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-fv-head svg { flex: none; }

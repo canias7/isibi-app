@@ -5,6 +5,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: Comments in diffs, editing in Files, and a file's right-click menu
+
+Three things you approved, following the reference app's desktop docs:
+
+- **Comments on diff lines.** In the Changes pane (and in the files card under an answer), hover a line and a small + shows by its number. Click it, write a comment, press Enter (Shift+Enter for a new line, Esc to cancel). It shows under the line with × to remove it. Comments collect across files, and a bar at the bottom of Changes says "N comments · Send to Coder ⌘↵" (Ctrl+Enter on Windows). Sending puts them in one message, each as file:line in the code font with the line's text and your comment, and starts Coder's turn.
+- **Editing in Files.** In a local chat (a folder or a GitHub repository on your computer), the file you open in Files can be edited. Auto save is on: it saves about a second after you stop typing. Turn it off in the pane's ⋯ menu, and Save and Cancel show once you change something. If the file changed on disk since you opened it, it asks: "Save over it" or "Discard my edits". .mcp.json, .claude/settings.json and .coder/settings files are View only. Changes updates after a save. The desktop app saves only text files already inside the chat's folder.
+- **Right-click a file** (in the Files tree, a Changes row, the files card, or a file name in Coder's answer): Attach as context (adds @file to your message), Open in (your editors), Show in Finder (Explorer on Windows), Copy path, Copy relative path. Esc closes it.
+
+Needs the next desktop build for saving and Show in Finder.
+
 ## 2026-12-11: the desktop build's own tests, fixed
 
 The first desktop build of the night stopped before making the apps. Two of the app's own tests were behind: one keeps the list of what the page may ask the app, and it did not yet have the three new read-only calls for the Files and Changes panes; and on the Windows build machine, the worktree tests compared a short Windows folder name (RUNNER~1) with the long one. Both are fixed; nothing in the app itself changed.

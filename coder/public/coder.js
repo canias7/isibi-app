@@ -4786,7 +4786,7 @@
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
-      if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : lcParse(e.text) ? lcBubbleHTML(lcParse(e.text)) : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
@@ -5296,15 +5296,15 @@
       (deskOk(S.project) && (add || del) ? '<button type="button" class="cd-sf-hnums" data-desk="changes" title="Show all changes">' + nums(add, del) + '</button>' : '') +
       (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div><div class="cd-sf-fbody">' +
       shown.map((f) => { const k = 'sf:' + i + ':' + f.path, open = !!(S.open && S.open[k]); return '<div class="cd-sf-file' + (open ? ' is-open' : '') + '" role="button" tabindex="0" aria-expanded="' + open + '" data-sf-diff="' + esc(k) + '"><span class="cd-sf-fi">' + ICON.doc + '</span><span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-sf-fc">' +
-        nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span><span class="cd-sf-chev" aria-hidden="true">⌄</span></div>' + (open ? sfDiffHTML(f) : ''); }).join('') +
+        nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span><span class="cd-sf-chev" aria-hidden="true">⌄</span></div>' + (open ? sfDiffHTML(f, deskOk(S.project) ? deskRel(S.project, f.path) : '', 'chat') : ''); }).join('') +
       (files.length > shown.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') +
       '<div class="cd-sf-ftot">Total <span class="cd-sf-fc">' + (nums(add, del) || '<span class="cd-add">+0</span>') + '</span></div></div></div>';
   }
   // A FILE'S DIFF IN PLACE, under its row in the card (owner-approved 2026-12-11, mockup 47in): a grey line number, one coloured
   // + or −, then the line's text (its own leading +, − or space taken off, so the marker shows once). At most 10 lines high;
   // a longer diff scrolls inside its box.
-  function sfDiffHTML(f) {
-    const rows = [];
+  function sfDiffHTML(f, cfile, where) {
+    const rows = [], lc = cfile && deskOk(S.project);
     for (const p of f.parts || []) {
       let o = 0, n = 1;
       for (const l of p.lines) {
@@ -5314,10 +5314,10 @@
         const kind = p.kind === 'create' ? 'a' : l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : '';
         const num = kind === 'a' ? n++ : kind === 'd' ? o++ : (o++, n++);
         const text = /^[+\- ]/.test(l) ? l.slice(1) : l;
-        rows.push('<div class="cd-sfd-l' + (kind ? ' ' + kind : '') + '"><span class="cd-sfd-n">' + num + '</span><span class="cd-sfd-m">' + (kind === 'a' ? '+' : kind === 'd' ? '−' : '') + '</span><span class="cd-sfd-t">' + esc(text) + '</span></div>');
+        rows.push('<div class="cd-sfd-l' + (kind ? ' ' + kind : '') + '"' + (lc ? ' data-lc-ln="' + num + '" data-lc-k="' + kind + '"' : '') + '><span class="cd-sfd-n">' + (lc ? '<button type="button" class="cd-lc-add" data-lc-add aria-label="Comment on line ' + num + '" title="Comment"></button>' : '') + num + '</span><span class="cd-sfd-m">' + (kind === 'a' ? '+' : kind === 'd' ? '−' : '') + '</span><span class="cd-sfd-t">' + esc(text) + '</span></div>' + (lc ? lcUnderHTML(cfile, num, kind, where) : ''));
       }
     }
-    return '<div class="cd-sfd">' + (rows.length ? rows.join('') : '<p class="cd-sfd-none">No lines to show.</p>') + '</div>';
+    return '<div class="cd-sfd"' + (lc ? ' data-lc-file="' + esc(cfile) + '"' : '') + '>' + (rows.length ? rows.join('') : '<p class="cd-sfd-none">No lines to show.</p>') + '</div>';
   }
   function aiMetaHTML(e, i) {
     const k = String(e.at || i), t = (S.rated || {})[k] || '';
@@ -12740,7 +12740,7 @@
    *  N lines" to let it grow and "Show less" to put it back. `key` names it in S.open. */
   function inlineDiffHTML(f, key) {
     const n = (f.rows || []).length, all = !!S.open[key + ':all'], long = n > IDIFF_LINES;
-    return '<div class="cd-idiff' + (all ? ' is-all' : '') + '">' + sfDiffHTML(f) +
+    return '<div class="cd-idiff' + (all ? ' is-all' : '') + '">' + sfDiffHTML(f, f.path, 'pane') +
       (long ? '<button type="button" class="cd-idiff-all" data-idiff-all="' + esc(key) + '">' + (all ? 'Show less' : 'Show all ' + n + ' lines') + '</button>' : '') + '</div>';
   }
   /** What Coder changed in this chat, file by file, from its steps (for a folder without git, or "this chat only"). */
@@ -12804,7 +12804,7 @@
           (open ? inlineDiffHTML(f, 'chg:' + f.path) : '') + '</div>';
       }).join('');
     return '<div class="cd-sp-head"><b>Changes</b>' + (d ? '<span class="cd-sp-grey">' + files.length + ' file' + (files.length === 1 ? '' : 's') + '</span><span class="cd-sp-nums"><span class="cd-add">+' + add + '</span><span class="cd-del">−' + del + '</span></span>' : '') +
-      '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Changes">×</button></div>' + second + '<div class="cd-sp-body cd-chg-list">' + body + '</div>';
+      '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Changes">×</button></div>' + second + '<div class="cd-sp-body cd-chg-list">' + body + '</div>' + lcBarHTML();
   }
   function deskFiles(open, file) {
     const p = S.project; if (!deskOk(p)) return;
@@ -12827,12 +12827,15 @@
   }
   async function deskFileShow(file) {
     const p = S.project, F = S.desk.fl; if (!F) return;
+    if (F.ed && F.ed.timer) await feSave(); // (an edit waiting for Auto save is saved first)
+    F.ed = null;
     F.file = file; F.view = null; F.menu = false;
     // (The file's folders open, so it shows in the tree.)
     const parts = file.split('/'); for (let i = 1; i < parts.length; i++) F.dirs[parts.slice(0, i).join('/')] = true;
     deskSidePaint();
     try { F.view = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { F.view = { error: deskErr(e) }; }
-    if (F.file === file) deskSidePaint();
+    // (Editable: a text file read whole, not one of the View only settings files; 2026-12-12.)
+    if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
   }
   /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
   function deskChangedMap() {
@@ -12878,10 +12881,17 @@
       const act = gh ? '<a class="cd-fv-act" href="https://github.com/' + esc(p.repo) + '/blob/' + esc(branch.split('/').map(encodeURIComponent).join('/')) + '/' + esc(F.file.split('/').map(encodeURIComponent).join('/')) + '" target="_blank" rel="noopener">View on GitHub ↗</a>'
         : '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act" data-dk="open-menu" aria-haspopup="menu" aria-expanded="' + !!F.menu + '">Open in ▾</button>' +
           (F.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu">' + ((S.desk.apps || []).length ? S.desk.apps.map((a) => '<button type="button" role="menuitem" data-dk="open-app" data-dk-v="' + esc(a.id) + '">' + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>';
+      const E = F.ed && F.ed.file === F.file ? F.ed : null, auto = feAuto();
+      const edit = E ? '<span class="cd-fe-st" aria-live="polite">' + esc(E.st || '') + '</span>' + (!auto && E.dirty ? '<button type="button" class="cd-fv-act" data-dk="fe-cancel">Cancel</button><button type="button" class="cd-fv-act cd-fe-save" data-dk="fe-save">Save</button>' : '') +
+          '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act cd-fe-more" data-dk="fe-menu" aria-haspopup="menu" aria-expanded="' + !!F.feMenu + '" aria-label="More">⋯</button>' +
+          (F.feMenu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><button type="button" role="menuitemcheckbox" data-dk="fe-auto" aria-checked="' + auto + '"><span>Auto save</span></button></span>' : '') + '</span>'
+        : v && !v.error && !v.binary && FE_VIEW_ONLY(F.file) ? '<span class="cd-fv-tag">View only</span>' : '';
+      const warn = E && E.conflict ? '<div class="cd-fe-warn" role="alert"><span>This file changed on disk.</span><button type="button" class="cd-fv-act" data-dk="fe-over">Save over it</button><button type="button" class="cd-fv-act" data-dk="fe-discard">Discard my edits</button></div>' : '';
       const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
+        : E ? warn + feEditorHTML(E, ch, nm)
         : '<div class="cd-fv-code">' + String(v.text).split('\n').map((l, i) => '<div class="cd-fv-l' + (ch && ch.lines.has(i + 1) ? ' is-add' : '') + '"><i>' + (i + 1) + '</i><span>' + esc(l) + '</span></div>').join('') + '</div>' +
           (v.cut ? '<p class="cd-fv-cut">Showing the first 5000 of ' + v.lines + ' lines.</p>' : '');
-      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + act + '</div>' + body + '</div>';
+      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error && !(E && !auto && E.dirty) ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + edit + act + '</div>' + body + '</div>';
     }
     return head + search + '<div class="cd-sp-body"><div class="cd-ft">' + tree + '</div>' + view + '</div>';
   }
@@ -12902,10 +12912,17 @@
       if (a === 'to-file') return deskFiles(true, f);
       if (a === 'dir') { F.dirs[f] = !F.dirs[f]; return deskSidePaint(); }
       if (a === 'file') return deskFileShow(f);
+      if (a === 'fe-menu') { F.feMenu = !F.feMenu; return deskSidePaint(); }
+      if (a === 'fe-auto') { feSetAuto(!feAuto()); F.feMenu = false; if (feAuto() && F.ed && F.ed.dirty) feSave(); return deskSidePaint(); }
+      if (a === 'fe-save') return feSave();
+      if (a === 'fe-cancel') { if (F.ed) { F.ed.text = F.ed.base; F.ed.dirty = false; F.ed.st = ''; } return deskSidePaint(); }
+      if (a === 'fe-over') return feSave(true);
+      if (a === 'fe-discard') return deskFileShow(F.file);
       if (a === 'open-menu') { F.menu = !F.menu; deskSidePaint(); if (F.menu && !S.desk.apps) { try { S.desk.apps = await DESKTOP_DESK.apps(); } catch (x) { S.desk.apps = []; } deskSidePaint(); } return; }
       if (a === 'open-app') { F.menu = false; deskSidePaint(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.dkV, file: F.file }); } catch (x) { S.error = deskErr(x); draw(); } }
     });
     pane.addEventListener('input', (e) => {
+      if (e.target.classList && e.target.classList.contains('cd-fe-ta')) return feInput(e.target);
       if (e.target.id !== 'cdFtQ' || !S.desk.fl) return;
       S.desk.fl.q = e.target.value;
       const tree = pane.querySelector('.cd-ft'); if (tree && S.desk.fl.list) tree.innerHTML = filesTreeHTML(S.desk.fl.list, S.desk.fl, deskChangedMap());
@@ -12918,12 +12935,16 @@
     if (!pane) return;
     if (!mode || !deskOk(S.project)) { pane.hidden = true; return; }
     if (S.root && pane.parentNode !== S.root) S.root.append(pane);
+    const lcIn = document.activeElement && document.activeElement.id === 'cdLcIn' && pane.contains(document.activeElement) ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+    const ta = pane.querySelector('.cd-fe-ta'), taF = ta && document.activeElement === ta ? [ta.selectionStart, ta.selectionEnd, ta.scrollLeft] : null;
     const q = pane.querySelector('#cdFtQ'), focused = q && document.activeElement === q, sc = pane.querySelector('.cd-sp-body'), top = sc ? sc.scrollTop : 0, same = pane.dataset.mode === mode;
     pane.dataset.mode = mode; pane.setAttribute('aria-label', mode === 'chg' ? 'Changes' : 'Files');
     pane.innerHTML = mode === 'chg' ? deskChangesHTML() : deskFilesHTML();
     pane.hidden = false;
     const sc2 = pane.querySelector('.cd-sp-body'); if (sc2 && same) sc2.scrollTop = top;
     if (focused) { const n = pane.querySelector('#cdFtQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    if (lcIn) { const n = pane.querySelector('#cdLcIn'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(lcIn[0], lcIn[1]); } if (sc2 && same) sc2.scrollTop = top; }
+    if (taF) { const n = pane.querySelector('.cd-fe-ta'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(taF[0], taF[1]); n.scrollLeft = taF[2]; } if (sc2 && same) sc2.scrollTop = top; }
   }
   /** The floating pane's place: on the right of the chat, under its top bar, inset from the edges. */
   function deskSidePlace(r) {
@@ -12950,6 +12971,204 @@
     const f = deskMatchFile(list, text);
     if (f) deskFiles(true, f);
     return !!f;
+  }
+
+  // LINE COMMENTS IN DIFFS (owner-approved 2026-12-12, the reference app's "Review changes with diff view"): + by a line's number
+  // opens a box under it; Enter adds the comment (Shift+Enter a new line). Comments collect across files; the Changes pane's bar
+  // sends them as one message (Cmd/Ctrl+Enter), each as file:line, the line's text and the comment.
+  function lcState() {
+    // (Each chat its own comments, kept while another chat is open.)
+    const pid = S.project ? S.project.id : '', by = S.lcBy = S.lcBy || {};
+    return (S.lc = by[pid] = by[pid] || { pid, list: [], open: null });
+  }
+  const lcKey = (c) => c.file + ':' + c.line + ':' + (c.kind || '');
+  /** One diff line's comments and, when it is the one being written, its box. */
+  function lcUnderHTML(file, line, kind, where) {
+    if (!file || !deskOk(S.project)) return '';
+    const L = lcState(), k = lcKey({ file, line, kind });
+    const chips = L.list.map((c, i) => lcKey(c) === k ? '<div class="cd-lc-chip"><span>' + esc(c.text) + '</span><button type="button" data-lc-del="' + i + '" aria-label="Remove comment" title="Remove">×</button></div>' : '').join('');
+    // (The box only where it was opened, so a redraw keeps what is typed in it and its cursor.)
+    const box = L.open && lcKey(L.open) === k && L.open.where === where ? '<div class="cd-lc-box"><textarea class="cd-lc-in" id="cdLcIn" rows="2" placeholder="Add a comment" aria-label="Comment on line ' + line + '">' + esc(L.open.draft || '') + '</textarea><div class="cd-lc-hint">Enter to add · Shift+Enter for a new line · Esc to cancel</div></div>' : '';
+    return chips + box;
+  }
+  function lcBarHTML() {
+    const n = lcState().list.length; if (!n) return '';
+    return '<div class="cd-lc-bar"><span>' + n + ' comment' + (n === 1 ? '' : 's') + '</span><button type="button" class="cd-lc-send" data-lc-send>Send to Coder <kbd>' + (/Mac/.test(navigator.platform || '') ? '⌘↵' : 'Ctrl+↵') + '</kbd></button></div>';
+  }
+  const LC_HEAD = 'Review comments:';
+  /** The message the comments go as: each one `file:line`, its line's text quoted, then what was written. */
+  function lcMessage(list) {
+    return LC_HEAD + '\n\n' + list.map((c) => '`' + c.file + ':' + c.line + (c.kind === 'd' ? ' (removed line)' : '') + '`\n' + (c.quote ? '> ' + c.quote + '\n' : '') + c.text).join('\n\n');
+  }
+  /** That message read back for the chat: [{ loc, quote, text }], or null for any other message. */
+  function lcParse(text) {
+    text = String(text || '');
+    if (!text.startsWith(LC_HEAD + '\n\n')) return null;
+    const out = [];
+    for (const b of text.slice(LC_HEAD.length + 2).split(/\n\n(?=`[^`\n]+`\n)/)) {
+      const m = /^`([^`\n]+)`\n(?:> (.*)\n)?([\s\S]*)$/.exec(b); if (!m) return null;
+      out.push({ loc: m[1], quote: m[2] || '', text: m[3] });
+    }
+    return out.length ? out : null;
+  }
+  function lcBubbleHTML(list) {
+    return '<div class="cd-bubble cd-bubble-lc"><div class="cd-lc-mh">Review comments</div>' + list.map((c) => '<div class="cd-lc-m"><code>' + esc(c.loc) + '</code>' + (c.quote ? '<div class="cd-lc-q">' + esc(c.quote) + '</div>' : '') + '<div class="cd-lc-t">' + esc(c.text) + '</div></div>').join('') + '</div>';
+  }
+  function lcPaint(focus) {
+    draw(); deskSidePaint();
+    if (focus) { const f = () => { const i = document.querySelector('.cd-lc-in'); if (i && document.activeElement !== i) i.focus(); }; f(); setTimeout(f, 0); setTimeout(f, 60); }
+  }
+  function lcAdd() {
+    const L = lcState(), i = document.querySelector('.cd-lc-in'), v = i ? i.value.trim() : '';
+    if (v && L.open) { const { draft, where, ...c } = L.open; L.list.push({ ...c, text: v }); }
+    L.open = null; lcPaint();
+  }
+  function lcSend() {
+    const L = lcState(); if (!L.list.length) return;
+    const text = lcMessage(L.list); L.list = []; L.open = null;
+    lcPaint(); send(text);
+  }
+  if (typeof document !== 'undefined' && !GLOOPY) {
+    document.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('[data-lc-add], [data-lc-del], [data-lc-send]') : null; if (!t) return;
+      e.preventDefault(); e.stopPropagation();
+      const L = lcState();
+      if (t.dataset.lcDel != null) { L.list.splice(Number(t.dataset.lcDel), 1); return lcPaint(); }
+      if (t.dataset.lcSend != null) return lcSend();
+      const row = t.closest('.cd-sfd-l'), box = t.closest('[data-lc-file]'); if (!row || !box) return;
+      const text = row.querySelector('.cd-sfd-t');
+      L.open = { file: box.dataset.lcFile, line: Number(row.dataset.lcLn), kind: row.dataset.lcK || '', quote: text ? text.textContent.slice(0, 300) : '', where: t.closest('#cdSidePane') ? 'pane' : 'chat', draft: '' };
+      lcPaint(true);
+    }, true);
+    document.addEventListener('input', (e) => { if (e.target && e.target.id === 'cdLcIn' && S.lc && S.lc.open) S.lc.open.draft = e.target.value; });
+    document.addEventListener('keydown', (e) => {
+      const inBox = e.target && e.target.classList && e.target.classList.contains('cd-lc-in');
+      const mod = e.metaKey || e.ctrlKey;
+      if (inBox && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); lcState().open = null; return lcPaint(); }
+      if (inBox && e.key === 'Enter' && mod) { e.preventDefault(); e.stopPropagation(); lcAdd(); return lcSend(); }
+      if (inBox && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); return lcAdd(); }
+      // (Cmd/Ctrl+Enter anywhere but the message box sends the comments while the Changes pane is open.)
+      if (!inBox && mod && e.key === 'Enter' && S.lc && S.lc.list.length && S.desk && S.desk.chg && S.desk.chg.open && !(e.target && e.target.id === 'cdIn')) { e.preventDefault(); e.stopPropagation(); lcSend(); }
+    }, true);
+  }
+
+  // EDITING IN FILES (owner-approved 2026-12-12, the reference app's "Open and edit files"): a local chat's file opens as a plain
+  // editor with line numbers; Auto save (on unless turned off in the pane's ⋯ menu) saves 800 ms after typing stops. Off: Save
+  // and Cancel. A file changed on disk since it was opened asks first. The settings files are View only.
+  const FE_VIEW_ONLY = (f) => { f = String(f || ''); return f === '.mcp.json' || f === '.claude/settings.json' || /^\.coder\/settings[^/]*\.json$/.test(f); };
+  // (Kept on this device, as the reference app's setting is.)
+  function feAuto() { if (S.feAuto == null) S.feAuto = devGet('gf_coder_autosave') !== 'off'; return S.feAuto; }
+  function feSetAuto(on) { S.feAuto = !!on; devSet('gf_coder_autosave', on ? '' : 'off'); }
+  function feRowsHTML(text, ch) {
+    return String(text).split('\n').map((l, i) => '<div class="cd-fv-l' + (ch && ch.lines.has(i + 1) ? ' is-add' : '') + '"><i>' + (i + 1) + '</i><span></span></div>').join('');
+  }
+  function feEditorHTML(E, ch, nm) {
+    const n = E.text.split('\n').length;
+    return '<div class="cd-fv-code cd-fe" style="min-height:' + (n * 24 + 14) + 'px"><div class="cd-fe-rows">' + feRowsHTML(E.text, ch) + '</div>' +
+      '<textarea class="cd-fe-ta" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Edit ' + esc(nm) + '" style="height:' + (n * 24 + 14) + 'px">' + esc(E.text) + '</textarea></div>';
+  }
+  async function feSave(force) {
+    const p = S.project, F = S.desk && S.desk.fl, E = F && F.ed; if (!E || !deskOk(p)) return;
+    clearTimeout(E.timer); E.timer = 0;
+    if (!force && E.text === E.base) return;
+    const text = E.text; E.st = 'Saving…'; feStatus();
+    try {
+      const r = await DESKTOP_DESK.fileWrite({ folder: p.folder, file: E.file, text, expect: E.base, force: !!force });
+      if (r && r.changed) { E.conflict = true; E.st = ''; return deskSidePaint(); }
+      E.base = text; E.conflict = false; E.st = 'Saved'; E.dirty = E.text !== E.base;
+      if (F.view && F.file === E.file) F.view = { ...F.view, text, lines: text.split('\n').length };
+      deskSidePaint(); deskChgLoad();
+    } catch (x) { E.st = deskErr(x); deskSidePaint(); }
+  }
+  function feStatus() { const s = document.querySelector('#cdSidePane .cd-fe-st'); if (s && S.desk.fl && S.desk.fl.ed) s.textContent = S.desk.fl.ed.st || ''; }
+  function feInput(ta) {
+    const F = S.desk && S.desk.fl, E = F && F.ed; if (!E) return;
+    const was = E.dirty, n0 = E.text.split('\n').length;
+    E.text = ta.value; E.dirty = E.text !== E.base; E.st = '';
+    const n = E.text.split('\n').length;
+    if (n !== n0) {
+      const rows = ta.parentNode.querySelector('.cd-fe-rows'); if (rows) rows.innerHTML = feRowsHTML(E.text, deskChangedMap()[F.file]);
+      ta.style.height = (n * 24 + 14) + 'px'; ta.parentNode.style.minHeight = (n * 24 + 14) + 'px';
+    }
+    if (feAuto()) { clearTimeout(E.timer); E.timer = setTimeout(() => feSave(), 800); feStatus(); }
+    else if (was !== E.dirty) deskSidePaint();
+  }
+
+  // A FILE'S RIGHT-CLICK MENU (owner-approved 2026-12-12): on a file name in the chat, a row of Changes or of the files card, and
+  // the Files tree: Attach as context, Open in, Show in Finder (Explorer, folder), Copy path, Copy relative path.
+  const REVEAL_WORDS = /Mac/.test(navigator.platform || '') ? 'Show in Finder' : /Win/.test(navigator.platform || '') ? 'Show in Explorer' : 'Show in folder';
+  function fctxClose() { const m = document.getElementById('cdFileCtx'); if (m) m.remove(); }
+  function fctxFull(rel) { const root = String(S.project.folder || ''), win = root.includes('\\'); return root.replace(/[\\/]+$/, '') + (win ? '\\' + rel.replace(/\//g, '\\') : '/' + rel); }
+  function fctxShow(rel, x, y) {
+    fctxClose();
+    const m = document.createElement('div'); m.id = 'cdFileCtx'; m.className = 'cd-fctx'; m.setAttribute('role', 'menu'); m.dataset.rel = rel;
+    m.innerHTML = '<button type="button" role="menuitem" data-fx="attach">Attach as context</button>' +
+      '<div class="cd-fctx-subw"><button type="button" role="menuitem" data-fx="open" aria-haspopup="menu">Open in<span class="cd-fctx-chev">›</span></button></div>' +
+      '<button type="button" role="menuitem" data-fx="reveal">' + REVEAL_WORDS + '</button><hr>' +
+      '<button type="button" role="menuitem" data-fx="copy">Copy path</button><button type="button" role="menuitem" data-fx="copy-rel">Copy relative path</button>';
+    (S.root || document.body).append(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px'; m.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
+    if (parseFloat(m.style.left) + r.width + 210 > window.innerWidth) m.classList.add('is-left'); // (Open in's list opens to the left)
+    const first = m.querySelector('button'); if (first) first.focus();
+  }
+  async function fctxSub(m) {
+    let sub = m.querySelector('.cd-fctx-sub'); if (sub) return;
+    sub = document.createElement('div'); sub.className = 'cd-fctx cd-fctx-sub'; sub.setAttribute('role', 'menu'); sub.innerHTML = '<span class="cd-fctx-none">Looking…</span>';
+    m.querySelector('.cd-fctx-subw').append(sub);
+    if (!S.desk.apps) { try { S.desk.apps = await DESKTOP_DESK.apps(); } catch (x) { S.desk.apps = []; } }
+    const apps = (S.desk.apps || []).filter((a) => a.id !== 'terminal' && a.id !== 'files');
+    sub.innerHTML = apps.length ? apps.map((a) => '<button type="button" role="menuitem" data-fx="app" data-fx-app="' + esc(a.id) + '">' + esc(a.label) + '</button>').join('') : '<span class="cd-fctx-none">No apps found</span>';
+  }
+  async function fctxDo(b, m) {
+    const how = b.dataset.fx, rel = m.dataset.rel, p = S.project;
+    if (how === 'open') return fctxSub(m);
+    fctxClose();
+    try {
+      if (how === 'attach') {
+        const input = document.getElementById('cdIn'); if (!input) return;
+        const v = input.value; input.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@' + rel + ' '; S.draft = input.value;
+        input.dispatchEvent(new Event('input', { bubbles: true })); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+        S.mention = null; return;
+      }
+      if (how === 'app') return await DESKTOP_DESK.open({ folder: p.folder, app: b.dataset.fxApp, file: rel });
+      if (how === 'reveal') return await DESKTOP_DESK.reveal({ folder: p.folder, file: rel });
+      if (how === 'copy' || how === 'copy-rel') await navigator.clipboard.writeText(how === 'copy' ? fctxFull(rel) : rel);
+    } catch (x) { S.error = deskErr(x); draw(); }
+  }
+  /** The file a right-click is on (its path in the chat's folder), or ''. */
+  async function fctxFileOf(t) {
+    if (!S.root || !S.root.contains(t) && !t.closest('#cdSidePane')) return '';
+    const ft = t.closest('.cd-ft-row[data-dk-f]'); if (ft) return ft.dataset.dkF;
+    const ch = t.closest('.cd-chg-h'); if (ch) { const b = ch.querySelector('[data-dk-f]'); return b ? b.dataset.dkF : ''; }
+    const sf = t.closest('.cd-sf-file'); if (sf) { const n = sf.querySelector('.cd-sf-fn'); return n ? deskRel(S.project, n.title) : ''; }
+    const fv = t.closest('.cd-fv-head b'); if (fv && S.desk.fl && S.desk.fl.file) return S.desk.fl.file;
+    const code = t.closest('code');
+    if (code && !code.closest('pre, .cd-compose, textarea, .cd-sp')) {
+      const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
+      if (F.folder !== S.project.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = S.project.folder; }
+      return deskMatchFile(F.list || await deskFilesLoad(), code.textContent);
+    }
+    return '';
+  }
+  if (typeof document !== 'undefined' && !GLOOPY) {
+    document.addEventListener('contextmenu', async (e) => {
+      if (!deskOk(S.project) || !e.target || !e.target.closest || e.target.closest('#cdFileCtx')) return;
+      const t = e.target;
+      const quick = t.closest('.cd-ft-row[data-dk-f], .cd-chg-h, .cd-sf-file, .cd-fv-head b, code'); if (!quick) return fctxClose();
+      e.preventDefault();
+      const x = e.clientX, y = e.clientY, rel = await fctxFileOf(t);
+      if (rel) fctxShow(rel, x, y); else fctxClose();
+    });
+    document.addEventListener('click', (e) => {
+      const m = document.getElementById('cdFileCtx'); if (!m) return;
+      const b = e.target && e.target.closest ? e.target.closest('#cdFileCtx [data-fx]') : null;
+      if (b) { e.preventDefault(); e.stopPropagation(); return fctxDo(b, m); }
+      if (!(e.target.closest && e.target.closest('#cdFileCtx'))) fctxClose();
+    }, true);
+    document.addEventListener('mouseover', (e) => { const b = e.target && e.target.closest ? e.target.closest('#cdFileCtx [data-fx="open"]') : null; if (b) fctxSub(document.getElementById('cdFileCtx')); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('cdFileCtx')) { e.preventDefault(); e.stopPropagation(); fctxClose(); } }, true);
+    window.addEventListener('blur', fctxClose);
   }
 
   function deskWire() {
@@ -13197,8 +13416,13 @@
     const planAt = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.planText ? { pid: document.activeElement.dataset.planText, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd, d: document.activeElement.selectionDirection, top: document.activeElement.scrollTop } : null;
     const rp = S.phase !== 'chat' || GLOOPY || !S.project || !rpOpen() ? '' : lprPanelHTML();
     const pageFocus = PAGE.cur && PAGE.cur.page.contains(document.activeElement) ? document.activeElement : null, pageTop = PAGE.cur ? PAGE.cur.page.scrollTop : 0;
+    // (THE CHANGES OR FILES PANE IS KEPT through the redraw, 2026-12-12: what is typed in it, a line comment or a file being
+    // edited, keeps its place and cursor.)
+    const spKeep = root.querySelector(':scope > #cdSidePane'), spA = spKeep && spKeep.contains(document.activeElement) ? document.activeElement : null;
+    const spSel = spA && typeof spA.selectionStart === 'number' ? [spA.selectionStart, spA.selectionEnd, spA.scrollTop, spA.scrollLeft] : null;
     root.innerHTML = '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
       (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : '');
+    if (spKeep) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     if (GLOOPY) { gbPlace(); gwPlace(); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }

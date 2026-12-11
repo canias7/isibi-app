@@ -255,12 +255,15 @@ const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPat
   openWindow: async (url, folder) => { await pane().load(folder, url); },
   confirmSite: async (host) => (await dialog.showMessageBox(win, { type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
 ipcMain.handle("desk:apps", allowed(() => desk().apps()));
-// THE CHANGES AND FILES PANES (2026-12-11; desk-files.js): the folder's files, one file's text, its git changes. Read only.
+// THE CHANGES AND FILES PANES (2026-12-11; desk-files.js): the folder's files, one file's text, its git changes. Writes only through fileWrite.
 let deskFiles = null;
 const dfiles = () => deskFiles || (deskFiles = makeDeskFiles({ trusted: (f) => { f = String(f || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return f; } }));
 ipcMain.handle("desk:filesList", allowed((o) => dfiles().filesList(o || {})));
 ipcMain.handle("desk:fileRead", allowed((o) => dfiles().fileRead(o || {})));
 ipcMain.handle("desk:changes", allowed((o) => dfiles().changes(o || {})));
+// (Saving a file edited in Files, and Show in Finder, 2026-12-12: inside the trusted folder only.)
+ipcMain.handle("desk:fileWrite", allowed((o) => dfiles().fileWrite(o || {})));
+ipcMain.handle("desk:reveal", allowed((o) => { shell.showItemInFolder(dfiles().revealPath(o || {})); return { ok: true }; }));
 ipcMain.handle("desk:open", allowed((o) => desk().openIn(o || {})));
 ipcMain.handle("desk:termStart", allowed((o) => desk().termStart(o || {})));
 ipcMain.handle("desk:termInput", allowed((o) => desk().termInput(o || {})));
