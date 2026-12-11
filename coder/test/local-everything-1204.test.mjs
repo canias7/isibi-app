@@ -182,7 +182,7 @@ test("LE6 tools page: the cloud-only rows (RemoteTrigger, Undo) are hidden, not 
   for (const id of ["croncreate", "schedulewakeup"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id && r.def === "ask"), id + ": each run is a Grok call");
   for (const id of ["cronlist", "crondelete"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id && r.def === "allow"), id);
   assert.equal(SHOWN_TOOL_GROUPS.includes("Scheduling"), true);
-  for (const id of ["bash", "read", "write", "artifact", "browser", "agent", "enterworktree"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id), id);
+  for (const id of ["bash", "read", "write", "artifact", "browser", "enterworktree"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id), id);
   // The GitHub card on Connectors (shown only while GitHub is connected) says what it is for now.
   // (The GitHub connector's text, 2026-12-11: "Used in GitHub workspaces.")
   assert.match(PAGE, /Used in GitHub workspaces\./);

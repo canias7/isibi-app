@@ -40,12 +40,12 @@ test("TC3 a choice becomes the right rule; nothing chosen changes nothing", () =
   assert.deepEqual(m.allow, ["Read", "Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]);
   assert.deepEqual(m.ask, ["Grep"]);
   assert.deepEqual(m.deny, ["Edit", "PowerShell", "WebFetch"]);
-  // (Agent: a saved Never reads as Ask since 2026-12-07.) Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
-  assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "Agent", "CronCreate", "mcp__*"], deny: [], aside: [], ruled: ["Read", "Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Grep", "Edit", "PowerShell", "WebFetch"] });
+  // (Agent: always allowed since 2026-12-11; a saved Never or Ask is ignored.) Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
+  assert.deepEqual(m.toolChoices, { allow: ["Agent"], ask: ["Bash", "CronCreate", "mcp__*"], deny: [], aside: [], ruled: ["Read", "Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Grep", "Edit", "PowerShell", "WebFetch"] });
   for (const k of ["allow", "ask", "deny"]) for (const r of m[k]) assert.ok(parseRule(r), r);
   // (EndConversation: Coder has none since 2026-12-08; an old saved choice makes no rule.)
   assert.ok(!m.deny.includes("EndConversation") && !m.toolChoices.deny.includes("EndConversation"));
-  assert.deepEqual(toolChoiceSets(m).deny, new Set()); assert.ok(toolChoiceSets(m).ask.has("Agent"));
+  assert.deepEqual(toolChoiceSets(m).deny, new Set()); assert.ok(!toolChoiceSets(m).ask.has("Agent") && toolChoiceSets(m).allow.has("Agent"));
 });
 
 test("TC4 the owner's own rules and the repository's come first: a tool they name keeps its rules, and the choice is set aside", () => {
@@ -135,7 +135,7 @@ test("TC8 the Worker keeps the choices per owner (coder/<uid>/tools.json): GET t
   let r = await go("GET");
   let j = await r.json();
   assert.equal(r.status, 200);
-  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [46, 11, {}]);
+  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [45, 11, {}]);
   assert.equal([...m.keys()].filter((k) => !k.startsWith("coder/people/")).length, 0, "nothing stored until the owner picks something (the account itself is remembered for sharing pages: group B)");
   r = await go("POST", { id: "bash", value: "deny" });
   assert.deepEqual((await r.json()).choices, { bash: "deny" });

@@ -30,7 +30,7 @@ const ROW_TOOL = {
   read: "read", write: "write", edit: "edit", notebookedit: "notebook_edit", grep: "grep", glob: "glob", lsp: "lsp",
   bash: "bash", powershell: "powershell", monitor: "monitor", taskstop: "stop_job",
   webfetch: "web_fetch", websearch: "web_search", browser: "navigate",
-  agent: "agent", workflow: "workflow", sendmessage: "send_message",
+  workflow: "workflow", sendmessage: "send_message",
   artifact: "artifact", pushnotification: "notify", enterworktree: "enter_worktree", exitworktree: "exit_worktree",
   skill: "skill", "task-list": "task_create", "plan-mode": "enter_plan_mode",
   reportfindings: "report_findings", sendfeedback: "send_feedback",
@@ -66,7 +66,7 @@ test("the Tools page's rows are all tools a local chat's agent really offers (th
   assert.deepEqual(shown.sort(), Object.keys(ROW_TOOL).sort(), "the page shows exactly the audited tool rows");
   for (const r of SHOWN_TOOL_ROWS) assert.ok(LOCAL_TOOLS.has(ROW_TOOL[r.id]), r.name + ": " + ROW_TOOL[r.id] + " is a local tool");
   // Not tools, or not a local chat's: never shown (they keep their saved choice and still apply).
-  for (const id of ["connector-tools", "install-plugin", "save-skill", "undo", "remotetrigger", "senduserfile"]) assert.ok(!shown.includes(id), id);
+  for (const id of ["connector-tools", "install-plugin", "save-skill", "undo", "remotetrigger", "senduserfile", "agent"]) assert.ok(!shown.includes(id), id);
   assert.ok(!SHOWN_TOOL_GROUPS.includes("GitHub") && !SHOWN_TOOL_GROUPS.includes("Plugins and skills")); // ("Connectors" holds only Connector files, 2026-12-09.)
   // The GitHub connector's rows are not on the Tools page, and none of them is a local chat's tool.
   for (const g of GITHUB_ROWS) { assert.ok(!shown.includes(g.id)); assert.ok(LOCAL_OFF_TOOLS.includes(g.tool), g.tool + " is off in a local chat"); }

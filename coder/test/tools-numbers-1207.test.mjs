@@ -54,19 +54,18 @@ test("TN2 in the browser: no numbers under any row; Browser rows list their tool
     assert.match(names, /navigate/); assert.doesNotMatch(names, /\d/);
     assert.equal(await page.$$eval(".cd-tl-row", (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector("select") || r.querySelector("[data-search-sw]") || r.querySelector(".cd-tl-locked")) && r.querySelector("small"))), true);
     assert.equal(await page.$$eval('.cd-tl-row[data-tool="read"] .cd-tl-names', (x) => x.length), 0, "a one-tool row lists nothing");
-    // (Agent: Ask or Always allow only; a saved Never shows as Ask.)
-    assert.deepEqual(await page.$$eval('.cd-tl-row[data-tool="agent"] select option', (o) => o.map((x) => [x.value, x.textContent])), [["ask", "Ask"], ["allow", "Always allow"]]);
-    assert.equal(await page.$eval('.cd-tl-row[data-tool="agent"] select', (x) => x.value), "ask");
+    // (Agent: no row since 2026-12-11, always allowed.)
+    assert.equal(await page.$$eval('.cd-tl-row[data-tool="agent"]', (x) => x.length), 0);
     for (const id of ["write", "artifact"]) assert.deepEqual(await page.$$eval('.cd-tl-row[data-tool="' + id + '"] select option', (o) => o.map((x) => x.value)), ["ask", "allow", "deny"], id + " keeps Never");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("TN3 Agent can be Ask or Always allow, never Never: a saved Never reads as Ask; a written deny rule still blocks it", () => {
-  assert.deepEqual(cleanToolChoices({ agent: "deny", write: "deny" }), { agent: "ask", write: "deny" });
-  assert.match(changeToolChoice({}, "agent", "deny").error, /only be Ask or Always allow/);
-  assert.deepEqual(changeToolChoice({}, "agent", "allow").choices, { agent: "allow" });
-  assert.deepEqual(changeToolChoice({ agent: "deny" }, "agent", "default").choices, {});
+test("TN3 Agent is always allowed (2026-12-11): a saved Never or Ask reads as Always allow; a written deny rule still blocks it", () => {
+  assert.deepEqual(cleanToolChoices({ agent: "deny", write: "deny" }), { agent: "allow", write: "deny" });
+  assert.deepEqual(cleanToolChoices({ agent: "ask" }), { agent: "allow" });
+  assert.match(changeToolChoice({}, "agent", "ask").error, /always allowed/);
+  assert.ok(!SHOWN_TOOL_ROWS.some((r) => r.id === "agent"), "no Agent row on the Tools page");
   const r = applyToolChoices({}, { agent: "deny" });
   assert.ok(!r.deny.includes("Agent") && !r.toolChoices.deny.includes("Agent"), "the page's Never is not applied");
   assert.ok(applyToolChoices({ deny: ["Agent"] }, {}, { starting: true }).deny.includes("Agent"), "a settings file's deny rule stays");

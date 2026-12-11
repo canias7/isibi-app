@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: Agent (helpers) is always allowed
+
+The Agent row is gone from the Tools page, and Coder never asks before starting a helper, in Plan or Auto. An old saved Ask or Never for Agent is ignored (kept, not deleted). A rule you write yourself, like an `Agent` deny or ask rule in settings, still applies, and the tools the helpers use still follow their own rows. Tests in `coder/test/agent-deny-1207.test.mjs` (AD2, AD4), `tools-numbers-1207.test.mjs` (TN2, TN3) and the Tools page tests.
+
 ## 2026-12-11: the "Needs your input" line is quieter
 
 The yellow pill under a question card (and the other waiting lines in the chat) is now a plain line with a thin dark rule on its left: "Needs your input · answer above to continue", the second half in grey. Same place, shows and hides as before. Tests in `coder/test/askuser.test.mjs` (NIY5).

@@ -82,8 +82,9 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
     assert.deepEqual(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
     const names = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
-    assert.equal(names.length, 46); // (Connector files shown since 2026-12-09; REPL since 2026-12-09.)
-    for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Agent", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
+    assert.equal(names.length, 45); // (Agent left the page 2026-12-11.) // (Connector files shown since 2026-12-09; REPL since 2026-12-09.)
+    for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
+    assert.ok(!names.includes("Agent"), "Agent is always allowed, no row (2026-12-11)");
     assert.ok(names.includes("Connector files"), "Connector files shown since 2026-12-09");
     for (const n of ["Connector tools", "Projects", "Install plugin", "Save skill", "EndConversation"]) assert.ok(!names.includes(n), "not a tool, hidden (2026-11-29): " + n);
     for (const n of ["Push", "Auto-fix", "Pull request", "Review comments"]) assert.ok(!names.includes(n), "GitHub rows moved to the Connectors page: " + n);
@@ -181,13 +182,13 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
     assert.ok(box.l >= 0 && box.r <= 390, JSON.stringify(box));
     assert.ok(box.sw <= box.cw + 1, "no sideways scroll");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "tools-phone.png") });
-    await page.tap('[data-tool="agent"] .cd-ti');
-    assert.equal(await page.isVisible('[data-tool="agent"] .cd-ti-tip'), true);
-    const t = await page.evaluate(([s_, a_]) => ((x) => { const r = x.getBoundingClientRect(); return { l: r.left, r: r.right }; })(document.querySelector(s_), a_), ['[data-tool="agent"] .cd-ti-tip', null]);
+    await page.tap('[data-tool="workflow"] .cd-ti');
+    assert.equal(await page.isVisible('[data-tool="workflow"] .cd-ti-tip'), true);
+    const t = await page.evaluate(([s_, a_]) => ((x) => { const r = x.getBoundingClientRect(); return { l: r.left, r: r.right }; })(document.querySelector(s_), a_), ['[data-tool="workflow"] .cd-ti-tip', null]);
     assert.ok(t.l >= 0 && t.r <= 390, "the tip fits the phone: " + JSON.stringify(t));
-    if (SHOTS) { await page.$eval('[data-tool="agent"]', (x) => x.scrollIntoView({ block: "center" })); await page.screenshot({ path: path.join(SHOTS, "tools-phone-tooltip.png") }); }
-    await page.tap('[data-tool="agent"] .cd-ti');
-    assert.equal(await page.isVisible('[data-tool="agent"] .cd-ti-tip'), false);
+    if (SHOTS) { await page.$eval('[data-tool="workflow"]', (x) => x.scrollIntoView({ block: "center" })); await page.screenshot({ path: path.join(SHOTS, "tools-phone-tooltip.png") }); }
+    await page.tap('[data-tool="workflow"] .cd-ti');
+    assert.equal(await page.isVisible('[data-tool="workflow"] .cd-ti-tip'), false);
     assert.equal(await page.$eval('[data-tool="workflow"] select', (s) => s.value), "allow");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
