@@ -136,6 +136,7 @@ async function open(browser, id, { data, w = 1280, h = 800, dark = false, reduce
   const n = t.normalize(data || t.sample);
   assert.ok(!n.error, n.error);
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light", reducedMotion: reduced ? "reduce" : "no-preference" });
+  if (dark) await page.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", (r) => r.abort());

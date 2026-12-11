@@ -16,6 +16,9 @@ The Workflow permission ask now has the same three-line layout as the file and h
 The plan card now asks "Would you like to proceed?" with just two buttons: "Yes, and use Auto" (black) and "No, keep planning". The old "manually approve edits" choice is gone, since Manual no longer exists. The "Tell Coder what to change" box shows a live N/2000 count, and the hint line under it stays. After "No, keep planning", the card's last line reads "Kept planning" in black bold and "· still in Plan" in grey, no longer red.
 
 Code blocks in Coder's answers and in the plan are now a soft grey box (no dark box), with long lines wrapping instead of a sideways scrollbar. Code inside a sentence is bold black on a light grey highlight. On the question card's waiting line, only the words "Needs your input" get a soft yellow highlighter. The dark theme was made again from these colours. Tested in Chromium: test/plancode-1211.test.mjs.
+## 2026-12-11: Light and Dark only, Light by default
+
+Settings, Appearance now offers just Light and Dark; Match system is gone. When nothing is chosen the app is Light, even when the computer is set to dark mode, and anyone who had Match system saved is moved to Light. Picking Dark stays after a reload, and it is applied before the page is first drawn, so there is no flash of the wrong colours. The desktop and phone apps already opened light, so they did not change. Tests: coder/test/theme-1211.test.mjs, and the tests that take dark screenshots now choose Dark instead of setting the computer to dark.
 
 ## 2026-12-11: The files a turn changed are one card (mockup 41de)
 

@@ -361,7 +361,7 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     await page.click(".cd-page-back");
     assert.equal(await page.$(".sk"), null);
     // DARK (2026-11-23, second pass): both panels take the chat cards' dark colours.
-    await page.emulateMedia({ colorScheme: "dark" });
+    await page.evaluate(() => window.gfTheme.set("dark"));
     await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
     await page.click('.cpx-panel [data-pp-tab="catalog"]');
     await page.waitForSelector('.cpx-panel [data-pp="install"][data-pp-name="frontend"]');

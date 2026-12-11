@@ -67,6 +67,7 @@ const BRIDGE = `(() => { const F = [{ path: '/Users/ana/projects/shop', label: '
 
 async function site(browser, { desktop, dark } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
+  if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   if (desktop) await ctx.addInitScript(BRIDGE);
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {

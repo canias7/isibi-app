@@ -263,6 +263,7 @@ function runnerFor(mcp, { pending = [] } = {}) {
 
 async function site(browser, runner, { scale = 1, dark = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", deviceScaleFactor: scale, colorScheme: dark ? "dark" : "light", userAgent: "Mozilla/5.0 GoFartherDesktop/1.0 Chrome" });
+  if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   await ctx.addInitScript(BRIDGE);
   const errors = [];
   await ctx.exposeBinding("__runner", (_s, o) => runner(o));

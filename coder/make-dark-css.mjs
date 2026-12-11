@@ -11,7 +11,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const PUB = new URL("./public/", import.meta.url).pathname;
 export const SOURCES = ["app.css", "coder.css", "gloopy.css", "coder-logo.css", "coder-plugins.css"];
-const DARK_MEDIA = /^@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*$/i;
+// The hand-made dark rules in the light sheets sit in "@media (--gf-dark)", which never matches by itself (owner, 2026-12-11:
+// Light is the default, even when the computer is set to dark); they are copied here, and this sheet is on only for Dark.
+const DARK_MEDIA = /^@media\s*\(\s*(?:--gf-dark|prefers-color-scheme\s*:\s*dark)\s*\)\s*$/i;
 
 // ── colours ──
 const NAMED = { white: [255, 255, 255], black: [0, 0, 0] };
@@ -136,7 +138,7 @@ export function makeDark() {
     for (const r of rules) {
       if (r.at) {
         if (DARK_MEDIA.test(r.at)) { kept.push("/* " + file + " */\n" + r.rules.map((x) => (x.sel ? minify(x.sel) + " { " + minify(x.decls) + " }" : "")).join("\n")); continue; }
-        if (/^@media/i.test(r.at) && !/prefers-color-scheme/i.test(r.at) && !r.at.includes(",")) walk(r.rules, (media ? media + " and " : "") + r.at.replace(/^@media\s*/i, ""), file);
+        if (/^@media/i.test(r.at) && !/prefers-color-scheme|--gf-dark/i.test(r.at) && !r.at.includes(",")) walk(r.rules, (media ? media + " and " : "") + r.at.replace(/^@media\s*/i, ""), file);
         continue;
       }
       if (!r.sel || /@keyframes|^from$|^to$|^\d+%/.test(r.sel)) continue;
@@ -151,11 +153,12 @@ export function makeDark() {
   for (const f of SOURCES) walk(parse(readFileSync(PUB + f, "utf8")), "", f);
   const groups = [];
   for (const m of made) { const g = groups.at(-1); if (g && g.media === m.media) g.items.push(m.text); else groups.push({ media: m.media, items: [m.text] }); }
-  const q = (media) => "@media (prefers-color-scheme: dark)" + (media ? " and " + media : "");
+  // No colour-scheme query: the page turns this whole sheet on for the Dark theme (index.html loads it as media="not all").
+  const block = (media, body) => (media ? "@media " + media + " {\n" + body + "\n}\n" : body + "\n");
   return "/* MADE BY make-dark-css.mjs FROM THE LIGHT STYLE SHEETS: do not edit by hand; change the light colours and run it again. */\n" +
-    "@media (prefers-color-scheme: dark) {\n:root { color-scheme: dark; }\nhtml, body { background: #262624; color: #e8e6e1; }\n}\n" +
-    groups.map((g) => q(g.media) + " {\n" + g.items.join("\n") + "\n}\n").join("") +
-    "/* The hand-made dark rules, last. */\n@media (prefers-color-scheme: dark) {\n" + kept.join("\n") + "\n}\n";
+    ":root { color-scheme: dark; }\nhtml, body { background: #262624; color: #e8e6e1; }\n" +
+    groups.map((g) => block(g.media, g.items.join("\n"))).join("") +
+    "/* The hand-made dark rules, last. */\n" + kept.join("\n") + "\n";
 }
 
 if (process.argv[1] && new URL("file://" + process.argv[1]).pathname === new URL(import.meta.url).pathname) {

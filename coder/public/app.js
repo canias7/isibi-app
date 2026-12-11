@@ -10,28 +10,21 @@
   // THE DESKTOP APP OPENS ON THE SIGN-IN BOX ONLY (owner, 2026-12-11): no landing page, top bar or download buttons
   // there, signed out or after signing out. The website in a normal browser keeps its landing page.
   const inDesktop = /GoFartherDesktop\//.test(navigator.userAgent) || !!window.gofartherDesktop;
-  // THE THEME (settings screen, Appearance, 2026-12-11): Match system (the default), Light or Dark, saved on this device. The
-  // dark style sheet is made for the computer's dark setting; Light turns it off, Dark uses its rules whatever the setting.
+  // THE THEME (settings screen, Appearance; owner, 2026-12-11: "get rid of Match system, have Light and Dark, Light as
+  // default"): Light or Dark, saved on this device, Light when nothing is saved, whatever the computer is set to. The dark
+  // style sheet loads switched off (media="not all"); Dark turns it on. theme-boot.js does the same before first paint.
   const THEME_KEY = 'gf_theme';
-  let darkText = null;
   function applyTheme(t) {
-    const link = document.querySelector('link[href="/coder-dark.css"]');
-    let forced = document.getElementById('gfDarkForced');
-    if (t === 'dark' && link && darkText === null) {
-      try { darkText = Array.from(link.sheet.cssRules).map((r) => (r.media && /prefers-color-scheme/.test(r.media.mediaText) ? Array.from(r.cssRules).map((x) => x.cssText).join('\n') : r.cssText)).join('\n'); } catch (e) { darkText = null; }
-    }
-    if (link) link.disabled = t === 'light' || (t === 'dark' && darkText !== null);
-    if (t === 'dark' && darkText !== null) {
-      if (!forced) { forced = document.createElement('style'); forced.id = 'gfDarkForced'; document.head.append(forced); }
-      forced.textContent = darkText;
-    } else if (forced) forced.remove();
+    const link = document.getElementById('gfDarkCss') || document.querySelector('link[href="/coder-dark.css"]');
+    if (link) link.media = t === 'dark' ? 'all' : 'not all';
     document.documentElement.dataset.theme = t;
   }
   window.gfTheme = {
-    get: () => { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch (e) { return 'system'; } },
-    set: (t) => { const v = t === 'light' || t === 'dark' ? t : 'system'; try { if (v === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, v); } catch (e) {} applyTheme(v); },
+    get: () => { try { return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } },
+    set: (t) => { const v = t === 'dark' ? 'dark' : 'light'; try { if (v === 'light') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, v); } catch (e) {} applyTheme(v); },
   };
-  if (window.gfTheme.get() !== 'system') { if (document.readyState === 'complete') applyTheme(window.gfTheme.get()); else addEventListener('load', () => applyTheme(window.gfTheme.get())); }
+  try { const old = localStorage.getItem(THEME_KEY); if (old !== null && old !== 'dark') localStorage.removeItem(THEME_KEY); } catch (e) {}
+  applyTheme(window.gfTheme.get());
   if (inDesktop) document.documentElement.classList.add('gf-desktop');
   // IN THE PHONE APP: links to other sites open in the app's own browser sheet
   // (Safari / Chrome on top of the app), so the app is never left stuck on
