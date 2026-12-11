@@ -18,16 +18,16 @@ log (81,000 lines) is in git history.
 - If that chat is busy, it reads the message at its next step; if it's idle, the message starts a turn there. Delivered
   doesn't mean read.
 - **notify_when_idle:** Coder can ask another chat for one notice when it next finishes a turn (12 hours at most).
-- **Your control:** `crossSessionInbound` in `~/.coder/settings.json` (or a project's `.coder/settings.json`): `accept`,
-  `hold` or `refuse`. With nothing set, a normal chat accepts; a chat in Bypass permissions holds each message for you, with
-  an Approve / Deny card in that chat (dropped after about five minutes). A message from a Bypass chat to a normal one is
-  held too. The ListAgents and SendMessage rows on the Tools page (Ask / Always allow / Never) still decide whether Coder may
-  use them at all.
-- **Limits:** 100 held messages kept, 50 waiting to be read; a burst from one chat is refused and an identical repeat
-  dropped; a chat that keeps answering other chats with no word from you stops sending until you type in it. Coder is told
-  never to ask another chat to do something that was refused here.
-- Held messages show only in the chat that's open on screen (as in Claude Code's desktop app, they can expire unseen).
-  Only chats whose desktop runner is started (opened or used since the app started) are listed.
+- **Your control is the Tools page:** the SendMessage row decides it (Ask by default, so you see a card before a
+  message goes; Never and your chats can't message each other). ListAgents has its own row too. A deliberate difference
+  from Claude Code (your decision, 2026-12-11): no "accept / hold / refuse" setting, no held messages and no Approve /
+  Deny card in the receiving chat (Coder has had no Bypass mode since 2026-12-05).
+- **Limits:** 50 messages waiting to be read; a burst from one chat is refused and an identical repeat dropped; a chat
+  that keeps answering other chats with no word from you stops sending until you type in it. Coder is told never to ask
+  another chat to do something that was refused here.
+- Only chats whose desktop runner is started (opened or used since the app started) are listed, as in Claude Code.
+- Also fixed two tests that blocked the deploy: CD4 (its tool list now has `pull`, from the GitHub workspace change; `pull`
+  is offered only in local chats) and MG4 (the chat's title in a turn's body moved so the body's checks still match).
 - Tests: `coder/test/chat-msg-1211.test.mjs`.
 
 ## 2026-12-11: The new-chat picker needs GitHub for a repository

@@ -1,7 +1,7 @@
 // Messages between the owner's own chats on this computer, 2026-12-11 (Claude Code's cross-session messaging, same machine).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as M from "../container/coder-chatmsg.mjs";
@@ -10,24 +10,8 @@ import * as S from "../container/server.mjs";
 
 const home = mkdtempSync(join(tmpdir(), "chatmsg-"));
 process.env.HOME = home;
-const setUser = (o) => { mkdirSync(join(home, ".coder"), { recursive: true }); writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(o)); };
-setUser({});
 
-test("the inbound default follows the two permission classes; a setting wins; a project refuse wins over all", () => {
-  assert.equal(M.inboundDecision({}), "accept");
-  assert.equal(M.inboundDecision({ senderBypass: true }), "hold");
-  assert.equal(M.inboundDecision({ receiverBypass: true }), "hold");
-  assert.equal(M.inboundDecision({ receiverBypass: true, senderBypass: true }), "accept");
-  assert.equal(M.inboundDecision({ setting: "refuse" }), "refuse");
-  assert.equal(M.inboundDecision({ setting: "hold" }), "hold");
-  assert.equal(M.inboundSetting([{ crossSessionInbound: "accept" }, null, { crossSessionInbound: "refuse" }]), "refuse");
-  assert.equal(M.inboundSetting([{ crossSessionInbound: "hold" }, { crossSessionInbound: "accept" }]), "hold");
-  assert.equal(M.inboundSetting([null, { crossSessionInbound: "accept" }]), "accept");
-  assert.equal(M.bypassClass("bypassPermissions"), true);
-  assert.equal(M.bypassClass("auto"), false);
-});
-
-test("the inbox: delivered, held (approve, deny, expiry), caps, bursts and repeats", () => {
+test("the inbox: delivered, caps, bursts and repeats; no receiver-side hold (owner, 2026-12-11)", () => {
   let now = 1_000_000;
   const ib = M.makeChatInbox({ now: () => now });
   assert.equal(ib.receive({ from: "chat-a1", text: "hi" }).status, "delivered");
@@ -36,32 +20,16 @@ test("the inbox: delivered, held (approve, deny, expiry), caps, bursts and repea
   assert.equal(ib.receive({ from: "chat-a1", text: "hi" }).status, "delivered");
   assert.equal(ib.take().length, 2);
   assert.equal(ib.take().length, 0);
-  // Burst from one sender.
   for (let i = 0; i < M.BURST_N - 2; i++) assert.equal(ib.receive({ from: "chat-a1", text: "x" + i }).status, "delivered");
   assert.match(ib.receive({ from: "chat-a1", text: "one more" }).why, /too many messages/);
   ib.take();
-  // Held from a bypassing sender; approve delivers; deny drops; the default hold expires.
-  const h = ib.receive({ from: "chat-b2", text: "please", senderBypass: true });
-  assert.equal(h.status, "held");
-  const [held] = ib.held();
-  assert.equal(held.text, "please");
-  assert.equal(ib.approve(held.id), true);
-  assert.equal(ib.take()[0].text, "please");
-  ib.receive({ from: "chat-b2", text: "again", senderBypass: true });
-  assert.equal(ib.deny(ib.held()[0].id), true);
-  ib.receive({ from: "chat-b2", text: "late", senderBypass: true });
-  now += M.HOLD_EXPIRY_MS + 1;
-  assert.equal(ib.held().length, 0);
-  // At most 50 waiting to be read; at most 100 held (the oldest dropped).
+  // Nothing is held: a message from any chat is delivered.
+  assert.equal(ib.receive({ from: "chat-b2", text: "please", senderBypass: true }).status, "delivered");
+  assert.equal(typeof ib.held, "undefined");
+  assert.equal(M.inboundDecision, undefined);
   const cap = M.makeChatInbox({ now: () => (now += M.BURST_MS) });
   for (let i = 0; i < M.QUEUED_MAX; i++) assert.equal(cap.receive({ from: "chat-c" + i, text: "m" }).status, "delivered");
   assert.match(cap.receive({ from: "chat-z9", text: "m" }).why, /50 messages waiting/);
-  const hc = M.makeChatInbox({ now: () => (now += M.BURST_MS) });
-  for (let i = 0; i < M.HELD_MAX + 5; i++) hc.receive({ from: "chat-h" + i, text: "t" + i }, { setting: "hold" });
-  assert.equal(hc.held().length, M.HELD_MAX);
-  assert.equal(hc.held()[0].text, "t5");
-  // Refuse drops it; a message over the size cap is refused.
-  assert.equal(M.makeChatInbox().receive({ from: "chat-a1", text: "x" }, { setting: "refuse" }).status, "refused");
   assert.match(M.tooBig("x".repeat(M.CHAT_MSG_MAX + 1)), /^Not sent: the message is \d+ characters/);
   assert.equal(M.tooBig("short"), null);
 });
@@ -75,11 +43,11 @@ test("the note Grok reads is never the owner's, never approval, and gives a repl
 });
 
 test("rows: names, a ref only where names collide, busy/idle; resolving a name, a ref or chat:<ref>", () => {
-  const ps = [{ chat: "c-one", name: "Fix login", ref: "aaaaaa", busy: true }, { chat: "c-two", name: "Docs", ref: "bbbbbb" }, { chat: "c-three", name: "Docs", ref: "cccccc" }, { chat: "c-four", name: "", ref: "dddddd", inbound: "refuse" }];
+  const ps = [{ chat: "c-one", name: "Fix login", ref: "aaaaaa", busy: true }, { chat: "c-two", name: "Docs", ref: "bbbbbb" }, { chat: "c-three", name: "Docs", ref: "cccccc" }, { chat: "c-four", name: "", ref: "dddddd" }];
   const rows = M.chatRows(ps);
   assert.equal(rows[0], "- Fix login · chat on this computer · busy");
   assert.match(rows[1], /^- Docs \[ref bbbbbb\] · chat on this computer · idle$/);
-  assert.match(rows[3], /\(unnamed chat\) \[ref dddddd\].*can't receive messages/);
+  assert.match(rows[3], /^- \(unnamed chat\) \[ref dddddd\] · chat on this computer · idle$/);
   assert.equal(M.resolveChat(ps, "fix login").peer.chat, "c-one");
   assert.match(M.resolveChat(ps, "Docs").error, /2 chats are named Docs/);
   assert.equal(M.resolveChat(ps, "chat:cccccc").peer.chat, "c-three");
@@ -98,7 +66,7 @@ test("the loop brake: sends from turns other chats started stop after a while, u
 
 // Two chats in one place: each chat's runner is the same module here; the desktop app's broker is this stand-in.
 const peerOf = (from, turns) => async (op, args) => {
-  if (op === "list") return [...S.CHAT_META.keys()].filter((c) => c !== from).map((c) => ({ chat: c, name: S.CHAT_META.get(c).name, busy: !!(turns.get(c) && turns.get(c).running), bypass: false, inbound: S.chatInboundOf(c) }));
+  if (op === "list") return [...S.CHAT_META.keys()].filter((c) => c !== from).map((c) => ({ chat: c, name: S.CHAT_META.get(c).name, busy: !!(turns.get(c) && turns.get(c).running) }));
   if (op === "deliver") return S.chatArrived(args.to, turns.get(args.to) || null, { ...args, from });
   return null;
 };
@@ -141,25 +109,12 @@ test("between two chats: list, delivery to an idle chat (it wakes), to a busy on
   assert.equal((await beta.send({ to: "Gamma", message: "x" })).status, "missing");
 });
 
-test("hold and refuse on the receiving chat; a bypassing receiver holds by default; notify_when_idle sends one notice", async () => {
+test("notify_when_idle sends one notice when the other chat is idle, once", async () => {
   S.CHAT_META.clear(); S.CHAT_INBOXES.clear();
   S.CHAT_META.set("chat-alpha", { name: "Alpha", mode: "default", dir: home });
-  S.CHAT_META.set("chat-beta", { name: "Beta", mode: "bypassPermissions", dir: home });
+  S.CHAT_META.set("chat-beta", { name: "Beta", mode: "default", dir: home });
   const turns = new Map();
-  S.setChatPeer(peerOf("chat-alpha", turns));
-  const alpha = S.chatTools("chat-alpha", null);
-  assert.equal((await alpha.send({ to: "Beta", message: "held please" })).status, "held");
-  assert.equal(S.chatInboxOf("chat-beta").held().length, 1);
-  assert.equal(S.chatNewsOf("chat-beta").length, 0);
-  setUser({ crossSessionInbound: "refuse" });
-  const rr = await alpha.send({ to: "Beta", message: "no" });
-  assert.equal(rr.status, "refused");
-  assert.match(rr.why, /can't receive messages/);
-  setUser({});
-  // notify_when_idle: Beta is idle, so the notice comes at once, to Alpha (Beta's mode makes Alpha's default accept it).
-  S.CHAT_META.get("chat-beta").mode = "default";
-  const peers = { "chat-alpha": peerOf("chat-alpha", turns), "chat-beta": peerOf("chat-beta", turns) };
-  S.setChatPeer((op, args) => peers["chat-beta"](op, args));
+  S.setChatPeer(peerOf("chat-beta", turns));
   const sub = S.chatArrived("chat-beta", null, { from: "chat-alpha", fromName: "Alpha", notify: true });
   assert.equal(sub.subscribed, true);
   await new Promise((r) => setTimeout(r, 20));
@@ -167,11 +122,28 @@ test("hold and refuse on the receiving chat; a bypassing receiver holds by defau
   assert.equal(n.length, 1);
   assert.equal(n[0].kind, "notice");
   assert.match(n[0].text, /“Beta”.*is idle now/);
-  // Only once.
   S.chatTellIdle("chat-beta", null);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(S.chatInboxOf("chat-alpha").count(), 0);
+  // Busy: the notice waits for the end of its turn.
+  const tb = { running: true, queue: [], mode: "default" };
+  S.chatArrived("chat-beta", tb, { from: "chat-alpha", fromName: "Alpha", notify: true });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(S.chatInboxOf("chat-alpha").count(), 0);
+  tb.running = false; tb.result = { text: "Migration done.\nmore" };
+  S.chatTurnEnded("chat-beta", tb);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.match(S.chatInboxOf("chat-alpha").take()[0].text, /Its last words: Migration done\.$/);
   S.setChatPeer(null);
+});
+
+test("the Tools page decides: send_message's row asks by default, and Never stops chats messaging each other", async () => {
+  const { TOOL_CHOICES } = await import("../container/coder-toolchoices.mjs").then((m) => ({ TOOL_CHOICES: m.TOOL_CHOICES || m.TOOL_ROWS || m.default }));
+  const rows = Array.isArray(TOOL_CHOICES) ? TOOL_CHOICES : [];
+  const row = rows.find((r) => r && r.id === "sendmessage");
+  assert.ok(row, "the SendMessage row");
+  assert.equal(row.def, "ask");
+  assert.match(row.tip, /Never: your chats can't message each other/);
 });
 
 const kit = (chats, extra = {}) => {
@@ -191,7 +163,7 @@ test("list_agents in the main chat lists the other open chats; a subagent's does
   assert.match(A.LIST_AGENTS_TOOL.function.description, /other open chats on this computer/);
 });
 
-test("send_message to a chat: idle, busy, held, refused; notify_when_idle only for chats; no permission laundering in its words", async () => {
+test("send_message to a chat: idle, busy, refused; notify_when_idle only for chats; no permission laundering in its words", async () => {
   const answer = { status: "delivered", busy: false };
   const sent = [];
   const chats = { list: async () => [], send: async (o) => { sent.push(o); return { ...answer, peer: { name: "Payments", ref: "aaaaaa" } }; } };
@@ -199,8 +171,6 @@ test("send_message to a chat: idle, busy, held, refused; notify_when_idle only f
   assert.match(await say({ to: "Payments", message: "hi" }), /^Delivered to chat “Payments”: it was idle, so the message starts a turn there\. Delivered is not read/);
   answer.status = "queued";
   assert.match(await say({ to: "Payments", message: "hi" }), /it is busy, so it reads the message at its next step/);
-  answer.status = "held";
-  assert.match(await say({ to: "Payments", message: "hi" }), /^Held: chat “Payments” shows the owner your message to approve first/);
   Object.assign(answer, { status: "refused", why: "Not delivered: too many messages to that chat just now." });
   assert.match(await say({ to: "Payments", message: "hi" }), /too many messages/);
   Object.assign(answer, { status: "subscribed", subscribed: true });
@@ -232,9 +202,11 @@ test("the size cap and the loop brake at the sender", async () => {
   assert.equal(S.chatTools("chat-alpha", null), null);
 });
 
-test("the desktop app passes messages only between open chats, and the page may approve a held one", async () => {
+test("the desktop app passes messages only between open chats; the page can't reach the peer routes", async () => {
   const { makeLocal } = await import("../desktop/local.js").then((m) => m.default || m);
   const loc = makeLocal({ server: "https://example.invalid", script: "x", folders: { isTrusted: () => true }, installFile: join(home, "install.json") });
   assert.deepEqual(await loc.peer("chat-alpha", "list", {}), []);
   assert.match((await loc.peer("chat-alpha", "deliver", { to: "chat-beta", text: "hi" })).why, /not open on this computer/);
+  const { PATHS } = await import("../desktop/local.js").then((m) => m.default || m);
+  for (const p of ["/peerin", "/peerinfo", "/peerhold"]) assert.equal(PATHS.has(p), false, p);
 });

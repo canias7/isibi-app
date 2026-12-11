@@ -9,46 +9,24 @@
 // - It arrives marked as from another chat, with a from address to reply to: never the owner's, never an approval, it can't
 //   answer a card that waits, a slash command in it doesn't run, and the receiving chat's own permission asks still fire.
 // - Busy: queued and read at its next step. Idle: it starts a turn. Delivered is not read.
-// - The receiver's setting (crossSessionInbound in ~/.coder/settings.json or the project's .coder/settings*.json): accept,
-//   hold or refuse. With none: a chat that asks for permissions accepts (holds one from a chat that bypasses them); one that
-//   bypasses permissions holds each for the owner's approval (accepts one from another bypassing chat). A held message
-//   waits for the owner's Approve or Deny on a card in that chat, five minutes by default (dialogExpiry), then is dropped.
-// - At most 100 held, the oldest dropped past that; at most 50 accepted waiting to be read. Per sender: a burst is refused,
-//   an identical repeat within a short window is dropped. A chat that keeps answering other chats with no word from the
-//   owner stops sending until the owner types in it.
+// - At most 50 accepted waiting to be read. Per sender: a burst is refused, an identical repeat within a short window is
+//   dropped. A chat that keeps answering other chats with no word from the owner stops sending until the owner types in it.
 // - notify_when_idle: one notice when the other chat next goes idle (finishes a turn with nothing queued); 12 hours at most.
 // - No permission laundering: Coder is told never to ask another chat for what was refused or blocked here.
+// A DELIBERATE DIFFERENCE (owner's decision, 2026-12-11): no receiver-side hold. Claude Code's crossSessionInbound (accept,
+// hold, refuse), its held-message approval and the permission-mode classes are left out (Coder has no Bypass mode since
+// 2026-12-05). The Tools page decides: send_message's row (Ask by default; Never and chats can't message each other).
 import { createHash } from "node:crypto";
 
 export const CHAT_MSG_MAX = 1_000_000;
-export const HELD_MAX = 100;
 export const QUEUED_MAX = 50;
 export const BURST_N = 10, BURST_MS = 60_000;
 export const REPEAT_MS = 10_000;
-export const HOLD_EXPIRY_MS = 5 * 60_000;
 export const NOTIFY_MS = 12 * 60 * 60_000;
 export const STREAK_MAX = 20;
-export const INBOUND = Object.freeze(["accept", "hold", "refuse"]);
 
 /** A chat's short ref: used only to tell chats with the same name apart, and in a reply address (chat:<ref>). */
 export const chatRef = (chat) => createHash("sha256").update(String(chat || "")).digest("hex").slice(0, 6);
-/** The permission-mode class (Claude Code's two): a chat that bypasses permission prompts, or one that asks. */
-export const bypassClass = (mode) => String(mode || "") === "bypassPermissions";
-
-/** The receiver's crossSessionInbound from its settings files (project files first: a project `refuse` wins over all). */
-export function inboundSetting(files = []) {
-  const vals = files.map((f) => (f && typeof f === "object" ? f.crossSessionInbound : undefined)).map((v) => (INBOUND.includes(v) ? v : ""));
-  if (vals.slice(1).includes("refuse")) return "refuse";
-  return vals[0] || vals.find(Boolean) || "";
-}
-
-/** accept | hold | refuse for one arriving message (Claude Code's inbound default when no setting applies). */
-export function inboundDecision({ setting = "", receiverBypass = false, senderBypass = false } = {}) {
-  if (INBOUND.includes(setting)) return setting;
-  if (!receiverBypass) return senderBypass ? "hold" : "accept";
-  return senderBypass ? "accept" : "hold";
-}
-
 /** The size check at the sender: null when fine, else the refusal (with the sizes). */
 export function tooBig(text) {
   const n = JSON.stringify(String(text ?? "")).length;
@@ -71,7 +49,7 @@ export function chatRows(peers = []) {
   return peers.map((p) => {
     const name = String(p.name || "") || "(unnamed chat)";
     const clash = !p.name || count.get(String(p.name).toLowerCase()) > 1;
-    const st = p.inbound === "refuse" ? "can't receive messages (off in that chat)" : p.busy ? "busy" : "idle";
+    const st = p.busy ? "busy" : "idle";
     return "- " + name + (clash ? " [ref " + p.ref + "]" : "") + " · chat on this computer · " + st + (p.where ? " · " + p.where : "");
   });
 }
@@ -91,51 +69,35 @@ export function resolveChat(peers = [], to = "") {
 
 /**
  * ONE CHAT'S INBOX (in its runner): what arrived from other chats. `now`: a test's clock.
- * receive(msg, { setting, bypass, running }) → { status: "delivered" | "queued" | "held" | "refused", why? }
- * take() → the accepted messages not read yet (each once). held() → those waiting for the owner. approve(id) / deny(id).
- * subscribe(from, fromName, fromBypass) and idleSubs() for notify_when_idle.
+ * receive(msg) → { status: "delivered" | "refused", why? }; take() → the messages not read yet (each once);
+ * subscribe(from) and idleSubs() for notify_when_idle.
  */
 export function makeChatInbox({ now = () => Date.now() } = {}) {
-  const pending = [], heldList = [], recent = new Map(), subs = new Map();
+  const pending = [], recent = new Map(), subs = new Map();
   let n = 0;
-  const sweep = () => { const t = now(); for (let i = heldList.length - 1; i >= 0; i--) if (heldList[i].expires && heldList[i].expires < t) heldList.splice(i, 1); for (const [k, s] of subs) if (t - s.at > NOTIFY_MS) subs.delete(k); };
-  const api = {
-    receive(msg, { setting = "", bypass = false } = {}) {
+  const sweep = () => { const t = now(); for (const [k, s] of subs) if (t - s.at > NOTIFY_MS) subs.delete(k); };
+  return {
+    receive(msg) {
       sweep();
       const text = String((msg && msg.text) || "");
       const from = String((msg && msg.from) || "");
       if (!text.trim() || !from) return { status: "refused", why: "empty" };
       if (tooBig(text)) return { status: "refused", why: tooBig(text) };
-      const decision = inboundDecision({ setting, receiverBypass: bypass, senderBypass: !!(msg && msg.senderBypass) });
-      if (decision === "refuse") return { status: "refused", why: "Not delivered: that chat does not take messages from other chats." };
-      const t = now(), r = recent.get(from) || [];
-      const live = r.filter((x) => t - x.at < BURST_MS);
+      const t = now(), live = (recent.get(from) || []).filter((x) => t - x.at < BURST_MS);
       if (live.some((x) => x.text === text && t - x.at < REPEAT_MS)) return { status: "refused", why: "Not delivered: the same message reached that chat moments ago." };
       if (live.length >= BURST_N) return { status: "refused", why: "Not delivered: too many messages to that chat just now. Put the rest in one message, or wait." };
-      live.push({ at: t, text }); recent.set(from, live);
-      const item = { id: "m" + (++n).toString(36) + t.toString(36), from, fromName: String(msg.fromName || ""), fromRef: String(msg.fromRef || chatRef(from)), text, kind: msg.kind === "notice" ? "notice" : "message", senderBypass: !!msg.senderBypass, at: t };
-      if (decision === "hold") {
-        heldList.push({ ...item, expires: setting === "hold" ? 0 : t + HOLD_EXPIRY_MS });
-        while (heldList.length > HELD_MAX) heldList.shift();
-        return { status: "held", why: "Held: that chat shows the owner your message to approve first." };
-      }
       if (pending.length >= QUEUED_MAX) return { status: "refused", why: "Not delivered: that chat already has " + QUEUED_MAX + " messages waiting to be read." };
-      pending.push(item);
+      live.push({ at: t, text }); recent.set(from, live);
+      pending.push({ id: "m" + (++n).toString(36) + t.toString(36), from, fromName: String(msg.fromName || ""), fromRef: String(msg.fromRef || chatRef(from)), text, kind: msg.kind === "notice" ? "notice" : "message", at: t });
       return { status: "delivered" };
     },
     take() { return pending.splice(0); },
     putBack(items) { for (const i of (items || []).slice().reverse()) pending.unshift(i); while (pending.length > QUEUED_MAX) pending.pop(); },
     count() { return pending.length; },
-    held() { sweep(); return heldList.map((h) => ({ id: h.id, fromName: h.fromName, fromRef: h.fromRef, text: h.text.slice(0, 2000), kind: h.kind, at: h.at })); },
-    approve(id) { sweep(); const i = heldList.findIndex((h) => h.id === id); if (i < 0) return false; const [h] = heldList.splice(i, 1); delete h.expires; pending.push(h); while (pending.length > QUEUED_MAX) pending.shift(); return true; },
-    deny(id) { const i = heldList.findIndex((h) => h.id === id); if (i < 0) return false; heldList.splice(i, 1); return true; },
-    /** A mode or setting change: held messages the rules now accept are delivered. */
-    recheck({ setting = "", bypass = false } = {}) { sweep(); let k = 0; for (let i = heldList.length - 1; i >= 0; i--) { const h = heldList[i]; if (setting !== "hold" && inboundDecision({ setting, receiverBypass: bypass, senderBypass: !!h.senderBypass }) === "accept") { heldList.splice(i, 1); pending.unshift(h); k++; } } return k; },
     subscribe(from, fromName = "") { sweep(); subs.set(String(from), { at: now(), fromName: String(fromName || "") }); },
     idleSubs() { sweep(); const out = [...subs.keys()]; subs.clear(); return out; },
     subCount() { return subs.size; },
   };
-  return api;
 }
 
 /**

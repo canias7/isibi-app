@@ -19,7 +19,7 @@ const CALL_MS = 60_000;
 // (And /mcp, the chat's MCP servers: coder-local.mjs, 2026-12-02.)
 // (And /files, the folder's files for the @ list, 2026-12-04; the page asks it as /state?files=1, which older builds pass on too.)
 // (And /sandbox and /sandbox/test, the sandbox panel's routes, 2026-12-05; older builds are asked /state?sandbox=1, =save or =test.)
-const PATHS = new Set(["/peerhold", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff", "/git/push", "/git/pull", "/git/pr", "/git/prstatus", "/git/merge"]);
+const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff", "/git/push", "/git/pull", "/git/pr", "/git/prstatus", "/git/merge"]);
 
 /** This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept). */
 function installId(file) {
@@ -205,16 +205,16 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       try { r.child.send({ type: "call", id, method, path: p, body: body === undefined ? null : body }); } catch { clearTimeout(t); r.waiting.delete(id); ok(null); }
     });
   }
-  /** `from` lists the other open chats ("list") or hands one a message ("deliver", { to, text, notify, kind, fromName, senderBypass }). */
+  /** `from` lists the other open chats ("list") or hands one a message ("deliver", { to, text, notify, kind, fromName }). */
   async function peer(from, op, args) {
     if (op === "list") {
       const rows = await Promise.all([...runners.keys()].filter((c) => c !== from).map((c) => peerCall(c, "GET", "/peerinfo?project=" + encodeURIComponent(c))));
-      return rows.filter((x) => x && x.ok && CHAT_ID.test(String(x.chat || ""))).map((x) => ({ chat: x.chat, name: String(x.name || "").slice(0, 120), busy: x.busy === true, bypass: x.bypass === true, inbound: String(x.inbound || ""), where: String(x.where || "").slice(0, 120) }));
+      return rows.filter((x) => x && x.ok && CHAT_ID.test(String(x.chat || ""))).map((x) => ({ chat: x.chat, name: String(x.name || "").slice(0, 120), busy: x.busy === true, where: String(x.where || "").slice(0, 120) }));
     }
     if (op === "deliver") {
       const to = String(args.to || "");
       if (!CHAT_ID.test(to) || to === from || !runners.has(to)) return { ok: false, status: "refused", why: "Not delivered: that chat is not open on this computer." };
-      const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 120), senderBypass: args.senderBypass === true });
+      const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 120) });
       return got || { ok: false, status: "refused", why: "Not delivered: that chat did not answer." };
     }
     return null;
