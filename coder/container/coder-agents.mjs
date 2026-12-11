@@ -1248,7 +1248,7 @@ export function taggedEmit(emit, tag, label, own = null) {
     else if (e.type === "paused") emit({ ...e, why: "Its agent “" + label + "”: " + String(e.why || "") });
     // (A subagent's permission card, passed through to the owner as Claude Code passes a subagent's prompts ("Permission prompts
     // are passed through to you as they come up"; 2026-11-24): its call's id tagged, the agent named on it; and its answer.)
-    else if (e.type === "permission") emit({ ...e, id: tag + e.id, agent: String(label).slice(0, 80), why: "Its agent “" + label + "”: " + String(e.why || "") });
+    else if (e.type === "permission") emit({ ...e, id: tag + e.id, ...par(e), agent: String(label).slice(0, 80), why: "Its agent “" + label + "”: " + String(e.why || "") });
     else if (e.type === "permanswer") emit(e);
   };
 }

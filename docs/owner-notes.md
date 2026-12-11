@@ -5,6 +5,9 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: A helper in the chat, new look (mockup 38)
+
+A helper's line now reads "Helper  <its task>  · N steps · Ns", with View transcript on the right (it used to say "N tool uses · running"). Its steps and asks sit under that line, indented with a thin line on the left. Its asks look like the file asks: "Run <short command> Show command", a short question such as "Let the helper search the code?", then Yes or "No, and tell Coder what to do differently", and "Waiting for your approval". The "From helper" label and the long Tools-page sentence are gone. Show command opens the whole command in a grey box and becomes Hide command; "Ran a command" opens a grey box with "$ command" and what it printed. Tests in `coder/test/helpercard-1211.test.mjs`.
 ## 2026-12-11: Agent (helpers) is always allowed
 
 The Agent row is gone from the Tools page, and Coder never asks before starting a helper, in Plan or Auto. An old saved Ask or Never for Agent is ignored (kept, not deleted). A rule you write yourself, like an `Agent` deny or ask rule in settings, still applies, and the tools the helpers use still follow their own rows. Tests in `coder/test/agent-deny-1207.test.mjs` (AD2, AD4), `tools-numbers-1207.test.mjs` (TN2, TN3) and the Tools page tests.

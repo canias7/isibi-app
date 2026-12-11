@@ -1523,6 +1523,12 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cd-qline-show:hover { color: #ecebeb }
 .cd-qpop-x { color: #929292 }
 .cd-qpop-x:hover { background: #32312f }
+#gfApp .cd-hl-kids { border-left: 1px solid #4d4b46 }
+#gfApp .cd-hl-kids .cd-hl-fold > .cd-group-head { color: #85837f }
+#gfApp .cd-hl-ran { background: #32312e; color: #ecebeb }
+#gfApp .cd-hl-ran-o { color: #a3a29e }
+#gfApp .cd-hl-kids .cd-pl-more .cd-perm-pre { background: #32312e }
+#gfApp .cd-hl-kids .cd-pl-file .cd-pl-t .cd-pl-tog { text-decoration-color: #e2e1e0 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

@@ -2891,3 +2891,13 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 .cd-qpop-box .cd-ask{margin:0}
 .cd-qpop-x{position:absolute;right:12px;top:8px;border:0;background:none;font-size:20px;line-height:1;color:#777;cursor:pointer;padding:4px 8px;border-radius:8px}
 .cd-qpop-x:hover{background:#f0eee9}
+/* A HELPER IN THE CHAT (owner-approved 2026-12-11, mockup 38): its steps and asks indented under its line with a thin line. */
+#gfApp .cd-hl-kids { margin: 2px 0 4px 6px; padding: 2px 0 2px 18px; border-left: 1px solid #e5e3dd; display: flex; flex-direction: column; gap: 8px; }
+#gfApp .cd-hl-kids > .cd-perm.cd-pl { margin: 0; }
+#gfApp .cd-hl-kids .cd-hl-fold > .cd-group-head { color: #8a8884; }
+#gfApp .cd-hl-kids .cd-hl-fold .cd-chev { display: inline-block; transform: none; margin-left: 2px; }
+#gfApp .cd-hl-ran { margin-top: 6px; background: #f0eeea; border-radius: 6px; padding: 9px 12px; font: 12.5px/1.6 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; overflow-x: auto; }
+#gfApp .cd-hl-ran-o { color: #6b6a66; white-space: pre-wrap; overflow-wrap: anywhere; }
+#gfApp .cd-hl-ran-c { white-space: pre-wrap; overflow-wrap: anywhere; }
+#gfApp .cd-hl-kids .cd-pl-more .cd-perm-pre { background: #f0eeea; border: 0; border-radius: 6px; padding: 8px 12px; font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+#gfApp .cd-hl-kids .cd-pl-file .cd-pl-t .cd-pl-tog { text-decoration-color: #1f1e1d; }

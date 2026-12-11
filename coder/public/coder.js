@@ -3862,7 +3862,15 @@
     if (h.status === 'running' && !S.running) return 'ended';
     return h.status;
   }
-  function hlLineHTML(kind, desc, counts, st, ms, tr, tip) {
+  function hlLineHTML(kind, desc, counts, st, ms, tr, tip, steps) {
+    // (A HELPER'S HEADER, owner-approved 2026-12-11, mockup 38: "◇ Helper  <task>  · N steps · Ns", the time counting while it
+    // runs, no "running" word and no ✓; only a helper that failed or was stopped says so.)
+    if (steps) {
+      const time = st === 'running' ? (Number(ms) > 0 ? ' · <span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') : ms ? ' · ' + hlTime(ms) : '';
+      const bad = st !== 'running' && st !== 'done' ? '<span class="cd-hl-st' + (st === 'failed' ? ' is-bad' : '') + '">' + esc(st) + '</span>' : '';
+      return '<div class="cd-hl"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(desc) + '</span><span class="cd-hl-m">' + (counts ? ' · ' + counts : '') + time + '</span>' + bad +
+        '<button type="button" class="cd-bgp-link cd-hl-v" data-bg-tr="' + esc(tr) + '">View transcript</button></div>';
+    }
     const mark = st === 'done' ? '<span class="cd-hl-ok" aria-label="done">✓</span>' : st === 'running' ? '<span class="cd-hl-st">· running' + (Number(ms) > 0 ? ' <span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') + '</span>' : '<span class="cd-hl-st' + (st === 'failed' ? ' is-bad' : '') + '">' + esc(st) + '</span>';
     return '<div class="cd-hl"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(desc) + '</span><span class="cd-hl-m">' + (counts ? ' · ' + counts : '') + (st !== 'running' && ms ? ' · ' + hlTime(ms) : '') + '</span>' + mark +
       '<button type="button" class="cd-bgp-link cd-hl-v" data-bg-tr="' + esc(tr) + '">View transcript</button></div>';
@@ -3872,7 +3880,7 @@
     const n = Number(h.toolUses) || 0;
     // (ITS PROGRESS SUMMARY while it runs, the reference app's subagent progress summaries: one short line, coder-agents.mjs. 2026-12-01.)
     // (A fork, the owner's /subtask too, is "Fork" here as in the panel. Live test 1203b.)
-    return hlLineHTML(h.agentType === 'fork' ? 'Fork' : 'Helper', h.description || h.name || (h.agentType === 'fork' ? 'Fork' : 'Helper'), n + ' tool use' + (n === 1 ? '' : 's'), st, st === 'running' ? Number(h.startedAt) || 0 : Number(h.ms) || 0, row ? row.id : 'ev:' + h.id, h.model ? h.model + (h.effort ? ' · ' + h.effort : '') : '') +
+    return hlLineHTML(h.agentType === 'fork' ? 'Fork' : 'Helper', h.description || h.name || (h.agentType === 'fork' ? 'Fork' : 'Helper'), n + ' step' + (n === 1 ? '' : 's'), st, st === 'running' ? Number(h.startedAt) || 0 : Number(h.ms) || 0, row ? row.id : 'ev:' + h.id, h.model ? h.model + (h.effort ? ' · ' + h.effort : '') : '', true) +
       (st === 'running' && h.summary ? '<div class="cd-hl-sum">' + esc(h.summary) + '</div>' : '');
   }
   function wfLineHTML(v) {
@@ -4453,7 +4461,7 @@
     // (And one waiting on a card its paused job left open: coder-park.mjs.)
     const stateOf = (e, i) => { const r = results[e.id]; const end = r && r.background && r.job ? S.bgEnded[r.job] : null; return !r ? (S.running && i > lastUser ? (waitingIds.has(e.id) ? 'wait' : 'run') : waitingIds.has(e.id) && S.project && S.project.parked && S.project.parked.call === e.id ? 'wait' : 'gone') : end ? (end.ok ? 'ok' : 'bgend') : r.background ? 'bg' : r.code === 0 || r.ok === true ? 'ok' : 'bad'; };
     // Commands in a row (with nothing said between them) are one group.
-    let group = [];
+    let group = [], kidNow = false;
     // CODER'S CHECKLIST DOESN'T SPLIT A RUN OF COMMANDS (the reference app's task list, the owner, 2026-11-14: "Do all the talk to
     // you tools execpt for the notify one"; the reference app's changelog: "Fixed consecutive shell commands splitting into multiple
     // "Ran 1 shell command" rows when todo/task updates were interleaved between them"): its latest showing is drawn after the
@@ -4481,7 +4489,9 @@
           const fk = 'f' + key, open = !!S.open[fk];
           const bs = bashSearch(e.command), outN = bs && st === 'ok' ? String((results[e.id] && results[e.id].output) || '').split('\n').filter((x) => x.trim()).length : 0;
           const head = !bs ? 'Ran a command' : (bs.kind === 'list' ? 'Listed ' : 'Searched for ') + bs.what + (bs.kind === 'search' && st === 'ok' ? ' · ' + (outN ? 'found ' + outN + (outN === 1 ? ' result' : ' results') : 'no matches') : '');
-          out.push('<div class="cd-group cd-fold1' + (bs ? ' cd-search1' : '') + (open ? ' is-open' : ' is-shut') + '"><button type="button" class="cd-group-head" data-group="' + esc(fk) + '" aria-expanded="' + open + '">' + esc(head) + ' <span class="cd-chev">›</span>' + sbxOutMark(e) + (st === 'bad' ? '<span class="cd-bad">' + esc(groupWords([{ tool: '', failed: true }]).failed) + '</span>' : '') + '</button>' + (open ? '<div class="cd-group-box">' + cmdHTML(e, results[e.id], st, key) + '</div>' : sbxViolations(results[e.id])) + '</div>');
+          // (A HELPER'S COMMAND, owner-approved 2026-12-11, mockup 38: "Ran a command ⌄" opens a grey box, "$ command" and its output.)
+          const kidRan = () => '<div class="cd-hl-ran"><div class="cd-hl-ran-c">$ ' + esc(String(e.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, '')) + '</div>' + (String((results[e.id] && results[e.id].output) || '').trim() ? '<div class="cd-hl-ran-o">' + esc(noColor(String(results[e.id].output).replace(/\s+$/, ''))) + '</div>' : '') + '</div>';
+          out.push('<div class="cd-group cd-fold1' + (bs ? ' cd-search1' : '') + (kidNow ? ' cd-hl-fold' : '') + (open ? ' is-open' : ' is-shut') + '"><button type="button" class="cd-group-head" data-group="' + esc(fk) + '" aria-expanded="' + open + '">' + esc(head) + ' <span class="cd-chev">' + (kidNow ? '⌄' : '›') + '</span>' + sbxOutMark(e) + (st === 'bad' ? '<span class="cd-bad">' + esc(groupWords([{ tool: '', failed: true }]).failed) + '</span>' : '') + '</button>' + (open ? (kidNow ? kidRan() : '<div class="cd-group-box">' + cmdHTML(e, results[e.id], st, key) + '</div>') : sbxViolations(results[e.id])) + '</div>');
         } else out.push(cmdHTML(e, results[e.id], st, key));
       }
       else {
@@ -4515,6 +4525,19 @@
     // nothing to do). wakeFolds: start index -> { end, n } for each run of two or more.
     const folds = GLOOPY ? new Map() : wakeFolds(S.events, S.running);
     let foldEnd = -1;
+    // A HELPER'S STEPS AND ASKS UNDER ITS LINE (owner-approved 2026-12-11, mockup 38): indented with a thin line on the left.
+    // Each one drawn is put in the helper's box (cd-hl-kids), joined to the box just before it when nothing came between.
+    const stepParent = {};
+    S.events.forEach((x) => { if (x && x.type === 'bash' && x.id && x.parent) stepParent[x.id] = String(x.parent); });
+    const kidOf = (e) => { if (GLOOPY || !e) return ''; const p = e.parent ? String(e.parent) : e.type === 'permission' && e.agent ? stepParent[e.id] || '' : ''; return p && hlines[p] ? p : ''; };
+    let kidBox = -1;
+    const kidPut = (n0) => {
+      const html = out.splice(n0).join('');
+      if (!html) return;
+      if (kidBox >= 0 && kidBox === out.length - 1) out[kidBox] = out[kidBox].slice(0, -6) + html + '</div>';
+      else { out.push('<div class="cd-hl-kids">' + html + '</div>'); kidBox = out.length - 1; }
+    };
+    const asKid = (fn) => { flush(); const n0 = out.length; kidNow = true; fn(); flush(); kidNow = false; kidPut(n0); };
     S.events.forEach((e, i) => {
       if (i < from) return;
       if (i < foldEnd) return;
@@ -4522,8 +4545,8 @@
       if (e.type === 'bash') {
         if (e.id && lastStep[e.id] !== i) return;
         if (e.id && cardAfter[e.id] > i && !heldStep[e.id]) { heldStep[e.id] = [e, i]; return; }
-        if (!GLOOPY && e.parent && hlines[e.parent]) return;
-        if (!GLOOPY && hlines[e.id]) { flush(); out.push(helperLineHTML(hlines[e.id])); return; }
+        const kid = kidOf(e);
+        if (!GLOOPY && hlines[e.id]) { if (kid) asKid(() => out.push(helperLineHTML(hlines[e.id]))); else { flush(); out.push(helperLineHTML(hlines[e.id])); } return; }
         // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like the reference app): the start-up line says it ran; it
         // shows here only if it failed.
         if (e.tool === 'setup' && !GLOOPY && !(results[e.id] && Number(results[e.id].code) !== 0)) return;
@@ -4536,7 +4559,8 @@
         // commands" either. 2026-11-20.)
         // (ONLY THE CARD WHILE IT WAITS, live test 2026-12-09, as the reference app shows it: the card names the step, so its own
         // "Edit app.py · waiting for you" row is not drawn too. Once answered, the step is drawn after its card as it ran.)
-        if (stateOf(e, i) === 'wait') { if (!GLOOPY && waitingIds.has(e.id)) return; flush(); group.push([e, i]); flush(); return; }
+        if (stateOf(e, i) === 'wait') { if (!GLOOPY && waitingIds.has(e.id)) return; if (kid) return asKid(() => group.push([e, i])); flush(); group.push([e, i]); flush(); return; }
+        if (kid) return asKid(() => group.push([e, i]));
         if (neverRan(results[e.id]) || (!GLOOPY && stateOf(e, i) === 'gone')) { flush(); group.push([e, i]); flush(); return; }
         group.push([e, i]);
         return;
@@ -4549,6 +4573,7 @@
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' : '<span class="cd-file-chip">') + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>')).join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
+      else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { group.push(hs); flush(); } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
@@ -8193,7 +8218,10 @@
       (left > 0 ? '<p class="cd-card-left">' + left + ' more line' + (left === 1 ? ' is' : 's are') + ' too long to show here, so this can only be allowed once.</p>' : '');
   }
   /** A local chat's file-edit card (write, edit, notebook edit): drawn with the reference app's own words. */
-  function isEditCard(e) { return !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  // (A helper's command ask in a local chat: Yes and No-and-tell like a file ask. Owner-approved 2026-12-11, mockup 38.)
+  function isHelperAsk(e) { return !!(e && e.agent && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  function helperAskQ(cmd) { const w = String(cmd || '').trim().split(/\s+/)[0] || ''; return /^(rg|grep|ag|ack|find|fd|ls|tree|git\s*grep)$/.test(w) ? 'Let the helper search the code?' : /^(cat|head|tail|less|wc|sed)$/.test(w) ? 'Let the helper read this file?' : 'Let the helper run this command?'; }
+  function isEditCard(e) { return isHelperAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   // THE PLAN CARD'S CHOICES (the owner, 2026-12-08, matching the reference app's approval prompt): "Yes, and use Auto",
   // "Yes, manually approve edits" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
   // clears the planning conversation and names how much of the context the planning used. A helper's plan: the reference
@@ -8348,6 +8376,9 @@
       const hosts = Array.isArray(e.hosts) && e.hosts.length ? 'Also opens ' + e.hosts.join(', ') : '';
       // (A COMMAND THAT WOULD RUN OUTSIDE THE SANDBOX: a retry after it failed inside, or one the settings list to run outside.)
       if (e.outside === 'retry' || e.outside === 'excluded') return { icon: PL_ICON.term, verb: 'Run outside the sandbox?', obj: lines[0] || '', mono: true, openFirst: lines.length > 1, detail: [e.desc, e.outside === 'retry' ? 'It failed inside the sandbox' : 'Your settings list it to run outside', 'Outside, it has your full access to this computer', lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
+      // (A HELPER'S COMMAND ASK, owner-approved 2026-12-11, mockup 38: the file ask's three lines. ">_ Run <short command …>
+      // Show command", a short question, then Yes and No-and-tell; no Tools-page sentence.)
+      if (isHelperAsk(e)) { const one = lines.join(' ').replace(/\s+/g, ' ').trim(); const short = one.length > 44 || lines.length > 1 ? one.slice(0, 40).trim() + ' …' : one; return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: short, objTitle: one, mono: true, file: true, ask: helperAskQ(lines[0] || ''), count: '', detail: [], more: 'command' }; }
       const openFirst = lines.length > 1 && (/^\s*(#|$)/.test(lines[0]) || lines.some(hiddenIn));
       return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: lines[0] || '', mono: true, openFirst, detail: [e.desc, lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
     }
@@ -8493,8 +8524,8 @@
     // (A card that draws nothing, such as one Allowed once, gets no "From helper" line either: live test 2026-12-07 showed
     // several empty "From helper Publish fruit data page" lines with nothing under them.)
     if (!e || !e.agent || GLOOPY || !h) return h;
-    const at = h.indexOf('>') + 1;
-    return h.slice(0, at) + '<div class="cd-perm-from">From helper ' + esc(e.agent) + '</div>' + h.slice(at);
+    // (NO "From helper" LABEL, owner-approved 2026-12-11, mockup 38: the card stands indented under its helper's line instead.)
+    return h;
   }
   function permHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;

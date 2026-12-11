@@ -130,11 +130,11 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     await page.waitForSelector(".cd-hl", { timeout: 15000 });
     const lines = await page.$$eval(".cd-hl", (l) => l.map((x) => x.textContent));
     assert.equal(lines.length, 1);
-    assert.match(lines[0], /^◇HelperReview the TODOs · 1 tool use · \d+s✓View transcript$/);
+    assert.match(lines[0], /^◇HelperReview the TODOs · 1 step · \d+sView transcript$/);
     // (A workflow run is a card now, its phases as nodes: the owner's option E, 2026-12-09, test/wfcard-1209.test.mjs.)
     assert.match(await page.textContent(".cd-wfc-hd"), /^✓audit-files\s*Workflow · 2 agents · 7s · 1 phase›$/);
     assert.equal(await page.$(".cd-helper, .cd-agent-dot, .cd-wf"), null, "no card, no dot, no workflow block");
-    assert.ok(!(await page.textContent("#cdLog")).includes("grep -rn TODO src"), "its steps are not in the chat");
+    assert.equal(await page.$$eval(".cd-hl-kids .cd-fold1", (n) => n.length), 1, "its step sits under its line (2026-12-11)");
     await shot(page, "chat");
     await page.locator(".cd-hl").nth(0).locator(".cd-hl-v").click();
     await page.waitForSelector(".cd-bgp .cd-bgp-step");
@@ -166,9 +166,8 @@ test("HC6 the page: a running helper's line says running; the panel lists it wit
   try {
     const { page, errors } = await openChat(browser, project, evs);
     await page.waitForSelector(".cd-hl", { timeout: 15000 });
-    assert.match(await page.textContent(".cd-hl"), /^◇HelperCheck the uploads · 4 tool uses· running 2\ds/);
-    const from = await page.evaluate(([s_, a_]) => ((n) => [n.textContent, getComputedStyle(n).color])(document.querySelector(s_), a_), [".cd-perm-from", null]);
-    assert.equal(from[0], "From helper uploads"); assert.equal(from[1], "rgb(107, 114, 128)");
+    assert.match(await page.textContent(".cd-hl"), /^◇HelperCheck the uploads · 4 steps · 2\ds/);
+    assert.equal(await page.$(".cd-perm-from"), null, "no From helper label (2026-12-11)");
     assert.equal(await page.$(".cd-perm .cd-agent-dot"), null, "no color");
     await page.click("[data-bg-panel]");
     await page.waitForSelector(".cd-bgp-card");

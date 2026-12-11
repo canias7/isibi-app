@@ -14,9 +14,9 @@ test("HL1 a helper's card that draws nothing gets no empty From helper line", ()
   assert.equal(permFrom({ agent: "Publish fruit data page" }, ""), "");
 });
 
-test("HL2 a helper's card that draws still names the helper", () => {
+test("HL2 a helper's card has no From helper label (it sits under its helper's line, 2026-12-11)", () => {
   const h = permFrom({ agent: "Publish fruit data page" }, '<div class="cd-perm">x</div>');
-  assert.equal(h, '<div class="cd-perm"><div class="cd-perm-from">From helper Publish fruit data page</div>x</div>');
+  assert.equal(h, '<div class="cd-perm">x</div>');
 });
 
 test("HL3 a page's first publish says Published, a later one Updated", () => {
