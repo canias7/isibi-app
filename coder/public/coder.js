@@ -1919,6 +1919,7 @@
     };
     // (After a sign-in opened in the browser: the list read again every few seconds, for up to five minutes, until it is signed in.)
     const lmPoll = (name) => { let n = 0; const tick = async () => { if (!page.isConnected || ++n > 60) return; const x = await mcpAsk(st.lm.p, 'GET'); if (x && x.body && Array.isArray(x.body.servers)) { st.lm.servers = x.body.servers; const s = st.lm.servers.find((y) => y.name === name); if (s && s.status === 'connected') { st.note = name + ' is signed in and connected.'; return paint(); } paint(); } setTimeout(tick, 5000); }; setTimeout(tick, 4000); };
+    const lmSettle = () => { let n = 0; const tick = async () => { if (!page.isConnected || ++n > 40) return; const busy = (st.lm.servers || []).some((y) => y.status === 'connecting'); if (!busy && n > 1) return; const x = await mcpAsk(st.lm.p, 'GET'); if (x && x.body && Array.isArray(x.body.servers)) { st.lm.servers = x.body.servers; paint(); } setTimeout(tick, 3000); }; setTimeout(tick, 1500); };
     const lmConn = (name) => { const x = lmRows().find((y) => y.name === name); return x ? { local: true, id: 'local:' + x.name, name: x.name, x, tools: (x.toolList || []).map((t) => ({ name: t.tool, perm: t.perm, readOnly: t.readOnly, description: t.description })) } : null; };
     const localDetailView = (c) => {
       const x = c.x, i = lmRows().indexOf(x), web = x.kind === 'web';
@@ -2105,7 +2106,8 @@
       if (what === 'add') return addForm();
       // (This computer's connectors: Add, Sign in, Clear sign-in, Reconnect and Remove, through the chat's runner.)
       if (what === 'limport') return mcpImportForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
-      if (what === 'ladd') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
+      // (An add answers before a slow connection ends, 2026-12-11: the list is read again until nothing is "connecting".)
+      if (what === 'ladd') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); lmSettle(); });
       if (what === 'lunhide') { b.disabled = true; await lmDo({ action: 'disable', server: b.getAttribute('data-name') }, b.getAttribute('data-name') + ' on this computer is off. Chats here use the web connector.'); return paint(); }
       if (/^l(signin|signout|reconnect|remove)$/.test(what)) {
         const x = lmRows()[Number(b.getAttribute('data-li'))];

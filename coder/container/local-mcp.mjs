@@ -145,6 +145,13 @@ export function writeChoices(file, c) {
  */
 /** How long a call waits for a server still connecting (batch 8 TS4; the reference app's 10 seconds). */
 export const CONNECTING_WAIT_MS = 10_000;
+/**
+ * HOW LONG AN ADD WAITS FOR ITS CONNECTION (2026-12-11, live: "Adding…" then "no answer"). A web server that fails is tried
+ * FIRST_TRIES times of up to START_MS, longer than the desktop app waits for the runner (60 s), so an add answered nothing
+ * although it was saved. Now the add answers once saved and after at most this long; the connection goes on and the page
+ * reads it again until it is no longer "connecting".
+ */
+export const ADD_WAIT_MS = 15_000;
 /** Whether a server's tool loads upfront: the server's own `alwaysLoad` (true or false) over the tool's mark (batch 8 TS1). */
 export const serverAlwaysLoad = (config, t) => (config && config.alwaysLoad === true ? true : config && config.alwaysLoad === false ? false : !!(t && t.alwaysLoad === true));
 export function readServers({ home = "", folder = "", env = {}, plugins = [], choices = null, trusted = true } = {}) {
@@ -282,7 +289,7 @@ export function helperEnv(env, row) {
 }
 
 export const PLUGIN_FAIL_SKIP_MS = 15 * 60 * 1000;
-export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now() } = {}) {
+export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
   // (Sign-ins to web servers, ~/.coder/mcp-auth.json, local-mcp-oauth.mjs; the tools' choices from the Connectors page. 2026-12-09.)
@@ -546,8 +553,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const w = addServer({ home, folder, scope, name: n, config: ck.config });
         if (!w.ok) return w;
         if (scope === "project") { c.rejected = c.rejected.filter((y) => y !== n); if (!c.approved.includes(n)) c.approved.push(n); writeChoices(choicesFile, c); }
-        await this.sync();
-        return { ok: true, added: n, scope, file: w.file };
+        let timer = null;
+        const synced = this.sync().catch(() => null);
+        const done = await Promise.race([synced.then(() => true), new Promise((ok) => { timer = setTimeout(() => ok(false), addWaitMs); })]).finally(() => clearTimeout(timer));
+        return { ok: true, added: n, scope, file: w.file, ...(done ? {} : { stillConnecting: true }) };
       }
       // RESET CHOICES (`claude mcp reset-project-choices`, 2026-12-09): this project's approvals and rejections of the
       // folder's shared (.mcp.json) servers are forgotten, so each waits for approval again.

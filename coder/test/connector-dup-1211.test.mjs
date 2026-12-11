@@ -73,3 +73,24 @@ test("CD5 the page: label, switch, same URL rule", () => {
   const cxUrlKey = new Function(body + "; return cxUrlKey;")();
   for (const u of ["HTTPS://Mcp.Notion.COM:443/mcp/", "http://a.dev:8080/x?y=1", "https://u:p@a.dev/", "nope", "ftp://a.dev/x"]) assert.equal(cxUrlKey(u), urlKey(u), u);
 });
+
+test("CD6 an add answers once saved, without waiting for a slow connection (live: \"Adding…\" then \"no answer\")", async () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "cd1211b-")));
+  const home = join(top, "home"), folder = join(top, "chat");
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(folder);
+  const fetchFn = () => new Promise((_, no) => setTimeout(() => no(new Error("slow server")), 1500));
+  const mcp = L.makeLocalMcp({ home, folder, choicesFile: join(top, "c.json"), fetchFn, addWaitMs: 200 });
+  try {
+    const t = Date.now();
+    const r = await mcp.act({ action: "add", name: "deepwiki-local", kind: "web", url: "https://mcp.deepwiki.com/mcp/", scope: "local", keys: {} });
+    assert.ok(Date.now() - t < 5000);
+    assert.equal(r.ok, true); assert.equal(r.stillConnecting, true);
+    const s = mcp.status().find((x) => x.name === "deepwiki-local");
+    assert.equal(s.status, "connecting"); assert.equal(s.kind, "web");
+    // The page's rule hides the web connector at https://mcp.deepwiki.com/mcp for this one, connecting or failed.
+    assert.ok(sameEndpoint(s.shown, "https://mcp.deepwiki.com/mcp"));
+    assert.ok(L.ADD_WAIT_MS < 60_000);
+  } finally { await new Promise((ok) => setTimeout(ok, 8000)); await mcp.close?.(); rmSync(top, { recursive: true, force: true }); }
+  const src = readFileSync(join(here, "../public/coder.js"), "utf8");
+  assert.match(src, /lmSettle\(\); \}\);/);
+});

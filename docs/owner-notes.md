@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: Adding a connector on this computer no longer ends in "no answer"
+
+- **What you saw:** Connectors → On this computer → + Add a connector, a web address (https://mcp.deepwiki.com/mcp/): "Adding…"
+  for about a minute, then red "no answer". Twice.
+- **Why:** the add was saved, but the answer waited for the connection, and a server that doesn't answer is tried three
+  times of up to 30 seconds each. The desktop app stops waiting after 60 seconds, so the page got "no answer".
+- **Now:** the add answers as soon as it is saved (after at most 15 seconds), the connector shows "Connecting…", and the page
+  reads the list again every few seconds until it is connected or failed. The web connector at the same address shows
+  "Hidden: using the one on this computer" straight away.
+- **Also seen:** with a slash at the end, mcp.deepwiki.com/mcp/ sends you on to an http:// (not https) address, so that
+  connector may fail; without the slash it works. Same server either way for the hidden rule.
+- Tests: `coder/test/connector-dup-1211.test.mjs` (CD6).
+
 ## 2026-12-11: GitHub tools, two fixes from the live test: plain names on the cards, and each chat its own branch
 
 - **What you saw:** the ask cards said "Your Tools page says to ask before Coder uses mcp__github__push_branch" (and
