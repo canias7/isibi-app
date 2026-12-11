@@ -5,6 +5,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11 — The Tasks list is plain
+
+- The chat's task list no longer sits in a white box. It is a small grey "TASKS · 1/3 done" line, then each task with a
+  small dot: grey and crossed out when done, black and bold while being worked on, a hollow circle when still to do.
+- No checkboxes and no arrow. Clicking "TASKS" (or Ctrl+T) still folds and unfolds it. Dark mode matches.
+
 ## 2026-12-11 — File asks as tidy blocks; Denied shows your words; Recents fills the sidebar
 
 - A file ask (Create/Edit) now reads in three lines: "Create notes.txt · +1 line  Show changes", then a short question

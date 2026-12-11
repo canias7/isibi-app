@@ -294,14 +294,15 @@
 .cd-shared-step { color: #6b7280; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 
 /* Coder's checklist (the todo tool), only the latest one is shown. */
-.cd-todo{border:1px solid #e5e3dd;border-radius:12px;padding:10px 14px;margin:8px 0;background:#fff;font-size:14px}
-.cd-todo b{display:block;font-size:12px;color:#6b6a68;font-weight:600;margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}
+.cd-todo{margin:8px 0;font-size:14px}
+.cd-todo b{display:block;font-size:12.5px;color:#888;font-weight:400;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
 .cd-todo-n{font-weight:400;text-transform:none;letter-spacing:0}
-.cd-todo-i{display:flex;gap:8px;align-items:flex-start;padding:3px 0;color:#1f1e1d}
-.cd-todo-box{flex:none;width:16px;height:16px;border:1.5px solid #c9c6bf;border-radius:4px;display:grid;place-items:center;font-size:11px;line-height:1;margin-top:2px}
-.cd-todo-i.is-done{color:#8a8884;text-decoration:line-through}
-.cd-todo-i.is-done .cd-todo-box{background:#1f6f5c;border-color:#1f6f5c;color:#fff}
-.cd-todo-i.is-in_progress .cd-todo-box{border-color:#1f1e1d;font-weight:700}
+.cd-todo-i{display:flex;gap:12px;align-items:center;padding:4px 0;color:#444}
+.cd-todo-dot{flex:none;width:7px;height:7px;border-radius:50%;box-sizing:border-box;border:1.5px solid #aaa}
+.cd-todo-i.is-done{color:#999;text-decoration:line-through}
+.cd-todo-i.is-done .cd-todo-dot{background:#bbb;border-color:#bbb}
+.cd-todo-i.is-in_progress{color:#222;font-weight:600}
+.cd-todo-i.is-in_progress .cd-todo-dot{background:#222;border-color:#222}
 
 /* Coder's question (ask_user): the options are buttons. */
 /* CODER'S QUESTION, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"): the question on
@@ -2691,8 +2692,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-todo-head{all:unset;display:flex;align-items:center;justify-content:space-between;width:100%;cursor:pointer;box-sizing:border-box}
 #gfApp .cd-todo-head b{margin-bottom:0}
 #gfApp .cd-todo:not(.is-shut) .cd-todo-head{margin-bottom:6px}
-#gfApp .cd-todo-head .cd-caret{font-size:11px;color:#8a8884}
-#gfApp .cd-todo-more{padding:3px 0 0 24px;color:#8a8884;font-size:13px}
+#gfApp .cd-todo-more{padding:3px 0 0 19px;color:#8a8884;font-size:13px}
 /* Stop one agent of a workflow from its card (batch 8 WR3, 2026-12-09). */
 #gfApp .cd-wf-stop1 { display: inline-flex; align-items: center; gap: 5px; }
 #gfApp .cd-wf-sq { width: 7px; height: 7px; border-radius: 1px; background: currentColor; display: inline-block; }

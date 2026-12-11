@@ -399,7 +399,7 @@ test("T5 and T3 on the page: the checklist shows 5 of 7 with '+ 2 more', hides a
   assert.equal(await p.locator(".cd-todo-i").count(), 5, "at most 5 shown");
   assert.match(await p.textContent(".cd-todo"), /\+ 2 more/);
   assert.match(await p.textContent(".cd-todo-head"), /Tasks · 2\/7 done/);
-  assert.deepEqual(await p.locator(".cd-todo-i").allTextContents(), ["✓Find the rounding bug", "•Fix the total", "Add a test", "Run the tests", "Check the checkout page"], "from the one before the first not done");
+  assert.deepEqual(await p.locator(".cd-todo-i").allTextContents(), ["Find the rounding bug", "Fix the total", "Add a test", "Run the tests", "Check the checkout page"], "from the one before the first not done");
   await shot(p, "t5-tasks-open.png", ".cd-todo");
   await p.click(".cd-todo-head");
   await p.waitForSelector(".cd-todo.is-shut");

@@ -345,11 +345,11 @@ test("TK8 the page: in Coder's chat a checklist update doesn't split a run of co
   const src = "(() => { " + ui.slice(iStart, ui.indexOf("\n", iStart)) + "\n" + ui.slice(hStart, ui.indexOf("\n    };", hStart) + 7) + "\nreturn todoHTML; })()";
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const items = [{ text: "Add <tests>", status: "done" }, { text: "Running tests", status: "in_progress" }, { text: "Ship", status: "pending" }];
-  const rows = '<div class="cd-todo-i is-done"><span class="cd-todo-box">✓</span>Add &lt;tests&gt;</div><div class="cd-todo-i is-in_progress"><span class="cd-todo-box">•</span>Running tests</div><div class="cd-todo-i is-pending"><span class="cd-todo-box"></span>Ship</div></div>';
+  const rows = '<div class="cd-todo-i is-done"><span class="cd-todo-dot"></span><span class="cd-todo-t">Add &lt;tests&gt;</span></div><div class="cd-todo-i is-in_progress"><span class="cd-todo-dot"></span><span class="cd-todo-t">Running tests</span></div><div class="cd-todo-i is-pending"><span class="cd-todo-dot"></span><span class="cd-todo-t">Ship</span></div></div>';
   // Coder's task list titled as Claude Code 2.1.325 titles its own ("Tasks", then " · 1/3 done"; the docs: "Task list");
   // Gloopy's checklist keeps "Plan".
   const make = (g) => new Function("esc", "GLOOPY", "todoOpen", "todoShown", "return " + src)(esc, g, () => true, (x) => x);
-  assert.equal(make(false)({ items }), '<div class="cd-todo"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="true" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · 1/3 done</span></b><span class="cd-caret">▾</span></button>' + rows);
+  assert.equal(make(false)({ items }), '<div class="cd-todo"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="true" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · 1/3 done</span></b></button>' + rows);
   assert.equal(make(true)({ items }), '<div class="cd-todo"><b>Plan</b>' + rows);
   assert.match(read("public/coder.css"), /\n\.cd-todo-n\{font-weight:400;text-transform:none;letter-spacing:0\}\n/);
 });
@@ -458,4 +458,22 @@ test("TK10 CLAUDE_CODE_TASK_LIST_ID (Coder's CODER_TASK_LIST_ID, or the reposito
     assert.equal(statSync(join(dir, "tasks")).mode & 0o777, 0o700, "its folder made, root's own");
     assert.deepEqual(await K.taskStore(K.taskFileFor(dir, "chat-2")).load(), K.emptyTasks(), "a chat's own list is apart");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the task list is plain (2026-12-11): no box, no checkboxes, no arrow, three dots", () => {
+  const css = read("public/coder.css"), js = read("public/coder.js");
+  const box = css.match(/\n\.cd-todo\{([^}]*)\}/)[1];
+  assert.doesNotMatch(box, /border|background/);
+  assert.doesNotMatch(css, /cd-todo-box/);
+  assert.doesNotMatch(js, /cd-todo-box|type="checkbox"[^']*cd-todo/);
+  assert.doesNotMatch(js.match(/const todoHTML = [\s\S]*?\n    \};/)[0], /cd-caret|▾|▸/);
+  assert.match(css, /\.cd-todo b\{[^}]*font-size:12\.5px;color:#888/);
+  assert.match(css, /\.cd-todo-dot\{[^}]*width:7px;height:7px;[^}]*border:1\.5px solid #aaa/);
+  assert.match(css, /\.cd-todo-i\{[^}]*gap:12px[^}]*color:#444/);
+  assert.match(css, /\.cd-todo-i\.is-done\{color:#999;text-decoration:line-through\}/);
+  assert.match(css, /\.cd-todo-i\.is-done \.cd-todo-dot\{background:#bbb/);
+  assert.match(css, /\.cd-todo-i\.is-in_progress\{color:#222;font-weight:600\}/);
+  assert.match(css, /\.cd-todo-i\.is-in_progress \.cd-todo-dot\{background:#222/);
+  assert.match(css, /cd-todo-head\{[^}]*cursor:pointer/);
+  assert.match(read("public/coder-dark.css"), /\.cd-todo-dot \{/);
 });

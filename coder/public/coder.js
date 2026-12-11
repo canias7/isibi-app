@@ -4462,13 +4462,14 @@
     // THE CHECKLIST CAN BE HIDDEN AND SHOWN (batch 8 T5, 2026-12-09; the reference app's task list: Ctrl+T hides or shows it,
     // it shows at most 5 tasks, its open or shut state is kept when the chat is opened again, and it starts shut when
     // empty). Coder's: its title is a button (and Ctrl+T), at most 5 shown with "+ N more", the state kept per chat.
-    const todoItemHTML = (x) => '<div class="cd-todo-i is-' + esc(x.status) + '"><span class="cd-todo-box">' + (x.status === 'done' ? '✓' : x.status === 'in_progress' ? '•' : '') + '</span>' + esc(x.text) + '</div>';
+    // (Plain look, owner-approved 2026-12-11: no box, no checkboxes, no arrow; a 7px dot per item, the header folds it.)
+    const todoItemHTML = (x) => '<div class="cd-todo-i is-' + esc(x.status) + '"><span class="cd-todo-dot"></span><span class="cd-todo-t">' + esc(x.text) + '</span></div>';
     const todoHTML = (e) => {
       const items = e.items || [];
       if (GLOOPY) return '<div class="cd-todo"><b>Plan</b>' + items.map(todoItemHTML).join('') + '</div>';
       const open = todoOpen(items.length);
       const shown = todoShown(items);
-      return '<div class="cd-todo' + (open ? '' : ' is-shut') + '"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="' + open + '" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · ' + items.filter((x) => x && x.status === 'done').length + '/' + items.length + ' done</span></b><span class="cd-caret">' + (open ? '▾' : '▸') + '</span></button>' + (open ? shown.map(todoItemHTML).join('') + (items.length > shown.length ? '<div class="cd-todo-more">+ ' + (items.length - shown.length) + ' more</div>' : '') : '') + '</div>';
+      return '<div class="cd-todo' + (open ? '' : ' is-shut') + '"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="' + open + '" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · ' + items.filter((x) => x && x.status === 'done').length + '/' + items.length + ' done</span></b></button>' + (open ? shown.map(todoItemHTML).join('') + (items.length > shown.length ? '<div class="cd-todo-more">+ ' + (items.length - shown.length) + ' more</div>' : '') : '') + '</div>';
     };
     const flush = () => {
       if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
