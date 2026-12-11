@@ -128,10 +128,13 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
   const detached = (cmd, args, o = {}) => { const c = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: false, ...o }); c.on && c.on("error", () => {}); c.unref && c.unref(); return c; };
 
   /** Opens the folder in one of apps(). */
-  async function openIn({ folder, app }) {
+  async function openIn({ folder, app, file }) {
     folder = trusted(folder); app = String(app || "");
+    // (A FILE OF THE FOLDER, from the Files pane, 2026-12-11: an editor opens that file; Finder or Explorer its folder.)
+    let target = folder;
+    if (file) { const full = path.resolve(folder, String(file)), rel = path.relative(folder, full); if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Only a file inside the chat's folder can be opened."); target = full; }
     if (!apps().some((a) => a.id === app)) throw new Error("That app is not on this computer.");
-    if (app === "files") { const err = await openPath(folder); if (err) throw new Error(err); return { ok: true }; }
+    if (app === "files") { const err = await openPath(target === folder ? folder : path.dirname(target)); if (err) throw new Error(err); return { ok: true }; }
     if (app === "terminal") {
       if (platform === "darwin") detached("open", ["-a", "Terminal", folder]);
       // (A new console window, started in the folder: cwd, never the path on a command line.)
@@ -140,9 +143,9 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
       return { ok: true };
     }
     const e = EDITORS.find((x) => x.id === app);
-    if (platform === "darwin") { const a = macApp(e.mac); if (a) detached("open", ["-a", a, folder]); else detached(onPath(e.cli), [folder]); }
-    else if (platform === "win32") detached(winExe(e), [folder]);
-    else detached(onPath(e.cli), [folder]);
+    if (platform === "darwin") { const a = macApp(e.mac); if (a) detached("open", ["-a", a, target]); else detached(onPath(e.cli), [target]); }
+    else if (platform === "win32") detached(winExe(e), [target]);
+    else detached(onPath(e.cli), [target]);
     return { ok: true };
   }
 

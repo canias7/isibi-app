@@ -76,6 +76,7 @@
       "agent-ota.js",
       "fix-pty.js",
       "desk.js",
+      "desk-files.js",
       "browser-pane.js",
       "term.html",
       "term.js",

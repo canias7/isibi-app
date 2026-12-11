@@ -95,7 +95,11 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
   // pane (its tabs, popping one out and docking it back), the Browser pane and its dev servers.
   desk: {
     apps: () => ipcRenderer.invoke("desk:apps"),
-    open: (o) => ipcRenderer.invoke("desk:open", { folder: String((o && o.folder) || ""), app: String((o && o.app) || "") }),
+    open: (o) => ipcRenderer.invoke("desk:open", { folder: String((o && o.folder) || ""), app: String((o && o.app) || ""), file: String((o && o.file) || "") }),
+    // (The Changes and Files panes, 2026-12-11; desk-files.js.)
+    filesList: (o) => ipcRenderer.invoke("desk:filesList", { folder: String((o && o.folder) || "") }),
+    fileRead: (o) => ipcRenderer.invoke("desk:fileRead", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),
+    changes: (o) => ipcRenderer.invoke("desk:changes", { folder: String((o && o.folder) || "") }),
     termStart: (o) => ipcRenderer.invoke("desk:termStart", { id: String((o && o.id) || ""), folder: String((o && o.folder) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),
     termInput: (o) => ipcRenderer.invoke("desk:termInput", { id: String((o && o.id) || ""), data: String((o && o.data) || "") }),
     termResize: (o) => ipcRenderer.invoke("desk:termResize", { id: String((o && o.id) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),

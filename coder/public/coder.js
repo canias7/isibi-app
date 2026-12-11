@@ -12689,6 +12689,233 @@
     deskBrowserPaint();
   }
 
+  // ── THE CHANGES AND FILES PANES (owner, 2026-12-11, mockups 49chg, 48A, 48B): top-bar buttons after the terminal's and the
+  // globe; each floats on the right. Changes lists what changed (git against the main branch, or Coder's own edits in this
+  // chat), a row opens its diff in place; Files shows the folder as a tree, with search, and one file whole below it.
+  const IDIFF_LINES = 10;
+  /** A diff's rows from its lines (a git patch or a step's change): the headers before the first @@ left out. */
+  function diffRowsOf(lines, kind) {
+    const all = (Array.isArray(lines) ? lines : String(lines || '').split('\n')).filter((l) => typeof l === 'string');
+    const at = all.findIndex((l) => /^@@ /.test(l));
+    return stepFoldDiff({ kind, lines: at > 0 ? all.slice(at) : at < 0 && kind !== 'create' ? [] : all });
+  }
+  /** THE INLINE DIFF (one shared look): numbered red and green lines, at most 10 lines tall and scrolling inside; "Show all N
+   *  lines" lets it grow, "Show less" puts it back. `key` names it in S.open. */
+  function inlineDiffHTML(rows, key) {
+    if (!rows || !rows.length) return '<div class="cd-idiff"><div class="cd-idiff-none">No lines to show.</div></div>';
+    const all = !!S.open[key + ':all'], long = rows.length > IDIFF_LINES;
+    return '<div class="cd-idiff' + (all || !long ? ' is-all' : '') + '"><div class="cd-idiff-box">' + rows.map(([k, num, t]) => '<div class="cd-sf-dl is-' + k + '"><i>' + num + '</i><b>' + (k === 'add' ? '+' : k === 'del' ? '−' : ' ') + '</b><span>' + esc(t) + '</span></div>').join('') + '</div>' +
+      (long ? '<button type="button" class="cd-idiff-all" data-idiff-all="' + esc(key) + '">' + (all ? 'Show less' : 'Show all ' + rows.length + ' lines') + '</button>' : '') + '</div>';
+  }
+  /** What Coder changed in this chat, file by file, from its steps (for a folder without git, or "this chat only"). */
+  function chatChanges(events) {
+    const results = {}, map = new Map();
+    for (const e of events || []) if (e && e.type === 'result' && e.id) results[e.id] = e;
+    for (const e of events || []) {
+      const r = e && e.type === 'bash' ? results[e.id] : null, c = r && r.change;
+      if (!r || r.outside || !(e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') || !c || !(c.kind === 'create' || c.kind === 'update')) continue;
+      const path = String(e.path || e.command || '').replace(/ \(.*\)$/, '').trim(); if (!path) continue;
+      const f = map.get(path) || { path, status: c.kind === 'create' ? 'A' : 'M', add: 0, del: 0, rows: [] };
+      map.set(path, f); f.add += Number(c.add) || 0; f.del += Number(c.del) || 0; f.rows = f.rows.concat(stepFoldDiff(c));
+    }
+    return [...map.values()];
+  }
+  /** A path as the folder sees it: the chat folder's own prefix taken off, "/" between parts. */
+  function deskRel(p, f) { f = String(f || '').replace(/\\/g, '/'); const root = String((p && p.folder) || '').replace(/\\/g, '/').replace(/\/+$/, ''); return root && f.startsWith(root + '/') ? f.slice(root.length + 1) : f.replace(/^\.\//, ''); }
+  const deskHome = (f) => String(f || '').replace(/^\/(?:Users|home)\/[^/]+/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+/, '~');
+  function deskOnly(which) {
+    const D = S.desk;
+    if (which !== 'term' && D.term) { D.term.open = false; D.term.min = false; }
+    if (which !== 'browser' && D.br) D.br.open = false;
+    if (which !== 'chg' && D.chg) D.chg.open = false;
+    if (which !== 'files' && D.fl) D.fl.open = false;
+  }
+  function deskChanges(open) {
+    const p = S.project; if (!deskOk(p)) return;
+    const C = S.desk.chg = S.desk.chg || { open: false, base: 'default', rows: {}, data: null };
+    if (C.folder !== p.folder) { C.data = null; C.rows = {}; C.folder = p.folder; }
+    C.open = open === undefined ? !C.open : !!open; C.menu = false;
+    if (C.open) { deskOnly('chg'); deskChgLoad(); }
+    deskSidePaint(); deskLayout(); draw();
+  }
+  async function deskChgLoad() {
+    const p = S.project, C = S.desk.chg; if (!deskOk(p) || !C) return;
+    try { C.data = await DESKTOP_DESK.changes({ folder: p.folder }); } catch (e) { C.data = { git: false, files: [], error: deskErr(e) }; }
+    C.seen = (S.events || []).length; deskSidePaint();
+  }
+  /** The rows Changes shows: git's against the main branch, or this chat's own. */
+  function deskChgFiles() {
+    const C = S.desk.chg || {}, d = C.data;
+    if (d && d.git && C.base !== 'chat') return d.files.map((f) => ({ path: f.path, status: f.status, add: f.add, del: f.del, rows: f.binary ? [] : diffRowsOf(f.patch, f.status === 'A' ? 'create' : 'update') }));
+    return chatChanges(S.events).map((f) => ({ ...f, path: deskRel(S.project, f.path) }));
+  }
+  function deskChangesHTML() {
+    const p = S.project, C = S.desk.chg, d = C.data, files = deskChgFiles();
+    const add = files.reduce((n, f) => n + f.add, 0), del = files.reduce((n, f) => n + f.del, 0);
+    const name = (d && d.repo) || p.repo || '', branch = (d && d.branch) || p.branch || '', base = (d && d.base) || p.base || 'main';
+    const second = d && d.git
+      ? '<div class="cd-sp-sub">' + (name ? ICON.gh + '<span class="cd-sp-repo">' + esc(name.split('/').pop()) + '</span>' : SIDE_ICON.folder + '<span class="cd-sp-repo">' + esc(String(p.folder).split(/[\\/]/).pop()) + '</span>') +
+        '<span class="cd-desk-wrap"><button type="button" class="cd-sp-base" data-dk="base-menu" aria-haspopup="menu" aria-expanded="' + !!C.menu + '">' + (C.base === 'chat' ? 'This chat only' : esc(base) + ' → ' + esc(branch)) + ' ▾</button>' +
+        (C.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><button type="button" role="menuitem" data-dk="base" data-dk-v="default"' + (C.base !== 'chat' ? ' aria-checked="true"' : '') + '><span>' + esc(base) + ' (default branch)</span></button><button type="button" role="menuitem" data-dk="base" data-dk-v="chat"' + (C.base === 'chat' ? ' aria-checked="true"' : '') + '><span>This chat only</span></button></span>' : '') + '</span></div>'
+      : '<div class="cd-sp-sub">' + SIDE_ICON.folder + '<span class="cd-sp-repo">' + esc(String(p.folder || '').split(/[\\/]/).pop()) + '</span><span class="cd-sp-grey">Changed in this chat</span></div>';
+    const body = !d ? '<p class="cd-sp-empty">Loading changes…</p>' : !files.length ? '<p class="cd-sp-empty">' + (d.error ? esc(d.error) : 'No changes yet.') + '</p>'
+      : files.map((f) => {
+        const open = !!C.rows[f.path], slash = f.path.lastIndexOf('/'), nm = f.path.slice(slash + 1), dir = slash > 0 ? f.path.slice(0, slash) : '';
+        return '<div class="cd-chg-row' + (open ? ' is-open' : '') + '"><div class="cd-chg-h"><button type="button" class="cd-chg-tog" data-dk="row" data-dk-f="' + esc(f.path) + '" aria-expanded="' + open + '"><span class="cd-chg-ch">' + (open ? '⌄' : '›') + '</span>' +
+          '<span class="cd-chg-n' + (f.status === 'A' ? ' is-new' : '') + '">' + esc(nm) + '</span>' + (dir ? '<span class="cd-chg-d">' + esc(dir) + '</span>' : '') + '</button>' +
+          '<span class="cd-chg-c">' + (f.status === 'A' ? '<span class="cd-chg-a">A</span>' : '') + '<span class="cd-add">+' + f.add + '</span>' + (f.del ? '<span class="cd-del">−' + f.del + '</span>' : '') + '</span>' +
+          '<button type="button" class="cd-chg-go" data-dk="to-file" data-dk-f="' + esc(f.path) + '" aria-label="Open ' + esc(nm) + ' in Files" title="Open in Files">↗</button></div>' +
+          (open ? inlineDiffHTML(f.rows, 'chg:' + f.path) : '') + '</div>';
+      }).join('');
+    return '<div class="cd-sp-head"><b>Changes</b>' + (d ? '<span class="cd-sp-grey">' + files.length + ' file' + (files.length === 1 ? '' : 's') + '</span><span class="cd-sp-nums"><span class="cd-add">+' + add + '</span><span class="cd-del">−' + del + '</span></span>' : '') +
+      '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Changes">×</button></div>' + second + '<div class="cd-sp-body cd-chg-list">' + body + '</div>';
+  }
+  function deskFiles(open, file) {
+    const p = S.project; if (!deskOk(p)) return;
+    const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
+    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    F.open = open === undefined ? !F.open : !!open;
+    if (F.open) {
+      deskOnly('files');
+      if (!F.list) deskFilesLoad();
+      if (!S.desk.chg || !S.desk.chg.data || S.desk.chg.folder !== p.folder) { S.desk.chg = S.desk.chg || { open: false, base: 'default', rows: {} }; S.desk.chg.folder = p.folder; deskChgLoad(); }
+      if (file) deskFileShow(file);
+    }
+    deskSidePaint(); deskLayout(); draw();
+  }
+  async function deskFilesLoad() {
+    const p = S.project, F = S.desk.fl;
+    try { const r = await DESKTOP_DESK.filesList({ folder: p.folder }); F.list = (r && r.files) || []; F.cutList = !!(r && r.cut); } catch (e) { F.list = []; F.err = deskErr(e); }
+    deskSidePaint();
+    return F.list;
+  }
+  async function deskFileShow(file) {
+    const p = S.project, F = S.desk.fl; if (!F) return;
+    F.file = file; F.view = null; F.menu = false;
+    // (The file's folders open, so it shows in the tree.)
+    const parts = file.split('/'); for (let i = 1; i < parts.length; i++) F.dirs[parts.slice(0, i).join('/')] = true;
+    deskSidePaint();
+    try { F.view = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { F.view = { error: deskErr(e) }; }
+    if (F.file === file) deskSidePaint();
+  }
+  /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
+  function deskChangedMap() {
+    const m = {};
+    if (!S.desk.chg || !S.desk.chg.data) return m;
+    for (const f of deskChgFiles()) m[f.path] = { add: f.add, lines: new Set(f.rows.filter((r) => r[0] === 'add').map((r) => r[1])) };
+    return m;
+  }
+  function filesTreeHTML(list, F, changed) {
+    const row = (path, depth, dir, open) => {
+      const nm = path.split('/').pop(), ch = !dir && changed[path];
+      return '<button type="button" class="cd-ft-row' + (dir ? ' is-dir' : '') + (!dir && F.file === path ? ' is-sel' : '') + '" style="padding-left:' + (8 + depth * 16) + 'px" data-dk="' + (dir ? 'dir' : 'file') + '" data-dk-f="' + esc(path) + '"' + (dir ? ' aria-expanded="' + open + '"' : '') + '>' +
+        (dir ? KIND_FOLDER : ICON.doc) + '<span class="cd-ft-n">' + esc(nm) + '</span>' + (ch && ch.add ? '<span class="cd-add">+' + ch.add + '</span>' : '') + '</button>';
+    };
+    const q = F.q.trim().toLowerCase();
+    if (q) {
+      const hits = list.filter((f) => f.split('/').pop().toLowerCase().includes(q)).slice(0, 300);
+      return hits.length ? hits.map((f) => row(f, 1, false) .replace('</span>', '</span>' + (f.includes('/') ? '<span class="cd-ft-d">' + esc(f.slice(0, f.lastIndexOf('/'))) + '</span>' : ''))).join('') : '<p class="cd-sp-empty">No files match.</p>';
+    }
+    // (A tree: folders first, then files, each sorted; a folder opens and closes.)
+    const tree = { d: {}, f: [] };
+    for (const f of list) { const parts = f.split('/'); let n = tree; for (let i = 0; i < parts.length - 1; i++) n = n.d[parts[i]] = n.d[parts[i]] || { d: {}, f: [] }; n.f.push(f); }
+    const out = [];
+    const walk = (n, pre, depth) => {
+      for (const k of Object.keys(n.d).sort()) { const path = pre ? pre + '/' + k : k, open = !!F.dirs[path]; out.push(row(path, depth, true, open)); if (open) walk(n.d[k], path, depth + 1); }
+      for (const f of n.f) out.push(row(f, depth, false));
+    };
+    const rootName = String(S.project.folder || '').split(/[\\/]/).pop();
+    out.push('<div class="cd-ft-row cd-ft-root" style="padding-left:8px">' + KIND_FOLDER + '<span class="cd-ft-n">' + esc(rootName) + '</span></div>');
+    walk(tree, '', 1);
+    return out.join('');
+  }
+  function deskFilesHTML() {
+    const p = S.project, F = S.desk.fl, gh = !!p.repo, changed = deskChangedMap();
+    const branch = p.branch || (S.desk.chg && S.desk.chg.data && S.desk.chg.data.branch) || p.base || 'main';
+    const head = '<div class="cd-sp-head"><b>Files</b>' + (gh ? '' : '<span class="cd-sp-grey">· ' + esc(deskHome(p.folder)) + '</span>') + '<button type="button" class="cd-sp-x" data-dk="close" aria-label="Close Files">×</button></div>' +
+      (gh ? '<div class="cd-sp-sub">' + ICON.gh + '<span class="cd-sp-repo">' + esc(p.repo.split('/').pop()) + '</span><span class="cd-sp-grey">· ' + esc(branch) + '</span></div>' : '');
+    const search = '<label class="cd-ft-search">' + SIDE_ICON.search + '<input type="search" id="cdFtQ" placeholder="Search files" autocomplete="off" spellcheck="false" value="' + esc(F.q) + '" aria-label="Search files"></label>';
+    const tree = !F.list ? '<p class="cd-sp-empty">Loading files…</p>' : F.err ? '<p class="cd-sp-empty">' + esc(F.err) + '</p>' : filesTreeHTML(F.list, F, changed) + (F.cutList ? '<p class="cd-sp-empty">Showing the first 5000 files.</p>' : '');
+    let view = '';
+    if (F.file) {
+      const v = F.view, nm = F.file.split('/').pop(), ch = changed[F.file];
+      const act = gh ? '<a class="cd-fv-act" href="https://github.com/' + esc(p.repo) + '/blob/' + esc(branch.split('/').map(encodeURIComponent).join('/')) + '/' + esc(F.file.split('/').map(encodeURIComponent).join('/')) + '" target="_blank" rel="noopener">View on GitHub ↗</a>'
+        : '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act" data-dk="open-menu" aria-haspopup="menu" aria-expanded="' + !!F.menu + '">Open in ▾</button>' +
+          (F.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu">' + ((S.desk.apps || []).length ? S.desk.apps.map((a) => '<button type="button" role="menuitem" data-dk="open-app" data-dk-v="' + esc(a.id) + '">' + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>';
+      const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
+        : '<div class="cd-fv-code">' + String(v.text).split('\n').map((l, i) => '<div class="cd-fv-l' + (ch && ch.lines.has(i + 1) ? ' is-add' : '') + '"><i>' + (i + 1) + '</i><span>' + esc(l) + '</span></div>').join('') + '</div>' +
+          (v.cut ? '<p class="cd-fv-cut">Showing the first 5000 of ' + v.lines + ' lines.</p>' : '');
+      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + act + '</div>' + body + '</div>';
+    }
+    return head + search + '<div class="cd-sp-body"><div class="cd-ft">' + tree + '</div>' + view + '</div>';
+  }
+  function deskSideEl() {
+    let pane = document.getElementById('cdSidePane');
+    if (pane) return pane;
+    pane = document.createElement('div'); pane.id = 'cdSidePane'; pane.className = 'cd-sp'; pane.hidden = true; pane.setAttribute('role', 'dialog');
+    (S.root || document.body).append(pane);
+    pane.addEventListener('click', async (e) => {
+      const t = e.target.closest && e.target.closest('[data-dk], [data-idiff-all]'); if (!t) return;
+      const p = S.project, C = S.desk.chg, F = S.desk.fl;
+      if (t.dataset.idiffAll) { e.preventDefault(); const k = t.dataset.idiffAll + ':all'; S.open[k] = !S.open[k]; return deskSidePaint(); }
+      const a = t.dataset.dk, f = t.dataset.dkF || '';
+      if (a === 'close') return pane.dataset.mode === 'files' ? deskFiles(false) : deskChanges(false);
+      if (a === 'row') { C.rows[f] = !C.rows[f]; return deskSidePaint(); }
+      if (a === 'base-menu') { C.menu = !C.menu; return deskSidePaint(); }
+      if (a === 'base') { C.base = t.dataset.dkV === 'chat' ? 'chat' : 'default'; C.menu = false; return deskSidePaint(); }
+      if (a === 'to-file') return deskFiles(true, f);
+      if (a === 'dir') { F.dirs[f] = !F.dirs[f]; return deskSidePaint(); }
+      if (a === 'file') return deskFileShow(f);
+      if (a === 'open-menu') { F.menu = !F.menu; deskSidePaint(); if (F.menu && !S.desk.apps) { try { S.desk.apps = await DESKTOP_DESK.apps(); } catch (x) { S.desk.apps = []; } deskSidePaint(); } return; }
+      if (a === 'open-app') { F.menu = false; deskSidePaint(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.dkV, file: F.file }); } catch (x) { S.error = deskErr(x); draw(); } }
+    });
+    pane.addEventListener('input', (e) => {
+      if (e.target.id !== 'cdFtQ' || !S.desk.fl) return;
+      S.desk.fl.q = e.target.value;
+      const tree = pane.querySelector('.cd-ft'); if (tree && S.desk.fl.list) tree.innerHTML = filesTreeHTML(S.desk.fl.list, S.desk.fl, deskChangedMap());
+    });
+    return pane;
+  }
+  function deskSidePaint() {
+    const D = S.desk || {}, mode = D.chg && D.chg.open ? 'chg' : D.fl && D.fl.open ? 'files' : '';
+    const pane = mode ? deskSideEl() : document.getElementById('cdSidePane');
+    if (!pane) return;
+    if (!mode || !deskOk(S.project)) { pane.hidden = true; return; }
+    if (S.root && pane.parentNode !== S.root) S.root.append(pane);
+    const q = pane.querySelector('#cdFtQ'), focused = q && document.activeElement === q, sc = pane.querySelector('.cd-sp-body'), top = sc ? sc.scrollTop : 0, same = pane.dataset.mode === mode;
+    pane.dataset.mode = mode; pane.setAttribute('aria-label', mode === 'chg' ? 'Changes' : 'Files');
+    pane.innerHTML = mode === 'chg' ? deskChangesHTML() : deskFilesHTML();
+    pane.hidden = false;
+    const sc2 = pane.querySelector('.cd-sp-body'); if (sc2 && same) sc2.scrollTop = top;
+    if (focused) { const n = pane.querySelector('#cdFtQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+  }
+  /** The floating pane's place: on the right of the chat, under its top bar, inset from the edges. */
+  function deskSidePlace(r) {
+    const pane = document.getElementById('cdSidePane'), D = S.desk || {};
+    if (!pane || pane.hidden || !((D.chg && D.chg.open) || (D.fl && D.fl.open))) return;
+    const head = S.root && S.root.querySelector('.cd-head'), hb = head ? head.getBoundingClientRect().bottom : r.top + 52, g = 10;
+    const w = Math.round(Math.max(320, Math.min(r.width * 0.36, 560)));
+    Object.assign(pane.style, { position: 'fixed', left: (r.right - w - g) + 'px', top: (Math.max(0, hb) + 8) + 'px', width: w + 'px', height: (window.innerHeight - Math.max(0, hb) - 8 - g) + 'px' });
+  }
+  /** A file name in Coder's answer (`notes.md`): the file in the folder it names, or ''. */
+  function deskMatchFile(list, text) {
+    const t = String(text || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/:\d+(?::\d+)?$/, '');
+    if (!t || /\s/.test(t) || !list || !list.length) return '';
+    const rel = deskRel(S.project, t);
+    if (list.includes(rel)) return rel;
+    if (rel.includes('/')) { const m = list.filter((f) => f.endsWith('/' + rel)); return m.length === 1 ? m[0] : ''; }
+    const m = list.filter((f) => f.split('/').pop() === rel); return m.length === 1 ? m[0] : '';
+  }
+  async function deskCodeFile(text) {
+    const p = S.project; if (!deskOk(p)) return false;
+    const F = S.desk.fl = S.desk.fl || { open: false, q: '', dirs: {}, list: null, file: '', view: null };
+    if (F.folder !== p.folder) { Object.assign(F, { list: null, file: '', view: null, dirs: {}, q: '' }); F.folder = p.folder; }
+    const list = F.list || await deskFilesLoad();
+    const f = deskMatchFile(list, text);
+    if (f) deskFiles(true, f);
+    return !!f;
+  }
+
   function deskWire() {
     if (S.deskWired || !DESKTOP_DESK) return; S.deskWired = true;
     S.desk = S.desk || {};
