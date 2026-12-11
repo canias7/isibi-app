@@ -5,6 +5,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11 — An answered question is one line
+
+- Once you answer (or skip) a question card, the big greyed card and its "Answered" line are gone. In their place is one
+  quiet line per question: its tag, the question, an arrow, your answer in bold (several picks joined with commas, what you
+  typed under Other) and a green check. Skipped shows "Skipped" in grey, with no check.
+- A small "Show" at the end opens the full card in a popup over the page, with every option and your pick marked. Close it
+  with the X, Esc or a click outside. The chat itself never grows, so nothing after it moves. Old chats show the same way.
+
 ## 2026-12-11 — The Tasks list is plain
 
 - The chat's task list no longer sits in a white box. It is a small grey "TASKS · 1/3 done" line, then each task with a

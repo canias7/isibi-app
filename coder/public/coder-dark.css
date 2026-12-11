@@ -1511,6 +1511,16 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-set-nav { border-bottom: 1px solid #4b4944 }
 }
 @media (prefers-color-scheme: dark) {
+.cd-qline { border-left: 2px solid #4d4d4d; color: #b4b4b4 }
+.cd-qline-q { color: #b4b4b4 }
+.cd-qline-to { color: #808080 }
+.cd-qline-a { color: #ecebeb }
+.cd-qline-a.is-none { color: #808080 }
+.cd-qline-ok { color: #91d694 }
+.cd-qline-show { color: #818181 }
+.cd-qline-show:hover { color: #ecebeb }
+.cd-qpop-x { color: #929292 }
+.cd-qpop-x:hover { background: #32312f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

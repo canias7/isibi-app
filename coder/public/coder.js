@@ -4591,6 +4591,27 @@
             '</div>';
         }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + (e.pid ? '<button type="button" class="cd-ask-own" data-ask-own="' + esc(e.pid) + '"' + (sent ? ' disabled' : '') + '>Type my own answer</button>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
           (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input</div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
+        // ONE LINE ONCE ANSWERED (the owner, 2026-12-11, approved mockup 35c): an answered or skipped card becomes one quiet line
+        // per question, its tag, the question, the answer in bold and a green check, with "Show" opening the full card in a
+        // popup over the page. The chat never grows, so what comes after never moves. Old chats too.
+        const later = !e.pid && !live ? S.events.slice(i + 1).find((x) => x.type === 'user') : null;
+        if (!live && (ans || later)) {
+          const full = out.pop();
+          const lineAns = (q, k) => {
+            if (later) return { t: String(later.text || '').trim() || 'Answered in the chat', ok: true };
+            if (ans.hook === true) return ans.choice === 'yes' ? { t: 'Answered by your hook', ok: true } : { t: ans.choice === 'stop' ? 'Stopped' : 'Not answered', ok: false };
+            if (ans.choice === 'answers' && Array.isArray(ans.picks)) {
+              const p = ans.picks[k] || {};
+              const words = [...(Array.isArray(p.options) ? p.options : []).map((n) => q.options[n] && q.options[n].label).filter(Boolean), ...(p.other ? [p.other] : [])];
+              return words.length ? { t: words.join(', '), ok: true } : { t: 'No answer', ok: false };
+            }
+            if (ans.choice === 'chat') return { t: 'Answered in the chat', ok: true };
+            if (ans.afk) return { t: 'Continued without you', ok: false };
+            return { t: ans.choice === 'skip' ? 'Skipped' : ans.choice === 'stop' ? 'Stopped' : 'No answer', ok: false };
+          };
+          out.push('<div class="cd-qlines" data-qline="' + i + '">' + qs.map((q, k) => { const a = lineAns(q, k); return '<div class="cd-qline">' + (q.header ? '<span class="cd-ask-h">' + esc(q.header) + '</span>' : '') + '<span class="cd-qline-q">' + esc(q.text) + '</span><span class="cd-qline-to" aria-hidden="true">→</span>' + (a.ok ? '<b class="cd-qline-a">' + esc(a.t) + '</b><span class="cd-qline-ok" aria-label="Answered">✓</span>' : '<span class="cd-qline-a is-none">' + esc(a.t) + '</span>') + (k === qs.length - 1 ? '<button type="button" class="cd-qline-show" data-qline-show="' + i + '">Show</button>' : '') + '</div>'; }).join('') +
+            '<template class="cd-qline-full">' + full + '</template></div>');
+        }
       }
       else if (e.type === 'writeask') {
         // A PROTECTED FILE CODER WANTS TO WRITE (the owner, 2026-11-09: "do that"; like the reference app's prompt for them): the
@@ -8830,6 +8851,18 @@
   // A QUESTION CARD CODER WAITS ON (the reference app's AskUserQuestion; the owner, 2026-11-14: "Do all the talk to you tools
   // execpt for the notify one"): Submit sends the owner's picks (nothing when nothing is chosen), Skip sends none; the step
   // that waits takes them (/answer), as a permission card's answer.
+  /** The full answered question card, read-only, in a popup over the page (the owner, 2026-12-11). */
+  function askShowFull(html) {
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-qpop';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-qpop-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Question');
+    box.innerHTML = '<button type="button" class="cd-tl-x cd-qpop-x" data-close aria-label="Close">&times;</button>' + html;
+    wrap.append(box); document.body.append(wrap);
+    const close = () => { document.removeEventListener('keydown', key, true); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', key, true);
+    wrap.onclick = (e) => { if (e.target === wrap || (e.target.closest && e.target.closest('[data-close]'))) close(); };
+    const x = box.querySelector('[data-close]'); if (x) x.focus();
+  }
   async function askAnswer(pid, choice, afk = 0) {
     if (!S.project || !S.ask || (S.permSent && S.permSent[pid])) return;
     const answers = choice === 'answers' ? askPicks(S.ask) : null;
@@ -12649,6 +12682,8 @@
       if (pv && q) pv.outerHTML = askPreviewHTML(q, a.picked);
       if (e.currentTarget.value === '__other' && e.currentTarget.checked) { const t = one.querySelector('.cd-ask-in'); if (t) t.focus(); }      askCount();
     });
+    // "Show" on an answered question's line: the full card, read-only, in a popup (✕, Esc or the backdrop closes it).
+    on('[data-qline-show]', 'click', (e) => { const t = e.currentTarget.closest('.cd-qlines').querySelector('.cd-qline-full'); if (t) askShowFull(t.innerHTML); });
     on('.cd-ask-in', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.other = e.currentTarget.value; askCount(); });
     on('.cd-ask-note', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.notes = e.currentTarget.value; });
     on('.cd-ask-note', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askSend(); } });
