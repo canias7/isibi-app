@@ -108,10 +108,14 @@ test("OL2 page: words replaced on one line across 3 steps, timer never resets, s
     const seen = [], secs = [];
     const t = Date.now();
     while (Date.now() - t < 12000) {
-      const n = await p.locator(".cd-log .cd-sf-live").count(), sums = await p.locator(".cd-log .cd-sf-sum").count();
-      if (n) { assert.equal(n, 1, "one live line"); assert.equal(sums, 0, "no summary while running");
-        const w = (await p.locator(".cd-log .cd-sf-live .cd-sf-sh").innerText()).trim(); if (seen[seen.length - 1] !== w) seen.push(w);
-        secs.push(Number((await p.locator(".cd-log .cd-sf-live .cd-boot-s").innerText()).replace("s", "")));
+      // One read of the page at one moment: the live line can end between two separate reads (a busy machine, the deploy of 2026-12-11).
+      const now = await p.evaluate(() => { const L = document.querySelectorAll(".cd-log .cd-sf-live"), l = L[0];
+        const sh = l && l.querySelector(".cd-sf-sh"), bs = l && l.querySelector(".cd-boot-s");
+        return { n: L.length, sums: document.querySelectorAll(".cd-log .cd-sf-sum").length, w: sh ? sh.innerText.trim() : null, s: bs ? bs.innerText : null }; });
+      const n = now.n, sums = now.sums;
+      if (n && now.w !== null && now.s !== null) { assert.equal(n, 1, "one live line"); assert.equal(sums, 0, "no summary while running");
+        const w = now.w; if (seen[seen.length - 1] !== w) seen.push(w);
+        secs.push(Number(now.s.replace("s", "")));
         if (/step 2 of 2/.test(w)) await shot(p, "oneline-1-midrun.png"); }
       if (await p.locator(".cd-log .cd-sf-sum").count()) break;
       await p.waitForTimeout(150);

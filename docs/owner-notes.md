@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: a third timing-only test fix
+
+The fourth deploy stopped on OL2, the test for the one live steps line. It read the line's words and its timer in two separate looks, and on the busy deploy machine the line had already finished between them, so it waited 30 seconds and failed. It now reads both in one look.
+
 ## 2026-12-11: one more test that failed only on the deploy machine
 
 The third live deploy stopped on HK4, which checks that a helper card's "Show command" box uses the code font. On the busy deploy machine it checked before the page's style sheet had arrived, so it saw no font at all. It now waits for the styles first.
