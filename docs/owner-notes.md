@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: a test that failed only on the busy deploy machine
+
+The live deploy stopped on one test (PF4), which checks that nothing on the page is redrawn when the window gets focus back. It passed every time on our side. On the deploy machine, something the page was still loading at the start was counted as a redraw. The test now waits for the page to finish loading before it starts watching, and if it ever fails again it names what was added.
+
 ## 2026-12-11: The deploy's tests pass again
 
 The live deploy stopped because 33 of Coder's tests failed. Most of them still described how things looked before today's approved changes (Light and Dark only, the one steps line with counted summaries, the new question card and plan card, the new-chat picker, Manual gone, Agent always allowed, Repositories gone from the sidebar, the pull request icons in the sidebar, the token count events). Those tests now check today's behaviour instead; none was deleted or skipped.

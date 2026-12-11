@@ -170,12 +170,15 @@ test("PF4 the Changes card follows files changed outside Coder: on the window's 
   try {
     const { p, errors } = await site(browser);
     // A message half typed, the cursor in the middle of it.
+    // Let the page finish its own first loads before watching it (on a busy test machine a late
+    // first-load addition was counted as a redraw: the deploy of 2026-12-11).
+    await p.waitForLoadState("networkidle");
     await p.fill("#cdIn", "half a message");
     await p.evaluate(() => {
       const i = document.querySelector("#cdIn"); i.focus(); i.setSelectionRange(4, 4); i.__kept = true;
       const root = document.querySelector(".cd").parentElement;
-      window.__mut = { root: 0, panel: 0 };
-      new MutationObserver((r) => { window.__mut.root += r.length; }).observe(root, { childList: true });
+      window.__mut = { root: 0, panel: 0 }; window.__mutWhat = [];
+      new MutationObserver((r) => { window.__mut.root += r.length; for (const m of r) for (const n of [...m.addedNodes, ...m.removedNodes]) window.__mutWhat.push((n.id || n.className || n.nodeName) + ""); }).observe(root, { childList: true });
       new MutationObserver((r) => { window.__mut.panel += r.length; }).observe(document.querySelector(".cd-thread"), { childList: true, subtree: true, characterData: true });
     });
     const box = () => p.evaluate(() => { const i = document.querySelector("#cdIn"); return { kept: i.__kept === true, focus: document.activeElement === i, value: i.value, at: i.selectionStart, mut: window.__mut.root }; });
@@ -185,7 +188,7 @@ test("PF4 the Changes card follows files changed outside Coder: on the window's 
     let n = await asked(p);
     await p.evaluate(() => window.dispatchEvent(new Event("focus")));
     await askedMore(p, n);
-    assert.deepEqual(await p.evaluate(() => window.__mut), { root: 0, panel: 0 }, "the same answer redraws nothing");
+    assert.deepEqual(await p.evaluate(() => window.__mut), { root: 0, panel: 0 }, "the same answer redraws nothing: " + (await p.evaluate(() => window.__mutWhat.join(", "))));
     assert.deepEqual(await box(), KEPT);
 
     // 2. A file edited from a terminal, then the window gets the keyboard back: the card alone is put in again.
