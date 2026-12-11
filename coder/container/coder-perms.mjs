@@ -1045,7 +1045,8 @@ const searchPathSpec = (tool, spec) => (tool === "Grep" || tool === "Glob") && /
  * `mcp__github__*`, or by its bare name as before.
  */
 export const GITHUB_CONNECTOR = "github";
-export const GITHUB_CONNECTOR_TOOLS = Object.freeze(["push_branch", "pull_request", "pr_update", "pr_read", "pr_comments", "reply_review", "auto_fix", "review"]);
+// (pull, 2026-12-11: a GitHub workspace's pull from GitHub into the working copy.)
+export const GITHUB_CONNECTOR_TOOLS = Object.freeze(["push_branch", "pull_request", "pr_update", "pr_read", "pr_comments", "reply_review", "auto_fix", "review", "pull"]);
 /** A GitHub tool's connector name, mcp__github__<tool>, or "" for any other tool. */
 export const githubMcpName = (tool) => (GITHUB_CONNECTOR_TOOLS.includes(String(tool ?? "")) ? "mcp__" + GITHUB_CONNECTOR + "__" + tool : "");
 // (Connector rules match without regard to case, but the remote environment server's names are matched exactly, case

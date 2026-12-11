@@ -110,7 +110,7 @@ test("PM applying twice changes nothing; the Worker sends every row, a GitHub jo
   assert.equal(full.bash, "allow"); assert.equal(full.write, "ask"); assert.equal(full.read, "allow");
   assert.deepEqual(await toolsPageFor(bk, "u1", true), { bash: "allow" });
   assert.ok(changeToolChoice({}, "bash", "allow").choices.bash === "allow");
-  assert.ok(TOOL_ROWS.length > 30 && GITHUB_ROWS.length === 7);
+  assert.ok(TOOL_ROWS.length > 30 && GITHUB_ROWS.length === 8);
 });
 
 test("PM Grep, Glob and LSP: Ask asks, Always allow and Never decide for that tool alone", async () => {

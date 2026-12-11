@@ -57,7 +57,8 @@ test("GT1 the chat's own branch from its first change; another branch is kept; t
   assert.match(git(work, "status", "--porcelain"), /a\.txt/, "the work came along");
   assert.equal((await G.ensureChatBranch(runner(work), "local-abc123")).moved, false, "once there, it stays");
   git(work, "switch", "-q", "-c", "feature/mine");
-  assert.deepEqual(await G.ensureChatBranch(runner(work), "local-abc123"), { ok: true, branch: "feature/mine", moved: false });
+  // (Since 2026-12-11 only a coder/… branch is kept: the work moves off any other branch onto the chat's own.)
+  assert.deepEqual(await G.ensureChatBranch(runner(work), "local-abc123"), { ok: true, branch: "coder/local-abc123", moved: true });
   assert.equal(git(bare, "rev-parse", "main"), git(work, "rev-parse", "origin/main"), "main untouched");
 });
 
@@ -90,7 +91,8 @@ test("GT3 merging is refused; pushes and pull requests by command still ask firs
   assert.equal(A.localToolOff("push_branch", {}), true);
   assert.equal(A.localToolOff("push_branch", { localGh: { repo: "ana/shop" } }), false);
   assert.equal(A.localToolOff("pull_request", { localGh: { repo: "ana/shop" } }), false);
-  assert.equal(A.localToolOff("pr_update", { localGh: { repo: "ana/shop" } }), true, "only the two tools come back");
+  assert.equal(A.localToolOff("pr_update", { localGh: { repo: "ana/shop" } }), false, "pr_update too since 2026-12-11");
+  assert.equal(A.localToolOff("pr_comments", { localGh: { repo: "ana/shop" } }), true, "the cloud-only ones stay off");
 });
 
 // ── The Worker's route ──
@@ -173,23 +175,24 @@ test("GT5 end to end: offered only for a github.com clone; asks first even in by
   assert.ok(!r0.tools.includes("push_branch") && !r0.tools.includes("pull_request"), r0.tools.join(","));
 
   const a = clone();
-  const no = await harness({ folder: a.work, answer: false, waitMs: 4000, calls: [{ name: "write", args: { path: "c.txt", content: "hi\n" } }, { name: "push_branch", args: { message: "Add c" } }] });
+  const no = await harness({ folder: a.work, turn: { kind: "github" }, ghConnected: true, answer: false, waitMs: 4000, calls: [{ name: "write", args: { path: "c.txt", content: "hi\n" } }, { name: "push_branch", args: { message: "Add c" } }] });
   assert.ok(no.tools.includes("push_branch") && no.tools.includes("pull_request"), no.tools.join(","));
   assert.equal(git(a.work, "rev-parse", "--abbrev-ref", "HEAD"), "coder/local-bugs1", "the first change moved it to its own branch");
   assert.throws(() => git(a.bare, "rev-parse", "--verify", "coder/local-bugs1"), "unanswered: nothing pushed");
 
   // (Auto too: the card waits; no checker or rule lets it through.)
   const au = clone();
-  await harness({ folder: au.work, mode: "auto", answer: false, waitMs: 4000, calls: [{ name: "push_branch", args: { message: "x" } }] });
+  await harness({ folder: au.work, turn: { kind: "github" }, ghConnected: true, mode: "auto", answer: false, waitMs: 4000, calls: [{ name: "push_branch", args: { message: "x" } }] });
   assert.throws(() => git(au.bare, "rev-parse", "--verify", "coder/local-bugs1"), "Auto, unanswered: nothing pushed");
 
   const b = clone();
-  const yes = await harness({ folder: b.work, mode: "bypassPermissions", calls: [{ name: "write", args: { path: "c.txt", content: "hi\n" } }, { name: "push_branch", args: { message: "Add c" } }, { name: "pull_request", args: { title: "Add c", body: "why" } }] });
+  const yes = await harness({ folder: b.work, turn: { kind: "github" }, ghConnected: true, mode: "bypassPermissions", calls: [{ name: "write", args: { path: "c.txt", content: "hi\n" } }, { name: "push_branch", args: { message: "Add c" } }, { name: "pull_request", args: { title: "Add c", body: "why" } }] });
   const asked = JSON.stringify(yes.events);
   assert.match(String(yes.replies[1].output), /pushed to GitHub now/, JSON.stringify(yes.replies));
   assert.equal(git(b.bare, "log", "-1", "--format=%s", "coder/local-bugs1"), "Add c");
   assert.match(asked, /Pushed to the branch coder\/local-bugs1/);
   // (The pull request went to Coder's server, which has no GitHub sign-in in this harness: said plainly, nothing queued.)
-  assert.match(String(yes.replies[2].output), /GitHub connection has ended/);
+  assert.match(String(yes.replies[2].output), /^error: /);
+  assert.doesNotMatch(String(yes.replies[2].output), /ghu_/);
   assert.equal(git(b.bare, "rev-parse", "main"), git(b.work, "rev-parse", "origin/main"));
 });

@@ -123,6 +123,10 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   // (A LOCAL GITHUB CHAT'S DRAFT PULL REQUEST, 2026-12-10: opened here with the person's GitHub sign-in; no token leaves.)
   if (action === "pull_request" && typeof body.localRepo === "string") return answer(await localPrOpen(env, bucket, uid, id, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch }));
   // (A LOCAL GITHUB CHAT'S PUSH, PULL AND FETCH, 2026-12-10: a short-lived token for the one repository, for one git command.)
+  // (A GITHUB WORKSPACE'S CONNECTOR TOOLS, 2026-12-11: whether GitHub is connected (they are offered only then), and pr_read
+  // and pr_update on the workspace's own repository, with the person's GitHub sign-in; no token leaves.)
+  if (action === "gh_status") return answer({ connected: !!(await userToken(env, bucket, uid, { fetchFn: (deps && deps.fetchFn) || fetch })) });
+  if ((action === "pr_read" || action === "pr_update") && typeof body.localRepo === "string") return answer(await localPrCall(env, bucket, uid, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch }));
   if (action === "git_token") return answer(await localGitToken(env, bucket, uid, body, { fetchFn: (deps && deps.fetchFn) || fetch, appJwtFn: (deps && deps.appJwtFn) || appJwt }));
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
@@ -222,6 +226,34 @@ export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = 
   return r;
 }
 const REPO_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * A GITHUB WORKSPACE'S pr_read AND pr_update (2026-12-11): on the workspace's own repository only (`body.localRepo`), a pull
+ * request by number or address, else the chat's own (meta.pr, saved by localPrOpen). pr_update's ops are ready, draft,
+ * resolve, reply and comment: never a merge, a branch or tag delete. A repository the person can only read is refused for
+ * pr_update. → { text } (pr_read), { ok, text } (pr_update) or { error }.
+ */
+export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetch } = {}) {
+  const repo = String(body.localRepo || "").trim();
+  if (!REPO_NAME.test(repo)) return { error: "error: this workspace's GitHub repository could not be read" };
+  let n = Number(body.pr);
+  const url = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})/.exec(String(body.pr || ""));
+  if (url) { if (url[1].toLowerCase() !== repo.toLowerCase()) return { error: "error: " + url[1] + " is not this workspace's repository (" + repo + ")" }; n = Number(url[2]); }
+  if (typeof body.repo === "string" && body.repo.trim() && body.repo.trim().toLowerCase() !== repo.toLowerCase()) return { error: "error: " + body.repo.trim().slice(0, 140) + " is not this workspace's repository (" + repo + ")" };
+  if (!(Number.isInteger(n) && n > 0)) n = meta.pr && meta.prRepo === repo ? Number(meta.pr.number) : 0;
+  if (!(Number.isInteger(n) && n > 0)) return { error: "error: this chat has no pull request yet; give its number" };
+  const t = await userToken(env, bucket, uid, { fetchFn });
+  if (!t) return { error: "error: the owner's GitHub connection has ended; they connect GitHub again in Coder" };
+  const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
+  if (!acc.ok) return { error: "error: GitHub shows the owner no repository " + repo + "; is Coder's GitHub App installed on it?" };
+  try {
+    if (body.action === "pr_read") return await readPullRequestComments(t.token, repo, n, { fetchFn });
+    if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
+    const op = String(body.op || "");
+    if (!["ready", "draft", "resolve", "reply", "comment"].includes(op)) return { error: "error: op is ready, draft, resolve, reply or comment" };
+    return await updatePullRequest(t.token, repo, n, { op, commentId: body.comment_id, body: body.body }, { fetchFn });
+  } catch { return { error: "error: GitHub could not be reached" }; }
+}
 
 /**
  * CLONING A GITHUB REPOSITORY FOR A LOCAL CHAT (owner, 2026-12-10): POST DESKTOP_GIT_PATH from the desktop app's MAIN PROCESS

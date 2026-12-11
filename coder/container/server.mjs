@@ -93,7 +93,7 @@ import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText } from "./coder-se
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
-import { localGithubRepoSync, ensureChatBranch, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
+import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
@@ -2598,7 +2598,11 @@ export function commandBase(home, dir) { return LOCAL_ENV ? { ...LOCAL_ENV } : c
  * push_branch and pull_request), `beforeChange` (onto the chat's own branch, once) and `pushNow` (local-git.mjs localPushNow).
  * Any other folder: none.
  */
-export function localGhDeps(dir, chat, env, server = null) {
+// (THE WORKSPACE DECIDES HOW GITHUB WORKS, owner 2026-12-11: only a GitHub workspace, a chat started on a repository cloned
+// under ~/.coder/repos (chat-kind.mjs "github"), with GitHub connected in Coder (`connected`), gets the GitHub connector's
+// tools; a folder chat, even a clone of a GitHub repository, has only the computer's own git and gh.)
+export function localGhDeps(dir, chat, env, server = null, { kind = "", connected = false } = {}) {
+  if (kind !== "github" || connected !== true) return {};
   const repo = localGithubRepoSync(dir, env);
   if (!repo) return {};
   const run = gitRunIn(dir, env);
@@ -2609,7 +2613,13 @@ export function localGhDeps(dir, chat, env, server = null) {
     localGh: { repo },
     beforeChange: () => (moved = moved || ensureChatBranch(run, chat).then((r) => { if (!r.ok) moved = null; return r; })),
     pushNow: (message) => localPushNow(run, { chat, message, auth }),
+    pullNow: (branch) => localPullNow(run, { branch, auth }),
   };
+}
+/** Whether the person's GitHub connection is made in Coder (Coder's server, gh_status): false when it can't be told. */
+export async function githubConnected(server) {
+  if (typeof server !== "function") return false;
+  try { const r = await server({ action: "gh_status" }); return !!(r && r.connected === true); } catch { return false; }
 }
 // THE PERSON'S REAL HOME IN A LOCAL CHAT (2026-12-03): where their user-level files are (Claude Code's settings docs: "User
 // settings are defined in ~/.claude/settings.json", ~/.claude/CLAUDE.md and ~/.claude/rules/, ~/.claude/skills/,
@@ -7038,6 +7048,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const chatKindNow = LOCAL && LOCAL.folder ? chatKind(body.kind, LOCAL.folder) : "";
     const kindSplit = chatKindNow ? splitDirs(chatKindNow, (body.rules && body.rules.dirs) || []) : { ok: body.rules && body.rules.dirs, refused: [] };
     if (kindSplit.refused.length) t.events.push({ at: Date.now(), type: "note", text: addProblem(chatKindNow, kindSplit.refused[0]) + " Left out: " + kindSplit.refused.join(", ").slice(0, 300) + "." });
+    // (Is GitHub connected in Coder? Asked only for a GitHub workspace: its connector tools need it. 2026-12-11.)
+    const ghConnected = LOCAL && body.agent !== "gloopy" && chatKindNow === "github" ? await githubConnected(localServer) : false;
     const ownAdded = await extraDirsOf(kindSplit.ok, home || DEV_HOME, { seen: t.seen });
     const repoAdded = await extraDirsOf(repoSet.dirs.map((x) => (x.startsWith("/") || x.startsWith("~") ? x : resolve(dir, x))), home || DEV_HOME, { seen: t.seen });
     addDirs.push(...[...new Set([...ownAdded, ...repoAdded])].filter((d) => !workRoots.includes(d)));
@@ -7528,7 +7540,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         // A LOCAL GITHUB CHAT (2026-12-10: a folder cloned from github.com): its own branch from the first change, and
         // push_branch / pull_request's push, with the person's own git (local-git.mjs; always asked first in coder-agent.mjs).
-        ...(LOCAL && !gloopy ? localGhDeps(dir, project, commandBase(home, dir), typeof localServer === "function" ? localServer : null) : {}),
+        ...(LOCAL && !gloopy ? localGhDeps(dir, project, commandBase(home, dir), typeof localServer === "function" ? localServer : null, { kind: chatKindNow, connected: ghConnected }) : {}),
         ...(body.readOnly === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
         boxDown: t.boxDown || "",
