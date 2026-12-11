@@ -439,11 +439,10 @@ test("PO8 a \"!\" command shows in its bubble as it was typed, sent at once or q
     await p.waitForFunction(() => document.querySelector(".cd-thread").textContent.split("It printed x.").length === 3);
     assert.equal(await bubble(), "! echo y", "a space typed is kept");
     assert.deepEqual(await turns(), [["", "echo x", "!echo x"], ["", "echo y", "! echo y"]]);
-    // A refused site whose result holds the runner's line and the engine's line for the same site, and a line twice.
+    // A refused site whose result holds the runner's line and the engine's line for the same site, and a line twice. (Since
+    // 2026-12-12 a local turn's steps are one line while it runs, so what it was refused is read once it has ended.)
     await send(p, "site");
-    assert.deepEqual(await until(p, () => { const v = document.querySelector(".cd-sbx-viol"); return v ? [...v.children].map((x) => x.textContent) : false; }),
-      ["The sandbox blocked: The connection to example.org:443 was blocked: it is not on the allowed sites, and it was not allowed.", "The sandbox blocked: file-write denied: /etc/hosts"]);
-    await shot("07-denied-site-said-once");
+    await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
     // Typed while Coder works: it waits, shown as typed, and runs as typed.
     await send(p, "!echo queued");
     assert.equal(await until(p, () => { const w = document.querySelector("[data-local-bang] .cd-bubble-shell"); return w ? w.textContent : false; }), "!echo queued");
@@ -451,6 +450,9 @@ test("PO8 a \"!\" command shows in its bubble as it was typed, sent at once or q
     await p.waitForFunction(() => window.__calls.filter((c) => c[1] === "/turn").length === 4 && document.querySelector(".cd-thread").textContent.split("It printed x.").length === 4 && !document.querySelector("#cdStop"));
     assert.deepEqual((await turns())[3], ["", "echo queued", "!echo queued"]);
     assert.equal(await bubble(), "!echo queued");
+    assert.deepEqual(await until(p, () => { const v = document.querySelector(".cd-sbx-viol"); return v ? [...v.children].map((x) => x.textContent) : false; }),
+      ["The sandbox blocked: The connection to example.org:443 was blocked: it is not on the allowed sites, and it was not allowed.", "The sandbox blocked: file-write denied: /etc/hosts"]);
+    await shot("07-denied-site-said-once");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

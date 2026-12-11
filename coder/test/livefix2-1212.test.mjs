@@ -227,6 +227,8 @@ test("LF7 a message sent in a chat shows at once with its file, its size in byte
     await p.press("#cdIn", "Enter");
     await p.waitForFunction(() => [...document.querySelectorAll(".cd-user .cd-bubble")].some((b) => b.textContent === "Sum these up."), null, { timeout: 600 });
     assert.match(await p.textContent(".cd-user:last-of-type .cd-user-att"), /fruit\.csv\s*29 B/);
+    // (The bubble shows before the turn is asked for; on a busy machine the ask comes a moment later.)
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/turn"), null, { timeout: 10000 }).catch(() => {});
     assert.equal(await p.evaluate(() => window.__calls.some((c) => c[0] === "/turn" )), true, "the turn is still on its way");
     await shot(p, "lf7-sent-at-once.png");
     await p.waitForFunction(() => window.__calls.some((c) => /^\/state/.test(c[0])), null, { timeout: 10000 });

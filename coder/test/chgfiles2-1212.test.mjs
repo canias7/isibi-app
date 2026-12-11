@@ -83,6 +83,8 @@ test("CF2-1 line comments: + by a line, Enter adds a chip, × removes, they coll
     await p.click("#cdChgBtn"); await p.waitForSelector(".cd-chg-row");
     await p.click('[data-dk="row"][data-dk-f="coder/public/coder.js"]');
     const row = '.cd-chg-row.is-open .cd-sfd-l[data-lc-ln="2"][data-lc-k="a"]';
+    // (Read once the page's styles have loaded: before them, the computed value is empty.)
+    await p.waitForFunction((sel) => { const b = document.querySelector(sel); return !!b && getComputedStyle(b).opacity !== "" && getComputedStyle(b).opacity !== "1"; }, row + " .cd-lc-add", { timeout: 15000 }).catch(() => {});
     assert.equal(await p.$eval(row + " .cd-lc-add", (b) => getComputedStyle(b).opacity), "0", "the + shows on hover only");
     await p.hover(row); assert.equal(await p.$eval(row + " .cd-lc-add", (b) => getComputedStyle(b).opacity), "1");
     await p.click(row + " .cd-lc-add"); await p.waitForSelector(".cd-lc-in");
