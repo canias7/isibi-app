@@ -71,7 +71,8 @@ test("CL4 search chats filters Recents by title, Ctrl/Cmd+K focuses it", () => {
 
 test("CL5 the GitHub icon only for GitHub-workspace chats", () => {
   const src = grab("  const rowKind = (x) => {", "  const kindIcon");
-  const rowKind = new Function(src + "; return rowKind;")();
+  const helper = grab("  function copyRepoOf(x) {", "  const NL_CARET = ");
+  const rowKind = new Function(helper + src + "; return rowKind;")();
   assert.equal(rowKind({ where: "local", repo: "ana/shop", folder: "/Users/ana/shop" }).kind, "folder");
   assert.equal(rowKind({ where: "local", kind: "folder", repo: "ana/shop", folder: "/Users/ana/shop" }).kind, "folder");
   assert.equal(rowKind({ where: "local", kind: "github", repo: "ana/shop", folder: "/x" }).kind, "github");

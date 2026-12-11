@@ -275,7 +275,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { chatKind, addProblem } from "../container/chat-kind.mjs";
+import { chatKind, newDirProblem } from "../container/chat-kind.mjs";
 import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, CATALOG_LATER, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
@@ -2023,7 +2023,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const d = String(body.add ?? body.remove ?? "").trim();
       if (body.add !== undefined && dirProblem(d, sc)) return json({ error: dirProblem(d, sc) }, 400);
       // (A GitHub chat adds only repositories, a folder chat only folders: chat-kind.mjs, owner 2026-12-10.)
-      if (body.add !== undefined && sc.kind && addProblem(sc.kind, d)) return json({ error: addProblem(sc.kind, d) }, 400);
+      // (One chat, one repository, one branch: a GitHub chat adds nothing more. Owner, 2026-12-11.)
+      if (body.add !== undefined && sc.kind && newDirProblem(sc.kind, d)) return json({ error: newDirProblem(sc.kind, d) }, 400);
       const rules = await changeRules(bucket, uid, r, "dirs", [d], { remove: body.remove !== undefined });
       // (A folder added while Coder works counts from its next step, as Claude Code's /add-dir does: audit M-r2-40.)
       await tellRunning(r, rules);

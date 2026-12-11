@@ -133,7 +133,7 @@ test("GF7 a folder whose origin isn't GitHub: no GitHub line, and Push refuses",
 });
 
 test("GF8 the page: no reference app's names in the new words", () => {
-  const a = PAGE.indexOf("  // WHAT TO WORK ON (2026-12-10"), b = PAGE.indexOf("  async function nlOpenRepos");
+  const a = PAGE.indexOf("  // WHAT TO WORK ON (2026-12-10"), b = PAGE.indexOf("  async function nlClone(");
   const c = PAGE.indexOf("  // (NO GITHUB BUTTONS ON THE CARD, owner 2026-12-11"), e = PAGE.indexOf("  function lprDiffLines");
   assert.ok(a > 0 && c > 0);
   assert.doesNotMatch(PAGE.slice(a, b) + PAGE.slice(c, e), /Claude|Anthropic|\.claude/);
@@ -211,7 +211,7 @@ test("GF9 browser: what to work on: the repositories as rows with a search box, 
     const { p, errors } = await site(browser);
     assert.equal(await p.$("[data-nl-side]"), null, "no Folder | GitHub switch");
     assert.equal(await p.$("#cdNlCard"), null, "no Choose a folder to work in");
-    assert.equal(await p.$("#cdNlAddRepo"), null, "+ Repository only once a repository is picked: a GitHub chat");
+    assert.equal(await p.$("#cdNlAddRepo"), null, "no + Repository (owner, 2026-12-11: one chat, one repository)");
     await p.waitForSelector("#cdNlRepoQ");
     assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
     assert.deepEqual(await p.$$eval("[data-clone]", (b) => b.map((x) => x.dataset.clone)), REPOS);
@@ -225,7 +225,7 @@ test("GF9 browser: what to work on: the repositories as rows with a search box, 
     await p.click('[data-clone="ana/shop"]');
     await p.waitForFunction(() => document.querySelector('[data-clone="ana/shop"]').getAttribute("aria-pressed") === "true");
     assert.match(await p.textContent("#cdNlFolder"), /ana\/shop/);
-    assert.ok(await p.$("#cdNlAddRepo"), "+ Repository in a GitHub chat");
+    assert.equal(await p.$("#cdNlAddRepo"), null, "no + Repository in a GitHub chat either");
     await shot(p, "picker1-chosen.png");
     assert.equal(await p.evaluate(() => Object.keys(localStorage).filter((k) => /nlSide/.test(k)).length), 0, "nothing remembered");
     assert.deepEqual(errors, []);

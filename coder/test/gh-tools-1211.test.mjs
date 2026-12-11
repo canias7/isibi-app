@@ -256,32 +256,38 @@ test("GH6 ask cards name the GitHub tools as the Connectors page does, never mcp
   assert.equal(toolChoiceAskWhy("Bash"), "Your Tools page says to ask before Coder uses Bash.");
 });
 
-test("GH7 each chat its own branch: a new chat never continues another chat's; reopening goes back; nothing uncommitted is lost", async () => {
+test("GH7 each chat its own branch: a new chat never continues another chat's; another chat's uncommitted work is never committed; a worktree branches from where it is", async () => {
   const c = clone();
   const r = runner(c.work);
   // (Chat A starts on main: its own branch from main, carrying nothing.)
   assert.deepEqual(await G.ensureChatBranch(r, "local-aaaa1"), { ok: true, branch: "coder/local-aaaa1", moved: true });
   writeFileSync(path.join(c.work, "a1.txt"), "A's commit\n"); git(c.work, "add", "-A"); git(c.work, "commit", "-qm", "A work");
   writeFileSync(path.join(c.work, "a2.txt"), "A's uncommitted\n");
-  // (Chat B starts while the copy is on A's branch with A's uncommitted work: B branches from the default branch, A's
-  // work is committed on A's branch, not lost and not carried to B.)
+  // (An old chat B in the same shared copy while A has uncommitted work: refused, A's files named, nothing committed.)
   const b = await G.ensureChatBranch(r, "local-bbbb2");
-  assert.deepEqual(b, { ok: true, branch: "coder/local-bbbb2", moved: true, saved: "coder/local-aaaa1" });
+  assert.equal(b.ok, false); assert.match(b.why, /another chat's uncommitted changes on coder\/local-aaaa1 \(a2\.txt\)/);
+  assert.equal(git(c.work, "rev-parse", "--abbrev-ref", "HEAD"), "coder/local-aaaa1");
+  assert.match(git(c.work, "status", "--porcelain"), /a2\.txt/);
+  assert.equal(git(c.work, "rev-list", "--count", "coder/local-aaaa1"), "2", "no work-in-progress commit");
+  // (A clean copy: B branches from the default branch, not A's.)
+  git(c.work, "add", "-A"); git(c.work, "commit", "-qm", "A more");
+  assert.deepEqual(await G.ensureChatBranch(r, "local-bbbb2"), { ok: true, branch: "coder/local-bbbb2", moved: true });
   assert.equal(git(c.work, "rev-parse", "HEAD"), git(c.work, "rev-parse", "origin/main"), "B starts from main, not A's branch");
-  assert.equal(git(c.work, "status", "--porcelain"), "");
-  assert.match(git(c.work, "show", "coder/local-aaaa1:a2.txt"), /A's uncommitted/);
-  assert.match(git(c.work, "show", "coder/local-aaaa1:a1.txt"), /A's commit/);
   // (Reopening A: back on A's branch with its work.)
   assert.equal((await G.ensureChatBranch(r, "local-aaaa1")).branch, "coder/local-aaaa1");
   assert.equal(readFileSync(path.join(c.work, "a2.txt"), "utf8"), "A's uncommitted\n");
-  // (The picker's branch: a new chat branches from it, and the person's own uncommitted work comes along.)
+  // (A chat's own worktree, detached at the branch picked: its branch starts there, its own uncommitted work comes along.)
   git(c.work, "switch", "-q", "-c", "feature/picked", "origin/main");
   writeFileSync(path.join(c.work, "p.txt"), "picked\n"); git(c.work, "add", "-A"); git(c.work, "commit", "-qm", "picked");
-  writeFileSync(path.join(c.work, "q.txt"), "mine\n");
-  assert.equal((await G.ensureChatBranch(r, "local-cccc3")).branch, "coder/local-cccc3");
-  assert.equal(git(c.work, "rev-parse", "HEAD"), git(c.work, "rev-parse", "feature/picked"));
-  assert.equal(readFileSync(path.join(c.work, "q.txt"), "utf8"), "mine\n");
+  const wt = path.join(tmp("wts"), "one");
+  git(c.work, "worktree", "add", "-q", "--detach", wt, "feature/picked");
+  writeFileSync(path.join(wt, "q.txt"), "mine\n");
+  assert.deepEqual(await G.ensureChatBranch(runner(wt), "local-cccc3"), { ok: true, branch: "coder/local-cccc3", moved: true });
+  assert.equal(git(wt, "rev-parse", "HEAD"), git(c.work, "rev-parse", "feature/picked"));
+  assert.equal(readFileSync(path.join(wt, "q.txt"), "utf8"), "mine\n");
+  assert.equal(git(c.work, "rev-parse", "--abbrev-ref", "HEAD"), "feature/picked", "the other copy untouched");
   assert.equal(git(c.bare, "rev-list", "--count", "main"), "1", "nothing pushed");
+  assert.doesNotMatch(readFileSync(path.join(ROOT, "container/local-git.mjs"), "utf8"), /Work in progress \(kept on this chat's branch/);
   // (The turn starts there: coder-agent.mjs calls beforeChange first in a GitHub workspace.)
   assert.match(readFileSync(path.join(ROOT, "container/coder-agent.mjs"), "utf8"), /if \(isLocal && deps && deps\.localGh && typeof deps\.beforeChange === "function"\) \{ try \{ await deps\.beforeChange\(\); \}/);
 });

@@ -242,42 +242,37 @@ export function localGithubRepoSync(cwd, env = process.env) {
   } catch { return ""; }
 }
 /**
- * EACH CHAT ITS OWN BRANCH (owner, 2026-12-11, as Claude Code: a chat never continues another chat's branch). The working
- * copy ~/.coder/repos/<owner>__<repo> is shared by every chat on that repository, so at the start of each turn the copy is
- * put on this chat's coder/<chat> branch:
+ * EACH CHAT ITS OWN BRANCH (owner, 2026-12-11, as Claude Code: a chat never continues another chat's branch). Since
+ * 2026-12-11 (later) each GitHub chat has its own worktree (~/.coder/worktrees/<owner>__<repo>/<id>, desktop/folders.js clone),
+ * made detached at the branch picked; before the chat's first change it is put on coder/<chat>:
  * - already there: nothing to do;
  * - the branch exists (an older chat reopened): switched back to it;
- * - a new chat: made from the branch the copy is on when that is the picker's branch (or the default branch), else, when the
- *   copy is on another chat's coder/… branch, from the default branch (GitHub's, origin/<default>, when known).
- * Uncommitted work is never lost: on another chat's coder/… branch it is committed there first (a local commit, nothing
- * pushed), so it stays with that chat; on the picker's branch it comes along. When that commit can't be made, the copy is left
- * as it is and the reason given. → { ok, branch, moved, saved? } or { ok: false, why }.
+ * - a new chat: made from where the copy is (the branch picked).
+ * A chat from before that still works in the shared copy ~/.coder/repos/<owner>__<repo>: on another chat's coder/… branch, its
+ * new branch starts from the default branch, and only when that copy is clean; another chat's uncommitted work is never
+ * committed or carried over (the files are named, and the copy stays as it is). → { ok, branch, moved } or { ok: false, why }.
  */
 export async function ensureChatBranch(run, chat) {
   if (!(await isRepo(run))) return { ok: false, why: "This folder isn't a git repository." };
   const cur = (await run("git", ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim();
-  const def = await defaultBranch(run);
   const want = chatBranchFor(chat);
   if (cur === want) return { ok: true, branch: want, moved: false };
   const otherChat = cur.startsWith("coder/");
-  let saved = "";
-  const dirty = (await run("git", ["status", "--porcelain"])).out.trim() !== "";
-  if (dirty && otherChat) {
-    const a = await run("git", ["add", "-A"]);
-    const c = a.code === 0 ? await run("git", ["commit", "-m", "Work in progress (kept on this chat's branch when another chat opened)"]) : a;
-    if (c.code !== 0) return { ok: false, why: "The copy has uncommitted changes on " + cur + " that could not be put aside, so it stayed there." };
-    saved = cur;
+  if (otherChat) {
+    const st = (await run("git", ["status", "--porcelain"])).out.split("\n").filter(Boolean).map((l) => l.slice(3).trim());
+    if (st.length) return { ok: false, why: "This copy has another chat's uncommitted changes on " + cur + " (" + st.slice(0, 5).join(", ") + (st.length > 5 ? ", …" : "") + "), so it stayed there. Start a new chat on the repository to get a copy of its own." };
   }
   const has = await run("git", ["rev-parse", "--verify", "-q", "refs/heads/" + want]);
   let s;
   if (has.code === 0) s = await run("git", ["switch", want]);
   else {
     let from = "";
-    if (otherChat && def) for (const r of ["refs/remotes/origin/" + def, "refs/heads/" + def]) { if ((await run("git", ["rev-parse", "--verify", "-q", r])).code === 0) { from = r.replace(/^refs\/(remotes|heads)\//, ""); break; } }
+    const def = otherChat ? await defaultBranch(run) : "";
+    if (def) for (const r of ["refs/remotes/origin/" + def, "refs/heads/" + def]) { if ((await run("git", ["rev-parse", "--verify", "-q", r])).code === 0) { from = r.replace(/^refs\/(remotes|heads)\//, ""); break; } }
     s = await run("git", ["switch", "-c", want, ...(from ? ["--no-track", from] : [])]);
   }
   if (s.code !== 0) return { ok: false, why: "The chat's own branch " + want + " could not be opened (" + String(s.err || "").trim().split("\n").pop().slice(0, 160) + "), so the copy stayed on " + (cur || "its branch") + "." };
-  return { ok: true, branch: want, moved: true, ...(saved ? { saved } : {}) };
+  return { ok: true, branch: want, moved: true };
 }
 /** Whether a branch may be pushed to from a chat: never GitHub's default branch (nor main or master). "" or the reason. */
 export function protectedWhy(branch, def) {
