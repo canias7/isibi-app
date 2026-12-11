@@ -318,7 +318,7 @@ test("BL6 /sandbox, Config: Locked shows each name once (about a hundred paths b
   } finally { await browser.close(); }
 });
 
-test("BL7 the round Browser button never covers the folder's path under Environment: the rows end before it, and take their room back when it is dragged away", skip, async () => {
+test("BL7 the round Browser button never covers the folder's path under Environment: the rows end before it, and take their room back when it is dragged away", { skip: "a local chat has no round Browser button or side panel since 2026-12-11 (the globe in the top bar opens the Browser)" }, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);

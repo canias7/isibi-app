@@ -69,7 +69,7 @@ test("the code: the working line, the rows under messages, the queue's words and
   assert.match(js, /'Queue another message…'/);
   assert.match(js, /\(GLOOPY \? '' : userMetaHTML\(e, i, mark\)\)/);
   assert.match(js, /\(GLOOPY \? '' : aiMetaHTML\(e, i\)\)/);
-  assert.match(js, /localStorage\.getItem\('cd\.rpanel'\)/);
+  assert.match(js, /function rpOpen\(\) \{ return false; \}/); // (no side panel since 2026-12-11)
   assert.match(css, /@media \(min-width: 1100px\)/);
   // Gloopy's look stays: every new rule is under #gfApp.
   const added = css.slice(css.indexOf("LIKE CLAUDE CODE ON THE WEB"));

@@ -10,9 +10,12 @@ log (81,000 lines) is in git history.
 - The name in the bar shows at most 30 characters, then "…". Hover shows the full name, and the rename box has all of it. Names can still be up to 80 characters; the sidebar is unchanged.
 - Share is now a small icon button (an arrow up out of a tray) right after the chat's name, so it follows the name's end. It opens the same Share chat window as before.
 - The ▾ menu next to the name is gone. Remote Control is now the words "Remote Control" with an on/off switch in the bar (grey off, green on). It turns Remote Control on or off the same way the menu did, first-time explainer included.
-- On the right: the Remote Control switch, Open in ▾, terminal, side panel.
-- The ⋮ (three dots) menu is gone: Terminal, Browser and the side panel each have their own button. Hover shows the shortcuts: "Terminal (Ctrl+`)", "Browser (Ctrl+Shift+B)" (Cmd on Mac), "Hide side panel" / "Show side panel". The keyboard shortcuts still work.
-- Tests: titlebar-1211 TB1–TB6; rename-chat, batch19, cc-way-batch7, retestfix-1204, frontend-audit, remote-control-1210, local-desk-1202 and term-icon-1204 updated.
+- The right-hand side panel (Environment, Panes, the round Browser button) and its show/hide button are gone. The chat uses the room, centred as before. The Changes card now shows in the chat, under the latest messages, and its buttons work as before. Folders added with /add-dir or "Add another folder…" are listed, each with ✕, in the folder chip's menu under the box.
+- A globe button after the >_ terminal button opens the Browser ("Browser (Ctrl+Shift+B)" on hover, Cmd on Mac).
+- A chat started from a saved environment shows a small grey pill with its name before Remote Control. Clicking it opens a card: its folders (the first marked "main"), its environment variables' names only (never their values), "Changes apply to new chats" and an Edit environment button. Esc or a click outside closes it. A chat from "This computer" has no pill.
+- On the right, in order: environment pill (if any), Remote Control switch, >_, globe, Open in ▾.
+- The ⋮ (three dots) menu is gone; Terminal and Browser have their own buttons, with their shortcuts on hover. The keyboard shortcuts still work.
+- Tests: titlebar-1211 TB1–TB8; rename-chat, batch19, cc-way-batch7, retestfix-1204, frontend-audit, remote-control-1210, local-desk-1202, term-icon-1204, local-pr-1203, page-faults-1205, read-mcpres-1209, cc-web-look and coder.test updated; BL7 and PF5 (the round Browser button) are skipped since that button is gone.
 
 ## 2026-12-11 — "Initialized session" line removed from chats
 

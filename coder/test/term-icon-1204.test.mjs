@@ -138,11 +138,11 @@ test("TI2 in the browser: the icon, no word, its name and tooltip, the side-pane
       assert.equal(await p.locator(".cd-head").getByRole("button", { name: "Terminal", exact: true }).count(), 1, "found by its name in the bar");
       const size = (s) => p.locator(s).boundingBox().then((b) => [Math.round(b.width), Math.round(b.height)]);
       assert.deepEqual(await size("#cdTermBtn"), [30, 30]);
-      assert.deepEqual(await size("#cdTermBtn"), await size("#cdRpToggle"), "as big as the side-panel button");
+      assert.deepEqual(await size("#cdTermBtn"), await size("#cdBrBtn"), "as big as the Browser button (no side-panel button since 2026-12-11)");
       assert.deepEqual(await size("#cdTermBtn svg"), [16, 16]);
       // After "Open in", on one line (no three dots since 2026-12-11).
       const x = (s) => p.locator(s).boundingBox().then((b) => b.x);
-      assert.ok((await x("#cdOpenIn")) < (await x("#cdTermBtn")));
+      assert.ok((await x("#cdTermBtn")) < (await x("#cdBrBtn")) && (await x("#cdBrBtn")) < (await x("#cdOpenIn")), "terminal, globe, then Open in (2026-12-11)");
       assert.equal(await p.$("#cdDeskMore"), null);
       assert.equal(await p.getAttribute("#cdTermBtn", "title"), "Terminal (Ctrl+`)");
       assert.equal(await p.textContent("#cdOpenIn"), "Open in ▾");

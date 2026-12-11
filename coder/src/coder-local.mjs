@@ -196,7 +196,9 @@ export function localChatMeta(id, body, now = Date.now()) {
   const name = folder.split(/[\\/]/).filter(Boolean).pop() || folder;
   // Manual first: the commands touch the person's real files (the plan's Permissions).
   // (kind: a GitHub chat or a folder chat, never both: chat-kind.mjs, owner 2026-12-10.)
-  return { id, name, repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, where: "local", computer, computerId, folder, mode: "default", kind: chatKind(body.kind, folder) };
+  // (envId: the saved environment the chat was started from, shown in its top bar; its folders and variable names stay on the computer. 2026-12-11.)
+  const envId = typeof body.env === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(body.env) ? body.env : "";
+  return { id, name, repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, where: "local", computer, computerId, folder, mode: "default", kind: chatKind(body.kind, folder), ...(envId ? { envId } : {}) };
 }
 
 /** Which cloud actions a local chat refuses: all but LOCAL_ALLOWED (nothing may start or steer Coder's machine for it). */

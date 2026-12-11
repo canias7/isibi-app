@@ -360,7 +360,7 @@ test("RT1b a question card and a plan card left waiting by Stop say Stopped, wit
 }));
 
 // ── RT2: A NAME GIVEN BY HAND STAYS ─────────────────────────────────────────────────────────────────────────────────────────
-const headerName = (p) => p.textContent(".cd-title-bar");
+const headerName = (p) => p.getAttribute(".cd-title-bar", "title"); // (the full name: the bar shows 30 characters since 2026-12-11)
 const sideName = (p, id) => p.textContent('.gf-item[data-chat="' + id + '"] .gf-item-t');
 test("RT2 approving a plan does not rename a chat the owner named by hand: no 'Renamed chat' step, and header and sidebar keep the owner's name; a chat with no name of its own is named after its plan, header and sidebar alike", skip, async () => {
   const c = computer();

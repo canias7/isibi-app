@@ -181,8 +181,7 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.mouse.move(eb.x, eb.y); await p.mouse.down(); await p.mouse.move(eb.x - 120, eb.y, { steps: 4 }); await p.mouse.up();
     const w1 = await p.evaluate(([s_, a_]) => ((e) => e.getBoundingClientRect().width)(document.querySelector(s_), a_), ["#cdTerm", null]);
     assert.ok(Math.abs(w1 - w0 - 120) < 4, "dragged 120px wider: " + w0 + " → " + w1);
-    await p.click("#cdRpToggle"); // (no side panel: a minimized terminal floats in a corner)
-    await p.waitForFunction(() => !document.querySelector(".cd-rpanel"));
+    assert.equal(await p.$(".cd-rpanel"), null, "no side panel (owner, 2026-12-11): a minimized terminal floats in a corner");
     await p.click("#cdTermMin");
     await p.waitForSelector("#cdTerm.is-min[data-corner=br]");
     assert.equal(await p.evaluate(() => document.getElementById("gfApp").classList.contains("has-term")), false, "the chat has its room back");
@@ -196,7 +195,6 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.click("#cdTermMin"); await p.keyboard.press("Control+Backquote");
     await p.waitForFunction(() => !document.getElementById("cdTerm").classList.contains("is-min"), null, { timeout: 3000 });
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), false, "Ctrl+` brings a minimized terminal back");
-    await p.click("#cdRpToggle"); await p.waitForSelector(".cd-rpanel");
     await p.focus("#cdTermAdd"); await p.keyboard.press("Control+Backslash");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true, "Ctrl+\\ closed the focused pane");
     await p.keyboard.press("Control+Backquote");
@@ -215,37 +213,19 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await dragTo("#cdTerm [data-tt]", 0.9, 0.4);
     await p.waitForSelector("#cdTerm[data-side=right]");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), false, "dragging the tab moved it, it didn't close or switch anything");
-    // THE SIDE PANEL'S PANES (list and +), and the ⋮ menu beside the buttons.
-    await p.waitForSelector(".cd-rp-panes [data-desk=term]");
-    assert.match(await p.textContent(".cd-rp-panes"), /Terminal\s*Open/);
-    // MINIMIZED WITH THE PANEL SHOWING: below its cards, can't be moved.
+    // (No side panel, no ⋮ menu since 2026-12-11: the >_ and globe buttons in the bar, their shortcuts in their titles.)
+    assert.equal(await p.$("#cdDeskMore"), null); assert.equal(await p.$("#cdRpToggle"), null); assert.equal(await p.$(".cd-rp-panes"), null);
+    assert.equal(await p.getAttribute("#cdTermBtn", "title"), "Terminal (Ctrl+`)");
+    assert.match(await p.getAttribute("#cdBrBtn", "title"), /^Browser \((Ctrl|Cmd)\+Shift\+B\)$/);
     await p.click("#cdTermMin");
-    await p.waitForSelector("#cdTerm.is-min.is-inpanel");
-    const pr = await p.evaluate(([s_, a_]) => ((e) => e.getBoundingClientRect().left)(document.querySelector(s_), a_), [".cd-rpanel", null]), tr = await p.evaluate(([s_, a_]) => ((e) => e.getBoundingClientRect().left)(document.querySelector(s_), a_), ["#cdTerm", null]);
-    assert.ok(tr >= pr, "inside the panel");
-    assert.match(await p.textContent(".cd-rp-panes"), /Terminal\s*Minimized/);
-    await shot(p, "2h-terminal-in-panel.png");
-    // (No ⋮ menu since 2026-12-11: the side-panel button hides and shows it, its title says which.)
-    assert.equal(await p.$("#cdDeskMore"), null);
-    assert.equal(await p.getAttribute("#cdRpToggle", "title"), "Hide side panel");
-    assert.equal(await p.getAttribute(".cd-rp-panes [data-desk=term]", "title"), "Terminal (Ctrl+`)");
-    assert.match(await p.getAttribute(".cd-rp-panes [data-desk=browser]", "title"), /^Browser \((Ctrl|Cmd)\+Shift\+B\)$/);
-    await p.click("#cdRpToggle");
-    await p.waitForFunction(() => !document.querySelector(".cd-rpanel") && document.getElementById("cdTerm").classList.contains("is-min") && !document.getElementById("cdTerm").classList.contains("is-inpanel"));
-    assert.equal(await p.getAttribute("#cdRpToggle", "title"), "Show side panel"); await p.click("#cdRpToggle");
-    await p.waitForSelector("#cdTerm.is-inpanel");
-    await p.click(".cd-rp-panes [data-desk=term]");
-    await p.waitForFunction(() => !document.getElementById("cdTerm").classList.contains("is-min"));
-    await p.keyboard.press("Control+Backquote");
-    assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
-    await p.click("#cdRpAdd"); await p.click(".cd-rp-add [data-desk=term]");
-    await p.waitForSelector("#cdTerm:not([hidden])");
-    await shot(p, "2i-panes-card.png");
-    await p.keyboard.press("Control+Backquote");
+    await p.waitForSelector("#cdTerm.is-min");
+    await p.click("#cdTermBtn");
+    await p.waitForFunction(() => { const t = document.getElementById("cdTerm"); return !t || t.hidden || !t.classList.contains("is-min"); });
+    if (await p.$eval("#cdTerm", (e) => !e.hidden)) await p.keyboard.press("Control+Backquote");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
     // The Browser (2026-12-03, owner: the cloud browser's window): opened from the 🌐 bubble, its title bar as the cloud
     // window's; Dev servers in its ⋮ menu (launch.json), Start, the server's card in the chat, then Stop.
-    await p.click(".cd-bb");
+    await p.click("#cdBrBtn");
     await p.waitForSelector("#cdBrowser.cd-bw:not([hidden])");
     assert.match(await p.textContent("#cdBrowser .cd-bw-title"), /Browser/);
     await shot(p, "2b-browser-window.png");

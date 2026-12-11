@@ -23,12 +23,13 @@ const desktop = `(() => { const ok = async () => ({ ok: true }); window.__rc = [
       connect: async (o) => { window.__rc.push(['connect', o.chat]); on.push(o.chat); return { ok: true, remoteId: 'r1r1r1r1r1' }; },
       disconnect: async (o) => { window.__rc.push(['disconnect', o.chat]); on = on.filter((x) => x !== o.chat); return { ok: true }; }, sync: async () => ({ ok: true, commands: [], poll: 1000 }) },
     desk: new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : async () => ({ ok: true, apps: [] })) }),
-    local: { info: async () => ({ computer: 'vm', computerId: '${INST}', platform: 'linux', signedIn: true }), recent: async () => [{ path: '${FOLDER}', name: 'shop-front', trusted: true }],
+    local: { envs: async () => [{ id: 'env1', name: 'Shop stack', folders: [{ path: '/Users/ana/work/shop-front', label: '~/work/shop-front' }, { path: '/Users/ana/work/shop-api', label: '~/work/shop-api' }], varNames: ['API_URL', 'STRIPE_KEY'], worktree: false }], envVars: async () => ({ vars: 'API_URL=x', encrypted: true }), info: async () => ({ computer: 'vm', computerId: '${INST}', platform: 'linux', signedIn: true }), recent: async () => [{ path: '${FOLDER}', name: 'shop-front', trusted: true }],
       choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: '' }), signin: async () => ({ ok: true, computerId: '${INST}' }), start: ok, stop: ok,
       call: async (q) => { if (q.path.startsWith('/state')) return { status: 200, body: { running: false, events: [], next: 0 } }; if (q.path.startsWith('/bgstate')) return { status: 200, body: { ok: true, background: [], finished: [], running: false } }; return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-tb1", name: "shop-front", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "vm", computerId: INST, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser, { init = "" } = {}) {
+async function site(browser, { init = "", envId = "" } = {}) {
+  const LP = envId ? { ...LOCALP, envId } : LOCALP;
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, serviceWorkers: "block" });
   if (init) await ctx.addInitScript(init);
   const errors = [], renames = [];
@@ -38,13 +39,13 @@ async function site(browser, { init = "" } = {}) {
     if (u.pathname.startsWith("/api/")) {
       const j = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
       const P = "/api/coder/projects/local-tb1";
-      if (m === "POST" && u.pathname === P) { const b = JSON.parse(req.postData() || "{}"); renames.push(b.title); return j({ ok: true, project: { ...LOCALP, title: b.title } }); }
+      if (m === "POST" && u.pathname === P) { const b = JSON.parse(req.postData() || "{}"); renames.push(b.title); return j({ ok: true, project: { ...LP, title: b.title } }); }
       if (u.pathname === P + "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
-      if (u.pathname.startsWith(P + "/")) return j({ ok: true, project: LOCALP });
+      if (u.pathname.startsWith(P + "/")) return j({ ok: true, project: LP });
       const API = {
         "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/github/repos": { repos: [] },
         "GET /api/coder/projects": { projects: [{ id: "local-tb1", title: "Fix the cart", repo: "", where: "local", computer: "vm", computerId: INST, at: Date.now() }] },
-        ["GET " + P]: { project: LOCALP, events: [{ type: "user", text: "Fix the cart", at: 1 }, { type: "done", text: "Fixed it.", at: 2 }], messages: [], queue: [] },
+        ["GET " + P]: { project: LP, events: [{ type: "user", text: "Fix the cart", at: 1 }, { type: "done", text: "Fixed it.", at: 2 }], messages: [], queue: [] },
         "GET /api/coder/settings": { prefs: {} }, "GET /api/coder/connectors": { connectors: [] },
       };
       return j(API[m + " " + u.pathname] || {});
@@ -108,8 +109,10 @@ test("TB2 Share is an icon-only button just left of Open in, and opens Share cha
     if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-share.png") });
     // TB3 no ▾ menu; Remote Control is the words and a switch, after Share and before Open in.
     assert.equal(await p.$("#cdTitleMore"), null); assert.equal(await p.$("#cdRename"), null);
-    const order = await p.$$eval(".cd-head #cdShare, .cd-head #cdRcToggle, .cd-head #cdOpenIn, .cd-head #cdTermBtn, .cd-head #cdRpToggle", (l) => l.map((x) => x.id));
-    assert.deepEqual(order, ["cdShare", "cdRcToggle", "cdOpenIn", "cdTermBtn", "cdRpToggle"]);
+    const order = await p.$$eval(".cd-head #cdShare, .cd-head #cdRcToggle, .cd-head #cdOpenIn, .cd-head #cdTermBtn, .cd-head #cdBrBtn", (l) => l.map((x) => x.id));
+    assert.deepEqual(order, ["cdShare", "cdRcToggle", "cdTermBtn", "cdBrBtn", "cdOpenIn"]);
+    assert.equal(await p.$("#cdRpToggle"), null, "no side-panel button"); assert.equal(await p.$(".cd-rpanel"), null, "no side panel");
+    assert.equal(await p.$("#cdEnvPill"), null, "no environment pill for a chat from This computer");
     assert.equal(await p.textContent(".cd-rc-sw-wrap"), "Remote Control");
     const sw = () => p.$eval("#cdRcToggle", (x) => ({ on: x.getAttribute("aria-checked"), bg: getComputedStyle(x).backgroundColor, w: x.offsetWidth, h: x.offsetHeight }));
     assert.deepEqual(await sw(), { on: "false", bg: "rgb(207, 205, 201)", w: 30, h: 17 });
@@ -160,6 +163,48 @@ test("TB6 Share sits right after the chat's name (short or cut long name); Remot
     if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-share-long.png") });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test("TB7 a chat started from a saved environment: the grey pill before Remote Control, its card (folders, main, variable NAMES only), Esc and a click away close it, Edit environment opens the box; the globe opens the Browser", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser, { init: desktop, envId: "env1" });
+    await p.waitForSelector("#cdEnvPill");
+    assert.deepEqual(await p.$$eval(".cd-head #cdEnvPill, .cd-head #cdRcToggle", (l) => l.map((x) => x.id)), ["cdEnvPill", "cdRcToggle"]);
+    assert.equal(await p.textContent("#cdEnvPill"), "Shop stack");
+    assert.deepEqual(await p.$eval("#cdEnvPill", (x) => [getComputedStyle(x).backgroundColor, getComputedStyle(x).fontSize]), ["rgb(236, 235, 232)", "13px"]);
+    if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-env-pill.png") });
+    await p.click("#cdEnvPill");
+    await p.waitForSelector("#cdEnvCard");
+    const t = await p.textContent("#cdEnvCard");
+    assert.match(t, /Shop stack.*Folders.*~\/work\/shop-front.*main.*~\/work\/shop-api.*Environment variables.*API_URL.*STRIPE_KEY.*Changes apply to new chats.*Edit environment/s);
+    assert.doesNotMatch(t, /=x/, "no values");
+    assert.equal(await p.$$eval("#cdEnvCard .cd-envc-f i", (l) => l.length), 1, "only the first is main");
+    if (SHOTS) await p.screenshot({ path: join(SHOTS, "tb-env-card.png") });
+    await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector("#cdEnvCard"));
+    await p.click("#cdEnvPill"); await p.waitForSelector("#cdEnvCard");
+    await p.mouse.click(640, 400); await p.waitForFunction(() => !document.querySelector("#cdEnvCard"));
+    await p.click("#cdEnvPill"); await p.click("#cdEnvCardEdit");
+    await p.waitForSelector("#cdEnvDlg");
+    assert.match(await p.textContent("#cdEnvDlg"), /Edit environment/);
+    assert.equal(await p.inputValue("#cdEnvName"), "Shop stack");
+    await p.keyboard.press("Escape");
+    // The globe opens the Browser pane.
+    assert.match(await p.getAttribute("#cdBrBtn", "title"), /^Browser \((Ctrl|Cmd)\+Shift\+B\)$/);
+    await p.click("#cdBrBtn").catch(() => {});
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("TB8 the source: no side panel; the Changes card is in the chat; a local chat's record keeps its saved environment's id", async () => {
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(js, /function rpOpen\(\) \{ return false; \}/);
+  assert.match(js, /stepsHTML\(\) \+ \(GLOOPY \? '' : lprCardHTML\(\)\)/);
+  const { localChatMeta } = await import("../src/coder-local.mjs");
+  const b = { folder: "/a/b", computer: "vm", computerId: "a".repeat(32) };
+  assert.equal(localChatMeta("x", { ...b, env: "env1" }).envId, "env1");
+  assert.equal("envId" in localChatMeta("x", b), false);
+  assert.equal("envId" in localChatMeta("x", { ...b, env: "../bad id" }), false);
 });
 
 test("TB4 the source: Rename and Share left the ▾ menu; the title and Share have their handlers", () => {

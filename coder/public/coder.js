@@ -1289,7 +1289,8 @@
     const want = !GLOOPY && S.phase === 'chat' && S.project;
     // (Only a local chat in the desktop app has a browser: the app's web view. Owner, 2026-12-03: "didnt we use the same one
     // that we had on the cloud ?". An old cloud chat, or a plain browser, has none: no bubble. 2026-12-04.)
-    const localBr = want && S.project.where === 'local' && DESKTOP_DESK && deskOk(S.project);
+    // (NO ROUND BROWSER BUTTON for a local chat, owner 2026-12-11: the globe in the top bar opens the Browser.)
+    const localBr = false && want && S.project.where === 'local' && DESKTOP_DESK && deskOk(S.project);
     if (!localBr) { if (BB && BB.isConnected) BB.remove(); return; }
     if (!BB) {
       BB = document.createElement('button');
@@ -5025,7 +5026,8 @@
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
   }
   // (The cloud chats' right-hand panel, long switched off, was deleted 2026-12-03; the side panel is lprPanelHTML.)
-  function rpOpen() { try { return localStorage.getItem('cd.rpanel') !== '0'; } catch (er) { return true; } }
+  // (NO SIDE PANEL, owner 2026-12-11: the chat takes its width; the Changes card is in the chat, Terminal and Browser are buttons in the bar.)
+  function rpOpen() { return false; }
   function rpSet(on) { try { localStorage.setItem('cd.rpanel', on ? '1' : '0'); } catch (er) { /* no storage */ } }
   // MESSAGES WAITING FOR CODER (the reference app: "Sent and queued messages show in gray until the reference app starts responding to them";
   // on the web, "To take a queued message back, click the ✕ on it"): at the end of the chat until Coder reads them.
@@ -5678,6 +5680,18 @@
     return ev ? '<div class="cd-wt-line">Worktree · ' + (ev.branch ? '<code>' + esc(ev.branch) + '</code> · ' : '') + '<code>' + esc(ev.path) + '</code></div>' : '';
   }
   const LOCK_IC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="locked" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  // THE CHAT'S SAVED ENVIRONMENT (owner, 2026-12-11): only for a chat started from one; a grey pill before Remote Control, and a
+  // card under it with its folders (the first is "main") and its variables' NAMES only, never their values.
+  const chatEnv = (p) => (p && p.where === 'local' && p.envId ? savedEnvs().find((x) => x.id === p.envId) || null : null);
+  function envPillHTML(p) {
+    const e = chatEnv(p); if (!e) return '';
+    const card = S.envCard ? '<div class="cd-envc" id="cdEnvCard" role="dialog" aria-label="Environment ' + esc(e.name) + '">' +
+      '<b class="cd-envc-name">' + MONITOR_IC + '<span>' + esc(e.name) + '</span></b>' +
+      '<div class="cd-envc-h">Folders</div>' + (e.folders || []).map((f, i) => '<div class="cd-envc-f" title="' + esc(f.path) + '"><span class="cd-ell">' + esc(f.label || f.path) + '</span>' + (i === 0 ? '<i>main</i>' : '') + '</div>').join('') +
+      '<div class="cd-envc-h">Environment variables</div>' + ((e.varNames || []).length ? (e.varNames || []).map((n) => '<code class="cd-envc-v">' + esc(n) + '</code>').join('') : '<div class="cd-envc-none">None</div>') +
+      '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="cd-btn-2" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
+    return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" title="Environment: ' + esc(e.name) + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
+  }
   const SHARE_IC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>';
   // (The bar shows at most 30 characters of the name, then "…"; the full name on hover and in the rename box. Owner, 2026-12-11.)
   const shortTitle = (t) => { const a = Array.from(String(t || '')); return a.length > 30 ? a.slice(0, 30).join('').trimEnd() + '…' : a.join(''); };
@@ -5704,11 +5718,11 @@
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+      envPillHTML(p) +
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
       (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<label class="cd-rc-sw-wrap"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
-      (p && (lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
@@ -9659,7 +9673,7 @@
       const a = await authPair();
       const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
       if (!si || !si.ok) { L.error = 'The desktop app could not be signed in for Local. Sign in again and retry.'; return; }
-      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder' }) });
+      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder', ...(how && how.env ? { env: how.env } : {}) }) });
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
       S.local.pick = '';
@@ -10073,7 +10087,10 @@
     const f = S.project.folder, n = localDirs(S.project.id).length;
     const name = String(f).split(/[\\/]/).filter(Boolean).pop() || f;
     return '<div class="cd-dir-wrap"><button type="button" class="cd-pick cd-dir-chip" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + ICON.doc + '<span>' + esc(name) + (n ? ' +' + n : '') + '</span></button>' +
-      (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu"><button type="button" role="menuitem" id="cdDirAdd"><b aria-hidden="true">+</b>Add another folder\u2026</button></div>' : '') + '</div>';
+      (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu">' +
+        // (THE ADDED FOLDERS, each with ✕, moved here from the side panel when it was removed, 2026-12-11.)
+        (S.project ? localDirs(S.project.id).map((d) => '<span class="cd-dir-row" title="' + esc(d) + '"><span class="cd-ell">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '">✕</button></span>').join('') : '') +
+        '<button type="button" role="menuitem" id="cdDirAdd"><b aria-hidden="true">+</b>Add another folder\u2026</button></div>' : '') + '</div>';
   }
   // LOCAL CRONS: A LOCAL CHAT'S SESSION-SCOPED SCHEDULED TASKS (2026-12-07, owner: "we gotta match claude code"; the reference
   // app's scheduled-tasks docs). Coder's cron_create, cron_delete, cron_list and schedule_wakeup are a local chat's tools again
@@ -11729,11 +11746,14 @@
     if (!deskOk(p)) return '';
     const D = S.desk || {};
     const apps = D.apps || [];
-    return '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
-      (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
-      // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
-      '<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
+    // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
+    return '<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
+      // THE BROWSER BUTTON, a globe after the terminal's (owner, 2026-12-11): opens the Browser pane as the side panel's entry did.
+      '<button type="button" class="cd-hbtn cd-term-btn cd-br-btn" data-desk="browser" id="cdBrBtn" aria-label="Browser" title="Browser (' + (/Mac/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl') + '+Shift+B)" aria-pressed="' + !!(D.br && D.br.open) + '">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
       // (No ⋮ menu any more, owner 2026-12-11: Terminal, Browser and the side panel each have their own button; shortcuts are in their hover titles.)
+      // OPEN IN ▾ LAST, after the globe (owner, 2026-12-11).
+      '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
+      (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
       ''; /* (the Browser opens from its 🌐 bubble, as on cloud chats; ⌘⇧B still does) */
   }
   const deskPaneItems = () => { const D = S.desk || {}; return [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join(''); };
@@ -12201,10 +12221,10 @@
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Manual it asks before editing files or running commands.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread">' + stepsHTML() + '</div>' +
+        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprCardHTML()) + '</div>' +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
-      composerHTML() + (GLOOPY ? '' : lprDiffHTML());
+      composerHTML() + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
   }
 
   // A PRESS THAT A REDRAW CUT IN TWO (live test, 2026-11-16: while Coder works the page redraws every 300 ms to 1 s, and a
@@ -13061,6 +13081,14 @@
     on('#cdTitleBar', 'click', startRename);
     on('#cdTitleBar', 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startRename(); } });
     on('#cdShare', 'click', () => { S.titleMenu = false; shareDialog(); });
+    on('#cdEnvPill', 'click', (e) => {
+      e.stopPropagation(); S.envCard = !S.envCard; draw();
+      if (S.envCard) {
+        const off = (ev) => { if (ev.type === 'keydown' && ev.key !== 'Escape') return; if (ev.type === 'click' && ev.target.closest && ev.target.closest('#cdEnvCard, #cdEnvPill')) return; document.removeEventListener('click', off, true); document.removeEventListener('keydown', off, true); if (S.envCard) { S.envCard = false; if (ev.type === 'keydown') ev.stopPropagation(); draw(); } };
+        document.addEventListener('click', off, true); document.addEventListener('keydown', off, true);
+      }
+    });
+    on('#cdEnvCardEdit', 'click', () => { const e = chatEnv(S.project); S.envCard = false; if (e) openEnvDialog(e.id); else draw(); });
     on('[data-fb-review]', 'click', (e) => fbAct('review', Number(e.currentTarget.dataset.fbReview)));
     on('[data-fb-send]', 'click', (e) => fbAct('send', Number(e.currentTarget.dataset.fbSend)));
     on('[data-fb-dismiss]', 'click', (e) => fbAct('dismiss', Number(e.currentTarget.dataset.fbDismiss)));
