@@ -8,6 +8,9 @@ log (81,000 lines) is in git history.
 ## 2026-12-11: All code text uses Geist Mono
 
 Every place the page shows code or commands (code blocks, the shell box, file names, the terminal, the logo feed) now uses the Geist Mono font first, the same one code blocks already used. Only the font lines changed. Test: coder/test/mono-1211.test.mjs.
+## 2026-12-11: A finished helper is two quiet lines (mockup 39)
+
+Once a helper finishes, it reads "Helper  <its task> · 13s" with a grey View transcript on the right (no green dot, no check, no step count). Under it, a small grey line counts what it did, such as "Ran 3 commands, read 1 file ›". Its steps are hidden until you click that line: a rounded box opens with one row per step ("Listed the files ›"). Clicking a row shows the command and its output in a soft grey box; long output is cut to 6 lines with "Show all N lines". While a helper runs, it looks as before.
 
 ## 2026-12-11: A helper in the chat, new look (mockup 38)
 

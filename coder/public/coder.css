@@ -2911,3 +2911,18 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-hl-ran-c { white-space: pre-wrap; overflow-wrap: anywhere; }
 #gfApp .cd-hl-kids .cd-pl-more .cd-perm-pre { background: #f0eeea; border: 0; border-radius: 6px; padding: 8px 12px; font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
 #gfApp .cd-hl-kids .cd-pl-file .cd-pl-t .cd-pl-tog { text-decoration-color: #1f1e1d; }
+
+/* A finished helper (2026-12-11, mockup 39): summary line, rounded box of steps, a step's command and output. */
+#gfApp .cd-hd { display: flex; flex-direction: column; }
+#gfApp .cd-hd .cd-hl-v { text-decoration: none; color: #8a8884; }
+#gfApp .cd-hd-sum, #gfApp .cd-hd-rh, #gfApp .cd-hd-all { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }
+#gfApp .cd-hd-sum { align-self: flex-start; margin: 0 0 2px 22px; color: #8a8884; font-size: 13px; line-height: 1.5; }
+#gfApp .cd-hd-sum:hover, #gfApp .cd-hd-rh:hover { color: #1f1e1d; }
+#gfApp .cd-hd-box { margin: 6px 0 4px 22px; border: 1px solid #ebe8e3; border-radius: 10px; background: transparent; }
+#gfApp .cd-hd-row { padding: 9px 14px; }
+#gfApp .cd-hd-row + .cd-hd-row { border-top: 1px solid #ebe8e3; }
+#gfApp .cd-hd-rh { color: #8a8884; font-size: 13.5px; }
+#gfApp .cd-hd-row.is-open .cd-hd-rh { color: #1f1e1d; }
+#gfApp .cd-hd-out { margin-top: 8px; background: #f1efeb; border: 0; border-radius: 6px; padding: 9px 12px; font: 12px/1.6 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; overflow-x: auto; }
+#gfApp .cd-hd-c, #gfApp .cd-hd-o { white-space: pre-wrap; overflow-wrap: anywhere; }
+#gfApp .cd-hd-all { margin-top: 4px; color: #6b6a66; font: 12px Inter, system-ui, sans-serif; text-decoration: underline; }
