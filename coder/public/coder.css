@@ -2926,3 +2926,28 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-hd-out { margin-top: 8px; background: #f1efeb; border: 0; border-radius: 6px; padding: 9px 12px; font: 12px/1.6 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; overflow-x: auto; }
 #gfApp .cd-hd-c, #gfApp .cd-hd-o { white-space: pre-wrap; overflow-wrap: anywhere; }
 #gfApp .cd-hd-all { margin-top: 4px; color: #6b6a66; font: 12px Inter, system-ui, sans-serif; text-decoration: underline; }
+
+/* Finished steps folded into one line (2026-12-11, mockup 40c): summary, rounded box of rows, a row's diff or command. */
+#gfApp .cd-sf { display: flex; flex-direction: column; margin: 2px 0 6px; }
+#gfApp .cd-sf-sum, #gfApp .cd-sf-rh, #gfApp .cd-sf-all { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }
+#gfApp .cd-sf-sum { align-self: flex-start; color: #8a8884; font-size: 13px; line-height: 1.5; }
+#gfApp .cd-sf-sum:hover, #gfApp .cd-sf-rh:hover { color: #1f1e1d; }
+#gfApp .cd-sf-sum .cd-bad { margin-left: 8px; }
+#gfApp .cd-sf-box { margin: 6px 0 4px; border: 1px solid #ebe8e3; border-radius: 10px; background: transparent; }
+#gfApp .cd-sf-row { padding: 9px 14px; }
+#gfApp .cd-sf-row + .cd-sf-row { border-top: 1px solid #ebe8e3; }
+#gfApp .cd-sf-rh { color: #8a8884; font-size: 13.5px; }
+#gfApp .cd-sf-row.is-open .cd-sf-rh { color: #1f1e1d; }
+#gfApp .cd-sf-rh .cd-add, #gfApp .cd-sf-rh .cd-del { margin-left: 2px; font-size: 13px; font-weight: 400; }
+#gfApp .cd-sf-rh .cd-add { color: #1f8a4c; }
+#gfApp .cd-sf-rh .cd-del { color: #c43c3c; }
+#gfApp .cd-sf-out { margin-top: 8px; background: #f1efeb; border: 0; border-radius: 6px; padding: 9px 12px; font: 12px/1.6 "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; overflow-x: auto; }
+#gfApp .cd-sf-diff { padding: 4px 0; }
+#gfApp .cd-sf-dl { display: flex; padding: 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: #6b6a66; }
+#gfApp .cd-sf-dl i { font-style: normal; color: #9a9893; min-width: 26px; flex: none; }
+#gfApp .cd-sf-dl b { font-weight: 400; width: 16px; flex: none; }
+#gfApp .cd-sf-dl.is-add { background: #e6f4ea; color: #1d5e35; }
+#gfApp .cd-sf-dl.is-del { background: #fbe9e9; color: #9a2d2d; }
+#gfApp .cd-sf-c, #gfApp .cd-sf-o { white-space: pre-wrap; overflow-wrap: anywhere; }
+#gfApp .cd-sf-all { margin: 4px 12px 0; color: #6b6a66; font: 12px Inter, system-ui, sans-serif; text-decoration: underline; }
+#gfApp .cd-sf-out:not(.cd-sf-diff) .cd-sf-all { margin-left: 0; }

@@ -4399,7 +4399,7 @@
     return null;
   }
   function groupWords(steps) {
-    const W = { bash: ['ran', 'command', 'commands', 'command'], read: ['read', 'file', 'files', 'read'], write: ['wrote', 'file', 'files', 'write'], edit: ['edited', 'file', 'files', 'edit'], notebook_edit: ['edited', 'notebook', 'notebooks', 'edit'], grep: ['searched for', 'pattern', 'patterns', 'search'], bash_search: ['searched for', 'pattern', 'patterns', 'search'], bash_list: ['listed', 'directory', 'directories', 'list'], glob: ['searched for', 'pattern', 'patterns', 'search'], lsp: ['made', 'code lookup', 'code lookups', 'lookup'], web_fetch: ['fetched', 'page', 'pages', 'fetch'], browser: ['took', 'browser step', 'browser steps', 'browser step'], sign_in: ['asked you to sign in', '', '', 'sign-in'], sign_in_saved: ['signed in with a saved login', '', '', 'sign-in'], pay: ['asked you for a card', '', '', 'card request'], pay_saved: ['filled in your saved card', '', '', 'card fill'], pay_result: ['said how the order went', '', '', 'order note'], vault: ['updated your Vault', '', '', 'Vault change'], webhook: ['worked with', 'webhook', 'webhooks', 'webhook step'], files: ['worked with', 'file', 'files', 'file step'], handoff: ['asked you to take over', '', '', 'handoff'], schedule: ['worked with', 'schedule', 'schedules', 'schedule step'], helpers: ['started', 'helper team', 'helper teams', 'helper team'], page: ['published', 'page', 'pages', 'page'], web_search: ['searched the web', '', '', 'web search'], monitor: ['checked', 'background job', 'background jobs', 'check'], monitor_start: ['started', 'monitor', 'monitors', 'monitor'], stop_job: ['stopped', 'background job', 'background jobs', 'stop'], review: ['reviewed the changes', '', '', 'review'], undo: ['undid the last job', '', '', 'undo'], setup: ['ran the setup script', '', '', 'setup'] };
+    const W = { bash: ['ran', 'command', 'commands', 'command'], read: ['read', 'file', 'files', 'read'], write: ['wrote', 'file', 'files', 'write'], create: ['created', 'file', 'files', 'write'], edit: ['edited', 'file', 'files', 'edit'], notebook_edit: ['edited', 'notebook', 'notebooks', 'edit'], grep: ['searched for', 'pattern', 'patterns', 'search'], bash_search: ['searched for', 'pattern', 'patterns', 'search'], bash_list: ['listed', 'directory', 'directories', 'list'], glob: ['searched for', 'pattern', 'patterns', 'search'], lsp: ['made', 'code lookup', 'code lookups', 'lookup'], web_fetch: ['fetched', 'page', 'pages', 'fetch'], browser: ['took', 'browser step', 'browser steps', 'browser step'], sign_in: ['asked you to sign in', '', '', 'sign-in'], sign_in_saved: ['signed in with a saved login', '', '', 'sign-in'], pay: ['asked you for a card', '', '', 'card request'], pay_saved: ['filled in your saved card', '', '', 'card fill'], pay_result: ['said how the order went', '', '', 'order note'], vault: ['updated your Vault', '', '', 'Vault change'], webhook: ['worked with', 'webhook', 'webhooks', 'webhook step'], files: ['worked with', 'file', 'files', 'file step'], handoff: ['asked you to take over', '', '', 'handoff'], schedule: ['worked with', 'schedule', 'schedules', 'schedule step'], helpers: ['started', 'helper team', 'helper teams', 'helper team'], page: ['published', 'page', 'pages', 'page'], web_search: ['searched the web', '', '', 'web search'], monitor: ['checked', 'background job', 'background jobs', 'check'], monitor_start: ['started', 'monitor', 'monitors', 'monitor'], stop_job: ['stopped', 'background job', 'background jobs', 'stop'], review: ['reviewed the changes', '', '', 'review'], undo: ['undid the last job', '', '', 'undo'], setup: ['ran the setup script', '', '', 'setup'] };
     const said = new Map(), bad = new Map();
     for (const s of steps) {
       const w = Object.prototype.hasOwnProperty.call(W, s.tool || 'bash') ? W[s.tool || 'bash'] : ['did', 'step', 'steps', 'step'];
@@ -4450,6 +4450,67 @@
     if (S.showEarlier || evs.length <= DRAW_STEPS) return 0;
     for (let i = evs.length - DRAW_STEPS; i >= 0; i--) if (evs[i].type === 'user') return i;
     return 0;
+  }
+  // A RUN OF FINISHED STEPS, FOLDED (2026-12-11, mockup 40c; the finished helper's look, helperDoneHTML): one small grey line
+  // counting them by kind; it opens a rounded box with a grey row per step ("Wrote hello.txt +1 ›", "Ran ls -la ›"), and a
+  // row opens to its diff (line numbers, red and green lines) or "$ command" and its output, long ones cut with "Show all".
+  const SF_CUT = 8;
+  function stepFoldLabel(e, r) {
+    const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
+    const first = cmd.split('\n')[0];
+    if (r && typeof r.label === 'string' && r.label) return r.label;
+    if (e.tool === 'write') return 'Wrote ' + stepFile(e);
+    if (e.tool === 'edit' || e.tool === 'notebook_edit') return 'Edited ' + (stepFile(e) || first);
+    if (e.tool === 'read') return 'Read ' + first;
+    if (!e.tool) return 'Ran ' + first;
+    return String(e.verb || 'Did') + (first ? ' ' + first : '');
+  }
+  // (Its label as HTML: a command's hidden characters marked, as on its own row (seeAll), and "+N more lines".)
+  function stepFoldLabelHTML(e, r) {
+    const cmd = String(e.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, ''), n = cmd.split('\n').length - 1;
+    if (e.tool || (r && r.label)) return esc(stepFoldLabel(e, r).slice(0, 160));
+    return 'Ran ' + seeAll(cmd.split('\n')[0].slice(0, 160)) + (n ? ' <span class="cd-cmd-lines">+' + n + ' more line' + (n === 1 ? '' : 's') + '</span>' : '');
+  }
+  function stepFoldDiff(c) {
+    const all = (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string');
+    let o = 0, n = 1;
+    const rows = [];
+    for (const l of all) {
+      const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l);
+      if (h) { o = Number(h[1]); n = Number(h[2]); continue; }
+      if (c.kind === 'create') { rows.push(['add', n++, l.replace(/^\+/, '')]); continue; }
+      if (l[0] === '\\') continue;
+      const kind = l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : 'same';
+      rows.push([kind, kind === 'add' ? n++ : kind === 'del' ? o++ : (o++, n++), l.slice(1)]);
+    }
+    return rows;
+  }
+  function stepFoldRow(e, r, failed, rk) {
+    const open = !!S.open[rk], c = changeOf(r), all = !!S.open[rk + ':all'];
+    const counts = c && !c.big ? ' <span class="cd-add">+' + (Number(c.add) || 0) + '</span>' + (c.kind === 'update' ? ' <span class="cd-del">−' + (Number(c.del) || 0) + '</span>' : '') : '';
+    let body = '';
+    if (open) {
+      const rows = c && !c.big ? stepFoldDiff(c) : null;
+      if (rows && rows.length) {
+        const shown = all ? rows : rows.slice(0, SF_CUT);
+        body = '<div class="cd-sf-out cd-sf-diff">' + shown.map(([k, num, t]) => '<div class="cd-sf-dl is-' + k + '"><i>' + num + '</i><b>' + (k === 'add' ? '+' : k === 'del' ? '−' : ' ') + '</b><span>' + esc(t) + '</span></div>').join('') +
+          (shown.length < rows.length ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + rows.length + ' lines</button>' : '') + '</div>';
+      } else {
+        const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
+        const lines = r && String(r.output || '').trim() ? noColor(String(r.output)).replace(/\s+$/, '').split('\n') : [];
+        const cut = !all && lines.length > SF_CUT;
+        body = '<div class="cd-sf-out">' + (!e.tool ? '<div class="cd-sf-c">$ ' + seeAll(cmd) + '</div>' : '') + (lines.length ? '<div class="cd-sf-o">' + esc((cut ? lines.slice(0, SF_CUT) : lines).join('\n')) + '</div>' : e.tool ? '<div class="cd-sf-o">(no output)</div>' : '') +
+          (cut ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
+      }
+    }
+    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + counts + (failed ? ' <span class="cd-bad">failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + body + '</div>';
+  }
+  function stepFoldHTML(steps, results, kindOf, isBad) {
+    const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = !!S.open[k];
+    const kind = (e) => { const t = kindOf(e), c = changeOf(results[e.id]); return t === 'write' && c && c.kind === 'create' ? 'create' : t; };
+    const words = groupWords(steps.map(([e, i]) => ({ tool: kind(e), failed: isBad(e, i), file: stepFile(e) })));
+    return '<div class="cd-sf' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-sum" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '">' + esc(words.line) + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span>' + (words.failed ? '<span class="cd-bad">' + esc(words.failed) + '</span>' : '') + '</button>' +
+      (open ? '<div class="cd-sf-box">' + steps.map(([e, i]) => stepFoldRow(e, results[e.id], isBad(e, i), k + ':' + String(e.id || i))).join('') + '</div>' : '') + '</div>';
   }
   function stepsHTML() {
     const out = [];
@@ -4518,8 +4579,18 @@
       const shown = todoShown(items);
       return '<div class="cd-todo' + (open ? '' : ' is-shut') + '"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="' + open + '" title="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · ' + items.filter((x) => x && x.status === 'done').length + '/' + items.length + ' done</span></b></button>' + (open ? shown.map(todoItemHTML).join('') + (items.length > shown.length ? '<div class="cd-todo-more">+ ' + (items.length - shown.length) + ' more</div>' : '') : '') + '</div>';
     };
+    // (A step's kind for the summary line: a saved sign-in or card, a terminal search or listing, a new file "created".)
+    const kindOf = (e) => { const r = results[e.id]; if (e.tool === 'sign_in' && r && r.saved === true) return 'sign_in_saved'; if (e.tool === 'pay' && r && (r.saved === true || /^Filled your saved /.test(String(r.label || '')))) return 'pay_saved'; if (e.tool === 'pay' && ((r && r.receipt === true) || /^(Paid|Not paid)$/.test(String(e.verb || '')))) return 'pay_result'; if (!e.tool && e.monitor !== true && typeof bashSearch === 'function' && bashSearch(e.command)) return 'bash_' + bashSearch(e.command).kind; if (!e.tool && e.monitor === true) return 'monitor_start'; return e.tool || ''; };
+    // FINISHED STEPS FOLD INTO ONE LINE (2026-12-11, mockup 40c, as a finished helper's): a run of finished steps is one small
+    // grey line ("Ran 2 commands, edited 1 file ›"); steps still running, waiting, or never run are drawn as before.
+    const doneStep = (e, i) => { const st = stateOf(e, i); return (st === 'ok' || st === 'bad' || st === 'bgend') && !neverRan(results[e.id]); };
     const flush = () => {
       if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
+      if (!GLOOPY && !kidNow) {
+        let k = 0; while (k < group.length && doneStep(group[k][0], group[k][1])) k++;
+        if (k) { out.push(stepFoldHTML(group.slice(0, k), results, kindOf, (e, i) => stateOf(e, i) === 'bad')); group = group.slice(k); }
+        if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
+      }
       if (group.length === 1) {
         const [e, i] = group[0], st = stateOf(e, i), key = String(e.id || i);
         // ONE FINISHED COMMAND, FOLDED (2026-11-16, the reference app on the web's "Ran a command ›"): opened with a click.
@@ -4538,8 +4609,7 @@
         // The line names each kind of step and what failed, as the reference app's does (groupWords).
         // A sign-in Gloopy did with a saved login, with no card (2026-11-09), is said so, not "asked you to sign in"; a saved card
         // that filled itself in, or Gloopy saying how an order went, is not "asked you for a card" (live test, 2026-11-13).
-        const kindOf = (e) => { const r = results[e.id]; if (e.tool === 'sign_in' && r && r.saved === true) return 'sign_in_saved'; if (e.tool === 'pay' && r && (r.saved === true || /^Filled your saved /.test(String(r.label || '')))) return 'pay_saved'; if (e.tool === 'pay' && ((r && r.receipt === true) || /^(Paid|Not paid)$/.test(String(e.verb || '')))) return 'pay_result'; if (!e.tool && e.monitor !== true && typeof bashSearch === 'function' && bashSearch(e.command)) return 'bash_' + bashSearch(e.command).kind; return e.tool || ''; };
-        const words = groupWords(group.map(([e, i]) => ({ tool: !e.tool && e.monitor === true ? 'monitor_start' : kindOf(e), failed: stateOf(e, i) === 'bad', file: stepFile(e) })));
+        const words = groupWords(group.map(([e, i]) => ({ tool: kindOf(e), failed: stateOf(e, i) === 'bad', file: stepFile(e) })));
         out.push('<div class="cd-group' + (shut ? ' is-shut' : '') + '">' +
           '<button type="button" class="cd-group-head" data-group="' + esc(gk) + '">' + esc(words.line) + ' <span class="cd-caret">' + (shut ? '▸' : '▾') + '</span>' + (words.failed ? '<span class="cd-bad">' + esc(words.failed) + '</span>' : '') + '</button>' +
           (shut ? '' : '<div class="cd-group-box">' + group.map(([e, i]) => cmdHTML(e, results[e.id], stateOf(e, i), String(e.id || i))).join('') + '</div>') +
@@ -5096,7 +5166,8 @@
   }
   function aiMetaHTML(e, i) {
     const k = String(e.at || i), t = (S.rated || {})[k] || '';
-    return filesBoxHTML(i) + '<div class="cd-meta cd-meta-a">' +
+    // (No changed-files box under the answer since 2026-12-11, mockup 40c: the steps' summary line says it.)
+    return '<div class="cd-meta cd-meta-a">' +
       '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' +
       '<button type="button" class="cd-meta-b" data-rate="up" data-rate-k="' + esc(k) + '" aria-label="Good answer" aria-pressed="' + (t === 'up') + '" title="Good answer">' + META_ICON.up + '</button>' +
       '<button type="button" class="cd-meta-b" data-rate="down" data-rate-k="' + esc(k) + '" aria-label="Bad answer" aria-pressed="' + (t === 'down') + '" title="Bad answer">' + META_ICON.down + '</button>' +

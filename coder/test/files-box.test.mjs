@@ -37,7 +37,8 @@ test("the files of a turn: writes, edits and a command's files, added up per fil
 test("the code: Coder's only, its CSS under #gfApp, See all opens See changes, Undo restores code only", () => {
   const js = read("public/coder.js"), css = read("public/coder.css");
   assert.match(js, /\(GLOOPY \? '' : aiMetaHTML\(e, i\)\)/);
-  assert.match(js, /function aiMetaHTML\(e, i\) \{\n.*\n    return filesBoxHTML\(i\) \+/);
+  // (No box under the answer since 2026-12-11, mockup 40c: the steps' folded line says it. stepfold-1211.)
+  assert.doesNotMatch(js, /return filesBoxHTML\(i\) \+/);
   assert.match(js, /rewind\(Number\(e\.currentTarget\.dataset\.filesUndo\), 'code', \{ undo: true \}\)/);
   assert.match(js, /\[data-files-all\]', 'click', \(\) => \{ S\.showChanges = true; loadChanges\(\)/);
   for (const l of css.slice(css.indexOf("THE CHANGED-FILES BOX")).split("\n").filter((l) => /\{/.test(l) && !/^\s*@/.test(l))) assert.match(l, /#gfApp/, l);
@@ -100,33 +101,14 @@ const turn = (at) => [
   { type: "done", text: "Added the hello page.", at: at - 30000 },
 ];
 
-test("in the page: the box, its rows, Undo and See all", { skip: !chromium && "Playwright's Chromium is not installed" }, async () => {
+test("in the page: no box under the answer; the folded steps line says Created 2 files (2026-12-11, mockup 40c)", { skip: !chromium && "Playwright's Chromium is not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const at = Date.now();
-    const { page, st, errors } = await openPage(browser, { width: 900, events: turn(at), commits: [{ turn: 1, sha: "abc", edited: ["public/hello.html"], tracked: true }] });
-    await page.waitForSelector("#gfApp .cd-fbox");
-    assert.equal(await page.textContent("#gfApp .cd-fbox-head span"), "Created 2 files");
-    assert.deepEqual(await page.$$eval("#gfApp .cd-fbox-n", (a) => a.map((x) => [x.textContent, x.title])), [["hello.html", "public/hello.html"], ["hello.css", "public/hello.css"]]);
-    assert.equal(await page.textContent("#gfApp .cd-fbox-row .cd-add"), "+12");
-    assert.equal(await page.$("#gfApp .cd-fbox-all"), null);
-    if (SHOT) await (await page.$("#gfApp .cd-fbox")).screenshot({ path: SHOT });
-    await page.click("#gfApp .cd-fbox-undo");
-    await page.waitForFunction(() => !document.querySelector("#gfApp .cd-sure"));
-    await page.waitForTimeout(300);
-    assert.deepEqual(st.rewound, { turn: 1, code: true, chat: false, undo: true }, "the Undo button asks for an undo's wording");
+    const { page, errors } = await openPage(browser, { width: 900, events: turn(at), commits: [{ turn: 1, sha: "abc", edited: ["public/hello.html"], tracked: true }] });
+    await page.waitForSelector("#gfApp .cd-sf-sum");
+    assert.equal((await page.textContent("#gfApp .cd-sf-sum")).replace(/\s+/g, " ").trim(), "Created 2 files ›");
+    assert.equal(await page.$("#gfApp .cd-fbox"), null);
     assert.deepEqual(errors, []);
-    await page.context().close();
-
-    // Four files: two rows and See all, which opens See changes; no code to restore: no Undo.
-    const four = [{ type: "user", text: "x", at: at - 9000 }, ...w("1", "write", "a.js", "create", 1, 0), ...w("2", "edit", "b.js", "update", 1, 1), ...w("3", "edit", "c.js", "update", 2, 0), ...w("4", "edit", "d.js", "update", 0, 2), { type: "done", text: "ok", at: at - 1000 }];
-    const p2 = await openPage(browser, { events: four, commits: [] });
-    await p2.page.waitForSelector("#gfApp .cd-fbox");
-    assert.equal(await p2.page.textContent("#gfApp .cd-fbox-head span"), "Changed 4 files");
-    assert.equal((await p2.page.$$("#gfApp .cd-fbox-row")).length, 2);
-    assert.equal(await p2.page.$("#gfApp .cd-fbox-undo"), null);
-    await p2.page.click("#gfApp .cd-fbox-all");
-    await p2.page.waitForSelector("#cdChanges[aria-pressed=true]");
-    await p2.page.context().close();
   } finally { await browser.close(); }
 });

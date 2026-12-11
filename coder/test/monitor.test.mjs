@@ -142,6 +142,6 @@ test("CD381c the page shows a monitor's step with the eye, and each event with t
   assert.equal(groupWords([{ tool: "monitor_start" }, { tool: "monitor_start" }, { tool: "" }]).line, "Started 2 monitors, ran 1 command");
   assert.equal(groupWords([{ tool: "monitor" }]).line, "Checked 1 background job");
   // (Any other step's kind is its tool, by kindOf, since Gloopy's chat merged in, 2026-11-13.)
-  assert.match(src, /tool: !e\.tool && e\.monitor === true \? 'monitor_start' : kindOf\(e\)/);
+  assert.match(src, /if \(!e\.tool && e\.monitor === true\) return 'monitor_start';/);
   assert.match(src, /return 'pay_result'; [^\n]*return e\.tool \|\| ''; \};/);
 });

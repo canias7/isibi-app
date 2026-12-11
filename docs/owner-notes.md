@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: Finished steps fold into one line (mockup 40c)
+
+In Coder's chat, a run of finished steps (writing, editing, commands, reads, any tool) is now one small grey line such as "Created 1 file" or "Edited 1 file, ran 1 command", the same look as a finished helper. Coder's words between steps start a new line. Clicking it opens a rounded box with one row per step ("Wrote hello.txt +1", "Edited app.py +3 −2", "Ran ls -la"); clicking a row shows the change (numbered lines, red for removed, green for added) or the command and its output, long ones cut with "Show all N lines". The "Created N files" card under the answer is gone. Questions waiting for Yes/No, denied steps and a step still running look as before. Test: coder/test/stepfold-1211.test.mjs.
+
 ## 2026-12-11: All code text uses Geist Mono
 
 Every place the page shows code or commands (code blocks, the shell box, file names, the terminal, the logo feed) now uses the Geist Mono font first, the same one code blocks already used. Only the font lines changed. Test: coder/test/mono-1211.test.mjs.

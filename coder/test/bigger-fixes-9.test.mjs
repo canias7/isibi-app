@@ -66,7 +66,7 @@ test("F9-1 a step waiting for your yes shows only its card, reading 'Run …', n
     assert.match(wait, /Waiting for your approval/);
     assert.equal(await page.$(".cd-cmd.is-wait"), null, "no second row for the waiting step");
     assert.doesNotMatch(await page.textContent(".cd-chat, body"), /Ran npm test/);
-    const head = await page.textContent(".cd-group-head");
+    const head = await page.textContent(".cd-sf-sum");
     assert.match(head, /\b2\b/, head);
     assert.doesNotMatch(head, /\b3\b/, head);
     assert.deepEqual(errors, []);
