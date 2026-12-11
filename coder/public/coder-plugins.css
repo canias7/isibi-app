@@ -79,7 +79,7 @@
 .cpx-modal .cpx-go:hover { background: #33322f; }
 @media (max-width: 520px) { .cpx-modal .cpx-prow { flex-wrap: wrap; } .cpx-modal .cpx-acts { margin-left: 44px; } .cpx-modal .cpx-cfgrow { flex-direction: column; align-items: stretch; } }
 @media (max-width: 520px) { #gfApp .cpx-show, #gfApp .cpx-url { padding-left: 16px; } #gfApp .cpx-body { margin-left: 16px; } }
-@media (prefers-color-scheme: dark) {
+@media (--gf-dark) {
   #gfApp .cpx-card { background: #262624; border-color: #3a3936; }
   #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }
   #gfApp .cpx-name span { color: #c9c6bf; }

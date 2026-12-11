@@ -265,6 +265,7 @@ async function open(browser, id, { data, ds = null, w = 1280, h = 800, dark = fa
   const n = t.normalize(data || t.sample);
   assert.ok(!n.error, n.error);
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
+  if (dark) await page.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   // (Only the .xlsx maker loads from the network: a small stand-in here, so the test needs no network.)

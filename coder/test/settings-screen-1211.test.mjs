@@ -143,7 +143,7 @@ test("settings: old addresses redirect to sections; Plugins opens Skills; Sign o
     await page.selectOption("#cdSetTheme", "dark");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(43, 42, 39)");
-    await page.selectOption("#cdSetTheme", "system");
+    await page.selectOption("#cdSetTheme", "light");
     assert.equal(await page.evaluate(() => localStorage.getItem("gf_theme")), null);
     await page.click('.cd-set-item[data-set="profile"]');
     await page.click("#cdSetOut");

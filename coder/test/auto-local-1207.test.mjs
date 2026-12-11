@@ -165,6 +165,7 @@ const LOCALP = { id: "local-auto1", name: "shop-front", repo: "", title: "Fix th
 
 async function site(browser, { autoOff = false, dark = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
+  if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   await ctx.addInitScript(bridge());
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {

@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: Light and Dark only, Light by default
+
+Settings, Appearance now offers just Light and Dark; Match system is gone. When nothing is chosen the app is Light, even when the computer is set to dark mode, and anyone who had Match system saved is moved to Light. Picking Dark stays after a reload, and it is applied before the page is first drawn, so there is no flash of the wrong colours. The desktop and phone apps already opened light, so they did not change. Tests: coder/test/theme-1211.test.mjs, and the tests that take dark screenshots now choose Dark instead of setting the computer to dark.
+
 ## 2026-12-11: The files a turn changed are one card (mockup 41de)
 
 Under Coder's answer, the files it made or changed are now in one outlined card with rounded corners and no fill, instead of a separate box per file. The top line says what happened in plain words ("Created 3 files", "Changed 2 files", or "Created 1 file and changed 2 files") with one Undo on the right, which puts the code back as it was before your message, as before. Under a thin line, each file has its own row: a small grey file icon, the name, and the lines added in green and removed in red on the right. No Undo on each row and no lines between rows. The last line is the total, for example "Total +100 −5". Tests: coder/test/filescard-1211.test.mjs, and files-box updated.

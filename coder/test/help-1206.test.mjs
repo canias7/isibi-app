@@ -88,6 +88,7 @@ const LOCAL = { id: "local-shop1", name: "shop", repo: "", title: "", base: "", 
 
 async function site(browser, { desktop = true, dark = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
+  if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://gofarther.test" });
   if (desktop) await ctx.addInitScript(BRIDGE);
   const errors = [], api = [];

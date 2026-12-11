@@ -1726,15 +1726,15 @@
     };
     paint();
   }
-  const THEMES = [['system', 'Match system', 'Light or dark, as your computer is set.'], ['light', 'Light', ''], ['dark', 'Dark', '']];
+  const THEMES = [['light', 'Light', ''], ['dark', 'Dark', '']];
   function showAppearance() {
     const { wrap, box, close } = setSection('Appearance', 'cd-set-appear');
     PAGE.mount(wrap, 'appearance', () => close());
     const T = window.gfTheme;
     const paint = () => {
-      const now = T ? T.get() : 'system';
+      const now = T ? T.get() : 'light';
       box.innerHTML = '<div class="cd-set-card cd-set-rows">' +
-        '<label class="cd-set-row"><span><b>Theme</b><br>' + esc(THEMES.find((t) => t[0] === now)[2] || 'Saved on this device.') + '</span>' +
+        '<label class="cd-set-row"><span><b>Theme</b><br>' + esc((THEMES.find((t) => t[0] === now) || THEMES[0])[2] || 'Saved on this device.') + '</span>' +
         '<select id="cdSetTheme" aria-label="Theme">' + THEMES.map(([v, l]) => '<option value="' + v + '"' + (v === now ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label></div>';
       box.querySelector('#cdSetTheme').onchange = (e) => { if (T) T.set(e.currentTarget.value); paint(); };
     };

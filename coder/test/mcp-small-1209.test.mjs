@@ -166,6 +166,7 @@ function runnerFor(mcp) {
 }
 async function site(browser, runner, { dark = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block", deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light", userAgent: "Mozilla/5.0 GoFartherDesktop/1.0 Chrome" });
+  if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   await ctx.addInitScript(BRIDGE);
   const errors = [];
   await ctx.exposeBinding("__runner", (_s, o) => runner(o));
@@ -294,6 +295,7 @@ test("MS9 Settings shows the largest connector answer and saves it", skip, async
   await withBrowser(async (browser) => {
     for (const dark of [false, true]) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light" });
+      if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
       const saved = [];
       await ctx.route("https://gofarther.test/**", async (route) => {
         const req = route.request(), u = new URL(req.url());
