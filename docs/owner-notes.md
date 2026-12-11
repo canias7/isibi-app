@@ -11,6 +11,12 @@ When Coder loads a skill, the step now folds into the same small grey line as ev
 
 The Workflow permission ask now has the same three-line layout as the file and helper asks: the icon, bold "Workflow" and the workflow's name, with "Show script" on the right (it opens the script in the soft grey code box and becomes "Hide script"); then "Let Coder run this workflow?"; then "Yes" and "No, and tell Coder what to do differently"; then "Waiting for your approval". Yes and No send the same answer as Allow and Deny did. Tests: coder/test/wfask-1211.test.mjs.
 
+## 2026-12-11: Plan card has two choices; soft grey code; "Needs your input" highlighted (mockups 41-two, 41-grey, codeword 6, 41y, 42q)
+
+The plan card now asks "Would you like to proceed?" with just two buttons: "Yes, and use Auto" (black) and "No, keep planning". The old "manually approve edits" choice is gone, since Manual no longer exists. The "Tell Coder what to change" box shows a live N/2000 count, and the hint line under it stays. After "No, keep planning", the card's last line reads "Kept planning" in black bold and "· still in Plan" in grey, no longer red.
+
+Code blocks in Coder's answers and in the plan are now a soft grey box (no dark box), with long lines wrapping instead of a sideways scrollbar. Code inside a sentence is bold black on a light grey highlight. On the question card's waiting line, only the words "Needs your input" get a soft yellow highlighter. The dark theme was made again from these colours. Tested in Chromium: test/plancode-1211.test.mjs.
+
 ## 2026-12-11: The files a turn changed are one card (mockup 41de)
 
 Under Coder's answer, the files it made or changed are now in one outlined card with rounded corners and no fill, instead of a separate box per file. The top line says what happened in plain words ("Created 3 files", "Changed 2 files", or "Created 1 file and changed 2 files") with one Undo on the right, which puts the code back as it was before your message, as before. Under a thin line, each file has its own row: a small grey file icon, the name, and the lines added in green and removed in red on the right. No Undo on each row and no lines between rows. The last line is the total, for example "Total +100 −5". Tests: coder/test/filescard-1211.test.mjs, and files-box updated.

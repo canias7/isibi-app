@@ -6495,7 +6495,8 @@ test("GL126 (2026-11-12) nothing in the chat scrolls it sideways (owner: \"fix t
         return { log: [log.scrollWidth, log.clientWidth], pre: [pre.scrollWidth, pre.clientWidth], codeLines: code.getClientRects().length };
       });
       assert.ok(m.log[0] <= m.log[1], w + " px wide: the chat scrolls sideways " + JSON.stringify(m));
-      assert.ok(m.pre[0] > m.pre[1], w + " px wide: a code block scrolls inside itself " + JSON.stringify(m));
+      // (Since 2026-12-11, codeword option 6: a code block wraps its long lines, no scrollbar of its own.)
+      assert.ok(m.pre[0] <= m.pre[1] + 1, w + " px wide: a code block wraps " + JSON.stringify(m));
       assert.ok(m.codeLines > 1, w + " px wide: the long code wraps " + JSON.stringify(m));
       await page.close();
     }

@@ -95,9 +95,9 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-proj select { color: #ebedef }
 .cd-branch { color: #8a919d }
 .cd-bubble { background: #dee1e4; color: #212121 }
-.cd-ai code, .cd-done code { background: #33322f }
+.cd-ai code, .cd-done code { background: #33312f; color: #ededed }
 .cd-ai a, .cd-done a, .cd-gh a { color: #a5e8e3 }
-.cd-pre { background: #e0e2e5; color: #1e2124 }
+.cd-pre { background: #31302e; color: #d6d6d6 }
 .cd-step { border: 1px solid #4a4743; background: #252525 }
 .cd-step-row { color: #8a919d }
 .cd-step-row:hover:not(:disabled) { background: #2b2a28 }
@@ -252,6 +252,7 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-ask-go kbd { color: #808080 }
 .cd-ask-wait { color: #c5c5c5; border-left: 2px solid #dddddd }
 .cd-ask-hint { color: #818181 }
+.cd-ask-need { background: #3e3d39 }
 .cd-ask-wait.is-counting { color: #dd7f77 }
 .cd-secret { border: 1px solid #4d4b46; background: #2b2b28 }
 .cd-secret-icon { background: #e1e0df; color: #212121 }
@@ -526,6 +527,8 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-perm-done { color: #bbb7b3 }
 .cd-perm-ok { color: #a4e6bd }
 .cd-perm-no { color: #d96e68 }
+.cd-perm-no.cd-plan-kept { color: #ebebeb }
+.cd-plan-still { color: #85837f }
 .cd-perm.cd-plan { border-color: #4d4b45; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(31, 30, 29, 0.05) }
 .cd-perm.cd-plan.is-live { border-color: #4d4b45; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(31, 30, 29, 0.06) }
 .cd-plan .cd-perm-head { color: #85837f }
@@ -534,7 +537,7 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-plan-body h4 { color: #85837f }
 .cd-plan-body h4:first-child { border-bottom: 1px solid #46433f; color: #ecebeb }
 .cd-plan-body li::marker { color: #85837f }
-.cd-plan-body code { background: #302f2d }
+.cd-plan-body code { color: #ededed; background: #33312f }
 .cd-plan .cd-perm-q { border-top: 1px solid #46433f; color: #a3a29e }
 .cd-plan-keys { color: #86847f }
 .cd-plan .cd-perm-opt[data-perm-choice=acceptEdits] { background: #e1e0df; border-color: #e2e1e0; color: #212121 }

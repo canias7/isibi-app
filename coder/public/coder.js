@@ -207,7 +207,7 @@
   const askCnt = (v) => String((v || '').length) + '/' + ASK_BOX_MAX;
   const askNoteAt = (picked) => (picked || []).find((x) => x !== '__other') || null;
   const askNoteHTML = (q, a, sent) => '<span class="cd-ask-box cd-ask-nbox"><textarea class="cd-ask-note" rows="1" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.notes || '') + '</textarea><span class="cd-ask-cnt">' + askCnt(a.notes) + '</span></span>';
-  const ASK_NEEDS = 'Needs your input<span class="cd-ask-hint"> · answer above to continue</span>';
+  const ASK_NEEDS = '<span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span>';
   const askWaitHTML = (pid) => { const c = askWaitLabel(pid); return '<div class="cd-ask-wait' + (c ? ' is-counting' : '') + '">' + (c || ASK_NEEDS) + '</div>'; };
   function askTick() {
     if (GLOOPY) return;
@@ -4790,7 +4790,7 @@
             (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
         }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
-          (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue</span></div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
+          (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
         // ONE LINE ONCE ANSWERED (the owner, 2026-12-11, approved mockup 35c): an answered or skipped card becomes one quiet line
         // per question, its tag, the question, the answer in bold and a green check, with "Show" opening the full card in a
         // popup over the page. The chat never grows, so what comes after never moves. Old chats too.
@@ -8444,8 +8444,7 @@
   function isHelperAsk(e) { return !!(e && e.agent && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   function helperAskQ(cmd) { const w = String(cmd || '').trim().split(/\s+/)[0] || ''; return /^(rg|grep|ag|ack|find|fd|ls|tree|git\s*grep)$/.test(w) ? 'Let the helper search the code?' : /^(cat|head|tail|less|wc|sed)$/.test(w) ? 'Let the helper read this file?' : 'Let the helper run this command?'; }
   function isEditCard(e) { return isHelperAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script)) && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
-  // THE PLAN CARD'S CHOICES (the owner, 2026-12-08, matching the reference app's approval prompt): "Yes, and use Auto",
-  // "Yes, manually approve edits" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
+  // THE PLAN CARD'S CHOICES (the owner, 2026-12-11, mockup 41-two): "Yes, and use Auto" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
   // clears the planning conversation and names how much of the context the planning used. A helper's plan: the reference
   // app's two choices, "Yes, and switch to default (ask each time) for this session" and "No" (Manual is Coder's default).
   // (Auto switched off in Settings: no Auto choice, as the reference app's "If auto mode isn't available".)
@@ -8457,12 +8456,8 @@
     if (e.agent) return [['acceptEdits', 'Yes, and switch to Auto for this session'], ['no', 'No']];
     // (MANUAL IS GONE, owner 2026-12-11: a local chat's plan has one Yes, into Auto, which follows the Tools page.)
     if (isLocalChat()) return [...(planClearOn(e) ? [['clearManual', 'Yes, clear context (planning used ' + planCtxPct(e) + '%) and use Auto']] : []), ['acceptEdits', 'Yes, and use Auto'], ['no', 'No, keep planning']];
-    const auto = !S.autoOff;
-    const o = [];
-    if (planClearOn(e)) o.push([auto ? 'clearAuto' : 'clearManual', 'Yes, clear context (planning used ' + planCtxPct(e) + '%) and ' + (auto ? 'use Auto' : 'manually approve edits')]);
-    if (auto) o.push(['auto', 'Yes, and use Auto']);
-    o.push(['acceptEdits', 'Yes, manually approve edits'], ['no', 'No, keep planning']);
-    return o;
+    // (Two buttons, owner 2026-12-11, mockup 41-two: the old "manually approve edits" choice is gone with Manual.)
+    return [['acceptEdits', 'Yes, and use Auto'], ['no', 'No, keep planning']];
   }
   function permOptions(e) {
     // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
@@ -8517,7 +8512,7 @@
     if (ans.hook === true) return (c === 'yes' ? '<span class="cd-perm-ok">✓ ' + (e.tool === 'plan' ? 'Approved' : 'Allowed') + '</span>' : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : '✕ ' + (e.tool === 'plan' ? 'Not approved' : 'Not allowed')) + '</span>') + ' · by your PermissionRequest hook';
     // (The chosen mode on the status line, 2026-12-08: Auto, or Manual (or the mode a scheduled task started the chat in); a
     // clear-context approval says the conversation was cleared.)
-    if (e.tool === 'plan') return c === 'auto' || c === 'acceptEdits' ? '<span class="cd-perm-ok">✓ Approved · ' + (GLOOPY ? (c === 'auto' ? 'Auto' : 'Accept edits') : c === 'auto' ? 'Auto' : typeof isLocalChat === 'function' && isLocalChat() ? planOffName() : 'Auto') + (ans.clear === true ? ' · context cleared' : '') + '</span>' + note : c === 'no' ? '<span class="cd-perm-no">' + (e.agent ? '✕ Not approved' : 'Kept planning') + '</span>' + (GLOOPY || e.agent ? '' : ' · still in Plan') + note : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
+    if (e.tool === 'plan') return c === 'auto' || c === 'acceptEdits' ? '<span class="cd-perm-ok">✓ Approved · ' + (GLOOPY ? (c === 'auto' ? 'Auto' : 'Accept edits') : c === 'auto' ? 'Auto' : typeof isLocalChat === 'function' && isLocalChat() ? planOffName() : 'Auto') + (ans.clear === true ? ' · context cleared' : '') + '</span>' + note : c === 'no' ? '<span class="cd-perm-no' + (e.agent ? '' : ' cd-plan-kept') + '">' + (e.agent ? '✕ Not approved' : 'Kept planning') + '</span>' + (GLOOPY || e.agent ? '' : '<span class="cd-plan-still"> · still in Plan</span>') + note : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
     if (c === 'yes') return '<span class="cd-perm-ok">✓ Allowed</span>' + note;
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">✓ Allowed · Accept edits from now on</span>';
     if (c === 'always') return '<span class="cd-perm-ok">✓ Allowed</span> · won\'t ask again for ' + (e.rules || []).map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ');
@@ -8812,7 +8807,7 @@
         ? '<p class="cd-perm-q">' + (plan ? 'Would you like to proceed?' : 'Do you want to proceed?') + '</p>' +
           '<div class="cd-perm-opts">' + opts.map(([c, label], k) => '<button type="button" class="cd-perm-opt' + (c === 'no' ? ' is-no' : '') + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '"' + (planShort[c] ? ' aria-label="' + esc(label) + '"' : '') + (sent ? ' disabled' : '') + '><kbd>' + (k + 1) + '</kbd><span>' + (planShort[c] || label) + '</span></button>').join('') + '</div>' +
           // (No note on a page fetch's card, as the reference app's: "WebFetch and browser prompts don't offer the field"; 2026-11-14.)
-          (e.tool === 'web_fetch' ? '' : '<input type="text" class="cd-perm-note" data-perm-note="' + esc(e.pid) + '" value="' + esc(note) + '" maxlength="2000" autocomplete="off" placeholder="' + (plan ? 'Tell Coder what to change' : 'Add a note for Coder (optional)') + '"' + (sent ? ' disabled' : '') + '>') +
+          (e.tool === 'web_fetch' ? '' : (plan ? '<div class="cd-pl-tellwrap cd-plan-notewrap">' : '') + '<input type="text" class="cd-perm-note" data-perm-note="' + esc(e.pid) + '" value="' + esc(note) + '" maxlength="2000" autocomplete="off" placeholder="' + (plan ? 'Tell Coder what to change' : 'Add a note for Coder (optional)') + '"' + (sent ? ' disabled' : '') + '>' + (plan ? '<span class="cd-pl-count" aria-hidden="true">' + String(note).length + '/2000</span></div>' : '')) +
           (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '')
         : ans ? '<div class="cd-perm-done">' + permDone(e, ans) + '</div>' : '') +
       // (The plan card's keys, 2026-12-08, as the reference app's prompt: the mode key approves into Auto, Esc keeps planning,
@@ -8979,7 +8974,7 @@
       '<div class="cd-perm-head"><span class="cd-perm-ic">' + (url ? ICON.globe.replace('width="26" height="26"', 'width="14" height="14"') : ICON.term) + '</span><b>' + head + '</b>' + (dn ? '<span class="cd-perm-dn" title="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' + sub +
       (e.tool ? '<p class="cd-el-from">While using ' + esc(String(e.tool)) + '</p>' : '') + body +
       (live ? '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
-    '</div>' + (live ? '<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
+    '</div>' + (live ? '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span></div>' : '');
   }
   // (A field's message under it: the reference app's words for what is wrong, or none.)
   function elFieldSay(f, t) { const p = f.querySelector('.cd-el-err'); if (p) { p.textContent = t; p.hidden = !t; } f.classList.toggle('is-bad', !!t); }
@@ -13658,7 +13653,9 @@
       if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); answerPerm(pid, 'no'); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); S.permNotes = { ...(S.permNotes || {}), [pid]: '' }; answerPerm(pid, 'no'); }
     });
-    on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value }; });
+    on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value };
+      // (The plan card's box counts like the No box, "N/2000". Owner, 2026-12-11, mockup 41-two.)
+      const c = e.currentTarget.parentElement && e.currentTarget.parentElement.querySelector('.cd-pl-count'); if (c) { const n = e.currentTarget.value.length; c.textContent = n + '/2000'; c.classList.toggle('is-full', n >= 2000); } });
     on('[data-perm-note]', 'keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
     // THE PLAN, EDITED ON ITS CARD BEFORE IT IS APPROVED (the reference app's "edit it directly before the reference app proceeds"; the owner,
     // 2026-11-14): Edit plan opens it as text; what is typed is kept for the answer.

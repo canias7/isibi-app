@@ -372,7 +372,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   let h = html(S0);
   assert.match(h, /^<div class="cd-ask is-live is-many" data-ask="0">/);
   assert.match(h, /<button type="button" class="cd-ask-skip" data-ask-skip="0">Skip<\/button><button type="button" class="cd-ask-go" data-ask-go="0">Submit answers <kbd>Ctrl ↵<\/kbd><\/button>/);
-  assert.match(h, /<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue<\/span><\/div>$/);
+  assert.match(h, /<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input<\/span><span class="cd-ask-hint"> · answer above to continue<\/span><\/div>$/);
   assert.deepEqual(S0.ask.answers.map((x) => x.picked), [[], []], "nothing starts chosen (owner, 2026-12-07)");
   assert.doesNotMatch(h, / checked/, "no option is checked when the card opens");
   assert.match(h, /maxlength="2000"/, "the Other box takes 2,000 characters, as its count shows (2026-12-11)");
@@ -414,7 +414,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   assert.deepEqual(helpers.askQuestions({ type: "question", text: "Pick?", options: [{ label: "" }, { label: "B" }] })[0].options.map((o) => o.label), ["B"]);
   // Live while the job runs and it is unanswered; an older card (no pid) as before.
   assert.match(ui, /const ans = \(typeof cardAns === 'function' \? cardAns\(e\) : e && e\.pid \? S\.events\.find\(\(y\) => y\.type === 'permanswer' && y\.pid === e\.pid\) \|\| null : null\);\n\s+const live = e\.pid \? \(S\.running \|\| !!\(S\.project && S\.project\.parked && S\.project\.parked\.pid === e\.pid\)\) && !ans : !S\.running && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'user'\);/);
-  assert.match(ui, /\(live \? \(typeof askWaitHTML === 'function' \? askWaitHTML\(e\.pid\) : '<div class="cd-ask-wait">Needs your input<span class="cd-ask-hint"> · answer above to continue<\/span><\/div>'\) : ans \? '<div class="cd-perm-done">' \+ askDone\(ans\) \+ '<\/div>' : ''\)/);
+  assert.match(ui, /\(live \? \(typeof askWaitHTML === 'function' \? askWaitHTML\(e\.pid\) : '<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input<\/span><span class="cd-ask-hint"> · answer above to continue<\/span><\/div>'\) : ans \? '<div class="cd-perm-done">' \+ askDone\(ans\) \+ '<\/div>' : ''\)/);
   // Submit and Skip on a waiting card go to its step.
   assert.match(ui, /const askSend = \(\) => \{ const w = askWaiting\(\); if \(w\) \{ askAnswer\(w\.pid, 'answers'\); return; \} const t = askReply\(S\.ask\); if \(!t\) return; S\.ask = null; send\(t\); \};/);
   assert.match(ui, /on\('\[data-ask-skip\]', 'click', \(\) => \{ const w = askWaiting\(\); if \(w\) \{ askAnswer\(w\.pid, 'skip'\); return; \}/);
@@ -592,5 +592,5 @@ test("NIY5 the waiting line under a question card: no yellow fill, a dark rule o
   assert.match(rule, /color:#444/);
   assert.doesNotMatch(rule, /#fdf1d8|#e8a10c/);
   assert.match(css, /\.cd-ask-hint\{color:#888\}/);
-  assert.ok(ui.includes(`const ASK_NEEDS = 'Needs your input<span class="cd-ask-hint"> · answer above to continue</span>';`));
+  assert.ok(ui.includes(`const ASK_NEEDS = '<span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span>';`));
 });
