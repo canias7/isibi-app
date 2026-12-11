@@ -8482,7 +8482,7 @@
   // (A helper's command ask in a local chat: Yes and No-and-tell like a file ask. Owner-approved 2026-12-11, mockup 38.)
   function isHelperAsk(e) { return !!(e && e.agent && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   function helperAskQ(cmd) { const w = String(cmd || '').trim().split(/\s+/)[0] || ''; return /^(rg|grep|ag|ack|find|fd|ls|tree|git\s*grep)$/.test(w) ? 'Let the helper search the code?' : /^(cat|head|tail|less|wc|sed)$/.test(w) ? 'Let the helper read this file?' : 'Let the helper run this command?'; }
-  function isEditCard(e) { return isHelperAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script)) && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  function isEditCard(e) { return isHelperAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script) || e.tool === 'browser_site') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   // THE PLAN CARD'S CHOICES (the owner, 2026-12-11, mockup 41-two): "Yes, and use Auto" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
   // clears the planning conversation and names how much of the context the planning used. A helper's plan: the reference
   // app's two choices, "Yes, and switch to default (ask each time) for this session" and "No" (Manual is Coder's default).
@@ -8508,7 +8508,9 @@
     if (e.tool === 'plan') return planOptions(e);
     // (Coder's browser, a site the first time in a chat and a browser plan: the reference app in Chrome's own choices. 2026-11-30.)
     // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Permission rules page. Round 2, 2026-11-30; the page named, live retest 1130c.)
-    if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ...(e.keep ? [['forever', 'Always allow']] : []), ['no', 'Deny']];
+    // (THE BROWSER ASK, owner-approved 2026-12-11, mockup 44h: only Yes (once) and No-and-tell, as the workflow ask; the Tools
+    // page keeps the per-tool Always.)
+    if (e.tool === 'browser_site') return [['yes', 'Yes'], ['no', 'No, and tell Coder what to do differently']];
     // (request_access, the reference app's built-in browser, 2026-12-09: Allow or Deny; Allow is remembered unless asked once.)
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
@@ -8658,7 +8660,8 @@
     if (e.tool === 'monitor') return { icon: PL_ICON.globe, verb: 'Watch', obj: e.url || '', mono: true, detail: [e.desc, why].filter(Boolean) };
     // (the reference app's exit prompt, "keep or remove the worktree": what removing would lose, by name. 2026-11-30.)
     if (e.tool === 'exit_worktree' && e.keepRemove) return { icon: PL_ICON.tool, verb: 'Keep or remove the worktree', obj: e.path || '', mono: true, detail: [e.branch ? 'Branch ' + e.branch : '', why].filter(Boolean), list: wtLostHTML(e) };
-    if (e.tool === 'browser_site') return { icon: PL_ICON.globe, verb: 'Coder wants to use', obj: e.site || '', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', 'In Coder’s own browser'].filter(Boolean) };
+    // (The browser ask's three lines, mockup 44h: "Browser" and the site, grey "in Coder's own browser"; "Let Coder open <url>?".)
+    if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: 'Let Coder open ' + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: [] };
     if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
@@ -8730,7 +8733,7 @@
       (L.file ? (L.count ? ' <span class="cd-pl-n"><i>·</i> ' + esc(L.count) + '</span>' : '') + (toggle ? ' ' + toggle : '') : '') + '</div>' +
       (L.file && !(L.helper && open) ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
     const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
-    const fileCls = L.file ? ' cd-pl-file' + (L.wf ? ' cd-pl-wf' : '') : '';
+    const fileCls = L.file ? ' cd-pl-file' + (L.wf ? ' cd-pl-wf' : '') + (L.br ? ' cd-pl-br' : '') : '';
     // (A file ask you said No to: a red ✕ in the icon column and "Denied." with your words. It is the only record: the
     // step's own "not run" row is not drawn after it, deniedByYou.)
     const ansHTML = !ans ? '' : L.file && ans.choice === 'no' && ans.hook !== true ? '<div class="cd-perm-done cd-pl-ans cd-pl-denied"><span class="cd-pl-x" aria-hidden="true">✕</span><span class="cd-pl-dt' + (S.denyOpen && S.denyOpen[e.pid] ? ' is-open' : '') + '"><b>Denied.</b>' + (ans.comment ? ' \u201c' + esc(ans.comment) + '\u201d' : '') + '</span>' + (ans.comment ? '<button type="button" class="cd-pl-more" data-deny-more="' + esc(e.pid) + '" hidden>' + (S.denyOpen && S.denyOpen[e.pid] ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';

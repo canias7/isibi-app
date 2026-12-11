@@ -289,7 +289,7 @@ test("R2-8 page: the site card's Always allow, the high-risk card, the warning n
     await page.waitForSelector("[data-perm='pa3risk'] [data-perm-choice]", { timeout: 15000 });
     const words = async (loc) => (await loc.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim());
     const site = page.locator("[data-perm='pa1site']"), risk = page.locator("[data-perm='pa3risk']");
-    assert.deepEqual(await words(site), ["Allow once", "Allow for this chat", "Always allow", "Deny"]);
+    assert.deepEqual(await words(site), ["Yes", "No, and tell Coder what to do differently"]);
     assert.deepEqual(await words(risk), ["Allow once", "Deny"]);
     assert.match(await risk.textContent(), /High-risk step in Coder’s browser:\s*Click "Delete account" \(a permanent deletion\)/);
     const warns = page.locator(".cd-localnote.cd-note-warn");
@@ -297,10 +297,10 @@ test("R2-8 page: the site card's Always allow, the high-risk card, the warning n
     assert.match(await warns.first().textContent(), /Possible prompt injection on shop\.example/);
     assert.doesNotMatch(await page.locator("#gfApp").textContent(), /Claude|Anthropic/);
     if (SHOTS) await page.locator("#gfApp").screenshot({ path: path.join(SHOTS, "browser-r2-1130-cards.png") });
-    await site.locator("[data-perm-choice='forever']").click();
+    await site.locator("[data-perm-choice='yes']").click();
     // (Waited for until the answer has reached the server, not a fixed 400 ms: too short on a slow machine.)
     for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa1site"); i++) await new Promise((ok) => setTimeout(ok, 50));
-    assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "forever"), JSON.stringify(answers));
+    assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "yes"), JSON.stringify(answers));
     // The setting, inside the existing Settings window.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector("#cdSetBrowser", { timeout: 10000 });

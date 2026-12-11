@@ -3009,6 +3009,10 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* The workflow ask (owner-approved 2026-12-11, mockup 42b): bold "Workflow" and its name, "Show script" on the right; the script in the soft grey code box. */
 .cd-pl-wf .cd-pl-t { display: flex; align-items: baseline; gap: 8px; font-weight: 600; color: #1f1e1d; }
 .cd-pl-wf .cd-pl-t b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The browser ask (mockup 44h): a thin grey globe; the site plain, then grey "in Coder's own browser". */
+.cd-pl-br .cd-pl-ic { color: #8a8884; }
+.cd-pl-br .cd-pl-ic svg { width: 16px; height: 16px; }
+.cd-pl-br .cd-pl-t .cd-pl-n { font-weight: 400; white-space: nowrap; }
 .cd-pl-wf .cd-pl-t .cd-pl-tog { margin-left: auto; font-weight: 400; white-space: nowrap; }
 #gfApp .cd-pl-wf .cd-pl-more { color: inherit; text-decoration: none; cursor: auto; }
 #gfApp .cd-pl-wf .cd-wf-raw { margin: 0; padding: 10px 12px; background: #f1efeb; border: 0; border-radius: 8px; font: 12.5px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }

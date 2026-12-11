@@ -95,7 +95,7 @@ test("WF1 source: a skill step's words; no Run in background on a skill step; th
   assert.match(JS, /if \(it\.e\.tool === 'skill' && !it\.failed\) \{ count\('skill'\); continue; \}/);
   assert.doesNotMatch(JS, /data-skill-bg="' \+ esc\(e\.skillBg\)/);
   assert.match(JS, /verb: 'Workflow', obj: k > 0 \? w\.slice\(k \+ 2\) : w, file: true, wf: true, ask: 'Let Coder run this workflow\?'/);
-  assert.match(JS, /e\.tool === 'workflow' && typeof e\.script === 'string' && e\.script\)\) && typeof GLOOPY/);
+  assert.match(JS, /e\.tool === 'workflow' && typeof e\.script === 'string' && e\.script\) \|\| e\.tool === 'browser_site'\) && typeof GLOOPY/);
   assert.doesNotMatch(JS, /more: 'raw script'/);
   assert.match(CSS, /\.cd-pl-wf \.cd-wf-raw \{[^}]*background: #f1efeb;[^}]*Geist Mono[^}]*white-space: pre-wrap/);
 });

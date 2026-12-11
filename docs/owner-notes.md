@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: The browser ask looks like the workflow ask (mockup 44h)
+
+When Coder's browser wants to open a new site, the card now has the same three lines as the workflow and helper asks: a thin grey globe, bold "Browser", the site and grey "in Coder's own browser"; then "Let Coder open <address>?"; then only Yes (once) and "No, and tell Coder what to do differently", which opens the box and sends your words with the No. "Allow for this chat" and "Always allow" are gone from this card; the Tools page still has Always for the Browser tool. Tests: browserask-1211 (new); browser-gaps-1130, browser-round2-1130 and wfask-1211 updated.
+
 ## 2026-12-11: A workflow row opens in place (mockup 42o3)
 
 In the opened steps box, "Ran workflow <name>" no longer has a View progress button or popup. Clicking the row opens it right there, like a command row: its header says "· 2 steps · 9s", and the grey box lists each step in bold ("1. Count files · 6s") with its result under it; a step still running shimmers. Each workflow step now keeps its result text so it can show here. The skill row opens to the skill's first lines and "… N more lines", which shows the rest. The background tasks panel is unchanged. Tests: wfinline-1211 (new), oneline-1211 updated.

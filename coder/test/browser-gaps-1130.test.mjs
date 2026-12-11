@@ -129,7 +129,7 @@ test("BG4 sites: a new site asks (Allow once, Allow for this chat, Deny); Auto s
   assert.equal((await run(hub, "navigate", { url: "https://shop.example/c" }, { answers: [{ choice: "yes" }] })).cards.length, 1, "asked again after /clear");
   // The card on the page: its own three choices, no Claude.
   const js = read("public/coder.js");
-  assert.match(js, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Allow once'\], \['always', 'Allow for this chat'\], \.\.\.\(e\.keep \? \[\['forever', 'Always allow'\]\] : \[\]\), \['no', 'Deny'\]\];/);
+  assert.match(js, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Yes'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
   assert.match(read("container/server.mjs"), /chromeReady: closeChromeTabs\(coderBrowserHub\(\)\)/);
   assert.match(read("container/server.mjs"), /"\/browser\/close"/);
   assert.match(read("src/coder-routes.mjs"), /post\("\/browser\/close"/);
@@ -325,18 +325,18 @@ test("BG7 page: the site card (Allow once, Allow for this chat, Deny) and the pl
     await page.click("#gfRecents [data-chat='c1']");
     await page.waitForSelector("[data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const site = page.locator("[data-perm='pa1site']");
-    assert.deepEqual((await site.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Allow once", "Allow for this chat", "Deny"]);
-    assert.match(await site.textContent(), /Coder wants to use\s*shop\.example/);
+    assert.deepEqual((await site.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Yes", "No, and tell Coder what to do differently"]);
+    assert.match(await site.textContent(), /Browser\s*shop\.example/);
     const plan = page.locator("[data-perm='pa2plan']");
     assert.deepEqual((await plan.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Approve plan", "Deny"]);
     assert.match(await plan.textContent(), /news\.example, docs\.example/);
     assert.match(await plan.textContent(), /1\. Open the news/);
     for (const t of [await site.textContent(), await plan.textContent()]) assert.doesNotMatch(t, /Claude|Anthropic/);
     if (SHOTS) await page.locator("#gfApp").screenshot({ path: path.join(SHOTS, "browser-gaps-1130-site-card.png") });
-    await site.locator("[data-perm-choice='always']").click();
+    await site.locator("[data-perm-choice='yes']").click();
     await page.waitForFunction(() => true);
     await new Promise((ok) => setTimeout(ok, 400));
-    assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "always"), JSON.stringify(answers));
+    assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "yes"), JSON.stringify(answers));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
