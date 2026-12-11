@@ -3016,3 +3016,9 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 .cd-pl-wf .cd-pl-t .cd-pl-tog { margin-left: auto; font-weight: 400; white-space: nowrap; }
 #gfApp .cd-pl-wf .cd-pl-more { color: inherit; text-decoration: none; cursor: auto; }
 #gfApp .cd-pl-wf .cd-wf-raw { margin: 0; padding: 10px 12px; background: #f1efeb; border: 0; border-radius: 8px; font: 12.5px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+/* THE TOP BAR'S PANE BUTTONS SHOW WHICH PANE IS OPEN (owner, 2026-12-11): a grey rounded square behind a darker icon. */
+#gfApp .cd-head .cd-hbtn.cd-term-btn.is-sel { width: 30px; height: 28px; border-radius: 7px; background: #e6e3de; color: #1f1d1a; }
+/* The Browser docked on the right, full height, like the terminal pane; the chat narrows to its left. */
+#gfApp .cd-bw.cd-bw-local.is-dock { border-radius: 0; box-shadow: none; border-left: 1px solid #e6e3de; z-index: 30; }
+#gfApp .cd-bw.cd-bw-local.is-dock .cd-bw-size { display: none; }
+#gfApp .cd-bw.cd-bw-local.is-dock .cd-web-st.is-work i { background: #2f9e5b; }

@@ -8,6 +8,14 @@ log (81,000 lines) is in git history.
 ## 2026-12-11: The browser ask looks like the workflow ask (mockup 44h)
 
 When Coder's browser wants to open a new site, the card now has the same three lines as the workflow and helper asks: a thin grey globe, bold "Browser", the site and grey "in Coder's own browser"; then "Let Coder open <address>?"; then only Yes (once) and "No, and tell Coder what to do differently", which opens the box and sends your words with the No. "Allow for this chat" and "Always allow" are gone from this card; the Tools page still has Always for the Browser tool. Tests: browserask-1211 (new); browser-gaps-1130, browser-round2-1130 and wfask-1211 updated.
+## 2026-12-11: The Terminal and Browser buttons show which pane is open; Watch opens the Browser on the right
+
+In a local chat on the desktop app, the >_ and globe buttons at the top right now get a grey
+rounded square while their pane is open. Only one pane is open at a time: opening the Browser
+closes the Terminal and the other way round. Closing a pane with its x clears the grey square.
+The Browser is now a pane on the right, full height (about 470 of 1280 wide), and the chat
+narrows to its left with the message box still usable. Watch on a browser step opens it with
+that step's address in the URL bar. Tests: coder/test/watch-pane-1211.test.mjs.
 
 ## 2026-12-11: A workflow row opens in place (mockup 42o3)
 
