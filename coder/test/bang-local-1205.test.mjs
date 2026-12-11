@@ -223,13 +223,13 @@ test("BL4 in a local chat: \"!cmd\" and \"! cmd\" go to the runner as the turn's
     assert.equal((await turns(p)).length, 2);
     // Plan: your own command still goes as a command, and the turn carries the chat's mode.
     await p.fill("#cdIn", "");
-    await p.click("#cdPlanSw");
-    await p.waitForFunction(() => { const s = document.querySelector("#cdPlanSw"); return !!s && s.getAttribute("aria-checked") === "true"; });
+    await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
+    await p.waitForFunction(() => { const s = document.querySelector("#cdPlanSw"); return !!s && s.dataset.cur === "plan"; });
     await send(p, "! git status");
     await idle(p, 3, "It printed bang-ok.");
     assert.deepEqual((await turns(p))[2], { text: "", shell: "git status", mode: "plan" });
-    await p.click("#cdPlanSw");
-    await p.waitForFunction(() => { const s = document.querySelector("#cdPlanSw"); return !!s && s.getAttribute("aria-checked") === "false"; });
+    await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
+    await p.waitForFunction(() => { const s = document.querySelector("#cdPlanSw"); return !!s && s.dataset.cur !== "plan"; });
     // While Coder works: a plain message is handed to the running turn as before; a "!" command is not, it waits.
     await send(p, "slow");
     await p.waitForFunction(() => window.__calls.filter((c) => c[1] === "/turn").length === 4 && document.body.textContent.includes("Working on it."));

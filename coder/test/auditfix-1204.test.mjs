@@ -368,7 +368,7 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   assert.equal(await T(p, () => window.__t.turns[1].mode), "acceptEdits");
   await p.waitForFunction(() => !document.querySelector("#cdStop"));
   await settled(saved.length + 1);
-  const plan = async (want) => { if ((await p.getAttribute("#cdPlanSw", "aria-checked")) !== String(want)) await p.click("#cdPlanSw"); await p.waitForFunction((w) => document.querySelector("#cdPlanSw").getAttribute("aria-checked") === String(w), want); };
+  const plan = async (want) => { if ((await p.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan"))) !== String(want)) await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); }); await p.waitForFunction((w) => String(document.querySelector("#cdPlanSw").dataset.cur === "plan") === String(w), want); };
   await plan(true);
   await send(p, "plan the next step");
   await p.waitForFunction(() => window.__t.turns.length === 3);
@@ -377,7 +377,7 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   await settled(saved.length + 1);
   // (Plan stays on for its chat after the turn, livefix-page-1204; switched off, it is the task's mode again.)
   await plan(true); await plan(false);
-  assert.match(await p.textContent("#cdPlanSw .is-cur"), /Accept edits/, "Plan off is the task's mode again");
+  assert.match(await p.textContent("#cdPlanSw span"), /Accept edits/, "Plan off is the task's mode again");
   await send(p, "go on");
   await p.waitForFunction(() => window.__t.turns.length === 4);
   assert.equal(await T(p, () => window.__t.turns[3].mode), "acceptEdits");
@@ -386,11 +386,11 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   assert.equal((await sentMode("auto", "r2")).mode, "auto");
   assert.equal((await sentMode("plan", "r3")).mode, "plan");
   assert.equal((await sentMode("default", "r4")).mode, "default");
-  assert.match(await p.textContent("#cdPlanSw"), /Manual/);
+  assert.match(await p.textContent("#cdPlanSw"), /Auto/);
   // A task saved with the bypass mode earlier goes as Manual, and the pill says so (its Settings switch left on 2026-12-05).
   const b = await sentMode("bypassPermissions", "r5");
   assert.equal(b.mode, "default"); assert.equal("allowBypass" in b, false);
-  assert.match(await p.textContent("#cdPlanSw"), /Manual/);
+  assert.match(await p.textContent("#cdPlanSw"), /Auto/);
   // An ordinary local chat is as before: Manual.
   await p.click("text=Fix the cart"); await openChat(p);
   await send(p, "hello");
@@ -409,7 +409,7 @@ test("AX5b browser: a computer that had 'Allow bypass permissions mode' on runs 
   const t = await T(p, () => window.__t.turns[0]);
   assert.equal(t.mode, "default"); assert.equal("allowBypass" in t, false);
   await openRun(p, "local-run1");
-  assert.match(await p.textContent("#cdPlanSw"), /Manual/);
+  assert.match(await p.textContent("#cdPlanSw"), /Auto/);
   assert.doesNotMatch(await p.textContent("#cdPlanSw"), /Bypass/);
   assert.deepEqual(errors, []);
 }));

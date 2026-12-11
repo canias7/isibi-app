@@ -158,21 +158,21 @@ test("TC4 /plan alone switches the chat to Plan and starts nothing; /plan with a
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
-    assert.equal(await p.getAttribute("#cdPlanSw", "aria-checked"), "false");
+    assert.equal(await p.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")), "false");
     await cmd(p, "/plan");
-    await p.waitForSelector("#cdPlanSw[aria-checked=true]");
+    await p.waitForSelector("#cdPlanSw[data-cur=plan]");
     assert.equal((await turns(p)).length, 1, "no turn");
     assert.equal(await p.inputValue("#cdIn"), "");
     await noUnknown(p);
     // Back to Manual, then /plan with a task.
-    await p.click("#cdPlanSw");
-    await p.waitForSelector("#cdPlanSw[aria-checked=false]");
+    await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
+    await p.waitForSelector("#cdPlanSw[data-cur=default]");
     await cmd(p, "/plan fix the login bug");
     await p.waitForFunction(() => document.body.textContent.includes("Answer 2."));
     const t = (await turns(p))[1];
     assert.equal(t[3], "plan");
     assert.equal(t[4], "fix the login bug");
-    assert.equal(await p.getAttribute("#cdPlanSw", "aria-checked"), "true");
+    assert.equal(await p.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")), "true");
     await noUnknown(p);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -274,7 +274,7 @@ test("TC9 the new-chat screen: / shows the list; /plan turns Plan on; /config, /
     await p.waitForFunction(() => document.querySelector(".cd-nl .cd-slash [data-slash]").dataset.slash === "/plan");
     await shot(p, "07-newchat-slash-pl");
     await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector("#cdNlPlan[aria-checked=true]");
+    await p.waitForSelector("#cdNlPlan[data-cur=plan]");
     assert.equal(await p.inputValue("#cdNlIn"), "");
     assert.equal(await p.$(".cd-nl > .cd-slash"), null);
     const close = async (sel) => { await p.keyboard.press("Escape"); await p.waitForSelector(sel, { state: "detached" }); };

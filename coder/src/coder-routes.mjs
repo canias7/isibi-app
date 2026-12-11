@@ -277,7 +277,7 @@ import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, 
 import { gitAccess } from "./coder-git.mjs";
 import { chatKind, newDirProblem } from "../container/chat-kind.mjs";
 import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, CATALOG_LATER, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
-import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
+import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
 const MAX_PROJECTS = 50;
 const MAX_TEXT = 20000;
@@ -1833,6 +1833,15 @@ export async function handleCoder(request, env, ctx, deps) {
       if (before && before.login && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
       await forgetConnection(bucket, uid);
       return json({ ok: true });
+    }
+    // (GET /github/pulls?repo=owner/name: each branch's pull request status, with the person's own connection. 2026-12-11.)
+    if (what === "pulls" && request.method === "GET") {
+      const repo = String(new URL(request.url).searchParams.get("repo") || "");
+      if (!REPO.test(repo)) return json({ error: "bad repository" }, 400);
+      const t = await userToken(env, bucket, uid, { fetchFn });
+      if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+      try { const pulls = await prStatuses(t.token, repo, fetchFn); return pulls ? json({ ok: true, pulls }) : json({ error: "GitHub would not list them" }, 502); }
+      catch { return json({ error: "GitHub could not be reached" }, 502); }
     }
     if (what === "repos" && request.method === "GET") {
       const t = await userToken(env, bucket, uid, { fetchFn });

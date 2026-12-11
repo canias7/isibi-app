@@ -12,6 +12,18 @@ log (81,000 lines) is in git history.
 - Saying No shows a red ✕ and "Denied. “your words”" in the same block; the extra "not run · you said no" row is gone.
 - Waiting asks have a dark left line, answered ones a light one, with more room between them.
 - The Recents list in the sidebar stretches down to your profile row.
+## 2026-12-11: New-chat picker and a Plan / Auto dropdown
+
+- **Picker:** "What do you want to work on?" now has one row: a wide "GitHub repository" tab and, beside it, a small box with a + and a big folder icon that opens this computer's own folder picker. Under it, one card with "Search repositories" and thin repository rows (about 5 show, then it scrolls). Without GitHub, the card shows the greyed "Connect GitHub to pick a repository".
+- **Mode:** Manual is gone. The sideways switch is now a small "Auto ▾" button that opens upward a menu: Plan (looks and plans first, changes nothing until you say go) and Auto (works on its own, following your Tools page). New chats start in Auto. Chats saved as Manual open as Auto. Ctrl/Cmd+Shift+M switches between them.
+- **Auto follows your Tools page exactly** (your correction): a tool set to Ask still shows a card, Always allow runs, Never is refused. No permission logic changed.
+- **Model and effort:** the separate "Grok 4.7" and "Low" controls are now one button, "Grok 4.7 · Low ▾", just left of Auto. It opens a small menu: Model (ticked), then Effort: Low · fastest, Medium · balanced, High · thinks longer, Extra high · thinks longest. Esc or a click outside closes it.
+- **Repository card extras:** the search box only filters your own repositories. Under the list, on a light grey band, "Or open any public repository" has its own box (owner/name or a GitHub link) and an Open button; Enter or Open goes to the branch step like picking a listed repository, and a name it can't read says so in red. At the bottom: "Don't see a repository? Add repositories on GitHub ↗". The list shrinks with the window so the card never reaches the message box (checked at 960x600 and 1280x800).
+- **Repositories page removed:** the sidebar item and the /repositories page are gone; the new-chat card does their job.
+- **No push access:** a push or pull request refused because you can't push to the repository now says "You can't push to owner/name. It isn't your repository." No fork is made.
+- **Plan card:** in a local chat it has one Yes, "Yes, and use Auto", then "No, keep planning".
+- **Open GitHub chat:** the repository left the top bar. Under the chat box, on the left: the GitHub icon and owner/repo, then the branch the chat's copy is on right now, as plain text with its pull request status icon (not a selector). If Coder switches branch with git, it follows after the next check. The folder chip is gone for GitHub chats.
+- **Pull request status icons** (GitHub's colors): grey hollow circle = no pull request, grey dotted = draft, green = open, purple = merged, red with × = closed. Shown beside the branch under the box and, in the sidebar, in place of the GitHub icon for GitHub chats (folder chats now show no icon). Asked of GitHub with your connection, kept a minute, never holds up the page.
 
 ## 2026-12-11 — Page shortcut under the chat box removed
 

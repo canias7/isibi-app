@@ -100,7 +100,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.$('[data-tool="read"] select'), null);
     assert.match(await page.textContent('[data-tool="read"] .cd-tl-locked'), /Always allow/);
     assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
-    assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*In Manual, each tool does what this page says\. In Plan, Coder only looks and plans/);
+    assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*Each tool does what this page says\. In Plan, Coder only looks and plans/);
     assert.doesNotMatch(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /Auto mode/);
     // Off or not in every chat: still shown, with a note.
     assert.match(await page.textContent('[data-tool="powershell"]'), /Off unless/);
@@ -148,11 +148,11 @@ test("mode switch: one switch under the message box with two named options, Auto
     if (!(await page.$("#cdPlanSw"))) { await page.click("text=Fix the cart total"); }
     await page.waitForSelector("#cdPlanSw");
     assert.equal(await page.$("#cdMode"), null);
-    assert.equal(await page.getAttribute("#cdPlanSw", "aria-checked"), "false");
+    assert.equal(await page.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")), "false");
     assert.deepEqual(await page.$$eval("#cdPlanSw .cd-seg", (x) => x.map((y) => [y.textContent, y.classList.contains("is-cur")])), [["Auto", true], ["Plan", false]]);
     assert.match(await page.getAttribute("#cdPlanSw", "title"), /Auto: each tool does what your Tools page says.*Plan: Coder only looks and makes a plan/);
     assert.doesNotMatch(await page.textContent("#cdApp, body"), /Accept edits|Auto mode/);
-    await page.click("#cdPlanSw");
+    await page.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
     await page.waitForSelector('#cdPlanSw[aria-checked="true"]');
     assert.deepEqual(modes, ["plan"]);
     if (SHOTS || process.env.CODER_PERM_SHOT) {

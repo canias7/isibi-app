@@ -23,7 +23,7 @@
   // Worker serves the app's page at these paths (src/coder-page.mjs APP_PATHS). The quick in-chat menus (mode, model, effort, this chat's connectors, environment) stay pop-ups.
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
-    const PATHS = { repositories: '/repositories', pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
+    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
     // (Plugins' own parts under it: /plugins/skills…)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
@@ -554,69 +554,7 @@
     if (r.data && r.data.install && S.github) S.github.install = r.data.install;
     draw();
   }
-  // THE REPOSITORIES PAGE, BACK (owner, 2026-12-10: "bring back the Repositories tab as it used to be"), for local chats: a page
-  // like Pages (/repositories). Not connected: Connect GitHub. Connected: who is signed in, Disconnect GitHub, the repositories
-  // (a click starts a new local GitHub chat in it, cloned the same way as on the new-chat screen), "Or open any public
-  // repository", and "Add repositories on GitHub". No code review settings (code review is off). Outside the desktop app a
-  // repository can't be cloned, so the page says to open the desktop app.
-  async function showRepos() {
-    const body = listPage('repositories', 'Repositories', 'cd-repos-box');
-    let repos = null, err = '', typed = '';
-    const paint = () => {
-      if (!body.isConnected) return;
-      const gh = S.github || {}, can = nlCanClone();
-      const f = body.querySelector('#cdRpOpenRepo'); if (f) typed = f.value;
-      if (!ghKnown()) {
-        body.innerHTML = '<div class="cd-repos-page">' + ghUnknownHTML('cdRpGh') + '</div>';
-        const t = body.querySelector('#cdRpGhRetry'); if (t) t.onclick = () => { S.ghFail = false; paint(); ask(); };
-        return;
-      }
-      if (!gh.connected) {
-        // (Connect GitHub lives on the Connectors page only: owner, 2026-12-11.)
-        body.innerHTML = '<div class="cd-repos-page"><p class="cd-sub" id="cdRpNotConn">GitHub isn’t connected. Connect it on the Connectors page to see your repositories here.</p>' + (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') + '</div>';
-        return;
-      }
-      const busy = (S.local && S.local.cloning) || '';
-      const row = (r) => '<button type="button" class="cd-repo' + (busy === r.repo ? ' is-busy' : '') + '" data-rp-repo="' + esc(r.repo) + '"' + (can && !busy ? '' : ' disabled aria-disabled="true"') + (can ? '' : ' title="Open the desktop app to work on a repository."') + '>' + ICON.gh + '<span>' + esc(r.repo) + '</span>' + (busy === r.repo ? '<span class="cd-spin" aria-hidden="true"></span><i class="cd-repo-busy">Cloning…</i>' : '') + '</button>';
-      const list = repos === null ? '<span class="cd-spin cd-spin-lg"></span>'
-        : repos.length ? '<div class="cd-repos">' + repos.map(row).join('') + '</div>' : '<p class="cd-sub">Coder can’t see any repositories yet.</p>';
-      body.innerHTML = '<div class="cd-repos-page">' +
-        '<p class="cd-sub">Signed in as <b>' + esc(gh.login || '') + '</b>. Coder will work on its own branch and never touch your main branch.</p>' +
-        (can ? '' : '<p class="cd-sub" id="cdRpNeedDesktop">Open the desktop app to work on a repository.</p>') +
-        list +
-        '<form class="cd-open" id="cdRpOpenForm"><label for="cdRpOpenRepo">Or open any public repository</label>' +
-        '<div class="cd-open-row"><input id="cdRpOpenRepo" placeholder="owner/name or its GitHub address" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"' + (can ? '' : ' disabled') + '><button type="submit" class="cd-btn-2"' + (can && !busy ? '' : ' disabled') + '>Open</button></div></form>' +
-        (gh.install ? '<a class="cd-btn-2" href="' + esc(gh.install) + '" target="_blank" rel="noopener">Add repositories on GitHub</a>' : '') +
-        (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') + '</div>';
-      const n = body.querySelector('#cdRpOpenRepo'); if (n && typed) n.value = typed;
-      body.querySelectorAll('[data-rp-repo]').forEach((b) => { b.onclick = () => open(b.dataset.rpRepo); });
-      body.querySelector('#cdRpOpenForm').onsubmit = (e) => {
-        e.preventDefault();
-        const repo = rpName(body.querySelector('#cdRpOpenRepo').value);
-        if (!repo) { err = 'Write it as owner/name, or paste its GitHub address.'; return paint(); }
-        err = ''; open(repo);
-      };
-    };
-    // A new local GitHub chat in the repository: the new-chat screen, then the same clone as picking it there.
-    const open = async (repo) => {
-      if (!nlCanClone()) { err = 'Open the desktop app to work on a repository.'; return paint(); }
-      if (S.local && S.local.cloning) return;
-      await showPicker('new');
-      return nlClone(repo);
-    };
-    // GitHub's status first when unknown or old (never Connect GitHub from a status not yet known), then the repositories.
-    const ask = async () => {
-      if (ghStale()) { await ghEnsure(); paint(); }
-      if (!(S.github && S.github.connected)) return;
-      const r = await call('/github/repos');
-      repos = (r.status === 200 && r.data && r.data.repos) || [];
-      if (r.data && r.data.install && S.github) S.github.install = r.data.install;
-      if (r.status !== 200) err = (r.data && r.data.error) || 'Your repositories could not be listed.';
-      paint();
-    };
-    paint();
-    await ask();
-  }
+  // (THE REPOSITORIES PAGE IS GONE, owner 2026-12-11: the new-chat screen's repository card does its work.)
   // A REPOSITORY'S NAME from what was typed: owner/name, or its GitHub address.
   function rpName(v) {
     const t = String(v || '').trim().replace(/\.git$/, '').replace(/\/+$/, '');
@@ -1667,7 +1605,7 @@
         // (CODE MODE, 2026-12-09: the reference app's Code Mode, experimental and off by default. CODER_EXPERIMENTAL_CODE_MODE on
         // the computer decides over this switch: 0 keeps it off, 1 on.)
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Tools page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step, in Manual and in Plan. Off, they are not shown.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
@@ -5827,7 +5765,8 @@
         // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
         (S.renaming ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
         // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
-        (p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
+        // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
+        (p.where === 'local' && localGhRepo(p) ? '' : p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
@@ -5879,7 +5818,6 @@
       // with a drop down and it has connectors, skills, etc"): Plugins (folds open) and More (owner: no Search or Artifacts).
       // (REPOSITORIES, back under New chat: the owner, 2026-12-10.)
       // (GREYED OUT WHILE GITHUB ISN'T CONNECTED, owner 2026-12-11: a click opens Connectors, where GitHub is connected.)
-      '<button type="button" class="gf-nav' + (S.github && !S.github.connected ? ' is-off' : '') + '" id="cdSideRepos"' + (S.github && !S.github.connected ? ' data-off="1" title="Connect GitHub on the Connectors page first"' : '') + '>' + ICON.gh.replace('width="16" height="16"', 'width="18" height="18"') + 'Repositories</button>' +
       (sharedView ? '' :
         // (PAGES AND SCHEDULE, right under Repositories.)
         '<button type="button" class="gf-nav" id="cdSidePages"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.pages + 'Pages</button>' +
@@ -5905,7 +5843,8 @@
     if (kind === 'folder' && f && !/[\\/]\.coder[\\/]chats[\\/][^\\/]+[\\/]*$/.test(f)) return { kind, tip: f.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || f };
     return null;
   };
-  const kindIcon = (x) => { const k = rowKind(x); return k ? '<span class="gf-kind gf-kind-' + k.kind + '" title="' + esc(k.tip) + '" aria-label="' + esc((k.kind === 'github' ? 'GitHub: ' : 'Folder: ') + k.tip) + '">' + (k.kind === 'github' ? ICON.gh.replace(/width="\d+" height="\d+"/, 'width="13" height="13"') : KIND_FOLDER) + '</span>' : ''; };
+  // (2026-12-11: a GitHub chat shows its branch's pull request status instead of the GitHub icon; other chats show nothing.)
+  const kindIcon = (x) => { const k = rowKind(x); if (!k || k.kind !== 'github') return ''; const br = S.project && S.project.id === x.id ? chatBranchNow(S.project) : x.branch || ''; const pr = prOf(k.tip !== 'GitHub' ? k.tip : '', br); return '<span class="gf-kind gf-kind-github" data-pr="' + pr.state + '" title="' + esc(k.tip + (br ? ' · ' + br : '') + ' · ' + PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '" aria-label="' + esc('GitHub: ' + k.tip + ', ' + PR_WORD[pr.state]) + '">' + PR_IC[pr.state] + '</span>'; };
   // (The icon hides while the row is hovered, for ⋯ and ×, so the row's own tooltip names the repository or folder: live test
   // 2026-12-10, it said only "hi · " for a local chat.)
   const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
@@ -5937,7 +5876,6 @@
     if (pinBox) { pinBox.hidden = !pinned.length; pinBox.innerHTML = pinned.length ? '<div class="gf-rec gf-pin-h">Pinned</div><div class="gf-pin-list">' + pinned.map(row).join('') + '</div>' : ''; }
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
-    on(sd.tools, '#cdSideRepos', 'click', () => { if (S.phase === 'shared') location.href = '/'; else if (S.github && !S.github.connected) showConnectors(); else showRepos(); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
@@ -6372,7 +6310,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual, Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -7086,7 +7024,7 @@
         ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file, a connector resource or a helper: ↑ ↓, Tab or Enter, Esc'],
         ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
-      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
+      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Plan, Auto'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
         ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option'],
         ['1 / 2 / 0', 'On a feedback draft: review / send (press 2 twice) / dismiss']]],
       ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
@@ -8089,13 +8027,15 @@
   const chatPlanKept = (p) => !!(p && p.id && p.where === 'local' && devGet(CHAT_MODE_KEY + p.id) === 'plan');
   const keepChatPlan = (id, on) => { if (id) devSet(CHAT_MODE_KEY + id, on ? 'plan' : ''); };
   /** What a local chat works in with Plan off: Manual, or the mode a scheduled task started it in. */
-  const planOffName = () => { const sm = schedModeOf(S.project); return (sm && sm !== 'plan' && (LSC_MODES.find((x) => x[0] === sm) || [])[1]) || 'Manual'; };
+  const planOffName = () => { const sm = schedModeOf(S.project); return (sm && sm !== 'plan' && (LSC_MODES.find((x) => x[0] === sm) || [])[1]) || 'Auto'; };
   function localChatMode() {
     const p = S.project || {};
     const ok = (m) => localModeList().some((x) => x.id === m) && !(S.autoOff && m === 'auto');
     let m = p.localModeSet && ok(p.mode) ? p.mode : chatPlanKept(p) ? 'plan' : ok(folderMode()) ? folderMode() : 'default';
+    // (Manual is gone, owner 2026-12-11: a chat saved as Manual or the old Auto opens as Auto, which follows the Tools page.)
+    if (m === 'auto') m = 'default';
     const sw = S.running ? S.events.filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
-    if (sw && ok(sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode;
+    if (sw && ok(sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode === 'auto' ? 'default' : sw.mode;
     return m;
   }
   /** The chat's mode as it is now: a card's switch in the running job (Auto, an approved plan) counts until the job saves it. */
@@ -8133,7 +8073,7 @@
   const PLAN_TIP = 'Auto: each tool does what your Tools page says (Ask, Always allow or Never). Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   /** The mode key's name, as the page shows it. */
   const MODE_KEY_LABEL = (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M';
-  const LOCAL_PLAN_TIP = 'Manual: Coder asks before editing files or running commands on this computer. Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: no approval cards for routine actions; a safety check reviews each action first and blocks risky ones. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  const LOCAL_PLAN_TIP = 'Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: Coder works on its own, following your Tools page (Ask, Always allow or Never). (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   function planSwitchHTML() {
     const on = chatMode() === 'plan';
     // (A LOCAL CHAT, 2026-12-03: its turns go in Manual, Local's default, "asks before editing files or running commands";
@@ -8144,23 +8084,36 @@
     // (A LOCAL CHAT'S THIRD OPTION, AUTO, 2026-12-07: shown unless Settings turn auto mode off, or a scheduled task's own mode
     // is Auto already.)
     if (isLocalChat()) return localSwitchHTML('cdPlanSw', chatMode(), off, smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan. Auto: a safety check reviews each action and blocks risky ones.' : LOCAL_PLAN_TIP);
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   /** The local switch's options in the order Ctrl/Cmd+Shift+M goes through them (the reference app's cycle: … → plan → auto → back). */
-  const LOCAL_SWITCH = [['default', 'Manual'], ['plan', 'Plan'], ['auto', 'Auto']];
+  const LOCAL_SWITCH = [['default', 'Auto'], ['plan', 'Plan']];
   /** The next mode for Ctrl/Cmd+Shift+M in a local chat: Manual → Plan → Auto → Manual (no Auto when Settings turn it off). */
-  function nextLocalMode(cur) {
-    const list = LOCAL_SWITCH.map((x) => x[0]).filter((m) => !(m === 'auto' && (S.autoOff || (isLocalChat() && schedModeOf(S.project) === 'auto'))));
-    const at = list.indexOf(cur === 'plan' || cur === 'auto' ? cur : 'default');
-    return list[(at + 1) % list.length];
-  }
-  /** The three-option switch of a local chat (and of the new-chat screen): Manual | Plan | Auto. */
+  function nextLocalMode(cur) { return cur === 'plan' ? 'default' : 'plan'; }
+  // THE MODE DROPDOWN (owner, 2026-12-11): Manual is gone; a small "Auto ▾" button opens upward a menu with Plan and Auto.
+  // Auto follows the Tools page exactly (Ask shows a card, Always allow runs, Never is refused): the mode sent is 'default'.
+  const LOCAL_MODE_ITEMS = [['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'], ['default', 'Auto', 'Works on its own, following your Tools page']];
+  /** The mode dropdown of a local chat (and of the new-chat screen): Plan or Auto. */
   function localSwitchHTML(id, cur, offName, tip) {
-    const auto = !S.autoOff && offName !== 'Auto';
-    const seg = (m, label, icon) => '<span class="cd-seg' + (cur === m || (m === 'default' && cur !== 'plan' && cur !== 'auto') || (m === 'default' && cur === 'auto' && !auto) ? ' is-cur' : '') + '" data-sw="' + m + '">' + (icon || '') + label + '</span>';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (cur === 'plan' ? ' is-on' : cur === 'auto' && auto ? ' is-auto' : '') + '" id="' + id + '" role="switch" aria-checked="' + (cur === 'plan') + '" data-cur="' + (cur === 'plan' || (cur === 'auto' && auto) ? cur : 'default') + '" aria-label="Mode: ' + offName + ', Plan' + (auto ? ' or Auto' : '') + '" title="' + esc(tip + (auto && !/Auto: a safety/.test(tip) ? ' Auto: no approval cards for routine actions; a safety check reviews each action first and blocks risky ones.' : '')) + '">' +
-      seg('default', offName) + seg('plan', 'Plan', ICON.plan) + (auto ? seg('auto', 'Auto', ICON.auto || '') : '') + '</button></div>';
+    const isPlan = cur === 'plan', open = S.mddOpen === id;
+    const label = isPlan ? 'Plan' : offName === 'Manual' ? 'Auto' : offName;
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + (isPlan ? 'plan' : 'default') + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" title="' + esc(tip) + '"><span>' + esc(label) + '</span>' + NL_CARET + '</button>' +
+      (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + LOCAL_MODE_ITEMS.map(([m, n, d]) => { const on = isPlan ? m === 'plan' : m !== 'plan'; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
+      '</div>';
+  }
+  // ONE MODEL AND EFFORT BUTTON (owner, 2026-12-11): "Grok 4.7 · Low ▾" opens upward a small menu, Model then Effort, each
+  // with a tick on the current one. Only the model's own efforts are listed ("max" never is).
+  const EFFORT_HINT = { low: 'fastest', medium: 'balanced', high: 'thinks longer', xhigh: 'thinks longest' };
+  function modelEffortHTML(m) {
+    const open = S.mddOpen === 'cdModelEff', eff = m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort;
+    const row = (attr, on, label) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" ' + attr + '><span>' + label + '</span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>';
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort" title="Model and effort"><span>' + esc(m.name) + ' · ' + esc(EFFORT_NAME[eff] || eff) + '</span>' + NL_CARET + '</button>' +
+      (open ? '<div class="cd-mdd cd-mdd-me" role="menu" aria-label="Model and effort"><div class="cd-mdd-h">Model</div>' +
+        MODELS.map((x) => row('data-me-model="' + esc(x.id) + '"', x.id === m.id, esc(x.name))).join('') +
+        '<div class="cd-mdd-sep"></div><div class="cd-mdd-h">Effort</div>' +
+        m.efforts.filter((e) => e !== 'max').map((e) => row('data-me-effort="' + esc(e) + '"', e === eff, esc(EFFORT_NAME[e] || e) + (EFFORT_HINT[e] ? ' · ' + EFFORT_HINT[e] : ''))).join('') + '</div>' : '') +
+      '</div>';
   }
   function modeHTML() {
     // (A local chat has the menu too, with its own modes and Manual first: the pill shows the mode the turn really goes in.)
@@ -8227,7 +8180,9 @@
   function planOptions(e) {
     // (A cloud chat keeps its one Yes: its switch is Plan or Auto, with no Manual. Cloud chats are paused since 2026-12-03.)
     if (!(typeof isLocalChat === 'function' && isLocalChat())) return [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
-    if (e.agent) return [['acceptEdits', 'Yes, and switch to Manual (ask each time) for this session'], ['no', 'No']];
+    if (e.agent) return [['acceptEdits', 'Yes, and switch to Auto for this session'], ['no', 'No']];
+    // (MANUAL IS GONE, owner 2026-12-11: a local chat's plan has one Yes, into Auto, which follows the Tools page.)
+    if (isLocalChat()) return [...(planClearOn(e) ? [['clearManual', 'Yes, clear context (planning used ' + planCtxPct(e) + '%) and use Auto']] : []), ['acceptEdits', 'Yes, and use Auto'], ['no', 'No, keep planning']];
     const auto = !S.autoOff;
     const o = [];
     if (planClearOn(e)) o.push([auto ? 'clearAuto' : 'clearManual', 'Yes, clear context (planning used ' + planCtxPct(e) + '%) and ' + (auto ? 'use Auto' : 'manually approve edits')]);
@@ -8582,7 +8537,7 @@
         : ans ? '<div class="cd-perm-done">' + permDone(e, ans) + '</div>' : '') +
       // (The plan card's keys, 2026-12-08, as the reference app's prompt: the mode key approves into Auto, Esc keeps planning,
       // Ctrl+G opens the plan file in your editor.)
-      (live && plan && !GLOOPY && !e.agent && !e.withheld && isLocalChat() ? '<p class="cd-plan-keys">' + (S.autoOff ? '' : esc(MODE_KEY_LABEL) + ' to approve with Auto · ') + 'Esc to keep planning · Ctrl+G to edit the plan in your editor</p>' : '') +
+      (live && plan && !GLOOPY && !e.agent && !e.withheld && isLocalChat() ? '<p class="cd-plan-keys">' + esc(MODE_KEY_LABEL) + ' to approve with Auto · ' + 'Esc to keep planning · Ctrl+G to edit the plan in your editor</p>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait">' + (plan ? 'Waiting for your approval of the plan' : 'Waiting for your approval') + '</div>' : '');
   }
   // A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, container/coder-elicit.mjs; X1 of the recheck of 2026-11-14, the owner:
@@ -8933,7 +8888,7 @@
         '<div class="cd-sure-title">Tools</div>' +
         // (One short line under the title, the owner, 2026-12-06: "in tool page only put tools, and on skills only skills".)
         '<div class="cd-sure-text cd-tl-lede">Actions Coder can take. Choose what it asks before using each.</div>' +
-        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. In Manual, each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
+        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. Each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
@@ -9370,17 +9325,20 @@
       '<div class="cd-picks">' +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
-        (S.project && !GLOOPY && S.project.branch && (S.project.turn || S.running || S.sending)
+        // (A LOCAL GITHUB CHAT, owner 2026-12-11: on the left, the repository, then the branch its copy is on now with its pull
+        // request status, as plain text; no folder chip.)
+        (ghLineHTML()) +
+        (S.project && !GLOOPY && !(isLocalChat() && localGhRepo(S.project)) && S.project.branch && (S.project.turn || S.running || S.sending)
           ? '<span class="cd-pick cd-pick-ro cd-pick-branch" title="Coder\'s branch for this chat">' + ICON.branch + '<span>' + esc(S.project.branch) + '</span></span>'
           : '') +
-        '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
-        '<label class="cd-pick" title="Effort"><select id="cdEffort" aria-label="Effort">' + m.efforts.map((e) => '<option value="' + e + '"' + (e === S.pick.effort ? ' selected' : '') + '>' + (EFFORT_NAME[e] || e) + '</option>').join('') + '</select></label>' +
+        modelEffortHTML(m) +
+        
         // THE PERMISSION MODE (the reference app's: the mode's chip beside the model and effort, its menu above it).
         (S.project && !GLOOPY ? modeHTML() : '') +
         // THE "Sandboxed" MARK of a local chat whose commands run inside the sandbox (2026-12-05).
         (S.project && !GLOOPY ? sbxChipHTML() : '') +
         // THE CHAT'S FOLDER, with "Add another folder…" (2026-12-09).
-        (S.project && !GLOOPY ? dirChipHTML() : '') +
+        (S.project && !GLOOPY && !localGhRepo(S.project) ? dirChipHTML() : '') +
         // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
@@ -9563,23 +9521,30 @@
     const clone = nlCanClone(), gh = S.github && S.github.connected;
     if (clone && gh) setTimeout(nlLoadRepos, 0);
     const xs = nlRepoList();
-    const row = (on, attrs, ic, label, extra) => '<button type="button" class="cd-nl-card cd-nl-prow' + (on ? ' is-on' : '') + '" aria-pressed="' + on + '" ' + attrs + '>' + ic + '<span class="cd-ell">' + esc(label) + '</span>' + (extra || '') + '</button>';
-    const list = !clone ? ''
+    // (THE PICKER, owner 2026-12-11: a tab row, "GitHub repository" with a small folder box beside it, then one card with a
+    // search box and thin repository rows. The folder box opens this computer's own folder picker.)
+    const row = (on, attrs, label, extra) => '<button type="button" class="cd-nl-prow' + (on ? ' is-on' : '') + '" aria-pressed="' + on + '" ' + attrs + '>' + ICON.gh + '<span class="cd-ell">' + esc(label) + '</span>' + (extra || '') + '</button>';
+    const body = !clone ? ''
       : S.nlBr ? nlBranchStepHTML()
       : !ghKnown() ? (nlAskGh(), '<p class="cd-nl-note" id="cdNlGhWait">' + (S.ghFail ? 'GitHub’s status could not be checked. <button type="button" class="cd-btn-2" data-nl-ghretry>Try again</button>' : 'Loading…') + '</p>')
-      : !gh ? '<button type="button" class="cd-nl-pbtn is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository">' + ICON.gh + '<span>Connect GitHub to pick a repository</span></button>'
+      : !gh ? '<button type="button" class="cd-nl-prow is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository">' + ICON.gh + '<span>Connect GitHub to pick a repository</span></button>'
       : S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>'
       : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
-      : '<input type="search" class="cd-nl-search cd-nl-psearch" id="cdNlRepoQ" placeholder="Search your repositories" aria-label="Search your repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
-        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pick && L.pickRepo === x.repo), 'data-clone="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : ''), ICON.gh, x.repo, L.cloning === x.repo ? '<small>Cloning…</small>' : '')).join('') : '<p class="cd-nl-note">No repository matches.</p>') + '</div>';
+      : '<input type="search" class="cd-nl-psearch" id="cdNlRepoQ" placeholder="Search your repositories" aria-label="Search your repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
+        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pick && L.pickRepo === x.repo), 'data-clone="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : ''), x.repo, L.cloning === x.repo ? '<small>Cloning…</small>' : '')).join('') : '<p class="cd-nl-note">No repository matches.</p>') + '</div>' +
+        // (ANY PUBLIC REPOSITORY, owner 2026-12-11: its own band under the list, never mixed into the search.)
+        '<form class="cd-nl-ppub" id="cdNlPubForm"><label for="cdNlPubIn">Or open any public repository</label><div class="cd-nl-ppub-row"><input id="cdNlPubIn" placeholder="owner/name or GitHub link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" value="' + esc(S.nlPubQ || '') + '"><button type="submit" class="cd-btn-2" id="cdNlPubOpen"' + (L.cloning ? ' disabled' : '') + '>Open</button></div>' +
+          (S.nlPubErr ? '<p class="cd-errline" id="cdNlPubErr">' + esc(S.nlPubErr) + '</p>' : '') + '</form>' +
+        (S.github && S.github.install ? '<div class="cd-nl-pfoot"><span>Don’t see a repository?</span><a href="' + esc(S.github.install) + '" target="_blank" rel="noopener" id="cdNlAddGh">Add repositories on GitHub ↗</a></div>' : '');
     const folderOn = !!(L.pick && !L.pickRepo);
     return '<div class="cd-nl-pick" id="cdNlPick">' +
       '<h2 class="cd-nl-ptitle">What do you want to work on?</h2>' +
       '<p class="cd-nl-psub">Pick a repository, a folder on this computer, or just start typing.</p>' +
-      list +
-      '<div class="cd-nl-pbtns">' +
-        '<button type="button" class="cd-nl-pbtn' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder">' + FOLDER_IC + '<span>' + esc(folderOn ? nlFolderName(L.pick) : 'Select folder to work in') + '</span></button>' +
+      '<div class="cd-nl-ptabs">' +
+        '<span class="cd-nl-ptab is-cur">' + ICON.gh + '<span>GitHub repository</span></span>' +
+        '<button type="button" class="cd-nl-pfold' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder" title="' + esc(folderOn ? L.pick : 'Open a folder on this computer') + '" aria-label="Open a folder on this computer"><span class="cd-nl-pplus" aria-hidden="true">+</span>' + FOLDER_IC + '</button>' +
       '</div>' +
+      (body ? '<div class="cd-nl-pcard">' + body + '</div>' : '') +
     '</div>';
   }
   const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
@@ -9654,9 +9619,9 @@
           (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + (L.pickRepo && L.pick ? ICON.gh : FOLDER_IC) + '<span>' + esc(L.pickRepo && L.pick ? L.pickRepo + (L.pickBranch ? ' · ' + L.pickBranch : '') : fold) + '</span></button></div>') +
         '</div>' +
         '<div class="cd-nl-right">' +
-          '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
-          '<label class="cd-pick" title="Effort"><select id="cdEffort" aria-label="Effort">' + m.efforts.map((e) => '<option value="' + e + '"' + (e === S.pick.effort ? ' selected' : '') + '>' + (EFFORT_NAME[e] || e) + '</option>').join('') + '</select></label>' +
-          localSwitchHTML('cdNlPlan', plan ? 'plan' : S.nlAuto && !S.autoOff ? 'auto' : 'default', 'Manual', LOCAL_PLAN_TIP) +
+          modelEffortHTML(m) +
+          
+          localSwitchHTML('cdNlPlan', plan ? 'plan' : 'default', 'Manual', LOCAL_PLAN_TIP) +
         '</div>' +
       '</div>' +
       '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
@@ -9690,7 +9655,7 @@
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
     if (!S.local.pick && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.scratch === 'function') { const sf = await DESKTOP_LOCAL.scratch().catch(() => null); if (sf && sf.path) S.local.pick = sf.path; }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
-    const plan = !!S.nlPlan, auto = !plan && !!S.nlAuto && !S.autoOff, picked = !!S.nlPicked;
+    const plan = !!S.nlPlan, picked = !!S.nlPicked;
     const own = [S.local.pickRepo ? S.local.pick : ''].filter(Boolean);
     await startLocalChat({ env: env ? env.id : '' });
     if (!S.project || S.project.where !== 'local') return;
@@ -9698,7 +9663,7 @@
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.claimWorktree === 'function') for (const p of own) DESKTOP_LOCAL.claimWorktree(p, S.project.id).catch(() => null);
     S.nlPlan = false; S.nlPicked = false;
     // (The mode picked on this screen, 2026-12-07: Plan, Auto, or Manual even where the folder last used Auto.)
-    await setChatMode(plan ? 'plan' : auto ? 'auto' : 'default');
+    await setChatMode(plan ? 'plan' : 'default');
     // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
     if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
     S.draft = '';
@@ -10212,6 +10177,44 @@
       if (!t) return note('That folder can\u2019t be trusted. Choose a folder inside your home folder instead.');
     }
     return localAddDir(f.path, { trusted: true });
+  }
+  // PULL REQUEST STATUS ICONS (owner, 2026-12-11, GitHub's colors): none, draft, open, merged, closed. Asked of GitHub with
+  // the person's connection (GET /github/pulls), kept a minute per repository; drawing never waits for it.
+  var PR_IC = {
+    none: '<svg class="cd-pr-ic is-none" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#8c959f" stroke-width="1.5"/></svg>',
+    draft: '<svg class="cd-pr-ic is-draft" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#8c959f" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 3v1.2M12 6.4v1.2M12 9.4v1.2" stroke-linecap="round"/></svg>',
+    open: '<svg class="cd-pr-ic is-open" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#1a7f37" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 10.75V6a2 2 0 0 0-2-2H7.5M9 2.5 7.5 4 9 5.5"/></svg>',
+    merged: '<svg class="cd-pr-ic is-merged" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#8250df" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><circle cx="12" cy="8" r="1.75"/><path d="M4 5.25v5.5M4 5.25c0 2.5 2 2.75 6.25 2.75"/></svg>',
+    closed: '<svg class="cd-pr-ic is-closed" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#cf222e" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5M10.5 3l3 3M13.5 3l-3 3"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 8.5v2.25"/></svg>',
+  };
+  var PR_WORD = { none: 'No pull request', draft: 'Draft pull request', open: 'Pull request open', merged: 'Pull request merged', closed: 'Pull request closed' };
+  /** A branch's pull request: { state, number } ('none' while unknown); asks GitHub in the background when a minute old. */
+  function prOf(repo, branch) {
+    if (!repo || !branch) return { state: 'none', number: 0 };
+    S.prs = S.prs || {};
+    const c = S.prs[repo];
+    if ((!c || Date.now() - c.at > 60000) && !(c && c.asking) && S.github && S.github.connected) {
+      S.prs[repo] = { at: c ? c.at : 0, list: c ? c.list : [], asking: true };
+      call('/github/pulls?repo=' + encodeURIComponent(repo)).then((r) => {
+        const list = r.status === 200 && r.data && Array.isArray(r.data.pulls) ? r.data.pulls : (c ? c.list : []);
+        const changed = JSON.stringify(list) !== JSON.stringify(c ? c.list : []);
+        S.prs[repo] = { at: Date.now(), list, asking: false };
+        if (changed) draw();
+      }, () => { S.prs[repo] = { at: Date.now(), list: c ? c.list : [], asking: false }; });
+    }
+    const hit = ((S.prs[repo] && S.prs[repo].list) || []).find((x) => x.branch === branch);
+    return hit ? { state: hit.state, number: hit.number } : { state: 'none', number: 0 };
+  }
+  var prIcon = (repo, branch) => { const pr = prOf(repo, branch); return '<span class="cd-prst" data-pr="' + pr.state + '" title="' + esc(PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '">' + PR_IC[pr.state] + '</span>'; };
+  /** The branch a local GitHub chat's copy is on right now (git's answer), else the one it was started on. */
+  var chatBranchNow = (p) => (p && S.lpr && S.lpr.id === p.id && S.lpr.changes && S.lpr.changes.branch) || (p && p.branch) || '';
+  /** A local GitHub chat's line under the box: GitHub icon, owner/repo, then its branch's status icon and name (plain text). */
+  function ghLineHTML() {
+    const p = S.project;
+    if (!p || GLOOPY || !isLocalChat()) return '';
+    const repo = localGhRepo(p), br = chatBranchNow(p);
+    if (!repo) return '';
+    return '<span class="cd-ghline" id="cdGhLine">' + ICON.gh + '<span class="cd-ell">' + esc(repo) + '</span>' + (br ? '<span class="cd-ghline-br" id="cdGhBranch" data-branch="' + esc(br) + '">' + prIcon(repo, br) + '<span class="cd-ell">' + esc(br) + '</span></span>' : '') + '</span>';
   }
   /** The folder chip of a local chat, under the box: the chat's folder, and its menu (Add another folder…). */
   function dirChipHTML() {
@@ -12351,7 +12354,7 @@
       '<div class="cd-log" id="cdLog">' +
         (loadingChat ? '<div class="cd-loading-chat" role="status" aria-live="polite"><span class="cd-spin" aria-hidden="true"></span> Loading chat…</div>' : '') +
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
-        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Manual it asks before editing files or running commands.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
+        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Tools page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprCardHTML()) + '</div>' +
       '</div>' +
@@ -12580,6 +12583,8 @@
     on('#cdEnvSave', 'click', () => envSave());
     on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
     on('#cdEnvDelYes', 'click', () => envDelete());
+    on('#cdNlPubIn', 'input', (e) => { S.nlPubQ = e.target.value; if (S.nlPubErr) { S.nlPubErr = ''; const x = S.root.querySelector('#cdNlPubErr'); if (x) x.remove(); } });
+    on('#cdNlPubForm', 'submit', (e) => { e.preventDefault(); const r = rpName(S.nlPubQ); if (!r) { S.nlPubErr = 'Write it as owner/name, or paste its GitHub link.'; draw(); const i = S.root.querySelector('#cdNlPubIn'); if (i) i.focus(); return; } S.nlPubErr = ''; S.nlPubQ = ''; nlBranchStep(r); });
     on('#cdNlRepoQ', 'input', (e) => { S.nlRepoQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlRepoQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdRcvOpenHere', 'click', (e) => { rcpOpen(e.currentTarget.dataset.rcOpen); });
     // (Owner, 2026-12-11: the picker's greyed option starts GitHub's sign-in itself; back here, the picker lists the repositories.)
@@ -12598,9 +12603,10 @@
     if (S.root) S.root.querySelectorAll('[data-clone]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBranchStep(b.getAttribute('data-clone')); }));
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; S.local.pickRepo = ''; draw(); chooseFolder(); });
     // (Three options since 2026-12-07: Manual, Plan (on or off, as before), Auto.)
-    on('#cdNlPlan', 'click', (e) => {
-      const seg = e.target && e.target.closest ? e.target.closest('[data-sw]') : null, m = seg ? seg.dataset.sw : '';
-      if (m === 'default' || m === 'auto') { S.nlPlan = false; S.nlAuto = m === 'auto'; } else S.nlPlan = !S.nlPlan;
+    // (The mode dropdown, 2026-12-11: the button opens the menu; a row picks Plan or Auto.)
+    on('#cdNlPlan', 'click', (e) => { e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdNlPlan' ? '' : 'cdNlPlan'; draw(); });
+    on('[data-mdd="cdNlPlan"]', 'click', (e) => {
+      e.stopPropagation(); S.nlPlan = e.currentTarget.dataset.sw === 'plan'; S.nlAuto = false; S.mddOpen = '';
       S.nlPicked = true; // (the owner's pick: it outranks the repository's defaultMode, 2026-12-08)
       draw();
     });
@@ -13293,8 +13299,9 @@
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; S.compareAgainst = v === ((S.project && S.project.base) || 'main') ? '' : v; loadChanges(); });
     // (The pick keeps its other parts, the mode new chats start in too: before, changing the model dropped it, and the
     // settings read at load could put back an older pick over one just made. The frontend audit of 2026-11-24.)
-    on('#cdModel', 'change', (e) => { const m = MODELS.find((x) => x.id === e.target.value) || MODELS[0]; if (m.id !== S.pick.model) S.modelVia = 'picker'; S.pick = { ...S.pick, model: m.id, effort: m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort }; S.pickTouched = true; savePick(); draw(); });
-    on('#cdEffort', 'change', (e) => { S.pick = { ...S.pick, effort: e.target.value }; S.pickTouched = true; savePick(); });
+    on('#cdModelEff', 'click', (e) => { e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdModelEff' ? '' : 'cdModelEff'; draw(); });
+    on('[data-me-model]', 'click', (e) => { e.stopPropagation(); const m = MODELS.find((x) => x.id === e.currentTarget.dataset.meModel) || MODELS[0]; if (m.id !== S.pick.model) S.modelVia = 'picker'; S.pick = { ...S.pick, model: m.id, effort: m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); });
+    on('[data-me-effort]', 'click', (e) => { e.stopPropagation(); S.pick = { ...S.pick, effort: e.currentTarget.dataset.meEffort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); });
     on('#cdRpToggle', 'click', () => { rpSet(!rpOpen()); draw(); });
     on('[data-copy-ev]', 'click', (e) => { const ev = S.events[Number(e.currentTarget.dataset.copyEv)]; const b = e.currentTarget; if (!ev) return; try { navigator.clipboard.writeText(String(ev.text || '')).then(() => { b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1200); }, () => {}); } catch (er) { /* not allowed */ } });
     on('[data-rate]', 'click', (e) => { const k = e.currentTarget.dataset.rateK, v = e.currentTarget.dataset.rate; S.rated = S.rated || {}; S.rated[k] = S.rated[k] === v ? '' : v; draw(); });
@@ -13318,10 +13325,10 @@
     // (A local chat's three options, 2026-12-07: Manual or Auto picks that mode; Plan turns Plan on, or off again to the folder's
     // last mode, as the one switch did.)
     on('#cdPlanSw', 'click', (e) => {
-      const seg = e.target && e.target.closest ? e.target.closest('[data-sw]') : null, m = seg ? seg.dataset.sw : '';
-      if (isLocalChat() && m && m !== 'plan') return setChatMode(m === 'default' && chatMode() !== 'auto' && chatMode() !== 'plan' ? chatMode() : m);
-      setChatMode(chatMode() === 'plan' ? (isLocalChat() && folderMode() === 'auto' && !S.autoOff ? 'auto' : 'default') : 'plan');
+      if (!isLocalChat()) return setChatMode(chatMode() === 'plan' ? 'default' : 'plan');
+      e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdPlanSw' ? '' : 'cdPlanSw'; draw();
     });
+    on('[data-mdd="cdPlanSw"]', 'click', (e) => { e.stopPropagation(); S.mddOpen = ''; const m = e.currentTarget.dataset.sw; if (m === chatMode() || (m === 'default' && chatMode() !== 'plan')) return draw(); setChatMode(m); });
     on('#cdSbxChip', 'click', () => sandboxCmd(''));
     on('[data-rules-open]', 'click', () => showRules());
     on('[data-perm-choice]', 'click', (e) => permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
@@ -13448,8 +13455,6 @@
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => showSettings('github'), connectors: () => showConnectors(), notifications: showNotifications,
       profile: showProfile, appearance: showAppearance, memory: showMemory,
-      // (/repositories: the Repositories page, back 2026-12-10.)
-      repositories: showRepos,
       pages: showPagesList, schedule: showSchedule,
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage()); },
     };
@@ -13467,7 +13472,7 @@
       if (side) S.side = side;
       pressRepair();
       if (!S.pick) S.pick = { model: MODELS[0].id, effort: MODELS[0].effort };
-      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.ctxOpen) { S.ctxOpen = false; draw(); } }); }
+      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu || S.mddOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; S.mddOpen = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.ctxOpen || S.mddOpen)) { S.ctxOpen = false; S.mddOpen = ''; draw(); } }); }
       // Escape closes a file's preview (the audit, 2026-11-10).
       if (GLOOPY && !S.viewCloser) { S.viewCloser = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.view) { S.view = null; draw(); } }); }
       // THE MODE MENU FROM THE KEYBOARD (the reference app's desktop app: Cmd+Shift+M "Open permission mode menu", 1–9 "Select item in an open menu").
@@ -13481,7 +13486,7 @@
           // its auto option: while Coder's plan card waits, the mode key approves it into Auto; Ctrl+G opens the plan file in
           // your editor, a local chat's /plan open.)
           const pc = livePlanCard();
-          if (pc && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); const b = pc.querySelector('[data-perm-choice="auto"]:not(:disabled)'); if (b) b.click(); return; }
+          if (pc && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); const b = pc.querySelector('[data-perm-choice="auto"]:not(:disabled)') || pc.querySelector('[data-perm-choice="acceptEdits"]:not(:disabled)'); if (b) b.click(); return; }
           if (pc && e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && (e.key === 'g' || e.key === 'G') && isLocalChat()) { e.preventDefault(); localPlanCmd(true); return; }
           if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); setChatMode(isLocalChat() ? nextLocalMode(chatMode()) : chatMode() === 'plan' ? 'default' : 'plan'); }
         });

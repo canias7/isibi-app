@@ -16,8 +16,8 @@ const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 test("RR1 the code: one shared GitHub ask; Repositories, Settings and the picker wait for it", () => {
   assert.match(PAGE, /function ghEnsure\(force\)/);
   assert.match(PAGE, /S\.github = g\.data; S\.ghAt = Date\.now\(\)/);
-  const repos = PAGE.slice(PAGE.indexOf("  async function showRepos() {"), PAGE.indexOf("  // A REPOSITORY'S NAME"));
-  assert.ok(repos.indexOf("if (!ghKnown())") < repos.indexOf("if (!gh.connected)"));
+  // (The Repositories page is gone since 2026-12-11; the picker and Settings still wait for the status.)
+  assert.doesNotMatch(PAGE, /function showRepos/);
   assert.match(PAGE, /!ghKnown\(\) \? '<div class="cd-set-row" id="cdSetGh">'/);
   assert.match(PAGE, /: !ghKnown\(\) \? \(nlAskGh\(\)/);
   assert.match(PAGE, /if \(ghStale\(\)\) \{ await ghEnsure\(\); draw\(\); \}/);
@@ -62,35 +62,6 @@ async function site(browser, st, { desktop = true, path = "/" } = {}) {
 }
 const withBrowser = async (fn) => { const b = await chromium.launch(); try { await fn(b); } finally { await b.close(); } };
 const noConnect = (p, sel) => p.evaluate((s) => { window.__sawConnect = false; const o = new MutationObserver(() => { if (document.querySelector(s)) window.__sawConnect = true; }); o.observe(document.body, { childList: true, subtree: true }); }, sel);
-
-test("RR2 browser: Repositories opened while GET /github is slow shows Loading…, never Connect GitHub, then the list", skip, () => withBrowser(async (browser) => {
-  const st = { connected: true, started: 0, asks: 0, delay: 2500, slow: 2 };
-  const { p, errors } = await site(browser, st);
-  await noConnect(p, "#cdRpConnect");
-  await p.click("#cdSideRepos");
-  await p.waitForSelector("#cdRpGhWait", { timeout: 5000 });
-  assert.equal(await p.$("#cdRpConnect"), null);
-  await shot(p, "loading");
-  await p.waitForSelector('[data-rp-repo="ana/shop"]', { timeout: 15000 });
-  assert.match(await p.textContent(".cd-repos-page"), /Signed in as ana\./);
-  assert.equal(await p.evaluate(() => window.__sawConnect), false, "Connect GitHub never shown");
-  assert.deepEqual(errors, []);
-}));
-
-test("RR3 browser: GET /github failing shows a Try again line, not Connect GitHub; Try again lists the repositories", skip, () => withBrowser(async (browser) => {
-  const st = { connected: true, started: 0, asks: 0, delay: 30000, fail: true };
-  const { p, errors } = await site(browser, st);
-  await p.click("#cdSideRepos");
-  await p.waitForSelector("#cdRpGhFail", { timeout: 10000 });
-  assert.equal(await p.$("#cdRpConnect"), null);
-  assert.match(await p.textContent("#cdRpGhFail"), /could not be checked/);
-  await shot(p, "failed");
-  st.fail = false;
-  await p.click("#cdRpGhRetry");
-  await p.waitForSelector('[data-rp-repo="ana/shop"]', { timeout: 10000 });
-  assert.equal(await p.$("#cdRpConnect"), null);
-  assert.deepEqual(errors, []);
-}));
 
 test("RR4 browser: Settings' GitHub row waits for the status (no Not connected), then shows Connected as ana", skip, () => withBrowser(async (browser) => {
   const st = { connected: true, started: 0, asks: 0, delay: 30000, fail: true };

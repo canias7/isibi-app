@@ -111,8 +111,8 @@ test("NC2 the empty new chat: the box, then This computer, Choose folder, and mo
     assert.equal(await p.getAttribute("#cdNlIn", "placeholder"), "Describe a task or ask a question");
     assert.equal(await p.$("#cdNlCard"), null, "no folder card (owner, 2026-12-10)");
     assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "No folder"]); // (no Worktree chip: the owner, 2026-12-05, no-worktree-ui-1205)
-    assert.ok(await p.$(".cd-nl-right #cdModel") && await p.$(".cd-nl-right #cdEffort") && await p.$(".cd-nl-right #cdNlPlan"));
-    assert.equal(await p.textContent("#cdNlPlan .is-cur"), "Manual");
+    assert.ok(await p.$(".cd-nl-right #cdModelEff") && await p.$(".cd-nl-right #cdNlPlan"));
+    assert.equal(await p.textContent("#cdNlPlan span"), "Auto");
     // The order: box, row.
     const ys = await p.evaluate(([s_, a_]) => ((l) => l.map((x) => x.getBoundingClientRect().top))([...document.querySelectorAll(s_)], a_), ["#cdNlForm, .cd-nl-row", null]);
     assert.ok(ys[0] < ys[1], JSON.stringify(ys));
@@ -219,8 +219,8 @@ test("NC7 Plan picked on the new chat: the first turn goes in Plan", skip, async
   try {
     const { p, errors } = await site(browser);
     await p.waitForSelector("#cdNlForm");
-    await p.click("#cdNlPlan");
-    assert.match(await p.textContent("#cdNlPlan .is-cur"), /Plan/);
+    await p.evaluate(() => { const b = document.querySelector('#cdNlPlan'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdNlPlan"][data-sw="' + w + '"]'); if (r) r.click(); });
+    assert.match(await p.textContent("#cdNlPlan span"), /Plan/);
     await p.evaluate((d) => { window.__choose = d; }, SHOP);
     await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
     await p.waitForFunction(() => document.querySelector("#cdNlFolder span").textContent === "shop");

@@ -193,7 +193,7 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
     for (const sel of ["#cdEnv", "#cdChanges", "#cdAddRepo", "#cdEnvSel", ".cd-pick-env", ".cd-bb", ".cd-branch"]) assert.equal(await p.$(sel), null, sel);
     assert.equal(await p.$(".cd-head .cd-repo-bar svg[class*=gh]"), null);
     // (Since 2026-12-03 a local chat has the full mode menu, Manual first: local-like-local-1203.test.mjs.)
-    assert.equal(await p.locator("#cdMode").count(), 0, "no four-mode menu (2026-12-04)"); assert.match(await p.textContent("#cdPlanSw .is-cur"), /Manual/);
+    assert.equal(await p.locator("#cdMode").count(), 0, "no four-mode menu (2026-12-04)"); assert.match(await p.textContent("#cdPlanSw span"), /Manual/);
     await shot(p, "3-new-local-chat");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
     await p.waitForSelector('.gf-item[data-chat="local-shop1"]', { timeout: 5000 });

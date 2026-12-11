@@ -74,6 +74,10 @@ export function githubRepoOf(url) {
 // never in the remote address or .git/config, never on a command line, never shown to Coder's AI or in what a tool says.
 // Without a GitHub connection in the app, the computer's own git is used, as before.
 export const CONNECT_GITHUB = "Connect GitHub in Repositories to push.";
+/** A push or pull request refused because the person can't push to the repository (owner, 2026-12-11; no fork is made). */
+export const noPushText = (repo) => "You can't push to " + repo + ". It isn't your repository.";
+/** True when git's or GitHub's answer says the person has no push access (not a missing sign-in). */
+export const noPushAccess = (t) => /Permission to [^ ]+ denied|denied to |403|Resource not accessible|not have (push|write)|no (push|write) access/i.test(String(t || ""));
 /** The environment that gives one git command the token (and turns off the computer's own credential helpers for it). */
 export function githubAuthEnv(token) {
   const basic = Buffer.from("x-access-token:" + String(token)).toString("base64");
@@ -159,10 +163,10 @@ async function push(run, cwd, body, auth) {
     if (c.code !== 0) return { ok: false, error: "Your changes could not be committed" + (/user\.(name|email)|identity/i.test(c.err + c.out) ? ": git doesn't know your name and email yet on this computer." : ".") };
   }
   const ga = await gitAuth(auth, repo, true);
-  if (ga.error) return { ok: false, error: ga.error, branch };
+  if (ga.error) return { ok: false, error: noPushAccess(ga.error) ? noPushText(repo) : ga.error, branch };
   const p = await run("git", ["push", "-u", "origin", "HEAD"], { timeout: 120000, env: ga.env });
   if (p.code !== 0) {
-    const why = /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer changes on this branch. Pull them first, then push." : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (ga.env ? "GitHub refused the push with your GitHub connection. Check you may push to " + repo + "." : CONNECT_GITHUB) : "The push didn't go through. Check your connection and try again.";
+    const why = /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer changes on this branch. Pull them first, then push." : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (ga.env ? (noPushAccess(p.err) ? noPushText(repo) : "GitHub refused the push with your GitHub connection. Check you may push to " + repo + ".") : CONNECT_GITHUB) : "The push didn't go through. Check your connection and try again.";
     return { ok: false, error: why, branch };
   }
   return { ok: true, repo, branch, ...(pr ? { url: "https://github.com/" + repo + "/compare/" + (base && base !== branch ? encodeURIComponent(base) + "..." : "") + encodeURIComponent(branch) + "?expand=1" } : {}) };
@@ -304,10 +308,10 @@ export async function localPushNow(run, { chat, message = "", auth = null } = {}
   }
   const sha = (await run("git", ["rev-parse", "HEAD"])).out.trim();
   const a = await gitAuth(auth, repo, true);
-  if (a.error) return { ok: false, why: "error: " + a.error, changed, sha, branch };
+  if (a.error) return { ok: false, why: "error: " + (noPushAccess(a.error) ? noPushText(repo) : a.error), changed, sha, branch };
   const p = await run("git", ["push", "-u", "origin", "HEAD:refs/heads/" + branch], { timeout: 120000, env: a.env });
   if (p.code !== 0) {
-    const why = /protected branch|GH006/i.test(p.err) ? "GitHub refused: " + branch + " is protected" : /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer commits on " + branch : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (a.env ? "GitHub refused the push with the person's GitHub connection (may they push to " + repo + "?)" : CONNECT_GITHUB) : "the push didn't go through";
+    const why = /protected branch|GH006/i.test(p.err) ? "GitHub refused: " + branch + " is protected" : /rejected|non-fast-forward|fetch first/i.test(p.err) ? "GitHub has newer commits on " + branch : /denied|403|401|Authentication|could not read Username|Permission/i.test(p.err) ? (a.env ? (noPushAccess(p.err) ? noPushText(repo) : "GitHub refused the push with the person's GitHub connection (may they push to " + repo + "?)") : CONNECT_GITHUB) : "the push didn't go through";
     return { ok: false, why: "error: " + why, changed, sha, branch };
   }
   return { ok: true, pushed: !/Everything up-to-date/i.test(p.err + p.out), changed, sha, branch, repo };

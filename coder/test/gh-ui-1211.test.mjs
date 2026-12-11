@@ -79,9 +79,8 @@ test("GU2 Connect/Disconnect GitHub only on the Connectors page; its text says U
   for (const gone of ['id="cdRpConnect"', 'id="cdRpDisconnect"', 'id="cdSetGhOn"', 'id="cdSetGhOff"']) assert.equal(PAGE.includes(gone), false, gone);
 });
 
-test("GU3 Repositories greyed out until GitHub is connected; a click opens Connectors", () => {
-  assert.match(PAGE, /id="cdSideRepos"' \+ \(S\.github && !S\.github\.connected \? ' data-off="1"/);
-  assert.match(PAGE, /else if \(S\.github && !S\.github\.connected\) showConnectors\(\); else showRepos\(\);/);
+test("GU3 the Repositories item is gone (owner, 2026-12-11); greyed nav items keep their look", () => {
+  assert.equal(PAGE.includes('id="cdSideRepos"'), false);
   assert.match(CSS, /\.gf-nav\.is-off[^{]*\{ opacity: \.5; \}/);
 });
 
@@ -159,11 +158,10 @@ async function site(browser, st) {
 const withBrowser = async (fn) => { const b = await chromium.launch(); try { await fn(b); } finally { await b.close(); } };
 const fresh = (o) => ({ connected: false, started: 0, review: {}, autofix: {}, posts: [], ...o });
 
-test("GU6 browser: not connected, Repositories is greyed; a click opens Connectors with GitHub's Connect, which starts the sign-in", skip, () => withBrowser(async (browser) => {
+test("GU6 browser: not connected, Connectors has GitHub's Connect, which starts the sign-in", skip, () => withBrowser(async (browser) => {
   const st = fresh();
   const { p, errors } = await site(browser, st);
-  assert.equal(await p.getAttribute("#cdSideRepos", "data-off"), "1");
-  await p.click("#cdSideRepos");
+  await p.goto("https://gofarther.test/plugins/connectors", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cxGhRow #cxGhConnect", { timeout: 10000 });
   assert.match(await p.textContent("#cxGhRow"), /Used in GitHub workspaces\./);
   await shot(p, "connectors-not-connected");
@@ -175,7 +173,6 @@ test("GU6 browser: not connected, Repositories is greyed; a click opens Connecto
 test("GU7 browser: connected, Connectors shows GitHub Connected; its page has its tools and Disconnect, which asks and disconnects", skip, () => withBrowser(async (browser) => {
   const st = fresh({ connected: true });
   const { p, errors } = await site(browser, st);
-  assert.equal(await p.getAttribute("#cdSideRepos", "data-off"), null);
   await p.goto("https://gofarther.test/plugins/connectors", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cxGhRow .cx-conn", { timeout: 15000 });
   await p.click("#cxGhRow");
@@ -213,10 +210,10 @@ test("GU8 browser: Settings > GitHub has only per-repository Code review and Aut
 test("GU9 the new-chat picker: no separate Connect GitHub; without GitHub its repository option is greyed and starts the sign-in", () => {
   assert.equal(PAGE.includes('id="cdNlGhConnect"'), false);
   assert.equal(PAGE.includes("data-nl-ghc"), false);
-  assert.match(PAGE, /class="cd-nl-pbtn is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository"/);
+  assert.match(PAGE, /class="cd-nl-prow is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository"/);
   // (The + Repository menu's greyed item went with + Repository, 2026-12-11.)
   assert.match(PAGE, /on\('\[data-nl-ghoff\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
-  assert.match(CSS, /#gfApp \.cd-nl-pbtn\.is-off/);
+  assert.match(CSS, /#gfApp \.cd-nl-prow\.is-off/);
   assert.match(PAGE, /id="cdNlOpenFolder"/);
 });
 

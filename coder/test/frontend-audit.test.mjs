@@ -362,12 +362,12 @@ test("FA14 quick chat switches never show the chat clicked before; the model and
     });
     await page.waitForSelector("#cdPlanSw", { timeout: 15000 });
     // The model, then the Plan switch (one switch, 2026-11-28): the switch stays on while it is being saved.
-    await page.selectOption("#cdModel", { index: 0 });
-    await page.click("#cdPlanSw");
+    await page.click("#cdModelEff"); await page.click("[data-me-model]");
+    await page.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
     await wait(300);
-    assert.equal(await page.getAttribute("#cdPlanSw", "aria-checked"), "true");
+    assert.equal(await page.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")), "true");
     await wait(1600);
-    assert.equal(await page.getAttribute("#cdPlanSw", "aria-checked"), "true");
+    assert.equal(await page.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")), "true");
     assert.equal(modeAsked, 1);
     const saved = st.posts.filter((x) => x.key === "POST /api/coder/settings").pop();
     if (saved) assert.equal(saved.body.mode, "default", "the pick kept its mode");
