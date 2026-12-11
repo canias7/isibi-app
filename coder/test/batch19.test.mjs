@@ -86,7 +86,8 @@ test("B19 M-d-33: a pull request GitHub would not open says GitHub's own reason 
   const bucket = fakeBucket();
   const meta = { id: "c1", repo: "ana/shop", base: "main", branch: "coder/x" };
   const r = await E.prOpenNow({}, bucket, "u1", "c1", meta, { title: "T" }, { token: "t", fetchFn: refuse(403, { message: "Resource not accessible by integration" }) });
-  assert.match(r.error, /^error: GitHub did not open the pull request: Resource not accessible by integration\. Open it on GitHub: https:\/\/github\.com\/ana\/shop\/compare\/main\.\.\.coder\/x$/);
+  // (No push access, owner 2026-12-11: said plainly, "It isn't your repository.")
+  assert.match(r.error, /^error: GitHub did not open the pull request: You can't push to ana\/shop\. It isn't your repository\. Open it on GitHub: https:\/\/github\.com\/ana\/shop\/compare\/main\.\.\.coder\/x$/);
   assert.equal(bucket.m.size, 0, "nothing saved as the chat's pull request");
   // A successful open is unchanged.
   const ok = await G.openPullRequest("t", "ana/shop", { head: "coder/x", base: "main", title: "T", body: "B" }, async () => new Response(JSON.stringify({ html_url: "https://github.com/ana/shop/pull/2", number: 2 }), { status: 201 }));

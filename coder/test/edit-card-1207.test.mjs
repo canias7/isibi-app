@@ -122,14 +122,14 @@ async function site(browser) {
   await p.waitForSelector("#cdPlanSw");
   return { p, errors };
 }
-const segs = (p) => p.evaluate(() => [...document.querySelectorAll("#cdPlanSw .cd-seg")].map((s) => s.textContent.trim() + (s.classList.contains("is-cur") ? "*" : "")).join("|"));
+const segs = (p) => p.evaluate(() => document.querySelector("#cdPlanSw span").textContent.trim() + "|" + document.querySelector("#cdPlanSw").dataset.cur);
 const curIs = (p, want) => p.waitForFunction((w) => { const s = document.querySelector("#cdPlanSw"); return !!s && s.dataset.cur === w; }, want, { timeout: 15000 });
 const turnModes = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === "POST" && c[1] === "/turn").map((c) => c[2].mode));
 const answers = (p) => p.evaluate(() => window.__calls.filter((c) => c[1] === "/answer").map((c) => [c[2].choice, c[2].comment || ""]));
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const turnsDone = (p, k) => p.waitForFunction((k) => window.__calls.filter((c) => c[1] === "/turn").length === k && !document.querySelector(".cd-pl.is-live") && /Answered|Done here/.test(document.body.textContent), k, { timeout: 15000 });
 
-test("EC4 browser: the card has only Yes and \"No, and tell Coder what to do differently\"; Enter is Yes; the chat stays in Manual", skip, async () => {
+test("EC4 browser: the card has only Yes and \"No, and tell Coder what to do differently\"; Enter is Yes; the chat stays in Auto", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -147,7 +147,7 @@ test("EC4 browser: the card has only Yes and \"No, and tell Coder what to do dif
     await turnsDone(p, 1);
     assert.deepEqual(await answers(p), [["yes", ""]]);
     await curIs(p, "default");
-    assert.equal(await segs(p), "Manual*|Plan|Auto");
+    assert.equal(await segs(p), "Auto|default");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

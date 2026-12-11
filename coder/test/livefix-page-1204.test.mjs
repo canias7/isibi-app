@@ -199,7 +199,7 @@ const openChat = async (p, id, text) => { await p.click(`.gf-item[data-chat="${i
 const first = async (p) => { await p.waitForSelector("text=Fixed the cart total.", { timeout: 15000 }); await p.waitForSelector("#cdIn"); };
 const send = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const idle = (p) => p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
-const planOn = (p) => p.getAttribute("#cdPlanSw", "aria-checked").then((v) => v === "true");
+const planOn = (p) => p.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")).then((v) => v === "true");
 const shot = async (p, n, sel) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); const file = join(SHOTS, "page-" + n + ".png"); if (sel) await p.locator(sel).first().screenshot({ path: file }); else await p.screenshot({ path: file }); };
 const withBrowser = async (f) => { const browser = await chromium.launch(); try { await f(browser); } finally { await browser.close(); } };
 const SCALE = SHOTS ? 2 : 1;
@@ -250,7 +250,7 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
     const { p, errors, saved } = await site(browser, { runner, scale: SCALE });
     await first(p);
 
-    await p.click("#cdPlanSw");
+    await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
     assert.equal(await planOn(p), true);
     await send(p, "Plan the fix for the cart total");
     // The plan card, with the plan from Coder's plan file.
@@ -285,8 +285,8 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
     assert.equal(existsSync(join(c.proj, "notes.txt")), false, "not written before the owner said yes");
     assert.deepEqual(modes, ["default"], "the runner was given the chat's mode, Manual, with the approval");
     assert.equal(await planOn(p), false);
-    assert.match(await p.textContent("#cdPlanSw .is-cur"), /Manual/);
-    assert.match(await p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Manual/);
+    assert.match(await p.textContent("#cdPlanSw span"), /Auto/);
+    assert.match(await p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Auto/);
     await shot(p, "2a-approved-manual");
     await p.click("[data-perm-pid][data-perm-choice=yes]:not([disabled])");
     await p.waitForFunction(() => document.body.textContent.includes("Done: the plan is carried out."), null, { timeout: 20000 });
@@ -306,7 +306,7 @@ test("LP2 the Plan switch stays on for its chat: after the turn ends, after leav
   const R = stubRunner();
   const { p, errors, saved } = await site(browser, { runner: R.handler });
   await first(p);
-  await p.click("#cdPlanSw");
+  await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
   await send(p, "plan the next step");
   await p.waitForFunction(() => document.body.textContent.includes("All done here."));
   await idle(p);
@@ -330,7 +330,7 @@ test("LP2 the Plan switch stays on for its chat: after the turn ends, after leav
   await idle(p);
   // Off: it stays off.
   await sleep(600);
-  await p.click("#cdPlanSw");
+  await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
   assert.equal(await planOn(p), false);
   await openChat(p, "local-blog1", "Wrote it.");
   await openChat(p, "local-shop1", "All done here.");
@@ -445,7 +445,7 @@ test("LP4 a scheduled run does not take the screen: you stay on the Schedule pag
   assert.equal(await p.evaluate(() => window.CoderView._state.project.id), "local-shop1", "still where the owner was");
   // Opened from the sidebar, the run's chat shows what it did.
   await openChat(p, "local-run1", "All done here.");
-  assert.match(await p.textContent("#cdPlanSw .is-cur"), /Manual/);
+  assert.match(await p.textContent("#cdPlanSw span"), /Auto/);
   // A Plan task's chat is in Plan, and its switch can leave it; an older task's Accept edits still goes as saved.
   await fire(p, { ...RUN1, id: "r2", mode: "plan", effort: "" });
   assert.ok(await waitFor(() => R.turns.some((x) => x.chat === "local-run2")));
@@ -456,7 +456,7 @@ test("LP4 a scheduled run does not take the screen: you stay on the Schedule pag
   assert.ok(await waitFor(() => sched.filter((x) => x[0] === "ended").length >= 3));
   await openChat(p, "local-run2", "All done here.");
   assert.equal(await planOn(p), true);
-  await p.click("#cdPlanSw");
+  await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
   assert.equal(await planOn(p), false, "the Plan switch of a Plan task's chat can be turned off");
   assert.equal(sched.some((x) => x[0] === "failed"), false);
   assert.deepEqual(errors, []);
@@ -577,7 +577,7 @@ test("LP6b a local chat's scheduled tasks and its loop wake-up are in /tasks wit
 }));
 
 // ── LP7: LEFTOVER WORDS ───────────────────────────────────────────────────────────────────────────────────────────────────
-test("LP7 words: the Tools page speaks of Manual and your Permission rules and has no row for a tool a local chat lacks; Settings gives no 2-hour limit in the desktop app; the Trust window and the Schedule form's trust question say the same full text", skip, () => withBrowser(async (browser) => {
+test("LP7 words: the Tools page names no mode for its rules and speaks of your Permission rules and has no row for a tool a local chat lacks; Settings gives no 2-hour limit in the desktop app; the Trust window and the Schedule form's trust question say the same full text", skip, () => withBrowser(async (browser) => {
   const R = stubRunner();
   const { p, errors } = await site(browser, { runner: R.handler, scale: SCALE });
   await first(p);
@@ -585,7 +585,7 @@ test("LP7 words: the Tools page speaks of Manual and your Permission rules and h
   await p.click("#cdSideMore"); await p.click("#cdSideTools .gf-sname");
   await p.waitForSelector(".cd-tools .cd-tl-row");
   const tools = await p.textContent(".cd-tools");
-  assert.match(tools, /In Manual, each tool does what this page says\./);
+  assert.match(tools, /Each tool does what this page says\./);
   assert.match(tools, /Your Permission rules come first/);
   assert.doesNotMatch(tools, /In Auto|repository/);
   assert.doesNotMatch(tools, /SendUserFile|your phone/);

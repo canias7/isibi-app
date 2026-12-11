@@ -205,7 +205,7 @@ const REPOS = ["ana/shop", "ana/blog", "ana/api", "ana/web", "ana/docs", "ana/cl
 const SHOTS = process.env.GF_SHOTS || "";
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name) }); };
 
-test("GF9 browser: what to work on: the repositories as rows with a search box, then one Select folder to work in", skip, async () => {
+test("GF9 browser: what to work on: the repositories as rows with a search box, and the folder box beside the GitHub tab", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -215,7 +215,8 @@ test("GF9 browser: what to work on: the repositories as rows with a search box, 
     await p.waitForSelector("#cdNlRepoQ");
     assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
     assert.deepEqual(await p.$$eval("[data-clone]", (b) => b.map((x) => x.dataset.clone)), REPOS);
-    assert.deepEqual(await p.$$eval(".cd-nl-pbtns button", (l) => l.map((b) => b.textContent)), ["Select folder to work in"]);
+    // (2026-12-11: the folder is a small box beside the GitHub repository tab.)
+    assert.equal(await p.getAttribute("#cdNlOpenFolder", "aria-label"), "Open a folder on this computer");
     assert.equal(await p.$("#cdNlNoFolder"), null, "no No folder button (owner, 2026-12-10)");
     await shot(p, "picker1-connected.png");
     await p.fill("#cdNlRepoQ", "bl");

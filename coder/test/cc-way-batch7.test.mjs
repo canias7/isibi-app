@@ -334,7 +334,7 @@ test("MISS-54 the page: Share in the chat's ▾ menu, Private or Public with Cla
     assert.doesNotMatch(side, /Connect GitHub to start\./);
     assert.match(side, /You are viewing a shared chat\. Your chats/);
     assert.equal(await page.$eval("#cdSideNew", (b) => b.disabled), false);
-    assert.ok(await page.$("#cdSideRepos"), "Repositories, back 2026-12-10, leads back to the owner's own page");
+    assert.equal(await page.$("#cdSideRepos"), null, "Repositories removed 2026-12-11");
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "shared-view.png") });
     assert.deepEqual(errors, []);
   } finally { await b2.close(); }

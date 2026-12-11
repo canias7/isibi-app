@@ -205,7 +205,7 @@ const openChat = async (p, id, text) => { await p.click(`.gf-item[data-chat="${i
 const first = async (p) => { await p.waitForSelector("text=Fixed the cart total.", { timeout: 15000 }); await p.waitForSelector("#cdIn"); };
 const send = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const idle = (p) => p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
-const planOn = (p) => p.getAttribute("#cdPlanSw", "aria-checked").then((v) => v === "true");
+const planOn = (p) => p.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")).then((v) => v === "true");
 const shot = async (p, n, sel) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); const file = join(SHOTS, n + ".png"); if (sel) await p.locator(sel).first().screenshot({ path: file }); else await p.screenshot({ path: file }); };
 const withBrowser = async (f) => { const browser = await chromium.launch(); try { await f(browser); } finally { await browser.close(); } };
 const SCALE = SHOTS ? 2 : 1;
@@ -383,7 +383,7 @@ test("RT2 approving a plan does not rename a chat the owner named by hand: no 'R
     await p.fill("#cdTitleIn", "LIVETEST2"); await p.press("#cdTitleIn", "Enter");
     await p.waitForFunction(() => (document.querySelector(".cd-title-bar") || {}).textContent === "LIVETEST2");
     assert.equal(await sideName(p, "local-shop1"), "LIVETEST2");
-    await p.click("#cdPlanSw");
+    await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
     await send(p, "Plan a discount argument");
     await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
     assert.equal(R.turnBodies[0].customTitle, "LIVETEST2", "Coder is told the chat has a name of the owner's");
@@ -401,7 +401,7 @@ test("RT2 approving a plan does not rename a chat the owner named by hand: no 'R
 
     // A CHAT WITH NO NAME OF ITS OWN: named after its plan, in the header and the sidebar alike.
     await openChat(p, "local-blog1", "Wrote it.");
-    if (!(await planOn(p))) await p.click("#cdPlanSw");
+    if (!(await planOn(p))) await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
     await send(p, "Plan a discount argument");
     await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
     assert.equal(R.turnBodies.at(-1).customTitle, undefined);

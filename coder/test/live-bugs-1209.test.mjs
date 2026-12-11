@@ -189,7 +189,7 @@ const openChat = async (p, id, text) => { await p.click(`.gf-item[data-chat="${i
 const first = async (p) => { await p.waitForSelector("text=Fixed the cart total.", { timeout: 15000 }); await p.waitForSelector("#cdIn"); };
 const send = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const idle = (p) => p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
-const planOn = (p) => p.getAttribute("#cdPlanSw", "aria-checked").then((v) => v === "true");
+const planOn = (p) => p.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")).then((v) => v === "true");
 const withBrowser = async (f) => { const browser = await chromium.launch(); try { await f(browser); } finally { await browser.close(); } };
 
 
@@ -237,48 +237,34 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
   };
   const s = await site(browser, { runner, scale: scale || 1, prefs });
   await first(s.p);
-  if (!noPlan) await s.p.click("#cdPlanSw");
+  if (!noPlan) await s.p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
   await send(s.p, noPlan ? "Fix the cart total" : "Plan the fix for the cart total");
   if (!noPlan) await s.p.waitForSelector(".cd-plan.is-live", { timeout: 60000 });
   return { ...s, c, r, seen, modes, turnBodies, calls };
 }
 const choices = (p) => p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent));
-const modeShown = (p) => p.textContent("#cdPlanSw .is-cur");
+const modeShown = (p) => p.textContent("#cdPlanSw span");
 
 const READ = () => callTool("read", { file_path: "cart.js" }, "r1");
 const EDIT = () => callTool("edit", { file_path: "cart.js", old_string: "a - b", new_string: "a + b" }, "e1");
 // (A slow first step after the approval, as a real model's is: the page's mode word reaches the runner before the edit.)
 const SLOW_READ = async () => { await sleep(1500); return READ(); };
 
-test("L1 \"Yes, and use Auto\": the switch stays on Auto and the plan's edit runs without a card", skip, async () => {
+test("L1 (2026-12-11, Manual gone) \"Yes, and use Auto\": the switch shows Auto and the plan's edit follows the Tools page (Ask: a card)", skip, async () => {
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { after: [SLOW_READ, EDIT, "Implementing the plan now."] });
     try {
-      await t.p.click(".cd-plan.is-live [data-perm-choice=auto]");
-      await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 60000 });
-      await idle(t.p);
-      assert.match(await t.p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Auto/);
-      assert.match(await modeShown(t.p), /Auto/);
-      assert.ok(!t.modes.includes("default"), "the runner was not put back to Manual: " + JSON.stringify(t.modes));
-      assert.equal(await t.p.locator(".cd-perm.is-live:not(.cd-plan), .cd-perm-opt").count(), 0, "no edit card came");
-      assert.equal(readFileSync(join(t.c.proj, "cart.js"), "utf8"), "export const total = (a, b) => a + b;\n");
-      assert.deepEqual(t.errors, []);
-    } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
-  });
-});
-
-test("L1b \"Yes, manually approve edits\" lands in Manual: the plan's edit asks", skip, async () => {
-  await withBrowser(async (browser) => {
-    const t = await planChat(browser, { after: [SLOW_READ, EDIT, "Implementing the plan now."] });
-    try {
+      assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "No, keep planning"]);
       await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
       await t.p.waitForSelector(".cd-perm.is-live:not(.cd-plan)", { timeout: 60000 });
-      assert.match(await modeShown(t.p), /Manual/);
+      assert.match(await modeShown(t.p), /Auto/);
       assert.match(await t.p.textContent(".cd-perm.is-live:not(.cd-plan)"), /Do you want to make this edit/);
-      // Answer it and let the turn end, so no edit is left waiting for the next test.
       await t.p.click(".cd-perm.is-live:not(.cd-plan) [data-perm-choice=yes]");
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 60000 });
       await idle(t.p);
+      assert.match(await t.p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Auto/);
+      assert.ok(!t.modes.includes("auto"), "never the checker mode: " + JSON.stringify(t.modes));
+      assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
   });
 });

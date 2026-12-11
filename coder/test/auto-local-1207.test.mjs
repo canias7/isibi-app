@@ -120,9 +120,9 @@ test("AU6 Manual and Plan: no checker call for a helper (Plan's behaviour unchan
   }
 });
 
-test("AU7 the page: the switch offers Manual, Plan and Auto, and Ctrl/Cmd+Shift+M cycles them", () => {
+test("AU7 the page (2026-12-11): the dropdown offers Plan and Auto, no Manual, and Ctrl/Cmd+Shift+M switches them", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /LOCAL_SWITCH = \[\['default', 'Manual'\], \['plan', 'Plan'\], \['auto', 'Auto'\]\]/);
+  assert.match(js, /LOCAL_SWITCH = \[\['default', 'Auto'\], \['plan', 'Plan'\]\]/);
   assert.match(js, /setChatMode\(isLocalChat\(\) \? nextLocalMode\(chatMode\(\)\)/);
   assert.equal(/Claude|Anthropic/.test(js), false, "no vendor names on the page");
 });
@@ -206,44 +206,38 @@ const turnModes = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === 
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const shot = async (p, name, sel) => { if (!SHOTS) return; const el = sel ? await p.$(sel) : null; await (el || p).screenshot({ path: join(SHOTS, name) }); };
 
-test("AU8 browser: the switch shows Manual | Plan | Auto; clicks and Ctrl+Shift+M pick the mode, and each turn is sent in it; an Auto block shows in the chat", skip, async () => {
+const label = (p) => p.evaluate(() => document.querySelector("#cdPlanSw span").textContent.trim());
+const pick = async (p, m) => { await p.click("#cdPlanSw"); await p.click('[data-mdd="cdPlanSw"][data-sw="' + m + '"]'); };
+
+test("AU8 browser (2026-12-11): the dropdown shows Auto; Plan and Auto pick the mode, Ctrl+Shift+M switches, and Auto is sent as the Tools-page mode", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    assert.equal(await segs(p), "Manual*|Plan|Auto");
-    await shot(p, "switch-manual.png", ".cd-mode-wrap");
-    await p.click('#cdPlanSw [data-sw="auto"]');
-    await curIs(p, "auto");
-    assert.equal(await segs(p), "Manual|Plan|Auto*");
-    await shot(p, "switch-auto.png", ".cd-mode-wrap");
-    await sendText(p, "install the tool, risky");
-    await p.waitForFunction(() => document.body.textContent.includes("Auto mode blocked the install script") && /Blocked by auto mode/.test(document.body.textContent), null, { timeout: 15000 });
-    assert.deepEqual(await turnModes(p), ["auto"]);
-    await shot(p, "auto-block-chat.png");
-    // Ctrl+Shift+M: Auto → Manual → Plan → Auto.
+    assert.equal(await label(p), "Auto");
+    await p.click("#cdPlanSw");
+    const rows = await p.evaluate(() => [...document.querySelectorAll('[data-mdd="cdPlanSw"]')].map((r) => r.textContent.trim()));
+    assert.equal(rows.length, 2);
+    assert.match(rows[0], /^Plan/); assert.match(rows[1], /^AutoWorks on its own, following your Tools page/);
+    assert.ok(!rows.some((r) => /Manual/.test(r)));
+    await p.click('[data-mdd="cdPlanSw"][data-sw="plan"]'); await curIs(p, "plan");
+    await sendText(p, "look around");
+    await p.waitForFunction(() => document.body.textContent.includes("Done here."), null, { timeout: 15000 });
     await p.focus("#cdIn");
     await p.keyboard.press("Control+Shift+M"); await curIs(p, "default");
-    await p.keyboard.press("Control+Shift+M"); await curIs(p, "plan");
-    await shot(p, "switch-plan.png", ".cd-mode-wrap");
-    await sendText(p, "look around");
-    await p.waitForFunction(() => window.__calls.filter((c) => c[1] === "/turn").length === 2 && document.body.textContent.includes("Done here."), null, { timeout: 15000 });
-    await p.focus("#cdIn");
-    await p.keyboard.press("Control+Shift+M"); await curIs(p, "auto");
-    // Clicking Plan turns Plan on; clicking it again goes back to the folder's last mode (Auto here); Manual picks Manual.
-    await p.click('#cdPlanSw [data-sw="plan"]'); await curIs(p, "plan");
-    await p.click('#cdPlanSw [data-sw="plan"]'); await curIs(p, "auto");
-    await p.click('#cdPlanSw [data-sw="default"]'); await curIs(p, "default");
-    assert.deepEqual(await turnModes(p), ["auto", "plan"]);
+    await sendText(p, "go on");
+    await p.waitForFunction(() => window.__calls.filter((c) => c[1] === "/turn").length === 2, null, { timeout: 15000 });
+    assert.deepEqual(await turnModes(p), ["plan", "default"]);
+    await pick(p, "plan"); await curIs(p, "plan");
+    await pick(p, "default"); await curIs(p, "default");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("AU9 browser: with auto mode off in Settings the switch has no Auto, and the shortcut goes Manual and Plan only", skip, async () => {
+test("AU9 browser: with auto mode off in Settings the dropdown still offers Plan and Auto", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { autoOff: true });
-    await p.waitForFunction(() => document.querySelectorAll("#cdPlanSw .cd-seg").length === 2, null, { timeout: 15000 });
-    assert.equal(await segs(p), "Manual*|Plan");
+    assert.equal(await label(p), "Auto");
     await p.focus("#cdIn");
     await p.keyboard.press("Control+Shift+M"); await curIs(p, "plan");
     await p.keyboard.press("Control+Shift+M"); await curIs(p, "default");
@@ -251,13 +245,29 @@ test("AU9 browser: with auto mode off in Settings the switch has no Auto, and th
   } finally { await browser.close(); }
 });
 
-test("AU10 browser (dark): the switch with Auto on", skip, async () => {
+test("AU10 browser (dark): the dropdown open", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { dark: true });
-    await p.click('#cdPlanSw [data-sw="auto"]');
-    await curIs(p, "auto");
-    await shot(p, "switch-auto-dark.png", ".cd-mode-wrap");
+    await p.click("#cdPlanSw");
+    await p.waitForSelector(".cd-mdd");
+    await shot(p, "mode-dropdown-dark.png", ".cd-mode-wrap");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test("AU11 browser (2026-12-11): a local GitHub chat shows owner/repo and its branch with a status icon under the box, not in the top bar", skip, async () => {
+  const keep = { ...LOCALP };
+  Object.assign(LOCALP, { folder: "/home/ana/.coder/repos/ana__shop", kind: "github", branch: "coder/fix-cart" });
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser);
+    await p.waitForSelector("#cdGhLine");
+    assert.match(await p.textContent("#cdGhLine"), /ana\/shop\s*coder\/fix-cart/);
+    assert.equal(await p.getAttribute("#cdGhBranch [data-pr]", "data-pr"), "none");
+    assert.equal(await p.$("#cdDirChip"), null);
+    assert.equal(await p.$('.cd-head .cd-repo-bar[data-kind="github"]'), null);
+    await shot(p, "open-chat-ghline.png", ".cd-picks");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); Object.keys(LOCALP).forEach((k) => delete LOCALP[k]); Object.assign(LOCALP, keep); }
 });

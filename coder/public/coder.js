@@ -5628,7 +5628,8 @@
         (S.renaming ? '<input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '">' : '') +
         (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
           (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button>' + (DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<button type="button" role="menuitemcheckbox" aria-checked="' + rcIsOn(p.id) + '" id="cdRcToggle">Remote Control' + (rcIsOn(p.id) ? ' ✓' : '') + '</button>' : '') + '</span>' : '') + '</span>') +
-        (p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
+        // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
+        (p.where === 'local' && localGhRepo(p) ? '' : p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
@@ -5732,7 +5733,8 @@
     if (kind === 'folder' && f && !/[\\/]\.coder[\\/]chats[\\/][^\\/]+[\\/]*$/.test(f)) return { kind, tip: f.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || f };
     return null;
   };
-  const kindIcon = (x) => { const k = rowKind(x); return k ? '<span class="gf-kind gf-kind-' + k.kind + '" title="' + esc(k.tip) + '" aria-label="' + esc((k.kind === 'github' ? 'GitHub: ' : 'Folder: ') + k.tip) + '">' + (k.kind === 'github' ? ICON.gh.replace(/width="\d+" height="\d+"/, 'width="13" height="13"') : KIND_FOLDER) + '</span>' : ''; };
+  // (2026-12-11: a GitHub chat shows its branch's pull request status instead of the GitHub icon; other chats show nothing.)
+  const kindIcon = (x) => { const k = rowKind(x); if (!k || k.kind !== 'github') return ''; const br = S.project && S.project.id === x.id ? chatBranchNow(S.project) : x.branch || ''; const pr = prOf(k.tip !== 'GitHub' ? k.tip : '', br); return '<span class="gf-kind gf-kind-github" data-pr="' + pr.state + '" title="' + esc(k.tip + (br ? ' · ' + br : '') + ' · ' + PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '" aria-label="' + esc('GitHub: ' + k.tip + ', ' + PR_WORD[pr.state]) + '">' + PR_IC[pr.state] + '</span>'; };
   // (The icon hides while the row is hovered, for ⋯ and ×, so the row's own tooltip names the repository or folder: live test
   // 2026-12-10, it said only "hi · " for a local chat.)
   const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
@@ -7944,7 +7946,7 @@
     // (A LOCAL CHAT'S THIRD OPTION, AUTO, 2026-12-07: shown unless Settings turn auto mode off, or a scheduled task's own mode
     // is Auto already.)
     if (isLocalChat()) return localSwitchHTML('cdPlanSw', chatMode(), off, smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan. Auto: a safety check reviews each action and blocks risky ones.' : LOCAL_PLAN_TIP);
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   /** The local switch's options in the order Ctrl/Cmd+Shift+M goes through them (the reference app's cycle: … → plan → auto → back). */
@@ -8380,7 +8382,7 @@
         : ans ? '<div class="cd-perm-done">' + permDone(e, ans) + '</div>' : '') +
       // (The plan card's keys, 2026-12-08, as the reference app's prompt: the mode key approves into Auto, Esc keeps planning,
       // Ctrl+G opens the plan file in your editor.)
-      (live && plan && !GLOOPY && !e.agent && !e.withheld && isLocalChat() ? '<p class="cd-plan-keys">' + (S.autoOff ? '' : esc(MODE_KEY_LABEL) + ' to approve with Auto · ') + 'Esc to keep planning · Ctrl+G to edit the plan in your editor</p>' : '') +
+      (live && plan && !GLOOPY && !e.agent && !e.withheld && isLocalChat() ? '<p class="cd-plan-keys">' + esc(MODE_KEY_LABEL) + ' to approve with Auto · ' + 'Esc to keep planning · Ctrl+G to edit the plan in your editor</p>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait">' + (plan ? 'Waiting for your approval of the plan' : 'Waiting for your approval') + '</div>' : '');
   }
   // A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, container/coder-elicit.mjs; X1 of the recheck of 2026-11-14, the owner:
@@ -8731,7 +8733,7 @@
         '<div class="cd-sure-title">Tools</div>' +
         // (One short line under the title, the owner, 2026-12-06: "in tool page only put tools, and on skills only skills".)
         '<div class="cd-sure-text cd-tl-lede">Actions Coder can take. Choose what it asks before using each.</div>' +
-        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. In Auto, each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
+        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. Each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
@@ -9169,7 +9171,10 @@
       '<div class="cd-picks">' +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
-        (S.project && !GLOOPY && S.project.branch && (S.project.turn || S.running || S.sending)
+        // (A LOCAL GITHUB CHAT, owner 2026-12-11: on the left, the repository, then the branch its copy is on now with its pull
+        // request status, as plain text; no folder chip.)
+        (ghLineHTML()) +
+        (S.project && !GLOOPY && !(isLocalChat() && localGhRepo(S.project)) && S.project.branch && (S.project.turn || S.running || S.sending)
           ? '<span class="cd-pick cd-pick-ro cd-pick-branch" title="Coder\'s branch for this chat">' + ICON.branch + '<span>' + esc(S.project.branch) + '</span></span>'
           : '') +
         modelEffortHTML(m) +
@@ -9179,7 +9184,7 @@
         // THE "Sandboxed" MARK of a local chat whose commands run inside the sandbox (2026-12-05).
         (S.project && !GLOOPY ? sbxChipHTML() : '') +
         // THE CHAT'S FOLDER, with "Add another folder…" (2026-12-09).
-        (S.project && !GLOOPY ? dirChipHTML() : '') +
+        (S.project && !GLOOPY && !localGhRepo(S.project) ? dirChipHTML() : '') +
         // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
@@ -9350,13 +9355,8 @@
   // one "Select folder to work in" button (the owner's final word: no "No folder" button). A repository is cloned here and
   // chosen; a folder is chosen; sending with nothing chosen starts a no-folder chat, silently. No Folder | GitHub switch, no folder card above the box.
   function nlRepoList() {
-    const q = String(S.nlRepoQ || '').trim().toLowerCase(), named = rpName(q);
-    return (S.repos || []).filter((x) => !q || String(x.repo).toLowerCase().includes(q) || (named && String(x.repo).toLowerCase() === named));
-  }
-  /** What was typed in the repository search, when it is owner/name or a GitHub address not in the list ('' otherwise). */
-  function nlTypedRepo() {
-    const r = rpName(S.nlRepoQ);
-    return r && !(S.repos || []).some((x) => String(x.repo).toLowerCase() === r.toLowerCase()) ? r : '';
+    const q = String(S.nlRepoQ || '').trim().toLowerCase();
+    return (S.repos || []).filter((x) => !q || String(x.repo).toLowerCase().includes(q));
   }
   // (GitHub's status unknown on the new-chat screen: asked once, then drawn again; a failed ask shows Try again. 2026-12-10.)
   function nlAskGh() {
@@ -9382,11 +9382,11 @@
       : !gh ? '<button type="button" class="cd-nl-prow is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository">' + ICON.gh + '<span>Connect GitHub to pick a repository</span></button>'
       : S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>'
       : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
-      : '<input type="search" class="cd-nl-psearch" id="cdNlRepoQ" placeholder="Search, or type owner/name to open any public repository" aria-label="Search, or type owner/name to open any public repository" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
-        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pick && L.pickRepo === x.repo), 'data-clone="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : ''), x.repo, L.cloning === x.repo ? '<small>Cloning…</small>' : '')).join('')
-          // (ANY PUBLIC REPOSITORY, owner 2026-12-11: owner/name or a GitHub address that isn't listed opens like a listed one.)
-          : nlTypedRepo() ? '<p class="cd-nl-note">None of your repositories match.</p><button type="button" class="cd-nl-prow cd-nl-popen is-on" id="cdNlOpenPublic" data-clone="' + esc(nlTypedRepo()) + '"' + (L.cloning ? ' disabled' : '') + '>' + ICON.gh + '<span class="cd-ell">Open <b>' + esc(nlTypedRepo()) + '</b></span><small>public repository · Enter</small></button>'
-          : '<p class="cd-nl-note">No repository matches.</p>') + '</div>' +
+      : '<input type="search" class="cd-nl-psearch" id="cdNlRepoQ" placeholder="Search your repositories" aria-label="Search your repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
+        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pick && L.pickRepo === x.repo), 'data-clone="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : ''), x.repo, L.cloning === x.repo ? '<small>Cloning…</small>' : '')).join('') : '<p class="cd-nl-note">No repository matches.</p>') + '</div>' +
+        // (ANY PUBLIC REPOSITORY, owner 2026-12-11: its own band under the list, never mixed into the search.)
+        '<form class="cd-nl-ppub" id="cdNlPubForm"><label for="cdNlPubIn">Or open any public repository</label><div class="cd-nl-ppub-row"><input id="cdNlPubIn" placeholder="owner/name or GitHub link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" value="' + esc(S.nlPubQ || '') + '"><button type="submit" class="cd-btn-2" id="cdNlPubOpen"' + (L.cloning ? ' disabled' : '') + '>Open</button></div>' +
+          (S.nlPubErr ? '<p class="cd-errline" id="cdNlPubErr">' + esc(S.nlPubErr) + '</p>' : '') + '</form>' +
         (S.github && S.github.install ? '<div class="cd-nl-pfoot"><span>Don’t see a repository?</span><a href="' + esc(S.github.install) + '" target="_blank" rel="noopener" id="cdNlAddGh">Add repositories on GitHub ↗</a></div>' : '');
     const folderOn = !!(L.pick && !L.pickRepo);
     return '<div class="cd-nl-pick" id="cdNlPick">' +
@@ -10029,6 +10029,44 @@
       if (!t) return note('That folder can\u2019t be trusted. Choose a folder inside your home folder instead.');
     }
     return localAddDir(f.path, { trusted: true });
+  }
+  // PULL REQUEST STATUS ICONS (owner, 2026-12-11, GitHub's colors): none, draft, open, merged, closed. Asked of GitHub with
+  // the person's connection (GET /github/pulls), kept a minute per repository; drawing never waits for it.
+  var PR_IC = {
+    none: '<svg class="cd-pr-ic is-none" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#8c959f" stroke-width="1.5"/></svg>',
+    draft: '<svg class="cd-pr-ic is-draft" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#8c959f" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 3v1.2M12 6.4v1.2M12 9.4v1.2" stroke-linecap="round"/></svg>',
+    open: '<svg class="cd-pr-ic is-open" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#1a7f37" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 10.75V6a2 2 0 0 0-2-2H7.5M9 2.5 7.5 4 9 5.5"/></svg>',
+    merged: '<svg class="cd-pr-ic is-merged" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#8250df" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><circle cx="12" cy="8" r="1.75"/><path d="M4 5.25v5.5M4 5.25c0 2.5 2 2.75 6.25 2.75"/></svg>',
+    closed: '<svg class="cd-pr-ic is-closed" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#cf222e" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5M10.5 3l3 3M13.5 3l-3 3"/><circle cx="12" cy="12.5" r="1.75"/><path d="M12 8.5v2.25"/></svg>',
+  };
+  var PR_WORD = { none: 'No pull request', draft: 'Draft pull request', open: 'Pull request open', merged: 'Pull request merged', closed: 'Pull request closed' };
+  /** A branch's pull request: { state, number } ('none' while unknown); asks GitHub in the background when a minute old. */
+  function prOf(repo, branch) {
+    if (!repo || !branch) return { state: 'none', number: 0 };
+    S.prs = S.prs || {};
+    const c = S.prs[repo];
+    if ((!c || Date.now() - c.at > 60000) && !(c && c.asking) && S.github && S.github.connected) {
+      S.prs[repo] = { at: c ? c.at : 0, list: c ? c.list : [], asking: true };
+      call('/github/pulls?repo=' + encodeURIComponent(repo)).then((r) => {
+        const list = r.status === 200 && r.data && Array.isArray(r.data.pulls) ? r.data.pulls : (c ? c.list : []);
+        const changed = JSON.stringify(list) !== JSON.stringify(c ? c.list : []);
+        S.prs[repo] = { at: Date.now(), list, asking: false };
+        if (changed) draw();
+      }, () => { S.prs[repo] = { at: Date.now(), list: c ? c.list : [], asking: false }; });
+    }
+    const hit = ((S.prs[repo] && S.prs[repo].list) || []).find((x) => x.branch === branch);
+    return hit ? { state: hit.state, number: hit.number } : { state: 'none', number: 0 };
+  }
+  var prIcon = (repo, branch) => { const pr = prOf(repo, branch); return '<span class="cd-pr" data-pr="' + pr.state + '" title="' + esc(PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '">' + PR_IC[pr.state] + '</span>'; };
+  /** The branch a local GitHub chat's copy is on right now (git's answer), else the one it was started on. */
+  var chatBranchNow = (p) => (p && S.lpr && S.lpr.id === p.id && S.lpr.changes && S.lpr.changes.branch) || (p && p.branch) || '';
+  /** A local GitHub chat's line under the box: GitHub icon, owner/repo, then its branch's status icon and name (plain text). */
+  function ghLineHTML() {
+    const p = S.project;
+    if (!p || GLOOPY || !isLocalChat()) return '';
+    const repo = localGhRepo(p), br = chatBranchNow(p);
+    if (!repo) return '';
+    return '<span class="cd-ghline" id="cdGhLine">' + ICON.gh + '<span class="cd-ell">' + esc(repo) + '</span>' + (br ? '<span class="cd-ghline-br" id="cdGhBranch" data-branch="' + esc(br) + '">' + prIcon(repo, br) + '<span class="cd-ell">' + esc(br) + '</span></span>' : '') + '</span>';
   }
   /** The folder chip of a local chat, under the box: the chat's folder, and its menu (Add another folder…). */
   function dirChipHTML() {
@@ -12394,7 +12432,8 @@
     on('#cdEnvSave', 'click', () => envSave());
     on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
     on('#cdEnvDelYes', 'click', () => envDelete());
-    on('#cdNlRepoQ', 'keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const r = nlRepoList().length ? '' : nlTypedRepo(); if (r) nlBranchStep(r); } });
+    on('#cdNlPubIn', 'input', (e) => { S.nlPubQ = e.target.value; if (S.nlPubErr) { S.nlPubErr = ''; const x = S.root.querySelector('#cdNlPubErr'); if (x) x.remove(); } });
+    on('#cdNlPubForm', 'submit', (e) => { e.preventDefault(); const r = rpName(S.nlPubQ); if (!r) { S.nlPubErr = 'Write it as owner/name, or paste its GitHub link.'; draw(); const i = S.root.querySelector('#cdNlPubIn'); if (i) i.focus(); return; } S.nlPubErr = ''; S.nlPubQ = ''; nlBranchStep(r); });
     on('#cdNlRepoQ', 'input', (e) => { S.nlRepoQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlRepoQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdRcvOpenHere', 'click', (e) => { rcpOpen(e.currentTarget.dataset.rcOpen); });
     // (Owner, 2026-12-11: the picker's greyed option starts GitHub's sign-in itself; back here, the picker lists the repositories.)
