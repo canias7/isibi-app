@@ -5,6 +5,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11 — Long "tell Coder what to do differently" words
+
+- The No field on an ask card is now a box that grows with your words up to about 6 lines, then scrolls inside.
+  Enter sends, Shift+Enter starts a new line, Esc still just says No. Under it: "Enter to send · Shift+Enter for a new line".
+- A live count "N/2000" sits in the box's top-right corner (grey; red at 2000).
+- A long "Denied. “words”" shows 3 lines with "…" and a teal "Show more" (then "Show less"); your new lines are kept,
+  and wrapped lines line up under the text, not the ✕. Short ones have no link.
+- Tests: coder/test/longfb-1211.test.mjs.
+
 ## 2026-12-11 — File asks as tidy blocks; Denied shows your words; Recents fills the sidebar
 
 - A file ask (Create/Edit) now reads in three lines: "Create notes.txt · +1 line  Show changes", then a short question

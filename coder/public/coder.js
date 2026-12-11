@@ -8465,7 +8465,7 @@
     const fileCls = L.file ? ' cd-pl-file' : '';
     // (A file ask you said No to: a red ✕ in the icon column and "Denied." with your words. It is the only record: the
     // step's own "not run" row is not drawn after it, deniedByYou.)
-    const ansHTML = !ans ? '' : L.file && ans.choice === 'no' && ans.hook !== true ? '<div class="cd-perm-done cd-pl-ans cd-pl-denied"><span class="cd-pl-x" aria-hidden="true">✕</span><b>Denied.</b>' + (ans.comment ? ' \u201c' + esc(ans.comment) + '\u201d' : '') + '</div>' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';
+    const ansHTML = !ans ? '' : L.file && ans.choice === 'no' && ans.hook !== true ? '<div class="cd-perm-done cd-pl-ans cd-pl-denied"><span class="cd-pl-x" aria-hidden="true">✕</span><span class="cd-pl-dt' + (S.denyOpen && S.denyOpen[e.pid] ? ' is-open' : '') + '"><b>Denied.</b>' + (ans.comment ? ' \u201c' + esc(ans.comment) + '\u201d' : '') + '</span>' + (ans.comment ? '<button type="button" class="cd-pl-more" data-deny-more="' + esc(e.pid) + '" hidden>' + (S.denyOpen && S.denyOpen[e.pid] ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';
     const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
     // Allowed once leaves no card behind: the step below shows what ran (owner 2026-12-04: "it stays there").
     if (!live && ans && ans.choice === 'yes' && ans.hook !== true && !ans.comment && !(e.tool === 'exit_worktree' && e.keepRemove)) return '';
@@ -8482,7 +8482,7 @@
     return '<div class="cd-perm cd-pl' + fileCls + ' is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
       '<div class="cd-perm-opts cd-pl-opts">' + opts.map(pill).join('') + '</div>' +
       // (The No's words, the reference app's "tell Coder what to do differently": typed here, sent with the No.)
-      (S.permTell && S.permTell[e.pid] && !sent ? '<input type="text" class="cd-perm-note cd-pl-tell" data-perm-tell="' + esc(e.pid) + '" value="' + esc((S.permNotes && S.permNotes[e.pid]) || '') + '" maxlength="2000" autocomplete="off" placeholder="Tell Coder what to do differently, then Enter (Esc to just say No)" aria-label="Tell Coder what to do differently">' : '') +
+      (S.permTell && S.permTell[e.pid] && !sent ? '<div class="cd-pl-tellwrap">'+'<textarea class="cd-perm-note cd-pl-tell" data-perm-tell="' + esc(e.pid) + '" rows="1" maxlength="2000" autocomplete="off" placeholder="Tell Coder what to do differently (Esc to just say No)" aria-label="Tell Coder what to do differently">' + esc((S.permNotes && S.permNotes[e.pid]) || '') + '</textarea><span class="cd-pl-count" aria-hidden="true"></span></div><div class="cd-pl-tellhint">Enter to send \u00b7 Shift+Enter for a new line</div>' : '') +
       (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') +
       '<div class="cd-ask-wait cd-pl-wait">Waiting for your approval</div></div></div>';
   }
@@ -8808,6 +8808,10 @@
   // (Both wordings: the machine's "no longer waiting for an answer" and the chat's "not waiting for an answer any more" (live
   // test 2026-12-02: the second kept the card's Allow and Deny live, and it was offered again and again until a reload).)
   const permGoneSaid = (r) => !!(r && r.data && /no longer waiting for an answer|not waiting for an answer any more/i.test(String(r.data.error || r.data.why || '')));
+  /** The No's field grows with its words, up to its max-height (about 6 lines), then scrolls inside. */
+  function tellFit(t) { if (!t) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px';
+    // (The live count in the field's top-right corner, "N/2000", red at the limit. Owner, 2026-12-11, mockup 33c-count.)
+    const c = t.parentElement && t.parentElement.querySelector('.cd-pl-count'); if (c) { const n = t.value.length; c.textContent = n + '/2000'; c.classList.toggle('is-full', n >= 2000); } }
   /** A card's option picked. On a local chat's file-edit card, No first opens the field to tell Coder what to do differently. */
   function permPick(pid, choice) {
     const card = S.events.find((x) => x.type === 'permission' && x.pid === pid) || lateCardOf(pid);
@@ -13326,10 +13330,17 @@
     on('[data-rules-open]', 'click', () => showRules());
     on('[data-perm-choice]', 'click', (e) => permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
     // (The No's field on a file edit's card: Enter sends No with the words, Esc sends a plain No.)
+    // (LONG WORDS, owner-approved 2026-12-11, mockup 33c: the field grows with the words up to about 6 lines, then scrolls inside;
+    // a long "Denied." shows 3 lines with "Show more".)
+    root.querySelectorAll('[data-perm-tell]').forEach(tellFit);
+    on('[data-perm-tell]', 'input', (e) => tellFit(e.currentTarget));
+    root.querySelectorAll('.cd-pl-denied .cd-pl-dt').forEach((t) => { const b = t.parentElement.querySelector('[data-deny-more]'); if (b) b.hidden = !(t.classList.contains('is-open') || t.scrollHeight > t.clientHeight + 1); });
+    on('[data-deny-more]', 'click', (e) => { const pid = e.currentTarget.dataset.denyMore; S.denyOpen = { ...(S.denyOpen || {}), [pid]: !(S.denyOpen && S.denyOpen[pid]) }; draw(); });
     on('[data-perm-tell]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permTell]: e.currentTarget.value }; });
     on('[data-perm-tell]', 'keydown', (e) => {
       const pid = e.currentTarget.dataset.permTell;
       if (e.isComposing) return;
+      if (e.key === 'Enter' && e.shiftKey) { e.stopPropagation(); return; }
       if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); answerPerm(pid, 'no'); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); S.permNotes = { ...(S.permNotes || {}), [pid]: '' }; answerPerm(pid, 'no'); }
     });

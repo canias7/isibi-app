@@ -941,6 +941,16 @@
 .cd-pl-file .cd-perm-opts.cd-pl-opts, .cd-pl-file .cd-ask-wait.cd-pl-wait { margin-top: 0; }
 .cd-pl .cd-perm-done.cd-pl-ans.cd-pl-denied { position: relative; margin-top: 0; font-size: 14px; line-height: 22px; color: #1f1e1d; }
 .cd-pl-denied b { font-weight: 600; }
+.cd-pl-dt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cd-pl-dt.is-open { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+.cd-pl-more { border: 0; background: none; padding: 0; font: inherit; font-size: 13.5px; color: #0a6c74; text-decoration: underline; cursor: pointer; }
+.cd-pl-more[hidden] { display: none; }
+.cd-pl-tell { resize: none; overflow-y: auto; line-height: 21px; min-height: 39px; max-height: 144px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cd-pl-tellwrap { position: relative; }
+.cd-pl-tellwrap .cd-pl-tell { padding-right: 76px; }
+.cd-pl-count { position: absolute; top: 18px; right: 12px; font-size: 12px; line-height: 12px; color: #999; pointer-events: none; }
+.cd-pl-count.is-full { color: #cf222e; }
+.cd-pl-tellhint { font-size: 12.5px; color: #8a8884; margin-top: 6px; }
 .cd-pl-x { position: absolute; left: -32px; top: 0; width: 22px; text-align: center; color: #d0302f; font-weight: 600; }
 .cd-permhint { font-size: 12px; color: #8a8884; text-align: center; margin: 6px 0 0; }
 .cd-plan-edit:hover, .cd-plan-edit:focus-visible { text-decoration: underline; outline: none; }
