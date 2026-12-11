@@ -125,7 +125,7 @@ test("Z5-P3 /goal: the active bar above the box and each verdict in the chat", {
     assert.match(await page.textContent(".cd-goalline.is-met"), /Goal achieved: npm test passes/);
     if (SHOTS) await page.screenshot({ path: SHOTS + "/z5-goal.png" });
     // The Settings row for askUserQuestionTimeout.
-    await page.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector("#cdSetAskTo", { timeout: 5000 });
     assert.deepEqual(await page.$$eval("#cdSetAskTo option", (o) => o.map((x) => x.value)), ["never", "60s", "5m", "10m"]);
     if (SHOTS) await page.locator("#cdSetAskTo").evaluate((x) => x.closest("label").scrollIntoView());

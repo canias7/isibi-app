@@ -302,7 +302,7 @@ test("R2-8 page: the site card's Always allow, the high-risk card, the warning n
     for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa1site"); i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "forever"), JSON.stringify(answers));
     // The setting, inside the existing Settings window.
-    await page.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector("#cdSetBrowser", { timeout: 10000 });
     const row = page.locator("label:has(#cdSetBrowser)");
     assert.match(await row.textContent(), /Use the browser by default/);

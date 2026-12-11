@@ -48,6 +48,19 @@ plugin format other people publish; `.coder-plugin/` is read first), the page ru
 `window.claude` API, and the hook/plugin variables `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT`,
 `CLAUDE_PLUGIN_DATA`, `CLAUDE_ENV_FILE` that third-party hooks and plugins expect.
 
+## The settings screen (2026-12-11)
+
+The gear, the avatar and the name at the bottom of the sidebar open a full-page settings screen (`PAGE.mountSet` in
+`public/coder.js`). While it is open, `body.cd-set-open` hides the sidebar and the screen's own left menu takes its place:
+Account (Profile, Notifications), App (General, Appearance, Tools & permissions, Memory), Connections (GitHub, Connectors).
+Each section is at `/settings/<name>` (served by `APP_PATHS` in `src/coder-page.mjs`); `/tools`, `/memory`, `/connectors`,
+`/permission-rules`, `/permissions`, `/settings` and `/notifications` lead to their sections. "Back to app" and Escape return
+to the address the screen was opened from. The sections are the existing pages mounted inside it: General and GitHub are
+`showSettings()` and `showSettings('github')` (each shows its own rows, the others stay hidden in the page); Tools &
+permissions is `showTools()` with `showRules()` appended under a heading (`PAGE.appendNext`). Profile and Appearance are new
+(`showProfile`, `showAppearance`); the theme (Match system, Light, Dark) is `window.gfTheme` in `public/app.js`, saved in the
+browser's `gf_theme`. The sidebar's Plugins is one item that opens Skills. Tests: `test/settings-screen-1211.test.mjs`.
+
 ## How it works
 
 1. The user signs in, then connects GitHub: Coder sends them to GitHub's own

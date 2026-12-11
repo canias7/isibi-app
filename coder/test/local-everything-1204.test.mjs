@@ -420,7 +420,7 @@ test("LE11 browser: Memory lists and opens the chat folder's memories from the c
   try {
     const { p, errors } = await site(browser);
     await openChat(p);
-    await p.click("#cdSideMore"); await p.click("#cdSideMemory .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "memory" })));
     await p.waitForSelector(".cd-memory [data-tab=auto]");
     await p.click(".cd-memory [data-tab=auto]");
     await p.waitForSelector(".cd-memory [data-mem='mem:tests.md']");
@@ -455,7 +455,7 @@ test("LE12 browser: an app built before the Memory reader still shows the open c
   try {
     const { p, errors } = await site(browser, { memory: false });
     await openChat(p);
-    await p.click("#cdSideMore"); await p.click("#cdSideMemory .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "memory" })));
     await p.waitForSelector(".cd-memory [data-tab=auto]");
     await p.click(".cd-memory [data-tab=auto]");
     await p.waitForSelector(".cd-memory [data-mem='mem:tests.md']");
@@ -484,7 +484,7 @@ test("LE13 browser: Permission rules in a local chat are its folder's; the heade
     await shot(p, "page-card");
     await p.keyboard.press("Escape");
     // 3. Permission rules.
-    await p.click("#cdSideMore"); await p.click("#cdSideRules .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "permissions" })));
     await p.waitForSelector(".cd-rules .cd-rules-add");
     const t = await p.textContent(".cd-rules");
     assert.match(t, /For shop on Ana’s MacBook, in all its chats/); assert.match(t, /Bash\(npm test \*\)/); assert.match(t, /Trust this folder’s settings/);
@@ -497,7 +497,7 @@ test("LE13 browser: Permission rules in a local chat are its folder's; the heade
     await shot(p, "rules");
     await p.keyboard.press("Escape");
     // 4. Tools: no Scheduling group.
-    await p.click("#cdSideTools .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await p.waitForTimeout(600);
     await shot(p, "tools");
     assert.deepEqual(errors, []);

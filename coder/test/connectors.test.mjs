@@ -190,7 +190,7 @@ test("MC7 (2026-11-10) the machine's caller sends the job's pass to the Worker's
   assert.equal(sent[0][1].headers["x-coder-model"], "pass");
   assert.deepEqual(JSON.parse(sent[0][1].body), { tool: "mcp__a__b", args: { q: 1 } });
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.match(html, /id="gfConnectors">Connectors</);
+  assert.match(html, /id="gfGear"/); // (Connectors: a section of the settings screen since 2026-12-11.)
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /addEventListener\('gf:connectors'/);
   assert.match(page, /call\('\/connectors'/);

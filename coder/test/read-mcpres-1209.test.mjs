@@ -328,8 +328,7 @@ test("RD22 in the browser: the Tools page shows Connector files with Ask, Always
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.click("#cdSideMore");
-    await p.click("#cdSideTools .gf-sname");
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await p.waitForFunction(() => document.body.textContent.includes("Connector files"));
     await p.waitForSelector('.cd-tl-row[data-tool="connector-files"] select');
     const got = await p.evaluate(() => { const r = document.querySelector('.cd-tl-row[data-tool="connector-files"]'); r.scrollIntoView({ block: "center" }); return { text: r.textContent, opts: [...r.querySelector("select").options].map((o) => o.textContent.trim()) }; });

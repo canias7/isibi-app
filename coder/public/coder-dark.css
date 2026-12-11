@@ -1449,6 +1449,31 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-nl-br-row svg { color: #aba79f }
 #gfApp .cd-nl-br-row small { color: #898276 }
 #gfApp .cd-nl-br-row:hover, #gfApp .cd-nl-br-row.is-on { background: #32312f }
+#gfApp .cd-page.cd-set-page { background: #2b2a27 }
+#gfApp .cd-set-nav { background: #2f2e2b; border-right: 1px solid #4b4944 }
+#gfApp .cd-set-back { color: #b8b5ae }
+#gfApp .cd-set-back:hover { background: #363532; color: #ecebeb }
+#gfApp .cd-set-group { color: #8d887f }
+#gfApp .cd-set-item { color: #d6d4d0 }
+#gfApp .cd-set-item:hover { background: #363532 }
+#gfApp .cd-set-item.on { background: #393835; color: #ecebeb }
+#gfApp .cd-set-title { color: #ecebeb }
+#gfApp .cd-set-sub { color: #ecebeb }
+#gfApp .cd-set-card { background: #252525; border: 1px solid #4b4944 }
+#gfApp .cd-set-av { background: #3b3a37; color: #d6d4d0 }
+#gfApp .cd-set-whot span { color: #aba69f }
+#gfApp .cd-set-rows > * + * { border-top: 1px solid #46433f }
+#gfApp .cd-set-kv > span { color: #c8c5c0 }
+#gfApp .cd-set-kv > b { color: #ecebeb }
+#gfApp .cd-set-kv > b.cd-set-ok { color: #91d6ad }
+#gfApp .cd-set-kv > b.cd-set-no { color: #aba69f }
+#gfApp .cd-set-out { border: 1px solid #56534e; background: #252525; color: #ecebeb }
+#gfApp .cd-set-out:hover:not(:disabled) { background: #302f2c }
+}
+@media (prefers-color-scheme: dark) and (max-width: 760px) {
+#gfApp .cd-set-nav { border-bottom: 1px solid #4b4944 }
+}
+@media (prefers-color-scheme: dark) {
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

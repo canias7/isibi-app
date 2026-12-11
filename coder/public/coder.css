@@ -2763,3 +2763,43 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl-br-row svg { width: 14px; height: 14px; flex: none; color: #6b665d; }
 #gfApp .cd-nl-br-row small { margin-left: auto; color: #9a948a; font-size: 12px; white-space: nowrap; }
 #gfApp .cd-nl-br-row:hover, #gfApp .cd-nl-br-row.is-on { background: #f1eee8; }
+/* THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the sidebar gives way to the settings' own left menu; the picked
+   section under a big title in the middle. The existing pages sit in it as they are, without their own title. */
+#gfApp .cd-page.cd-set-page { display: flex; overflow: hidden; background: #faf9f7; }
+#gfApp .cd-set-nav { flex: none; width: 250px; box-sizing: border-box; background: #f4f3f0; border-right: 1px solid #e8e5df; padding: 14px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+#gfApp .cd-set-back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; border: 0; background: none; font: inherit; font-size: 13.5px; color: #5c5850; padding: 6px 10px 6px 4px; border-radius: 8px; cursor: pointer; margin-bottom: 10px; }
+#gfApp .cd-set-back:hover { background: #ebe8e2; color: #1f1e1d; }
+#gfApp .cd-set-group { font-size: 12px; font-weight: 500; color: #8a857c; padding: 14px 10px 6px; }
+#gfApp .cd-set-item { border: 0; background: none; text-align: left; font: inherit; font-size: 14px; color: #3a3833; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+#gfApp .cd-set-item:hover { background: #ebe8e2; }
+#gfApp .cd-set-item.on { background: #e6e3dd; color: #1f1e1d; font-weight: 600; }
+#gfApp .cd-set-main { flex: 1 1 auto; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 40px 56px 64px; box-sizing: border-box; }
+#gfApp .cd-set-title { max-width: 620px; margin: 0 0 20px; font-size: 28px; font-weight: 700; line-height: 1.2; color: #1f1e1d; }
+#gfApp .cd-set-body { max-width: 620px; }
+#gfApp .cd-set-page[data-page="memory"] .cd-set-body, #gfApp .cd-set-page[data-page="memory"] .cd-set-title { max-width: 980px; }
+#gfApp .cd-set-page[data-page="memory"] .cd-mempage { height: calc(100vh - 170px); }
+#gfApp .cd-set-body .cd-sure.cd-in-page { padding: 0 !important; }
+#gfApp .cd-set-body .cd-in-page > .cd-sure-box { max-width: none !important; margin: 0; }
+#gfApp .cd-set-body .cd-in-page > .cd-sure-box > .cd-sure-title:first-child, #gfApp .cd-set-body .cd-mem-h1, #gfApp .cd-set-body .cd-set-ghpart > .cd-set-head:first-child, #gfApp .cd-set-body .cx-top > .cx-h, #gfApp .cd-set-body .cd-tl-x, #gfApp .cd-set-body .cx-x { display: none; }
+#gfApp .cd-set-body .cd-in-page > .cd-sure-box.cd-tools > .cd-sure-title { font-size: 18px; font-weight: 600; margin: 0 0 6px; }
+#gfApp .cd-set-sub { font-size: 18px; font-weight: 600; margin: 36px 0 8px; color: #1f1e1d; }
+#gfApp .cd-set-card { background: #fff; border: 1px solid #e8e5df; border-radius: 12px; margin-bottom: 16px; }
+#gfApp .cd-set-who { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+#gfApp .cd-set-av { width: 44px; height: 44px; border-radius: 50%; background: #e4e0d9; color: #3a3833; display: grid; place-items: center; font-size: 18px; font-weight: 600; flex: none; }
+#gfApp .cd-set-whot { display: flex; flex-direction: column; min-width: 0; }
+#gfApp .cd-set-whot b { font-size: 15px; }
+#gfApp .cd-set-whot span { color: #6b665e; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .cd-set-rows > * + * { border-top: 1px solid #efece6; }
+#gfApp .cd-set-kv { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 18px; }
+#gfApp .cd-set-kv > span { color: #4a4741; }
+#gfApp .cd-set-kv > b { font-weight: 500; color: #1f1e1d; }
+#gfApp .cd-set-kv > b.cd-set-ok { color: #2f7d4f; }
+#gfApp .cd-set-kv > b.cd-set-no { color: #6b665e; }
+#gfApp .cd-set-rows > .cd-set-row { padding: 13px 18px; margin: 0; }
+#gfApp .cd-set-out { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 9px; cursor: pointer; }
+#gfApp .cd-set-out:hover:not(:disabled) { background: #f3f1ed; }
+@media (max-width: 760px) {
+  #gfApp .cd-page.cd-set-page { flex-direction: column; overflow-y: auto; }
+  #gfApp .cd-set-nav { width: auto; border-right: 0; border-bottom: 1px solid #e8e5df; }
+  #gfApp .cd-set-main { overflow: visible; padding: 24px 16px 48px; }
+}

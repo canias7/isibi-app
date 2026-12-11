@@ -117,7 +117,7 @@ test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors ch
     assert.match(ui, new RegExp("window\\.addEventListener\\('" + ev + "', \\(\\) => \\{ " + shown + " " + fn + "\\(\\); \\}\\);"), ev);
   }
   // (Settings: Gloopy's own in Gloopy's tab, Coder's in Coder's: owner, 2026-11-13, "fix 2".)
-  assert.match(ui, new RegExp("window\\.addEventListener\\('gf:settings', \\(\\) => \\{ " + shown + " \\{ if \\(GLOOPY\\) showGloopySettings\\(\\); else showSettings\\(\\); \\} \\}\\);"), "gf:settings");
+  assert.match(ui, new RegExp("window\\.addEventListener\\('gf:settings', \\(\\) => \\{ " + shown + " \\{ if \\(GLOOPY\\) showGloopySettings\\(\\); else showProfile\\(\\); \\} \\}\\);"), "gf:settings");
   assert.match(ui, /if \(back && !GLOOPY\) \{ history\.replaceState/, "a connector's sign-in comes back to Coder's view");
   // Gloopy's Worker still makes /compact's summary itself (Coder's runs on its machine, as a turn).
   assert.match(ui, /if \(r\.data\.compacted \|\| r\.data\.handled\) \{ S\.project = r\.data\.project;/);
@@ -167,7 +167,8 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
     const count = (sel) => page.evaluate((s) => document.querySelectorAll(s).length, sel);
     const shown = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length).length, sel);
     const closeAll = () => page.evaluate(() => document.querySelectorAll(".cd-sure, .cx").forEach((x) => x.remove()));
-    const menu = async (id) => { await page.click("#gfGear"); await page.click("#" + id); await page.waitForTimeout(700); };
+    // (The gear opens the settings screen since 2026-12-11, no menu; Connectors and Notifications by their events.)
+    const menu = async (id) => { if (id === "gfSettings") await page.click("#gfGear"); else await page.evaluate((ev) => window.dispatchEvent(new CustomEvent(ev)), id === "gfConnectors" ? "gf:connectors" : "gf:notify"); await page.waitForTimeout(700); };
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfApp #cdPlanSw"), 1, "Coder's Plan switch");
@@ -186,7 +187,7 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
       if (tab === "gloopy") {
         assert.equal(await count(".cd-gset"), 1, "Gloopy's own Settings from Gloopy's tab");
         assert.equal(await count(".cd-settings"), 0, "not Coder's");
-      } else assert.equal(await count(".cd-settings"), 1, "Settings from " + tab);
+      } else assert.equal(await count(".cd-set-profile"), 1, "Settings (Profile) from " + tab);
       await closeAll();
       await menu("gfConnectors");
       assert.equal(await count(".cx"), 1, "Connectors from " + tab);

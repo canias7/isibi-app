@@ -162,8 +162,8 @@ test("CD190 Coder's notify tool (no limit a job since 2026-12-09, as Claude Code
   assert.match(r.messages.find((m) => m.tool_call_id === "n2").content, /^error: write the message/);
   assert.doesNotMatch(r.messages.find((m) => m.tool_call_id === "n5").content, /^error/);
   // THE PAGE.
-  assert.match(readFileSync(HERE("public/index.html"), "utf8"), /<button type="button" role="menuitem" id="gfNotify">Notifications<\/button><button type="button" role="menuitem" class="gf-menu-out" id="gfOut">Sign out<\/button>/);
-  assert.match(readFileSync(HERE("public/app.js"), "utf8"), /\$\('gfNotify'\)\.addEventListener\('click', \(\) => \{ \$\('gfMenu'\)\.hidden = true; window\.dispatchEvent\(new CustomEvent\('gf:side', \{ detail: false \}\)\); window\.dispatchEvent\(new CustomEvent\('gf:notify'\)\); \}\);/);
+  // (Notifications: a section of the settings screen since 2026-12-11.)
+  assert.match(readFileSync(HERE("public/coder.js"), "utf8"), /\['notifications', 'Notifications', 'notifications'\]/);
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   // (2026-11-13: from the tab that's showing, Coder's or Gloopy's; GL147.)
   assert.match(ui, /window\.addEventListener\('gf:notify', \(\) => \{ if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\) showNotifications\(\); \}\)/);
