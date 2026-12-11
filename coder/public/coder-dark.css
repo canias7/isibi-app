@@ -574,6 +574,10 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-pl-n i { color: #888377 }
 .cd-pl-q { color: #a3a29e }
 .cd-pl .cd-perm-done.cd-pl-ans.cd-pl-denied { color: #ecebeb }
+.cd-pl-more { color: #abe5ea }
+.cd-pl-count { color: #808080 }
+.cd-pl-count.is-full { color: #d8646c }
+.cd-pl-tellhint { color: #85837f }
 .cd-pl-x { color: #d86564 }
 .cd-permhint { color: #85837f }
 .cd-st-wait { color: #e4c394 }

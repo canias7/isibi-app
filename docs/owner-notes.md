@@ -30,6 +30,14 @@ The yellow pill under a question card (and the other waiting lines in the chat) 
 - The chat's task list no longer sits in a white box. It is a small grey "TASKS · 1/3 done" line, then each task with a
   small dot: grey and crossed out when done, black and bold while being worked on, a hollow circle when still to do.
 - No checkboxes and no arrow. Clicking "TASKS" (or Ctrl+T) still folds and unfolds it. Dark mode matches.
+## 2026-12-11 — Long "tell Coder what to do differently" words
+
+- The No field on an ask card is now a box that grows with your words up to about 6 lines, then scrolls inside.
+  Enter sends, Shift+Enter starts a new line, Esc still just says No. Under it: "Enter to send · Shift+Enter for a new line".
+- A live count "N/2000" sits in the box's top-right corner (grey; red at 2000).
+- A long "Denied. “words”" shows 3 lines with "…" and a teal "Show more" (then "Show less"); your new lines are kept,
+  and wrapped lines line up under the text, not the ✕. Short ones have no link.
+- Tests: coder/test/longfb-1211.test.mjs.
 
 ## 2026-12-11 — File asks as tidy blocks; Denied shows your words; Recents fills the sidebar
 
