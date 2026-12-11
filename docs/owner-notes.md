@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: The same connector on this computer and on the web: the computer's one is used
+
+- **What changed:** when a connector on this computer and a web connector from the Connectors page point at the same
+  address, a chat on this computer loads only the computer's one (Claude Code does the same: a server added locally "takes
+  precedence over a claude.ai connector that points at the same URL", and its /mcp lists the connector as hidden).
+- **Same address:** capital letters in the scheme or host, the default port (443 / 80) and a slash at the end don't matter; a
+  different path, query or port is a different connector.
+- **On the Connectors page:** the web one says "Hidden: using the one on this computer". Open it for a button that turns the
+  computer's one off, so chats here use the web one again. /mcp lists the web one as hidden too.
+- **Not part of this:** our built-in GitHub connector. The chat's workspace decides: a GitHub workspace uses ours, a folder
+  chat uses the computer's.
+- Tests: `coder/test/connector-dup-1211.test.mjs`.
+
 ## 2026-12-10: Repositories no longer says "Connect GitHub" while GitHub is connected
 
 - **What you saw:** in the desktop app, a little after start with a chat open, Repositories said "Connect GitHub to see your

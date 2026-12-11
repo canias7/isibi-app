@@ -1824,6 +1824,13 @@
   // (Its tools' names in steps and cards: "GitHub · Create pull request".)
   const GH_STEP = { push_branch: 'Push branch', pull_request: 'Create pull request', pr_update: 'Update pull request', pr_read: 'Read pull request', pr_comments: 'Post review comments', reply_review: 'Reply to a review comment', auto_fix: 'Auto-fix', review: 'Review' };
   const cxTitle = (t) => t.title || String(t.name || '').replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  // (The URL's key for matching a web connector with one on this computer: container/mcp-endpoint.mjs urlKey, the same rule.)
+  function cxUrlKey(url) {
+    let u; try { u = new URL(String(url || '').trim()); } catch (e) { return ''; }
+    if (!/^(https?|wss?):$/.test(u.protocol)) return '';
+    const def = { 'https:': '443', 'http:': '80', 'wss:': '443', 'ws:': '80' }[u.protocol];
+    return u.protocol + '//' + (u.username ? u.username + (u.password ? ':' + u.password : '') + '@' : '') + u.hostname.toLowerCase() + (u.port && u.port !== def ? ':' + u.port : '') + u.pathname.replace(/\/+$/, '') + u.search;
+  }
   async function showConnectors(note) {
     const r = await call('/connectors');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Connectors could not be opened.'; return draw(); }
@@ -1847,9 +1854,14 @@
     document.addEventListener('keydown', key);
     const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
     const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
-    const statusCell = (c) => c.status === 'disabled' ? '<span class="cx-pill">Off</span>'
+    const statusCell = (c) => c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" title="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
+      : c.status === 'disabled' ? '<span class="cx-pill">Off</span>'
       : c.status === 'ok' ? '<span class="cx-ok" title="Connected">' + CX_ICON.ok + '</span>' + (c.changes ? '<span class="cx-pill cx-pill-warn" title="Its tools changed since you last looked">Tools changed</span>' : '')
       : '<span class="cx-warn" title="' + esc(c.status === 'auth' ? 'Needs sign-in' : (c.error || 'Not working')) + '">' + CX_ICON.warn + '</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
+    // ONE CONNECTOR, TWO PLACES (2026-12-11, the reference app: a server added locally "takes precedence over a web connector
+    // that points at the same URL", which /mcp lists as hidden): a web connector at the same URL as one on this computer that
+    // is on is hidden; turning the computer's off uses the web one again. Same rule as container/mcp-endpoint.mjs urlKey.
+    const cxHiddenBy = (c) => (st.lm && st.lm.servers || []).find((x) => x.scope !== 'account' && x.kind === 'web' && x.status !== 'disabled' && x.status !== 'skipped' && cxUrlKey(x.shown) && cxUrlKey(x.shown) === cxUrlKey(c.url)) || null;
     const typeCell = (c) => '<span class="cx-type">Web</span>' + (c.custom ? '<span class="cx-pill">Custom</span>' : '');
     const listView = () => {
       const added = new Set(list.map((c) => c.url));
@@ -1948,6 +1960,7 @@
       (c.disabled ? '' : '<button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">' + (c.status === 'ok' ? 'Check again' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
       '<button type="button" class="cx-btn" data-act="remove" data-id="' + esc(c.id) + '">Disconnect</button></div></div>' +
       (c.disabled ? '<div class="cx-note">Turned off: Coder doesn’t use it in any chat. Your sign-in and tool settings are kept.</div>' : '') +
+      (!c.disabled && cxHiddenBy(c) ? '<div class="cx-note"><b>Hidden: using the one on this computer.</b> ' + esc(cxHiddenBy(c).name) + ' on this computer points at the same address, so chats here use that one. To use this web connector instead, turn the one on this computer off. <button type="button" class="cx-btn" data-act="lunhide" data-name="' + esc(cxHiddenBy(c).name) + '">Turn off the one on this computer</button></div>' : '') +
       // NOT VERIFIED (the reference app's warning for custom connectors).
       (c.custom ? '<div class="cx-warnbox"><b>Custom connector.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make Coder do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
       // ITS TOOLS CHANGED (the reference app: "Monitor changes in tool behavior").
@@ -2097,6 +2110,7 @@
       // (This computer's connectors: Add, Sign in, Clear sign-in, Reconnect and Remove, through the chat's runner.)
       if (what === 'limport') return mcpImportForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
       if (what === 'ladd') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
+      if (what === 'lunhide') { b.disabled = true; await lmDo({ action: 'disable', server: b.getAttribute('data-name') }, b.getAttribute('data-name') + ' on this computer is off. Chats here use the web connector.'); return paint(); }
       if (/^l(signin|signout|reconnect|remove)$/.test(what)) {
         const x = lmRows()[Number(b.getAttribute('data-li'))];
         if (!x) return;
@@ -6564,7 +6578,7 @@
   const MCP_TOOLS_FAILED = 'tools fetch failed';
   // (Batch 8 TS3: the tools left out because the model's API would refuse their schema, each with why.)
   const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use their schema): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
-  const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'], 'needs authentication': ['!', 'Needs sign-in'] };
+  const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'], hidden: ['⊘', 'Hidden: using the one on this computer'], 'needs authentication': ['!', 'Needs sign-in'] };
   const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
   // ADDING AND MANAGING THIS COMPUTER'S CONNECTORS (2026-12-09; the reference app's `mcp add`, its scopes and /mcp): the
   // Connectors page's "On this computer", /mcp's buttons and `/mcp add` all go to the chat's runner (local-mcp.mjs act). A

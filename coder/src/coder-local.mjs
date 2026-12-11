@@ -15,6 +15,7 @@ import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-mod
 import { cacheKeyFor, MODEL_BODY_MAX } from "./coder-model-gate.mjs";
 import { goalAfter } from "../container/coder-goal.mjs";
 import { chatKind } from "../container/chat-kind.mjs";
+import { hiddenByLocal } from "../container/mcp-endpoint.mjs";
 import { jobConnectors, mcpCallFor, readConnectors, refreshChanged } from "./coder-mcp.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
 
@@ -166,7 +167,17 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   // (A connector whose server sent list_changed is read again first, 2026-12-09: refreshChanged.)
   // (`syncedOff`, 2026-12-09: the account plugins this computer turned off (syncAccountPlugins, "<name>@synced": false); their
   // connectors are left out of this chat's list, as the rest of those plugins is.)
-  if (body && body.list === true) { await refreshChanged(env, bucket, uid, { fetchFn, now }).catch(() => 0); return json(await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, await withSyncedOff(bucket, uid, meta, body.syncedOff), false)); }
+  if (body && body.list === true) {
+    await refreshChanged(env, bucket, uid, { fetchFn, now }).catch(() => 0);
+    // (ONE CONNECTOR, TWO PLACES, 2026-12-11: `hideUrls`, this computer's web servers that are on; a web connector at the same
+    // URL is left out of this chat and named in connectorsHidden, as Claude Code hides a claude.ai connector a local server
+    // duplicates.)
+    const hid = Array.isArray(body.hideUrls) ? hiddenByLocal(await readConnectors(bucket, uid).catch(() => []), body.hideUrls.slice(0, 100)) : [];
+    const m = await withSyncedOff(bucket, uid, meta, body.syncedOff);
+    const m2 = hid.length ? { ...m, connectorsOff: [...(Array.isArray(m.connectorsOff) ? m.connectorsOff : []), ...hid.map((c) => c.id)] } : m;
+    const out = await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, m2, false);
+    return json(hid.length ? { ...out, connectorsHidden: hid.map((c) => ({ name: String(c.name || ""), url: String(c.url || "") })) } : out);
+  }
   // (THE ACCOUNT PLUGINS' HOOKS, AGENTS AND FILES, 2026-12-09: as a cloud turn got them (ownerPluginParts), so a local chat
   // loads the account's plugins whole, as Claude Code loads synced plugins. No model call.)
   if (body && body.plugins === true) return json({ ok: true, ...(await ownerPluginParts(bucket, uid, env).catch(() => ({ hooks: [], agents: [], files: [] }))) });
