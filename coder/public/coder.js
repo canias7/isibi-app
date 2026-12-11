@@ -13134,7 +13134,7 @@
   // EDITING IN FILES (owner-approved 2026-12-12, the reference app's "Open and edit files"): a local chat's file opens as a plain
   // editor with line numbers; Auto save (on unless turned off in the pane's ⋯ menu) saves 800 ms after typing stops. Off: Save
   // and Cancel. A file changed on disk since it was opened asks first. The settings files are View only.
-  const FE_VIEW_ONLY = (f) => { f = String(f || ''); return f === '.mcp.json' || f === '.claude/settings.json' || /^\.coder\/settings[^/]*\.json$/.test(f); };
+  const FE_VIEW_ONLY = (f) => { f = String(f || ''); return f === '.mcp.json' || /^\.claude\/settings\.json$/.test(f) || /^\.coder\/settings[^/]*\.json$/.test(f); };
   // (Kept on this device, as the reference app's setting is.)
   function feAuto() { if (S.feAuto == null) S.feAuto = devGet('gf_coder_autosave') !== 'off'; return S.feAuto; }
   function feSetAuto(on) { S.feAuto = !!on; devSet('gf_coder_autosave', on ? '' : 'off'); }
