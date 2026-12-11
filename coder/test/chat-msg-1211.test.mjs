@@ -210,3 +210,26 @@ test("the desktop app passes messages only between open chats; the page can't re
   const { PATHS } = await import("../desktop/local.js").then((m) => m.default || m);
   for (const p of ["/peerin", "/peerinfo", "/peerhold"]) assert.equal(PATHS.has(p), false, p);
 });
+
+test("live test fixes (2026-12-11): the name is the chat's title or first message, never the folder; Ask card in words; wake-turn timer; re-wake", async () => {
+  assert.equal(S.chatNameFrom("", { chatTitle: "Fix login", text: "x" }), "Fix login");
+  assert.equal(S.chatNameFrom("", { text: "The code word is PINEAPPLE. Just reply OK." }), "The code word is PINEAPPLE. Just reply OK.");
+  assert.equal(S.chatNameFrom("Old", { text: "second message" }), "Old");
+  assert.equal(S.chatNameFrom("", { wake: true, text: "" }), "");
+  assert.equal(M.chatRows([{ name: "Docs", ref: "aaaaaa", where: "my-folder" }])[0], "- Docs · chat on this computer · idle · folder my-folder");
+  // A title the turn gave the chat is the name from then on.
+  S.CHAT_META.clear(); S.CHAT_META.set("chat-x1", { name: "first words" });
+  S.chatTurnEnded("chat-x1", { queue: [], result: null }, { sessionTitle: "Payments API" });
+  assert.equal(S.CHAT_META.get("chat-x1").name, "Payments API");
+  // A waiting message's mark changes every CHAT_REWAKE_MS, so the chat is woken again until it reads it.
+  S.CHAT_INBOXES.clear(); S.chatInboxOf("chat-x1").receive({ from: "chat-y1", text: "hi" });
+  assert.notEqual(S.chatNewsOf("chat-x1", 0)[0].readAt, S.chatNewsOf("chat-x1", S.CHAT_REWAKE_MS)[0].readAt);
+  const { RULE_ASK_WHAT } = await import("../container/coder-agent.mjs");
+  assert.equal(RULE_ASK_WHAT.send_message({ to: "Payments", message: "schema changed\nmore" }), "Send a message to Payments: schema changed");
+  assert.doesNotMatch(RULE_ASK_WHAT.list_agents(), /ListAgents/);
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(page, /chatTitle: String\(p\.title \|\| ''\)/, "the page's title, never the folder's name");
+  assert.match(page, /Number\(S\.turnStartAt\) \|\| 0\)/, "a wake turn's seconds from its own start");
+  assert.match(page, /o && o\.wake && LT_ENDING\.has\(id\)\) \{ try \{ await LT_ENDING\.get\(id\)/, "a wake waits for the last turn's save");
+});

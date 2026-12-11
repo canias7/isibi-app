@@ -50,7 +50,7 @@ export function chatRows(peers = []) {
     const name = String(p.name || "") || "(unnamed chat)";
     const clash = !p.name || count.get(String(p.name).toLowerCase()) > 1;
     const st = p.busy ? "busy" : "idle";
-    return "- " + name + (clash ? " [ref " + p.ref + "]" : "") + " · chat on this computer · " + st + (p.where ? " · " + p.where : "");
+    return "- " + name + (clash ? " [ref " + p.ref + "]" : "") + " · chat on this computer · " + st + (p.where && p.where !== p.name ? " · folder " + p.where : "");
   });
 }
 

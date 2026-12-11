@@ -2023,6 +2023,11 @@ export const PLAN_ASKS = Object.freeze(Object.setPrototypeOf({
  * IN MANUAL MODE (Claude Code's "default"; 2026-11-24), the same tools ask first, and Workflow too (its tools table: "Permission
  * required: Yes" for Workflow), in Claude Code's words for a tool it asks about: "Coder wants to use <tool>." (manualCallWhy).
  */
+/** A Tools page Ask card's line in plain words, for tools whose name would read as code ("Use SendMessage": live test 2026-12-11). */
+export const RULE_ASK_WHAT = Object.freeze({
+  send_message: (a) => "Send a message to " + String(a.to || "another chat or helper").slice(0, 120) + (a.summary || a.message ? ": " + String(a.summary || a.message).split("\n")[0].slice(0, 120) : a.notify_when_idle ? " (a notice when it is next idle)" : ""),
+  list_agents: () => "See its helpers and your other open chats",
+});
 export const MANUAL_ASKS = Object.freeze(Object.setPrototypeOf({
   ...PLAN_ASKS,
   workflow: (a) => "Run a workflow" + (a && typeof a.name === "string" && a.name ? " (" + String(a.name).slice(0, 80) + ")" : a && typeof a.scriptPath === "string" && a.scriptPath ? " (" + String(a.scriptPath).slice(0, 160) + ")" : a && a.resumeFromRunId ? " (resume " + String(a.resumeFromRunId).slice(0, 40) + ")" : ""),
@@ -7436,7 +7441,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // permissions to use <tool>, but you haven't granted it yet.".)
           // (A connector tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers it; any other
           // connector tool: an allow with a changed input does not, as the rule still asks about it: hookYesIgnored.)
-          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : "Use " + shownTool(cc)).slice(0, 300), ...workflowRawScript(c), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...workflowRawScript(c), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;

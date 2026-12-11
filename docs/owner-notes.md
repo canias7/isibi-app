@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: Chat messages, fixes from the live test
+
+- **Names:** other chats are listed by their title, the one Recents shows (a new chat's first message until it gets a
+  title), never by its folder's name. The folder is shown after it only when it differs.
+- **A reply that never arrived:** when a chat's turn was still being saved, the wake for a message that came in then was
+  dropped and never tried again. The chat is now woken again every 15 seconds until a turn reads the message, and the page
+  waits for the save before starting that turn. A test runs two real chats end to end (A→B, then B→A, by title).
+- **Ask card:** says "Send a message to <chat>: <first line>" (and "See its helpers and your other open chats"), not
+  "Use SendMessage".
+- **Timer:** a turn started by a message (or any wake) counts its seconds from its own start, not from your last message.
+- Tests: `coder/test/chat-msg-e2e-1211.test.mjs`, and new checks in `chat-msg-1211.test.mjs`.
+
 ## 2026-12-11: Your chats can message each other (same computer)
 
 - Copied from Claude Code's "message your other sessions" (the same-machine part). Every chat open in the desktop app, a

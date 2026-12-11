@@ -1178,7 +1178,18 @@ const CHAT_STREAKS = new Map();
 const streakOf = (project) => { if (!CHAT_STREAKS.has(project)) CHAT_STREAKS.set(project, makeStreak()); return CHAT_STREAKS.get(project); };
 let CHAT_PEER = null;
 export const setChatPeer = (fn) => { CHAT_PEER = typeof fn === "function" ? fn : null; };
-export const chatNewsOf = (project) => { const ib = CHAT_INBOXES.get(project); return ib && ib.count() ? [{ id: "chatmsg", end: null, readAt: ib.count() }] : []; };
+// (Its mark changes every CHAT_REWAKE_MS while messages wait, so an idle chat whose wake the page could not take then (its last
+// turn still being saved: live test 2026-12-11, a reply that never arrived) is woken again until a turn reads them.)
+export const CHAT_REWAKE_MS = 15_000;
+export const chatNewsOf = (project, now = Date.now()) => { const ib = CHAT_INBOXES.get(project); return ib && ib.count() ? [{ id: "chatmsg", end: null, readAt: ib.count() + ":" + Math.floor(now / CHAT_REWAKE_MS) }] : []; };
+/** The name other chats see: the page's title for the chat (as Recents shows it), else its first message, as Recents names a new chat. */
+export function chatNameFrom(was, body) {
+  const t = typeof body.chatTitle === "string" ? body.chatTitle.trim() : "";
+  if (t) return t.slice(0, 120);
+  if (was) return was;
+  const first = String((typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text) || "").trim();
+  return body.wake === true || !first ? "" : first.slice(0, 80);
+}
 /** A running turn takes what its inbox holds into its queue: read at its next step, as a message typed while it works is. */
 export function chatMoveIn(project, t) {
   if (!t || !t.running || t.result || t.answerDone || !Array.isArray(t.queue)) return 0;
@@ -1216,10 +1227,12 @@ export function chatTellIdle(project, result) {
   for (const to of subs) Promise.resolve(CHAT_PEER("deliver", { to, text, kind: "notice", fromName: m.name || "" })).catch(() => {});
 }
 /** The turn ended: unread messages from other chats go back to the inbox (they wake it); the idle notices go out. */
-export function chatTurnEnded(project, t) {
+export function chatTurnEnded(project, t, result = t.result) {
+  // (A title the turn gave the chat, as Recents takes it: the name other chats see from now on.)
+  { const m = CHAT_META.get(project); const nt = result && (result.sessionTitle || result.planTitle); if (m && typeof nt === "string" && nt.trim()) m.name = nt.trim().slice(0, 120); }
   const left = (t.queue || []).filter((q) => q.peer && !q.read);
   if (left.length) chatInboxOf(project).putBack(left.map((q) => ({ id: q.qid.slice(1), from: "", fromName: q.peer.fromName, fromRef: q.peer.fromRef, text: q.text, kind: q.peer.kind, at: q.at })));
-  if (!chatInboxOf(project).count()) chatTellIdle(project, t.result);
+  if (!chatInboxOf(project).count()) chatTellIdle(project, result);
 }
 /** send_message and list_agents' reach to the other chats, for one turn (`deps.chats` of coder-agent.mjs). */
 export function chatTools(project, t) {
@@ -6595,7 +6608,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (This job's pass, for the chat's wake once it has ended: wakeIdle.)
     noteWake(project, body.egress);
     // (What the other chats see of this one, and its loop brake: a message the owner typed lets it send to other chats again.)
-    { const was = CHAT_META.get(project) || {}; CHAT_META.set(project, { ...was, name: typeof body.chatTitle === "string" && body.chatTitle.trim() ? body.chatTitle.trim().slice(0, 120) : was.name || "", mode: t.mode, dir: projectDir(project) }); }
+    { const was = CHAT_META.get(project) || {}; CHAT_META.set(project, { ...was, name: chatNameFrom(was.name || "", body), mode: t.mode, dir: projectDir(project) }); }
     streakOf(project).turn(typeof body.text === "string" && !!body.text.trim() && body.wake !== true, body.wake === true && chatNewsOf(project).length > 0);
     // THE FIRST MESSAGE SINCE THIS MACHINE STARTED, of a chat that has some (a resumed session, Bash docs pass 8): its
     // SessionStart hooks run as `resume` (runCoder).
@@ -8259,6 +8272,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           } finally {
             t.timing.answered = t.timing.answered || Date.now();
             t.timing.ended = Date.now();
+            // (Messages from other chats it never read go back to its inbox first, so the end's `untold` counts them and they
+            // wake it; and the chats waiting for its idle hear of it now, once: notify_when_idle.)
+            if (!gloopy) chatTurnEnded(project, t, result);
             t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing } };
             // WHAT A GLOOPY TURN LEFT WAITING FOR THE OWNER (a browser step's OK, a sign-in, or a card), for /gloopy/approve,
             // /gloopy/signin or /gloopy/card; and no request of Gloopy's goes on unchecked once its turn is over.
@@ -8267,9 +8283,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             t.ended = Date.now();
             t.running = false; t.drafting = null;
             if (!gloopy) idleSoon(project, t);
-            // (Messages from other chats it never read go back to its inbox, so they wake it; and the chats waiting for its
-            // idle hear of it now, once: notify_when_idle.)
-            if (!gloopy) chatTurnEnded(project, t);
           }
         });
     };

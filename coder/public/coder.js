@@ -4858,7 +4858,9 @@
   function waitHTML(lastUser) {
     const u = lastUser >= 0 ? S.events[lastUser] : null;
     if (!S.workFrom || S.workFrom.k !== lastUser) S.workFrom = { k: lastUser, at: Date.now() };
-    const from = u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at;
+    // (A turn with no message of the owner's, started by a wake (another chat's message, a helper's end): counted from its own
+    // start, not from the owner's last message. Live test 2026-12-11: "183s" on a turn that had just begun.)
+    const from = Math.max(u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
     if (GLOOPY) return '<div class="cd-thinking"><span></span><span></span><span></span></div>';
     return '<div class="cd-wait" role="status" aria-label="Coder is working"><span class="cd-wait-dots" aria-hidden="true"><i></i><i></i><i></i></span>' + secsHTML(from) + '</div>';
   }
@@ -10411,7 +10413,7 @@
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || p.name || '').slice(0, 120), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 120), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -10542,6 +10544,9 @@
   function mentionQuery(text) { return (String(text || '').match(MENTION_RES_RE) || []).slice(0, 5).join(' '); }
   function withMentions(text, mq, got) { return String(text) + String(got).slice(mq.length); }
   async function ltBgTurn(id, o) {
+    // (A chat still saving its last turn is woken once that is done: live test 2026-12-11, a reply from another chat
+    // came while the turn that sent the message was ending, and its wake was dropped.)
+    if (DESKTOP_LOCAL && id && o && o.wake && LT_ENDING.has(id)) { try { await LT_ENDING.get(id); } catch (er) { /* ended */ } }
     if (!DESKTOP_LOCAL || !id || LT.has(id) || LT_ENDING.has(id)) return false;
     S.ltBusy = S.ltBusy || new Set();
     if (S.ltBusy.has(id)) return false;
@@ -10562,7 +10567,7 @@
       if (!r || r.status !== 200) return false;
       const run = ltStart(p, o.shown || o.text || '', { msgs, loop: o.loop });
       // (Opened just as it started: shown there.)
-      if (ltOn(id)) { S.localTurnFrom = S.events.length; S.running = true; stopBgWatch(); draw(true); }
+      if (ltOn(id)) { S.localTurnFrom = S.events.length; S.running = true; S.turnStartAt = Date.now(); stopBgWatch(); draw(true); }
       return !!run;
     } catch (er) { return false; } finally { S.ltBusy.delete(id); }
   }
@@ -10692,7 +10697,7 @@
       const st = setup.status === 200 && setup.data ? setup.data : {};
       if (S.running || !S.project || S.project.id !== p.id) return;
       const settled = settleLateCards();
-      S.running = true; S.error = ''; S.localTurnFrom = S.events.length; S.events = S.events.concat(settled); stopBgWatch(); draw(true);
+      S.running = true; S.turnStartAt = Date.now(); S.error = ''; S.localTurnFrom = S.events.length; S.events = S.events.concat(settled); stopBgWatch(); draw(true);
       const r = await localCall('POST', '/turn', ltBody(p, st, { wake: true, text: '', messages: S.localMsgs || [] }));
       if (!r || r.status !== 200) { S.running = false; draw(); return startBgWatch(); }
       ltStart(p, '', { head: settled, msgs: S.localMsgs || [] });
