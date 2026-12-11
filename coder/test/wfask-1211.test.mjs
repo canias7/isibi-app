@@ -92,7 +92,7 @@ const JS = readFileSync(join(PUB, "coder.js"), "utf8"), CSS = readFileSync(join(
 
 test("WF1 source: a skill step's words; no Run in background on a skill step; the workflow ask is a three-line Yes / No-and-tell ask", () => {
   assert.match(JS, /if \(e\.tool === 'skill'\) return 'Loaded the ' \+ first \+ ' skill';/);
-  assert.match(JS, /'loaded the ' \+ String\(it\.e\.command \|\| ''\)/);
+  assert.match(JS, /if \(it\.e\.tool === 'skill' && !it\.failed\) \{ count\('skill'\); continue; \}/);
   assert.doesNotMatch(JS, /data-skill-bg="' \+ esc\(e\.skillBg\)/);
   assert.match(JS, /verb: 'Workflow', obj: k > 0 \? w\.slice\(k \+ 2\) : w, file: true, wf: true, ask: 'Let Coder run this workflow\?'/);
   assert.match(JS, /e\.tool === 'workflow' && typeof e\.script === 'string' && e\.script\)\) && typeof GLOOPY/);
@@ -108,7 +108,7 @@ test("WF2 page: the skill folds to one grey line; the workflow ask's lines, Show
     await sendText(p, "Use your workflow tool to run a tiny 2-step workflow.");
     const card = p.locator(".cd-pl-wf.is-live");
     try { await card.waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await p.locator(".cd-log").innerText().catch(() => "?"), errors); throw er; }
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Loaded the workflow-authoring skill ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Loaded 1 skill ›"]);
     assert.equal(await p.locator(".cd-log .cd-bgmove").count(), 0, "no Run in background");
     assert.equal(await txt(card.locator(".cd-pl-t")), "Workflow Count files, then summarize Show script");
     assert.equal(await card.locator(".cd-pl-t").evaluate((el) => getComputedStyle(el).fontWeight), "600");

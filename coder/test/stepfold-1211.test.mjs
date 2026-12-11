@@ -129,7 +129,7 @@ test("SF1 closed: each run of finished steps is one grey line; Coder's words spl
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created hello.txt +1 ›", "Edited app.py, listed 1 directory, ran 1 command +3 −2 ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created 1 file +1 ›", "Edited 1 file, listed 1 directory, ran 1 command +3 −2 ›"]);
     assert.equal(await p.locator(".cd-sf-box").count(), 0);
     assert.equal(await p.locator(".cd-log .cd-cmd").count(), 0, "no old step rows");
     assert.equal(await p.locator(".cd-fbox").count(), 0, "no Created-files card under the answer");
@@ -207,7 +207,7 @@ async function chatWith(browser, text, sel) {
   return s;
 }
 
-test("SF5 while working: one live line in plain words, shimmering, with a timer and no output; done steps above it in one line; Tasks right under your message", skip, async () => {
+test("SF5 while working: one live line in plain words, shimmering, with a timer and no output; no summary above it (one line); Tasks right under your message", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live");
@@ -217,19 +217,20 @@ test("SF5 while working: one live line in plain words, shimmering, with a timer 
     assert.match(await p.locator(".cd-sf-sh").evaluate((el) => getComputedStyle(el).animationName), /cd-sf-sh/);
     assert.equal(await p.locator(".cd-sf-sh").evaluate((el) => getComputedStyle(el).backgroundClip || getComputedStyle(el).webkitBackgroundClip), "text");
     assert.equal(await p.locator(".cd-progress, .cd-cmd.is-run, .cd-spin").count(), 0, "no output, no dots");
-    assert.equal(await txt(p.locator(".cd-sf-sum")), "Listed 1 directory ›");
+    // (One line only while the run goes, video 42-workflow-line3: no summary of the done steps above it.)
+    assert.equal(await p.locator(".cd-log .cd-sf-sum").count(), 0, "no summary line while running");
     const order = await p.evaluate(() => [...document.querySelectorAll(".cd-user, .cd-todo, .cd-sf-sum, .cd-sf-live")].map((n) => n.className.split(" ")[0]));
-    assert.deepEqual(order.slice(-4), ["cd-user", "cd-todo", "cd-sf", "cd-sf-live"].map((c) => c === "cd-sf" ? "cd-sf-sum" : c));
+    assert.deepEqual(order.slice(-3), ["cd-user", "cd-todo", "cd-sf-live"]);
     await shot(p, "stepfold-6-live.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("SF6 the line's words as the reference app's: files named, failures counted, lines added; Listed N directories; Queried <server>; red Failed on a row; tasks gone; file row under the answer", skip, async () => {
+test("SF6 the line's words as the reference app's: short counts, no names (owner 2026-12-11), failures counted, lines added; Listed N directories; Queried N connectors; red Failed on a row; tasks gone; file row under the answer", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chatWith(browser, "Show the words.", ".cd-sf-files");
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command, created and edited summary.txt, ran 1 command · 1 failed +8 ›".replace("Ran 1 command, created and edited summary.txt, ran 1 command", "Created and edited summary.txt, ran 2 commands"), "Listed 2 directories, queried Linear ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 2 commands, created 1 file, edited 1 file · 1 failed +8 ›", "Listed 2 directories, queried 2 connectors ›"]);
     assert.equal(await p.locator(".cd-sf-sum .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
     await p.locator(".cd-sf-sum").first().click();
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Show git status Failed ›", "Wrote summary.txt +6 ›", "Edited summary.txt +2 ›", "Showed summary file ›"]);

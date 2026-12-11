@@ -5,6 +5,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: One steps line while Coder works (video 42-workflow-line3)
+
+While Coder runs steps (commands, file edits, skills, workflows, any tool) there is now one line only. It shows the step running now in plain words with the shimmer, and each next step's words replace it on the same line. Its timer counts from the start of the run and keeps going across steps. Between steps the line keeps the last step's words, so there is no summary flash. When the run ends, the same line becomes the grey summary, and Coder's answer comes below it.
+
+The summary uses short counts and no names, like "Read 2 files": for example "Loaded 1 skill, ran 1 workflow", "Ran 2 commands, created 1 file, edited 1 file · 1 failed +8". Names show only in the rows when you open the box.
+
+A running workflow reads "Running workflow <name> · step N of M · <what the step is doing>". In a local chat the big workflow card is no longer drawn, so the fold stays one line. The workflow's row in the opened box has "View progress", which opens the background tasks progress view. A skill reads "Loading the <name> skill" while it runs. The time line above the chat box is unchanged. Tests: coder/test/oneline-1211.test.mjs, stepfold-1211 and wfask-1211 updated.
+
 ## 2026-12-11: Skill steps fold, and the Workflow ask matches the other asks (mockup 42b)
 
 When Coder loads a skill, the step now folds into the same small grey line as every other finished step and reads "Loaded the <name> skill". A Skill step no longer has a "Run in background" button; that button is only for commands.

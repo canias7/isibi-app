@@ -4471,6 +4471,7 @@
     if (e.tool === 'read') return 'Read ' + first;
     // (A SKILL STEP FOLDS LIKE THE REST, owner-approved 2026-12-11, mockup 42b: "Loaded the <name> skill".)
     if (e.tool === 'skill') return 'Loaded the ' + first + ' skill';
+    if (e.tool === 'workflow') return 'Ran workflow ' + wfNameOf(e);
     if (!e.tool && typeof e.desc === 'string' && e.desc.trim()) return e.desc.trim();
     if (!e.tool) return 'Ran ' + first;
     return String(e.verb || 'Did') + (first ? ' ' + first : '');
@@ -4513,48 +4514,48 @@
           (cut ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
       }
     }
-    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' + body + '</div>';
+    return '<div class="cd-sf-row' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + open + '">' + stepFoldLabelHTML(e, r) + counts + (failed ? ' <span class="cd-sf-fail">Failed</span>' : '') + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' +
+      (e.tool === 'workflow' && S.wfFor && S.wfFor[e.id] ? '<button type="button" class="cd-sf-wfv" data-bg-tr="' + esc('wv:' + S.wfFor[e.id]) + '">View progress</button>' : '') + body + '</div>';
   }
-  // THE SUMMARY LINE'S WORDS, as the reference app's collapsed tool line (its changelog: "· 1 failed", "Listed N directories",
-  // one "Queried {server}" line for connector reads and searches): the files by name and what was done to them ("Created and
-  // edited summary.txt"), then the other steps by kind (groupWords), the lines added and taken out in all.
+  // THE SUMMARY LINE'S WORDS, short counts and no names (owner, 2026-12-11, as the reference app's "Read 2 files ›"): the steps
+  // by kind ("Created 1 file, edited 2 files", groupWords), then skills, workflows and connector reads counted ("Loaded 1 skill,
+  // ran 1 workflow"), "· 1 failed", and the lines added and taken out in all. Names are in the opened box's rows.
   function stepFoldWords(items) {
-    const files = new Map(), servers = [], rest = [], parts0 = [];
+    const rest = [], more = new Map();
     let add = 0, del = 0, bad = 0;
     const n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
+    const count = (k) => more.set(k, (more.get(k) || 0) + 1);
     for (const it of items) {
       if (it.failed) bad++;
       const c = changeOf(it.r);
-      if (c && !it.failed && /^(write|edit|notebook_edit)$/.test(String(it.e.tool || ''))) {
-        const f = (stepFile(it.e) || String(it.e.command || '').replace(/ \(.*\)$/, '')).replace(/\/+$/, '').split('/').pop();
-        const a = files.get(f) || new Set();
-        a.add(c.kind === 'create' ? 'created' : it.e.tool === 'write' ? 'wrote' : 'edited'); files.set(f, a);
-        if (!c.big) { add += n(c.add); del += n(c.del); }
-        continue;
-      }
+      if (c && !it.failed && /^(write|edit|notebook_edit)$/.test(String(it.e.tool || ''))) { if (!c.big) { add += n(c.add); del += n(c.del); } rest.push(it); continue; }
       const fl = it.r && it.r.files && Array.isArray(it.r.files.files) ? it.r.files.files : [];
       for (const x of fl) if (x && !x.binary) { add += n(x.add); del += n(x.del); }
-      if (it.e.tool === 'skill' && !it.failed) { parts0.push('loaded the ' + String(it.e.command || '').split('\n')[0].trim() + ' skill'); continue; }
-      if (it.e.tool === 'connector' && it.e.readOnly === true && !it.failed) { const sv = String(it.e.command || '').split(':')[0].trim() || 'a connector'; if (!servers.includes(sv)) servers.push(sv); continue; }
+      if (it.e.tool === 'skill' && !it.failed) { count('skill'); continue; }
+      if (it.e.tool === 'workflow' && !it.failed) { count('workflow'); continue; }
+      if (it.e.tool === 'connector' && it.e.readOnly === true && !it.failed) { count('connector'); continue; }
       rest.push(it);
     }
-    const byAct = new Map();
-    for (const [f, a] of files) { const act = ['created', 'wrote', 'edited'].filter((x) => a.has(x)).join(' and '); byAct.set(act, [...(byAct.get(act) || []), f]); }
-    const names = (l) => (l.length > 3 ? l.length + ' files' : l.length === 1 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
-    const parts = [...byAct].map(([act, l]) => act + ' ' + names(l));
+    const parts = [];
     if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind, failed: it.failed, file: stepFile(it.e) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
-    for (const sv of servers) parts.push('queried ' + sv);
-    parts.push(...parts0);
+    const VERB = { skill: 'loaded', workflow: 'ran', connector: 'queried' };
+    for (const [k, m] of more) parts.push(VERB[k] + ' ' + m + ' ' + (k === 'connector' ? 'connector' : k) + (m === 1 ? '' : 's'));
     const line = parts.join(', ');
     return { line: line.charAt(0).toUpperCase() + line.slice(1), bad, add, del };
   }
   // THE ONE LIVE LINE (owner-approved 2026-12-11, the step-fold video): the running step in plain words, shimmering, with
   // its timer ("Counting lines in each file 3s ›"); no output while it runs.
-  function stepLiveHTML(e) {
+  // (A WORKFLOW STEP AND ITS RUN, 2026-12-11, video 42-workflow-line3: the run is the first one whose progress comes after the
+  // step; stepsHTML sets S.wfFor, step id -> run id, and S.wfViews, run id -> its newest view.)
+  const wfViewOf = (e) => (e && e.tool === 'workflow' && S.wfFor && S.wfFor[e.id] && S.wfViews ? S.wfViews.get(S.wfFor[e.id]) || null : null);
+  const wfNameOf = (e) => { const v = wfViewOf(e); return String((v && v.name) || String(e.command || '').split('\n')[0] || 'workflow').trim(); };
+  function stepLiveHTML(e, from) {
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first = cmd.split('\n')[0].slice(0, 120);
     const ing = { Read: 'Reading', Wrote: 'Writing', Edited: 'Editing', Searched: 'Searching', Used: 'Using', Fetched: 'Fetching', Found: 'Finding' };
-    const label = !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
-    return '<div class="cd-sf-live" role="status"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">›</span>' +
+    const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents : [], cur = ag.filter((a) => a && a.status === 'running').pop();
+    const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
+    const label = e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
+    return '<div class="cd-sf-live" role="status"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">›</span>' +
       (!e.tool && !e.noBg && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>';
   }
   function stepFoldHTML(steps, results, kindOf, isBad) {
@@ -4571,6 +4572,10 @@
     const out = [];
     const results = {};
     for (const e of S.events) if (e.type === 'result' && e.id) results[e.id] = e;
+    { const w = wfLatest(), taken = new Set(); S.wfFor = {}; S.wfViews = w.view;
+      S.events.forEach((x, i) => { if (x && x.type === 'bash' && x.tool === 'workflow' && x.id) for (const [id, k] of w.first) if (k > i && !taken.has(id)) { taken.add(id); S.wfFor[x.id] = id; break; } }); }
+    const wfLinked = new Set(Object.values(S.wfFor));
+    let lastFlush = false;
     let lastUser = -1;
     S.events.forEach((e, i) => { if (e.type === 'user') lastUser = i; });
     // A LONG CHAT DRAWS ONLY ITS NEWEST STEPS, "Show earlier" for the rest (the reference app's fullscreen view only draws what is on
@@ -4639,10 +4644,22 @@
     // FINISHED STEPS FOLD INTO ONE LINE (2026-12-11, mockup 40c, as a finished helper's): a run of finished steps is one small
     // grey line ("Ran 2 commands, edited 1 file ›"); steps still running, waiting, or never run are drawn as before.
     // (A command you ran yourself, "! cmd", keeps its own "You ran" row.)
-    const doneStep = (e, i) => { const st = stateOf(e, i); return e.by !== 'owner' && (st === 'ok' || st === 'bad' || st === 'bgend') && !neverRan(results[e.id]); };
+    // (A workflow whose run still goes counts as running, though its step said "launched".)
+    const wfGoing = (e) => { const v = wfViewOf(e); return !!(v && v.status === 'running' && S.running); };
+    const doneStep = (e, i) => { const st = stateOf(e, i); return e.by !== 'owner' && !wfGoing(e) && (st === 'ok' || st === 'bad' || st === 'bgend') && !neverRan(results[e.id]); };
     const flush = () => {
       if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       if (!GLOOPY && !kidNow) {
+        // ONE STEPS LINE (owner-approved 2026-12-11, video 42-workflow-line3): while the run goes, the one line says the step
+        // running now, shimmering, its timer counting from the run's start; each next step's words replace it, and between
+        // steps it keeps the last ones. When the run ends, the same line is the grey summary.
+        const live = (e, i) => e.by !== 'owner' && (stateOf(e, i) === 'run' || wfGoing(e));
+        if (group.every(([e, i]) => doneStep(e, i) || live(e, i))) {
+          const cur = group.find(([e, i]) => live(e, i));
+          if (cur || (lastFlush && S.running)) out.push(stepLiveHTML((cur || group[group.length - 1])[0], Number(group[0][0].at) || 0));
+          else out.push(stepFoldHTML(group, results, kindOf, (e, i) => stateOf(e, i) === 'bad'));
+          group = []; if (plan) { out.push(plan); plan = ''; } return;
+        }
         let k = 0; while (k < group.length && doneStep(group[k][0], group[k][1])) k++;
         if (k) { out.push(stepFoldHTML(group.slice(0, k), results, kindOf, (e, i) => stateOf(e, i) === 'bad')); group = group.slice(k); }
         // (ONE LIVE LINE WHILE A STEP RUNS: its words, shimmering, and a timer; no output until it ends and folds in.)
@@ -4740,6 +4757,8 @@
       if (e.type === 'todo' && !GLOOPY) { if (S.running && i > lastUser && !S.events.slice(i + 1).some((x) => x.type === 'todo')) liveTodo = todoHTML(e); if (!group.length) flush(); return; }
       // A line of Gloopy's said soon after another: the status line only (SAY_EVERY_MS), not the chat.
       if (e.type === 'text' && e.quiet === true) return;
+      // (A workflow run's progress in a local chat: on its step's one line, not a card; it does not split the steps.)
+      if (!GLOOPY && e.type === 'note' && e.wfView && typeof e.wfView === 'object' && wfLinked.has(String(e.wfView.runId || ''))) return;
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
@@ -5131,6 +5150,7 @@
       // ITS MONITOR PAUSED THE RUN (2026-11-10; dots' "a pause can surface a warning for the owner to review").
       else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>Gloopy paused this task</b><p>' + esc(e.why || 'Something in it looked wrong.') + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell Gloopy how to carry on, or leave it.</p></div>');
     });
+    lastFlush = true;
     flush();
     if (liveTodo && todoAt >= 0) out.splice(todoAt, 0, liveTodo);
     // THE ANSWER AS GROK WRITES IT (2026-11-29, the owner: "make it arrive little by little"): its words so far, drawn as the
