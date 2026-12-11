@@ -31,7 +31,7 @@ const SHOTS = process.env.PF_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 test("PF1 the page's wiring: the emptied box takes its lists along; the card looks again on focus, on a gentle timer and with the diff; Cancel and Escape; no vendor names", () => {
-  assert.match(PAGE, /function boxEmpty\(\) \{ S\.draft = ''; const box = document\.getElementById\('cdIn'\); if \(box\) box\.value = ''; listsGone\(box\); bangHintGone\(\); \}/);
+  assert.match(PAGE, /function boxEmpty\(\) \{ S\.draft = ''; S\.pastes = \[\]; const box = document\.getElementById\('cdIn'\); if \(box\) box\.value = ''; listsGone\(box\); bangHintGone\(\); \}/);
   assert.match(PAGE, /for \(const m of wrap\.querySelectorAll\(':scope > \.cd-mention'\)\) m\.remove\(\);/);
   assert.match(PAGE, /const LPR_EVERY = 5000;/);
   assert.match(PAGE, /window\.addEventListener\('focus', lprLook\);\n    setInterval\(lprLook, LPR_EVERY\);/);

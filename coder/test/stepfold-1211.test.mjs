@@ -214,7 +214,8 @@ test("SF5 while working: one live line in plain words, shimmering, with a timer 
     assert.equal(await p.locator(".cd-sf-live").count(), 1);
     assert.equal(await p.locator(".cd-boot-step").count(), 0, "one live line only");
     assert.match(await txt(p.locator(".cd-sf-live")), /^Counting lines in each file \d+s ›/);
-    assert.match(await p.locator(".cd-sf-sh").evaluate((el) => getComputedStyle(el).animationName), /cd-sf-sh/);
+    // (Read from the element that is there now: the line is redrawn each second, and a replaced one reads as "". Flaky in the full run.)
+    assert.match(await p.waitForFunction(() => { const el = document.querySelector(".cd-sf-sh"); const a = el && el.isConnected ? getComputedStyle(el).animationName : ""; return /cd-sf-sh/.test(a) ? a : false; }, null, { timeout: 5000 }).then((h) => h.jsonValue(), () => ""), /cd-sf-sh/);
     assert.equal(await p.locator(".cd-sf-sh").evaluate((el) => getComputedStyle(el).backgroundClip || getComputedStyle(el).webkitBackgroundClip), "text");
     assert.equal(await p.locator(".cd-progress, .cd-cmd.is-run, .cd-spin").count(), 0, "no output, no dots");
     // (One line only while the run goes, video 42-workflow-line3: no summary of the done steps above it.)

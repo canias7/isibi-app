@@ -13,6 +13,7 @@ Three were real bugs, now fixed:
 - A helper Coder was waiting for lost its "Run in background" button (and Ctrl+B) once steps became one line. It is back on that line.
 - A helper's worktree no longer showed after the steps folded. Opening the helper's row in the steps box shows it again.
 - The answered-question line and two of the Workflow/browser ask styles were not kept inside Coder's own page area, so they could leak onto other parts of the page. They now are.
+- After the latest merges: Ctrl+Shift+F inside the terminal opened the Files pane instead of the terminal's own Find. In the terminal it now finds again; elsewhere it still opens Files. The attachment preview and the new attachment styles are also kept inside Coder's page area, and the dark style sheet was rebuilt.
 
 ## 2026-12-11: Changes and Files panes in the top bar (mockups 49chg, 48A, 48B)
 

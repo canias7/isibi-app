@@ -1508,16 +1508,16 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 @media (max-width: 760px) {
 #gfApp .cd-set-nav { border-bottom: 1px solid #4b4944 }
 }
-.cd-qline { border-left: 2px solid #4d4d4d; color: #b4b4b4 }
-.cd-qline-q { color: #b4b4b4 }
-.cd-qline-to { color: #808080 }
-.cd-qline-a { color: #ecebeb }
-.cd-qline-a.is-none { color: #808080 }
-.cd-qline-ok { color: #91d694 }
-.cd-qline-show { color: #818181 }
-.cd-qline-show:hover { color: #ecebeb }
-.cd-qpop-x { color: #929292 }
-.cd-qpop-x:hover { background: #32312f }
+#gfApp .cd-qline { border-left: 2px solid #4d4d4d; color: #b4b4b4 }
+#gfApp .cd-qline-q { color: #b4b4b4 }
+#gfApp .cd-qline-to { color: #808080 }
+#gfApp .cd-qline-a { color: #ecebeb }
+#gfApp .cd-qline-a.is-none { color: #808080 }
+#gfApp .cd-qline-ok { color: #91d694 }
+#gfApp .cd-qline-show { color: #818181 }
+#gfApp .cd-qline-show:hover { color: #ecebeb }
+#gfApp .cd-qpop-x { color: #929292 }
+#gfApp .cd-qpop-x:hover { background: #32312f }
 #gfApp .cd-hl-kids { border-left: 1px solid #4d4b46 }
 #gfApp .cd-hl-kids .cd-hl-fold > .cd-group-head { color: #85837f }
 #gfApp .cd-hl-ran { background: #32312e; color: #ecebeb }
@@ -1575,33 +1575,33 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sfd-l.d .cd-sfd-m { color: #d26a6a }
 #gfApp .cd-sfd-none { color: #85837f }
 #gfApp .cd-turnline { color: #85837f }
-.cd-pl-wf .cd-pl-t { color: #ecebeb }
-.cd-pl-br .cd-pl-ic { color: #85837f }
+#gfApp .cd-pl-wf .cd-pl-t { color: #ecebeb }
+#gfApp .cd-pl-br .cd-pl-ic { color: #85837f }
 #gfApp .cd-pl-wf .cd-wf-raw { background: #31302e; color: #ecebeb }
 #gfApp .cd-head .cd-hbtn.cd-term-btn.is-sel { background: #393835; color: #eeedeb }
 #gfApp .cd-bw.cd-bw-local.is-dock { border-left: 1px solid #4c4a45 }
-.cd-boxatt .cd-pic button { border: 1px solid #4e4b46; background: #252525; color: #abb1ba; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) }
-.cd-boxatt .cd-file-chip,.cd-user-att .cd-file-chip { background: #252525; border: 1px solid #45433f; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); color: #ecebeb }
-.cd-boxatt .cd-file-chip svg,.cd-user-att .cd-file-chip svg { color: #abb1ba }
-.cd-boxatt .cd-file-chip small,.cd-user-att .cd-file-chip small { color: #878178 }
-.cd-boxatt .cd-file-chip button { color: #8a919d }
-.cd-pdf-tag { color: #212121 }
-.cd-compose .cd-attach { color: #a1a09e }
-.cd-in-hl mark { background: #33312f; box-shadow: 0 0 0 2px #45423e }
-.cd-peek { background: rgba(43, 42, 39, 0.55) }
-.cd-peek-card { background: #252525; border: 1px solid #484541; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.14) }
-.cd-peek-t { color: #ecebeb }
-.cd-peek-x { color: #abb1ba }
-.cd-peek-x:hover { background: #302f2d }
-.cd-peek-body { background: #2d2c29 }
-.cd-peek-text { color: #ecebeb }
-.cd-peek-none { color: #8a919d }
-.cd-peek-page { background: #252525; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) }
-.cd-peek-page pre { color: #ecebeb }
-.cd-peek-pno { color: #8c877f }
-.cd-peek-canvas { background: #252525; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) }
-.cd-peek-nav { color: #b5b1ab }
-.cd-peek-nav button { border: 1px solid #504e49; background: #252525; color: #ecebeb }
+#gfApp .cd-boxatt .cd-pic button { border: 1px solid #4e4b46; background: #252525; color: #abb1ba; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) }
+#gfApp .cd-boxatt .cd-file-chip,#gfApp .cd-user-att .cd-file-chip { background: #252525; border: 1px solid #45433f; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); color: #ecebeb }
+#gfApp .cd-boxatt .cd-file-chip svg,#gfApp .cd-user-att .cd-file-chip svg { color: #abb1ba }
+#gfApp .cd-boxatt .cd-file-chip small,#gfApp .cd-user-att .cd-file-chip small { color: #878178 }
+#gfApp .cd-boxatt .cd-file-chip button { color: #8a919d }
+#gfApp .cd-pdf-tag { color: #212121 }
+#gfApp .cd-compose .cd-attach { color: #a1a09e }
+#gfApp .cd-in-hl mark { background: #33312f; box-shadow: 0 0 0 2px #45423e }
+#gfApp .cd-peek { background: rgba(43, 42, 39, 0.55) }
+#gfApp .cd-peek-card { background: #252525; border: 1px solid #484541; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.14) }
+#gfApp .cd-peek-t { color: #ecebeb }
+#gfApp .cd-peek-x { color: #abb1ba }
+#gfApp .cd-peek-x:hover { background: #302f2d }
+#gfApp .cd-peek-body { background: #2d2c29 }
+#gfApp .cd-peek-text { color: #ecebeb }
+#gfApp .cd-peek-none { color: #8a919d }
+#gfApp .cd-peek-page { background: #252525; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) }
+#gfApp .cd-peek-page pre { color: #ecebeb }
+#gfApp .cd-peek-pno { color: #8c877f }
+#gfApp .cd-peek-canvas { background: #252525; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) }
+#gfApp .cd-peek-nav { color: #b5b1ab }
+#gfApp .cd-peek-nav button { border: 1px solid #504e49; background: #252525; color: #ecebeb }
 #gfApp .cd-sp { background: #252525; border: 1px solid #4b4844; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08); color: #ecebeb }
 #gfApp .cd-sp-grey { color: #85837f }
 #gfApp .cd-sp .cd-add { color: #79dda4 }

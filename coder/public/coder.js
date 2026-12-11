@@ -6572,7 +6572,8 @@
     o.id = 'cdPeek'; o.className = 'cd-peek';
     o.innerHTML = '<div class="cd-peek-card" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="cd-peek-head"><b class="cd-peek-t">' + esc(title) + '</b><button type="button" class="cd-peek-x" aria-label="Close">×</button></div><div class="cd-peek-body">' + bodyHTML + '</div></div>';
     o.addEventListener('click', (e) => { if (e.target === o || (e.target.closest && e.target.closest('.cd-peek-x'))) peekClose(); });
-    document.body.appendChild(o);
+    // (Inside Coder's own area, so its styles stay under #gfApp: 2026-12-11.)
+    (document.getElementById('gfApp') || document.body).appendChild(o);
     document.addEventListener('keydown', peekKey_, true);
     if (after) after(o);
   }
@@ -12983,7 +12984,7 @@
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B') && deskOk(S.project)) { e.preventDefault(); return deskBrowser(); }
       // Cmd/Ctrl+Shift+D toggles Changes and Cmd/Ctrl+Shift+F Files (2026-12-11).
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D') && deskOk(S.project)) { e.preventDefault(); return deskChanges(); }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F') && deskOk(S.project)) { e.preventDefault(); return deskFiles(); }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F') && deskOk(S.project) && !(e.target && e.target.closest && e.target.closest('#cdTermBody, .cd-tp-find'))) { e.preventDefault(); return deskFiles(); } // (in the terminal, its own Find: LD2)
       // Cmd+\ (Ctrl+\ on Windows) closes the focused pane: the terminal or the browser, whichever holds the focus.
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '\\' || e.code === 'Backslash') && deskOk(S.project)) {
         const f = document.activeElement, tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');

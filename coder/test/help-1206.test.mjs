@@ -42,7 +42,7 @@ test("H3 every shortcut listed is one the page handles", () => {
     ["Ctrl+B", "(e.key !== 'b' && e.key !== 'B')) return;"],
     ["Ctrl+X Ctrl+K", "if (k !== 'k' || !chordXAt || Date.now() - chordXAt > CHORD_MS) { chordXAt = 0; return; }"],
     ["Esc Esc", "if (twice) {"],
-    ["send the waiting message right away", "send(input.value, e.ctrlKey || e.metaKey ? { now: true } : undefined)"],
+    ["send the waiting message right away", "send(boxText(input.value), e.ctrlKey || e.metaKey ? { now: true } : undefined)"],
     ["Tab completes a path", "shellTab(input)"],
     ["Take the suggested message", "(e.key === 'Tab' || e.key === 'ArrowRight')"],
     ["Add the comment and send the comments", "if (e.metaKey || e.ctrlKey) return lprSendComments();"],
