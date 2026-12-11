@@ -1,0 +1,123 @@
+// THE CHAT LIST AND SIDEBAR FIXES (2026-12-11, found live in the desktop app, local chats):
+//   CL1  A new chat joins Recents as its first message is sent, titled from it (joinRecents), even when it was not in the list.
+//   CL2  The row's ⋯ menu: Rename, Archive and Delete (Delete goes through removeChat, which asks first).
+//   CL3  Archiving the open chat opens a new chat; archive itself stays one click.
+//   CL4  Search chats over Recents (Ctrl/Cmd+K), filtering by title.
+//   CL5  The GitHub icon only for GitHub-workspace chats, never for a local folder chat with a repo.
+//   CL6  The account menu opens from the name and avatar too, and has Sign out (the existing app.js flow).
+//   CL7  "Are you sure?" dialogs: one at a time, closed on answer, and closed on navigation (page, chat, new chat).
+//   CL8  The side panel's branch: only this chat's, and redrawn when it changes.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+const APP = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+const HTML = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const CSS = readFileSync(new URL("../public/app.css", import.meta.url), "utf8");
+
+// Pull one top-level arrow/function out of coder.js by its name, to run it on its own.
+function grab(start, end) {
+  const i = PAGE.indexOf(start); assert.ok(i >= 0, start);
+  const j = PAGE.indexOf(end, i); assert.ok(j > i, end);
+  return PAGE.slice(i, j);
+}
+
+test("CL1 a new chat joins Recents at once, titled from its first message", () => {
+  const src = grab("  const firstTitle =", "  // AN EMPTY CHAT");
+  const S = { projects: [{ id: "old", title: "Old" }], project: { id: "n1", title: "", where: "local" } };
+  let drawn = 0;
+  const entryOf = (m) => ({ id: m.id, title: m.title || "", where: m.where, empty: true });
+  const fn = new Function("S", "entryOf", "drawSide", src + "; return joinRecents;")(S, entryOf, () => drawn++);
+  fn(S.project, "  Fix the   login page\nplease ");
+  assert.equal(S.projects[0].id, "n1");
+  assert.equal(S.projects[0].empty, false);
+  assert.equal(S.projects[0].title, "Fix the login page please");
+  assert.equal(S.project.title, "Fix the login page please");
+  assert.equal(drawn, 1);
+  // Already listed and titled: kept.
+  S.projects[0].title = "Named"; fn(S.project, "other");
+  assert.equal(S.projects.filter((x) => x.id === "n1").length, 1);
+  assert.equal(S.projects[0].title, "Named");
+  // The local send uses it.
+  assert.match(PAGE, /joinRecents\(p, bang \|\| \/\^\\\/\/\.test\(String\(text\)\.trim\(\)\) \? '' : text\);/);
+});
+
+test("CL2 the row menu has Rename, Archive and Delete", () => {
+  assert.match(PAGE, /data-rename="' \+ esc\(x\.id\) \+ '">Rename<\/button><button type="button" role="menuitem" data-archive="' \+ esc\(x\.id\) \+ '">Archive<\/button><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' \+ esc\(x\.id\) \+ '">Delete<\/button>/);
+  assert.match(PAGE, /\[data-delete\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.rowMenu = ''; drawSide\(\); removeChat\(/);
+  assert.match(PAGE, /\[data-rename\]', 'click', \(e\) => \{ e\.stopPropagation\(\); renameChat\(/);
+  const rn = grab("  async function renameChat(id)", "  // A plain list in a box");
+  assert.match(rn, /askText\('Rename chat'/);
+  assert.match(rn, /method: 'POST', body: JSON\.stringify\(\{ title: t \}\)/);
+  // removeChat asks first.
+  assert.match(grab("  async function removeChat(id)", "if (x.removing) return;"), /askSure\(/);
+});
+
+test("CL3 archiving the open chat goes to a new chat, with no confirm", () => {
+  const a = grab("  async function archiveChat(id, archived)", "  // WHAT CODER CHANGED");
+  assert.doesNotMatch(a, /askSure/);
+  assert.match(a, /if \(archived && S\.project && S\.project\.id === id && S\.phase === 'chat'\) showPicker\('new'\);/);
+});
+
+test("CL4 search chats filters Recents by title, Ctrl/Cmd+K focuses it", () => {
+  assert.match(PAGE, /placeholder="Search chats"/);
+  assert.match(PAGE, /const hit = \(x\) => !q \|\| String\(x\.title \|\| 'New chat'\)\.toLowerCase\(\)\.includes\(q\);/);
+  assert.match(PAGE, /filter\(\(x\) => !x\.archived && !x\.empty && hit\(x\)\)/);
+  assert.match(PAGE, /No chats match “/);
+  assert.match(PAGE, /\(e\.metaKey \|\| e\.ctrlKey\)[^\n]*'k'/);
+  assert.match(CSS, /\.gf-search \{/);
+});
+
+test("CL5 the GitHub icon only for GitHub-workspace chats", () => {
+  const src = grab("  const rowKind = (x) => {", "  const kindIcon");
+  const rowKind = new Function(src + "; return rowKind;")();
+  assert.equal(rowKind({ where: "local", repo: "ana/shop", folder: "/Users/ana/shop" }).kind, "folder");
+  assert.equal(rowKind({ where: "local", kind: "folder", repo: "ana/shop", folder: "/Users/ana/shop" }).kind, "folder");
+  assert.equal(rowKind({ where: "local", kind: "github", repo: "ana/shop", folder: "/x" }).kind, "github");
+  assert.equal(rowKind({ where: "local", folder: "/Users/ana/.coder/repos/ana__shop" }).kind, "github");
+  assert.equal(rowKind({ repo: "ana/shop" }).kind, "github");
+  assert.equal(rowKind({ where: "local", folder: "/Users/ana/.coder/chats/abc" }), null);
+});
+
+test("CL6 the account menu opens from the name and has Sign out", () => {
+  assert.match(HTML, /id="gfEmail" role="button" tabindex="0" aria-haspopup="menu"/);
+  assert.match(HTML, /class="gf-menu-out" id="gfOut">Sign out<\/button>/);
+  assert.match(APP, /\$\('gfEmail'\)\.addEventListener\('click', meToggle\)/);
+  assert.match(APP, /\$\('gfMeAv'\)\.addEventListener\('click', meToggle\)/);
+  assert.match(APP, /\$\('gfOut'\)\.addEventListener\('click', async \(\) => \{\s*const done = await window\.Auth\.signOut\(\);/);
+});
+
+test("CL7 'are you sure?' closes on answer, on a second one and on navigation", async () => {
+  const src = grab("  const SURE_OPEN = new Set();", "  // NOTIFICATIONS ON THIS DEVICE");
+  // A tiny stand-in for the DOM.
+  const removed = [];
+  const el = () => { const n = { children: [], className: "", append(...c) { n.children.push(...c); }, setAttribute() {}, remove() { removed.push(n); }, focus() {} }; return n; };
+  const document = { createElement: el, body: { append() {} }, addEventListener() {}, removeEventListener() {} };
+  const { askSure, sureCloseAll, SURE_OPEN } = new Function("document", "performance", src + "; return { askSure, sureCloseAll, SURE_OPEN };")(document, { now: () => 0 });
+  const a = askSure("Disconnect X?", "t", "Disconnect");
+  assert.equal(SURE_OPEN.size, 1);
+  const b = askSure("Again?", "t", "Yes");
+  assert.equal(await a, false, "a second dialog answers the first with no");
+  assert.equal(SURE_OPEN.size, 1);
+  sureCloseAll();
+  assert.equal(await b, false);
+  assert.equal(SURE_OPEN.size, 0);
+  assert.equal(removed.length, 2, "both dialogs are gone from the page");
+  // Navigation closes them.
+  assert.match(PAGE, /P\.mount = \(wrap, hash, close\) => \{\s*if \(typeof sureCloseAll === 'function'\) sureCloseAll\(\);/);
+  assert.match(PAGE, /P\.close = \(keepHash\) => \{\s*if \(typeof sureCloseAll === 'function'\) sureCloseAll\(\);/);
+  assert.match(PAGE, /async function openProject\(id\) \{\s*sureCloseAll\(\);/);
+  assert.match(PAGE, /async function showPicker\(mode\) \{\s*sureCloseAll\(\);/);
+  // Disconnect: not twice, and nothing after the page closed.
+  assert.match(PAGE, /if \(st\.removing === id\) return;/);
+  assert.match(PAGE, /if \(!yes \|\| !page\.isConnected\) return;/);
+});
+
+test("CL8 the side panel's branch is this chat's and follows changes", () => {
+  assert.match(PAGE, /br = L && L\.id === p\.id && L\.changes && L\.changes\.branch;/);
+  assert.match(PAGE, /if \(S\.lpr && S\.lpr\.id !== id\) S\.lpr = null;/);
+  assert.match(PAGE, /sureCloseAll\(\); S\.lpr = null;/);
+  assert.match(PAGE, /const brMoved = had && /);
+  assert.match(PAGE, /if \(\(!lprPut\(\) \|\| brMoved\) && !\(look && S\.lpr\.open\)\) draw\(\);/);
+});

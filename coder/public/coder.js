@@ -37,12 +37,14 @@
     };
     const host = () => Array.from(document.querySelectorAll('.gf-app')).find((x) => !x.hidden) || document.body;
     P.close = (keepHash) => {
+      if (typeof sureCloseAll === 'function') sureCloseAll();
       const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect();
       try { c.close(); } catch (e) {}
       if (c.wrap.isConnected) c.wrap.remove();
       c.page.remove(); if (!keepHash) setHash('');
     };
     P.mount = (wrap, hash, close) => {
+      if (typeof sureCloseAll === 'function') sureCloseAll();
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
       page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
@@ -470,6 +472,7 @@
   const desktopRouteKick = () => { if (DESKTOP_ROUTE) DESKTOP_ROUTE.kick().catch(() => {}); };
 
   async function showPicker(mode) {
+    sureCloseAll(); S.lpr = null;
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
     stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
@@ -1330,6 +1333,18 @@
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
   const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), empty: emptyOf(m) });
+  // A CHAT JOINS RECENTS AS ITS FIRST MESSAGE IS SENT (2026-12-11), titled from that message unless it already has a title.
+  const firstTitle = (text) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  function joinRecents(p, text) {
+    if (!p || !p.id) return;
+    const t = firstTitle(text);
+    const list = S.projects || [];
+    const i = list.findIndex((x) => x.id === p.id);
+    if (i >= 0) S.projects = list.map((x) => (x.id === p.id ? { ...x, empty: false, title: x.title || p.title || t } : x));
+    else S.projects = [{ ...entryOf(p), empty: false, title: p.title || t, at: p.at || new Date().toISOString() }, ...list];
+    if (S.project && S.project.id === p.id && !S.project.title && t) S.project = { ...S.project, title: t };
+    drawSide();
+  }
   // AN EMPTY CHAT (owner, 2026-11-29, the reference app's way): no message sent yet, so it stays out of Recents. A list entry says so
   // (`empty`); a whole chat is empty while its turn is 0, it has no title and no job runs.
   const emptyOf = (m) => (m && 'turn' in m ? !(Number(m.turn) > 0) && !String(m.title || '').trim() && m.status !== 'running' : !!(m && m.empty === true));
@@ -1398,9 +1413,14 @@
     return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span><a class="cd-btn-2" href="/">Your chats</a></div>' +
       '<div class="cd-shared-log">' + (out.length ? out.join('') : '<p class="cd-sub">This chat has no messages yet.</p>') + '</div></div>';
   }
+  // ONE "ARE YOU SURE?" AT A TIME, AND NONE LEFT BEHIND (2026-12-11: "Disconnect …?" stayed over later screens): a second one
+  // answers the first with no, and moving to another page or chat answers any open one with no (sureCloseAll).
+  const SURE_OPEN = new Set();
+  function sureCloseAll() { for (const end of [...SURE_OPEN]) end(false); }
   function askSure(title, text, yes) {
+    sureCloseAll();
     return new Promise((done) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-sure-ask';
       const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
       const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
       const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
@@ -1408,7 +1428,8 @@
       const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = 'Cancel';
       const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes'; ok.textContent = yes;
       row.append(no, ok); box.append(h, p, row); wrap.append(box); document.body.append(wrap);
-      const end = (v) => { document.removeEventListener('keydown', key); wrap.remove(); done(v); };
+      const end = (v) => { if (!SURE_OPEN.has(end)) return; SURE_OPEN.delete(end); document.removeEventListener('keydown', key); wrap.remove(); done(v); };
+      SURE_OPEN.add(end);
       // (A key pressed before the dialog opened, such as the Enter that sent /add-dir, never answers it. 2026-12-09.)
       const opened = performance.now();
       const key = (e) => { if (e.timeStamp && e.timeStamp < opened) return; if (e.key === 'Escape') end(false); if (e.key === 'Enter') end(true); };
@@ -2136,7 +2157,11 @@
         return paint();
       }
       if (what === 'remove') {
-        if (!(await askSure('Disconnect ' + c.name + '?', 'Coder and Gloopy can no longer use it, and its sign-in is deleted. You can connect it again later.', 'Disconnect'))) return;
+        if (st.removing === id) return;
+        st.removing = id;
+        const yes = await askSure('Disconnect ' + c.name + '?', 'Coder and Gloopy can no longer use it, and its sign-in is deleted. You can connect it again later.', 'Disconnect');
+        st.removing = '';
+        if (!yes || !page.isConnected) return;
         const x = await call('/connectors/' + encodeURIComponent(id), { method: 'DELETE' });
         if (x.status === 200) { list = list.filter((y) => y.id !== id); st.open = ''; st.note = c.name + ' was disconnected.'; } else st.note = (x.data && x.data.error) || 'Not disconnected.';
         return paint();
@@ -2980,6 +3005,9 @@
     return events.concat([{ type: 'user', text, at, local: true, ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
   async function openProject(id) {
+    sureCloseAll();
+    // (THE SIDE PANEL'S BRANCH, 2026-12-11: a chat showed the last chat's branch. Another chat's changes are dropped here.)
+    if (S.lpr && S.lpr.id !== id) S.lpr = null;
     stopPoll();
     keepDraft(S, id);
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
@@ -5708,7 +5736,9 @@
   const rowKind = (x) => {
     const f = String(x.folder || ''), m = /[\\/]\.coder[\\/]repos[\\/]([A-Za-z0-9-]+)__([A-Za-z0-9_.-]+)[\\/]*$/.exec(f);
     const repo = x.repo || (m ? m[1] + '/' + m[2] : '');
-    const kind = x.kind === 'github' || x.kind === 'folder' ? x.kind : repo ? 'github' : f ? 'folder' : '';
+    // (GITHUB ONLY FOR A GITHUB WORKSPACE, 2026-12-11: a local folder chat whose folder has a GitHub remote showed the GitHub
+    // icon. A local chat is GitHub only when its kind says so, or it is a copy cloned under ~/.coder/repos.)
+    const kind = x.kind === 'github' || x.kind === 'folder' ? x.kind : m || (x.where !== 'local' && repo) ? 'github' : f ? 'folder' : '';
     if (kind === 'github') return { kind, tip: repo || 'GitHub' };
     // (A no-folder chat runs in a scratch folder of its own under ~/.coder/chats/ and still has no icon: live test 2026-12-10.)
     if (kind === 'folder' && f && !/[\\/]\.coder[\\/]chats[\\/][^\\/]+[\\/]*$/.test(f)) return { kind, tip: f.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || f };
@@ -5726,14 +5756,19 @@
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
         '<button type="button" class="gf-x" data-remove="' + esc(x.id) + '" aria-label="Remove this chat">×</button>' +
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-archive="' + esc(x.id) + '">Archive</button></div>' : '') +
+        // (THE ROW'S ⋯ MENU, 2026-12-11, like the reference app's session list: Rename, Archive and Delete, which asks first.)
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button><button type="button" role="menuitem" data-archive="' + esc(x.id) + '">Archive</button><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
-    const live = S.projects.filter((x) => !x.archived && !x.empty), kept = S.projects.filter((x) => x.archived);
+    // SEARCH CHATS (2026-12-11): the box at the top of Recents (Ctrl/Cmd+K) keeps the chats whose title has what is typed.
+    sideSearch(sd);
+    const q = String(S.recentQ || '').trim().toLowerCase();
+    const hit = (x) => !q || String(x.title || 'New chat').toLowerCase().includes(q);
+    const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x)), kept = S.projects.filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
-    sd.recents.innerHTML = rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+    sd.recents.innerHTML = rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
@@ -5756,8 +5791,44 @@
     on(sd.recents, '.gf-x', 'click', (e) => { e.stopPropagation(); removeChat(e.currentTarget.dataset.remove); });
     on(sd.recents, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
     on(sd.recents, '[data-archive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.archive, true); });
+    on(sd.recents, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
+    on(sd.recents, '[data-delete]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); removeChat(e.currentTarget.dataset.delete); });
     on(sd.recents, '[data-unarchive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.unarchive, false); });
     on(sd.recents, '#cdSideArchived', 'click', () => { S.showArchived = !S.showArchived; drawSide(); });
+  }
+  // THE SEARCH BOX OVER RECENTS (2026-12-11): made once, above the list, so typing never loses its place when the list is drawn.
+  function sideSearch(sd) {
+    if (!sd.recents || !sd.recents.parentNode) return;
+    let box = document.getElementById('cdSideSearch');
+    if (!box) {
+      box = document.createElement('div'); box.className = 'gf-search'; box.id = 'cdSideSearch';
+      box.innerHTML = SIDE_ICON.search.replace('width="18" height="18"', 'width="14" height="14"') + '<input type="search" id="cdSideSearchIn" placeholder="Search chats" aria-label="Search chats" autocomplete="off" spellcheck="false"><kbd class="gf-search-k">' + (/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl K') + '</kbd>';
+      const rec = sd.recents.parentNode.querySelector('.gf-rec');
+      sd.recents.parentNode.insertBefore(box, rec ? rec.nextSibling : sd.recents);
+      const inp = box.querySelector('input');
+      inp.addEventListener('input', () => { S.recentQ = inp.value; drawSide(); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); inp.value = ''; S.recentQ = ''; drawSide(); inp.blur(); } else if (e.key === 'Enter') { const first = sd.recents.querySelector('.gf-item[data-chat]'); if (first) openProject(first.dataset.chat); } });
+    }
+    const inp = box.querySelector('input'); if (inp && inp.value !== (S.recentQ || '')) inp.value = S.recentQ || '';
+  }
+  if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => {
+    if (GLOOPY || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== 'k') return;
+    const inp = document.getElementById('cdSideSearchIn'); if (!inp || !inp.getClientRects().length && !(S.root && !S.root.hidden)) return;
+    e.preventDefault(); window.dispatchEvent(new CustomEvent('gf:side', { detail: true })); inp.focus(); inp.select();
+  });
+  // RENAME FROM THE ROW'S ⋯ MENU (2026-12-11): the name box, then the chat's title on the server, as /rename does.
+  async function renameChat(id) {
+    S.rowMenu = ''; drawSide();
+    const x = (S.projects || []).find((q) => q.id === id); if (!x) return;
+    const v = await askText('Rename chat', 'The new name of this chat.', 'Save', x.title || '', { max: 80 });
+    const t = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!t || t === (x.title || '')) return;
+    const r = await call('/projects/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ title: t }) });
+    if (r.status === 200 && r.data && r.data.project) {
+      S.projects = S.projects.map((q) => (q.id === id ? { ...q, title: r.data.project.title } : q));
+      if (S.project && S.project.id === id) S.project = { ...S.project, title: r.data.project.title, titleCustom: true };
+      drawSide(); draw();
+    } else { S.error = (r.data && r.data.error) || 'The chat could not be renamed.'; draw(); }
   }
   // A plain list in a box, for the sidebar's Skills.
   function sideList(title, items, hint, noChat, empty) {
@@ -5832,6 +5903,8 @@
     S.projects = S.projects.map((p) => (p.id === id ? { ...p, archived: archived || undefined } : p)).map((p) => (p.archived ? p : (({ archived: _a, ...rest }) => rest)(p)));
     if (S.project && S.project.id === id) S.project = { ...S.project, archived: archived ? r.data.project.archived : undefined };
     drawSide();
+    // (THE OPEN CHAT ARCHIVED, 2026-12-11: it stayed on screen. Now a new chat opens, as in the reference app.)
+    if (archived && S.project && S.project.id === id && S.phase === 'chat') showPicker('new');
   }
 
   // WHAT CODER CHANGED, file by file (from its branch against the main branch).
@@ -10273,7 +10346,9 @@
     const part = opts && Array.isArray(opts.part) ? opts.part : null;
     S.localSum = cmp !== null ? { before: (opts && opts.before) || [], after: (opts && opts.after) || [] } : null;
     // (Sent: the chat joins Recents now, as a cloud chat does. 2026-12-03: a new local chat showed only after a reload.)
-    S.projects = (S.projects || []).map((x) => (x.id === p.id ? { ...x, empty: false, title: x.title || text.slice(0, 80) } : x));
+    // (A BRAND-NEW CHAT, 2026-12-11: it stayed "New chat" and out of Recents until much later, because it was not in the list
+    // yet. It joins at the top now, titled from its first message, and the header shows that title too.)
+    joinRecents(p, bang || /^\//.test(String(text).trim()) ? '' : text);
     // STOP WORKS FROM THE MOMENT THE MESSAGE IS SENT (2026-12-05, the second re-test: Stop pressed in the first seconds of a
     // new chat said "Stopped." and the turn ran all the same; the next message got a red "busy"). The turn reaches the
     // runner only after the runner is started, Coder's server is asked for the chat's setup and the turn is handed over,
@@ -11457,12 +11532,14 @@
       if (look && !ch) return;
       const had = !!(S.lpr && S.lpr.id === p.id);
       const same = had && 'changes' in S.lpr && JSON.stringify(S.lpr.changes) === JSON.stringify(ch);
+      // (THE BRANCH CHANGED, 2026-12-11: the panel's branch row is outside the card, so the chat is drawn again for it.)
+      const brMoved = had && ((S.lpr.changes && S.lpr.changes.branch) || '') !== ((ch && ch.branch) || '');
       // (The same object is kept: the open diff, its comments and a comment being typed hang on it.)
       if (had) S.lpr.changes = ch; else S.lpr = { id: p.id, changes: ch };
       // (The same answer as last time: nothing on the page is touched.)
       if (same) return;
       // (The card coming or going changes the chat's layout, so the chat is drawn; not under a comment being typed.)
-      if (!lprPut() && !(look && S.lpr.open)) draw();
+      if ((!lprPut() || brMoved) && !(look && S.lpr.open)) draw();
     } catch (er) { /* the card waits for the next turn */ }
     finally { if (look) S.lprLooking = false; }
   }
@@ -11551,7 +11628,7 @@
   function lprPanelHTML() {
     const p = S.project, card = lprCardHTML(), desk = deskOk(p);
     if (!p || (!card && !desk)) return '';
-    const L = S.lpr, br = L && L.changes && L.changes.branch;
+    const L = S.lpr, br = L && L.id === p.id && L.changes && L.changes.branch;
     const row = (icon, text) => '<span class="cd-rp-row">' + icon + '<span class="cd-ell">' + esc(text) + '</span></span>';
     return '<aside class="cd-rpanel cd-rp-local" aria-label="Session details">' +
       '<div class="cd-rp-sec"><span class="cd-rp-h">Environment</span>' + row(ICON.term, 'Local' + (p.computer ? ' · ' + p.computer : '')) + row(ICON.doc, p.folder || p.name || '') + localDirs(p.id).map((d) => '<span class="cd-rp-row cd-rp-dir">' + ICON.doc + '<span class="cd-ell" title="' + esc(d) + '">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '" title="Remove this folder from the chat">\u2715</button></span>').join('') + (br ? row(ICON.branch, br) : '') + '</div>' +

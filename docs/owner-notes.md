@@ -4,6 +4,24 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: The chat list and sidebar fixes (eight bugs from today's desktop test)
+
+- **New chat in Recents at once:** a brand-new chat now shows in Recents as soon as its first message is sent, titled
+  from that message (the header too), instead of staying "New chat" and appearing much later.
+- **The ⋯ menu on a chat:** Rename, Archive and Delete. Delete asks first, like the × did.
+- **Archive the open chat:** still one click, no question; if it was the chat on screen, a new chat opens.
+- **Search chats:** a "Search chats" box at the top of Recents (Ctrl+K, or Cmd+K on a Mac) keeps the chats whose title
+  has what you type. Esc clears it, Enter opens the first one.
+- **GitHub icon:** only on chats in a GitHub workspace. A folder chat on your computer shows the folder icon, even when
+  the folder has a GitHub remote.
+- **Sign out:** the account menu now also opens from your name and picture (bottom left), not only the gear, and Sign
+  out sits at its end, set apart.
+- **"Disconnect …?" stuck on screen:** the question closes when you answer, when a second one opens, and when you move to
+  another page, chat or new chat. Disconnect can't be pressed twice while it asks.
+- **Branch in the side panel:** it shows only the open chat's branch (a new chat no longer shows the last chat's), and
+  it updates as soon as the branch changes, without a reload.
+- Tests: `coder/test/chatlist-1211.test.mjs`.
+
 ## 2026-12-11: The Connectors page answers right after the desktop app starts
 
 - **What you saw:** just after starting the desktop app, before opening the current chat, Connectors → On this computer →

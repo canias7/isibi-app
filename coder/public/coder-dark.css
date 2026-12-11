@@ -1572,3 +1572,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cpx-modal .cpx-go { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 .cpx-modal .cpx-panel .cd-notify-done { background: #eeece6; color: #1f1e1c; border-color: #eeece6; }
 }
+.gf-menu .gf-menu-out { border-top: 1px solid #514e49 }
+.gf-search { background: #252525; border: 1px solid #514e49; color: #8c877f }
+.gf-search input { color: #ebedef }
+.gf-rowmenu .gf-rowmenu-del { color: #f97066 }

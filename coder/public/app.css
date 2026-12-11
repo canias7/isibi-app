@@ -185,3 +185,11 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-item.is-starting:hover .gf-dot { display: block; }
 .gf-removing { flex: none; font-style: normal; font-size: 12px; color: #8a857d; }
 .gf-loading { color: #8a857d; }
+/* The account menu from the name (2026-12-11), and Sign out of Coder set apart at its end. */
+.gf-meav, .gf-mename { cursor: pointer; }
+.gf-menu .gf-menu-out { border-top: 1px solid #e3ded6; border-radius: 0 0 8px 8px; margin-top: 4px; padding-top: 10px; }
+/* Search chats over Recents (2026-12-11). */
+.gf-search { display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px; padding: 5px 8px; border: 1px solid #e3ded6; border-radius: 8px; color: #8a857d; background: #fff; }
+.gf-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; }
+.gf-search-k { font: 11px Inter, system-ui, sans-serif; color: #a39e95; }
+.gf-rowmenu .gf-rowmenu-del { color: #b42318; }
