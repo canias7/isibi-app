@@ -5230,11 +5230,13 @@
     const results = {};
     for (const e of events) if (e && e.type === 'result' && e.id) results[e.id] = e;
     const map = new Map(), n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
-    const add = (path, kind, a, d) => {
+    const add = (path, kind, a, d, lines) => {
       if (typeof path !== 'string' || !path.trim()) return;
-      const f = map.get(path) || { path, kind, add: 0, del: 0 };
+      const f = map.get(path) || { path, kind, add: 0, del: 0, parts: [] };
       if (!map.has(path)) map.set(path, f); else if (kind === 'delete') f.kind = 'delete'; else if (f.kind === 'delete') f.kind = 'update';
       f.add += n(a); f.del += n(d);
+      // (Each step's diff lines, for the card's in-place diff, owner-approved 2026-12-11, mockup 47in.)
+      if (Array.isArray(lines)) f.parts.push({ kind, lines: lines.filter((l) => typeof l === 'string') });
     };
     for (let i = from; i < doneIdx; i++) {
       const e = events[i], r = e && e.type === 'bash' ? results[e.id] : null;
@@ -5242,9 +5244,9 @@
       const c = r.change;
       // (Only the project folder's and its working folders' files: a result marked `outside`, such as the chat's plan file under
       // ~/.coder, is not one of the project's changes. Live test of local mode, 2026-12-03.)
-      if ((e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && c && !r.outside && (c.kind === 'create' || c.kind === 'update')) add(String(e.path || e.command || '').replace(/ \(.*\)$/, ''), c.kind, c.add, c.del);
+      if ((e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && c && !r.outside && (c.kind === 'create' || c.kind === 'update')) add(String(e.path || e.command || '').replace(/ \(.*\)$/, ''), c.kind, c.add, c.del, c.lines);
       const fl = r.files && Array.isArray(r.files.files) ? r.files.files : [];
-      for (const f of fl) if (f && typeof f.path === 'string' && !f.outside) add(f.path, f.kind === 'create' ? 'create' : f.kind === 'delete' ? 'delete' : 'update', f.add, f.del);
+      for (const f of fl) if (f && typeof f.path === 'string' && !f.outside) add(f.path, f.kind === 'create' ? 'create' : f.kind === 'delete' ? 'delete' : 'update', f.add, f.del, f.lines);
     }
     return [...map.values()];
   }
@@ -5287,10 +5289,29 @@
     const nums = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '');
     return '<div class="cd-sf-files"><div class="cd-sf-fhead"><span>' + esc(filesCardWords(files)) + '</span>' +
       (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div><div class="cd-sf-fbody">' +
-      shown.map((f) => '<div class="cd-sf-file"><span class="cd-sf-fi">' + ICON.doc + '</span><span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-sf-fc">' +
-        nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span></div>').join('') +
+      shown.map((f) => { const k = 'sf:' + i + ':' + f.path, open = !!(S.open && S.open[k]); return '<div class="cd-sf-file' + (open ? ' is-open' : '') + '" role="button" tabindex="0" aria-expanded="' + open + '" data-sf-diff="' + esc(k) + '"><span class="cd-sf-fi">' + ICON.doc + '</span><span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-sf-fc">' +
+        nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span><span class="cd-sf-chev" aria-hidden="true">⌄</span></div>' + (open ? sfDiffHTML(f) : ''); }).join('') +
       (files.length > shown.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') +
       '<div class="cd-sf-ftot">Total <span class="cd-sf-fc">' + (nums(add, del) || '<span class="cd-add">+0</span>') + '</span></div></div></div>';
+  }
+  // A FILE'S DIFF IN PLACE, under its row in the card (owner-approved 2026-12-11, mockup 47in): a grey line number, one coloured
+  // + or −, then the line's text (its own leading +, − or space taken off, so the marker shows once). At most 10 lines high;
+  // a longer diff scrolls inside its box.
+  function sfDiffHTML(f) {
+    const rows = [];
+    for (const p of f.parts || []) {
+      let o = 0, n = 1;
+      for (const l of p.lines) {
+        const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(l);
+        if (h) { o = Number(h[1]); n = Number(h[2]); continue; }
+        if (l[0] === '\\') continue;
+        const kind = p.kind === 'create' ? 'a' : l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : '';
+        const num = kind === 'a' ? n++ : kind === 'd' ? o++ : (o++, n++);
+        const text = /^[+\- ]/.test(l) ? l.slice(1) : l;
+        rows.push('<div class="cd-sfd-l' + (kind ? ' ' + kind : '') + '"><span class="cd-sfd-n">' + num + '</span><span class="cd-sfd-m">' + (kind === 'a' ? '+' : kind === 'd' ? '−' : '') + '</span><span class="cd-sfd-t">' + esc(text) + '</span></div>');
+      }
+    }
+    return '<div class="cd-sfd">' + (rows.length ? rows.join('') : '<p class="cd-sfd-none">No lines to show.</p>') + '</div>';
   }
   function aiMetaHTML(e, i) {
     const k = String(e.at || i), t = (S.rated || {})[k] || '';
@@ -13775,6 +13796,8 @@
     on('[data-copy-ev]', 'click', (e) => { const ev = S.events[Number(e.currentTarget.dataset.copyEv)]; const b = e.currentTarget; if (!ev) return; try { navigator.clipboard.writeText(String(ev.text || '')).then(() => { b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1200); }, () => {}); } catch (er) { /* not allowed */ } });
     on('[data-rate]', 'click', (e) => { const k = e.currentTarget.dataset.rateK, v = e.currentTarget.dataset.rate; S.rated = S.rated || {}; S.rated[k] = S.rated[k] === v ? '' : v; draw(); });
     on('[data-files-undo]', 'click', (e) => { rewind(Number(e.currentTarget.dataset.filesUndo), 'code', { undo: true }); });
+    on('[data-sf-diff]', 'click', (e) => { const k = e.currentTarget.dataset.sfDiff; S.open = S.open || {}; S.open[k] = !S.open[k]; draw(); });
+    on('[data-sf-diff]', 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } });
     on('[data-files-all]', 'click', () => { S.showChanges = true; loadChanges(); draw(); });
     // (The findings card, 2026-12-09: a file opens in the local changes view; Fix this one, Apply fixes, Walk through in changes.)
     on('[data-finding-file]', 'click', (e) => { e.preventDefault(); if (S.project && S.project.where === 'local') lprOpenDiff(e.currentTarget.dataset.findingFile || ''); });

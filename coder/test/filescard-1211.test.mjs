@@ -96,7 +96,7 @@ test("in the page: Created 1 file and changed 2 files, one Undo, a row each, Tot
     assert.deepEqual(await t("#gfApp .cd-sf-fhead"), ["Created 1 file and changed 2 filesUndo"]);
     assert.equal(await page.locator("#gfApp .cd-sf-files .cd-fbox-undo").count(), 1, "one Undo");
     assert.equal(await page.locator("#gfApp .cd-sf-file .cd-fbox-undo").count(), 0, "no Undo on a row");
-    assert.deepEqual(await t("#gfApp .cd-sf-file"), ["hello.html+86", "styles.css+12−4", "launch.json+2−1"]);
+    assert.deepEqual(await t("#gfApp .cd-sf-file"), ["hello.html+86⌄", "styles.css+12−4⌄", "launch.json+2−1⌄"], "each row has its open chevron");
     assert.equal((await t("#gfApp .cd-sf-ftot"))[0], "Total +100−5");
     const box = await page.locator("#gfApp .cd-sf-files").evaluate((el) => { const s = getComputedStyle(el); return [s.borderTopColor, s.borderRadius, s.backgroundColor]; });
     assert.deepEqual(box, ["rgb(230, 227, 222)", "12px", "rgba(0, 0, 0, 0)"]);
