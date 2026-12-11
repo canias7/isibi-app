@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: The new-chat picker needs GitHub for a repository
+
+- Without GitHub connected, the picker's repository option is greyed out and reads "Connect GitHub to pick a repository".
+  A click starts GitHub's sign-in straight away; back in Coder, the picker lists your repositories. The picker's separate
+  "Connect GitHub" button is gone. Folders work as before.
+- Tests: `coder/test/gh-ui-1211.test.mjs` (GU9, GU10), and the picker tests in `gh-connect-1210` and `gh-flow-1210`.
+
 ## 2026-12-11: No GitHub buttons anywhere; GitHub is connected on the Connectors page only
 
 - **The chat:** the GitHub part of the Changes card is gone (Push, Create PR, Pull, "GitHub has newer changes", the pull

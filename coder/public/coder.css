@@ -2731,7 +2731,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .gf-kind svg { width: 13px; height: 13px; display: block; }
 #gfApp .gf-item:hover .gf-kind { display: none; }
 /* Repositories greyed out while GitHub isn't connected; per-repository Code review and Auto-fix in Settings (2026-12-11). */
-#gfApp .gf-nav.is-off, .gf-nav.is-off { opacity: .5; }
+#gfApp .gf-nav.is-off, .gf-nav.is-off, #gfApp .cd-nl-pbtn.is-off, #gfApp .cd-nl-item.is-off { opacity: .5; }
 #gfApp .cd-set-rvcols { display: flex; gap: 8px; align-items: center; }
 #gfApp .cd-set-rvcols > span { width: 84px; font-size: 12px; color: #6b7280; }
 #gfApp .cd-set-rvcols select { width: 84px; }

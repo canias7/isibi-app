@@ -9230,7 +9230,7 @@
     '</div>';
   }
   // WHAT TO WORK ON (2026-12-10, the owner's design "option E"): on the empty new local chat, in the middle, a title, a search
-  // box and the person's GitHub repositories as rows (Connect GitHub in their place when GitHub isn't connected), then
+  // box and the person's GitHub repositories as rows (greyed out, starting GitHub's sign-in, when GitHub isn't connected), then
   // one "Select folder to work in" button (the owner's final word: no "No folder" button). A repository is cloned here and
   // chosen; a folder is chosen; sending with nothing chosen starts a no-folder chat, silently. No Folder | GitHub switch, no folder card above the box.
   function nlRepoList() {
@@ -9241,7 +9241,8 @@
     const L = S.local || {};
     const gh = S.github && S.github.connected;
     if (!ghKnown()) { nlAskGh(); return '<p class="cd-nl-note">' + (S.ghFail ? 'GitHub’s status could not be checked. <button type="button" class="cd-btn-2" data-nl-ghretry>Try again</button>' : 'Loading…') + '</p>'; }
-    if (!gh) return '<button type="button" role="menuitem" class="cd-nl-item" data-gh-connect data-nl-ghc><span>Connect GitHub</span></button>';
+    // (NO GITHUB, NO REPOSITORY, owner 2026-12-11: greyed out; a click starts GitHub's sign-in.)
+    if (!gh) return '<button type="button" role="menuitem" class="cd-nl-item is-off" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository">' + ICON.gh + '<span>Connect GitHub to pick a repository</span></button>';
     if (S.repos == null) return '<p class="cd-nl-note">Loading…</p>';
     if (!S.repos.length) return '<p class="cd-nl-note">No repositories yet.</p>';
     return S.repos.map((x) => '<button type="button" role="menuitem" class="cd-nl-item cd-nl-repo" ' + attr + '="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : '') + '>' + ICON.gh + '<span>' + esc(x.repo) + '</span>' + (L.cloning === x.repo ? '<small>Cloning…</small>' : '') + '</button>').join('');
@@ -9264,7 +9265,7 @@
     const row = (on, attrs, ic, label, extra) => '<button type="button" class="cd-nl-card cd-nl-prow' + (on ? ' is-on' : '') + '" aria-pressed="' + on + '" ' + attrs + '>' + ic + '<span class="cd-ell">' + esc(label) + '</span>' + (extra || '') + '</button>';
     const list = !clone ? ''
       : !ghKnown() ? (nlAskGh(), '<p class="cd-nl-note" id="cdNlGhWait">' + (S.ghFail ? 'GitHub’s status could not be checked. <button type="button" class="cd-btn-2" data-nl-ghretry>Try again</button>' : 'Loading…') + '</p>')
-      : !gh ? '<button type="button" class="cd-nl-pbtn" id="cdNlGhConnect" data-gh-connect>' + ICON.gh + '<span>Connect GitHub</span></button>'
+      : !gh ? '<button type="button" class="cd-nl-pbtn is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository">' + ICON.gh + '<span>Connect GitHub to pick a repository</span></button>'
       : S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>'
       : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
       : '<input type="search" class="cd-nl-search cd-nl-psearch" id="cdNlRepoQ" placeholder="Search your repositories" aria-label="Search your repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
@@ -12248,7 +12249,8 @@
     on('#cdEnvDelYes', 'click', () => envDelete());
     on('#cdNlRepoQ', 'input', (e) => { S.nlRepoQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlRepoQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdRcvOpenHere', 'click', (e) => { rcpOpen(e.currentTarget.dataset.rcOpen); });
-    on('#cdNlGhConnect, [data-nl-ghc]', 'click', (e) => { e.stopPropagation(); S.nlMenu = ''; connectGithub(); });
+    // (Owner, 2026-12-11: the picker's greyed option starts GitHub's sign-in itself; back here, the picker lists the repositories.)
+    on('[data-nl-ghoff]', 'click', (e) => { e.stopPropagation(); S.nlMenu = ''; connectGithub(); });
     on('[data-nl-ghretry]', 'click', (e) => { e.stopPropagation(); S.ghFail = false; draw(); ghEnsure(true).then(() => draw()); });
     on('#cdNlAddRepo', 'click', (e) => { e.stopPropagation(); if (S.nlMenu === 'extra') { S.nlMenu = ''; draw(); } else nlOpenRepos(true); });
     if (S.root) S.root.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlAddExtra(b.getAttribute('data-extra')); }));

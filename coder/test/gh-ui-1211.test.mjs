@@ -82,7 +82,7 @@ test("GU2 Connect/Disconnect GitHub only on the Connectors page; its text says U
 test("GU3 Repositories greyed out until GitHub is connected; a click opens Connectors", () => {
   assert.match(PAGE, /id="cdSideRepos"' \+ \(S\.github && !S\.github\.connected \? ' data-off="1"/);
   assert.match(PAGE, /else if \(S\.github && !S\.github\.connected\) showConnectors\(\); else showRepos\(\);/);
-  assert.match(CSS, /\.gf-nav\.is-off \{ opacity: \.5; \}/);
+  assert.match(CSS, /\.gf-nav\.is-off[^{]*\{ opacity: \.5; \}/);
 });
 
 test("GU4 Settings > GitHub: Code review and Auto-fix per repository", () => {
@@ -209,3 +209,17 @@ test("GU8 browser: Settings > GitHub has only per-repository Code review and Aut
   await shot(p, "settings-github");
   assert.deepEqual(errors, []);
 }));
+
+test("GU9 the new-chat picker: no separate Connect GitHub; without GitHub its repository option is greyed and starts the sign-in", () => {
+  assert.equal(PAGE.includes('id="cdNlGhConnect"'), false);
+  assert.equal(PAGE.includes("data-nl-ghc"), false);
+  assert.match(PAGE, /class="cd-nl-pbtn is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository"/);
+  assert.match(PAGE, /class="cd-nl-item is-off" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository"/);
+  assert.match(PAGE, /on\('\[data-nl-ghoff\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
+  assert.match(CSS, /#gfApp \.cd-nl-pbtn\.is-off/);
+  assert.match(PAGE, /id="cdNlOpenFolder"/);
+});
+
+test("GU10 the greyed picker option reads plainly: Connect GitHub to pick a repository", () => {
+  assert.equal(PAGE.split("<span>Connect GitHub to pick a repository</span>").length - 1, 2);
+});

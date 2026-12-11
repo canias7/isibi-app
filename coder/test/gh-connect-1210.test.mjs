@@ -17,9 +17,11 @@ test("GC1 the page's code: one connectGithub (GET /github/start, then GitHub in 
   // (Settings' Connect and Disconnect moved to the Connectors page: owner, 2026-12-11, gh-ui-1211.)
   assert.ok(!/id="cdSetGhOn"/.test(PAGE) && !/id="cdSetGhOff"/.test(PAGE));
   assert.match(PAGE, /data-act="ghon" id="cxGhConnect"/);
-  assert.match(PAGE, /id="cdNlGhConnect" data-gh-connect>' \+ ICON\.gh \+ '<span>Connect GitHub<\/span><\/button>/);
+  // (The picker's Connect GitHub is gone, owner 2026-12-11: its greyed repository option starts the sign-in.)
+  assert.equal(PAGE.includes('id="cdNlGhConnect"'), false);
+  assert.match(PAGE, /id="cdNlGhOff" data-off="1" data-nl-ghoff/);
   assert.equal(PAGE.includes("Connect GitHub in Settings"), false);
-  assert.match(PAGE, /on\('#cdNlGhConnect, \[data-nl-ghc\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
+  assert.match(PAGE, /on\('\[data-nl-ghoff\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
   // The server's start and return are the ones the old cloud picker used, unchanged.
   assert.match(ROUTES, /what === "start" && request\.method === "GET"/);
   assert.match(ROUTES, /return Response\.redirect\(back \+ "\?github=connected", 302\);/);
@@ -86,15 +88,17 @@ test("GC3 browser: Settings has no Connect or Disconnect GitHub (owner, 2026-12-
   } finally { await browser.close(); }
 });
 
-test("GC4 browser: the local repository picker, not connected, offers a Connect GitHub button that starts the sign-in", skip, async () => {
+test("GC4 browser: the local repository picker, not connected, greys its repository option; a click starts the sign-in (2026-12-11)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const st = { connected: false, started: 0 };
     const { p, errors } = await site(browser, st);
     await p.click("#cdSideNew");
     await p.waitForSelector("#cdNlForm", { timeout: 10000 });
-    await p.waitForSelector("#cdNlGhConnect");
-    await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdNlGhConnect")]);
+    await p.waitForSelector("#cdNlGhOff.is-off");
+    assert.equal(await p.$("#cdNlGhConnect"), null);
+    assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub to pick a repository");
+    await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdNlGhOff")]);
     assert.equal(st.started, 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
