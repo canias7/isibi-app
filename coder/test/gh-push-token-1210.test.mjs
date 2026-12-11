@@ -181,7 +181,7 @@ test("GP4 the runner's ask gives back only the token or none; push_branch's deps
   assert.deepEqual(await envCaller(via, f({ none: true }))({ action: "git_token", repo: "ana/shop" }), { none: true });
   assert.match((await envCaller(via, f({ error: "error: no" }))({ action: "git_token", repo: "ana/shop" })).error, /no/);
   const srv = readFileSync(path.join(ROOT, "container/server.mjs"), "utf8");
-  assert.match(srv, /localGhDeps\(dir, project, commandBase\(home, dir\), typeof localServer === "function" \? localServer : null\)/);
+  assert.match(srv, /localGhDeps\(dir, project, commandBase\(home, dir\), typeof localServer === "function" \? localServer : null, \{ kind: chatKindNow, connected: ghConnected \}\)/);
   assert.match(srv, /pushNow: \(message\) => localPushNow\(run, \{ chat, message, auth \}\)/);
   const loc = readFileSync(path.join(ROOT, "container/coder-local.mjs"), "utf8");
   assert.match(loc, /localGit\(p, body, \{ cwd: real, env: cmdEnv, auth: gitTokenFn \}\)/);

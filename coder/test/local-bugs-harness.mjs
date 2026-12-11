@@ -35,11 +35,14 @@ try {
     const m = new Map();
     const bucket = { m, async get(k) { return m.has(k) ? { text: async () => m.get(k), json: async () => JSON.parse(m.get(k)), body: m.get(k) } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : String(v)); }, async delete(k) { m.delete(k); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
     const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), XAI_API_KEY: "k", CODER_BUCKET: bucket };
-    const deps = { authUser: async (r) => (r.headers.get("authorization") === "Bearer signed-in-token" ? me : null), coderAllowed: R.coderAllowed };
+    // (spec.ghConnected: GitHub connected in Coder, with a stand-in GitHub that knows only ana/shop, which the person may push to.)
+    const ghFetch = async (url, init = {}) => ((init.method || "GET") === "GET" && /\/repos\/ana\/shop$/.test(String(url)) ? Response.json({ full_name: "ana/shop", default_branch: "main", permissions: { push: true } }) : Response.json({ message: "Not Found" }, { status: 404 }));
+    const deps = { authUser: async (r) => (r.headers.get("authorization") === "Bearer signed-in-token" ? me : null), coderAllowed: R.coderAllowed, ...(spec.ghConnected ? { fetchFn: ghFetch, appJwtFn: async () => null } : {}) };
     const INSTALL = "0123456789abcdef0123456789abcdef";
     const reg = await L.handleDesktopRegister(new Request("https://gofarther.dev" + L.DESKTOP_PATH, { method: "POST", headers: { authorization: "Bearer signed-in-token", "x-coder-desktop-app": "1", "content-type": "application/json" }, body: JSON.stringify({ install: INSTALL, computer: "Ana's MacBook" }) }), env, deps);
     const credential = (await reg.json()).credential;
     await bucket.put("coder/" + uid + "/" + CHAT + "/meta.json", JSON.stringify(L.localChatMeta(CHAT, { folder: spec.folder, computer: "Ana's MacBook", computerId: INSTALL })));
+    if (spec.ghConnected) await (await import("../src/coder-github.mjs")).saveConnection(env, bucket, uid, { access: "ghu_harness_token" }, "ana");
     worker = { env, deps, bucket, credential, handle: (req) => E.handleLocalEnv(req, env, deps), path: E.ENV_PATH };
   }
   let n = 0;

@@ -17,10 +17,10 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const EMPTY = { allow: [], ask: [], deny: [] };
 
 test("GH1 the connector's 7 rows: the real tool names, defaults as before, no GitHub group on the Tools page", () => {
-  assert.deepEqual(GITHUB_ROWS.map((r) => r.tool), ["push_branch", "pull_request", "pr_read", "pr_comments", "reply_review", "auto_fix", "review"]);
+  assert.deepEqual(GITHUB_ROWS.map((r) => r.tool), ["push_branch", "pull_request", "pr_read", "pr_comments", "reply_review", "auto_fix", "review", "pull"]);
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   for (const n of GITHUB_CONNECTOR_TOOLS) assert.ok(src.includes('name: "' + n + '"') || src.includes('fn("' + n + '"'), "a real tool: " + n);
-  assert.deepEqual(Object.fromEntries(GITHUB_ROWS.map((r) => [r.tool, r.def])), { push_branch: "ask", pull_request: "ask", pr_read: "allow", pr_comments: "ask", reply_review: "ask", auto_fix: "ask", review: "allow" }, "starting values, 2026-11-28: looking allows, changing asks");
+  assert.deepEqual(Object.fromEntries(GITHUB_ROWS.map((r) => [r.tool, r.def])), { push_branch: "ask", pull_request: "ask", pr_read: "allow", pr_comments: "ask", reply_review: "ask", auto_fix: "ask", review: "allow", pull: "ask" }, "starting values, 2026-11-28: looking allows, changing asks");
   assert.deepEqual(GITHUB_ROWS.find((r) => r.tool === "pull_request").rules, ["pull_request", "pr_update"]);
   for (const r of GITHUB_ROWS) { assert.ok(r.tip.length > 20 && r.name, r.id); assert.doesNotMatch(r.tip + r.line + r.name, /\p{Extended_Pictographic}/u); }
   assert.ok(!TOOL_CHOICE_GROUPS.includes("GitHub"));
@@ -158,8 +158,8 @@ test("GH5 page: the GitHub row (Built in, Connected as ana), its panel, a choice
     await row.click();
     await page.waitForSelector(".cx-ghtools .cd-tl-row");
     const rows = page.locator(".cx-ghtools .cd-tl-row");
-    assert.equal(await rows.count(), 7);
-    assert.deepEqual(await page.$$eval(".cx-ghcode", (x) => x.map((y) => y.textContent)), ["github · push_branch", "github · pull_request", "github · pr_read", "github · pr_comments", "github · reply_review", "github · auto_fix", "github · review"]);
+    assert.equal(await rows.count(), 8);
+    assert.deepEqual(await page.$$eval(".cx-ghcode", (x) => x.map((y) => y.textContent)), ["github · push_branch", "github · pull_request", "github · pr_read", "github · pr_comments", "github · reply_review", "github · auto_fix", "github · review", "github · pull"]);
     assert.equal(await page.locator(".cx-ghtools .cd-tl-def").count(), 0, "no (default) label: every row shows plainly what it does, 2026-11-28");
     assert.equal(await page.$eval('[data-ghtool="github:auto_fix"] select', (s) => s.options[s.selectedIndex].text), "Never");
     assert.equal(await page.$eval('[data-ghtool="github:push_branch"] select', (s) => s.options[s.selectedIndex].text), "Ask");

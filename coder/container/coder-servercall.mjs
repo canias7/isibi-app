@@ -62,6 +62,8 @@ export function envCaller(via, fetchFn = fetch) {
     // 2026-11-23 found search_plugins and suggest_plugin_install failing "did not answer", as their { ok, plugins } was dropped.)
     if (body && WHOLE_ANSWER.has(body.action)) return j;
     // (A git command's short-lived GitHub token, 2026-12-10: only for local-git.mjs gitAuth, never for a tool's answer.)
+    // (Whether GitHub is connected in Coder, 2026-12-11: a GitHub workspace's connector tools are offered only then.)
+    if (body && body.action === "gh_status") return { connected: j.connected === true };
     if (body && body.action === "git_token") return j.none === true ? { none: true } : typeof j.token === "string" && j.token ? { token: j.token } : { error: "error: Coder's server did not answer" };
     // (pull_request's answer, mid-turn: the pull request's number and link. Before 2026-11-16's fix it was dropped here, and
     // Coder was told the server "did not answer", so no pull request opened, then or at the turn's end.)

@@ -4,6 +4,24 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: In a GitHub workspace, the AI does GitHub work with the built-in GitHub connector's tools
+
+- **What you decided:** "the workspace decides how GitHub works". A chat started on a repository (a GitHub workspace) does
+  GitHub work through Coder's GitHub connector, which goes through our GitHub App. A folder chat uses only the computer's own
+  git and gh: the connector's tools are not offered there.
+- **What changed:** in a GitHub workspace with GitHub connected in Coder, the AI now has five GitHub tools: Push branch,
+  Create or update pull request (always a draft), Pull (new: brings GitHub's newer commits into the copy, fast-forward or a
+  merge; a merge that conflicts is undone), Read pull request, and Update pull request (ready, draft, resolve, reply,
+  comment). They are not offered in a folder chat, nor while GitHub isn't connected. Post review comments, Reply to a review
+  comment, Auto-fix and Review stay off (they were cloud-only).
+- **Your settings still count:** each tool's Ask / Always allow / Never on the Connectors page (GitHub) is honoured. Push,
+  pull request and the new Pull row start at Ask. Always allow on Push now really lets it go without a card; Never refuses.
+- **Safety:** pushes go only to Coder's own coder/… branches (work on any other branch moves to the chat's branch first).
+  Never main, master or the default branch, no force push, no merging pull requests, no branch or tag deletes; the same
+  commands typed in bash are refused outright in a GitHub workspace.
+- **Tests:** `coder/test/gh-tools-1211.test.mjs` (which chats get the tools, the branch guards, pull with real git, the
+  settings, the Worker's side).
+
 ## 2026-12-10: Repositories no longer says "Connect GitHub" while GitHub is connected
 
 - **What you saw:** in the desktop app, a little after start with a chat open, Repositories said "Connect GitHub to see your

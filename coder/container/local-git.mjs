@@ -249,7 +249,8 @@ export async function ensureChatBranch(run, chat) {
   if (!(await isRepo(run))) return { ok: false, why: "This folder isn't a git repository." };
   const cur = (await run("git", ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim();
   const def = await defaultBranch(run);
-  if (cur && cur !== "HEAD" && cur !== def && !protectedWhy(cur, def)) return { ok: true, branch: cur, moved: false };
+  // (Only a coder/… branch is kept, owner 2026-12-11: Coder pushes nowhere else; any other branch's work moves to the chat's.)
+  if (cur && cur !== "HEAD" && cur !== def && !protectedWhy(cur, def) && cur.startsWith("coder/")) return { ok: true, branch: cur, moved: false };
   const want = chatBranchFor(chat);
   const has = await run("git", ["rev-parse", "--verify", "-q", "refs/heads/" + want]);
   const s = has.code === 0 ? await run("git", ["switch", want]) : await run("git", ["switch", "-c", want]);
@@ -274,7 +275,7 @@ export async function localPushNow(run, { chat, message = "", auth = null } = {}
   const e = await ensureChatBranch(run, chat);
   if (!e.ok) return { ok: false, why: "error: " + e.why };
   const branch = e.branch;
-  const no = protectedWhy(branch, await defaultBranch(run));
+  const no = protectedWhy(branch, await defaultBranch(run)) || (branch.startsWith("coder/") ? "" : "error: Coder pushes only to its own coder/… branches, not " + branch);
   if (no) return { ok: false, why: no };
   let changed = false;
   const st = await run("git", ["status", "--porcelain"]);
@@ -298,5 +299,64 @@ export async function localPushNow(run, { chat, message = "", auth = null } = {}
 export function aiMergeWhy(command) {
   const s = String(command || "");
   if (/(^|[^\w.-])gh\s+pr\s+merge\b/.test(s) || /(^|[^\w.-])gh\s+api\b[^\n;|&]*\/pulls\/\d+\/merge\b/.test(s)) return "Coder never merges a pull request; the person merges it on GitHub.";
+  return "";
+}
+
+/**
+ * A GITHUB WORKSPACE'S pull TOOL (owner, 2026-12-11: "the workspace decides how GitHub works"): fetches origin with the GitHub
+ * connection made in Coder (gitAuth, a read token for this one repository) and brings `branch` from GitHub (left out: the
+ * branch's own upstream, else the default branch) into the working copy: a fast-forward when it can, else a merge commit. A
+ * merge that conflicts is undone, so the folder is left as it was. Never pushes, never rewrites history.
+ * → { ok, from, how: "up-to-date" | "fast-forward" | "merge", head } or { ok: false, why }.
+ */
+export async function localPullNow(run, { branch = "", auth = null } = {}) {
+  if (!(await isRepo(run))) return { ok: false, why: "error: this folder isn't a git repository" };
+  const want = String(branch || "").trim();
+  if (want && !/^[A-Za-z0-9._\/-]{1,200}$/.test(want)) return { ok: false, why: "error: branch must be a branch name" };
+  const repo = await originRepo(run);
+  if (!repo) return { ok: false, why: "error: this folder has no GitHub repository to pull from" };
+  const a = await gitAuth(auth, repo, false);
+  if (a.error) return { ok: false, why: "error: " + a.error };
+  const f = await run("git", ["fetch", "--quiet", "origin"], { timeout: 120000, env: a.env });
+  if (f.code !== 0) return { ok: false, why: "error: GitHub couldn't be reached, so nothing was pulled" };
+  let from = "";
+  if (want) from = "origin/" + want;
+  else {
+    const up = await run("git", ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    if (up.code === 0 && up.out.trim()) from = up.out.trim();
+    else { const def = await defaultBranch(run); if (def) from = "origin/" + def; }
+  }
+  if (!from) return { ok: false, why: "error: there is no branch on GitHub to pull from; give branch" };
+  const has = await run("git", ["rev-parse", "--verify", "-q", from + "^{commit}"]);
+  if (has.code !== 0) return { ok: false, why: "error: GitHub has no branch " + from.replace(/^origin\//, "") };
+  const head = async () => (await run("git", ["rev-parse", "HEAD"])).out.trim();
+  const before = await head();
+  const ff = await run("git", ["merge", "--ff-only", from], { timeout: 60000 });
+  if (ff.code === 0) { const now = await head(); return { ok: true, from, how: now === before ? "up-to-date" : "fast-forward", head: now }; }
+  if (/would be overwritten|untracked working tree/i.test(ff.err + ff.out)) return { ok: false, why: "error: GitHub's changes touch files changed here and not committed, so nothing was pulled. Commit them (or push_branch) first." };
+  const m = await run("git", ["merge", "--no-edit", from], { timeout: 60000 });
+  if (m.code !== 0) {
+    await run("git", ["merge", "--abort"]);
+    return { ok: false, why: "error: " + from + " and this copy changed the same lines, so the merge was undone and nothing changed. Tell the owner." };
+  }
+  return { ok: true, from, how: "merge", head: await head() };
+}
+
+/**
+ * A GITHUB WORKSPACE'S OWN git push IN bash (owner, 2026-12-11): refused outright, whatever is answered, when it force-pushes,
+ * deletes a branch or tag on GitHub, or pushes to main or master. The reason, or "".
+ */
+export function aiPushRefusedWhy(command) {
+  const s = String(command || "");
+  for (const part of s.split(/&&|\|\||;|\||\n/)) {
+    const m = /(^|[^\w.\/-])git(\s+(-C\s+\S+|-c\s+\S+|--?[\w-]+(=\S+)?))*\s+push\b(.*)$/.exec(part);
+    if (!m) continue;
+    const rest = m[5] || "";
+    const words = rest.trim().split(/\s+/).filter(Boolean);
+    if (words.some((w) => /^(-f|--force|--force-with-lease(=.*)?|--force-if-includes|--mirror|--prune)$/.test(w) || (/^-[a-zA-Z]+$/.test(w) && w.includes("f")))) return "Coder never force-pushes.";
+    if (words.some((w) => w === "--delete" || w === "-d" || (/^-[a-zA-Z]+$/.test(w) && w.includes("d")) || /^:/.test(w))) return "Coder never deletes a branch or tag on GitHub.";
+    if (words.some((w) => /^\+/.test(w))) return "Coder never force-pushes.";
+    if (words.some((w) => /(^|:)(refs\/heads\/)?(main|master)$/.test(w) || w === "HEAD:main" || w === "HEAD:master")) return "Coder never pushes to main or master.";
+  }
   return "";
 }

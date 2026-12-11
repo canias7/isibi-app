@@ -75,7 +75,7 @@ import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, 
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
-import { githubMcpName, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD } from "./coder-perms.mjs";
+import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD } from "./coder-perms.mjs";
 import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
@@ -110,7 +110,7 @@ import { ARTIFACT_COMMENTS, ARTIFACT_COMMENTS_CC, ARTIFACT_COMMENTS_TOOL, artifa
 RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
-import { aiPushWhy, aiMergeWhy } from "./local-git.mjs";
+import { aiPushWhy, aiMergeWhy, aiPushRefusedWhy } from "./local-git.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
@@ -1728,6 +1728,13 @@ export const CODER_TOOLS = Object.freeze([
     description: "Commit and push this chat's branch to GitHub now (it is on GitHub when this returns). Your changes are committed and pushed to the chat's branch for you at the end of a turn that changed files (in a read-only chat the work stays on Coder's machine). Call this only to push earlier in the turn (for example before something reads the branch on GitHub) or when the owner asks. Not needed before pull_request (that pushes first). message: the commit's title (optional).",
     parameters: { type: "object", properties: { message: { type: "string" } }, required: [] },
   } },
+  // A GITHUB WORKSPACE'S PULL (owner, 2026-12-11: "the workspace decides how GitHub works"): GitHub's newer commits into the
+  // working copy, through Coder's GitHub connection (local-git.mjs localPullNow). Offered only in a local GitHub workspace.
+  { type: "function", function: {
+    name: "pull",
+    description: "Bring GitHub's newer commits into this working copy: fetches from GitHub, then fast-forwards (or makes a merge commit) from branch, or, left out, from this branch's own branch on GitHub (else the default branch). A merge that conflicts is undone and nothing changes. Use it when the owner asks to pull or update from GitHub, or before work that needs GitHub's latest. It never pushes. branch: a branch on GitHub (optional).",
+    parameters: { type: "object", properties: { branch: { type: "string" } }, required: [] },
+  } },
   // A DESKTOP NOTIFICATION ON THIS COMPUTER (owner item 8, like Claude Code's PushNotification from a local session; the
   // cloud's phone push and its 3-a-job limit were taken out of the description, 2026-12-09: Coder is local only).
   { type: "function", function: {
@@ -2009,6 +2016,7 @@ export const PLAN_ASKS = Object.freeze(Object.setPrototypeOf({
   pr_comments: (a) => "Post " + (Array.isArray(a && a.comments) ? a.comments.length : 0) + " review comment(s) on the pull request",
   auto_fix: (a) => "Turn auto-fix " + (a && a.on === false ? "off" : "on") + " for " + String((a && a.pr) || "a pull request").slice(0, 200),
   undo_last_job: () => "Undo the last job that changed files",
+  pull: (a) => "Pull from GitHub" + (a && typeof a.branch === "string" && a.branch.trim() ? " (" + a.branch.trim().slice(0, 200) + ")" : ""),
 }, null));
 /**
  * IN MANUAL MODE (Claude Code's "default"; 2026-11-24), the same tools ask first, and Workflow too (its tools table: "Permission
@@ -2092,14 +2100,14 @@ export const HANDBACK_NUDGE = "(Note from Coder's app, not the owner: your final
 export const WORKTREE_TOOL_NAMES = new Set(["enter_worktree", "exit_worktree"]);
 /** The refusal for a worktree call made while that setting is on. */
 export const WORKTREE_BLOCKED = "Error: enter_worktree and exit_worktree are not available while permissions.blockWritesOutsideWorkingDirectories is on: a worktree would move your writes outside the working folders.";
-export const NOT_FROM_GITHUB = Object.freeze(["request_secret", "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "send_feedback", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", "page_data", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...CHROME_TOOL_NAMES]);
+export const NOT_FROM_GITHUB = Object.freeze(["request_secret", "pull", "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "send_feedback", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", "page_data", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...CHROME_TOOL_NAMES]);
 export const GITHUB_TOOLS = Object.freeze(CODER_TOOLS.filter((t) => !NOT_FROM_GITHUB.includes(t.function.name)));
 /**
  * A CHAT WITH NO REPOSITORY (a scheduled task's run, owner 2026-11-30; routines.md: a task with no repository is "a scheduled
  * task for claude.ai chat"): no GitHub tools and nothing that saves to a branch. The files, bash, web, connectors and
  * scheduling tools stay.
  */
-export const NO_REPO_OFF = Object.freeze(["review", "pr_comments", "pr_read", "pr_update", "undo_last_job", "pull_request", "push_branch", "auto_fix", "reply_review", "enter_worktree", "exit_worktree", "share_onboarding_guide"]);
+export const NO_REPO_OFF = Object.freeze(["review", "pull", "pr_comments", "pr_read", "pr_update", "undo_last_job", "pull_request", "push_branch", "auto_fix", "reply_review", "enter_worktree", "exit_worktree", "share_onboarding_guide"]);
 export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a scheduled task that has no repository. Your work folder starts empty, nothing here is saved to GitHub, and there are no GitHub tools (no pull requests, no pushes). Use the web tools and the owner's connectors for the task, and answer in words.";
 /**
  * A LOCAL CHAT'S TOOLS (2026-12-03, docs/local-mode-plan.md): the cloud-only ones are off, Coder's GitHub tools (pull requests,
@@ -2121,8 +2129,14 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
 export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), "request_secret", "remote_trigger", "send_user_file", WAIT_SERVERS]);
 // (A LOCAL GITHUB CHAT'S OWN TOOLS, 2026-12-10: a folder cloned from github.com gets push_branch and pull_request back, the
 // cloud's, through the runner's push (local-git.mjs localPushNow) and Coder's server (src/coder-envapi.mjs localPrOpen).)
-export const LOCAL_GH_TOOLS = Object.freeze(["push_branch", "pull_request"]);
+// (A GITHUB WORKSPACE'S CONNECTOR TOOLS, owner 2026-12-11, "the workspace decides how GitHub works": a local chat started on a
+// repository (~/.coder/repos/<owner>__<repo>, chat-kind.mjs) with GitHub connected in Coder gets these, through Coder's GitHub
+// App; a folder chat never does (it has the computer's own git and gh). The cloud-only ones (pr_comments, reply_review,
+// auto_fix, review) stay off. `pull` is a local GitHub workspace's only: never offered on a cloud machine.)
+export const LOCAL_GH_TOOLS = Object.freeze(["push_branch", "pull_request", "pull", "pr_read", "pr_update"]);
 export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(deps && deps.localGh && LOCAL_GH_TOOLS.includes(name));
+/** Whether a tool is off in this chat for being a local GitHub workspace's only (pull, on a cloud machine). */
+export const cloudGhOff = (name, isLocal) => !isLocal && name === "pull";
 /** The scheduling tools a local chat has (CODER_DISABLE_CRON: cron_create and schedule_wakeup go; cron_list and cron_delete stay while tasks are held). */
 export const LOCAL_CRON_TOOLS = Object.freeze(CRON_TOOL_NAMES.filter((n) => n !== "remote_trigger"));
 export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat, as session-scoped tasks: 5-field cron in the owner's local time, recurring or one-shot. They live only while the desktop app is open (closing it ends them) and each run is a new message here, sent between turns. schedule_wakeup paces a self-paced /loop. For work that should start a NEW chat on a schedule, even with this chat closed, point the owner to the Schedule page. Never say something was scheduled unless a tool said so.";
@@ -2279,8 +2293,11 @@ export function localSystem(system, local, model = "") {
     "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash (gh pr create, gh pr view, gh api), when they ask for it." +
     // (Left out with the owner's switch for the git instructions, as the reference app leaves its commit and pull request
     // steps out with it: server.mjs gitInstructionsOff.)
-    (l.noGitSteps === true ? "" : localGitRecipes(l.credit, model));
+    (l.noGitSteps === true ? "" : localGitRecipes(l.credit, model)) +
+    (l.githubWorkspace === true ? LOCAL_GH_NOTE : "");
 }
+/** A GITHUB WORKSPACE'S NOTE (owner, 2026-12-11: "the workspace decides how GitHub works"). */
+export const LOCAL_GH_NOTE = "\n\nGITHUB WORKSPACE: this chat was started on a GitHub repository, and GitHub goes through Coder's GitHub connector, not the computer's own sign-in. For GitHub work use its tools: push_branch (commit and push this chat's own coder/... branch), pull_request (open or update a draft pull request), pull (bring GitHub's newer commits into this copy), pr_read (read a pull request's reviews and comments) and pr_update (ready, draft, resolve, reply, comment). Use them instead of git push, git pull and gh pr; they only run when the owner asks for that work. Coder never pushes to the default branch, main or master, never force-pushes, never merges a pull request and never deletes a branch or tag.";
 /**
  * THIS CHAT'S TOOL LIST, bash as its environment sets it: with background commands off (CODER_DISABLE_BACKGROUND_TASKS,
  * Claude Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "remove the `run_in_background` parameter from the Bash … tools";
@@ -2822,7 +2839,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     return hit ? cmdRemovalDenied(hit) : "";
   };
   if (isLocal && deps && !deps.localOf) deps = { ...deps, localOf: local };
-  if (isLocal) system = localSystem(system, local, model);
+  if (isLocal) system = localSystem(system, deps && deps.localGh ? { ...(local && typeof local === "object" ? local : {}), githubWorkspace: true } : local, model);
   else if (deps && deps.localChat === true && !github) system = localHelperText(system);
   // (No time limit on a local turn, 2026-12-04, as Claude Code on the owner's computer has none: the 45 minutes were for
   // Coder's cloud machines. A card answered an hour later goes on.)
@@ -4666,7 +4683,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const cronHeld = !!(schedule && typeof schedule === "object" && ((Array.isArray(schedule.crons) && schedule.crons.length) || schedule.wake));
   const localCronGone = (n) => !!(schedule && schedule.off === true) && LOCAL_CRON_TOOLS.includes(n) && ((n !== "cron_list" && n !== "cron_delete") || !cronHeld);
   const ownOffered = (t) => { if (t && t.function) tsCatalog.set(t.function.name, t); return !(t && t.function && (toolDenied(t.function.name) || (denyInstead === true && PROMPT_TOOLS.includes(t.function.name)))); };
-  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && localToolOff(t.function.name, deps))), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).filter((t) => !(feedbackOff === true && t && t.function && t.function.name === "send_feedback")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
+  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && localToolOff(t.function.name, deps)) && !cloudGhOff(t.function.name, isLocal)), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).filter((t) => !(feedbackOff === true && t && t.function && t.function.name === "send_feedback")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
   // CODE MODE'S REPL TOOL (coder-codemode.mjs, 2026-12-09): only when Code Mode is on, in a local chat's own turns (not a
   // helper's), and not when the Tools page or a deny rule says Never ("remove REPL from … your deny rules", the reference).
   const replOn = codeMode === true && isLocal && !github && !offered && !subagent && !toolDenied(REPL_TOOL_NAME);
@@ -5443,6 +5460,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A LOCAL CHAT'S push_branch AND pull_request, 2026-12-10: asked about first every time, in every mode, Auto and bypass
     // too, as the AI's own git push is (local-git.mjs aiPushWhy); no rule or earlier word skips it. With no one to ask: not run.)
     if (isLocal && !github) {
+      // (THE TOOLS PAGE'S CHOICE, owner 2026-12-11: Ask by default; a card already answered for this call (its row's Ask) is
+      // not shown again, and Always allow on its row, or an allow rule on the whole tool, lets it go. Never refused it above.)
+      if (c && c.ghAsked === true) return { go: true };
+      if (pickedFor(picked.allow, kind) || wholeRule(ownRules, "allow", ghTool) || wholeRule(ownRules, "allow", kind)) return { go: true };
       const why = kind === "pull_request" ? aiPushWhy("gh pr create") : aiPushWhy("git push");
       const card = { tool: "bash", hookTool: ghTool, id, what: scrub(pushCommandOf(kind, title)).slice(0, 300), why, kind: "push", strict: true };
       if (!canAsk()) return { go: false, why: "Not run: " + why.charAt(0).toLowerCase() + why.slice(1) + " No one could be asked." };
@@ -7194,7 +7215,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (!offered && SEARCH_NAMES.has(c.name) && !chatHas(c.name) && !c.repl) { reply("Error: No such tool available: " + c.name); continue; }
       // (A TOOL A LOCAL CHAT DOES NOT HAVE, called anyway, LOCAL_OFF_TOOLS: the same answer, instead of a cloud-only step that
       // fails halfway, such as send_user_file's "files can't be sent to the owner from this computer right now". 2026-12-04.)
-      if (!offered && isLocal && (localToolOff(c.name, deps) || localCronGone(c.name))) { reply("Error: No such tool available: " + c.name); continue; }
+      if (!offered && ((isLocal && (localToolOff(c.name, deps) || localCronGone(c.name))) || cloudGhOff(c.name, isLocal))) { reply("Error: No such tool available: " + c.name); continue; }
       if (!c.rerun && isTaskTool(c.name)) {
         const v = checkTaskInput(c.name, c.args);
         // (A deferred tool called before tool_search loaded it: Claude Code's note after its error, tsHint.)
@@ -7416,6 +7437,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // (A PermissionRequest hook's new input, checked in askOwner: the call goes with it.)
           if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
           askedByRule = true;
+          if (GITHUB_CONNECTOR_TOOLS.includes(c.name)) c.ghAsked = true;
         }
       }
       // IN PLAN MODE, CODER'S OTHER TOOLS THAT CHANGE SOMETHING (a pull request, review comments on it, auto-fix, undo) wait
@@ -7437,6 +7459,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (o === "no" && fixStep) { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Denied: auto-fix stays off." }); reply(AUTOFIX_DENIED); continue; }
         if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
         if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
+        if (GITHUB_CONNECTOR_TOOLS.includes(c.name)) c.ghAsked = true;
       }
       if (c.name === "bash") {
         const command = typeof c.args.command === "string" ? c.args.command : "";
@@ -7598,7 +7621,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: always asked about first, Auto too, and no rule
         // or earlier word skips it; local-git.mjs aiPushWhy. Its card's Yes runs it once.)
         // (A LOCAL GITHUB CHAT NEVER MERGES, 2026-12-10, as the cloud never did: gh pr merge and GitHub's merge API are refused.)
-        if (onLocal && deps.localGh) { const mw = aiMergeWhy(command); if (mw) { refuse("error: " + mw); continue; } }
+        if (onLocal && deps.localGh) { const mw = aiMergeWhy(command) || aiPushRefusedWhy(command); if (mw) { refuse("error: " + mw); continue; } }
         // (And a commit of Coder's own is made on the chat's branch, never on the default one.)
         if (onLocal && deps.localGh && typeof deps.beforeChange === "function" && /(^|[^\w.\/-])git\b[^\n;|&]*\scommit\b/.test(command)) { try { await deps.beforeChange(); } catch { /* the command still goes to its check */ } }
         if (!ask && onLocal && !c.rerun) { const pw = aiPushWhy(command); if (pw) ask = { kind: "push", paths: [], allow: [allowRunText(command)], why: pw, note: pw.replace(/\.$/, "").toLowerCase(), github: pw }; }
@@ -9444,9 +9467,20 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const pr = String((c.args && c.args.pr) ?? "").trim().slice(0, 300), repo = String((c.args && c.args.repo) || "").trim().slice(0, 200);
         emit({ type: "bash", id: c.id, tool: "pr_read", verb: "Read", command: "pull request " + (pr || "comments") });
         let r;
-        try { r = (await deps.envApi({ action: "pr_read", ...(pr ? { pr } : {}), ...(repo ? { repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+        try { r = (await deps.envApi({ action: "pr_read", ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(isLocal && deps.localGh ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
         const text = typeof r.text === "string" ? scrub(r.text) : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
         emit({ type: "result", id: c.id, code: typeof r.text === "string" ? 0 : 1, output: text.slice(0, 2000) });
+        reply(text);
+      } else if (c.name === "pull") {
+        // (A GITHUB WORKSPACE'S PULL, 2026-12-11: deps.pullNow, server.mjs localGhDeps; the Tools page's row was checked above.)
+        if (typeof deps.pullNow !== "function") { reply("error: pull is not available in this chat"); continue; }
+        const branch = typeof (c.args && c.args.branch) === "string" ? c.args.branch.trim().slice(0, 200) : "";
+        emit({ type: "bash", id: c.id, tool: "pull", verb: "Pull", command: "git pull (" + (branch || "this branch") + ")" });
+        let r;
+        try { r = (await deps.pullNow(branch)) || {}; } catch { r = { ok: false, why: "error: the pull didn't go through" }; }
+        const text = r.ok ? (r.how === "up-to-date" ? "ok: already up to date with " + r.from : "ok: pulled " + r.from + " (" + r.how + "); now at " + String(r.head || "").slice(0, 12)) : String(r.why || "error: the pull didn't go through");
+        emit({ type: "result", id: c.id, code: r.ok ? 0 : 1, output: text.slice(0, 2000) });
+        if (r.ok && r.how !== "up-to-date") emit({ type: "github", text: "Pulled " + String(r.from || "").replace(/^origin\//, "") + " from GitHub" });
         reply(text);
       } else if (c.name === "pr_update") {
         if (github) { reply("error: nothing is changed on GitHub as the owner in a job started from GitHub"); continue; }
@@ -9458,7 +9492,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const what = { ready: "Mark ready for review", draft: "Convert to draft", resolve: "Resolve thread", reply: "Reply on", comment: "Comment on" }[op];
         emit({ type: "bash", id: c.id, tool: "pr_update", verb: what, command: "pull request " + (pr || "") + (cid > 0 ? " · comment " + cid : "") });
         let r;
-        try { r = (await deps.envApi({ action: "pr_update", op, ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(cid > 0 ? { comment_id: cid } : {}), ...(body ? { body } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+        try { r = (await deps.envApi({ action: "pr_update", op, ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(cid > 0 ? { comment_id: cid } : {}), ...(body ? { body } : {}), ...(isLocal && deps.localGh ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
         const text = typeof r.text === "string" ? r.text : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
         emit({ type: "result", id: c.id, code: r.ok ? 0 : 1, output: text.slice(0, 2000) });
         reply(text);
