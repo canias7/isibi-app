@@ -19,6 +19,7 @@ const { makeAgentOta } = require("./agent-ota");
 const { makeEnvs } = require("./envs");
 const { makeUpdater } = require("./updater");
 const { makeDesk } = require("./desk");
+const { makeDeskFiles } = require("./desk-files.js");
 const { makePane } = require("./browser-pane");
 const { makeScheduled } = require("./scheduled");
 const { makeMemory } = require("./memory");
@@ -254,6 +255,12 @@ const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPat
   openWindow: async (url, folder) => { await pane().load(folder, url); },
   confirmSite: async (host) => (await dialog.showMessageBox(win, { type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
 ipcMain.handle("desk:apps", allowed(() => desk().apps()));
+// THE CHANGES AND FILES PANES (2026-12-11; desk-files.js): the folder's files, one file's text, its git changes. Read only.
+let deskFiles = null;
+const dfiles = () => deskFiles || (deskFiles = makeDeskFiles({ trusted: (f) => { f = String(f || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return f; } }));
+ipcMain.handle("desk:filesList", allowed((o) => dfiles().filesList(o || {})));
+ipcMain.handle("desk:fileRead", allowed((o) => dfiles().fileRead(o || {})));
+ipcMain.handle("desk:changes", allowed((o) => dfiles().changes(o || {})));
 ipcMain.handle("desk:open", allowed((o) => desk().openIn(o || {})));
 ipcMain.handle("desk:termStart", allowed((o) => desk().termStart(o || {})));
 ipcMain.handle("desk:termInput", allowed((o) => desk().termInput(o || {})));

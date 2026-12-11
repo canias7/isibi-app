@@ -14,6 +14,26 @@ Three were real bugs, now fixed:
 - A helper's worktree no longer showed after the steps folded. Opening the helper's row in the steps box shows it again.
 - The answered-question line and two of the Workflow/browser ask styles were not kept inside Coder's own page area, so they could leak onto other parts of the page. They now are.
 
+## 2026-12-11: Changes and Files panes in the top bar (mockups 49chg, 48A, 48B)
+
+A local chat in the desktop app now has four buttons in the top bar: terminal, Changes, browser, Files. Only one pane is open at a time, and its button shows grey while open. The new panes float on the right.
+
+Changes (Cmd+Shift+D, Ctrl+Shift+D on Windows) lists every changed file with +N and -N. New files are green with an "A". For a git folder, the second line shows the repo and "main → branch". Its ▾ menu, "Compare against", picks the default branch or "This chat only". A folder without git shows "Changed in this chat". The › on a row opens that file's diff in place, using the files card's look (10 lines high, with "Show all N lines" and "Show less"). The ↗ opens the file in Files. Clicking the +N -N on a turn's files card also opens Changes.
+
+Files (Cmd+Shift+F) shows the folder as a tree with a search box. Changed files show a green +N. Clicking a file shows the whole file under the tree, with line numbers and Coder's added lines tinted green. A folder chat gets "Open in ▾" for that file; a GitHub chat gets "View on GitHub ↗". The pane is view-only. Big files show their first 5000 lines, and pictures and other binary files say "Can't show this file". A file name in Coder's answer opens that file in Files.
+
+The desktop app gained three read-only bridge calls for this: list the folder's files, read one file, and git changes against the main branch. Open in can now open a single file. Tests: coder/test/chgfiles-1211.test.mjs and coder/desktop/test/desk-files-1211.test.mjs.
+
+## 2026-12-11: PDF previews show the real pages
+
+Clicking a PDF chip (in the message box or on a sent message) now shows the PDF's actual pages, drawn the same way a PDF reader draws them, fitted to the preview's width. Arrows at the top (or the left and right arrow keys) turn the pages, with "Page X of N" between them. The PDF reader (pdf.js 4.10.38) is a file served from our own address and only loads when a PDF preview opens; the page's safety rules did not change. Tests: coder/test/pdf-view-1211.test.mjs.
+
+## 2026-12-11: Attachments sit inside the message box, and open in a floating preview (mockups 45fl, 45d, 46q)
+
+Pictures, files and long pastes now sit in a row at the top of the message box instead of floating above it: a picture is a small rounded thumbnail with a little round x; a file is a white chip with its icon, name and grey size; a PDF has a small red PDF tag and its page count. Pasting more than about 20 lines (or 1000 characters) makes a "Pasted text · N lines" chip instead of filling the box; it is still sent, after your words. An @file in the box has a grey tag behind it. The paperclip is now a + (same menu). Clicking a chip (not its x) opens a floating card over a softly blurred page: the picture, or the text/CSV in monospace; x, Esc or a click outside closes it. Sent messages show the same small chips above the bubble (no big picture), and clicking one opens the same preview. A PDF shows its page count and any plain text it holds: the page's safety rules block showing the PDF itself in a frame. Tests: attach-box-1211 (new).
+## 2026-12-11: A file's changes open right inside the files card (mockup 47in)
+
+In the "Created N files" / "Changed N files" card at the end of a turn, clicking a file now opens its changes right under that file, inside the card, instead of in the side pane. Click it again (the little arrow turns) to close it. Each line shows a grey line number, one green + or red −, then the text in Geist Mono; long lines wrap. The doubled "+#" / "+-" look is gone: the mark shows only once. The box is at most 10 lines tall; a longer change scrolls inside the box, so the chat doesn't get huge. Tests: sfdiff-1211 (new); filescard-1211 updated for the arrow on each row.
 ## 2026-12-11: The browser ask looks like the workflow ask (mockup 44h)
 
 When Coder's browser wants to open a new site, the card now has the same three lines as the workflow and helper asks: a thin grey globe, bold "Browser", the site and grey "in Coder's own browser"; then "Let Coder open <address>?"; then only Yes (once) and "No, and tell Coder what to do differently", which opens the box and sends your words with the No. "Allow for this chat" and "Always allow" are gone from this card; the Tools page still has Always for the Browser tool. Tests: browserask-1211 (new); browser-gaps-1130, browser-round2-1130 and wfask-1211 updated.
