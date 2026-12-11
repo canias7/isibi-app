@@ -84,8 +84,9 @@ test("browser: a local chat in the desktop app: Start, a message through the bri
     await p.fill("#cdNlIn", "run the tests");
     await p.press("#cdNlIn", "Enter");
     // (2026-12-03: no Cloud or Local chip any more; the chat's folder shows in its bar.)
-    await p.waitForSelector(".cd-repo-bar");
-    assert.match(await p.textContent(".cd-repo-bar"), /shop/);
+    await p.waitForSelector("#cdDirChip");
+    assert.match(await p.textContent("#cdDirChip"), /shop/);
+    assert.equal(await p.$(".cd-head .cd-repo-bar"), null);
     const made = api.find((x) => x[0] === "POST" && x[1] === "/api/coder/projects");
     assert.deepEqual(JSON.parse(made[2]), { where: "local", folder: "/Users/ana/projects/shop", computer: "Ana’s MacBook", computerId: CID, kind: "folder" });
     await p.waitForFunction(() => document.body.textContent.includes("All 12 tests pass in ~/projects/shop."), null, { timeout: 15000 });
@@ -141,6 +142,36 @@ test("browser: in a plain browser a local chat is read-only and says it lives on
     await p.click("#cdSideNew");
     await p.waitForSelector("#cdNeedDesktop, .cd-repos, .cd-title");
     assert.equal(await p.$("[data-where]"), null);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// A FOLDER CHAT'S FOLDER UNDER THE BOX (owner, 2026-12-11: a chat is a GitHub repository OR a folder): no folder in the top bar;
+// on the left under the box, the folder icon and its name as plain text, the full path on hover; its menu lists the added
+// folders (each with ✕) and "Add another folder…".
+test("browser: a folder chat shows its folder under the box on the left, not in the top bar; the added-folders menu works", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser, { desktop: true, openLocal: true });
+    await p.evaluate(() => localStorage.setItem("gf_localdirs:local-shop1", JSON.stringify(["/Users/ana/projects/lib"])));
+    await p.click('.gf-item[data-chat="local-shop1"]');
+    await p.waitForSelector("#cdIn");
+    await p.waitForSelector("#cdDirChip");
+    assert.equal(await p.$(".cd-head .cd-repo-bar"), null, "no folder in the top bar");
+    assert.equal(await p.$("#cdGhLine"), null);
+    assert.equal(await p.evaluate(() => document.querySelector(".cd-picks").firstElementChild.className), "cd-dir-wrap", "first on the left");
+    assert.match(await p.textContent("#cdDirChip"), /shop \+1/);
+    assert.equal(await p.getAttribute("#cdDirChip", "title"), "/Users/ana/projects/shop");
+    assert.ok(await p.$("#cdDirChip svg path[d^='M3 6.5']"), "the folder icon");
+    const bg = await p.evaluate(() => getComputedStyle(document.querySelector("#cdDirChip")).backgroundColor);
+    assert.match(bg, /rgba\(0, 0, 0, 0\)|transparent/, "plain text");
+    if (process.env.FOLDERROW_SHOT) await p.screenshot({ path: process.env.FOLDERROW_SHOT });
+    await p.click("#cdDirChip");
+    await p.waitForSelector("#cdDirMenu");
+    assert.match(await p.textContent("#cdDirMenu"), /\/Users\/ana\/projects\/lib/);
+    assert.match(await p.textContent("#cdDirMenu"), /Add another folder/);
+    await p.click("#cdDirMenu [data-rmdir]");
+    await p.waitForFunction(() => !/\+1/.test(document.querySelector("#cdDirChip").textContent));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

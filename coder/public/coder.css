@@ -2626,8 +2626,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 }
 
 /* THE CHAT'S FOLDER CHIP AND ITS MENU, and the side panel's added folders (2026-12-09, /add-dir). */
-#gfApp .cd-dir-wrap{position:relative;display:inline-flex}
-#gfApp .cd-dir-chip{display:inline-flex;align-items:center;gap:5px;cursor:pointer;border:0;background:transparent;font:inherit}
+#gfApp .cd-dir-wrap{position:relative;display:inline-flex;min-width:0;margin-right:auto}
+#gfApp .cd-dir-chip{display:inline-flex;align-items:center;gap:6px;min-width:0;cursor:pointer;border:0;background:transparent;padding:0 8px;font:13px Inter,system-ui,sans-serif;color:#4b5563}
 #gfApp .cd-dir-chip svg{width:14px;height:14px}
 #gfApp .cd-dir-menu{left:0;bottom:34px;min-width:200px}
 #gfApp .cd-dir-menu b{width:16px;text-align:center;color:#6b6a68}

@@ -5767,7 +5767,8 @@
         (S.renaming ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" title="Share">' + SHARE_IC + '</button>') +
         // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
         // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
-        (p.where === 'local' && localGhRepo(p) ? '' : p.where === 'local' ? '<span class="cd-repo-bar" data-kind="' + (localGhRepo(p) ? 'github' : 'folder') + '" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + (localGhRepo(p) ? ICON.gh : FOLDER_IC) + '<span class="cd-ell">' + esc(localGhRepo(p) || p.name || p.folder || '') + '</span></span>'
+        // (A local folder chat's folder moved under the chat box too, owner 2026-12-11: a chat is a repository OR a folder.)
+        (p.where === 'local' ? ''
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
@@ -9329,6 +9330,8 @@
         // (A LOCAL GITHUB CHAT, owner 2026-12-11: on the left, the repository, then the branch its copy is on now with its pull
         // request status, as plain text; no folder chip.)
         (ghLineHTML()) +
+        // (A LOCAL FOLDER CHAT, owner 2026-12-11: the folder in the same spot, plain text, its menu on a click.)
+        (S.project && !GLOOPY && !localGhRepo(S.project) ? dirChipHTML() : '') +
         (S.project && !GLOOPY && !(isLocalChat() && localGhRepo(S.project)) && S.project.branch && (S.project.turn || S.running || S.sending)
           ? '<span class="cd-pick cd-pick-ro cd-pick-branch" title="Coder\'s branch for this chat">' + ICON.branch + '<span>' + esc(S.project.branch) + '</span></span>'
           : '') +
@@ -9338,8 +9341,6 @@
         (S.project && !GLOOPY ? modeHTML() : '') +
         // THE "Sandboxed" MARK of a local chat whose commands run inside the sandbox (2026-12-05).
         (S.project && !GLOOPY ? sbxChipHTML() : '') +
-        // THE CHAT'S FOLDER, with "Add another folder…" (2026-12-09).
-        (S.project && !GLOOPY && !localGhRepo(S.project) ? dirChipHTML() : '') +
         // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
@@ -10222,7 +10223,7 @@
     if (!isLocalChat() || !S.project.folder || !DESKTOP_LOCAL) return '';
     const f = S.project.folder, n = localDirs(S.project.id).length;
     const name = String(f).split(/[\\/]/).filter(Boolean).pop() || f;
-    return '<div class="cd-dir-wrap"><button type="button" class="cd-pick cd-dir-chip" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + ICON.doc + '<span>' + esc(name) + (n ? ' +' + n : '') + '</span></button>' +
+    return '<div class="cd-dir-wrap"><button type="button" class="cd-dir-chip cd-dirline" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" title="' + esc(f) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(name) + (n ? ' +' + n : '') + '</span></button>' +
       (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu">' +
         // (THE ADDED FOLDERS, each with ✕, moved here from the side panel when it was removed, 2026-12-11.)
         (S.project ? localDirs(S.project.id).map((d) => '<span class="cd-dir-row" title="' + esc(d) + '"><span class="cd-ell">' + esc(d) + '</span><button type="button" class="cd-rp-rmdir" data-rmdir="' + esc(d) + '" aria-label="Remove ' + esc(d) + '">✕</button></span>').join('') : '') +

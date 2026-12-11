@@ -189,9 +189,9 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
     // (The first message starts the chat now, 2026-12-03: the empty chat after Start is no longer shown.)
     await p.fill("#cdNlIn", "list the files");
     await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-repo-bar");
+    await p.waitForSelector("#cdDirChip");
     for (const sel of ["#cdEnv", "#cdChanges", "#cdAddRepo", "#cdEnvSel", ".cd-pick-env", ".cd-bb", ".cd-branch"]) assert.equal(await p.$(sel), null, sel);
-    assert.equal(await p.$(".cd-head .cd-repo-bar svg[class*=gh]"), null);
+    assert.equal(await p.$(".cd-head .cd-repo-bar"), null);
     // (Since 2026-12-03 a local chat has the full mode menu, Manual first: local-like-local-1203.test.mjs.)
     assert.equal(await p.locator("#cdMode").count(), 0, "no four-mode menu (2026-12-04)"); assert.match(await p.textContent("#cdPlanSw span"), /Manual/);
     await shot(p, "3-new-local-chat");
