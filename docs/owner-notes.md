@@ -5,6 +5,9 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: A file's changes open right inside the files card (mockup 47in)
+
+In the "Created N files" / "Changed N files" card at the end of a turn, clicking a file now opens its changes right under that file, inside the card, instead of in the side pane. Click it again (the little arrow turns) to close it. Each line shows a grey line number, one green + or red −, then the text in Geist Mono; long lines wrap. The doubled "+#" / "+-" look is gone: the mark shows only once. The box is at most 10 lines tall; a longer change scrolls inside the box, so the chat doesn't get huge. Tests: sfdiff-1211 (new); filescard-1211 updated for the arrow on each row.
 ## 2026-12-11: The browser ask looks like the workflow ask (mockup 44h)
 
 When Coder's browser wants to open a new site, the card now has the same three lines as the workflow and helper asks: a thin grey globe, bold "Browser", the site and grey "in Coder's own browser"; then "Let Coder open <address>?"; then only Yes (once) and "No, and tell Coder what to do differently", which opens the box and sends your words with the No. "Allow for this chat" and "Always allow" are gone from this card; the Tools page still has Always for the Browser tool. Tests: browserask-1211 (new); browser-gaps-1130, browser-round2-1130 and wfask-1211 updated.

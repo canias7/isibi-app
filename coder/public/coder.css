@@ -3004,6 +3004,21 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-files .cd-add { color: #1f8a4c; margin-left: 0; font-weight: 400; }
 #gfApp .cd-sf-files .cd-del { color: #c43c3c; margin-left: 0; font-weight: 400; }
 #gfApp .cd-sf-ftot { padding: 5px 0 0; }
+/* A file's diff in place, under its row (owner-approved 2026-12-11, mockup 47in): at most 10 lines high, then it scrolls. */
+#gfApp .cd-sf-file { cursor: pointer; }
+#gfApp .cd-sf-chev { margin-left: 10px; color: #999; font-size: 12px; line-height: 1; transition: transform .15s; display: inline-block; transform: rotate(-90deg); }
+#gfApp .cd-sf-file.is-open .cd-sf-chev { transform: none; }
+#gfApp .cd-sfd { margin: 4px 10px 8px; border: 1px solid #eeebe6; border-radius: 8px; background: #fbfaf8; max-height: 240px; overflow-y: auto; font: 12.5px/24px 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+#gfApp .cd-sfd-l { display: flex; align-items: flex-start; }
+#gfApp .cd-sfd-n { flex: none; width: 40px; padding-right: 8px; text-align: right; color: #a3a09b; user-select: none; }
+#gfApp .cd-sfd-m { flex: none; width: 16px; text-align: center; user-select: none; }
+#gfApp .cd-sfd-t { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; color: #1f1e1d; }
+#gfApp .cd-sfd-l.a { background: #e9f6ec; }
+#gfApp .cd-sfd-l.a .cd-sfd-m { color: #1f9d55; }
+#gfApp .cd-sfd-l.d { background: #fbeaea; }
+#gfApp .cd-sfd-l.d .cd-sfd-m { color: #c43c3c; }
+#gfApp .cd-sfd-none { margin: 0; padding: 0 12px; color: #8a8884; }
+@media (--gf-dark) { #gfApp .cd-sfd-l.a { background: rgba(46, 160, 67, .18); } #gfApp .cd-sfd-l.d { background: rgba(229, 83, 75, .18); } }
 #gfApp .cd-turnline { color: #8a8884; font-size: 13px; margin: 0 0 6px 4px; }
 #gfApp .cd-turnline .cd-boot-s { color: inherit; }
 /* The workflow ask (owner-approved 2026-12-11, mockup 42b): bold "Workflow" and its name, "Show script" on the right; the script in the soft grey code box. */

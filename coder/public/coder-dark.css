@@ -1565,6 +1565,15 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sf-fi { color: #808080 }
 #gfApp .cd-sf-files .cd-add { color: #88e1ae }
 #gfApp .cd-sf-files .cd-del { color: #d26a6a }
+#gfApp .cd-sf-chev { color: #808080 }
+#gfApp .cd-sfd { border: 1px solid #46443f; background: #2a2927 }
+#gfApp .cd-sfd-n { color: #85817a }
+#gfApp .cd-sfd-t { color: #ecebeb }
+#gfApp .cd-sfd-l.a { background: #2d302e }
+#gfApp .cd-sfd-l.a .cd-sfd-m { color: #79dda4 }
+#gfApp .cd-sfd-l.d { background: #2f2b2b }
+#gfApp .cd-sfd-l.d .cd-sfd-m { color: #d26a6a }
+#gfApp .cd-sfd-none { color: #85837f }
 #gfApp .cd-turnline { color: #85837f }
 .cd-pl-wf .cd-pl-t { color: #ecebeb }
 .cd-pl-br .cd-pl-ic { color: #85837f }
@@ -1683,6 +1692,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-repl-k { color: #eeece6; }
 #gfApp .cd-repl-pre { background: #262624; border-color: #3a3936; color: #eeece6; }
 #gfApp .cd-repl-err { color: #f97066; }
+/* coder.css */
+#gfApp .cd-sfd-l.a { background: rgba(46, 160, 67, .18); }
+#gfApp .cd-sfd-l.d { background: rgba(229, 83, 75, .18); }
 /* coder-plugins.css */
 #gfApp .cpx-card { background: #262624; border-color: #3a3936; }
 #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }
