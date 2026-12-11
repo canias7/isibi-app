@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: A finished helper is two quiet lines (mockup 39)
+
+Once a helper finishes, it reads "Helper  <its task> · 13s" with a grey View transcript on the right (no green dot, no check, no step count). Under it, a small grey line counts what it did, such as "Ran 3 commands, read 1 file ›". Its steps are hidden until you click that line: a rounded box opens with one row per step ("Listed the files ›"). Clicking a row shows the command and its output in a soft grey box; long output is cut to 6 lines with "Show all N lines". While a helper runs, it looks as before.
+
 ## 2026-12-11: A helper in the chat, new look (mockup 38)
 
 A helper's line now reads "Helper  <its task>  · N steps · Ns", with View transcript on the right (it used to say "N tool uses · running"). Its steps and asks sit under that line, indented with a thin line on the left. Its asks look like the file asks: "Run <short command> Show command", a short question such as "Let the helper search the code?", then Yes or "No, and tell Coder what to do differently", and "Waiting for your approval". The "From helper" label and the long Tools-page sentence are gone. Show command opens the whole command in a grey box and becomes Hide command; "Ran a command" opens a grey box with "$ command" and what it printed. No separate "Started an agent …" row shows under the helper any more (its line says it runs), and an opened command shows the grey box first, then the question, then Yes and No. Tests in `coder/test/helpercard-1211.test.mjs`.

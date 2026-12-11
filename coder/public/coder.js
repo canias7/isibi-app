@@ -3875,8 +3875,46 @@
     return '<div class="cd-hl"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(desc) + '</span><span class="cd-hl-m">' + (counts ? ' · ' + counts : '') + (st !== 'running' && ms ? ' · ' + hlTime(ms) : '') + '</span>' + mark +
       '<button type="button" class="cd-bgp-link cd-hl-v" data-bg-tr="' + esc(tr) + '">View transcript</button></div>';
   }
+  // A FINISHED HELPER (2026-12-11, mockup 39): "◇ Helper <task> · 13s" and View transcript, then a small grey line counting its
+  // steps by kind ("Ran 3 commands, read 1 file ›"). The line opens a rounded box of its steps, one row each; a row opens to
+  // "$ command" and its output in a soft grey box, long output cut with "Show all N lines".
+  const HD_CUT = 6;
+  function helperDoneSteps(id) {
+    const results = {}, last = {};
+    S.events.forEach((x) => { if (x && x.type === 'result' && x.id) results[x.id] = x; if (x && x.type === 'bash' && x.id && x.parent === id) last[x.id] = x; });
+    return Object.values(last).map((e) => {
+      const cmd = String(e.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, '');
+      const bs = !e.tool ? bashSearch(cmd) : null;
+      const label = typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : bs ? (bs.kind === 'list' ? 'Listed ' : 'Searched for ') + bs.what : !e.tool ? 'Ran ' + cmd.split('\n')[0] : String(e.verb || 'Did') + (cmd ? ' ' + cmd.split('\n')[0] : '');
+      const r = results[e.id];
+      return { id: String(e.id), tool: e.tool || 'bash', file: e.file || '', label: label.slice(0, 120), cmd, out: r ? noColor(String(r.output || '').replace(/\s+$/, '')) : '', failed: !!(r && r.ran !== false && Number(r.code) !== 0 && r.ok !== true && r.code !== undefined) };
+    });
+  }
+  function helperDoneHTML(h, st, row, kind) {
+    const steps = helperDoneSteps(String(h.id)), k = 'hd' + h.id, open = !!S.open[k];
+    const ms = Number(h.ms) || 0;
+    const bad = st !== 'done' && st !== 'ended' ? '<span class="cd-hl-st' + (st === 'failed' ? ' is-bad' : '') + '">' + esc(st) + '</span>' : '';
+    const head = '<div class="cd-hl"' + (h.model ? ' title="' + esc(h.model + (h.effort ? ' · ' + h.effort : '')) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(h.description || h.name || kind) + '</span><span class="cd-hl-m">' + (ms ? ' · ' + hlTime(ms) : '') + '</span>' + bad +
+      '<button type="button" class="cd-bgp-link cd-hl-v" data-bg-tr="' + esc(row ? row.id : 'ev:' + h.id) + '">View transcript</button></div>';
+    if (!steps.length) return '<div class="cd-hd" data-hd="' + esc(h.id) + '">' + head + '</div>';
+    const words = groupWords(steps).line;
+    const rowHTML = (s) => {
+      const rk = k + ':' + s.id, ro = !!S.open[rk];
+      let body = '';
+      if (ro) {
+        const lines = s.out ? s.out.split('\n') : [], all = !!S.open[rk + ':all'], cut = !all && lines.length > HD_CUT;
+        body = '<div class="cd-hd-out"><div class="cd-hd-c">$ ' + esc(s.cmd) + '</div>' + (lines.length ? '<div class="cd-hd-o">' + esc((cut ? lines.slice(0, HD_CUT) : lines).join('\n')) + '</div>' : '') +
+          (cut ? '<button type="button" class="cd-hd-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
+      }
+      return '<div class="cd-hd-row' + (ro ? ' is-open' : '') + '"><button type="button" class="cd-hd-rh" data-hd-tog="' + esc(rk) + '" aria-expanded="' + ro + '">' + esc(s.label) + ' <span class="cd-hd-ch">' + (ro ? '⌄' : '›') + '</span></button>' + body + '</div>';
+    };
+    return '<div class="cd-hd' + (open ? ' is-open' : '') + '" data-hd="' + esc(h.id) + '">' + head +
+      '<button type="button" class="cd-hd-sum" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '">' + esc(words) + ' <span class="cd-hd-ch">' + (open ? '⌄' : '›') + '</span></button>' +
+      (open ? '<div class="cd-hd-box">' + steps.map(rowHTML).join('') + '</div>' : '') + '</div>';
+  }
   function helperLineHTML(h) {
     const st = helperState(h), row = helperRow(h);
+    if (st !== 'running') return helperDoneHTML(h, st, row, h.agentType === 'fork' ? 'Fork' : 'Helper');
     const n = Number(h.toolUses) || 0;
     // (ITS PROGRESS SUMMARY while it runs, the reference app's subagent progress summaries: one short line, coder-agents.mjs. 2026-12-01.)
     // (A fork, the owner's /subtask too, is "Fork" here as in the panel. Live test 1203b.)
@@ -4530,6 +4568,8 @@
     const stepParent = {};
     S.events.forEach((x) => { if (x && x.type === 'bash' && x.id && x.parent) stepParent[x.id] = String(x.parent); });
     const kidOf = (e) => { if (GLOOPY || !e) return ''; const p = e.parent ? String(e.parent) : e.type === 'permission' && e.agent ? stepParent[e.id] || '' : ''; return p && hlines[p] ? p : ''; };
+    // (A finished helper's steps and asks are in its own box, under its summary line: not drawn here. Mockup 39.)
+    const doneHl = new Set(Object.keys(hlines).filter((id) => helperState(hlines[id]) !== 'running'));
     let kidBox = -1;
     const kidPut = (n0) => {
       const html = out.splice(n0).join('');
@@ -4546,6 +4586,7 @@
         if (e.id && lastStep[e.id] !== i) return;
         if (e.id && cardAfter[e.id] > i && !heldStep[e.id]) { heldStep[e.id] = [e, i]; return; }
         const kid = kidOf(e);
+        if (kid && doneHl.has(kid)) return;
         if (!GLOOPY && hlines[e.id]) { if (kid) asKid(() => out.push(helperLineHTML(hlines[e.id]))); else { flush(); out.push(helperLineHTML(hlines[e.id])); } return; }
         // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like the reference app): the start-up line says it ran; it
         // shows here only if it failed.
@@ -4573,6 +4614,7 @@
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' : '<span class="cd-file-chip">') + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>')).join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
+      else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { group.push(hs); flush(); } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
@@ -13276,6 +13318,7 @@
     on('.cd-elicit input.cd-el-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = elCard(e.currentTarget) && elCard(e.currentTarget).querySelector('[data-el-accept]'); if (b && !b.disabled) b.click(); } });
     on('#cdEarlier', 'click', () => { S.showEarlier = true; draw(); });
     on('.cd-group-head', 'click', (e) => { const k = e.currentTarget.dataset.group; S.open[k] = !S.open[k]; draw(); });
+    on('[data-hd-tog]', 'click', (e) => { const k = e.currentTarget.dataset.hdTog; S.open[k] = !S.open[k]; draw(); });
     on('[data-todo-toggle]', 'click', () => { todoToggle(); });
     on('.cd-init-head', 'click', (e) => { const k = e.currentTarget.dataset.init; S.open[k] = !S.open[k]; draw(); });
     on('.cd-start', 'click', (e) => send(e.currentTarget.dataset.answer));

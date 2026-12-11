@@ -130,11 +130,13 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     await page.waitForSelector(".cd-hl", { timeout: 15000 });
     const lines = await page.$$eval(".cd-hl", (l) => l.map((x) => x.textContent));
     assert.equal(lines.length, 1);
-    assert.match(lines[0], /^◇HelperReview the TODOs · 1 step · \d+sView transcript$/);
+    assert.match(lines[0], /^◇HelperReview the TODOs( · \d+s)?View transcript$/);
     // (A workflow run is a card now, its phases as nodes: the owner's option E, 2026-12-09, test/wfcard-1209.test.mjs.)
     assert.match(await page.textContent(".cd-wfc-hd"), /^✓audit-files\s*Workflow · 2 agents · 7s · 1 phase›$/);
     assert.equal(await page.$(".cd-helper, .cd-agent-dot, .cd-wf"), null, "no card, no dot, no workflow block");
-    assert.equal(await page.$$eval(".cd-hl-kids .cd-fold1", (n) => n.length), 1, "its step sits under its line (2026-12-11)");
+    // (A finished helper: its steps are counted on a small line under its header, not drawn: mockup 39, 2026-12-11.)
+    assert.equal(await page.$$eval(".cd-hl-kids .cd-fold1", (n) => n.length), 0);
+    assert.equal(await page.$$eval(".cd-hd-sum", (n) => n.length), 1);
     await shot(page, "chat");
     await page.locator(".cd-hl").nth(0).locator(".cd-hl-v").click();
     await page.waitForSelector(".cd-bgp .cd-bgp-step");
