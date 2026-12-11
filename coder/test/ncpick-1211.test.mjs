@@ -175,7 +175,7 @@ test("NCP11 an open GitHub chat: repository and branch under the box as plain te
   assert.match(h, /prIcon\(repo, br\)/);
   assert.doesNotMatch(h, /cd-pick|<button|▾/);
   assert.match(JS, /S\.project && !GLOOPY && !localGhRepo\(S\.project\) \? dirChipHTML\(\)/);
-  assert.match(JS, /p\.where === 'local' && localGhRepo\(p\) \? '' : p\.where === 'local' \? '<span class="cd-repo-bar"/);
+  assert.match(JS, /\(p\.where === 'local' \? ''\n\s*: '<span class="cd-repo-bar"/);
   assert.match(JS, /var chatBranchNow = \(p\) => \(p && S\.lpr && S\.lpr\.id === p\.id && S\.lpr\.changes && S\.lpr\.changes\.branch\)/);
   assert.doesNotMatch(CSS, /\.cd-ghline-br \{[^}]*(border|background)/);
 });

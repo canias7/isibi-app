@@ -1394,6 +1394,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-wfc-ln::after { border-left: 5px solid #65625b }
 #gfApp .cd-wfc-ln.is-on { background: #d5d5d2 }
 #gfApp .cd-wfc-ln.is-on::after { border-left-color: #c9c8c5 }
+#gfApp .cd-dir-chip { color: #abb1ba }
 #gfApp .cd-dir-menu b { color: #a1a09e }
 #gfApp .cd-rp-rmdir { color: #89867f }
 #gfApp .cd-rp-rmdir:hover { background: #343230; color: #ecebeb }

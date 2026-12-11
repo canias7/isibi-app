@@ -473,7 +473,8 @@ test("LE13 browser: Permission rules in a local chat are its folder's; the heade
     const { p, errors, asked } = await site(browser, { events: [{ type: "user", text: "Fix the cart" }, { type: "page", id: "pg1", title: "Hi there", version: 1, artifact: true }, { type: "done", text: "Fixed the cart total." }] });
     await openChat(p);
     // 6. The header.
-    assert.match(await p.textContent(".cd-head .cd-repo-bar"), /shop/);
+    assert.equal(await p.$(".cd-head .cd-repo-bar"), null, "no folder in the top bar (2026-12-11)");
+    assert.match(await p.textContent(".cd-picks #cdDirChip"), /shop/);
     for (const sel of ["#cdChanges", ".cd-head .cd-branch", ".cd-head .cd-pr"]) assert.equal(await p.$(sel), null, sel);
     // 5. The page's card opens (from the owner's pages, not the chat's cloud route).
     assert.match(await p.textContent(".cd-pagecard"), /Hi there/);

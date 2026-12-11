@@ -8,6 +8,11 @@ log (81,000 lines) is in git history.
 ## 2026-12-11: the "Needs your input" line is quieter
 
 The yellow pill under a question card (and the other waiting lines in the chat) is now a plain line with a thin dark rule on its left: "Needs your input · answer above to continue", the second half in grey. Same place, shows and hides as before. Tests in `coder/test/askuser.test.mjs` (NIY5).
+## 2026-12-11 — A folder chat's folder sits under the chat box
+
+- A chat works in a GitHub repository OR a folder. Folder chats now match GitHub chats: the folder name is gone from
+  the top bar, and shows under the chat box on the left (folder icon + name, plain text; the full path on hover).
+- Clicking it opens the same menu as before: the added folders, each with ✕, and "Add another folder…".
 
 ## 2026-12-11 — The Tasks list is plain
 
