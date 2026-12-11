@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-11: the desktop build's own tests, fixed
+
+The first desktop build of the night stopped before making the apps. Two of the app's own tests were behind: one keeps the list of what the page may ask the app, and it did not yet have the three new read-only calls for the Files and Changes panes; and on the Windows build machine, the worktree tests compared a short Windows folder name (RUNNER~1) with the long one. Both are fixed; nothing in the app itself changed.
+
 ## 2026-12-11: a third timing-only test fix
 
 The fourth deploy stopped on OL2, the test for the one live steps line. It read the line's words and its timer in two separate looks, and on the busy deploy machine the line had already finished between them, so it waited 30 seconds and failed. It now reads both in one look.

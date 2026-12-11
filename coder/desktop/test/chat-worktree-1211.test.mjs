@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const { makeFolders, OFFLINE } = require("../folders.js");
 const { makeEnvs } = require("../envs.js");
 const made = [];
-const tmp = (n) => { const d = realpathSync(mkdtempSync(path.join(tmpdir(), "cw-" + n + "-"))); made.push(d); return d; };
+const tmp = (n) => { const d = realpathSync.native(mkdtempSync(path.join(tmpdir(), "cw-" + n + "-"))); made.push(d); return d; };
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
 const GENV = { ...process.env, GIT_AUTHOR_NAME: "Ana", GIT_AUTHOR_EMAIL: "ana@x.y", GIT_COMMITTER_NAME: "Ana", GIT_COMMITTER_EMAIL: "ana@x.y", GIT_CONFIG_NOSYSTEM: "1" };
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env: GENV, stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
