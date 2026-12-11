@@ -118,6 +118,10 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-doclink:hover { background: #f3f1ec; }
 .gf-dlrow { position: absolute; top: 90px; right: 44px; }
 .gf-inapp .gf-dlrow { display: none; } /* already in the app */
+/* THE DESKTOP APP (owner, 2026-12-11): only the sign-in box, on a plain background. */
+.gf-desktop .gf-top, .gf-desktop .gf-dlrow, .gf-desktop .gf-ask { display: none !important; }
+.gf-desktop .gf-gate:not([hidden]) { padding-top: 24px; display: grid !important; place-items: center; }
+.gf-desktop .gf-gate .gf-card { display: flex; }
 .dl-apps { display: flex; flex-direction: column; gap: 8px; }
 .dl-app { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 220px; background: #0d0d0f; color: #fff; border: 1px solid #0d0d0f; border-radius: 999px; padding: 10px 16px; font: inherit; font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer; text-decoration: none; box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 6px 16px -8px rgba(0,0,0,.45); transition: background .15s, transform .15s; }
 .dl-app:hover { background: #26262b; transform: translateY(-1px); }

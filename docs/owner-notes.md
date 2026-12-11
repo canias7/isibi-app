@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11: The desktop app opens on the sign-in box only
+
+- **What you asked:** in the desktop app, signed out, skip the landing page and show only the sign-in box, also after
+  signing out. The website in a normal browser stays as it is.
+- **What changed:** the desktop app (found by its browser name or its desktop bridge) now opens straight on the card
+  (Go Farther logo, Coder badge, Sign in, email, Email me a code, then the code step) on a plain background. The top
+  bar (logo, Docs, Sign in), the Download for Mac / Windows buttons and the ask box are hidden there. Signing out comes
+  back to the same box. gofarther.dev in a browser keeps its landing page, header, Docs and downloads.
+- **Where:** `coder/public/app.js`, `coder/public/app.css`; tests in `coder/test/desktop-signin-1211.test.mjs`.
+
 ## 2026-12-11: Review, Post review comments and Auto-fix work in local GitHub chats
 
 - **What you asked:** the GitHub connector's rows "Review a pull request", "Post review comments" and "Auto-fix" only
