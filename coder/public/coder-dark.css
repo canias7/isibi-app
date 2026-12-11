@@ -226,16 +226,19 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-todo-i.is-done .cd-todo-dot { background: #4f4f4f; border-color: #666666 }
 .cd-todo-i.is-in_progress { color: #e7e7e7 }
 .cd-todo-i.is-in_progress .cd-todo-dot { background: #dedede; border-color: #dddddd }
-.cd-ask { border: 1px solid #4d4b46; background: #252525 }
+.cd-ask { border: 1px solid #4f4c47; background: #252525 }
 .cd-ask-q { color: #ecebeb; background: #2d2d2a; border-bottom: 1px solid #484642 }
 .cd-ask-one+.cd-ask-one .cd-ask-q { border-top: 1px solid #484642 }
 .cd-ask-h { color: #cbc6bf; background: #393835 }
 .cd-ask-multi { color: #a3a29e }
-.cd-ask-row { border-bottom: 1px solid #45433e }
+.cd-ask-row { border-bottom: 1px solid #46443f }
 .cd-ask-row input[type="radio"],.cd-ask-row input[type="checkbox"] { accent-color: #ecebeb }
 .cd-ask-t b { color: #ecebeb }
-.cd-ask-t small { color: #a3a29e }
-.cd-ask-in { color: #ecebeb; border: 1px solid #57554f; background: #252525 }
+.cd-ask-t small { color: #a3a3a3 }
+.cd-ask-cnt { color: #808080 }
+.cd-ask-cnt.is-full { color: #d8646c }
+.cd-ask-in,.cd-ask-box .cd-ask-note { color: #ecebeb; border: 1px solid #54514c; background: #252525 }
+.cd-ask.is-live .cd-ask-row:has(> input:checked) { background: #2d2c29 }
 .cd-ask-in:focus { border-color: #e2e1e0 }
 .cd-ask-pv { border: 1px solid #4d4b46; background: #2b2a28; color: #ecebeb }
 .cd-ask-pv-none { color: #85837f }
@@ -243,12 +246,10 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-ask-note { color: #ecebeb; border: 1px solid #57554f; background: #252525 }
 .cd-ask-note:focus { border-color: #e2e1e0 }
 .cd-ask-notes-said { color: #a1a09e }
-.cd-ask-btns { border-top: 1px solid #484642 }
-.cd-ask-skip { border: 1px solid #57554f; background: #252525; color: #ecebeb }
+.cd-ask-skip { border: 1px solid #54514c; background: #252525; color: #ecebeb }
 .cd-ask-go { border: 1px solid #e2e1e0; background: #e1e0df; color: #212121 }
-.cd-ask-btns .cd-ask-own { color: #a1a09e }
-.cd-ask-btns .cd-ask-own:hover { color: #ecebeb }
 .cd-ask-btns .cd-ask-count { color: #a1a09e }
+.cd-ask-go kbd { color: #808080 }
 .cd-ask-wait { color: #c5c5c5; border-left: 2px solid #dddddd }
 .cd-ask-hint { color: #818181 }
 .cd-ask-wait.is-counting { color: #dd7f77 }
