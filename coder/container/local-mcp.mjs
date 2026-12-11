@@ -23,6 +23,7 @@
 //     MCP_TOOL_TIMEOUT, else about 28 hours.
 // Their tools are named mcp__<server>__<tool> (a plugin's, mcp__plugin_<plugin>_<server>__<tool>), and each call asks like
 // Coder's other tools, by the chat's mode and its permission rules (coder-agent.mjs, perm "mode").
+import { urlKey } from "./mcp-endpoint.mjs";
 import { readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
@@ -73,7 +74,7 @@ export function typeOf(config) {
 /** Its endpoint, to match a plugin's or connector's against those above ("one that points at the same URL or command"). */
 export function endpointOf(config) {
   if (typeOf(config) === "stdio") return "cmd:" + [String(config.command || ""), ...strs(config.args)].join(" ");
-  try { const u = new URL(String(config.url || "")); const port = u.port && !((u.protocol === "https:" && u.port === "443") || (u.protocol === "http:" && u.port === "80")) ? ":" + u.port : ""; return "url:" + u.protocol + "//" + u.username + (u.password ? ":" + u.password : "") + (u.username ? "@" : "") + u.hostname.toLowerCase() + port + u.pathname.replace(/\/$/, "") + u.search; } catch { return "url:" + String(config.url || ""); }
+  return "url:" + (urlKey(config.url) || String(config.url || ""));
 }
 /** What /mcp shows of it: the command line or the url as written (a ${VAR} stays by name). */
 export const shownOf = (config) => (typeOf(config) === "stdio" ? [String(config.command || ""), ...strs(config.args)].join(" ") : String(config.url || "")).slice(0, 300);
@@ -426,7 +427,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const want = new Set(rows.filter((r) => r.status === "ready").map((r) => r.key));
       for (const k of [...live.keys()]) if (!want.has(k)) await closeKey(k);
       await Promise.all(rows.filter((r) => r.status === "ready").map((r) => connect(r)));
-      if (account && typeof account.list === "function") { try { acct = (await account.list()) || { connectors: [] }; } catch { acct = { connectors: [] }; } }
+      // (ONE CONNECTOR, TWO PLACES, 2026-12-11: this computer's web servers that are on go with the ask, so a web connector at
+      // the same URL is left out of the chat and named in connectorsHidden: the computer's wins, as in Claude Code.)
+      const hideUrls = rows.filter((r) => r.status === "ready" && (r.type === "http" || r.type === "sse" || r.type === "ws") && urlKey(r.config.url)).map((r) => String(r.config.url)).slice(0, 100);
+      if (account && typeof account.list === "function") { try { acct = (await account.list(hideUrls.length ? { hideUrls } : {})) || { connectors: [] }; } catch { acct = { connectors: [] }; } }
       return this.status();
     },
     tools() {
@@ -521,6 +525,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       for (const t of Array.isArray(acct.connectors) ? acct.connectors : []) { const k = String(t.connector || t.server || String(t.label || "").split(":")[0] || "").trim(); if (!k) continue; conn.set(k, (conn.get(k) || 0) + 1); }
       for (const [name, n] of conn) list.push({ name, scope: "account", type: "connector", shown: "", status: "connected", why: "", warnings: [], tools: n, toolNames: [] });
       for (const w of this.waiting()) list.push({ name: String(w), scope: "account", type: "connector", shown: "", status: "needs sign-in", why: "Sign in on Coder's Connectors page", warnings: [], tools: 0, toolNames: [] });
+      for (const h of Array.isArray(acct.connectorsHidden) ? acct.connectorsHidden : []) list.push({ name: String(h.name || ""), scope: "account", type: "connector", shown: String(h.url || ""), status: "hidden", why: "Hidden: using the one on this computer. To use this connector instead, turn the one on this computer off, or remove it.", warnings: [], tools: 0, toolNames: [] });
       for (const f of Array.isArray(acct.connectorsFailed) ? acct.connectorsFailed : []) list.push({ name: String(f.name || ""), scope: "account", type: "connector", shown: "", status: "failed", why: String(f.error || ""), warnings: [], tools: 0, toolNames: [] });
       return list;
     },
@@ -664,8 +669,8 @@ export function accountConnectors(via, fetchFn = fetch, { caller = null, extra =
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
   return {
-    async list() {
-      const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ list: true, ...(typeof extra === "function" ? extra() || {} : {}) }), signal: AbortSignal.timeout(30_000) });
+    async list(more = {}) {
+      const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ list: true, ...(typeof extra === "function" ? extra() || {} : {}), ...(more && typeof more === "object" ? more : {}) }), signal: AbortSignal.timeout(30_000) });
       if (!r.ok) return { connectors: [] };
       const j = await r.json().catch(() => null);
       return j && typeof j === "object" ? j : { connectors: [] };
