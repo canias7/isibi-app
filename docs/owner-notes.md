@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — "Initialized session" line removed from chats
+
+The grey "Initialized session ›" line at the top of a chat is gone, as the owner asked. Coder still keeps the start-up record in the chat; it just isn't shown. Tests: startup-line ST-HIDE, dupesc DE3.
+
 ## 2026-12-11 — Saved environments: your design
 
 - **What you asked:** the environment button under the message box opens your approved menu and box.

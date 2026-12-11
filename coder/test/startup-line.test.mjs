@@ -93,34 +93,22 @@ async function openPage(browser, events = null) {
 }
 const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); };
 
-test("in Chromium: with the environment's saved copy, Claude Code's own start-up words (2026-11-18, the owner: \"match claude code pls\"; its start-up log): \"Restored saved setup\" when the chat started from it, \"Saving setup for next time\" when it makes it, named without a time between the machine and the clone; why a copy was not used is never shown", { skip: !chromium && "Playwright is not installed" }, async () => {
+test("ST-HIDE (owner, 2026-12-11: \"delete the initiated session thing\"): a chat's start-up record is kept but never drawn", { skip: !chromium && "Playwright is not installed" }, async () => {
   const at = Date.now();
   const events = [
     { type: "user", text: "Hi", at: at - 60000 },
-    { type: "startup", at: at - 59000, got: at - 63000, ms: 4000, steps: [{ k: "container", ms: 1000 }, { k: "restored", built: at - 3600e3 }, { k: "clone", ms: 3000 }] },
+    { type: "startup", at: at - 59000, got: at - 63000, ms: 4000, steps: [{ k: "container", ms: 1000 }, { k: "clone", ms: 3000 }] },
     { type: "done", text: "Hi.", at: at - 58000 },
-    { type: "user", text: "Again", at: at - 30000 },
-    { type: "startup", at: at - 29000, got: at - 38000, ms: 9000, steps: [{ k: "container", ms: 1000 }, { k: "saving" }, { k: "clone", ms: 2000 }, { k: "setup", ms: 6000 }], copyWhy: "late: this chat's machine was already started without it" },
-    { type: "done", text: "Hi again.", at: at - 28000 },
   ];
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openPage(browser, events);
-    await page.waitForSelector("#gfApp .cd-init-head >> nth=1");
-    await page.click("#gfApp .cd-init-head >> nth=0");
-    await page.waitForSelector("#gfApp .cd-init.is-open");
-    await page.click("#gfApp .cd-init:not(.is-open) .cd-init-head");
-    await page.waitForFunction(() => document.querySelectorAll("#gfApp .cd-init.is-open").length === 2);
-    const opened = await page.$$eval("#gfApp .cd-init.is-open", (ns) => ns.map((n) => [...n.querySelectorAll(".cd-init-list li")].map((l) => [l.querySelector("span").textContent, l.querySelector("b") ? l.querySelector("b").textContent : null])));
-    assert.deepEqual(opened[0], [["Set up a cloud container", "1s"], ["Restored saved setup", null], ["Cloned repository", "3s"]], JSON.stringify(opened));
-    assert.deepEqual(opened[1], [["Set up a cloud container", "1s"], ["Saving setup for next time", null], ["Cloned repository", "2s"], ["Ran setup script", "6s"]], JSON.stringify(opened));
-    assert.ok(!(await page.textContent("#gfApp")).includes("already started without"), "why a copy was not used is never shown");
-    assert.equal(await page.locator("#gfApp .cd-note").count(), 0);
-    await shot(page, "st-9-saved-setup.png");
+    await page.waitForFunction(() => (document.querySelector("#gfApp") || {}).textContent.includes("Hi."));
+    assert.equal(await page.locator("#gfApp .cd-init").count(), 0);
+    assert.ok(!(await page.textContent("#gfApp")).includes("Initialized session"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
-
 test("code: no fetch step and no saved copy (2026-12-03: Fly.io removed): a new clone says clone", () => {
   const m = read("container/server.mjs");
   assert.match(m, /if \(!existsSync\(join\(dir, "\.git"\)\)\) setPhase\(t, "clone"\);\n/);
