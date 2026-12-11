@@ -7,6 +7,10 @@
   // There, the "Download for Mac / Windows" buttons are hidden.
   const inApp = /GoFartherDesktop\/|GoFartherApp\//.test(navigator.userAgent) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   if (inApp) document.documentElement.classList.add('gf-inapp');
+  // THE DESKTOP APP OPENS ON THE SIGN-IN BOX ONLY (owner, 2026-12-11): no landing page, top bar or download buttons
+  // there, signed out or after signing out. The website in a normal browser keeps its landing page.
+  const inDesktop = /GoFartherDesktop\//.test(navigator.userAgent) || !!window.gofartherDesktop;
+  if (inDesktop) document.documentElement.classList.add('gf-desktop');
   // IN THE PHONE APP: links to other sites open in the app's own browser sheet
   // (Safari / Chrome on top of the app), so the app is never left stuck on
   // another site. GitHub's sign-in and install pages stay in the app, like on
@@ -82,6 +86,7 @@
   function showGate() {
     $('gfShell').hidden = true;
     $('gfGate').hidden = false;
+    if (inDesktop) { step = 1; openSignin(); return; }
     draw();
   }
   // THE LANDING PAGE: "Sign in", or sending from the ask box, opens the card.
