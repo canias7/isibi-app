@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-11 — Two more fonts in the Claude/ChatGPT app style
+
+Added Christian Text (clean app text, like the Claude and ChatGPT apps) and Christian Serif (a calm serif for headings, like Claude's greeting), each in Regular and SemiBold, in `fonts/`. They're based on the free open fonts Inter and Source Serif under new names; their license allows that, and the license files are kept next to them. An attempt to draw the app-style font from scratch looked clunky, so it was dropped.
+
 ## 2026-12-11 — Our own font: Christian Sans
 
 Made our first font, Christian Sans: clean and modern, every letter the same line thickness with rounded ends. It has A–Z, a–z, 0–9 and basic punctuation. The font file is `fonts/christian-sans/ChristianSans-Regular.ttf` (double-click it to install). `build.py` makes the font, and `preview.png` shows it.
