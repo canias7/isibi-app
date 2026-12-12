@@ -28,6 +28,7 @@ repository on 2026-11-05. The full old tree is in git history (the commit before
 | `.github/workflows/deploy-coder.yml` | The deploy button (Claude may press it when the owner says deploy): "live" (gofarther.dev, from `main` only), "test" (the copy at test.gofarther.dev) or "jessica" (the copy at jessica.gofarther.dev) |
 | `.github/workflows/list-old-stuff.yml` | Lists what is left of the old app (read-only) |
 | `.github/workflows/delete-cloud-chats.yml` | Lists (default) or, when the box says DELETE, deletes the cloud chats' records and Fly-only records in the bucket `gofarther-coder` (`coder/delete-cloud-chats.mjs`); never local chats or account settings |
+| `.github/workflows/delete-accounts.yml` | Lists (default) or, when the box says DELETE, deletes every Coder account's data in the bucket `gofarther-coder`: each `coder/<uid>/` folder, the per-person records in Coder's top-level folders, `coder-shared/` and `coder-feedback/` (`coder/delete-accounts.mjs`); keeps app-wide config and everything outside Coder's keys |
 | `.github/workflows/delete-old-stuff.yml` | Deletes the old app's named Workers, sites, storage and branches (lists in `.github/old-stuff/`); runs only when the box says DELETE |
 
 How Coder works and how GitHub is set up: `coder/README.md`.

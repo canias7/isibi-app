@@ -6,6 +6,13 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-12: a button to delete every Coder account's data
+
+- New button "delete accounts" (`.github/workflows/delete-accounts.yml`, `coder/delete-accounts.mjs`), like "delete cloud chats": "list" (the default) shows counts per kind and per person, sizes and sample keys, and changes nothing; "delete" runs only when the box says DELETE and cannot be undone. Not pressed yet.
+- What goes, in the bucket gofarther-coder only: every person's folder `coder/<uid>/` (all chats, settings, memory, plugins, profile, connectors, GitHub links, environments, Gloopy's data); every record in Coder's per-person folders (people, logins, sign-in codes and sends, push, page links/invites/wakes, triggers, cron, jobs and watches, GitHub jobs/threads/branches/auto-repos, review, oauth, Fly leftovers); share links `coder-shared/` and sent feedback `coder-feedback/`.
+- Kept: the push key pair `coder/push/vapid.json` (app-wide), any loose file at the top of `coder/`, and everything else in the bucket (the old app's files). Supabase sign-in accounts are separate.
+- Tests: coder/test/delete-accounts-1212.test.mjs.
+
 ## 2026-12-12: two test fixes after the voice change
 
 - The deploy stopped on two tests. One checked the message box's code word for word and didn't know the new recording state. The other gave Stop 10 seconds to clear and sometimes needed longer on GitHub's machines; it now waits up to 25. The app is unchanged.
