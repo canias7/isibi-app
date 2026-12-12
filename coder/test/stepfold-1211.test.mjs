@@ -350,6 +350,9 @@ test("SF15 owner bugs 2026-12-12: \"Thinking…\" with its timer until the first
     const tl = await p.evaluate(() => { const u = [...document.querySelectorAll(".cd-log .cd-user")].pop(), t = document.querySelector(".cd-thinkline"); return t.getBoundingClientRect().top > u.getBoundingClientRect().top; });
     assert.ok(tl, "under your message");
     if (process.env.THINK_SHOT) await p.screenshot({ path: process.env.THINK_SHOT });
+    // (The runner is stopped only once it has the turn: the Thinking line shows as soon as you send, before the message reaches
+    // the runner, and a stop before that was undone by the turn arriving after it. The cause of this test's flakes, 2026-12-12.)
+    await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn" && /think/.test((c[2] || {}).text || "")), null, { timeout: 15000 });
     await p.evaluate(() => window.__stopTurn());
     await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 25000 });
     assert.equal(await p.locator(".cd-thinkline").count(), 0, "gone when the turn ends");
