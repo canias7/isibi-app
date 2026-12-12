@@ -137,28 +137,25 @@ test("TK1 the agent sends the turn's running output tokens after each Grok call"
   assert.equal(tokensOut({ out: 3 }), 3); assert.equal(tokensOut({ output_tokens: 4 }), 4); assert.equal(tokensOut({ completion_tokens: 5 }), 5); assert.equal(tokensOut(null), 0);
 });
 
-test("TK2 the page: just the time until the first count, then \"5s · ↓ N tokens\", \"1.1k tokens\" past 1000; nothing in the chat itself", skip, async () => {
+test("TK2 the page (2026-12-12, owner): no time or token line over the chat box while Coder works, with or without a count; the steps line keeps its own timer; nothing in the chat", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await sendText(p, "Do the live steps.");
-    await p.waitForSelector(".cd-turnline", { timeout: 15000 });
-    assert.match(await txt(p.locator(".cd-turnline")), /^\d+s$/, "no token part before the first count");
-    await p.evaluate(() => { window.__tok = 640; });
-    await p.waitForSelector(".cd-turntok", { timeout: 10000 });
-    assert.match(await txt(p.locator(".cd-turnline")), /^\d+s · ↓ 640 tokens$/);
+    await p.waitForSelector(".cd-sf-live [data-work-from]", { timeout: 15000 });
     await p.evaluate(() => { window.__tok = 1149; });
-    await p.waitForFunction(() => /1\.1k tokens/.test(document.querySelector(".cd-turnline").innerText), null, { timeout: 10000 });
-    assert.match(await txt(p.locator(".cd-turnline")), /^\d+s · ↓ 1\.1k tokens$/);
+    await p.waitForTimeout(1500);
+    assert.ok(await p.locator("#cdStop").count(), "the turn still runs");
+    assert.equal(await p.locator(".cd-turnline, .cd-turnhold, .cd-turntok").count(), 0, "no line over the box");
+    assert.ok(!/tokens/.test(await p.locator("#gfApp").innerText()), "no count anywhere");
+    assert.match(await txt(p.locator(".cd-sf-live [data-work-from]").first()), /^\d+s$/, "the steps line's timer");
     assert.equal(await p.locator(".cd-wait-dots, .cd-wait, .cd-thinking").count(), 0, "no spinner, no dots");
-    assert.ok(!/esc/i.test(await txt(p.locator(".cd-turnline"))), "no esc hint");
-    assert.ok(!/tokens/.test(await p.locator(".cd-log").innerText()), "the count is not drawn in the chat");
-    if (process.env.TOK_SHOT) await p.screenshot({ path: join(process.env.TOK_SHOT, "tokens-1211.png") });
+    if (process.env.TOK_SHOT) await p.screenshot({ path: process.env.TOK_SHOT });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("TK3 the page has the token part and its formatter", () => {
+test("TK3 the page has no token part over the box (2026-12-12), and keeps its formatter", () => {
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.ok(page.includes("cd-turntok") && page.includes("function tokensText("));
+  assert.ok(!page.includes("cd-turntok") && page.includes("function tokensText("));
 });

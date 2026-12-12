@@ -54,7 +54,7 @@ test("B5 the turn's look ends as the answer comes, not when the runner finishes 
     await until(p, () => !!document.querySelector("#cdStop"));
     for (let k = 0; k < 3; k++) { await p.waitForTimeout(250); await p.evaluate(() => window.__next()); }
     await until(p, () => /summary\.md is written/.test(document.querySelector("#cdLog").textContent));
-    await until(p, () => !document.querySelector("#cdStop") && !document.querySelector(".cd-turnline"), null, 1500);
+    await until(p, () => !document.querySelector("#cdStop"), null, 1500);
     await shot(p, "02-done.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -227,7 +227,7 @@ const WATCH = `(() => { const W = window.__w = { tops: [], froms: new Set(), loa
   const f = () => { const u = [...document.querySelectorAll('.cd-log .cd-user')].pop();
     if (u && /Fix the login page/.test(u.textContent)) { W.frames++;
       W.tops.push(Math.round(u.getBoundingClientRect().top));
-      const t = document.querySelector('.cd-turnline [data-work-from]'); if (t) W.froms.add(t.getAttribute('data-work-from'));
+      const t = document.querySelector('.cd-sf-live [data-work-from]'); if (t) W.froms.add(t.getAttribute('data-work-from'));
       if (document.querySelector('.cd-loading-chat')) W.loading++;
       if (!document.querySelector('.cd-sf-live, .cd-sf')) W.noSteps++;
       if (!document.querySelector('#cdStop, #cdNlStop')) W.noStop++;

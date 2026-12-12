@@ -110,7 +110,7 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-thinking span { background: #5a5753 }
 .cd-spin { border: 2px solid #56534e; border-top-color: #e1e3e6 }
 .cd-compose { background: #252525; border: 1px solid #53514c; box-shadow: 0 1px 2px rgba(25, 27, 30, 0.04), 0 4px 16px rgba(25, 27, 30, 0.04) }
-.cd-compose:focus-within { border-color: #e1e3e6 }
+.cd-compose:focus-within { border-color: #5e5b55 }
 .cd-compose textarea { color: #ebedef }
 .cd-compose textarea::placeholder { color: #888277 }
 .cd-compose textarea.has-suggest::placeholder { color: #88827a }
@@ -182,8 +182,8 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-cbox button:first-of-type { background: #dee1e4; color: #212121; border-color: #e1e3e6 }
 .cd-chip { background: #252525; border: 1px solid #53514c; color: #bfc4cb }
 .cd-chip button { color: #8c877f }
-.cd-localnote { color: #8a919d; background: #302f2c }
-.cd-localnote.cd-note-warn { color: #e3af8f; background: #393834 }
+.cd-localnote { color: #85837f }
+.cd-localnote.cd-note-warn { color: #e3af8f }
 .cd-localnote.cd-savecard { color: #bfc4cb; background: #252525; border: 1px solid #4f4d48 }
 .cd-localnote.cd-savecard.cd-note-warn { color: #e3af8f; background: #393834; border-color: #64625b }
 .cd-ctx { color: #bfc4cb; background: #302f2c }
@@ -1259,9 +1259,12 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 body:has(#gfApp) .cd-tp .cd-tp-err { background: #2d2b2a; color: #dc8674 }
 body:has(#gfApp) .cd-tp.is-float, #gfApp .cd-bw.cd-bw-local.is-dock, #gfApp .cd-sp { background: #252525; border: 1px solid #4b4844; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08) }
 #gfApp .cd-desk-menu i { color: #918a80 }
-#gfApp .cd-desk-card { border: 1px solid #53514c; background: #252525 }
-#gfApp .cd-desk-card .cd-ell { color: #afa99f }
-#gfApp .cd-desk-card button { border: 1px solid #e1e3e6; background: #dee1e4; color: #212121 }
+#gfApp .cd-pvrow { border: 1px solid #4a4843; color: #ecebeb }
+#gfApp .cd-pvrow:hover { background: rgba(237, 237, 237, 0.02) }
+#gfApp .cd-pvrow:focus-visible { outline: 2px solid #9ae0e6 }
+#gfApp .cd-pvrow-ic { background: #33312f; color: #b6b2ab }
+#gfApp .cd-pvrow-t .cd-ell { color: #85837f }
+#gfApp .cd-pvrow-go { color: #b6b2ab }
 #gfApp .cd-desk-dot, body:has(#gfApp) .cd-brw .cd-desk-dot { background: #4f4d49 }
 #gfApp .cd-desk-none { color: #afa99f }
 body:has(#gfApp) .cd-tp { background: #252525; color: #edeceb; border-left: 1px solid #4e4b47 }
@@ -1561,6 +1564,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sf-all { color: #a3a29e }
 #gfApp .cd-sf-live { color: #85837f }
 #gfApp .cd-sf-live .cd-boot-s { color: #85837f }
+#gfApp .cd-sf-livetog:focus-visible { outline: 2px solid #9ae0e6 }
+#gfApp .cd-sf-runw { color: #85837f }
 #gfApp .cd-sf-sh { background: linear-gradient(90deg, #72706d 0%, #72706d 40%, #3d3b38 50%, #72706d 60%, #72706d 100%) }
 @media (prefers-reduced-motion: reduce) {
 #gfApp .cd-sf-sh { color: #85837f }
@@ -1589,6 +1594,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-pl-br .cd-pl-ic { color: #85837f }
 #gfApp .cd-pl-wf .cd-wf-raw { background: #31302e; color: #ecebeb }
 #gfApp .cd-head .cd-hbtn.cd-term-btn.is-sel { background: #393835; color: #eeedeb }
+#gfApp .cd-bw.cd-bw-local.is-big { box-shadow: 0 14px 44px rgba(0, 0, 0, 0.16) }
 #gfApp .cd-bw-local .cd-brw-head { background: #252525 }
 #gfApp .cd-bw-local .cd-brw-globe { color: #a3a29e }
 #gfApp .cd-bw-local .cd-brw-head .cd-brw-url { background: #302f2c }

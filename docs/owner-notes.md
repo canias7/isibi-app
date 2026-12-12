@@ -5,6 +5,31 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: no time line or Changes box, live steps open, bigger browser, preview row, gap fix, tests
+
+- The grey "218s · ↓ 2.1k tokens" line over the message box is gone (and "Writing · …"), with no empty room kept for it,
+  so nothing moves when a turn starts or ends. The steps line keeps its own timer.
+- The live steps line ("Counting lines in each file 3s ›") can be clicked while it works: it opens the steps so far with
+  the running one at the bottom marked Running (its command shown). It stays open as steps come and when the line
+  finishes, as the normal list. A click closes it. Run in background is still there.
+- The browser pane has an expand button next to reload: it fills the chat area; the same button or Esc puts it back.
+  Address bar, Live, reload and close all work while it is big.
+- No white "Changes" box under a turn any more (not during, after, or after a reload). The turn's own files card stays,
+  and the Changes button in the title bar still shows the diffs. (Its line-comments diff went with it.)
+- Every browser step now shows the globe icon, the same as the title bar's Browser button.
+- A running dev server shows as the approved preview row: globe in a soft square, "web is running" over its address,
+  "Open ›"; the whole row opens the browser there.
+- Fixed a big blank gap after a turn: the chat kept the turn's tallest height after it ended. It is let go when the turn
+  ends, and opening or closing a steps list starts it again, so nothing sits empty under the last message.
+- While a turn waits for its first step, a quiet "Thinking… 3s" line shows under your message.
+- The message box gets only a soft border when focused, not a strong outline.
+- Notices like "Stopped." or "Background command … was stopped" are now quiet grey lines like steps, not grey bars,
+  and the steps done before Stop stay visible.
+- A turn's files card lists only that turn's files, not the files of earlier turns too.
+- Eight tests about the old in-chat approval cards now check the centred window instead: one ask at a time, the next shows after
+  answering; the message box can't be typed into while it is up; a denied edit leaves just its "not run" step; after Stop
+  the window closes and nothing stays in the chat. None are skipped any more.
+
 ## 2026-12-12: the Plugins page shows everything in one place, with tabs
 
 - The sidebar's Plugins now opens one page titled "Plugins" with an underlined tab row: Plugins, Skills and Connectors,

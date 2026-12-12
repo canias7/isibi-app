@@ -35,7 +35,7 @@ export const PAGELOG = `(() => { const P = window.__log = { removed: 0, added: 0
   if (document.documentElement) watch(); else document.addEventListener('DOMContentLoaded', watch);
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { P.shifts++; P.shiftSum += e.value; } }).observe({ type: 'layout-shift', buffered: true }); } catch (er) {}
   let lastTop = -1, lastH = -1;
-  const frame = () => { P.frames++; const log = document.querySelector('#cdLog'); const t = document.querySelector('.cd-turnline [data-work-from]');
+  const frame = () => { P.frames++; const log = document.querySelector('#cdLog'); const t = document.querySelector('.cd-sf-live:not(.cd-thinkline) [data-work-from]');
     if (t) { const v = Number(String(t.textContent).replace(/[^0-9]/g, '')); if (Number.isFinite(v)) P.timer.push(v); }
     if (log) { if (lastTop >= 0 && log.scrollHeight === lastH && Math.abs(log.scrollTop - lastTop) > 40) P.jumps.push(log.scrollTop - lastTop); lastTop = log.scrollTop; lastH = log.scrollHeight; }
     requestAnimationFrame(frame); }; requestAnimationFrame(frame); })();`;
@@ -144,7 +144,7 @@ export async function site(chromium, { W = 1280, H = 800, video = "" } = {}) {
     /** The numbered events the server keeps for the chat, in order. */
     savedNs: (id) => saved[id].map((e) => e.n).filter(Boolean),
     runnerNs: (id) => R[id].log.map((e) => e.n).filter(Boolean),
-    idle: (id) => p.waitForFunction(() => !document.querySelector("#cdStop, .cd-stop") || !document.querySelector(".cd-turnline"), null, { timeout: 15000 }).catch(() => {}),
+    idle: (id) => p.waitForFunction(() => !document.querySelector("#cdStop, .cd-stop"), null, { timeout: 15000 }).catch(() => {}),
   };
   return api;
 }

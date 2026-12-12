@@ -252,7 +252,7 @@ const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.BROWSER_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-test("R2-8 page: the site card's Always allow, the high-risk card, the warning notes, and the Settings switch, in Chromium", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
+test("R2-8 page: the site ask, then (one window at a time, 2026-12-12) the high-risk ask once it is answered, the warning notes, and the Settings switch, in Chromium", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const events = [{ type: "user", text: "Buy the red shoes" },
@@ -286,21 +286,28 @@ test("R2-8 page: the site card's Always allow, the high-risk card, the warning n
     await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfRecents [data-chat='c1']", { timeout: 15000 });
     await page.click("#gfRecents [data-chat='c1']");
-    await page.waitForSelector("[data-perm='pa3risk'] [data-perm-choice]", { timeout: 15000 });
+    await page.waitForSelector(".cd-permmodal [data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const words = async (loc) => (await loc.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim());
     const site = page.locator("[data-perm='pa1site']"), risk = page.locator("[data-perm='pa3risk']");
     assert.deepEqual(await words(site), ["Yes", "No, and tell Coder what to do differently"]);
-    assert.deepEqual(await words(risk), ["Allow once", "Deny"]);
-    assert.match(await risk.textContent(), /High-risk step in Coder’s browser:\s*Click "Delete account" \(a permanent deletion\)/);
+    assert.equal(await page.locator(".cd-permmodal").count(), 1, "one window at a time");
+    assert.equal(await risk.count(), 0, "the high-risk ask waits until the first is answered");
     const warns = page.locator(".cd-localnote.cd-note-warn");
     assert.equal(await warns.count(), 2);
     assert.match(await warns.first().textContent(), /Possible prompt injection on shop\.example/);
     assert.doesNotMatch(await page.locator("#gfApp").textContent(), /Claude|Anthropic/);
-    if (SHOTS) await page.locator("#gfApp").screenshot({ path: path.join(SHOTS, "browser-r2-1130-cards.png") });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "browser-r2-1130-cards.png") });
     await site.locator("[data-perm-choice='yes']").click();
     // (Waited for until the answer has reached the server, not a fixed 400 ms: too short on a slow machine.)
     for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa1site"); i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "yes"), JSON.stringify(answers));
+    await page.waitForSelector(".cd-permmodal [data-perm='pa3risk'] [data-perm-choice]", { timeout: 15000 });
+    assert.deepEqual(await words(risk), ["Allow once", "Deny"]);
+    assert.match(await risk.textContent(), /High-risk step in Coder’s browser:\s*Click "Delete account" \(a permanent deletion\)/);
+    await risk.locator("[data-perm-choice='yes']").click();
+    for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa3risk"); i++) await new Promise((ok) => setTimeout(ok, 50));
+    assert.ok(answers.some((a) => a.pid === "pa3risk" && a.choice === "yes"), JSON.stringify(answers));
+    await page.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 10000 });
     // The setting, inside the existing Settings window.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector("#cdSetBrowser", { timeout: 10000 });

@@ -33,7 +33,7 @@ async function toWriting(p) {
 }
 
 for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
-  test(`SM1 ${name}: Coder's answer comes in word by word as it is written, with a soft cursor and "Writing · Ns · ↓ tokens"; the answer takes the words' place in the same node`, skip, async () => {
+  test(`SM1 ${name}: Coder's answer comes in word by word as it is written, with a soft cursor and no time or token line over the box (2026-12-12); the answer takes the words' place in the same node`, skip, async () => {
     const { browser, p, errors } = await site(chromium, { W, H });
     try {
       await p.evaluate(PROBE);
@@ -44,7 +44,7 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
       const first = await p.evaluate(() => document.querySelector("#cdDraft").textContent.length);
       assert.ok(first < ANSWER.length / 4, "only the first words so far: " + first);
       assert.equal(await p.evaluate(() => document.querySelector("#cdDraft").classList.contains("is-writing")), true, "the soft cursor while it writes");
-      assert.match((await p.locator(".cd-turnline").innerText()).replace(/\s+/g, " "), /^Writing · \d+s · ↓ \d+ tokens$/);
+      assert.equal(await p.locator(".cd-turnline").count(), 0, "no line over the box (owner, 2026-12-12)");
       const node = await p.evaluateHandle(() => document.querySelector("#cdDraft"));
       for (let k = 9; k <= words.length; k += 6) { await draftTo(p, k); await p.waitForTimeout(80); }
       await draftTo(p, words.length);
@@ -53,7 +53,7 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
       const steps = await p.evaluate(() => { const d = window.__probe.draft; let m = 0; for (let i = 1; i < d.length; i++) if (d[i - 1] >= 0 && d[i] > d[i - 1]) m = Math.max(m, d[i] - d[i - 1]); return m; });
       assert.ok(steps > 0 && steps < 80, "the words grew smoothly: largest step " + steps);
       await p.evaluate(() => window.__next());
-      await p.waitForFunction(() => !document.querySelector("#cdDraft") && !document.querySelector(".cd-turnline"), null, { timeout: 10000 });
+      await p.waitForFunction(() => !document.querySelector("#cdDraft") && !document.querySelector("#cdStop"), null, { timeout: 10000 });
       assert.equal(await p.evaluate((n) => n.isConnected && n.classList.contains("cd-ai") && !n.classList.contains("is-writing"), node), true, "the answer is the same node the words were in: nothing blinks");
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
@@ -77,7 +77,7 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
       await p.locator("#cdDraft").waitFor({ timeout: 5000 });
       await p.evaluate(() => window.__next());
       await p.evaluate(() => window.__next());
-      await p.waitForFunction(() => !document.querySelector(".cd-turnline"), null, { timeout: 15000 });
+      await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
       assert.equal(await p.evaluate(() => window.__probe.removed), 0, "no message node was taken out of the chat");
       assert.equal(await p.evaluate(() => window.__before.every((n) => n.isConnected)), true, "the earlier messages are the same nodes");
       assert.equal(await p.evaluate((n) => n.isConnected, mine), true, "your message is the node shown when you sent it");
@@ -109,19 +109,18 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
     } finally { await browser.close(); }
   });
 
-  test(`SM4 ${name}: the turn's timer counts up smoothly and never resets, even with the runner's clock ahead of the page's`, skip, async () => {
+  test(`SM4 ${name}: the steps line's timer (the only one since 2026-12-12) counts up smoothly and never resets, even with the runner's clock ahead of the page's`, skip, async () => {
     const { browser, p, errors } = await site(chromium, { W, H, skew: 1700 });
     try {
       await p.evaluate(PROBE);
       await send(p);
-      await p.locator(".cd-turnline").waitFor({ timeout: 5000 });
+      await p.locator(".cd-sf-live [data-work-from]").first().waitFor({ timeout: 5000 }); // (the steps line's timer: the line over the box is gone, 2026-12-12)
       for (let i = 0; i < 2; i++) { await p.waitForTimeout(900); await p.evaluate(() => window.__next()); }
       for (let k = 3; k <= 30; k += 3) { await draftTo(p, k); await p.waitForTimeout(100); }
       await p.waitForTimeout(1200);
       const t = await p.evaluate(() => window.__probe.timer);
       assert.ok(t.length > 20);
       for (let i = 1; i < t.length; i++) { assert.ok(t[i] >= t[i - 1], "never back: " + t.slice(Math.max(0, i - 3), i + 2)); assert.ok(t[i] - t[i - 1] <= 1, "never skips"); }
-      assert.ok(t[t.length - 1] >= 3, "counted the whole turn: " + t[t.length - 1]);
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
   });

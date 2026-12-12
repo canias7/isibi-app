@@ -212,56 +212,56 @@ async function cardPage(browser) {
 }
 const answersSoon = async (answers, n = 1) => { for (let i = 0; i < 60 && answers.length < n; i++) await wait(50); return answers.map((a) => a.choice); };
 
-test("DE5 Esc in the empty box denies the waiting card without clicking it; Esc with text in the box does not (the box keeps its own)", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
+// (2026-12-12, permmodal-1212: the ask is a window over the app; the box behind takes no focus or text while it waits, so the
+// keys always reach the ask: Esc opens its No box and Esc again says No; Enter allows; Cmd/Ctrl+Enter always.)
+const tryBox = (page) => page.evaluate(() => document.querySelector("#cdIn").focus());
+const escNo = async (page) => { await page.keyboard.press("Escape"); await wait(250); if (await page.locator(".cd-permmodal [data-perm-tell]").count()) await page.keyboard.press("Escape"); };
+
+test("DE5 Esc with the box clicked denies the waiting ask in its window (Esc opens the No box, Esc again says No); the box takes no text meanwhile", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     let { page, answers, errors } = await cardPage(browser);
-    await page.click("#cdIn");
+    await page.waitForSelector(".cd-permmodal .cd-pl.is-live");
+    await tryBox(page);
     await page.keyboard.type("wait");
-    await page.keyboard.press("Escape");
-    await wait(400);
-    assert.deepEqual(answers, [], "typing in the box: Esc is the box's");
-    assert.equal(await page.inputValue("#cdIn"), "wait");
-    await page.fill("#cdIn", "");
-    await page.keyboard.press("Escape");
+    assert.equal(await page.inputValue("#cdIn"), "", "the box behind the window takes no text");
+    assert.deepEqual(answers, []);
+    await escNo(page);
     assert.deepEqual(await answersSoon(answers), ["no"]);
     assert.equal(answers[0].pid, "pkey1234");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("DE6 Enter in the empty box allows the waiting card, Cmd/Ctrl+Enter always; with text in the box while Coder works Enter queues the message and the card stays (2026-12-01); Esc with nothing focused denies", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
+test("DE6 with the box clicked, Enter allows the ask, Cmd/Ctrl+Enter always; text cannot be typed or queued while it waits (2026-12-12); Esc with nothing focused denies", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     {
       const { page, answers } = await cardPage(browser);
-      await page.click("#cdIn");
+      await tryBox(page);
       await page.keyboard.press("Enter");
       assert.deepEqual(await answersSoon(answers), ["yes"]);
     }
     {
       const { page, answers } = await cardPage(browser);
-      await page.click("#cdIn");
+      await tryBox(page);
       await page.keyboard.press("Control+Enter");
       assert.deepEqual(await answersSoon(answers), ["always"]);
     }
     {
-      // (Changed 2026-12-01, the owner's live bug: "thanks" + Enter answered the card as "Denied: thanks". While Coder's job
-      // runs, Enter with text queues the message, as Claude Code's, and the card is answered only on the card. Never Allow.)
       const { page, answers, messages } = await cardPage(browser);
-      await page.click("#cdIn");
+      await tryBox(page);
       await page.keyboard.type("use yarn instead");
-      await page.keyboard.press("Enter");
-      for (let i = 0; i < 60 && !messages.length; i++) await wait(50);
+      assert.equal(await page.inputValue("#cdIn"), "");
       await wait(300);
-      assert.deepEqual(answers, [], "the box's own Enter with text never answers the card, never Allow");
-      assert.deepEqual(messages.map((x) => x.text), ["use yarn instead"], "it is queued for Coder");
-      assert.equal(await page.locator(".cd-pl.is-live").count(), 1, "the card stays live");
+      assert.deepEqual(messages, [], "nothing is queued while the ask waits");
+      assert.equal(await page.locator(".cd-permmodal .cd-pl.is-live").count(), 1, "the ask still waits");
+      assert.ok(answers.every((a) => a.choice !== "yes" && a.choice !== "always"), "typing never allows");
     }
     {
       const { page, answers } = await cardPage(browser);
       await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
-      await page.keyboard.press("Escape");
+      await escNo(page);
       assert.deepEqual(await answersSoon(answers), ["no"]);
     }
   } finally { await browser.close(); }

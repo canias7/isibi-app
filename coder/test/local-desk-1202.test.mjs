@@ -17,7 +17,7 @@ test("LD1 the page: the bridge, the head's buttons only in a local chat on this 
   assert.match(ui, /const deskOk = \(p\) => !!\(DESKTOP_DESK && !GLOOPY && p && p\.where === 'local' && localHere\(p\) && p\.folder\);/);
   assert.match(ui, /localStorage\.getItem\('gf_local_notify'\) !== '0'/, "on unless turned off");
   assert.match(ui, /if \(justEnded && S\.project && S\.project\.where === 'local' && DESKTOP_APP && localNotifyOn\(\) && !\(document\.visibilityState === 'visible' && document\.hasFocus\(\)\)/);
-  for (const c of ["#gfApp.has-term {", "#gfApp.has-browser {", "#gfApp .cd-desk-menu {", "body:has(#gfApp) .cd-brw .cd-desk-srv {", "#gfApp .cd-desk-card {"]) assert.ok(css.includes(c), c);
+  for (const c of ["#gfApp.has-term {", "#gfApp.has-browser {", "#gfApp .cd-desk-menu {", "body:has(#gfApp) .cd-brw .cd-desk-srv {", "#gfApp .cd-pvrow {"]) assert.ok(css.includes(c), c);
   const words = (ui.match(/function deskHeadHTML[\s\S]*?\n  function lprWire/) || [""])[0];
   assert.ok(words.length > 1000);
   assert.doesNotMatch(words, /Claude|Anthropic/);
@@ -231,6 +231,23 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     assert.equal(await p.textContent("#cdBrowser .cd-bw-title"), "Closed↻✕");
     for (const gone of ["[data-bn=back]", "[data-bn=forward]", "#cdBrwSize", ".cd-bw-name"]) assert.equal(await p.$("#cdBrowser " + gone), null, gone);
     await shot(p, "2b-browser-window.png");
+    // EXPAND (owner, 2026-12-12): the button next to reload makes it take the chat area; the same button, or Esc, puts it back.
+    const pr = () => p.$eval("#cdBrowser", (e) => { const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
+    const small = await pr();
+    if (process.env.BRW_SHOT) await p.screenshot({ path: process.env.BRW_SHOT + "/9-browser-normal.png" });
+    await p.click("#cdBrwBig");
+    await p.waitForSelector("#cdBrowser.is-big");
+    const big = await pr();
+    assert.ok(big.w > small.w + 200, JSON.stringify([small, big]));
+    assert.equal(await p.getAttribute("#cdBrwBig", "aria-pressed"), "true");
+    for (const k of ["#cdBrwUrl", "#cdBrwMore", "[data-bn=reload]", "#cdBrwClose"]) assert.ok(await p.isVisible("#cdBrowser " + k), k);
+    assert.ok(await p.evaluate(() => window.__calls.filter((c) => c[0] === "paneBounds").length > 0));
+    if (process.env.BRW_SHOT) await p.screenshot({ path: process.env.BRW_SHOT + "/9b-browser-expanded.png" });
+    await p.keyboard.press("Escape");
+    await p.waitForSelector("#cdBrowser:not(.is-big)");
+    assert.deepEqual(await pr(), small);
+    await p.click("#cdBrwBig"); await p.waitForSelector("#cdBrowser.is-big");
+    await p.click("#cdBrwBig"); await p.waitForSelector("#cdBrowser:not(.is-big)");
     await p.click("#cdBrwMore");
     await p.waitForSelector("[data-desk=pv-start][data-desk-name=web]");
     await shot(p, "3-browser-servers.png");
@@ -241,6 +258,20 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     assert.match(await p.textContent("#cdBrwMenu"), /web · localhost:3001/);
     await p.waitForSelector(".cd-desk-card");
     await shot(p, "4-browser-running.png");
+    // THE PREVIEW ROW (owner-approved 2026-12-12): globe in a soft square, "web is running" over its address, "Open ›"; the
+    // whole row is one button that opens the browser at that address.
+    const row = p.locator(".cd-composewrap .cd-pvrow");
+    assert.equal(await row.evaluate((e) => e.tagName + "|" + e.dataset.desk + "|" + e.dataset.deskName), "BUTTON|pv-open|web");
+    assert.equal(await row.locator(".cd-pvrow-t b").innerText(), "web is running");
+    assert.equal(await row.locator(".cd-pvrow-t .cd-ell").innerText(), "localhost:3001");
+    assert.equal(await row.locator(".cd-pvrow-go").innerText(), "Open ›");
+    assert.equal(await row.locator(".cd-pvrow-ic svg circle").count(), 1, "the globe");
+    const st = await row.evaluate((e) => { const c = getComputedStyle(e), i = getComputedStyle(e.querySelector(".cd-pvrow-ic")); return [c.width, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor, c.paddingTop, c.paddingLeft, i.width, i.backgroundColor, i.borderTopLeftRadius, getComputedStyle(e.querySelector(".cd-pvrow-go")).color]; });
+    assert.deepEqual(st, ["360px", "rgb(233, 230, 224)", "12px", "rgba(0, 0, 0, 0)", "10px", "12px", "30px", "rgb(240, 237, 232)", "8px", "rgb(95, 90, 82)"]);
+    if (process.env.PVROW_SHOT) await p.screenshot({ path: process.env.PVROW_SHOT });
+    const before = await p.evaluate(() => window.__calls.length);
+    await row.click();
+    await p.waitForFunction((n) => window.__calls.slice(n).some((c) => /preview|paneNav/.test(c[0])), before);
     await p.click("#cdBrwMenu [data-desk=pv-stop][data-desk-name=web]");
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "previewStop"));
     assert.deepEqual(errors, []);

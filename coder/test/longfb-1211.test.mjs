@@ -140,33 +140,22 @@ test("LF2 Esc in the No field just says No", skip, async () => {
   } finally { await browser.close(); }
 });
 
-test("LF3 a long Denied clamps to 3 lines with Show more / Show less, keeps newlines", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
+test("LF3 a long No with new lines goes whole with the answer; no Denied card stays (2026-12-12, the ask is a window): the step shows as not run and the next ask waits in its window", skip, async () => {
   const browser = await chromium.launch();
   try {
     const s = await site(browser); const { p, errors } = s;
     const t = await openTell(s);
     await t.fill(LONG);
     await t.press("Enter");
-    await p.waitForSelector('.cd-pl.is-done[data-perm="p1"] .cd-pl-denied');
-    const d = p.locator('.cd-pl[data-perm="p1"] .cd-pl-denied');
-    const dt = d.locator(".cd-pl-dt");
-    const lh = 22;
-    assert.ok(Math.abs((await dt.boundingBox()).height - 3 * lh) <= 2, "3 lines: " + (await dt.boundingBox()).height);
-    const more = d.locator("[data-deny-more]");
-    assert.equal(await more.innerText(), "Show more");
-    assert.equal(await more.evaluate((el) => getComputedStyle(el).color), "rgb(10, 108, 116)");
-    assert.match(await more.evaluate((el) => getComputedStyle(el).textDecorationLine), /underline/);
-    // Wrapped lines line up under the text, not under the ✕.
-    const [x, tb] = await Promise.all([d.locator(".cd-pl-x").boundingBox(), dt.boundingBox()]);
-    assert.ok(tb.x > x.x + x.width, "text starts right of the ✕");
+    await p.waitForSelector('.cd-permmodal .cd-pl.is-live[data-perm="p2"]', { timeout: 15000 });
+    const a = await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2]);
+    assert.equal(a.choice, "no");
+    assert.equal(a.comment, LONG);
+    assert.equal(await p.locator('.cd-pl[data-perm="p1"], .cd-pl-denied, [data-deny-more]').count(), 0, "nothing of the denied ask stays");
+    const chat = await p.evaluate(() => { const c = document.querySelector("#gfApp").cloneNode(true); c.querySelectorAll(".cd-permmodal").forEach((m) => m.remove()); return c.innerText; });
+    assert.match(chat, /notes\.txt/, "the denied step shows");
+    assert.doesNotMatch(chat, /And one more line\./, "the words are not drawn as a card");
     if (process.env.LONGFB_SHOT) await p.screenshot({ path: process.env.LONGFB_SHOT });
-    await more.click();
-    const open = p.locator('.cd-pl[data-perm="p1"] .cd-pl-dt');
-    assert.ok((await open.boundingBox()).height > 4 * lh, "expanded");
-    assert.match(await open.innerText(), /project\.\nAnd one more line\./);
-    assert.equal(await p.locator('.cd-pl[data-perm="p1"] [data-deny-more]').innerText(), "Show less");
-    await p.click('.cd-pl[data-perm="p1"] [data-deny-more]');
-    assert.ok(Math.abs((await p.locator('.cd-pl[data-perm="p1"] .cd-pl-dt').boundingBox()).height - 3 * lh) <= 2);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

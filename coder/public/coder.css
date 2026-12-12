@@ -66,7 +66,7 @@
 
 /* The box to write in. */
 .cd-compose { display: flex; flex-direction: column; gap: 4px; max-width: 760px; width: calc(100% - 40px); margin: 6px auto 18px; box-sizing: border-box; background: #fff; border: 1px solid #e0dbd2; border-radius: 16px; padding: 10px 8px 8px 14px; box-shadow: 0 1px 2px rgba(13,27,42,.04), 0 4px 16px rgba(13,27,42,.04); }
-.cd-compose:focus-within { border-color: #0d1b2a; }
+.cd-compose:focus-within { border-color: #d3cec5; } /* (quiet, owner 2026-12-12: no thick black border while typing) */
 .cd-compose textarea { border: 0; outline: none; resize: none; background: transparent; font: 14px/1.5 Inter, system-ui, sans-serif; color: #0d1b2a; padding: 2px 0; max-height: 200px; }
 .cd-compose textarea::placeholder { color: #a8a39b; }
 .cd-compose textarea.has-suggest::placeholder { color: #8f8a82; }
@@ -236,9 +236,9 @@
 .cd-chip button { border: 0; background: none; color: #8a857d; cursor: pointer; font-size: 15px; line-height: 1; }
 /* Slash commands: the menu above the box. */
 .cd-composewrap { position: relative; }
-.cd-localnote { color: #6b7280; font-size: 13px; background: #f3f1ed; border-radius: 10px; padding: 8px 12px; white-space: pre-wrap; }
+.cd-localnote { color: #8a8884; font-size: 13px; line-height: 1.5; background: transparent; border-radius: 0; padding: 2px 0; margin: 2px 0 6px; white-space: pre-wrap; } /* (a muted step-style line, not a bar: owner 2026-12-12) */
 /* A hook that ended the turn (the reference app: "the reason appears in the chat as a warning line"), and a hook's statusMessage. */
-.cd-localnote.cd-note-warn { color: #92400e; background: #fef3c7; }
+.cd-localnote.cd-note-warn { color: #92400e; background: transparent; }
 /* A personal file or memory Coder saved or deleted from the chat (2026-12-02): a small card. */
 .cd-localnote.cd-savecard { display: block; width: fit-content; color: #374151; background: #fff; border: 1px solid #e5e1d8; padding: 6px 12px; }
 .cd-localnote.cd-savecard.cd-note-warn { color: #92400e; background: #fef3c7; border-color: #fde68a; }
@@ -2364,9 +2364,14 @@ body:has(#gfApp) .cd-tp.is-float, #gfApp .cd-bw.cd-bw-local.is-dock, #gfApp .cd-
 #gfApp .cd-desk-menu { left: auto; right: 0; min-width: 180px; }
 #gfApp .cd-desk-menu i { display: inline-block; width: 16px; font-style: normal; color: #8a8378; font-size: 11.5px; }
 #gfApp .cd-desk-cards { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-#gfApp .cd-desk-card { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 8px 6px 12px; border: 1px solid #e0dbd2; border-radius: 10px; background: #fff; font-size: 13px; }
-#gfApp .cd-desk-card .cd-ell { color: #6b6459; min-width: 0; }
-#gfApp .cd-desk-card button { border: 1px solid #0d1b2a; background: #0d1b2a; color: #fff; border-radius: 7px; padding: 3px 10px; font: 600 12px Inter, system-ui, sans-serif; cursor: pointer; }
+#gfApp .cd-pvrow { display: flex; align-items: center; gap: 10px; width: 360px; max-width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #e9e6e0; border-radius: 12px; background: transparent; font: 13px/1.35 Inter, system-ui, sans-serif; color: #1f1e1d; text-align: left; cursor: pointer; }
+#gfApp .cd-pvrow:hover { background: rgba(0,0,0,.02); }
+#gfApp .cd-pvrow:focus-visible { outline: 2px solid #0a6c74; outline-offset: 2px; }
+#gfApp .cd-pvrow-ic { flex: none; width: 30px; height: 30px; border-radius: 8px; background: #f0ede8; color: #5f5a52; display: flex; align-items: center; justify-content: center; }
+#gfApp .cd-pvrow-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#gfApp .cd-pvrow-t b { font-weight: 500; }
+#gfApp .cd-pvrow-t .cd-ell { color: #8a8884; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-pvrow-go { flex: none; color: #5f5a52; font-size: 13px; }
 #gfApp .cd-desk-dot, body:has(#gfApp) .cd-brw .cd-desk-dot { width: 8px; height: 8px; border-radius: 50%; background: #c9c2b6; flex: none; }
 #gfApp .cd-desk-dot.on, body:has(#gfApp) .cd-brw .cd-desk-dot.on { background: #2f9e5b; }
 #gfApp .cd-desk-none { display: block; padding: 6px 8px; font-size: 12.5px; color: #6b6459; }
@@ -3000,6 +3005,12 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* The step fold while working, the summary's counts, the turn's file rows (2026-12-11, the step-fold video). */
 #gfApp .cd-sf-live { color: #8a8884; font-size: 13px; line-height: 1.5; margin: 2px 0 6px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 #gfApp .cd-sf-live .cd-boot-s { color: #8a8884; }
+#gfApp .cd-sf-livetog { all: unset; display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; cursor: pointer; color: inherit; font: inherit; }
+#gfApp .cd-sf-livetog .cd-sf-sh { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sf-livetog:focus-visible { outline: 2px solid #0a6c74; outline-offset: 2px; border-radius: 4px; }
+#gfApp .cd-sf-livebox { margin: 0 0 8px; }
+#gfApp .cd-sf-row.is-running .cd-sf-rh { cursor: default; }
+#gfApp .cd-sf-runw { color: #8a8884; }
 #gfApp .cd-sf-sh { background: linear-gradient(90deg, #8a8884 0%, #8a8884 40%, #e0ddd8 50%, #8a8884 60%, #8a8884 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: cd-sf-sh 1.6s linear infinite; }
 @keyframes cd-sf-sh { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 @media (prefers-reduced-motion: reduce) { #gfApp .cd-sf-sh { animation: none; color: #8a8884; background: none; } }
@@ -3052,6 +3063,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-head .cd-hbtn.cd-term-btn.is-sel { width: 30px; height: 28px; border-radius: 7px; background: #e6e3de; color: #1f1d1a; }
 /* The Browser docked on the right, full height, like the terminal pane; the chat narrows to its left. */
 #gfApp .cd-bw.cd-bw-local.is-dock { z-index: 30; }
+#gfApp .cd-bw.cd-bw-local.is-big { z-index: 45; box-shadow: 0 14px 44px rgba(0,0,0,.16); }
+#gfApp .cd-brw-big svg { display: block; }
 #gfApp .cd-bw.cd-bw-local.is-dock .cd-web-st.is-work i { background: #2f9e5b; }
 /* The Browser's header (owner, 2026-12-12, mock 44f): globe · address bar with "● Live" inside · ↻ · ×. */
 #gfApp .cd-bw-local .cd-brw-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #fff; border-bottom: 0; cursor: default; }
@@ -3241,8 +3254,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl-pendin { resize: none; }
 #gfApp .cd-sf-live.cd-nl-clonestep { margin: 2px 0 6px; gap: 4px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #8a8884; }
 /* The timer line's room, kept while no turn runs, so the chat's height never changes at a turn's end. */
-#gfApp .cd-turnhold { font-size: 13px; margin: 0 0 6px 4px; visibility: hidden; }
-#gfApp .cd-turnhold::before { content: "\00a0"; }
 #gfApp .cd-nl-pendpicks { min-height: 28px; }
 
 /* ASKS AS A WINDOW IN THE MIDDLE (owner-approved 2026-12-12, mockup permmock/float): the same card, about 1.3 times its

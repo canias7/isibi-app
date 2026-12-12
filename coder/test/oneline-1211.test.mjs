@@ -110,7 +110,7 @@ test("OL2 page: words replaced on one line across 3 steps, timer never resets, s
     const t = Date.now();
     while (Date.now() - t < 12000) {
       // One read of the page at one moment: the live line can end between two separate reads (a busy machine, the deploy of 2026-12-11).
-      const now = await p.evaluate(() => { const L = document.querySelectorAll(".cd-log .cd-sf-live"), l = L[0];
+      const now = await p.evaluate(() => { const L = document.querySelectorAll(".cd-log .cd-sf-live:not(.cd-thinkline)"), l = L[0];
         const sh = l && l.querySelector(".cd-sf-sh"), bs = l && l.querySelector(".cd-boot-s");
         return { n: L.length, sums: document.querySelectorAll(".cd-log .cd-sf-sum").length, w: sh ? sh.innerText.trim() : null, s: bs ? bs.innerText : null }; });
       const n = now.n, sums = now.sums;
@@ -125,7 +125,7 @@ test("OL2 page: words replaced on one line across 3 steps, timer never resets, s
     for (let i = 1; i < secs.length; i++) assert.ok(secs[i] >= secs[i - 1], "timer monotonic " + secs.join(","));
     assert.ok(secs[secs.length - 1] >= 3, "timer counts across steps " + secs.join(","));
     await p.locator(".cd-ai", { hasText: "42 files" }).waitFor();
-    assert.equal(await p.locator(".cd-log .cd-sf-live").count(), 0);
+    assert.equal(await p.locator(".cd-log .cd-sf-live:not(.cd-thinkline)").count(), 0);
     assert.equal(await p.locator(".cd-log .cd-wfc").count(), 0, "no workflow card");
     const sum = p.locator(".cd-log .cd-sf-sum");
     assert.equal(await sum.count(), 1);

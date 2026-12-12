@@ -118,12 +118,11 @@ async function site(browser, o = {}) {
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
   await p.click('.gf-item[data-chat="local-shop4"]');
   await p.waitForSelector("#cdIn");
-  // The Changes card is up with the folder's first numbers (+6: README.md +2 and four files of one line).
-  await p.waitForFunction(() => { const c = document.querySelector("#cdLpr .cd-lpr-counts"); return !!c && c.textContent.trim() === "+6"; }, null, { timeout: 15000 });
+  // The folder's changes have been looked at (no card in the chat for them since 2026-12-12).
+  await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/git/changes"), null, { timeout: 15000 });
   return { p, errors };
 }
 const T = { timeout: 15000 };
-const counts = (p, want) => p.waitForFunction((w) => { const c = document.querySelector("#cdLpr .cd-lpr-counts"); return !!c && c.textContent.replace(/\s+/g, " ").trim() === w; }, want, T);
 const asked = (p) => p.evaluate(() => window.__calls.filter((c) => c[1] === "/git/changes").length);
 const askedMore = (p, n) => p.waitForFunction((k) => window.__calls.filter((c) => c[1] === "/git/changes").length > k, n, T);
 const listGone = (p) => p.waitForFunction(() => !document.querySelector(".cd-composewrap .cd-mention") && document.querySelector("#cdIn").value === "", null, { timeout: 5000 });
@@ -165,13 +164,10 @@ test("PF3 the other commands that send nothing to the AI leave no list either: /
   } finally { await browser.close(); }
 });
 
-test("PF4 the Changes card follows files changed outside Coder: on the window's focus, on its timer, and when the diff opens and closes; the same answer touches nothing; the message box is never redrawn and keeps the keyboard", skip, async () => {
+test("PF4 the folder's changes are looked at again on the window's focus and on a gentle timer, and the chat shows no Changes card for them (2026-12-12): nothing in the chat or the message box is redrawn and the box keeps the keyboard", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    // A message half typed, the cursor in the middle of it.
-    // Let the page finish its own first loads before watching it (on a busy test machine a late
-    // first-load addition was counted as a redraw: the deploy of 2026-12-11).
     await p.waitForLoadState("networkidle");
     await p.fill("#cdIn", "half a message");
     await p.evaluate(() => {
@@ -183,44 +179,22 @@ test("PF4 the Changes card follows files changed outside Coder: on the window's 
     });
     const box = () => p.evaluate(() => { const i = document.querySelector("#cdIn"); return { kept: i.__kept === true, focus: document.activeElement === i, value: i.value, at: i.selectionStart, mut: window.__mut.root }; });
     const KEPT = { kept: true, focus: true, value: "half a message", at: 4, mut: 0 };
-
-    // 1. The window gets the keyboard back and nothing changed: asked, and nothing on the page is touched.
     let n = await asked(p);
     await p.evaluate(() => window.dispatchEvent(new Event("focus")));
     await askedMore(p, n);
-    assert.deepEqual(await p.evaluate(() => window.__mut), { root: 0, panel: 0 }, "the same answer redraws nothing: " + (await p.evaluate(() => window.__mutWhat.join(", "))));
     assert.deepEqual(await box(), KEPT);
-
-    // 2. A file edited from a terminal, then the window gets the keyboard back: the card alone is put in again.
     await p.evaluate(() => window.__set(3, 1));
+    n = await asked(p);
     await p.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await counts(p, "+7 −1");
-    assert.equal(await p.evaluate(() => document.querySelector("#cdLpr .cd-lpr-files li span").textContent.replace(/\s+/g, " ").trim()), "+3 −1", "README.md's own numbers");
-    assert.deepEqual(await box(), KEPT, "the chat was not drawn again; the box, its text, cursor and focus are as they were");
-    assert.ok((await p.evaluate(() => window.__mut.panel)) > 0);
-
-    // 3. Nothing pressed at all: the timer finds the next change while the chat is on screen.
+    await askedMore(p, n);
     assert.deepEqual(await p.evaluate(() => window.__ticks.filter((t) => t.ms === 5000).length), 1, "one gentle timer");
     await p.evaluate(() => window.__set(5, 1));
-    await counts(p, "+9 −1");
+    n = await asked(p);
+    await askedMore(p, n);
+    assert.equal(await p.$("#cdLpr, .cd-lpr"), null, "no Changes card in the chat");
+    assert.deepEqual(await p.evaluate(() => window.__mut), { root: 0, panel: 0 }, "nothing redrawn: " + (await p.evaluate(() => window.__mutWhat.join(", "))));
     assert.deepEqual(await box(), KEPT);
-
-    // 4. No runner is ever started by a look, and never two looks at once.
     assert.equal(await p.evaluate(() => window.__calls.filter((c) => c[0] === "START").length), 0);
-
-    // 5. The diff opened, then closed: each looks again. (The timer is stopped here, so only they can.)
-    await p.evaluate(() => { for (const t of window.__ticks) if (t.ms === 5000) clearInterval(t.id); });
-    await p.evaluate(() => window.__set(7, 2));
-    await p.click("#cdLpr .cd-lpr-counts");
-    await p.waitForFunction(() => { const h = document.querySelector("#cdLprDiff .cd-lpr-fhead"); return !!h && h.textContent.replace(/\s+/g, " ").includes("+7 −2"); }, null, T);
-    await counts(p, "+11 −2");
-    await p.evaluate(() => window.__set(8, 2));
-    await p.click("#cdLprDiff .cd-lpr-x");
-    await p.waitForFunction(() => !document.querySelector("#cdLprDiff"), null, T);
-    await counts(p, "+12 −2");
-    assert.equal(await p.evaluate(() => document.querySelector("#cdIn").value), "half a message", "the half typed message is still there");
-
-    // 6. A page over the chat (Settings and the like), or a hidden window: no look.
     await p.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); });
     n = await asked(p);
     await p.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -276,41 +250,4 @@ test("PF5 the round Browser button never sits on the open diff: it stays to the 
   } finally { await browser.close(); }
 });
 
-test("PF6 an unsent line comment can be dropped: Escape in its box, or Cancel; the diff stays open with the keyboard, nothing is saved, and Escape with no box open still closes the diff", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await site(browser);
-    await p.click('#cdLpr [data-lpr-file="README.md"]');
-    await p.waitForSelector("#cdLprDiff .cd-lpr-dl.a");
-    const state = () => p.evaluate(() => ({ box: !!document.querySelector("#cdLprIn"), diff: !!document.querySelector("#cdLprDiff"), saved: document.querySelectorAll(".cd-lpr-cbox.done").length, send: !!document.querySelector(".cd-lpr-send"), focus: document.activeElement && document.activeElement.id }));
-    // Escape while typing.
-    await p.click('#cdLprDiff .cd-lpr-dl.a');
-    await p.waitForFunction(() => document.activeElement && document.activeElement.id === "cdLprIn", null, T);
-    await p.keyboard.type("draft comment, not sent");
-    assert.equal(await p.evaluate(() => document.querySelector(".cd-lpr-cbox .hint").textContent.includes("Esc to cancel")), true, "the box says so");
-    if (SHOTS) await p.screenshot({ path: join(SHOTS, "4-comment-box-with-cancel.png") });
-    await p.keyboard.press("Escape");
-    await p.waitForFunction(() => !document.querySelector("#cdLprIn"), null, { timeout: 5000 });
-    assert.deepEqual(await state(), { box: false, diff: true, saved: 0, send: false, focus: "cdLprDiff" });
-    // The same line again: an empty box, the old words are gone.
-    await p.click('#cdLprDiff .cd-lpr-dl.a');
-    await p.waitForFunction(() => document.activeElement && document.activeElement.id === "cdLprIn", null, T);
-    assert.equal(await p.inputValue("#cdLprIn"), "");
-    // Cancel, with one comment already added.
-    await p.keyboard.type("keep this one"); await p.keyboard.press("Enter");
-    await p.waitForFunction(() => document.querySelectorAll(".cd-lpr-cbox.done").length === 1 && !document.querySelector("#cdLprIn"), null, T);
-    await p.click('#cdLprDiff .cd-lpr-dl.d');
-    await p.waitForFunction(() => document.activeElement && document.activeElement.id === "cdLprIn", null, T);
-    await p.keyboard.type("second thoughts");
-    const cancel = await p.evaluate(() => { const b = document.querySelector(".cd-lpr-cbox .cd-lpr-cancel"), r = b.getBoundingClientRect(), c = b.closest(".cd-lpr-cbox").getBoundingClientRect(); return { text: b.textContent, inside: r.left >= c.left && r.right <= c.right && r.top >= c.top && r.bottom <= c.bottom, shown: r.width > 0 && r.height > 0 }; });
-    assert.deepEqual(cancel, { text: "Cancel", inside: true, shown: true });
-    await p.click(".cd-lpr-cbox .cd-lpr-cancel");
-    await p.waitForFunction(() => !document.querySelector("#cdLprIn"), null, T);
-    assert.deepEqual(await state(), { box: false, diff: true, saved: 1, send: true, focus: "cdLprDiff" }, "the added comment stays; only the unsent one went");
-    // Escape with no box open keeps its meaning: the diff closes. The added comment is kept for when it opens again.
-    await p.keyboard.press("Escape");
-    await p.waitForFunction(() => !document.querySelector("#cdLprDiff"), null, T);
-    assert.equal(await p.evaluate(() => window.__calls.filter((c) => c[1] === "/turn").length), 0, "nothing was sent");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
+// (PF6, an unsent line comment in the Changes card diff, went with the card on 2026-12-12: that diff had no other way in.)

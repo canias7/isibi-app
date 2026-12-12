@@ -294,7 +294,7 @@ const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.BROWSER_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-test("BG7 page: the site card (Allow once, Allow for this chat, Deny) and the plan card, answered", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
+test("BG7 page: the site ask and the browser plan ask come one window at a time (2026-12-12): the plan shows once the site is answered, both answered", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const events = [{ type: "user", text: "Check the shop" },
@@ -323,20 +323,28 @@ test("BG7 page: the site card (Allow once, Allow for this chat, Deny) and the pl
     await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfRecents [data-chat='c1']", { timeout: 15000 });
     await page.click("#gfRecents [data-chat='c1']");
-    await page.waitForSelector("[data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
+    await page.waitForSelector(".cd-permmodal [data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const site = page.locator("[data-perm='pa1site']");
     assert.deepEqual((await site.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Yes", "No, and tell Coder what to do differently"]);
     assert.match(await site.textContent(), /Browser\s*shop\.example/);
+    assert.equal(await page.locator(".cd-permmodal").count(), 1, "one window at a time");
+    assert.equal(await page.locator("[data-perm='pa2plan']").count(), 0, "the plan waits behind the site ask");
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "browser-gaps-1130-site-card.png") });
+    await site.locator("[data-perm-choice='yes']").click();
+    for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa1site"); i++) await new Promise((ok) => setTimeout(ok, 50));
+    assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "yes"), JSON.stringify(answers));
+    // The next ask shows once this one is answered.
+    await page.waitForSelector(".cd-permmodal [data-perm='pa2plan'] [data-perm-choice]", { timeout: 15000 });
     const plan = page.locator("[data-perm='pa2plan']");
     assert.deepEqual((await plan.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Approve plan", "Deny"]);
     assert.match(await plan.textContent(), /news\.example, docs\.example/);
     assert.match(await plan.textContent(), /1\. Open the news/);
-    for (const t of [await site.textContent(), await plan.textContent()]) assert.doesNotMatch(t, /Claude|Anthropic/);
-    if (SHOTS) await page.locator("#gfApp").screenshot({ path: path.join(SHOTS, "browser-gaps-1130-site-card.png") });
-    await site.locator("[data-perm-choice='yes']").click();
-    await page.waitForFunction(() => true);
-    await new Promise((ok) => setTimeout(ok, 400));
-    assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "yes"), JSON.stringify(answers));
+    assert.equal(await page.locator("[data-perm='pa1site']").count(), 0, "the answered ask left nothing");
+    for (const t of [await plan.textContent()]) assert.doesNotMatch(t, /Claude|Anthropic/);
+    await plan.locator("[data-perm-choice]").first().click();
+    for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa2plan"); i++) await new Promise((ok) => setTimeout(ok, 50));
+    assert.ok(answers.some((a) => a.pid === "pa2plan" && a.choice !== "no"), JSON.stringify(answers));
+    await page.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 10000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

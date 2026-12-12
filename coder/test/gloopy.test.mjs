@@ -350,7 +350,7 @@ test("GL12 the job loop: the browser is Coder's service's (deps.browser), offere
 test("GL13 the chat shows a browser step with its own icon, its words while it works, and what it did once done", async () => {
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, / browser: 'M3 5a2 2 0 0 1 2-2h14/, "a browser window icon");
+  assert.match(ui, / browser: 'M12 3a9 9 0 1 0 0 18/, "the globe icon (owner, 2026-12-12)");
   assert.match(ui, /\.replace\(\/\^Opened\$\/, 'Opening'\)\.replace\(\/\^Looked at\$\/, 'Looking at'\)\.replace\(\/\^Clicked\$\/, 'Clicking'\)/);
   assert.match(ui, /const said = r && typeof r\.label === 'string' && r\.label \? r\.label : '';/);
   // (A command's description comes first when it has one: Coder's, merged 2026-11-13.)

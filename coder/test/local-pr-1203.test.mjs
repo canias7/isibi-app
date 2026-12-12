@@ -222,55 +222,28 @@ const noPr = async (p, when) => {
   assert.deepEqual(await p.evaluate(() => window.__calls.map((c) => c[0]).filter((x) => /^\/git\/(pr|prstatus|merge)/.test(x))), [], when + ": the runner is never asked about a pull request");
 };
 
-test("in the browser: the card in the details panel, the diff and its comments sent as one message; no Create PR, pull request, menu or gh box", skip, async () => {
+// NO CHANGES CARD IN THE CHAT (owner, 2026-12-12: "no white box, pls"): not while a turn runs, nor after it; the folder's
+// changes are still looked at (the Changes pane shows them), and nothing about a pull request shows or is asked.
+// (The card's own diff with line comments went with it: it had no other way in.)
+const looks = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === "/git/changes").length);
+test("in the browser: no Changes card in the chat while Coder works or after; no Create PR, pull request, menu or gh box", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { hold: true });
-    await p.waitForSelector(".cd-thread #cdLpr", { timeout: 10000 });
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/git/changes"), null, { timeout: 10000 });
+    assert.equal(await p.$("#cdLpr, .cd-lpr"), null, "no card while Coder works");
     assert.equal(await p.$(".cd-rpanel"), null, "in the chat, no side panel (2026-12-11)");
-    assert.match(await p.textContent("#cdLpr"), /\+12\s*−1/);
-    assert.match(await p.textContent("#cdLpr"), /src\/auth\/login\.js/);
-    // The card is its heading, the counts and the files: no button beside them.
-    assert.deepEqual(await p.$$eval("#cdLpr button", (b) => b.map((x) => x.dataset.lpr)), ["diff", "diff", "diff"]);
-    assert.deepEqual(await p.$$eval("#cdLpr .cd-lpr-h > *", (n) => n.map((x) => x.className || x.textContent)), ["Changes", "cd-lpr-counts"]);
     await noPr(p, "while Coder works");
-    await shot(p, "1-changes-card.png");
-    // The diff, a comment on a line, a second one, then Cmd/Ctrl+Enter sends both as one message.
-    await p.click(".cd-lpr-counts");
-    await p.waitForSelector(".cd-lpr-dl.a");
-    await p.click(".cd-lpr-dl.d");
-    await p.fill("#cdLprIn", "Keep the old fallback comment.");
-    await p.press("#cdLprIn", "Enter");
-    await p.click(".cd-lpr-dl.a >> nth=1");
-    await p.fill("#cdLprIn", "Also keep the #hash part of the address.");
-    await shot(p, "2-diff-comment.png");
-    // Sent while Coder still works: held with a note, then sent to Coder when the turn ends.
-    await p.press("#cdLprIn", "Control+Enter");
-    await p.waitForSelector("#cdLprWait", { timeout: 5000 });
-    assert.match(await p.textContent("#cdLprWait"), /sent when Coder finishes/);
     await p.evaluate(() => { window.__hold = false; });
-    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/turn" && /My line comments on the changes/.test(c[1].text)));
-    const sent = await p.evaluate(() => window.__calls.filter((c) => c[0] === "/turn").pop()[1].text);
-    assert.match(sent, /src\/auth\/login\.js\n> -  location\.href = '\/';\nKeep the old fallback comment\./);
-    assert.match(sent, /src\/auth\/login\.js:41\n> \+  location\.href = safeNext\(next\) \|\| '\/';\nAlso keep the #hash part of the address\./);
-    assert.equal(await p.$("#cdLprDiff"), null, "the diff closed");
-    // The turn has ended (the card is asked for again then): still no Create PR, and no pull request though one is open.
-    await p.waitForFunction(() => !document.querySelector(".cd-stop") && !document.querySelector("#cdLprWait") && window.__calls.filter((c) => c[0] === "/git/changes").length >= 2, null, { timeout: 10000 });
-    await p.waitForSelector(".cd-thread #cdLpr");
+    await p.waitForFunction(() => !document.querySelector(".cd-stop") && window.__calls.filter((c) => c[0] === "/git/changes").length >= 2, null, { timeout: 10000 });
+    assert.equal(await p.$("#cdLpr, .cd-lpr"), null, "no card after the turn");
     await noPr(p, "after the turn");
-    // Coming back to the window looks at the changes again, and only the changes. Esc closes the diff.
-    const before = await p.evaluate(() => window.__calls.filter((c) => c[0] === "/git/changes").length);
+    const before = await looks(p);
     await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await p.waitForFunction((n) => window.__calls.filter((c) => c[0] === "/git/changes").length > n, before);
-    await p.click(".cd-lpr-files button");
-    await p.waitForSelector("#cdLprDiff .cd-lpr-dl.a");
-    await noPr(p, "with the diff open");
-    await p.keyboard.press("Escape");
-    await p.waitForSelector("#cdLprDiff", { state: "detached" });
-    // Nothing kept for a pull request on this computer, and no message sent about one (the old Auto-fix's).
+    assert.equal(await p.$("#cdLpr, .cd-lpr"), null, "nor after another look");
     assert.deepEqual(await p.evaluate(() => Object.keys(localStorage).filter((k) => /lprAutofix/.test(k))), []);
-    assert.equal(await p.evaluate(() => window.__calls.some((c) => c[0] === "/turn" && /pull request|The check “/.test(c[1].text))), false);
-    await shot(p, "3-after-the-turn.png");
+    if (process.env.NOCHG_SHOT) await p.screenshot({ path: process.env.NOCHG_SHOT });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -280,7 +253,7 @@ test("in the browser: a chat that had Auto-fix switched on before sends nothing 
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { seed: "try { localStorage.setItem('coder.lprAutofix:local-new1', JSON.stringify({ on: true, seen: [], fbBase: true })); } catch (e) {}" });
-    await p.waitForSelector(".cd-thread #cdLpr", { timeout: 10000 });
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/git/changes"), null, { timeout: 10000 });
     await p.waitForFunction(() => !document.querySelector(".cd-stop") && window.__calls.filter((c) => c[0] === "/git/changes").length >= 2, null, { timeout: 10000 });
     const before = await p.evaluate(() => window.__calls.filter((c) => c[0] === "/git/changes").length);
     await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -292,7 +265,7 @@ test("in the browser: a chat that had Auto-fix switched on before sends nothing 
 });
 
 // An old local chat opened: its runner is started for the card, which shows with no new message (2026-12-02).
-test("in the browser: opening an old local chat starts its runner and shows the Changes card in the details panel", skip, async () => {
+test("in the browser: opening an old local chat starts its runner and looks at its changes, with no Changes card in the chat (2026-12-12)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block" });
@@ -327,18 +300,12 @@ test("in the browser: opening an old local chat starts its runner and shows the 
     ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
     const p = await ctx.newPage();
     await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-    await p.waitForSelector(".cd-thread #cdLpr", { timeout: 15000 });
-    assert.doesNotMatch(await p.textContent("#cdLpr"), /undefined/);
-    assert.match(await p.textContent("#cdLpr"), /Changes[\s\S]*\+12/);
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/git/changes"), null, { timeout: 15000 });
     assert.equal(await p.evaluate(() => window.__started), 1);
     assert.equal(await p.evaluate(() => window.__calls.some((c) => c[0] === "/turn")), false, "no message was sent");
     await noPr(p, "an old chat opened");
-    await shot(p, "6-old-chat-opened.png");
+    assert.equal(await p.$("#cdLpr, .cd-lpr"), null, "no Changes card in the chat");
     assert.equal(await p.$(".cd-rpanel"), null, "no side panel");
-    // +N −M opens the diff view.
-    await p.click("#cdLpr .cd-lpr-counts");
-    await p.waitForSelector("#cdLprDiff .cd-lpr-dl.a");
-    await shot(p, "7-diff-from-panel.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

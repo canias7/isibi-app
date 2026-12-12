@@ -93,7 +93,7 @@ export async function site(chromium, { W = 1280, H = 800, video = "", skew = 0 }
 export const PROBE = `(() => { const P = window.__probe = { removed: 0, timer: [], scroll: [], draft: [], sentAt: 0, shownAt: 0, userNodes: new Set() };
   const isMsg = (n) => n.nodeType === 1 && (n.matches('.cd-user, .cd-ai') || !!n.querySelector('.cd-user, .cd-ai'));
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.removedNodes) if (isMsg(n) && !n.isConnected) P.removed++; }).observe(document.body, { childList: true, subtree: true });
-  const frame = () => { const log = document.querySelector('#cdLog'); const t = document.querySelector('.cd-turnline [data-work-from]');
+  const frame = () => { const log = document.querySelector('#cdLog'); const t = document.querySelector('.cd-sf-live [data-work-from]');
     if (t) P.timer.push(Number(t.textContent.replace(/s$/, '')));
     if (log) P.scroll.push({ top: log.scrollTop, gap: log.scrollHeight - log.scrollTop - log.clientHeight });
     const d = document.querySelector('#cdDraft'); P.draft.push(d ? d.textContent.length : -1);

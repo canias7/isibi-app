@@ -3852,7 +3852,6 @@
       // (Only the words that changed: the paragraphs already shown keep their nodes, 2026-12-12.)
       const tpl = document.createElement('template'); tpl.innerHTML = prose(S.drafting.text.slice(0, next)); morphKids(el, tpl.content);
       if (log && atBottom) log.scrollTop = log.scrollHeight;
-      turnLineTick();
       jumpSee();
       if (next < S.drafting.text.length) S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
     };
@@ -3879,7 +3878,8 @@
     glob: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', lsp: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
     web_fetch: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20', web_search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
     connector: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
-    browser: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M7 6h.01M10 6h.01', sign_in: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', vault: 'M7.5 20a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.7 12.3L21 2M16 7l3 3M14 9l2 2', pay: 'M2.5 7.5a2.5 2.5 0 0 1 2.5-2.5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5zM2.5 10h19M6.5 15h4', webhook: 'M13 2L4 14h8l-1 8 9-12h-8l1-8z', files: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3 3 3-3', handoff: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M9 14l2 2 4-4', schedule: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2', helpers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.7', page: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
+    // (EVERY BROWSER STEP HAS THE GLOBE, owner 2026-12-12: the title bar's Browser button's own globe, not the old window.)
+    browser: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18', sign_in: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', vault: 'M7.5 20a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.7 12.3L21 2M16 7l3 3M14 9l2 2', pay: 'M2.5 7.5a2.5 2.5 0 0 1 2.5-2.5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5zM2.5 10h19M6.5 15h4', webhook: 'M13 2L4 14h8l-1 8 9-12h-8l1-8z', files: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3 3 3-3', handoff: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M9 14l2 2 4-4', schedule: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2', helpers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.7', page: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
     setup: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
   };
   /**
@@ -4664,7 +4664,9 @@
   // step; stepsHTML sets S.wfFor, step id -> run id, and S.wfViews, run id -> its newest view.)
   const wfViewOf = (e) => (e && e.tool === 'workflow' && S.wfFor && S.wfFor[e.id] && S.wfViews ? S.wfViews.get(S.wfFor[e.id]) || null : null);
   const wfNameOf = (e) => { const v = wfViewOf(e); return String((v && v.name) || String(e.command || '').split('\n')[0] || 'workflow').trim(); };
-  function stepLiveHTML(e, from, waiting) {
+  // (THE LIVE LINE OPENS TOO, owner 2026-12-12: a click shows the line's steps so far and the running one at the bottom,
+  // marked running, kept open and up to date; it has the finished line's key, so it stays open when the line folds.)
+  function stepLiveHTML(e, from, waiting, grp, results) {
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first0 = cmd.split('\n')[0];
     // (A FILE'S NAME, NOT ITS WHOLE PATH, live test 2026-12-12: "Reading /root/.coder/projects/…/attached/fruit.csv" over two lines.)
     const first = (/^(read|write|edit|notebook_edit)$/.test(e.tool || '') && /^(?:[A-Za-z]:)?[\\/]/.test(first0) ? first0.replace(/^.*[\\/]/, '') : first0).slice(0, 120);
@@ -4672,10 +4674,16 @@
     const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents : [], cur = ag.filter((a) => a && a.status === 'running').pop();
     const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
     const label = e.tool === 'browser' ? brLive(e) : e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? ingDesc(e.desc) : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
-    return '<div class="cd-sf-live" role="status"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">›</span>' +
+    const k = 'sf' + String((grp && grp.length ? grp[0][0].id || grp[0][1] : e.id) || ''), open = !!(k !== 'sf' && S.open[k]);
+    const done = open && grp && results ? grp.filter(([x]) => x !== e && results[x.id]) : [];
+    const runCmd = String(e.command || '').replace(/^“[^”]*” · /, '');
+    const box = open ? '<div class="cd-sf-box cd-sf-livebox">' + done.map(([x, i]) => stepFoldRow(x, results[x.id], !!(results[x.id] && (results[x.id].code > 0 || results[x.id].ran === false)), k + ':' + String(x.id || i))).join('') +
+      '<div class="cd-sf-row is-running" data-sf-running="1"><div class="cd-sf-rh"><span class="cd-sf-sh">' + esc(label) + '</span> <span class="cd-sf-runw">Running</span></div>' +
+      (!e.tool && runCmd ? '<div class="cd-sf-out"><div class="cd-sf-c">$ ' + esc(runCmd) + '</div></div>' : '') + '</div></div>' : '';
+    return '<div class="cd-sf-live' + (open ? ' is-open' : '') + '" role="status"><button type="button" class="cd-sf-livetog" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">' + (open ? '⌄' : '›') + '</span></button>' +
       (!e.tool && !e.noBg && S.running && !waiting ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // (A helper Coder waits for keeps its Run in background on the one line too, as before the fold: 2026-12-07, AB10.)
-      (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>';
+      (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>' + box;
   }
   function stepFoldHTML(steps, results, kindOf, isBad) {
     const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = !!S.open[k];
@@ -4785,14 +4793,14 @@
           const held = !cur && lastFlush ? S.events.slice(lastUser + 1).filter((x) => x && x.type === 'bash' && x.id && waitingIds.has(x.id) && x.by !== 'owner').pop() : null;
           // (NOT ONCE CODER WRITES, live test 2026-12-12: the finished "ls" stayed the live step, with Run in background, while
           // the answer streamed under it. Its words, as they stream, close the line as its written words do.)
-          if (cur || (lastFlush && S.running && !(S.drafting && S.drafting.text))) out.push(stepLiveHTML(cur ? cur[0] : held || group[group.length - 1][0], Number(group[0][0].at) || 0, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait')) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join(''));
+          if (cur || (lastFlush && S.running && !(S.drafting && S.drafting.text))) out.push(stepLiveHTML(cur ? cur[0] : held || group[group.length - 1][0], Number(group[0][0].at) || 0, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait'), group, results) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join(''));
           else out.push(stepFoldHTML(group, results, kindOf, (e, i) => stateOf(e, i) === 'bad'));
           group = []; if (plan) { out.push(plan); plan = ''; } return;
         }
         let k = 0; while (k < group.length && doneStep(group[k][0], group[k][1])) k++;
         if (k) { out.push(stepFoldHTML(group.slice(0, k), results, kindOf, (e, i) => stateOf(e, i) === 'bad')); group = group.slice(k); }
         // (ONE LIVE LINE WHILE A STEP RUNS: its words, shimmering, and a timer; no output until it ends and folds in.)
-        if (group.length && live(group[0][0], group[0][1])) { out.push(stepLiveHTML(group[0][0])); group = group.slice(1).filter(([e, i]) => !live(e, i)); }
+        if (group.length && live(group[0][0], group[0][1])) { out.push(stepLiveHTML(group[0][0], 0, false, group.slice(0, 1), results)); group = group.slice(1).filter(([e, i]) => !live(e, i)); }
         if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       }
       if (group.length === 1) {
@@ -5354,7 +5362,9 @@
   const FILES_BOX_ROWS = 2;
   function turnFiles(events, doneIdx) {
     let from = doneIdx;
-    while (from > 0 && events[from - 1].type !== 'user') from--;
+    // (ONLY THIS TURN'S FILES, owner bug 2026-12-12: a turn with no message of yours, such as one told a background job ended,
+    // walked back past the turn before and showed its files again. A turn starts after your message or the last answer.)
+    while (from > 0 && events[from - 1].type !== 'user' && events[from - 1].type !== 'done') from--;
     const results = {};
     for (const e of events) if (e && e.type === 'result' && e.id) results[e.id] = e;
     const map = new Map(), n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
@@ -5463,9 +5473,11 @@
     // start, not from the owner's last message. Live test 2026-12-11: "183s" on a turn that had just begun.)
     const from = Math.max(u && Number(u.at) > 0 && Number(u.at) <= Date.now() ? Number(u.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
     if (GLOOPY) return '<div class="cd-thinking"><span></span><span></span><span></span></div>';
-    // (No dots in the chat since 2026-12-11: the turn's time is the grey line over the chat box, turnLineHTML.)
     S.turnFrom = from;
-    return '';
+    // ("THINKING…" UNTIL THE FIRST STEP, owner bug 2026-12-12: with the line over the box gone, a turn with no step yet showed
+    // nothing. It is the steps line's look, with its timer, under your message; the first step's line takes its place.)
+    if ((S.drafting && S.drafting.text) || S.events.slice(lastUser + 1).some((e) => e && e.type === 'bash')) return '';
+    return '<div class="cd-sf-live cd-thinkline" role="status"><span class="cd-sf-sh">Thinking…</span> ' + secsHTML(from) + '</div>';
   }
   // THE TURN'S LINE OVER THE CHAT BOX (owner-approved 2026-12-11, the final step video): "5s" while Coder works, no spinner,
   // no rotating words; gone when the turn ends. "5s · ↓ 1.1k tokens" once the agent's first `tokens` event (the turn's
@@ -5473,21 +5485,9 @@
   function turnLineHTML() {
     // (A SENT MESSAGE NEVER MOVES, live test 2026-12-12: at the turn's end the timer's line left the composer, the chat grew
     // 26px taller and everything in it slid down. Its room is kept, empty, while no turn runs.)
-    if (GLOOPY) return '';
-    if (!S.running || S.ending) return S.project ? '<div class="cd-turnhold" aria-hidden="true"></div>' : '';
-    let u = -1; S.events.forEach((e, i) => { if (e.type === 'user') u = i; });
-    const ev = u >= 0 ? S.events[u] : null;
-    if (!S.workFrom || S.workFrom.k !== u) S.workFrom = { k: u, at: Date.now() };
-    const from0 = Math.max(ev && Number(ev.at) > 0 && Number(ev.at) <= Date.now() ? Number(ev.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
-    // (THE TIMER NEVER GOES BACK, 2026-12-12: once a turn's start is set it only moves earlier, so the runner's copy of your
-    // message, or a later look, never restarts it.)
-    const fk = (S.project ? S.project.id : '') + '|' + u + '|' + (ev ? String(ev.text || '').slice(0, 200) : '');
-    const kf = S.turnFromKept && S.turnFromKept.k === fk ? S.turnFromKept.from : 0;
-    const from = kf ? Math.min(kf, from0) : from0;
-    S.turnFromKept = { k: fk, from };
-    const tk = turnTokens(u);
-    // ("Writing · 5s · ↓ 1.2k tokens" while Coder's answer comes in, 2026-12-12.)
-    return '<div class="cd-turnline" role="status" aria-label="Coder is working"><span class="cd-turnw">' + (S.drafting && S.drafting.text ? 'Writing · ' : '') + '</span>' + secsHTML(from) + '<span class="cd-turntok">' + (tk > 0 ? ' · ↓ ' + tokensText(tk) : '') + '</span></div>';
+    // (NO LINE AT ALL, owner 2026-12-12: the "218s · ↓ 2.1k tokens" line over the box is gone, and so is the room it kept;
+    // with nothing there at the start or end of a turn, the chat never jumps. The steps line keeps its own timer.)
+    return '';
   }
   // (The turn's output tokens: the last `tokens` step, plus about a token for each four letters of the answer being written.)
   function turnTokens(u) {
@@ -5495,15 +5495,6 @@
     let tk = 0; for (let i = S.events.length - 1; i > u; i--) { const e = S.events[i]; if (e && e.type === 'tokens') { tk = Number(e.out) || 0; break; } }
     const d = S.drafting && S.drafting.text ? Math.min(S.draftLen || 0, S.drafting.text.length) : 0;
     return tk + Math.ceil(d / 4);
-  }
-  // (The line brought up to date in place while only the words grow.)
-  function turnLineTick() {
-    const l = S.root && S.root.querySelector('.cd-turnline');
-    if (!l) return;
-    const w = l.querySelector('.cd-turnw'), k = l.querySelector('.cd-turntok'), tk = turnTokens();
-    const wt = S.drafting && S.drafting.text ? 'Writing · ' : '', kt = tk > 0 ? ' · ↓ ' + tokensText(tk) : '';
-    if (w && w.textContent !== wt) w.textContent = wt;
-    if (k && k.textContent !== kt) k.textContent = kt;
   }
   // "↓ JUMP TO LATEST" (2026-12-12): the chat follows new words and steps only while you are at the bottom; scrolled up, it
   // stays where you are and this pill shows over the box; a click goes down to the newest.
@@ -12597,14 +12588,9 @@
   // NO SECOND CHANGES CARD (live test 2026-12-12: "CHANGES +3 summary.md" stood under every answer, the same files as the
   // answer's own files card): in the chat the Changes card shows only when the folder holds changes no files card of this
   // chat already shows (files changed outside Coder). The Changes pane shows them all.
-  function lprThreadHTML() {
-    const card = lprCardHTML();
-    if (!card) return '';
-    const ev = S.events || [], seen = new Set();
-    ev.forEach((e, i) => { if (e && e.type === 'done') for (const f of turnFiles(ev, i)) if (f && f.path) seen.add(String(f.path).replace(/^\.\//, '')); });
-    const shown = (p) => [...seen].some((x) => x === p || x.endsWith('/' + p) || p.endsWith('/' + x));
-    return S.lpr.changes.files.every((f) => shown(String(f.path))) ? '' : card;
-  }
+  // NO CHANGES CARD IN THE CHAT AT ALL (owner, 2026-12-12: "no white box, pls"): not while a turn runs, not after, not after a
+  // reload. The turn's own files card stays; the Changes pane (the title bar's button) shows the folder's diffs.
+  function lprThreadHTML() { return ''; }
   function lprCardHTML() {
     const L = S.lpr;
     if (!isLocalChat() || !L || !S.project || L.id !== S.project.id || !L.changes || !L.changes.repo) return '';
@@ -12738,7 +12724,9 @@
   function deskCardsHTML() {
     const p = S.project; if (!deskOk(p)) return '';
     const run = ((S.desk && S.desk.servers && S.desk.servers[p.folder]) || []).filter((c) => c.running);
-    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<span class="cd-desk-card"><span class="cd-desk-dot on"></span><b>' + esc(c.name) + '</b><span class="cd-ell">' + esc(c.url.replace(/^https?:\/\//, '')) + '</span><button type="button" data-desk="pv-open" data-desk-name="' + esc(c.name) + '">Open</button></span>').join('') + '</div>' : '';
+    // (THE PREVIEW ROW, owner-approved 2026-12-12: the globe in a soft square, "<name> is running" over its address, "Open ›";
+    // the whole row opens the browser pane at that address.)
+    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<button type="button" class="cd-desk-card cd-pvrow" data-desk="pv-open" data-desk-name="' + esc(c.name) + '" title="Open in the browser"><span class="cd-pvrow-ic" aria-hidden="true">' + SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') + '</span><span class="cd-pvrow-t"><b>' + esc(c.name) + ' is running</b><span class="cd-ell">' + esc(c.url.replace(/^https?:\/\//, '')) + '</span></span><span class="cd-pvrow-go">Open ›</span></button>').join('') + '</div>' : '';
   }
   async function deskServers(folder) {
     try { const l = await DESKTOP_DESK.previewList({ folder }); S.desk.launch = { ...l, folder }; S.desk.servers = { ...(S.desk.servers || {}), [folder]: l.configurations }; }
@@ -12791,7 +12779,12 @@
         tp.dataset.corner = M.c;
       }
     }
-    if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); bp.classList.toggle('is-dock', bOpen); if (bOpen) Object.assign(bp.style, { position: 'fixed', left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' }); }
+    if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); bp.classList.toggle('is-dock', bOpen);
+      // (EXPANDED, owner 2026-12-12: the browser takes the whole chat area; the same button or Esc puts it back.)
+      const big = !!(bOpen && S.desk && S.desk.br && S.desk.br.big), t0 = Math.max(0, r.top), g = 12;
+      bp.classList.toggle('is-big', big);
+      const bb = big ? { left: r.left + g, top: t0 + g, width: Math.max(200, r.width - 2 * g), height: Math.max(200, window.innerHeight - t0 - 2 * g) } : box;
+      if (bOpen) Object.assign(bp.style, { position: 'fixed', left: bb.left + 'px', top: bb.top + 'px', width: bb.width + 'px', height: bb.height + 'px' }); }
     if (D.term && D.term.fit) try { D.term.fit(); } catch (e) {}
     deskBrowserPlace(); if (BB && BB.put) BB.put();
     deskSidePlace(r);
@@ -12990,6 +12983,7 @@
     const p = S.project; if (!deskOk(p)) return;
     const B = S.desk.br = S.desk.br || { open: false, url: '', title: '', menu: '' };
     B.open = open === undefined ? !B.open : !!open;
+    if (!B.open) B.big = false; // (closed, it opens at its side size again)
     B.folder = p.folder;
     // (Opening the Browser closes the terminal pane; its shells keep running.)
     if (B.open && S.desk.term) { S.desk.term.open = false; S.desk.term.min = false; }
@@ -13005,6 +12999,15 @@
     deskBrowser(true);
     if (go && DESKTOP_DESK.paneNav) DESKTOP_DESK.paneNav({ folder: p.folder, action: 'go', url: u }).catch(() => {});
   }
+  const BRW_BIG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>', BRW_SMALL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
+  /** The browser pane bigger (the chat area) or back to its side size: its header button, or Esc. */
+  function deskBrowserBig(on) {
+    const B = S.desk && S.desk.br, pane = document.getElementById('cdBrowser'); if (!B || !pane) return;
+    B.big = on == null ? !B.big : !!on;
+    const b = pane.querySelector('#cdBrwBig');
+    if (b) { b.innerHTML = B.big ? BRW_SMALL : BRW_BIG; b.setAttribute('aria-pressed', String(B.big)); b.setAttribute('aria-label', B.big ? 'Make the browser smaller' : 'Expand the browser'); b.title = B.big ? 'Back to the side (Esc)' : 'Expand'; }
+    deskLayout();
+  }
   function deskBrowserPane() {
     let pane = document.getElementById('cdBrowser') || S.deskBrEl;
     if (pane) return pane;
@@ -13018,6 +13021,7 @@
         '<form class="cd-brw-url" id="cdBrwForm"><input class="cd-web-in" id="cdBrwUrl" type="text" inputmode="url" placeholder="No page yet" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address">' +
           '<button type="button" class="cd-brw-live" id="cdBrwMore" aria-label="Dev servers" title="Dev servers" aria-expanded="false"><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span></button></form>' +
         '<button type="button" class="cd-web-x" data-bn="reload" aria-label="Reload" title="Reload">↻</button>' +
+        '<button type="button" class="cd-web-x cd-brw-big" id="cdBrwBig" aria-label="Expand the browser" title="Expand" aria-pressed="false">' + BRW_BIG + '</button>' +
         '<button type="button" class="cd-web-x" id="cdBrwClose" aria-label="Close the browser" title="Close">✕</button></div>' +
       '<div class="cd-brw-menu" id="cdBrwMenu" hidden></div>' +
       '<div class="cd-web-screen cd-brw-view" id="cdBrwView"><p class="cd-web-empty" id="cdBrwEmpty">Coder hasn’t opened a page in this chat yet. Type an address, start a dev server from “Live”, or ask Coder to preview your app.</p></div>' +
@@ -13030,6 +13034,8 @@
     pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (v) DESKTOP_DESK.paneNav({ folder: B().folder, action: 'go', url: v }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
     pane.querySelector('#cdBrwMore').onclick = () => { B().menu = B().menu === 'more' ? '' : 'more'; B().note = ''; deskBrowserPaint(); if (B().menu) deskServers(B().folder); };
     pane.querySelector('#cdBrwClose').onclick = () => deskBrowser(false);
+    pane.querySelector('#cdBrwBig').onclick = () => deskBrowserBig();
+    if (!S.brBigEsc) { S.brBigEsc = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.desk && S.desk.br && S.desk.br.big && !e.defaultPrevented) { e.preventDefault(); deskBrowserBig(false); } }, true); }
     pane.addEventListener('click', (e) => {
       const t = e.target.closest && e.target.closest('[data-desk]'); if (!t) return;
       e.preventDefault(); deskPreview(t.dataset.desk, t.dataset.deskName || '');
@@ -13595,7 +13601,7 @@
     (S.nlPending.cloning ? '<div class="cd-sf-live cd-nl-clonestep" id="cdNlCloning" role="status"><span class="cd-sf-sh">Cloning ' + esc(S.nlPending.cloning) + '</span> ' + secsHTML(S.nlPending.at) + ' <span class="cd-sf-ch">›</span></div>'
       : S.nlPending.cloned ? '<div class="cd-sf-live cd-nl-clonestep is-done" id="cdNlCloned" role="status"><span class="cd-sf-sh">Cloned ' + esc(S.nlPending.cloned) + '</span> ' + secsHTML(S.nlPending.at) + ' <span class="cd-sf-ch">›</span></div>' : '') : '';
   // The composer while the first message's chat is made: the box (it waits), the turn's timer and Stop.
-  const nlPendComposerHTML = () => '<div class="cd-composewrap cd-nl-pendwrap"><div class="cd-turnline" role="status" aria-label="Coder is working">' + secsHTML(S.nlPending.at) + '</div>' +
+  const nlPendComposerHTML = () => '<div class="cd-composewrap cd-nl-pendwrap">' +
     '<form class="cd-compose" id="cdNlPendForm"><textarea class="cd-nl-pendin" rows="1" disabled placeholder="Queue another message…" aria-label="Message"></textarea>' +
     '<button type="button" class="cd-attach" disabled aria-hidden="true" tabindex="-1">' + ICON.plus + '</button><button type="button" class="cd-send cd-stop" id="cdNlStop" aria-label="Stop">' + ICON.stop + '</button></form><div class="cd-picks cd-nl-pendpicks" aria-hidden="true"></div></div>';
   function chatHTML() {
@@ -13852,7 +13858,9 @@
       const tk = (S.project ? S.project.id : '') + '|' + S.events.filter((e) => e && e.type === 'user').length;
       if (!S.turnMin || S.turnMin.k !== tk) S.turnMin = { k: tk, h: 0 };
       if (th && S.running) { th.style.minHeight = ''; S.turnMin.h = Math.max(S.turnMin.h, th.offsetHeight); th.style.minHeight = S.turnMin.h + 'px'; }
-      else if (th && S.turnMin.h) th.style.minHeight = S.turnMin.h + 'px';
+      // (RELEASED WHEN THE TURN ENDS, owner bug 2026-12-12: kept after it, the tallest height of the turn (an open live list, an
+      // ask, a card) stayed as a blank half a chat high between the last message and the box.)
+      else if (th) { th.style.minHeight = ''; S.turnMin.h = 0; }
     }
     if (nlog && (scroll || atBottom)) nlog.scrollTop = nlog.scrollHeight;
     else if (nlog && log) nlog.scrollTop = logTop;
@@ -14592,7 +14600,8 @@
     on('.cd-elicit input.cd-el-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = elCard(e.currentTarget) && elCard(e.currentTarget).querySelector('[data-el-accept]'); if (b && !b.disabled) b.click(); } });
     on('#cdEarlier', 'click', () => { S.showEarlier = true; draw(); });
     on('.cd-group-head', 'click', (e) => { const k = e.currentTarget.dataset.group; S.open[k] = !S.open[k]; draw(); });
-    on('[data-hd-tog]', 'click', (e) => { const k = e.currentTarget.dataset.hdTog; S.open[k] = !S.open[k]; draw(); });
+    // (Your own open or close of a list is not a shrink to hide: the kept height starts again from it.)
+    on('[data-hd-tog]', 'click', (e) => { const k = e.currentTarget.dataset.hdTog; S.open[k] = !S.open[k]; if (S.turnMin) S.turnMin.h = 0; draw(); });
     // WATCH (2026-12-12, mockup 44d): the Browser pane opens, on the page the step opened when it shows another one.
     on('[data-br-watch]', 'click', (e) => brWatch(e.currentTarget.dataset.brWatch));
     on('[data-todo-toggle]', 'click', () => { todoToggle(); });

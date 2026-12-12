@@ -97,7 +97,7 @@ async function site(browser, W = 1280, H = 800) {
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const shot = async (p, n) => { if (process.env.LIVE_SHOT) await p.screenshot({ path: join(process.env.LIVE_SHOT, n) }); };
-const secs = async (p) => Number((/(\d+)s/.exec(await txt(p.locator(".cd-sf-live"))) || [])[1]);
+const secs = async (p) => Number((/(\d+)s/.exec(await txt(p.locator(".cd-sf-live:not(.cd-thinkline)"))) || [])[1]);
 
 test("LS1 a real-shaped local turn: words, steps line 1, words, steps line 2 (live, its own timer), words; each line its own summary; no second Changes card", skip, async () => {
   const browser = await chromium.launch();
@@ -109,19 +109,19 @@ test("LS1 a real-shaped local turn: words, steps line 1, words, steps line 2 (li
     await p.locator(".cd-perm.is-live").waitFor({ timeout: 15000 });
     assert.equal(await p.locator(".cd-sf-sum").count(), 0);
     await p.evaluate(() => window.__next());
-    await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
-    assert.equal(await p.locator(".cd-sf-live").count(), 1, "one live line");
+    await p.locator(".cd-sf-live:not(.cd-thinkline)").waitFor({ timeout: 15000 });
+    assert.equal(await p.locator(".cd-sf-live:not(.cd-thinkline)").count(), 1, "one live line");
     // Coder's words closed steps line 1 (its summary); the write runs on steps line 2, below the words.
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command ›"]);
-    assert.match(await txt(p.locator(".cd-sf-live")), /^Writing summary\.md \d+s ›/);
+    assert.match(await txt(p.locator(".cd-sf-live:not(.cd-thinkline)")), /^Writing summary\.md \d+s ›/);
     const t1 = await secs(p);
     assert.ok(t1 < 1, "steps line 2 has its own timer, from its own first step: " + t1);
-    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .cd-sf-sum, .cd-sf-live")].map((n) => n.className.split(" ")[0]));
+    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .cd-sf-sum, .cd-sf-live:not(.cd-thinkline)")].map((n) => n.className.split(" ")[0]));
     assert.deepEqual(order.slice(-4), ["cd-ai", "cd-sf-sum", "cd-ai", "cd-sf-live"]);
     await shot(p, "live-1-running.png");
     await p.evaluate(() => window.__next());
     await p.locator(".cd-ai", { hasText: "one line per data row" }).waitFor({ timeout: 15000 });
-    await p.waitForFunction(() => !document.querySelector(".cd-sf-live"), null, { timeout: 15000 });
+    await p.waitForFunction(() => !document.querySelector(".cd-sf-live:not(.cd-thinkline)"), null, { timeout: 15000 });
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command ›", "Created 1 file +3 ›"]);
     const done = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .cd-sf-sum")].map((n) => n.className.split(" ")[0]));
     assert.deepEqual(done.slice(-5), ["cd-ai", "cd-sf-sum", "cd-ai", "cd-sf-sum", "cd-ai"]);
@@ -145,16 +145,16 @@ test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows
     const { p, errors } = await site(browser);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     await sendText(p, "Open https://example.com in your browser tool and tell me the heading.");
-    await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
-    assert.match(await txt(p.locator(".cd-sf-live")), /^Opening https:\/\/example\.com \d+s ›/);
+    await p.locator(".cd-sf-live:not(.cd-thinkline)").waitFor({ timeout: 15000 });
+    assert.match(await txt(p.locator(".cd-sf-live:not(.cd-thinkline)")), /^Opening https:\/\/example\.com \d+s ›/);
     await p.evaluate(() => window.__next());
-    await p.waitForFunction(() => /^Reading the page text/.test((document.querySelector(".cd-sf-live") || {}).textContent || ""), null, { timeout: 15000 });
-    assert.equal(await p.locator(".cd-sf-live").count(), 1);
+    await p.waitForFunction(() => /^Reading the page text/.test((document.querySelector(".cd-sf-live:not(.cd-thinkline)") || {}).textContent || ""), null, { timeout: 15000 });
+    assert.equal(await p.locator(".cd-sf-live:not(.cd-thinkline)").count(), 1);
     // The desktop app says Coder's browser opened a page: the pane keeps it but does not open.
     await p.evaluate(() => window.__onBrowser && window.__onBrowser({ folder: "/Users/ana/work/calc", url: "https://example.com/", title: "Example Domain", open: true }));
     await p.evaluate(() => window.__next());
     await p.locator(".cd-ai", { hasText: "Example Domain" }).waitFor({ timeout: 15000 });
-    await p.waitForFunction(() => !document.querySelector(".cd-sf-live"), null, { timeout: 15000 });
+    await p.waitForFunction(() => !document.querySelector(".cd-sf-live:not(.cd-thinkline)"), null, { timeout: 15000 });
     assert.equal(await p.evaluate(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden && b.getClientRects().length > 0; }), false, "the Browser pane did not open by itself");
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Used the browser 2 times ›"]);
     await p.locator(".cd-sf-sum").click();

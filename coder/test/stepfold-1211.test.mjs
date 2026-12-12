@@ -18,7 +18,11 @@ const FOLDER = "/Users/ana/work/calc";
 const bridge = () => `(() => { window.__calls = [];
   let ev = [], last = null, stage = 0, ans = {}, n = 0;
   const push = (...xs) => { for (const x of xs) ev.push(Object.assign({ at: Date.now() + (n++) }, x)); };
+  window.__stopTurn = () => { push({ type: 'note', text: 'Stopped.' }); stage = 1; };
+  window.__wake = () => { push({ type: 'note', text: 'Background command "npm run dev" was stopped' }, { type: 'done', text: 'The web server is stopped.' }); };
+  window.__finishLive = () => { push({ type: 'result', id: 'l2', code: 0, output: '3 a.txt' }, { type: 'done', text: 'Counted the lines.' }); stage = 1; };
   const step = () => {
+    if (stage === 0 && /think/.test(last.text)) { stage = 2; return; }
     if (stage === 0 && /live/.test(last.text)) {
       push({ type: 'todo', items: [{ text: 'List files', status: 'done' }, { text: 'Count lines', status: 'active' }] },
         { type: 'bash', id: 'l1', command: 'ls -la', desc: 'Listing all files in folder' },
@@ -206,6 +210,8 @@ test("SF4 the page: the fold is there, no files card call, no Claude", () => {
 async function chatWith(browser, text, sel) {
   const s = await site(browser);
   await sendText(s.p, text);
+  // (".cd-sf-live" is a step line, not "Thinking", which shares its look since 2026-12-12.)
+  if (sel === ".cd-sf-live") sel = ".cd-sf-live:not(.cd-thinkline)";
   try { await s.p.locator(sel).first().waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await s.p.locator(".cd-log").innerText().catch(() => "?"), s.errors); throw er; }
   return s;
 }
@@ -249,14 +255,13 @@ test("SF6 the line's words as the reference app's: short counts, no names (owner
   } finally { await browser.close(); }
 });
 
-test("SF7 the turn's line over the chat box: just the time, no spinner, no words, no esc hint; Esc stops the turn", skip, async () => {
+test("SF7 no line over the chat box while Coder works (owner, 2026-12-12), nor room kept for one; the steps line has the time; Esc stops the turn", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-turnline");
-    assert.match(await txt(p.locator(".cd-turnline")), /^\d+s$/);
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live [data-work-from]");
+    assert.equal(await p.locator(".cd-turnline, .cd-turnhold").count(), 0, "no line or room over the box");
+    assert.match(await txt(p.locator(".cd-sf-live [data-work-from]").first()), /^\d+s$/);
     assert.equal(await p.locator(".cd-wait-dots, .cd-wait, .cd-thinking").count(), 0);
-    const [tl, form] = await Promise.all([p.locator(".cd-turnline").boundingBox(), p.locator("#cdForm").boundingBox()]);
-    assert.ok(tl.y + tl.height <= form.y + 1 && form.y - tl.y < 40, "just above the chat box");
     await shot(p, "stepfold-8-turnline.png");
     await p.focus("#cdIn");
     await p.keyboard.press("Escape");
@@ -265,4 +270,115 @@ test("SF7 the turn's line over the chat box: just the time, no spinner, no words
     assert.ok(stopped, "Esc asked to stop: " + JSON.stringify(await p.evaluate(() => window.__calls.map((c) => c[1]))));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test("SF12 the live steps line opens while it works (owner, 2026-12-12): the steps so far and the running one marked Running; it stays open as the line finishes, a click closes it; Run in background stays", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live .cd-sf-livetog");
+    assert.equal(await p.locator(".cd-sf-live .cd-bgmove").count(), 1, "Run in background is still there");
+    const top0 = await p.locator(".cd-sf-live").evaluate((el) => el.getBoundingClientRect().top);
+    await p.click(".cd-sf-livetog");
+    await p.waitForSelector(".cd-sf-livebox [data-sf-running]");
+    assert.equal(await p.getAttribute(".cd-sf-livetog", "aria-expanded"), "true");
+    const rows = await Promise.all((await p.locator(".cd-sf-livebox .cd-sf-rh").all()).map(txt));
+    assert.equal(rows.length, 2, JSON.stringify(rows));
+    assert.match(rows[0], /^Listed all files in folder|ls -la|Listing all files/i);
+    assert.match(rows[1], /^Counting lines in each file Running$/);
+    assert.match(await txt(p.locator(".cd-sf-livebox [data-sf-running] .cd-sf-c")), /^\$ wc -l \*$/);
+    assert.equal(await p.locator(".cd-sf-live").evaluate((el) => el.getBoundingClientRect().top), top0, "the line did not move");
+    // It stays open while the timer ticks (redraws) and when the line finishes.
+    await p.waitForTimeout(1300);
+    assert.equal(await p.locator(".cd-sf-livebox [data-sf-running]").count(), 1, "still open");
+    if (process.env.SF_LIVE_SHOT) await p.screenshot({ path: process.env.SF_LIVE_SHOT });
+    await p.evaluate(() => window.__finishLive());
+    await p.waitForSelector(".cd-sf.is-open .cd-sf-box", { timeout: 10000 });
+    assert.equal(await p.locator(".cd-sf-live, [data-sf-running]").count(), 0);
+    assert.equal(await p.locator(".cd-sf.is-open .cd-sf-box .cd-sf-rh").count(), 2, "the finished list, still open");
+    await p.click(".cd-sf.is-open .cd-sf-sum");
+    await p.waitForFunction(() => !document.querySelector(".cd-sf-box"));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("SF13 no blank gap after a turn (owner bug, 2026-12-12): the steps keep no kept height once the turn ends, after the live list was opened, and after the finished list is opened and closed; your message does not move while the turn runs", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live .cd-sf-livetog");
+    const gap = () => p.evaluate(() => {
+      const th = [...document.querySelectorAll("#cdLog .cd-thread")].pop(), kids = [...th.children].filter((k) => k.getBoundingClientRect().height > 0);
+      const last = kids.pop(); return { min: th.style.minHeight, gap: Math.round(th.getBoundingClientRect().bottom - (last ? last.getBoundingClientRect().bottom : th.getBoundingClientRect().top)) };
+    });
+    const userTop = () => p.evaluate(() => Math.round([...document.querySelectorAll(".cd-log .cd-user")].pop().getBoundingClientRect().top));
+    await p.click(".cd-sf-livetog");
+    await p.waitForSelector(".cd-sf-livebox [data-sf-running]");
+    const u0 = await userTop();
+    await p.waitForTimeout(1200);
+    assert.equal(await userTop(), u0, "your message stays put while the turn runs");
+    if (process.env.GAP_SHOT) { await p.evaluate(() => window.__finishLive()); await p.waitForSelector(".cd-sf.is-open"); await p.click(".cd-sf.is-open .cd-sf-sum"); await p.waitForTimeout(400); await p.screenshot({ path: process.env.GAP_SHOT }); }
+    else {
+      await p.evaluate(() => window.__finishLive());
+      await p.waitForSelector(".cd-sf.is-open .cd-sf-box", { timeout: 10000 });
+      await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 10000 });
+      let g = await gap(); assert.equal(g.min, "", "no kept height after the turn"); assert.ok(g.gap < 40, "gap after the turn: " + g.gap);
+      await p.click(".cd-sf.is-open .cd-sf-sum");
+      await p.waitForFunction(() => !document.querySelector(".cd-sf-box"));
+      g = await gap(); assert.ok(g.gap < 40, "gap after closing the list: " + g.gap);
+      await p.click(".cd-sf-sum"); await p.waitForSelector(".cd-sf-box"); await p.click(".cd-sf-sum"); await p.waitForFunction(() => !document.querySelector(".cd-sf-box"));
+      g = await gap(); assert.ok(g.gap < 40, "gap after opening and closing again: " + g.gap);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("SF14 every browser step has the globe (owner, 2026-12-12), the same globe as the title bar's Browser button, never the old window", async () => {
+  const js = (await import("node:fs")).readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const m = /\n    browser: '([^']+)'/.exec(js.slice(js.indexOf("const STEP_ICON = {")));
+  assert.ok(m, "STEP_ICON.browser");
+  assert.equal(m[1], "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18");
+  assert.ok(js.includes('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'), "the title bar's globe draws the same lines");
+  // (One icon for the tool: every browser step kind, live or finished, after a reload too, is drawn by stepIcon from e.tool.)
+  assert.match(js, /e\.tool && STEP_ICON\[e\.tool\] \? e\.tool : 'bash'/);
+});
+
+test("SF15 owner bugs 2026-12-12: \"Thinking…\" with its timer until the first step; Stop keeps the steps done so far and says Stopped as a muted line, not a bar; a turn with no message of yours (a background job ended) lists no files of the turn before; notices are lines", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await chatWith(browser, "Just think a bit.", ".cd-thinkline");
+    assert.match(await txt(p.locator(".cd-thinkline")), /^Thinking… \d+s$/);
+    assert.equal(await p.locator(".cd-turnline").count(), 0);
+    const tl = await p.evaluate(() => { const u = [...document.querySelectorAll(".cd-log .cd-user")].pop(), t = document.querySelector(".cd-thinkline"); return t.getBoundingClientRect().top > u.getBoundingClientRect().top; });
+    assert.ok(tl, "under your message");
+    if (process.env.THINK_SHOT) await p.screenshot({ path: process.env.THINK_SHOT });
+    await p.evaluate(() => window.__stopTurn());
+    await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 10000 });
+    assert.equal(await p.locator(".cd-thinkline").count(), 0, "gone when the turn ends");
+    // Stop after a step: the step stays; "Stopped." is a muted line.
+    await sendText(p, "Do the live steps.");
+    await p.waitForSelector(".cd-sf-live .cd-sf-livetog");
+    await p.evaluate(() => window.__stopTurn());
+    await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 10000 });
+    await p.waitForTimeout(300);
+    assert.ok(await p.locator(".cd-sf-sum, .cd-sf-rh, .cd-sf-live").count() > 0, "the steps done before Stop stay: ");
+    const note = p.locator(".cd-localnote", { hasText: "Stopped." }).last();
+    const st = await note.evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.paddingLeft, c.color]; });
+    assert.deepEqual(st, ["rgba(0, 0, 0, 0)", "0px", "rgb(138, 136, 132)"], "a muted line, not a bar");
+    if (process.env.STOP_SHOT) await p.screenshot({ path: process.env.STOP_SHOT });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("SF16 a turn's files card lists only that turn's files: a later turn with no message of yours (a background job ended) shows none", () => {
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const src = js.slice(js.indexOf("  function turnFiles(events, doneIdx) {"), js.indexOf("  function filesBoxWords("));
+  const turnFiles = new Function(src + "; return turnFiles;")();
+  const ev = [
+    { type: "user", text: "Add the launch file" },
+    { type: "bash", id: "w1", tool: "write", command: ".coder/launch.json" }, { type: "result", id: "w1", code: 0, change: { kind: "create", add: 17, del: 0 } },
+    { type: "done", text: "Added it." },
+    { type: "note", text: 'Background command "npm run dev" was stopped' },
+    { type: "done", text: "The web server is stopped." },
+  ];
+  assert.deepEqual(turnFiles(ev, 3).map((f) => f.path + " +" + f.add), [".coder/launch.json +17"]);
+  assert.deepEqual(turnFiles(ev, 5), [], "the woken turn changed nothing");
 });

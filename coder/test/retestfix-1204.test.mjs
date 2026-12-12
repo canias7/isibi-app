@@ -253,7 +253,7 @@ const liveCards = (p) => p.evaluate(() => ({ live: document.querySelectorAll(".c
 const NONE_LIVE = { live: 0, buttons: 0, waiting: false };
 
 // ── RT1: A CARD LEFT WAITING BY A TURN THAT ENDED ───────────────────────────────────────────────────────────────────────────
-test("RT1 Stop while an Allow / Deny card waits: the card says Stopped and has no buttons, at once, while the next turn runs, after leaving and coming back, and in the saved chat; the file was not written", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
+test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window closes at once and nothing of it stays in the chat, while the next turn runs, after leaving and coming back; its Stop is saved; the file was not written", { skip: !chromium && "playwright not installed" }, async () => {
   const c = computer();
   const steps = [
     () => callTool("write", { path: "notes.txt", content: "changed\n" }, "w1"),
@@ -274,7 +274,8 @@ test("RT1 Stop while an Allow / Deny card waits: the card says Stopped and has n
     await p.click("#cdStop");
     await p.waitForFunction(() => !document.querySelector("#cdStop") && [...document.querySelectorAll(".cd-localnote, .cd-note, #gfApp *")].some((x) => x.children.length === 0 && x.textContent.trim() === "Stopped."), null, { timeout: 20000 });
     assert.deepEqual(await liveCards(p), NONE_LIVE, "no live card, no buttons, nothing waits");
-    assert.match(await p.textContent('.cd-pl[data-perm="' + pid + '"] .cd-pl-ans'), /^Stopped$/, "the card says how it ended");
+    assert.equal(await p.locator('.cd-permmodal, .cd-pl[data-perm="' + pid + '"]').count(), 0, "the window closed; nothing stays in the chat");
+    assert.equal(await p.evaluate(() => document.documentElement.classList.contains("cd-has-permmodal")), false);
     assert.equal(existsSync(join(c.proj, "notes.txt")), false, "nothing was written");
     await shot(p, "1b-after-stop");
     // IN THE SAVED CHAT: the card's answer is saved with the turn.
@@ -292,7 +293,7 @@ test("RT1 Stop while an Allow / Deny card waits: the card says Stopped and has n
     for (const end = Date.now() + 30000; Date.now() < end && !(await answered()); await sleep(120)) {
       if (!(await p.locator("#cdStop").count())) continue;
       assert.deepEqual(await liveCards(p), NONE_LIVE, "the stopped card is not live while the next turn runs");
-      if (!looked++) { assert.match(await p.textContent('.cd-pl[data-perm="' + pid + '"]'), /Stopped/); await shot(p, "1c-next-turn-runs"); }
+      if (!looked++) { assert.equal(await p.locator('.cd-pl[data-perm="' + pid + '"]').count(), 0); await shot(p, "1c-next-turn-runs"); }
     }
     if (!looked) console.log("DBG", JSON.stringify(R.log.slice(-25)), (await p.textContent("#gfApp")).slice(-400));
     assert.ok(looked > 0, "the card was looked at while the next turn ran");
@@ -304,13 +305,13 @@ test("RT1 Stop while an Allow / Deny card waits: the card says Stopped and has n
     await openChat(p, "local-blog1", "Wrote it.");
     await openChat(p, "local-shop1", "Second answer: nothing was changed.");
     assert.deepEqual(await liveCards(p), NONE_LIVE);
-    assert.match(await p.textContent('.cd-pl[data-perm="' + pid + '"] .cd-pl-ans'), /^Stopped$/);
+    assert.equal(await p.locator('.cd-pl[data-perm="' + pid + '"]').count(), 0, "nothing of the ask after coming back");
     assert.equal(existsSync(join(c.proj, "notes.txt")), false);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await R.end(); c.done(); }
 });
 
-test("RT1b a question card and a plan card left waiting by Stop say Stopped, with nothing to click; so does a card whose runner died; and a card saved with no answer before this fix is closed once a later message follows it", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, () => withBrowser(async (browser) => {
+test("RT1b a question and a plan left waiting by Stop: the question says Stopped, the plan's window closes and leaves nothing; so does an ask whose runner died; and an ask saved with no answer before a later message is closed and draws nothing", { skip: !chromium && "playwright not installed" }, () => withBrowser(async (browser) => {
   let turn = 0, dead = false;
   const R = stubRunner(() => (++turn === 1
     ? [{ type: "question", pid: "q1", text: "Which colour?", options: ["Red", "Blue"] }, { type: "permission", pid: "p1", tool: "plan", plan: "# Paint the cart\n\n1. Paint it" }, { type: "done", text: "never said" }]
@@ -321,7 +322,7 @@ test("RT1b a question card and a plan card left waiting by Stop say Stopped, wit
   const OLD = [{ at: 10, type: "user", text: "Fix the cart" }, { at: 11, type: "permission", pid: "old1", tool: "bash", lines: ["npm test"], what: "npm test" }, { at: 12, type: "note", text: "Stopped." }, { at: 13, type: "user", text: "go on" }, { at: 14, type: "done", text: "Fixed the cart total." }];
   const { p, errors, saved, chats } = await site(browser, { runner, events: OLD, scale: SCALE });
   await first(p);
-  assert.match(await p.textContent('.cd-pl[data-perm="old1"]'), /Stopped/, "the old card reads as stopped");
+  assert.equal(await p.locator('.cd-pl[data-perm="old1"]').count(), 0, "the old ask, closed, draws nothing (2026-12-12)");
 
   R.held.add("local-shop1");
   await send(p, "Paint the cart");
@@ -333,7 +334,7 @@ test("RT1b a question card and a plan card left waiting by Stop say Stopped, wit
   await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
   assert.deepEqual(await liveCards(p), NONE_LIVE);
   assert.match(await p.textContent(".cd-qline"), /Stopped/, "the question card, one line (2026-12-11)");
-  assert.match(await p.textContent(".cd-plan .cd-perm-done"), /Stopped/, "the plan card");
+  assert.equal(await p.locator(".cd-plan, .cd-permmodal").count(), 0, "the plan's window closed and left nothing (2026-12-12)");
   assert.equal(await p.locator(".cd-ask input:not([disabled])").count(), 0, "its choices cannot be changed");
   await shot(p, "1d-question-and-plan-stopped");
   assert.ok(await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial)));
@@ -346,7 +347,7 @@ test("RT1b a question card and a plan card left waiting by Stop say Stopped, wit
   dead = true;
   await p.waitForFunction(() => !document.querySelector("#cdStop") && /Coder ran out of memory on this computer/.test(document.body.textContent), null, { timeout: 15000 });
   assert.deepEqual(await liveCards(p), NONE_LIVE);
-  assert.match(await p.textContent('.cd-pl[data-perm="b1"] .cd-pl-ans'), /^Stopped$/);
+  assert.equal(await p.locator('.cd-pl[data-perm="b1"], .cd-permmodal').count(), 0, "the ask's window closed with the runner");
   dead = false; R.held.delete("local-shop1");
   assert.ok(await waitFor(() => stops().includes("b1:stop")));
   // And the next turn, and coming back, leave them all closed.
@@ -355,7 +356,7 @@ test("RT1b a question card and a plan card left waiting by Stop say Stopped, wit
   await idle(p);
   await openChat(p, "local-blog1", "Wrote it."); await openChat(p, "local-shop1", "Third answer.");
   assert.deepEqual(await liveCards(p), NONE_LIVE);
-  assert.equal(await p.locator(".cd-pl-ans", { hasText: "Stopped" }).count(), 2);
+  assert.equal(await p.locator(".cd-pl, .cd-permmodal").count(), 0, "no ask comes back");
   assert.deepEqual(errors, []);
 }));
 
