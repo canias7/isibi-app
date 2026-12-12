@@ -5,6 +5,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: pick a repository and branch first, clone on send
+
+- **Clicking a repository on the new-chat screen no longer clones anything or makes a chat.** The same card turns into that
+  repository's branches (back arrow and name at the top, a search box, the default branch first and marked default).
+- **Clicking a branch closes the card** and shows a small "owner/repo · branch" summary under the GitHub tab; click it to change.
+- **Only sending clones**: the first step in the chat reads "Cloning owner/repo…", then the chat is made on that branch's copy
+  (its work branch cut from it). Repository and branch show under the box in the chat. Folder picks work as before.
+- Tests: `coder/test/repobranch-1212.test.mjs`; `chat-worktree-1211` updated for the new flow.
+
 ## 2026-12-12: the deploy's failed tests fixed
 
 - **Line comments in diffs removed** (owner, 2026-12-12: "only the changes, no comments"): no hover +, comment box, chips,

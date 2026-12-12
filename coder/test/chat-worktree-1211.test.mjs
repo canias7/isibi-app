@@ -90,7 +90,7 @@ const BRIDGE = `(() => { window.__calls = []; let ev = [], n = 0;
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const PROJ = { id: "local-cw1", name: "w2", repo: "", title: "", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: WT + "w2", kind: "github", mode: "default", turn: 0, at: Date.now(), status: "idle" };
 
-test("CWP5 in the page: the branch step in the card, Start on main, the repo row opens it again, Enter picks; a new worktree; the chat claims it", skip, async () => {
+test("CWP5 in the page: the branch step in the card, Start on main, the summary opens it again, Enter picks; one worktree, made on send; the chat claims it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
@@ -130,22 +130,23 @@ test("CWP5 in the page: the branch step in the card, Start on main, the repo row
     if (process.env.CW_SHOT) await p.screenshot({ path: process.env.CW_SHOT });
     // (Start on main.)
     await p.click("#cdNlBr .cd-nl-br-start");
-    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "clone" && c[2] === "") && /ana\/shop/.test((document.querySelector("#cdNlRepoList .is-on") || {}).textContent || "") && !document.querySelector("#cdNlFolder"), null, { timeout: 15000 });
-    // (The repo row opens the step again; search, Enter picks the highlighted one.)
-    await p.click('[data-clone="ana/shop"]');
+    // (Owner, 2026-12-12: a pick clones nothing; the card closes and the summary shows. The summary opens the step again.)
+    await p.waitForSelector("#cdNlGhPicked", { timeout: 15000 });
+    assert.match(await p.textContent("#cdNlGhPicked"), /ana\/shop·main/);
+    await p.click("#cdNlGhPicked");
     await p.waitForSelector("#cdNlBrQ");
     await p.fill("#cdNlBrQ", "fi");
     await p.press("#cdNlBrQ", "Enter");
-    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "clone" && c[2] === "fix"), null, { timeout: 15000 });
+    await p.waitForFunction(() => /fix/.test((document.querySelector("#cdNlGhPicked") || {}).textContent || ""), null, { timeout: 15000 });
     if (process.env.CW_SHOT2) await p.screenshot({ path: process.env.CW_SHOT2 });
+    assert.deepEqual((await p.evaluate(() => window.__calls)).filter((c) => c[0] === "clone"), []);
     await p.fill("#cdNlIn", "HEY");
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "claim"), null, { timeout: 15000 });
     const calls = await p.evaluate(() => window.__calls);
-    assert.deepEqual(calls.filter((c) => c[0] === "clone"), [["clone", "ana/shop", ""], ["clone", "ana/shop", "fix"]]);
-    assert.deepEqual(calls.find((c) => c[0] === "drop"), ["drop", WT + "w1"]);
-    assert.deepEqual(calls.find((c) => c[0] === "claim"), ["claim", WT + "w2", "local-cw1"]);
-    assert.equal(posted[0].folder, WT + "w2"); assert.equal(posted[0].kind, "github");
+    assert.deepEqual(calls.filter((c) => c[0] === "clone"), [["clone", "ana/shop", "fix"]]);
+    assert.deepEqual(calls.find((c) => c[0] === "claim"), ["claim", WT + "w1", "local-cw1"]);
+    assert.equal(posted[0].folder, WT + "w1"); assert.equal(posted[0].kind, "github");
     assert.equal(await p.$("#cdNlErr"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
