@@ -6,6 +6,13 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-12: pictures beside the messages in Coder's chat
+
+- Your messages now sit on the right, with your round picture beside them (the same one as at the bottom of the sidebar: your photo, or your first letter). The "Just now" line and copy button sit under the message, on the right.
+- Each of Coder's replies starts with its round </_ logo on the left, once per reply; the steps, words, files card and thumbs of that reply line up after it. The newest reply's logo waves while Coder works, like the one at the top left. Gloopy's tab shows Gloopy's own picture there.
+- On a phone the pictures are smaller (24 px) and nothing scrolls sideways. Nothing else changed: the permission window, the Thinking line, the steps line and the voice box are as before.
+- Tests: coder/test/avatars-1212.test.mjs.
+
 ## 2026-12-12: two test fixes after the voice change
 
 - The deploy stopped on two tests. One checked the message box's code word for word and didn't know the new recording state. The other gave Stop 10 seconds to clear and sometimes needed longer on GitHub's machines; it now waits up to 25. The app is unchanged.

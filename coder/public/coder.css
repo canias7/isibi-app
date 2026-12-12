@@ -3291,3 +3291,21 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-permmodal { background: rgba(38, 38, 36, .72); }
   #gfApp .cd-permmodal-box > .cd-perm { background: #30302e !important; border-color: #4a4945 !important; box-shadow: 0 10px 34px rgba(0, 0, 0, .5) !important; }
 }
+/* CHAT AVATARS (owner-approved look, 2026-12-12): your round picture right of your message; Coder's round </_ logo once per
+   turn on the left, the rest of the turn lined up after it. */
+#gfApp .cd-av-on { padding-left: 42px; }
+#gfApp .cd-av-on > .cd-user { margin-left: -42px; padding-right: 42px; position: relative; }
+#gfApp .cd-uav { position: absolute; right: 0; top: 4px; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; background: #e4e0d9; color: #1f1e1d; display: grid; place-items: center; font: 600 13px Inter, system-ui, sans-serif; }
+#gfApp .cd-uav img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#gfApp .cd-aav { position: relative; height: 0; margin: 0; }
+#gfApp .cd-aav > svg { position: absolute; left: -42px; top: 6px; width: 30px; height: 30px; }
+#gfApp .cd-aav .cl-tile { rx: 50px; }
+#gfApp .cd-aav-g > svg { left: -38px; }
+.gf-cl-wave #gfApp .cd-aav:not(.is-live) .clw-lt, .gf-cl-wave #gfApp .cd-aav:not(.is-live) .clw-sl, .gf-cl-wave #gfApp .cd-aav:not(.is-live) .clw-u { animation: none; }
+@media (max-width: 640px) {
+  #gfApp .cd-av-on { padding-left: 32px; }
+  #gfApp .cd-av-on > .cd-user { margin-left: -32px; padding-right: 32px; }
+  #gfApp .cd-uav { width: 24px; height: 24px; font-size: 11px; }
+  #gfApp .cd-aav > svg { left: -32px; width: 24px; height: 24px; }
+  #gfApp .cd-aav-g > svg { left: -30px; }
+}

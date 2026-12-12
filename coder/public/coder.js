@@ -5327,7 +5327,32 @@
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
     if (!GLOOPY && !S.running && !S.sending) out.push(bgWaitHTML());
     out.push(queueHTML());
-    return out.join('');
+    return chatAvatars(out).join('');
+  }
+  // CHAT AVATARS (owner-approved look, 2026-12-12): your messages on the right with your round picture beside them (the one
+  // the sidebar's footer shows); each of Coder's turns starts with its round </_ logo on the left (Gloopy's own on its tab),
+  // once per turn, and the rest of the turn lines up after it (coder.css, .cd-av-on). The last turn's logo waves while Coder works.
+  function meAvatarHTML() {
+    const src = document.getElementById('gfMeAv');
+    const img = src && src.querySelector('img');
+    const t = src ? (src.textContent || '').trim().slice(0, 1) : '';
+    return '<span class="cd-uav" aria-hidden="true">' + (img && img.getAttribute('src') ? '<img src="' + esc(img.getAttribute('src')) + '" alt="">' : esc(t || '?')) + '</span>';
+  }
+  function aiAvatarHTML(live) {
+    const art = GLOOPY ? (window.gloopyHTML ? window.gloopyHTML(22) : '') : (window.coderMarkHTML ? window.coderMarkHTML(30) : '');
+    return art ? '<div class="cd-aav' + (GLOOPY ? ' cd-aav-g' : '') + (live ? ' is-live' : '') + '" aria-hidden="true">' + art + '</div>' : '';
+  }
+  function chatAvatars(out) {
+    const me = meAvatarHTML(), res = [];
+    let after = false, lastAt = -1;
+    for (const h of out) {
+      if (!h) continue;
+      if (h.startsWith('<div class="cd-user')) { after = true; res.push(h.replace(/<\/div>$/, me + '</div>')); continue; }
+      if (after) { lastAt = res.length; res.push(aiAvatarHTML(false)); after = false; }
+      res.push(h);
+    }
+    if (lastAt >= 0 && S.running) res[lastAt] = aiAvatarHTML(true);
+    return res;
   }
   // LIKE THE REFERENCE APP ON THE WEB (the owner's recording, 2026-11-15): a grey "Working… 3s" line (or "Starting Coder's
   // machine… 12s" while the chat's start is marked, project.starting) with a live seconds counter until the first step shows;
@@ -13638,7 +13663,7 @@
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
     // (ONE VIEW FROM THE SEND, live test 2026-12-12: the chat's own look, its head, your message where it stays, the steps line
     // and the composer with Stop, while the repository clones and the chat is made; the chat then takes over in place.)
-    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML();
+    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML();
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
     // (CODER IS LOCAL ONLY, 2026-12-04: the cloud repository picker is gone; outside the desktop app the page points to it.)
     return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
@@ -13646,7 +13671,7 @@
   /** The first message of a chat still being made (nlSend), as its bubble will look. */
   // (Its clone is the steps line's live step, "Cloning owner/repo 2s ›", then "Cloned owner/repo", timed from the send:
   // the same line the chat draws once it is made, localSend's clone step. 2026-12-12.)
-  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(userPastes(S.nlPending.text).text) + '</div><div class="cd-meta cd-meta-u"><span class="cd-meta-t">✓ Just now</span></div></div>' +
+  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(userPastes(S.nlPending.text).text) + '</div><div class="cd-meta cd-meta-u"><span class="cd-meta-t">✓ Just now</span></div>' + meAvatarHTML() + '</div>' +
     (S.nlPending.cloning ? '<div class="cd-sf-live cd-nl-clonestep" id="cdNlCloning" role="status"><span class="cd-sf-sh">Cloning ' + esc(S.nlPending.cloning) + '</span> ' + secsHTML(S.nlPending.at) + ' <span class="cd-sf-ch">›</span></div>'
       : S.nlPending.cloned ? '<div class="cd-sf-live cd-nl-clonestep is-done" id="cdNlCloned" role="status"><span class="cd-sf-sh">Cloned ' + esc(S.nlPending.cloned) + '</span> ' + secsHTML(S.nlPending.at) + ' <span class="cd-sf-ch">›</span></div>' : '') : '';
   // The composer while the first message's chat is made: the box (it waits), the turn's timer and Stop.
@@ -13668,7 +13693,7 @@
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Tools page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread">' + pend + '</div>' : '') +
+        '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
       (pend && !S.running ? nlPendComposerHTML() : composerHTML()) + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));

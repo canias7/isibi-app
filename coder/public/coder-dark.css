@@ -1686,6 +1686,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sf-live.cd-nl-clonestep { color: #85837f }
 #gfApp .cd-permmodal { background: rgba(43, 42, 39, 0.72) }
 #gfApp .cd-permmodal-box > .cd-perm { border: 1px solid #514e49 !important; background: #252525 !important; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.13) !important }
+#gfApp .cd-uav { background: #3b3a37; color: #ecebeb }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
