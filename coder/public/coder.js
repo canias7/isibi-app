@@ -2830,7 +2830,7 @@
   function stepNotify(e, id, name, info) {
     if (!e) return;
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + name, body: e.text });
-    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Gloopy' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Gloopy' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' ? 'Run: ' + String(e.desc || (e.lines || [])[0] || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
+    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Gloopy' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Gloopy' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
     else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Gloopy needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
   }
   function stopDesktopWatch() { if (S.deskWatch) clearInterval(S.deskWatch); S.deskWatch = 0; }
@@ -3555,6 +3555,10 @@
         const info = S.pushInfo || { decides: true, actions: true };
         const name = S.project.title || S.project.repo;
         for (const e of fresh) stepNotify(e, id, name, info);
+      } else if (!GLOOPY && localNotifyOn() && !(document.visibilityState === 'visible' && document.hasFocus()) && 'Notification' in window && Notification.permission === 'granted') {
+        // (AN ASK, IN THE BROWSER TOO, 2026-12-12: the window in the middle waits for you, so you are told.)
+        const info = S.pushInfo || { decides: true, actions: true };
+        for (const e of fresh) if (e && e.type === 'permission') stepNotify(e, id, S.project.title || S.project.repo, info);
       }
       S.next = r.data.next || S.next;
       if (r.data.project) S.project = keepWanted(r.data.project);
@@ -8986,6 +8990,7 @@
   }
   /** Whether a file step was not run only because you said No on its card (not a hook, a rule or a refusal). */
   function deniedByYou(e, r) {
+    if (!GLOOPY) return false; // (2026-12-12: the ask is a window now and leaves nothing in the chat, so the step's row shows.)
     if (!e || !e.id || !r || r.ran !== false || r.denied === true || r.hookDenied === true || !/^Not run: you said no/i.test(String(r.output || ''))) return false;
     const card = S.events.find((x) => x.type === 'permission' && x.id === e.id && (x.tool === 'write' || x.tool === 'edit' || x.tool === 'notebook_edit'));
     return !!card && S.events.some((x) => x.type === 'permanswer' && x.pid === card.pid && x.choice === 'no' && x.hook !== true);
@@ -9102,7 +9107,36 @@
     // (NO "From helper" LABEL, owner-approved 2026-12-11, mockup 38: the card stands indented under its helper's line instead.)
     return h;
   }
+  // ASKS AS A WINDOW IN THE MIDDLE (owner-approved 2026-12-12): the same card, shown centred over the whole app, which is faded
+  // and blurred behind it and cannot be used until it is answered. Nothing of the ask stays in the chat: once answered (or
+  // sent) it goes, and the tool shows as its normal step. One ask at a time (permModalSettle). Gloopy keeps its cards.
   function permHTML(e) {
+    const h = permCardHTML(e);
+    if (GLOOPY || !h) return h;
+    if (!/^<div class="cd-perm[^"]*\bis-live\b/.test(h)) return '';
+    if (e && e.pid && S.permSent && S.permSent[e.pid]) return '';
+    return '<div class="cd-permmodal" data-permmodal="' + esc(e.pid || '') + '"><div class="cd-permmodal-box" role="dialog" aria-modal="true" aria-label="Coder needs your approval">' + h + '</div></div>';
+  }
+  /** After a draw: only the first waiting ask is shown (it stays where it was drawn, so a redraw keeps it); others wait. */
+  function permModalSettle(root) {
+    const all = [...root.querySelectorAll('.cd-permmodal')];
+    all.slice(1).forEach((m) => m.remove());
+    const m = all[0];
+    document.documentElement.classList.toggle('cd-has-permmodal', !!m);
+    if (!m) return null;
+    if (!S.permTrap) {
+      S.permTrap = true;
+      // (Nothing behind the window takes the focus or a key while it is up: the focus goes back to the ask.)
+      document.addEventListener('focusin', (ev) => {
+        const w = S.root && S.root.querySelector('.cd-permmodal');
+        if (!w || !w.isConnected || w.contains(ev.target)) return;
+        const c = w.querySelector('.cd-perm.is-live');
+        if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ }
+      }, true);
+    }
+    return m;
+  }
+  function permCardHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
     const ans = lateAns || (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
     const live = (S.running || !!e.late || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
@@ -14729,8 +14763,10 @@
     // (The No's field on a file edit's card keeps the focus through redraws while it is open.)
     { const tf = root.querySelector('[data-perm-tell]'), ae = document.activeElement; if (tf && (!ae || ae === document.body || (ae.closest && ae.closest('.cd-perm')))) try { tf.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } }
     // A card that just came: in front, unless the owner is typing a message.
+    const permWin = GLOOPY ? null : permModalSettle(root);
     const liveCard = root.querySelector('.cd-perm.is-live');
-    if (liveCard && S.permFocus !== liveCard.dataset.perm) {
+    if (permWin && liveCard && !liveCard.contains(document.activeElement)) { S.permFocus = liveCard.dataset.perm; try { (liveCard.querySelector('[data-perm-tell]') || liveCard).focus({ preventScroll: true }); } catch (e) { /* older browsers */ } }
+    else if (liveCard && S.permFocus !== liveCard.dataset.perm) {
       S.permFocus = liveCard.dataset.perm;
       const box = root.querySelector('#cdIn');
       if ((!box || !box.value) && !S.typingAt && !typingNow()) { try { liveCard.focus({ preventScroll: true }); } catch (e) { /* older browsers */ } }

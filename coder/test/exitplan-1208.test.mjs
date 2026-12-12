@@ -262,7 +262,8 @@ test("E3 the plan card's keys: the mode key approves into Auto, Esc keeps planni
       await t.p.keyboard.press("Control+Shift+M");
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 20000 });
       await idle(t.p);
-      assert.match(await t.p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Auto/);
+      // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
+      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
       assert.match(await modeShown(t.p), /Auto/, "the key approved the plan, it did not only cycle the switch");
     } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
   });
@@ -272,7 +273,8 @@ test("E3 the plan card's keys: the mode key approves into Auto, Esc keeps planni
       await t.p.focus(".cd-plan.is-live");
       await t.p.keyboard.press("Escape");
       await t.p.waitForFunction(() => document.body.textContent.includes("What should I change?"), null, { timeout: 20000 });
-      assert.match(await t.p.textContent(".cd-plan .cd-perm-done"), /Kept planning · still in Plan/);
+      // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
+      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
       assert.equal(await planOn(t.p), true);
     } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
   });
@@ -289,7 +291,8 @@ test("E1 the plan card's choices (2026-12-11, Manual gone): one Yes, \"Yes, and 
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 20000 });
       await idle(t.p);
       assert.deepEqual(t.modes, ["default"]);
-      assert.match(await t.p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Auto/);
+      // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
+      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
       assert.match(await modeShown(t.p), /Auto/);
       await send(t.p, "thanks");
       assert.ok(await waitFor(() => t.turnBodies.length === 2));
@@ -324,7 +327,8 @@ test("E2 showClearContextOnPlanAccept: off by default; on (Settings, or a .coder
       assert.equal(b.mode, "default");
       assert.ok(t.calls.some(([p, body]) => p === "/rewind" && body && body.clear === true));
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing from the plan."), null, { timeout: 20000 });
-      assert.match(await t.p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Auto · context cleared/);
+      // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
+      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
       assert.match(await t.p.textContent("body"), /Started a new conversation with empty context/);
       assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }

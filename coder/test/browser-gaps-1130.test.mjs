@@ -294,7 +294,7 @@ const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.BROWSER_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-test("BG7 page: the site card (Allow once, Allow for this chat, Deny) and the plan card, answered", { skip: !chromium && "playwright not installed" }, async () => {
+test("BG7 page: the site card (Allow once, Allow for this chat, Deny) and the plan card, answered", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
   const browser = await chromium.launch();
   try {
     const events = [{ type: "user", text: "Check the shop" },

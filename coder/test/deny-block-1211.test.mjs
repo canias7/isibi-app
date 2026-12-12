@@ -95,36 +95,18 @@ async function deniedChat(browser, W, H) {
   await s.p.locator("[data-perm-tell]").fill("Name it hello.txt instead");
   await s.p.keyboard.press("Enter");
   await s.p.locator('.cd-pl.is-live[data-perm="p2"]').waitFor({ timeout: 15000 });
-  await s.p.waitForSelector('.cd-pl.is-done[data-perm="p1"] .cd-pl-denied');
+  await s.p.waitForSelector('.cd-permmodal .cd-pl.is-live[data-perm="p2"]'); // (2026-12-12: the denied one leaves no card.)
   return s;
 }
 
-test("DB1 a denied file ask: three lines, Show changes on line 1, the question stays, “Denied.” with the words; no not-run row", skip, async () => {
+test("DB1 a denied file ask leaves no card (2026-12-12, it was a window); the next one waits in its window", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await deniedChat(browser);
-    const d = p.locator('.cd-pl[data-perm="p1"]');
-    assert.match(await d.locator(".cd-pl-t").innerText(), /^Create notes\.txt\s*·\s*\+1 line\s*Show changes$/);
-    assert.equal(await d.locator(".cd-pl-t b").getAttribute("title"), FOLDER + "/notes.txt");
-    assert.equal(await d.locator(".cd-pl-q").innerText(), "Make this file in this chat's folder?");
-    assert.equal((await d.locator(".cd-pl-denied").innerText()).replace(/\s+/g, " ").trim(), "✕ Denied. “Name it hello.txt instead”");
-    assert.equal(await d.locator(".cd-pl-denied b").innerText(), "Denied.");
-    assert.equal(await d.locator("[data-deny-more]").isVisible(), false, "short words: no Show more");
-    // The ✕ stands in the icon column, under the pencil.
-    const [ic, x] = await Promise.all([d.locator(".cd-pl-ic").boundingBox(), d.locator(".cd-pl-x").boundingBox()]);
-    assert.ok(Math.abs(ic.x + ic.width / 2 - (x.x + x.width / 2)) <= 1.5, "the ✕ is centred in the icon column");
-    // Rows 8px apart; blocks 26px apart; borders dark while waiting, light once answered.
-    const g = await d.evaluate((el) => getComputedStyle(el.querySelector(".cd-pl-main")).rowGap);
-    assert.equal(g, "8px");
-    const [b1, b2] = await Promise.all([d.boundingBox(), p.locator('.cd-pl[data-perm="p2"]').boundingBox()]);
-    assert.ok(Math.abs(b2.y - (b1.y + b1.height) - 26) <= 1, "26px between the blocks: " + (b2.y - b1.y - b1.height) + " " + await p.evaluate(() => [...document.querySelector('.cd-pl[data-perm="p1"]').parentElement.children].map((c) => c.className + ":" + Math.round(c.getBoundingClientRect().height)).join(" | ")));
-    assert.equal(await d.evaluate((el) => getComputedStyle(el).borderLeftColor), "rgb(221, 221, 221)");
-    assert.equal(await p.locator('.cd-pl[data-perm="p2"]').evaluate((el) => getComputedStyle(el).borderLeftColor), "rgb(34, 34, 34)");
-    // No separate "Write notes.txt ✕ not run" row after the denial.
-    assert.equal(await p.locator(".cd-st-notrun").count(), 0);
-    assert.doesNotMatch(await p.locator("#cdLog, .cd-log, main").first().innerText(), /not run|you said no/i);
+    // (2026-12-12, permmodal-1212: an answered ask leaves no card in the chat; the denied step shows as a step.)
+    assert.equal(await p.locator('.cd-pl[data-perm="p1"]').count(), 0);
     // The pending one: question, Yes, No-and-tell, waiting.
-    const w = p.locator('.cd-pl.is-live[data-perm="p2"]');
+    const w = p.locator('.cd-permmodal .cd-pl.is-live[data-perm="p2"]');
     assert.equal(await w.locator(".cd-pl-q").innerText(), "Make this file in this chat's folder?");
     assert.match(await w.locator(".cd-pl-wait").innerText(), /^Waiting for your approval$/);
     if (process.env.DENY_SHOT) await p.screenshot({ path: process.env.DENY_SHOT });

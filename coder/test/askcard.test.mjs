@@ -84,25 +84,26 @@ test("AC1 design 16: the line, its pills and the always scope; a click on Allow 
   } finally { await browser.close(); }
 });
 
-test("AC2 keys: Enter allows, Cmd/Ctrl+Enter always (its scope in the answered line), Esc denies; several cards wait at once", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC2 keys: Enter allows, Cmd/Ctrl+Enter always (its scope in the answered line), Esc denies; several cards wait, one at a time", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, st, errors } = await openPage(browser, [BASH, PR, EDIT]);
-    assert.equal(await page.locator(".cd-pl.is-live").count(), 3);
-    await line(page, "pbash").focus(); await page.keyboard.press("Control+Enter");
+    // (2026-12-12, permmodal-1212: the asks come one at a time, in a window; once answered nothing of them stays.)
+    assert.equal(await page.locator(".cd-pl.is-live").count(), 1);
+    await line(page, "pbash").waitFor(); await line(page, "pbash").focus(); await page.keyboard.press("Control+Enter");
     await answered(page, "pbash");
-    assert.match(await page.locator('.cd-pl[data-perm="pbash"] .cd-pl-ans').innerText(), /^Always allowed for npm install \*$/);
-    await line(page, "ppr").focus(); await page.keyboard.press("Escape");
+    await line(page, "ppr").waitFor(); await line(page, "ppr").focus(); await page.keyboard.press("Escape");
+    await page.waitForTimeout(300); if (await page.locator('.cd-permmodal [data-perm-tell="ppr"]').count()) await page.keyboard.press("Escape");
     await answered(page, "ppr");
-    assert.equal(await page.locator('.cd-pl[data-perm="ppr"] .cd-pl-ans').innerText(), "Denied");
-    await line(page, "pedit").focus(); await page.keyboard.press("Enter");
+    await line(page, "pedit").waitFor(); await line(page, "pedit").focus(); await page.keyboard.press("Enter");
     await answered(page, "pedit");
+    assert.equal(await page.locator(".cd-pl, .cd-permmodal").count(), 0);
     assert.deepEqual(st.answers.map((a) => [a.pid, a.choice]), [["pbash", "always"], ["ppr", "no"], ["pedit", "yes"]]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("AC3 the GitHub line has GitHub's mark; a reply typed in the box while Coder works leaves it waiting", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC3 the GitHub line has GitHub's mark; the box behind the window cannot be used while it waits", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of SHOTS ? [false, true] : [false]) {
@@ -113,11 +114,9 @@ test("AC3 the GitHub line has GitHub's mark; a reply typed in the box while Code
       assert.equal(await l.locator('[data-perm-choice="always"]').count(), 0, "no rule from the server: no Always");
       await shot(page, "github-pr-" + (dark ? "dark" : "light"));
       if (dark) { await ctx.close(); continue; }
-      // (A reply typed in the box while Coder works no longer answers the card: queue-card-1202.test.mjs.)
-      await page.click("#cdIn");
-      await page.keyboard.type("Make it a draft first");
-      await page.keyboard.press("Enter");
-      await page.waitForTimeout(400);
+      // (2026-12-12, permmodal-1212: the app behind the ask's window takes no click or typing until it is answered.)
+      const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".cd-permmodal")); });
+      assert.ok(covered);
       assert.deepEqual(st.answers, []);
       assert.equal(await page.locator('.cd-pl.is-live[data-perm="ppr"]').count(), 1);
       assert.deepEqual(errors, []);

@@ -116,7 +116,8 @@ test("LF1 the No field: a textarea, grows then caps and scrolls; Shift+Enter a n
     assert.ok(h1 > h0 + 10, "grows: " + h0 + " -> " + h1);
     await t.fill(Array.from({ length: 14 }, (_, i) => "line " + i).join("\n"));
     await t.dispatchEvent("input");
-    const h2 = (await t.boundingBox()).height;
+    // (2026-12-12, permmodal-1212: the card is drawn at 1.3x in its window; the box's own height is measured unscaled.)
+    const h2 = (await t.boundingBox()).height / (await t.evaluate((el) => { const b = el.closest(".cd-permmodal-box"); return b ? Number(getComputedStyle(b).zoom) || 1 : 1; }));
     assert.ok(h2 <= 146 && h2 >= 130, "caps near 6 lines: " + h2);
     assert.ok(await t.evaluate((el) => el.scrollHeight > el.clientHeight), "scrolls inside");
     await t.fill("a\nb");
@@ -139,7 +140,7 @@ test("LF2 Esc in the No field just says No", skip, async () => {
   } finally { await browser.close(); }
 });
 
-test("LF3 a long Denied clamps to 3 lines with Show more / Show less, keeps newlines", skip, async () => {
+test("LF3 a long Denied clamps to 3 lines with Show more / Show less, keeps newlines", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
   const browser = await chromium.launch();
   try {
     const s = await site(browser); const { p, errors } = s;

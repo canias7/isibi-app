@@ -169,7 +169,8 @@ test("HK4 Show command opens the whole command in a grey mono box and becomes Hi
     assert.ok(ys[0] < ys[1] && ys[1] < ys[2], "box, question, buttons: " + ys);
     const tog = await p.locator('.cd-pl[data-perm="p1"] .cd-pl-tog').evaluate((el) => getComputedStyle(el).textDecorationLine);
     assert.equal(tog, "underline");
-    await p.locator(".cd-hl-kids .cd-fold1 .cd-group-head").click();
+    // (2026-12-12, permmodal-1212: the app behind the ask's window takes no click; the step is opened by its own handler.)
+    await p.locator(".cd-hl-kids .cd-fold1 .cd-group-head").dispatchEvent("click");
     const ran = p.locator(".cd-hl-kids .cd-hl-ran");
     await ran.waitFor();
     assert.match(await ran.innerText(), /^\$ ls -la src\/\s+calculator\.js {2}main\.js {2}utils\.js$/);

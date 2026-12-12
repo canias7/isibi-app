@@ -254,12 +254,8 @@ test("PC1-PC3 the plan card's two choices and counter; grey code blocks that wra
     await p.click(".cd-plan.is-live [data-perm-choice=no]");
     await p.waitForFunction(() => document.body.textContent.includes("Here is the code"), null, { timeout: 20000 });
     await p.waitForFunction(() => [...document.querySelectorAll(".cd-pre")].some((x) => !x.closest(".cd-plan")), null, { timeout: 10000 });
-    // The footer after "No, keep planning": black bold words, grey rest (mockup 42q).
-    const kept = await p.$eval(".cd-plan .cd-perm-done .cd-plan-kept", (el) => { const s = getComputedStyle(el); return { c: s.color, w: s.fontWeight, t: el.textContent }; });
-    assert.deepEqual(kept, { c: rgb("#1e1e1e"), w: "600", t: "Kept planning" });
-    const still = await p.$eval(".cd-plan .cd-perm-done .cd-plan-still", (el) => ({ c: getComputedStyle(el).color, t: el.textContent }));
-    assert.equal(still.t, " · still in Plan"); assert.equal(still.c, rgb("#8a8884"));
-    await shot(p, "pc-kept", ".cd-plan .cd-perm-done");
+    // (2026-12-12, permmodal-1212: an answered plan leaves no card, so no "Kept planning" footer.)
+    assert.equal(await p.$(".cd-plan"), null);
     // The turn ended: no status line or spinner, no Stop; the send arrow is back.
     await idle(p);
     await p.waitForFunction(() => !document.querySelector(".cd-status") && !document.querySelector(".cd-spin"), null, { timeout: 10000 });

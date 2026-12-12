@@ -5,6 +5,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: asks for approval now pop up in the middle of the window
+
+- Every "ask before using" card (commands, file edits, reads outside the folder, web, browser, connectors, helpers,
+  workflows, the plan, pull requests and the rest) now shows in a window in the middle of the app instead of in the chat,
+  about 1.3 times bigger. It is the same card: same words, Yes and No-and-tell, "Waiting for your approval", diffs and scripts.
+- Behind it the app is faded and slightly blurred and cannot be clicked or typed into until you answer. Enter is Yes, Esc is
+  No (Esc first opens the "what to do differently" box, as before, and that box is in the window).
+- Once answered the window goes and nothing of the ask stays in the chat; the tool shows as its normal step ("Ran 1
+  command"). Answered asks don't come back after a reload. Several asks wait their turn, one at a time. Gloopy is unchanged.
+- A notification ("Coder needs your approval", with e.g. "Run npm test") is sent when an ask comes while the window isn't
+  in front, in the desktop app and now in the browser too, using the existing Notifications setting. Clicking it opens the chat.
+- Tests: `coder/test/permmodal-1212.test.mjs`; older tests that checked the card in the chat were updated.
+
 ## 2026-12-12: three tests that failed the live deploy, made steady
 
 - The deploy stopped on three page tests that passed on our side. Two (the live step's file name, and the edit ask's file

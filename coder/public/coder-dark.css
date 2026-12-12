@@ -1668,6 +1668,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-nl-br-q:focus, #gfApp .cd-nl-br-q:focus-visible { border-color: #64615a }
 #gfApp .cd-nl-ptab-pick .cd-nl-psum-dot { color: #777d88 }
 #gfApp .cd-sf-live.cd-nl-clonestep { color: #85837f }
+#gfApp .cd-permmodal { background: rgba(43, 42, 39, 0.72) }
+#gfApp .cd-permmodal-box > .cd-perm { border: 1px solid #514e49 !important; background: #252525 !important; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.13) !important }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
@@ -1783,6 +1785,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 /* coder.css */
 #gfApp .cd-sfd-l.a { background: rgba(46, 160, 67, .18); }
 #gfApp .cd-sfd-l.d { background: rgba(229, 83, 75, .18); }
+/* coder.css */
+#gfApp .cd-permmodal { background: rgba(38, 38, 36, .72); }
+#gfApp .cd-permmodal-box > .cd-perm { background: #30302e !important; border-color: #4a4945 !important; box-shadow: 0 10px 34px rgba(0, 0, 0, .5) !important; }
 /* coder-plugins.css */
 #gfApp .cpx-card { background: #262624; border-color: #3a3936; }
 #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }

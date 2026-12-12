@@ -352,7 +352,7 @@ test("LR9 leaving a chat mid-turn loses nothing: its steps are saved as they com
     world.step("local-shop1", { type: "notify", text: "Half way there" });
     await until(async () => (await p.evaluate(() => window.__notes.length)) >= 2, 8000, "notifications");
     let notes = await p.evaluate(() => window.__notes);
-    assert.ok(notes.some((n) => /Coder needs your approval · Fix the cart/.test(n[0]) && /Run: npm test/.test(n[1])), JSON.stringify(notes));
+    assert.ok(notes.some((n) => /Coder needs your approval · Fix the cart/.test(n[0]) && /^Run npm test/.test(n[1])), JSON.stringify(notes));
     assert.ok(notes.some((n) => n[0] === "Coder · Fix the cart" && n[1] === "Half way there"), JSON.stringify(notes));
     world.finish("local-shop1", "Added the coupon field.");
     await until(() => chats["local-shop1"].meta.turn === 2, 8000, "the end saved from off screen");

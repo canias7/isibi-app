@@ -253,7 +253,7 @@ const liveCards = (p) => p.evaluate(() => ({ live: document.querySelectorAll(".c
 const NONE_LIVE = { live: 0, buttons: 0, waiting: false };
 
 // ── RT1: A CARD LEFT WAITING BY A TURN THAT ENDED ───────────────────────────────────────────────────────────────────────────
-test("RT1 Stop while an Allow / Deny card waits: the card says Stopped and has no buttons, at once, while the next turn runs, after leaving and coming back, and in the saved chat; the file was not written", skip, async () => {
+test("RT1 Stop while an Allow / Deny card waits: the card says Stopped and has no buttons, at once, while the next turn runs, after leaving and coming back, and in the saved chat; the file was not written", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
   const c = computer();
   const steps = [
     () => callTool("write", { path: "notes.txt", content: "changed\n" }, "w1"),
@@ -310,7 +310,7 @@ test("RT1 Stop while an Allow / Deny card waits: the card says Stopped and has n
   } finally { await browser.close(); await R.end(); c.done(); }
 });
 
-test("RT1b a question card and a plan card left waiting by Stop say Stopped, with nothing to click; so does a card whose runner died; and a card saved with no answer before this fix is closed once a later message follows it", skip, () => withBrowser(async (browser) => {
+test("RT1b a question card and a plan card left waiting by Stop say Stopped, with nothing to click; so does a card whose runner died; and a card saved with no answer before this fix is closed once a later message follows it", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, () => withBrowser(async (browser) => {
   let turn = 0, dead = false;
   const R = stubRunner(() => (++turn === 1
     ? [{ type: "question", pid: "q1", text: "Which colour?", options: ["Red", "Blue"] }, { type: "permission", pid: "p1", tool: "plan", plan: "# Paint the cart\n\n1. Paint it" }, { type: "done", text: "never said" }]

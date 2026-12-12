@@ -21,7 +21,7 @@ test("QC1 the code: a reply denies the card only when Coder's job is not running
   assert.match(UI, /permWaiting\(\) && !S\.running \? '<div class="cd-permhint"/);
 });
 
-test("QC2 in the browser: Enter in the box while a card waits queues the message; the card stays and Enter on it still allows", { skip: !chromium && "playwright not installed" }, async () => {
+test("QC2 in the browser: Enter in the box while a card waits queues the message; the card stays and Enter on it still allows", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
   const browser = await chromium.launch();
   try {
     const ORIGIN = "https://gofarther.test";

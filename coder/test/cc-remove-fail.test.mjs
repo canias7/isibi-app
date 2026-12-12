@@ -62,6 +62,8 @@ for (const failWith of ["json", "html", "network", "throws"]) {
     try {
       const { page, st, errors } = await openPage(browser, failWith);
       await page.waitForSelector("[data-perm-choice]", { timeout: 15000 });
+      // (2026-12-12, permmodal-1212: the card is a window that blocks the app; set aside here to reach the sidebar's menu.)
+      await page.addStyleTag({ content: "#gfApp .cd-permmodal { pointer-events: none; z-index: 1; }" });
       const log = () => page.evaluate(() => (document.querySelector("#cdLog") || {}).textContent || "");
       const before = await log();
       await page.hover('.gf-item[data-chat="c1"]');

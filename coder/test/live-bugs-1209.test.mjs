@@ -262,7 +262,8 @@ test("L1 (2026-12-11, Manual gone) \"Yes, and use Auto\": the switch shows Auto 
       await t.p.click(".cd-perm.is-live:not(.cd-plan) [data-perm-choice=yes]");
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 60000 });
       await idle(t.p);
-      assert.match(await t.p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Auto/);
+      // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
+      await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
       assert.ok(!t.modes.includes("auto"), "never the checker mode: " + JSON.stringify(t.modes));
       assert.deepEqual(t.errors, []);
     } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }

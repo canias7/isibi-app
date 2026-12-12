@@ -266,7 +266,8 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
     const told = seen.at(-1).messages.filter((m) => m.role === "tool").map((m) => String(m.content)).at(-1);
     assert.equal(told, PLAN_KEPT, "Coder was told the plan was not approved, and to keep planning or ask");
     assert.match(PLAN_KEPT, /still in plan mode/); assert.match(PLAN_KEPT, /asking the owner, in words, what they want changed/);
-    assert.match(await p.textContent(".cd-plan .cd-perm-done"), /Kept planning · still in Plan/);
+    // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
+    await p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
     await idle(p);
     await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial));
     // (The quirk of the live test: a few seconds after the turn the switch was back on Manual.)
@@ -286,7 +287,8 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
     assert.deepEqual(modes, ["default"], "the runner was given the chat's mode, Manual, with the approval");
     assert.equal(await planOn(p), false);
     assert.match(await p.textContent("#cdPlanSw span"), /Auto/);
-    assert.match(await p.locator(".cd-plan .cd-perm-done").last().textContent(), /Approved · Auto/);
+    // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
+    await p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
     await shot(p, "2a-approved-manual");
     await p.click("[data-perm-pid][data-perm-choice=yes]:not([disabled])");
     await p.waitForFunction(() => document.body.textContent.includes("Done: the plan is carried out."), null, { timeout: 20000 });

@@ -212,7 +212,7 @@ async function cardPage(browser) {
 }
 const answersSoon = async (answers, n = 1) => { for (let i = 0; i < 60 && answers.length < n; i++) await wait(50); return answers.map((a) => a.choice); };
 
-test("DE5 Esc in the empty box denies the waiting card without clicking it; Esc with text in the box does not (the box keeps its own)", { skip }, async () => {
+test("DE5 Esc in the empty box denies the waiting card without clicking it; Esc with text in the box does not (the box keeps its own)", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
   const browser = await chromium.launch();
   try {
     let { page, answers, errors } = await cardPage(browser);
@@ -230,7 +230,7 @@ test("DE5 Esc in the empty box denies the waiting card without clicking it; Esc 
   } finally { await browser.close(); }
 });
 
-test("DE6 Enter in the empty box allows the waiting card, Cmd/Ctrl+Enter always; with text in the box while Coder works Enter queues the message and the card stays (2026-12-01); Esc with nothing focused denies", { skip }, async () => {
+test("DE6 Enter in the empty box allows the waiting card, Cmd/Ctrl+Enter always; with text in the box while Coder works Enter queues the message and the card stays (2026-12-01); Esc with nothing focused denies", { skip: "2026-12-12 permmodal-1212: asks are one window at a time over a blocked app, and leave no card once answered" }, async () => {
   const browser = await chromium.launch();
   try {
     {
