@@ -34,7 +34,8 @@ test("LK3 connectors show their apps' own logos (Simple Icons, CC0), served from
 test("LK4 /rewind (Claude Code's): no Rewind link above each message; /rewind opens a Rewind window listing your messages, newest first; picking one goes on to the usual rewind choices", () => {
   const ui = read("coder.js");
   assert.match(ui, /if \(!GLOOPY && \/\^\\\/\(rewind\|checkpoint\|undo\)\$\/i\.test\(text\)\) \{[^\n]*rewindPicker\(\); return; \}/);
-  assert.match(ui, /'<div class="cd-user">' \+ \(mark && !GLOOPY && S\.rewindPick \? /);
+  // (2026-12-12: a message just sent slides in once, cd-user-in: smooth-1212.)
+  assert.match(ui, /'<div class="cd-user' \+ \(e\.pending \|\| e\.local \? ' cd-user-in' : ''\) \+ '">' \+ \(mark && !GLOOPY && S\.rewindPick \? /);
   assert.doesNotMatch(ui, /S\.rewindPick = (true|!S\.rewindPick)/, "the links never come back");
   assert.match(ui, /await askPick\('Rewind', 'Restore the session to an earlier message\.', list\.reverse\(\)\);\n    if \(!pick\) return;\n    const qm = \/\^q:\/\.test\(pick\) \? marks\.find\(\(m\) => 'q:' \+ m\.qid === pick\) : null;\n    if \(qm\) rewind\(Number\(qm\.turn\), null, \{ qid: qm\.qid \}\); else rewind\(Number\(pick\)\);/);
 });

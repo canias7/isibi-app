@@ -3795,7 +3795,8 @@
     S.draftSeen = t;
     return t.slice(0, S.draftLen || 0);
   }
-  function draftHTML() { const t = draftShown(); if (S.running && S.drafting && (S.draftLen || 0) < S.drafting.text.length) setTimeout(draftSoon, 0); return '<div class="cd-ai cd-draft" id="cdDraft">' + prose(t) + '</div>'; }
+  // (A soft cursor at the end of the words while they come, is-writing; gone once the answer's own step is drawn.)
+  function draftHTML() { const t = draftShown(); if (S.running && S.drafting && (S.draftLen || 0) < S.drafting.text.length) setTimeout(draftSoon, 0); return '<div class="cd-ai cd-draft is-writing" id="cdDraft">' + prose(t) + '</div>'; }
   // (true: the box is there and will be redrawn; false: the chat is drawn whole instead.)
   function draftSoon() {
     const root = S.root, box = root && root.querySelector('#cdDraft');
@@ -3811,8 +3812,11 @@
       S.draftLen = next;
       const log = S.root.querySelector('#cdLog');
       const atBottom = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-      el.innerHTML = prose(S.drafting.text.slice(0, next));
+      // (Only the words that changed: the paragraphs already shown keep their nodes, 2026-12-12.)
+      const tpl = document.createElement('template'); tpl.innerHTML = prose(S.drafting.text.slice(0, next)); morphKids(el, tpl.content);
       if (log && atBottom) log.scrollTop = log.scrollHeight;
+      turnLineTick();
+      jumpSee();
       if (next < S.drafting.text.length) S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
     };
     S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
@@ -4829,7 +4833,7 @@
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
-      if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      if (e.type === 'user') out.push('<div class="cd-user' + (e.pending || e.local ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
@@ -5395,10 +5399,43 @@
     let u = -1; S.events.forEach((e, i) => { if (e.type === 'user') u = i; });
     const ev = u >= 0 ? S.events[u] : null;
     if (!S.workFrom || S.workFrom.k !== u) S.workFrom = { k: u, at: Date.now() };
-    const from = Math.max(ev && Number(ev.at) > 0 && Number(ev.at) <= Date.now() ? Number(ev.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
-    let tk = 0; for (let i = S.events.length - 1; i > u; i--) { const e = S.events[i]; if (e && e.type === 'tokens') { tk = Number(e.out) || 0; break; } }
-    return '<div class="cd-turnline" role="status" aria-label="Coder is working">' + secsHTML(from) + (tk > 0 ? '<span class="cd-turntok"> · ↓ ' + tokensText(tk) + '</span>' : '') + '</div>';
+    const from0 = Math.max(ev && Number(ev.at) > 0 && Number(ev.at) <= Date.now() ? Number(ev.at) : S.workFrom.at, Number(S.turnStartAt) || 0);
+    // (THE TIMER NEVER GOES BACK, 2026-12-12: once a turn's start is set it only moves earlier, so the runner's copy of your
+    // message, or a later look, never restarts it.)
+    const fk = (S.project ? S.project.id : '') + '|' + u + '|' + (ev ? String(ev.text || '').slice(0, 200) : '');
+    const kf = S.turnFromKept && S.turnFromKept.k === fk ? S.turnFromKept.from : 0;
+    const from = kf ? Math.min(kf, from0) : from0;
+    S.turnFromKept = { k: fk, from };
+    const tk = turnTokens(u);
+    // ("Writing · 5s · ↓ 1.2k tokens" while Coder's answer comes in, 2026-12-12.)
+    return '<div class="cd-turnline" role="status" aria-label="Coder is working"><span class="cd-turnw">' + (S.drafting && S.drafting.text ? 'Writing · ' : '') + '</span>' + secsHTML(from) + '<span class="cd-turntok">' + (tk > 0 ? ' · ↓ ' + tokensText(tk) : '') + '</span></div>';
   }
+  // (The turn's output tokens: the last `tokens` step, plus about a token for each four letters of the answer being written.)
+  function turnTokens(u) {
+    if (u == null) { u = -1; S.events.forEach((e, i) => { if (e.type === 'user') u = i; }); }
+    let tk = 0; for (let i = S.events.length - 1; i > u; i--) { const e = S.events[i]; if (e && e.type === 'tokens') { tk = Number(e.out) || 0; break; } }
+    const d = S.drafting && S.drafting.text ? Math.min(S.draftLen || 0, S.drafting.text.length) : 0;
+    return tk + Math.ceil(d / 4);
+  }
+  // (The line brought up to date in place while only the words grow.)
+  function turnLineTick() {
+    const l = S.root && S.root.querySelector('.cd-turnline');
+    if (!l) return;
+    const w = l.querySelector('.cd-turnw'), k = l.querySelector('.cd-turntok'), tk = turnTokens();
+    const wt = S.drafting && S.drafting.text ? 'Writing · ' : '', kt = tk > 0 ? ' · ↓ ' + tokensText(tk) : '';
+    if (w && w.textContent !== wt) w.textContent = wt;
+    if (k && k.textContent !== kt) k.textContent = kt;
+  }
+  // "↓ JUMP TO LATEST" (2026-12-12): the chat follows new words and steps only while you are at the bottom; scrolled up, it
+  // stays where you are and this pill shows over the box; a click goes down to the newest.
+  function jumpSee() {
+    const log = S.root && S.root.querySelector('#cdLog'), b = S.root && S.root.querySelector('#cdJump');
+    if (!log || !b) return;
+    const away = log.scrollHeight - log.scrollTop - log.clientHeight > 80;
+    S.jumpShown = away;
+    if (b.hidden === away) b.hidden = !away;
+  }
+  const jumpHTML = () => (S.phase === 'chat' && S.project ? '<button type="button" class="cd-jump" id="cdJump"' + (S.jumpShown ? '' : ' hidden') + '>↓ Jump to latest</button>' : '');
   function tokensText(n) {
     if (n < 1000) return n + ' tokens';
     const k = Math.round(n / 100) / 10;
@@ -5483,7 +5520,7 @@
   // (The counter and the times tick on their own, between redraws.)
   function metaTick() {
     if (!S.root || !S.root.isConnected) return;
-    S.root.querySelectorAll('[data-work-from]').forEach((n) => { n.textContent = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; });
+    S.root.querySelectorAll('[data-work-from]').forEach((n) => { const t = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; if (n.textContent !== t) n.textContent = t; });
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
   }
   // (The cloud chats' right-hand panel, long switched off, was deleted 2026-12-03; the side panel is lprPanelHTML.)
@@ -9861,7 +9898,7 @@
         // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
-      '</div>' +
+      '</div>' + jumpHTML() +
     '</div>';
   }
 
@@ -11291,8 +11328,23 @@
         // own record, so they are still there when the chat is left and opened again mid-turn; never saved: localEvsKept.)
         if (S.localThumbs && S.localThumbs.id === run.id) { const u = fresh.find((e) => e && e.type === 'user' && e.images && !e.thumbs); if (u) { u.thumbs = S.localThumbs.urls; S.localThumbs = null; } }
         run.evs.push(...fresh);
-        if (on && fresh.some((e) => e && e.type === 'user')) S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
-        if (on) S.events = S.events.concat(fresh);
+        // (YOUR MESSAGE STAYS WHERE IT IS, 2026-12-12: the runner's copy takes the stand-in's place, with the stand-in's time, so
+        // the message is not drawn again and the turn's timer does not jump; the runner's clock can differ from this page's.)
+        let shown = fresh;
+        if (on && fresh.some((e) => e && e.type === 'user')) {
+          const k = S.events.findIndex((e) => e && e.pending && e.type === 'user'), u = fresh.find((e) => e && e.type === 'user');
+          if (k >= 0 && u) { S.events = S.events.slice(); S.events[k] = { ...u, at: Number(S.events[k].at) || u.at, ...(S.events[k].thumbs && !u.thumbs ? { thumbs: S.events[k].thumbs } : {}) }; shown = fresh.filter((e) => e !== u); }
+          S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
+        }
+        if (on) S.events = S.events.concat(shown);
+        // THE ANSWER AS GROK WRITES IT, IN A LOCAL CHAT TOO (2026-12-12: the runner had the words so far, /state's `drafting`, but
+        // this page never took them, so Coder's answer came whole at the end): only the answer's box is redrawn while only it
+        // grows (draftSoon); the chat is drawn when a step comes or the words start or stop.
+        const dWas = on && S.drafting ? S.drafting.text : '';
+        const dNow = st.drafting && typeof st.drafting.text === 'string' && st.drafting.text ? { at: Number(st.drafting.at) || 0, text: st.drafting.text } : null;
+        if (on) S.drafting = dNow;
+        run.drafting = !!dNow;
+        const onlyDraft = on && !fresh.length && dNow && dWas && draftSoon();
         // (THE CHAT'S NEW NAME, as a cloud chat's look takes it (live test 2026-12-03 e: "This chat is now named …" showed, but
         // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, ltEnd.)
         // ("Always allow", saved as its card is clicked: saveLocalRule. For the turn's own chat, on screen or not.)
@@ -11312,7 +11364,8 @@
         // say what really happened: ltNotifyAck.)
         for (const e of fresh) if (e && e.type === 'notify' && e.nid) ltNotifyAck(run, e);
         if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) if (!(e && e.type === 'notify' && e.nid)) stepNotify(e, run.id, name, info); }
-        if (on) draw(true);
+        // (Nothing new: nothing is drawn. A step: drawn, the chat following it only if you were at the bottom.)
+        if (on && !onlyDraft && (fresh.length || !!dWas !== !!dNow)) draw();
         ltSave(run);
       }
       if (st && st.result) return ltEnd(run, st.result);
@@ -11322,8 +11375,10 @@
       // look in flight sees the stopped runner the same way, and localStop ends the turn itself.)
       if (st && st.notRunning) { if (run.stopping) return; const ev = { at: Date.now(), type: 'error', text: localGoneText(st.error) }; run.evs.push(ev); if (on) S.events = S.events.concat([ev]); return ltEnd(run, null); }
       ltPoll(run);
-    }, 400);
+    }, run.drafting ? LT_DRAFT_POLL_MS : 400);
   }
+  // (While Coder writes its answer, its words are asked for more often: the runner is on this computer.)
+  const LT_DRAFT_POLL_MS = 120;
   // WHAT OF A LOCAL CHAT IS SAVED ON CODER'S SERVER NEVER CARRIES A PICTURE ITSELF (2026-12-04): the conversation keeps its
   // pictures while this page is open; the saved copy says they are no longer attached (the message already names the file
   // each was saved as on this computer, to read again), and the saved steps keep only how many there were.
@@ -11407,7 +11462,7 @@
   }
   async function ltEnd0(run, result) {
     const on = ltOn(run.id), p = on ? S.project : run.p;
-    if (on) { S.running = false; draw(true); }
+    if (on) { S.running = false; S.drafting = null; draw(); }
     if (on && S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w, { auto: true }), 0); }
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
     if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: run.id }).catch(() => {}).then(lscChanged);
@@ -13385,6 +13440,83 @@
       }, 0);
     }, true);
   }
+  // THE REDRAW THAT KEEPS WHAT IS THERE (2026-12-12). `html` is laid over `root`: an element that is in the same place with the
+  // same tag (or the same id) is kept and only its attributes, text and children are brought up to date; new ones are put in,
+  // ones that are gone are taken out. A box's value follows the markup as it did when the chat was drawn anew. `kept`: nodes
+  // left untouched where they are. The listeners the last draw gave the chat's elements are taken off first (wire gives
+  // them again), so a kept element never answers a click twice.
+  const MORPH_LISTENERS = [];
+  let morphKeep = [];
+  if (typeof EventTarget !== 'undefined' && !EventTarget.prototype.__cdMorphWrapped) {
+    const add = EventTarget.prototype.addEventListener;
+    const hooks = [];
+    EventTarget.prototype.addEventListener = function (t, f, o) { for (const h of hooks) { try { h(this, t, f, o); } catch (er) { /* only noted */ } } return add.call(this, t, f, o); };
+    EventTarget.prototype.__cdMorphWrapped = hooks;
+  }
+  if (typeof EventTarget !== 'undefined' && EventTarget.prototype.__cdMorphWrapped) EventTarget.prototype.__cdMorphWrapped.push((el, t, f, o) => { if (el && el.nodeType === 1 && S.root && el !== S.root && S.root.contains(el)) MORPH_LISTENERS.push([el, t, f, o]); });
+  const morphKey = (n) => (n.nodeType === 1 ? n.tagName + '#' + (n.id || '') + '.' + ((n.getAttribute('class') || '').split(/\s+/)[0] || '') : '#' + n.nodeType);
+  const morphLeft = (n) => morphKeep.some((k) => k === n || (k.contains && k.contains(n)));
+  function morphInto(root, html, kept) {
+    morphKeep = kept || [];
+    const keep = [];
+    for (const x of MORPH_LISTENERS.splice(0)) { if (x[0].isConnected && morphLeft(x[0])) keep.push(x); else x[0].removeEventListener(x[1], x[2], x[3]); }
+    MORPH_LISTENERS.push(...keep);
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    morphKids(root, t.content);
+    morphKeep = [];
+  }
+  function morphSame(a, b) {
+    if (a.nodeType !== b.nodeType) return false;
+    if (a.nodeType !== 1) return true;
+    if (a.tagName !== b.tagName) return false;
+    // (The answer's words so far become the answer itself in the same place: kept, so the words do not blink.)
+    return (a.id || '') === (b.id || '') || (a.id === 'cdDraft' && !b.id);
+  }
+  function morphKids(a, b) {
+    const olds = [...a.childNodes].filter((n) => !morphLeft(n)), news = [...b.childNodes];
+    const used = new Set();
+    let i = 0, prev = null;
+    const byId = new Map();
+    for (const o of olds) if (o.nodeType === 1 && o.id) byId.set(o.id, o);
+    for (let j = 0; j < news.length; j++) {
+      const n = news[j];
+      let m = null;
+      if (n.nodeType === 1 && n.id && byId.has(n.id)) { const c = byId.get(n.id); if (!used.has(c) && c.tagName === n.tagName) m = c; }
+      while (!m && i < olds.length && used.has(olds[i])) i++;
+      if (!m && i < olds.length) {
+        const c = olds[i], kc = morphKey(c), kn = morphKey(n);
+        if (kc === kn) m = c;
+        else if (j + 1 < news.length && morphKey(news[j + 1]) === kc) m = null; // n is new, put in before c
+        else if (i + 1 < olds.length && !used.has(olds[i + 1]) && morphKey(olds[i + 1]) === kn) { c.remove(); used.add(c); i++; m = olds[i]; }
+        else if (morphSame(c, n) && !(c.nodeType === 1 && c.id && c.id !== 'cdDraft')) m = c;
+      }
+      if (m) { used.add(m); morphNode(m, n); } else m = n;
+      const want = prev ? prev.nextSibling : a.firstChild;
+      if (want !== m) a.insertBefore(m, want);
+      prev = m;
+    }
+    for (const o of olds) if (!used.has(o) && o.parentNode === a) o.remove();
+  }
+  function morphNode(a, b) {
+    if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    if (morphLeft(a)) return;
+    // (Coder's typing logo, kept while it types: its line goes on, so the delay its new markup carries is not laid over it.)
+    const logoRuns = a.classList && a.classList.contains('cl-logo') && a.getAttribute('class') === b.getAttribute('class');
+    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(logoRuns && at.name === 'style')) a.removeAttribute(at.name);
+    for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value && !(logoRuns && at.name === 'style')) a.setAttribute(at.name, at.value);
+    const tag = a.tagName;
+    // (A box being typed in that is not the message box keeps what is typed, as its redraw always did: draw's typingAt.)
+    const typed = a === document.activeElement && a.id !== 'cdIn' && S.typingAt && S.typingAt.id === a.id && S.typingAt.v != null;
+    if (tag === 'TEXTAREA') { if (a.defaultValue !== b.defaultValue) a.defaultValue = b.defaultValue; if (!typed && a.value !== b.value) a.value = b.value; return; }
+    morphKids(a, b);
+    if (tag === 'INPUT') {
+      const ty = (a.getAttribute('type') || '').toLowerCase();
+      if (ty === 'checkbox' || ty === 'radio') { if (a.checked !== b.checked) a.checked = b.checked; }
+      else if (ty !== 'file' && !typed && a.value !== b.value) a.value = b.value;
+    } else if (tag === 'SELECT') { if (a.value !== b.value) a.value = b.value; }
+    else if (tag === 'DETAILS') { if (a.open !== b.open) a.open = b.open; }
+  }
   function draw(scroll) {
     const root = S.root;
     if (!root || !root.isConnected) return;
@@ -13436,15 +13568,22 @@
     // edited, keeps its place and cursor.)
     const spKeep = root.querySelector(':scope > #cdSidePane'), spA = spKeep && spKeep.contains(document.activeElement) ? document.activeElement : null;
     const spSel = spA && typeof spA.selectionStart === 'number' ? [spA.selectionStart, spA.selectionEnd, spA.scrollTop, spA.scrollLeft] : null;
-    root.innerHTML = '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
-      (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : '');
-    if (spKeep) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
+    // ONLY WHAT CHANGED IS REDRAWN (owner, 2026-12-12: "messages and text in the chat are not smooth"): the new markup is laid
+    // over the chat that is there (morphInto), so a message already shown keeps its node: no flicker, no scroll jump, a sent
+    // message never drawn twice. Nodes kept as they are through a redraw (the side pane, the Browser pane, an open page, a key
+    // or question card being typed in) are left out of it.
+    const lbKeep = document.getElementById('cdBrowser') || (S.deskBrEl || null);
+    const kept = [spKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept].filter(Boolean);
+    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
+      (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
+    if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     if (GLOOPY) { gbPlace(); gwPlace(); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
     drawBubble(root);
     if (PAGE.cur && PAGE.cur.where === root && !PAGE.cur.page.isConnected) { root.append(PAGE.cur.page); PAGE.cur.page.scrollTop = pageTop; if (pageFocus) try { pageFocus.focus({ preventScroll: true }); } catch (e) {} }
-    if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 1000);
+    // (Four times a second, so the turn's seconds never skip one: a 1-second tick drifts against the clock. 2026-12-12.)
+    if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 250);
     drawSide();
     wire(root);
     { const rpEl = root.querySelector('.cd-rpanel'), hd = root.querySelector('.cd > .cd-head'); if (rpEl && hd) rpEl.style.top = (hd.offsetTop + hd.offsetHeight) + 'px'; }
@@ -13457,7 +13596,7 @@
     }
     for (const old of elKept) {
       const now = root.querySelector('.cd-elicit[data-elicit-pid="' + CSS.escape(String(old.dataset.elicitPid || '')) + '"]');
-      if (!now) continue;
+      if (!now || now === old) continue;
       now.replaceWith(old);
       if (elFocus && old.contains(elFocus)) { elFocus.focus({ preventScroll: true }); try { if (elSel && elSel.a != null) elFocus.setSelectionRange(elSel.a, elSel.b); } catch (er) { /* no cursor */ } }
     }
@@ -13479,6 +13618,7 @@
     if (planAt) { const t = root.querySelector('[data-plan-text="' + CSS.escape(planAt.pid) + '"]'); if (t) { t.focus({ preventScroll: true }); t.setSelectionRange(planAt.a, planAt.b, planAt.d || 'none'); t.scrollTop = planAt.top; } }
     const term = root.querySelector('#cdWebTerm');
     if (term) term.scrollTop = term.scrollHeight;
+    jumpSee();
     if (GLOOPY) setTimeout(hoSync, 0);
   }
   // THE HAND-OFF CARD'S LIVE SCREEN (2026-11-12): while a hand-off waits for you, the live view's pictures come for the
@@ -13533,6 +13673,9 @@
   function wire(root) {
     const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, fn));
     on('#cdRetry', 'click', load);
+    // (↓ Jump to latest, and the chat's scroll deciding whether it shows: jumpSee. 2026-12-12.)
+    on('#cdJump', 'click', () => { const log = S.root && S.root.querySelector('#cdLog'); if (log) log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' }); S.jumpShown = false; const b = S.root && S.root.querySelector('#cdJump'); if (b) b.hidden = true; });
+    on('#cdLog', 'scroll', () => jumpSee());
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
     on('.cd-nl-menu', 'click', (e) => e.stopPropagation());

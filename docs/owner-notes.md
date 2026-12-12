@@ -5,6 +5,37 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: two tests that failed now and then are steady
+
+- The sandbox self-test (ES2) wrote its scratch file under one fixed name in the shared temp folder, so two self-tests at the
+  same time (other runs on the same computer) could remove each other's file. The file now has its own random name, and the
+  test gives the self-test its own temp folder and more time per probe when the computer is busy.
+- The secret-card test (RS11) only passed with suggestions turned off by `npm test`; it now turns them off itself.
+- Both files ran 5 times in a row with the computer fully busy: all passed. The last 10 deploys showed no other test failing
+  twice (AB3, BR2, SF5 and M-d-10 were not among their failures).
+
+## 2026-12-12: the chat is smooth (Coder's words, your messages, the phone too)
+
+You said messages and text in the chat were not smooth. Measured first with a replayed local turn (no AI call), on video at
+desktop and phone size:
+
+- **Coder's answer came whole at the end.** The runner already had Grok's words as they were written, but a local chat's page
+  never took them. Now they come in word by word, with a soft cursor at the end, and the line over the box reads
+  "Writing · 6s · ↓ 228 tokens". When the answer is done it takes the words' place without a blink.
+- **The whole chat was redrawn on every look** (30 message nodes taken out and put back in one short turn), and each look
+  pulled the chat to the bottom. Now only what changed is redrawn: the messages already there stay as they are.
+- **Scrolling:** the chat follows Coder's words only while you are at the bottom. Scroll up to read and it stays put; a
+  "↓ Jump to latest" pill shows over the box and takes you back down.
+- **Your message** shows the moment you press Enter, slides in once (about 150 ms), and is never swapped or moved when the
+  runner's copy comes.
+- **The timer** went back a second when the runner's copy of your message came (its clock can differ from the page's). It
+  now only counts up.
+- The same on the phone (390 px wide).
+
+## 2026-12-12: Saved the approved target video
+
+The video of how Coder should work (pick repo, then branch, send, steps lines, panes, attachments) is saved in `docs/target/`. Every test from now on records the real app and compares it to this video.
+
 ## 2026-12-12: pick a repository and branch first, clone on send
 
 - **Clicking a repository on the new-chat screen no longer clones anything or makes a chat.** The same card turns into that
