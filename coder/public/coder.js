@@ -10644,8 +10644,11 @@
     const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     boxEmpty(); draw();
     const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
-    if (r && r.body && r.body.ok) { S.localQ = [...(S.localQ || []), { id: p.id, qid, text }]; return; }
-    S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }];
+    if (r && r.body && r.body.ok) S.localQ = [...(S.localQ || []), { id: p.id, qid, text }];
+    else S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }];
+    // (THE TURN ENDED WHILE THE MESSAGE WAS ON ITS WAY, audit 2026-12-12: the turn's end had already looked for what waited, so
+    // the message sat in the queue until some later turn ended. It goes out now.)
+    if (!LT.has(p.id) && !LT_ENDING.has(p.id) && !LT_SENDING.has(p.id) && S.project && S.project.id === p.id && !S.running) { const left = localQueueLeft(p.id); if (left) localSend(left, { auto: true, typed: true }); }
   }
   function localQueueLeft(id) {
     const read = new Set(S.events.filter((e) => e && e.type === 'user' && e.qid).map((e) => e.qid));
@@ -11098,6 +11101,9 @@
     const pics = own ? (S.pics || []).slice(0, 4) : [], att = own ? (S.attach || []).filter((f) => typeof f.data === 'string') : [];
     if (own && (S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     if (!text && (pics.length || att.length)) text = att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : '(see the picture' + (pics.length > 1 ? 's' : '') + ')';
+    // (A MESSAGE THAT WAITED, FOUND THE CHAT BUSY AGAIN, audit 2026-12-12: it was taken out of the queue and then dropped. It
+    // goes back to wait for the turn that runs now.)
+    if (text && S.running && opts && opts.auto && opts.typed && p) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }]; return; }
     if (!text || S.running) return;
     // (YOUR OWN "!" COMMAND, localBang: only a message you typed or queued, with no picture or file. SHOWN AS TYPED,
     // 2026-12-05: "!echo x" showed as "! echo x", a space added. The runner is given what was typed as `shown`, beside the
@@ -11220,6 +11226,10 @@
   const LT = new Map();
   const LT_ENDING = new Map();
   const LT_SAVE_MS = 3000;
+  // (YOUR MESSAGE, SAVED ONCE, audit 2026-12-12: the copy on screen carries the stand-in's time, the runner's copy its own. The
+  // steps saved as they come kept the runner's copy and the turn's end saved the one on screen as well, so after a reload the
+  // message showed twice. What is saved is always the runner's copy: the one on screen leads to it here.)
+  const LT_SHOWN_AS = new WeakMap();
   const ltOn = (id) => !!(S.project && S.project.id === id && S.project.where === 'local');
   const ltViewing = (id) => ltOn(id) && document.visibilityState === 'visible' && document.hasFocus();
   const ltCanNotify = () => !!DESKTOP_APP && localNotifyOn() && 'Notification' in window && Notification.permission === 'granted';
@@ -11306,11 +11316,15 @@
     clearTimeout(run.timer);
     run.timer = setTimeout(async () => {
       if (LT.get(run.id) !== run) return;
-      const r = await ltCall(run.id, 'GET', '/state?project=' + encodeURIComponent(run.id) + '&since=' + run.next).catch(() => null);
+      const since = run.next;
+      const r = await ltCall(run.id, 'GET', '/state?project=' + encodeURIComponent(run.id) + '&since=' + since).catch(() => null);
       if (LT.get(run.id) !== run) return;
       const st = r && r.body, on = ltOn(run.id);
+      // (STEPS ALREADY TAKEN ARE NOT TAKEN AGAIN, audit 2026-12-12: Stop reads the last steps itself while a look may be on its
+      // way; what that look brings from before the point already read is left out.)
+      if (st && Array.isArray(st.events) && run.next > since) st.events = st.events.slice(run.next - since);
       if (st && Array.isArray(st.events)) {
-        run.next = Number(st.next) || run.next;
+        run.next = Math.max(run.next, Number(st.next) || 0);
         if (Number(st.started) > 0) run.started = Number(st.started);
         // (A turn taken up after a reload: the steps already saved are not drawn or saved twice. `keys`: theirs.)
         const fresh = (run.keys ? st.events.filter((e) => { const k = evKey(e); return !(k && run.keys.has(k)); }) : st.events).filter((e) => planRenameKept(run, e));
@@ -11323,7 +11337,7 @@
         let shown = fresh;
         if (on && fresh.some((e) => e && e.type === 'user')) {
           const k = S.events.findIndex((e) => e && e.pending && e.type === 'user'), u = fresh.find((e) => e && e.type === 'user');
-          if (k >= 0 && u) { S.events = S.events.slice(); S.events[k] = { ...u, at: Number(S.events[k].at) || u.at, ...(S.events[k].thumbs && !u.thumbs ? { thumbs: S.events[k].thumbs } : {}) }; shown = fresh.filter((e) => e !== u); }
+          if (k >= 0 && u) { S.events = S.events.slice(); S.events[k] = { ...u, at: Number(S.events[k].at) || u.at, ...(S.events[k].thumbs && !u.thumbs ? { thumbs: S.events[k].thumbs } : {}) }; LT_SHOWN_AS.set(S.events[k], u); shown = fresh.filter((e) => e !== u); }
           S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
         }
         if (on) S.events = S.events.concat(shown);
@@ -11484,11 +11498,14 @@
       if (closed.length) { if (on) { S.events = S.events.concat(closed); draw(true); } else run.evs.push(...closed); }
     }
     // (The steps to save: on screen, the chat's own from where the turn began, the page's notes among them; else the turn's.)
-    const all = on ? S.events.slice(S.localTurnFrom || 0) : run.evs.slice();
+    const all = on ? S.events.slice(S.localTurnFrom || 0).map((e) => LT_SHOWN_AS.get(e) || e) : run.evs.slice();
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
     const rn = run.renamed;
     const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}), ...(result && result.context && typeof result.context === 'object' ? { context: result.context } : {}), ...(result && result.goal && typeof result.goal === 'object' ? { goal: result.goal } : {}), ...(result && typeof result.cwd === 'string' && result.cwd ? { cwd: result.cwd } : {}) };
     while (run.saving) await new Promise((ok) => setTimeout(ok, 50));
+    // (AND EVERY STEP THE TURN HAD, audit 2026-12-12: a step that came while the chat was being opened again landed before the
+    // point the turn is counted from on screen, and was never saved if the turn ended within the next few seconds.)
+    { const inAll = new Set(all); for (const e of run.evs) if (e && !inAll.has(e) && !run.done.has(e) && !e.local && !all.some((x) => evKey(x) && evKey(x) === evKey(e))) all.push(e); }
     const evs = all.filter((e) => !run.done.has(e));
     const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: localEvsKept(evs), ...(msgs || on ? { messages: localMsgsKept(msgs || base) } : {}), title: run.text, ...(run.started ? { turnAt: run.started } : {}), ...names }) }).catch(() => null);
     const saved = r && r.status === 200 && r.data && r.data.project ? r.data.project : null;
@@ -12283,8 +12300,23 @@
       return;
     }
     if (run) run.stopping = true;
-    const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + (run ? run.next : 0)).catch(() => null);
+    const since = run ? run.next : 0;
+    const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + since).catch(() => null);
+    if (run && last && last.body && Array.isArray(last.body.events) && run.next > since) last.body.events = last.body.events.slice(run.next - since);
     for (const e of (last && last.body && Array.isArray(last.body.events) ? last.body.events : [])) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(p.id, 'allow', e.rule);
+    // (THE STEPS SINCE THE LAST LOOK ARE KEPT, audit 2026-12-12: what the runner did in the last moments before Stop was read
+    // here for its rules only and then dropped, so the chat lost the turn's last steps and its answer so far.)
+    if (run && LT.get(p.id) === run && last && last.body && Array.isArray(last.body.events) && last.body.events.length) {
+      const fresh = last.body.events.filter((e) => e && typeof e === 'object' && planRenameKept(run, e) && !(run.keys && evKey(e) && run.keys.has(evKey(e))));
+      run.next = Math.max(run.next, Number(last.body.next) || 0);
+      run.evs.push(...fresh);
+      if (ltOn(p.id)) {
+        const k = S.events.findIndex((e) => e && e.pending && e.type === 'user'), u = fresh.find((e) => e && e.type === 'user');
+        let shown = fresh;
+        if (k >= 0 && u) { S.events = S.events.slice(); S.events[k] = { ...u, at: Number(S.events[k].at) || u.at }; LT_SHOWN_AS.set(S.events[k], u); shown = fresh.filter((e) => e !== u); }
+        S.events = S.events.concat(shown);
+      }
+    }
     await localCall('POST', '/stop', {}).catch(() => null);
     await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
     if (!quiet) S.events = S.events.concat([{ at: Date.now(), type: 'note', text: 'Stopped.' }]);
@@ -13573,7 +13605,8 @@
     // (Four times a second, so the turn's seconds never skip one: a 1-second tick drifts against the clock. 2026-12-12.)
     if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 250);
     drawSide();
-    wire(root);
+    wireKept = kept.filter((k) => k && k.isConnected && root.contains(k));
+    try { wire(root); } finally { wireKept = []; }
     { const rpEl = root.querySelector('.cd-rpanel'), hd = root.querySelector('.cd > .cd-head'); if (rpEl && hd) rpEl.style.top = (hd.offsetTop + hd.offsetHeight) + 'px'; }
     const keyPid = keyKept ? String(keyKept.dataset.secretPid || '') : '';
     const keyNew = /^p[0-9a-z]{2,24}$/.test(keyPid) ? root.querySelector('.cd-secret-key[data-secret-pid="' + keyPid + '"]') : null;
@@ -13658,8 +13691,16 @@
   if (typeof window !== 'undefined') window.addEventListener('resize', () => { const l = S.root && S.root.isConnected ? S.root.querySelector(LIST_SEL) : null; if (l) { S.listSeen = ''; listFit(S.root, l.scrollTop); } });
   function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; }
 
+  // (A NODE KEPT THROUGH THE REDRAW KEEPS THE LISTENERS IT WAS GIVEN, audit 2026-12-12: the side pane is kept, and every
+  // redraw gave it the chat's listeners once more, so one click on it ran them many times, and `[data-mode]` matched the pane
+  // itself (its data-mode says Changes or Files), so a click in it set the chat's mode. A kept node is given a listener once.)
+  const WIRED = new WeakMap();
+  let wireKept = [];
   function wire(root) {
-    const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, fn));
+    const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => {
+      if (wireKept.length && wireKept.some((k) => k === el || k.contains(el))) { const w = WIRED.get(el) || new Set(); if (w.has(sel + '|' + ev)) return; w.add(sel + '|' + ev); WIRED.set(el, w); }
+      el.addEventListener(ev, fn);
+    });
     on('#cdRetry', 'click', load);
     // (↓ Jump to latest, and the chat's scroll deciding whether it shows: jumpSee. 2026-12-12.)
     on('#cdJump', 'click', () => { const log = S.root && S.root.querySelector('#cdLog'); if (log) log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' }); S.jumpShown = false; const b = S.root && S.root.querySelector('#cdJump'); if (b) b.hidden = true; });
@@ -14441,7 +14482,7 @@
     document.querySelectorAll('[data-ctx-part]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.ctxPart; S.ctxOpenParts = S.ctxOpenParts || {}; S.ctxOpenParts[k] = !S.ctxOpenParts[k]; draw(); }; });
     on('#cdCtxCompact', 'click', () => { S.ctxOpen = false; send('/compact'); });
     on('.cd-modes', 'click', (e) => e.stopPropagation());
-    on('[data-mode]', 'click', (e) => setChatMode(e.currentTarget.dataset.mode));
+    on('[data-mode]:not(#cdSidePane)', 'click', (e) => setChatMode(e.currentTarget.dataset.mode));
     // (A local chat's three options, 2026-12-07: Manual or Auto picks that mode; Plan turns Plan on, or off again to the folder's
     // last mode, as the one switch did.)
     on('#cdPlanSw', 'click', (e) => {

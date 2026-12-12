@@ -5,6 +5,25 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: front-end audit, part 1 — lost and doubled messages fixed
+
+You said the page drops a lot of messages. A new stress test plays made-up turns through the real page (no AI call): a fake
+runner sends numbered notes and steps, and each one must show once, in order, and be saved once. It covers fast bursts, a
+120-step turn, two chats at once, switching chats mid-turn, the window hidden, the network dropping, a reload and an app
+restart mid-turn, the queue, double sends, Stop then send, and answering a card then switching chats. What it found, now fixed:
+
+- **Your message showed twice after a reload** when a turn took more than a few seconds: it was saved once as the turn went
+  and again at its end.
+- **Stop lost the last steps:** whatever Coder did in the moment before you pressed Stop (its last steps and words) vanished.
+- **A message sent just as Coder finished sat waiting** until some later turn ended, instead of going out.
+- **A waiting message could be dropped** when the chat was busy again by the time it was its turn.
+- **The Changes / Files pane** got the chat's click handlers again on every redraw, so one click ran them many times, and a
+  click in it could change the chat's mode switch.
+
+Everything else in the list held: no lost, doubled or out-of-order notes when switching chats, with two chats running,
+with the network dropping, or after a reload or restart; the timer never went back; menus and typed text survive redraws.
+Before/after recordings and the full bug list are with the helper's report.
+
 ## 2026-12-12: the chat is smooth (Coder's words, your messages, the phone too)
 
 You said messages and text in the chat were not smooth. Measured first with a replayed local turn (no AI call), on video at
