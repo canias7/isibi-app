@@ -351,7 +351,7 @@ test("SF15 owner bugs 2026-12-12: \"Thinking…\" with its timer until the first
     assert.ok(tl, "under your message");
     if (process.env.THINK_SHOT) await p.screenshot({ path: process.env.THINK_SHOT });
     await p.evaluate(() => window.__stopTurn());
-    await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 25000 });
     assert.equal(await p.locator(".cd-thinkline").count(), 0, "gone when the turn ends");
     // Stop after a step: the step stays; "Stopped." is a muted line.
     await sendText(p, "Do the live steps.");

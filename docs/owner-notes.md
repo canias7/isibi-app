@@ -5,6 +5,11 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+
+## 2026-12-12: two test fixes after the voice change
+
+- The deploy stopped on two tests. One checked the message box's code word for word and didn't know the new recording state. The other gave Stop 10 seconds to clear and sometimes needed longer on GitHub's machines; it now waits up to 25. The app is unchanged.
+
 ## 2026-12-12: the new voice buttons in the message box
 
 - Empty box: a grey mic and, where Send goes, a black voice-mode button (wave bars). With text, voice mode turns grey and
