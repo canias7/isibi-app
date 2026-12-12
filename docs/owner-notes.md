@@ -5,6 +5,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: the deploy's failed tests fixed
+
+- **Line comments in diffs removed** (owner, 2026-12-12: "only the changes, no comments"): no hover +, comment box, chips,
+  "N comments · Send to Coder" bar or Cmd/Ctrl+Enter send, in the Changes pane or the chat's files card. Diffs are view only;
+  editing in Files and the right-click menu stay.
+- **/loop and scheduled tasks in a local chat were broken**: the (now removed) diff-comments code had a function with the same name
+  as the scheduler's time reader, so it replaced it and every /loop or scheduled task failed quietly. Renamed; loops show again.
+- Tests brought up to date with the one-steps-line-per-turn look (a refused site's lines read once the turn ends; a step that
+  never ran grouped by turn), and two timing-sensitive checks now wait for the page's styles or the turn to be asked for.
+
 ## 2026-12-12: Comments in diffs, editing in Files, and a file's right-click menu
 
 Three things you approved, following the reference app's desktop docs:

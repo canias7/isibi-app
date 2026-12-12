@@ -1646,17 +1646,6 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-fv-l i { color: #85817a }
 #gfApp .cd-fv-l.is-add { background: #2b2e2b }
 #gfApp .cd-fv-cut { color: #85837f }
-#gfApp .cd-lc-add { color: #212121 }
-#gfApp .cd-lc-in { border: 1px solid #57544f; color: #ecebeb; background: #252525 }
-#gfApp .cd-lc-hint { color: #85837f }
-#gfApp .cd-lc-chip { border: 1px solid #4f4c47; background: #252525; color: #ecebeb }
-#gfApp .cd-lc-chip button { color: #85837f }
-#gfApp .cd-lc-bar { border-top: 1px solid #46443f; color: #d0cfcd }
-#gfApp .cd-lc-send { background: #e1e0df; color: #212121 }
-#gfApp .cd-lc-send kbd { color: #898376 }
-#gfApp .cd-lc-mh { color: #a3a29e }
-#gfApp .cd-lc-m code { background: #363432 }
-#gfApp .cd-lc-q { border-left: 2px solid #57544f; color: #a3a29e }
 #gfApp .cd-fe-ta { color: #ecebeb }
 #gfApp .cd-fv-head .cd-fe-st { color: #85837f }
 #gfApp .cd-fv-head .cd-fe-save { background: #e1e0df; border-color: #e2e1e0; color: #212121 }

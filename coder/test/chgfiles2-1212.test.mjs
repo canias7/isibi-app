@@ -68,84 +68,12 @@ async function site(browser, { git = true, repo = "", more = [] } = {}) {
   return { p, errors, ctx };
 }
 const sel = (p) => p.evaluate(() => ["cdTermBtn", "cdChgBtn", "cdBrBtn", "cdFlBtn"].filter((id) => document.getElementById(id).classList.contains("is-sel")));
-const MSG = "Review comments:\n\n`coder/public/coder.js:2`\n> TWO\nSay why\nin a word\n\n`notes.md:3`\n> - Apples are crisp.\nBolder";
-const typing = (p) => p.waitForFunction(() => document.activeElement && document.activeElement.id === "cdLcIn");
 const shot = (p, n) => SHOTS ? p.screenshot({ path: join(SHOTS, n) }) : null;
 
 // THE CHANGES AND FILES PANES, ROUND 2 (owner-approved 2026-12-12; the reference app's "Review changes with diff view" and
-// "Open and edit files"): line comments in diffs sent as one message, editing a local chat's file with Auto save, and a
-// file's right-click menu. CHGFILES2_SHOTS=<folder> saves lc-bar.png, fe-save.png, fctx.png.
-
-test("CF2-1 line comments: + by a line, Enter adds a chip, × removes, they collect across files and the bar sends one message", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await site(browser, { repo: "canias7/testingforclaude" });
-    await p.click("#cdChgBtn"); await p.waitForSelector(".cd-chg-row");
-    await p.click('[data-dk="row"][data-dk-f="coder/public/coder.js"]');
-    const row = '.cd-chg-row.is-open .cd-sfd-l[data-lc-ln="2"][data-lc-k="a"]';
-    // (Read once the page's styles have loaded: before them, the computed value is empty.)
-    await p.waitForFunction((sel) => { const b = document.querySelector(sel); return !!b && getComputedStyle(b).opacity !== "" && getComputedStyle(b).opacity !== "1"; }, row + " .cd-lc-add", { timeout: 15000 }).catch(() => {});
-    assert.equal(await p.$eval(row + " .cd-lc-add", (b) => getComputedStyle(b).opacity), "0", "the + shows on hover only");
-    await p.hover(row); assert.equal(await p.$eval(row + " .cd-lc-add", (b) => getComputedStyle(b).opacity), "1");
-    await p.click(row + " .cd-lc-add"); await p.waitForSelector(".cd-lc-in");
-    await typing(p);
-    await p.keyboard.type("Say why"); await p.keyboard.press("Shift+Enter"); await p.keyboard.type("in a word"); console.log("DBG1", await p.evaluate(() => { const i = document.getElementById("cdLcIn"); return [i && i.value, document.activeElement && (document.activeElement.id || document.activeElement.className), document.querySelectorAll("#cdLcIn").length]; })); await p.keyboard.press("Enter"); console.log("DBG2", errors, await p.evaluate(() => [document.querySelector("#cdSidePane").hidden, document.querySelector("#cdSidePane").dataset.mode, document.querySelectorAll(".cd-chg-row.is-open").length, JSON.stringify(window.__lcd), document.querySelectorAll(".cd-lc-chip").length, !!document.getElementById("cdLcIn"), document.getElementById("cdIn") && document.getElementById("cdIn").value]));
-    assert.deepEqual(await p.$$eval(".cd-lc-chip span", (c) => c.map((x) => x.textContent)), ["Say why\nin a word"]);
-    assert.equal(await p.$(".cd-lc-in"), null);
-    assert.equal(await p.textContent(".cd-lc-bar"), "1 commentSend to Coder ⌘↵");
-    // A second one, removed with ×; a third on another file.
-    await p.hover('.cd-chg-row.is-open .cd-sfd-l[data-lc-ln="1"]'); await p.click('.cd-chg-row.is-open .cd-sfd-l[data-lc-ln="1"] .cd-lc-add'); await typing(p);
-    await p.keyboard.type("gone"); await p.keyboard.press("Enter");
-    assert.equal(await p.textContent(".cd-lc-bar span"), "2 comments");
-    await p.click('.cd-lc-chip:has-text("gone") [data-lc-del]');
-    assert.equal(await p.textContent(".cd-lc-bar span"), "1 comment");
-    await p.hover('.cd-chg-row.is-open .cd-sfd-l[data-lc-ln="2"][data-lc-k="d"]'); await p.click('.cd-chg-row.is-open .cd-sfd-l[data-lc-ln="2"][data-lc-k="d"] .cd-lc-add'); await typing(p);
-    await p.keyboard.type("Esc closes"); await p.keyboard.press("Escape");
-    assert.equal(await p.$(".cd-lc-in"), null);
-    await p.click('[data-dk="row"][data-dk-f="notes.md"]');
-    const n3 = '.cd-chg-row.is-open .cd-sfd[data-lc-file="notes.md"] .cd-sfd-l[data-lc-ln="3"]';
-    await p.hover(n3); await p.click(n3 + " .cd-lc-add"); await typing(p); await p.keyboard.type("Bolder");
-    await p.keyboard.press("Enter");
-    await shot(p, "lc-bar.png");
-    // Cmd+Enter sends both as one message, shown with file:line in mono; the comments clear.
-    await p.keyboard.press("Meta+Enter");
-    await p.waitForFunction(() => (window.__calls || []).some((c) => c.includes("Review comments")));
-    assert.equal(await p.$(".cd-lc-bar"), null, "the comments clear");
-    const sent = await p.evaluate(() => JSON.parse(window.__calls.find((c) => c.includes("Review comments"))));
-    assert.ok(JSON.stringify(sent).includes(JSON.stringify(MSG).slice(1, -1)), "one message: " + JSON.stringify(sent).slice(0, 400));
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("CF2-2 the message's words and the chat card's diff: comments from the files card, Send to Coder with the button", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await site(browser, { git: false });
-    await p.click(".cd-sf-file"); await p.waitForSelector('.cd-sfd[data-lc-file="notes.md"]');
-    const r = '.cd-sfd[data-lc-file="notes.md"] .cd-sfd-l[data-lc-ln="1"]';
-    await p.hover(r); await p.click(r + " .cd-lc-add"); await typing(p); await p.keyboard.type("Shorter title"); await p.keyboard.press("Enter");
-    assert.equal(await p.textContent('.cd-sfd[data-lc-file="notes.md"] .cd-lc-chip span'), "Shorter title");
-    await p.click("#cdChgBtn"); await p.waitForSelector(".cd-lc-bar");
-    await p.click("[data-lc-send]");
-    await p.waitForFunction(() => (window.__calls || []).some((c) => c.includes("Review comments")));
-    assert.ok((await p.evaluate(() => window.__calls.find((c) => c.includes("Review comments")))).includes(JSON.stringify("Review comments:\n\n`notes.md:1`\n> # Tour\nShorter title").slice(1, -1)));
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("CF2-6 a comments message in the chat: each file:line in mono, its line quoted, then the comment", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await site(browser, { git: false, more: [{ type: "user", text: MSG, at: 5 }] });
-    await p.waitForSelector(".cd-bubble-lc");
-    assert.deepEqual(await p.$$eval(".cd-bubble-lc .cd-lc-m", (m) => m.map((x) => [x.querySelector("code").textContent, (x.querySelector(".cd-lc-q") || {}).textContent, x.querySelector(".cd-lc-t").textContent])),
-      [["coder/public/coder.js:2", "TWO", "Say why\nin a word"], ["notes.md:3", "- Apples are crisp.", "Bolder"]]);
-    assert.equal(await p.textContent(".cd-bubble-lc .cd-lc-mh"), "Review comments");
-    assert.match(await p.$eval(".cd-bubble-lc code", (e) => getComputedStyle(e).fontFamily), /Geist Mono/);
-    await shot(p, "lc-msg.png");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
+// "Open and edit files"): editing a local chat's file with Auto save, and a
+// file's right-click menu. (Line comments in diffs were removed: owner, 2026-12-12, "only the changes, no comments"; diffs
+// are view only.) CHGFILES2_SHOTS=<folder> saves fe-save.png, fctx.png.
 
 test("CF2-3 editing: Auto save 800 ms after typing stops through the bridge; Changes reloads; ⋯ Auto save off shows Save and Cancel", skip, async () => {
   const browser = await chromium.launch();
@@ -230,4 +158,13 @@ test("CF2-5 the right-click menu on a file in the Files tree, a Changes row and 
     assert.equal(await p.$eval("#cdIn", (i) => i.value), "@coder/public/coder.js @notes.md ");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+// NO LINE COMMENTS (owner, 2026-12-12: "only the changes, no comments"): a diff is view only, nothing to comment with, no bar,
+// no Cmd/Ctrl+Enter send. And no two page functions share a name (the comments' reader once replaced the /loop clock's).
+test("CF2-7 diffs are view only: no comment button, box, chips or bar in the page or its styles; no function declared twice", () => {
+  const js = readFileSync(join(PUB, "coder.js"), "utf8"), css = readFileSync(join(PUB, "coder.css"), "utf8");
+  for (const s of ["cd-lc-", "data-lc-", "cdLcIn", "Review comments"]) { assert.ok(!js.includes(s), "coder.js: " + s); assert.ok(!css.includes(s), "coder.css: " + s); }
+  const names = [...js.matchAll(/^  (?:async )?function (\w+)\(/gm)].map((m) => m[1]);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
 });

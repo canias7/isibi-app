@@ -3160,26 +3160,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fv-l span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
 #gfApp .cd-fv-l.is-add { background: #eef8f0; }
 #gfApp .cd-fv-cut { color: #8a8884; font-size: 12px; margin: 6px 0; }
-/* LINE COMMENTS IN DIFFS (owner-approved 2026-12-12): + by a line's number, a box under it, chips, and the Changes pane's bar. */
-#gfApp .cd-sfd-l { position: relative; }
-#gfApp .cd-lc-add { position: absolute; left: 2px; top: 4px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; background: #2f6fde; color: #ffffff; font: 600 13px/16px Inter, system-ui, sans-serif; cursor: pointer; opacity: 0; }
-#gfApp .cd-lc-add::before { content: '+'; }
-#gfApp .cd-sfd-l:hover .cd-lc-add, #gfApp .cd-lc-add:focus-visible { opacity: 1; }
-#gfApp .cd-lc-box { margin: 4px 10px 6px 64px; font: 13px Inter, system-ui, sans-serif; }
-#gfApp .cd-lc-in { display: block; width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; border: 1px solid #d9d5cf; border-radius: 8px; padding: 6px 8px; font: 13px/1.4 Inter, system-ui, sans-serif; color: #1f1e1d; background: #ffffff; outline: none; }
-#gfApp .cd-lc-in:focus { border-color: #2f6fde; }
-#gfApp .cd-lc-hint { margin-top: 3px; color: #8a8884; font-size: 11.5px; }
-#gfApp .cd-lc-chip { display: flex; align-items: flex-start; gap: 6px; margin: 3px 10px 5px 64px; padding: 5px 8px; border: 1px solid #e3e0db; border-radius: 8px; background: #ffffff; font: 12.5px/1.4 Inter, system-ui, sans-serif; color: #1f1e1d; white-space: pre-wrap; }
-#gfApp .cd-lc-chip span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-#gfApp .cd-lc-chip button { flex: none; background: none; border: 0; padding: 0 2px; color: #8a8884; font-size: 14px; line-height: 1; cursor: pointer; }
-#gfApp .cd-lc-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid #eeebe6; font-size: 12.5px; color: #3d3c39; }
-#gfApp .cd-lc-send { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; background: #1f1e1d; color: #ffffff; border: 0; border-radius: 8px; padding: 6px 12px; font: 500 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
-#gfApp .cd-lc-send kbd { font: 11.5px Inter, system-ui, sans-serif; color: #c9c6c0; }
-#gfApp .cd-bubble-lc { display: flex; flex-direction: column; gap: 8px; }
-#gfApp .cd-lc-mh { font-weight: 600; font-size: 12.5px; color: #6b6a66; }
-#gfApp .cd-lc-m code { font: 12px 'Geist Mono', ui-monospace, Menlo, monospace; background: #ebe8e3; border-radius: 4px; padding: 1px 5px; }
-#gfApp .cd-lc-q { margin: 4px 0 2px; padding-left: 8px; border-left: 2px solid #d9d5cf; color: #6b6a66; font: 12px 'Geist Mono', ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-#gfApp .cd-lc-t { white-space: pre-wrap; }
 /* EDITING IN FILES (2026-12-12): the numbered rows behind a plain textarea; Save, Cancel, ⋯ Auto save, the changed-on-disk line. */
 #gfApp .cd-fe { position: relative; }
 #gfApp .cd-fe .cd-fv-l { height: 24px; }
