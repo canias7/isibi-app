@@ -355,7 +355,9 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
     await send(p, "site");
     await p.waitForFunction(() => !!document.querySelector('.cd-pl.is-live[data-perm="p1-2"]'));
     await p.click('.cd-pl.is-live[data-perm="p1-2"] [data-perm-choice="no"]');
-    assert.match(await until(p, () => { const c = document.querySelector('.cd-pl.is-done[data-perm="p1-2"]'); return c && /could not reach/.test(document.body.textContent) ? c.textContent : false; }), /Allow this site\? registry\.yarnpkg\.com.*Denied/s);
+    // (An answered ask leaves nothing in the chat since it became a window, owner-approved 2026-12-12: the step says it.)
+    await until(p, () => /could not reach/.test(document.body.textContent));
+    assert.equal(await p.locator('.cd-pl[data-perm="p1-2"], .cd-permmodal').count(), 0, "denied: the window goes and nothing of it stays");
 
     // A RETRY OUTSIDE THE SANDBOX: the failed step says what the sandbox blocked; the card has Allow and Deny only, even
     // though the runner offered a rule to keep.

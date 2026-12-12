@@ -129,7 +129,9 @@ test("sidebar Plugins opens the Plugins tab; tabs carry counts and addresses; no
     await p.click('[data-hub-tab="skills"]');
     await p.waitForSelector('.pgx-pane[data-hub-pane="skills"] .sk-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/skills');
-    assert.match(await p.textContent('.pgx-pane'), /\/release-notes/);
+    // The saved skills arrive after the built-in list is drawn; wait for them.
+    await p.waitForFunction(() => /\/release-notes/.test(document.querySelector('.pgx-pane[data-hub-pane="skills"]')?.textContent || ''), null, { timeout: 10000 });
+    assert.match(await p.textContent('.pgx-pane[data-hub-pane="skills"]'), /\/release-notes/);
     // Connectors tab: status words and buttons.
     await p.click('[data-hub-tab="connectors"]');
     await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row[data-row="c2"]');

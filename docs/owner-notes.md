@@ -5,6 +5,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: the live deploy's failed tests fixed (no change to the app)
+
+- The deploy stopped on four tests and then hung. Three tests pressed Stop while an approval window was up; the window
+  blocks everything behind it, as you approved, so they now answer No in the window first and then press Stop. One test
+  picked Plan the old way and never saw the plan; it now picks Plan from the menu. The Plugins test now waits for the
+  saved skills to arrive before checking them.
+- The hang came from those failed tests leaving a turn waiting; that test file now always ends 10 seconds after its
+  last test, so it can never hold the deploy open again.
+
 ## 2026-12-12: no time line or Changes box, live steps open, bigger browser, preview row, gap fix, tests
 
 - The grey "218s · ↓ 2.1k tokens" line over the message box is gone (and "Writing · …"), with no empty room kept for it,

@@ -16,7 +16,10 @@
 //  RT5 an empty Description gave "Write a description." with nothing saying it was needed: it is optional, filled in from
 //      the instructions (as Claude Code's dialog fills it in).
 //  RT6 a 404 in the console on the link of a deleted page at each start: its preview is not asked for.
-import { test } from "node:test";
+import { test, after } from "node:test";
+// (A turn left waiting by a failed test must not hold the whole run open: the deploy of 2026-12-12 hung here for 17
+// minutes. Once every test is done, anything still open gets 10 seconds, then the file ends. The timer does not keep it open.)
+after(() => { setTimeout(() => process.exit(), 10000).unref(); });
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, statSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -205,6 +208,8 @@ const openChat = async (p, id, text) => { await p.click(`.gf-item[data-chat="${i
 const first = async (p) => { await p.waitForSelector("text=Fixed the cart total.", { timeout: 15000 }); await p.waitForSelector("#cdIn"); };
 const send = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const idle = (p) => p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
+// (Plan from the mode menu, and wait until the switch says Plan: the menu is drawn after the click.)
+const planPick = async (p) => { if (await planOn(p)) return; await p.click("#cdPlanSw", { timeout: 10000 }); await p.click('[data-mdd="cdPlanSw"][data-sw="plan"]', { timeout: 10000 }); await p.waitForFunction(() => document.querySelector("#cdPlanSw").dataset.cur === "plan", null, { timeout: 10000 }); };
 const planOn = (p) => p.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")).then((v) => v === "true");
 const shot = async (p, n, sel) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); const file = join(SHOTS, n + ".png"); if (sel) await p.locator(sel).first().screenshot({ path: file }); else await p.screenshot({ path: file }); };
 const withBrowser = async (f) => { const browser = await chromium.launch(); try { await f(browser); } finally { await browser.close(); } };
@@ -253,11 +258,12 @@ const liveCards = (p) => p.evaluate(() => ({ live: document.querySelectorAll(".c
 const NONE_LIVE = { live: 0, buttons: 0, waiting: false };
 
 // ── RT1: A CARD LEFT WAITING BY A TURN THAT ENDED ───────────────────────────────────────────────────────────────────────────
-test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window closes at once and nothing of it stays in the chat, while the next turn runs, after leaving and coming back; its Stop is saved; the file was not written", { skip: !chromium && "playwright not installed" }, async () => {
+test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window closes at once and nothing of it stays in the chat, while the next turn runs, after leaving and coming back; its Stop is saved; the file was not written", { skip: !chromium && "playwright not installed", timeout: 180000 }, async () => {
   const c = computer();
   const steps = [
     () => callTool("write", { path: "notes.txt", content: "changed\n" }, "w1"),
-    async () => { await sleep(2500); return say("Second answer: nothing was changed."); },
+    // (After No, Coder is still thinking when the owner presses Stop; the next message is answered.)
+    async (req) => { const next = JSON.stringify(req.messages).includes("What did you change?"); await sleep(next ? 2500 : 8000); return say(next ? "Second answer: nothing was changed." : "never said"); },
   ];
   const R = await realRunner(c, steps);
   const browser = await chromium.launch();
@@ -270,8 +276,15 @@ test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window 
     const pid = await p.getAttribute(".cd-pl.is-live", "data-perm");
     await shot(p, "1a-card-waiting");
 
+    // NOTHING BEHIND THE WINDOW CAN BE USED (owner-approved 2026-12-12): Stop is under it. No is the way out, then Stop.
+    assert.equal(await p.evaluate(() => { const b = document.querySelector("#cdStop").getBoundingClientRect(); const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!(t && t.closest(".cd-permmodal")); }), true, "the window covers Stop");
+    // (No on an edit opens the "tell Coder what to do instead" box; Escape there sends the No with nothing said.)
+    await p.click('.cd-permmodal [data-perm-choice=no]', { timeout: 10000 });
+    await p.waitForSelector(".cd-permmodal [data-perm-tell]", { timeout: 10000 });
+    await p.press(".cd-permmodal [data-perm-tell]", "Escape", { timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 10000 });
     // STOP.
-    await p.click("#cdStop");
+    await p.click("#cdStop", { timeout: 10000 });
     await p.waitForFunction(() => !document.querySelector("#cdStop") && [...document.querySelectorAll(".cd-localnote, .cd-note, #gfApp *")].some((x) => x.children.length === 0 && x.textContent.trim() === "Stopped."), null, { timeout: 20000 });
     assert.deepEqual(await liveCards(p), NONE_LIVE, "no live card, no buttons, nothing waits");
     assert.equal(await p.locator('.cd-permmodal, .cd-pl[data-perm="' + pid + '"]').count(), 0, "the window closed; nothing stays in the chat");
@@ -282,7 +295,7 @@ test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window 
     assert.ok(await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial)));
     const kept = chats.get("local-shop1").events;
     assert.ok(kept.some((e) => e.type === "permission" && e.pid === pid), "the card is saved");
-    assert.deepEqual(kept.filter((e) => e.type === "permanswer" && e.pid === pid).map((e) => e.choice), ["stop"], "and so is its answer, once");
+    assert.deepEqual(kept.filter((e) => e.type === "permanswer" && e.pid === pid).map((e) => e.choice), ["stop"], "and so is its answer, once: the turn was stopped, so the ask is saved as stopped");
 
     // WHILE THE NEXT TURN RUNS (the re-test: the old card had its buttons again, and Allow did nothing).
     await send(p, "What did you change?");
@@ -311,7 +324,7 @@ test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window 
   } finally { await browser.close(); await R.end(); c.done(); }
 });
 
-test("RT1b a question and a plan left waiting by Stop: the question says Stopped, the plan's window closes and leaves nothing; so does an ask whose runner died; and an ask saved with no answer before a later message is closed and draws nothing", { skip: !chromium && "playwright not installed" }, () => withBrowser(async (browser) => {
+test("RT1b a question and a plan left waiting by Stop: the question says Stopped, the plan's window closes and leaves nothing; so does an ask whose runner died; and an ask saved with no answer before a later message is closed and draws nothing", { skip: !chromium && "playwright not installed", timeout: 180000 }, () => withBrowser(async (browser) => {
   let turn = 0, dead = false;
   const R = stubRunner(() => (++turn === 1
     ? [{ type: "question", pid: "q1", text: "Which colour?", options: ["Red", "Blue"] }, { type: "permission", pid: "p1", tool: "plan", plan: "# Paint the cart\n\n1. Paint it" }, { type: "done", text: "never said" }]
@@ -330,7 +343,10 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
   assert.equal((await liveCards(p)).live, 2);
   // (The old card is not live while this turn runs: its buttons were back in the re-test.)
   assert.equal(await p.locator('[data-perm-pid="old1"]').count(), 0);
-  await p.click("#cdStop");
+  // (The plan is a window over the app, so Stop cannot be pressed under it: the owner says No to the plan, then Stops.)
+  await p.click('.cd-permmodal [data-perm-choice=no]', { timeout: 10000 });
+  await p.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 10000 });
+  await p.click("#cdStop", { timeout: 10000 });
   await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
   assert.deepEqual(await liveCards(p), NONE_LIVE);
   assert.match(await p.textContent(".cd-qline"), /Stopped/, "the question card, one line (2026-12-11)");
@@ -339,7 +355,7 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
   await shot(p, "1d-question-and-plan-stopped");
   assert.ok(await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial)));
   const stops = () => chats.get("local-shop1").events.filter((e) => e.type === "permanswer").map((e) => e.pid + ":" + e.choice).sort();
-  assert.deepEqual(stops(), ["old1:stop", "p1:stop", "q1:stop"], "saved, the old chat's card too");
+  assert.deepEqual(stops(), ["old1:stop", "p1:stop", "q1:stop"], "saved, the old chat's card too (the No was sent but the turn was stopped before the runner took it, so the plan is saved as stopped)");
 
   // THE RUNNER DIES while a card waits.
   await send(p, "Clean the build");
@@ -384,7 +400,7 @@ test("RT2 approving a plan does not rename a chat the owner named by hand: no 'R
     await p.fill("#cdTitleIn", "LIVETEST2"); await p.press("#cdTitleIn", "Enter");
     await p.waitForFunction(() => (document.querySelector(".cd-title-bar") || {}).textContent === "LIVETEST2");
     assert.equal(await sideName(p, "local-shop1"), "LIVETEST2");
-    await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
+    await planPick(p);
     await send(p, "Plan a discount argument");
     await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
     assert.equal(R.turnBodies[0].customTitle, "LIVETEST2", "Coder is told the chat has a name of the owner's");
@@ -402,7 +418,7 @@ test("RT2 approving a plan does not rename a chat the owner named by hand: no 'R
 
     // A CHAT WITH NO NAME OF ITS OWN: named after its plan, in the header and the sidebar alike.
     await openChat(p, "local-blog1", "Wrote it.");
-    if (!(await planOn(p))) await p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
+    await planPick(p);
     await send(p, "Plan a discount argument");
     await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
     assert.equal(R.turnBodies.at(-1).customTitle, undefined);

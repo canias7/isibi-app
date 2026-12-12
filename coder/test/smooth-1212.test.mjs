@@ -21,12 +21,15 @@ const skip = { skip: !chromium && "playwright not installed" };
 const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 
 const send = async (p) => { await p.evaluate(() => { window.__probe.sentAt = performance.now(); }); await p.fill("#cdIn", "Read tour-data.csv and create summary.md with one line per row."); await p.press("#cdIn", "Enter"); };
+// (The first step's line, not the "Thinking…" line drawn before the turn reaches the runner (2026-12-12): until then
+// window.__next() has no turn to move on.)
+const liveStep = (p) => p.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn") && document.querySelector(".cd-sf-live:not(.cd-thinkline)"), null, { timeout: 15000 });
 const words = ANSWER.split(/(?<=\s)/);
 const draftTo = (p, k) => p.evaluate((t) => window.__draftTo(t), words.slice(0, k).join(""));
 // (Through the two steps, to where Coder starts writing.)
 async function toWriting(p) {
   await send(p);
-  await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
+  await liveStep(p);
   await p.evaluate(() => window.__next());
   await p.evaluate(() => window.__next());
   await p.waitForFunction(() => /Writing summary/.test((document.querySelector(".cd-sf-live") || {}).textContent || ""), null, { timeout: 15000 });
@@ -71,7 +74,7 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
       assert.ok(ms < 250, "shown at once: " + ms + " ms");
       const mine = await p.evaluateHandle(() => [...document.querySelectorAll(".cd-log .cd-user")].pop());
       assert.equal(await p.evaluate((n) => n.classList.contains("cd-user-in") && getComputedStyle(n).animationName, mine), "cd-user-in");
-      await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
+      await liveStep(p);
       await p.evaluate(() => window.__next());
       await draftTo(p, 12);
       await p.locator("#cdDraft").waitFor({ timeout: 5000 });
