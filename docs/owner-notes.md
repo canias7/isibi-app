@@ -13,6 +13,10 @@ log (81,000 lines) is in git history.
   Answered "Allow once" cards still fold in without splitting; a card still waiting sits right after its steps line. The
   browser summary with Watch, no Browser pane auto-open and no repeated Changes card stay. Gloopy's chat is unchanged.
 
+## 2026-12-12: Saved the approved target video
+
+The video of how Coder should work (pick repo, then branch, send, steps lines, panes, attachments) is saved in `docs/target/`. Every test from now on records the real app and compares it to this video.
+
 ## 2026-12-12: the deploy's failed tests fixed
 
 - **Line comments in diffs removed** (owner, 2026-12-12: "only the changes, no comments"): no hover +, comment box, chips,
