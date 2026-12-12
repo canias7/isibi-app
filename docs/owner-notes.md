@@ -12,6 +12,7 @@ log (81,000 lines) is in git history.
   words, steps line, words. Each steps line has its own live line and timer while it runs and its own grey summary when done.
   Answered "Allow once" cards still fold in without splitting; a card still waiting sits right after its steps line. The
   browser summary with Watch, no Browser pane auto-open and no repeated Changes card stay. Gloopy's chat is unchanged.
+
 ## 2026-12-12: pick a repository and branch first, clone on send
 
 - **Clicking a repository on the new-chat screen no longer clones anything or makes a chat.** The same card turns into that
