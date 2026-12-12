@@ -73,11 +73,11 @@ test("a click on a permission card lands while the chat keeps redrawing", { skip
   try {
     const { page, st, errors } = await openPage(browser, { card: true });
     await page.waitForSelector("[data-perm-choice]", { timeout: 15000 });
-    // The chat really redraws under the card (its node is drawn afresh).
-    await page.evaluate(() => { window.__card = document.querySelector(".cd-perm.is-live"); });
-    // (Waited for until it has been drawn afresh, not looked at once after 2.5 s: a slow machine had not redrawn by then.)
-    await page.waitForFunction(() => { const c = document.querySelector(".cd-perm.is-live"); return !!c && c !== window.__card; }, null, { timeout: 30000 });
-    assert.equal(await page.evaluate(() => document.querySelector(".cd-perm.is-live") === window.__card), false);
+    // The chat really redraws under the card; since 2026-12-12 (smooth-1212) a redraw keeps the card's node, so it is the
+    // same card through the redraws.
+    await page.evaluate(() => { window.__card = document.querySelector(".cd-perm.is-live"); window.__draws = 0; new MutationObserver(() => { window.__draws++; }).observe(document.querySelector("#cdLog") || document.body, { subtree: true, attributes: true, childList: true, characterData: true }); });
+    await page.waitForTimeout(2500);
+    assert.equal(await page.evaluate(() => document.querySelector(".cd-perm.is-live") === window.__card), true, "the card was not drawn twice");
     // A press and a release with redraws between them still answer.
     const b = await page.locator('[data-perm-choice="yes"]').boundingBox();
     await page.mouse.move(b.x + 5, b.y + 5);

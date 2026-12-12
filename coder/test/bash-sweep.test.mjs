@@ -303,7 +303,8 @@ test("CD298 (found while taking the screenshots) while Coder works the page redr
   const draw = ui.slice(a, b);
   assert.match(draw, /const was = focus \? \{ v: document\.activeElement\.value, a: document\.activeElement\.selectionStart, b: document\.activeElement\.selectionEnd, d: document\.activeElement\.selectionDirection, top: document\.activeElement\.scrollTop \} : null;/);
   assert.match(draw, /if \(was && i\.value === was\.v\) \{ i\.setSelectionRange\(was\.a, was\.b, was\.d \|\| 'none'\); i\.scrollTop = was\.top; \} else i\.setSelectionRange\(i\.value\.length, i\.value\.length\);/);
-  assert.ok(draw.indexOf("const was = ") < draw.indexOf("root.innerHTML = "), "read before the box is drawn again");
+  // (Since 2026-12-12 the chat is laid over what is there, morphInto, not replaced: still read before that.)
+  assert.ok(draw.indexOf("const was = ") < draw.indexOf("morphInto(root, "), "read before the box is drawn again");
 });
 
 test("CD299 (found in the screenshots) a background command's step shows how it ended once Coder is told (✓, a failure's exit code, or stopped), not \"running\" for ever; one lost with a restarted machine shows stopped", async () => {

@@ -3185,3 +3185,14 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fv-head .cd-fv-act, #gfApp .cd-fv-head .cd-sp-grey, #gfApp .cd-fv-head .cd-fe-st { white-space: nowrap; flex: none; }
 #gfApp .cd-fv-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-fv-head svg { flex: none; }
+
+/* SMOOTH CHAT (owner, 2026-12-12: "not smooth"). Your sent message slides in once, in about 150 ms; Coder's words show a soft
+   cursor while they come; "↓ Jump to latest" sits over the box when you have scrolled up while Coder works. */
+@keyframes cd-user-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#gfApp .cd-user.cd-user-in { animation: cd-user-in 150ms ease-out both; }
+@keyframes cd-caret { 0%, 100% { opacity: .15; } 50% { opacity: .7; } }
+#gfApp .cd-draft.is-writing > :last-child::after, #gfApp .cd-draft.is-writing:empty::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: 2px; vertical-align: -.12em; border-radius: 2px; background: currentColor; opacity: .35; animation: cd-caret 1.1s ease-in-out infinite; }
+#gfApp .cd-log { overflow-anchor: none; }
+#gfApp .cd-jump { position: absolute; left: 50%; transform: translateX(-50%); top: -40px; z-index: 5; border: 1px solid #e3e1dc; background: #fff; color: #3d3d3a; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); cursor: pointer; }
+#gfApp .cd-jump[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #gfApp .cd-user.cd-user-in, #gfApp .cd-draft.is-writing > :last-child::after { animation: none; } }

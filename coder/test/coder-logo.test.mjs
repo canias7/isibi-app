@@ -249,7 +249,8 @@ test("TW6 in a real browser, the page: Coder's tab shows the typewriter at 34 px
     const after = await bar();
     const off = (a, b) => { const d = Math.abs(a - b) % LINE_MS; return Math.min(d, LINE_MS - d); };
     assert.ok(off(after.into, before.into + (after.at - before.at)) < 200, "the line goes on through the redraw (" + Math.round(before.into) + " ms, then " + Math.round(after.into) + " ms " + Math.round(after.at - before.at) + " ms later)");
-    assert.match(await page.getAttribute("#gfApp .cd-cl-av svg", "style"), /^--cl-d:-\d+ms$/, "the new one starts where the line is");
+    // (Since 2026-12-12 a redraw keeps the logo's node while it types, smooth-1212: no new one with its own delay; the line
+    // going on is checked just above.)
     const [tab, b2] = [await one("tab"), await one("bar")];
     assert.ok(off(tab.into, b2.into) < 400, "the tab's and the bar's in step (" + Math.round(tab.into) + " and " + Math.round(b2.into) + " ms into the line)");
     // Coder is done: each finishes its line, then all are still.
