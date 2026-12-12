@@ -6,6 +6,12 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-12: two fixes after the avatars deploy
+
+- The sidebar is now redrawn only when something in it changed. While a chat ran, it was rebuilt from scratch every 1.5 seconds, so a click on a chat could land on a row that had just been replaced.
+- The still Coder logos on older replies are now held still with a rule that stays inside the chat's own styles. The rule I used before broke a style check.
+- The test for the browser asks now treats its chat as still running, as a real one is while it waits for you. Before, the asks could vanish under a slow test run.
+
 ## 2026-12-12: pictures beside the messages in Coder's chat
 
 - Your messages now sit on the right, with your round picture beside them (the same one as at the bottom of the sidebar: your photo, or your first letter). The "Just now" line and copy button sit under the message, on the right.

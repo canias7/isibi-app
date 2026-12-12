@@ -3301,7 +3301,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-aav > svg { position: absolute; left: -42px; top: 6px; width: 30px; height: 30px; }
 #gfApp .cd-aav .cl-tile { rx: 50px; }
 #gfApp .cd-aav-g > svg { left: -38px; }
-.gf-cl-wave #gfApp .cd-aav:not(.is-live) .clw-lt, .gf-cl-wave #gfApp .cd-aav:not(.is-live) .clw-sl, .gf-cl-wave #gfApp .cd-aav:not(.is-live) .clw-u { animation: none; }
+#gfApp .cd-aav:not(.is-live) .clw-lt, #gfApp .cd-aav:not(.is-live) .clw-sl, #gfApp .cd-aav:not(.is-live) .clw-u { animation: none !important; }
 @media (max-width: 640px) {
   #gfApp .cd-av-on { padding-left: 32px; }
   #gfApp .cd-av-on > .cd-user { margin-left: -32px; padding-right: 32px; }

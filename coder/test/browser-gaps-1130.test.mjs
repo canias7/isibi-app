@@ -314,6 +314,8 @@ test("BG7 page: the site ask and the browser plan ask come one window at a time 
       if (u.pathname === "/api/coder/projects") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ projects: [project] }) });
       if (u.pathname === "/api/coder/github") return route.fulfill({ contentType: "application/json", body: '{"connected":true,"login":"ana"}' });
       if (u.pathname === "/api/coder/projects/c1") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ project, queue: [], events }) });
+      // (The chat is still running, waiting on its asks: its state poll says so, so the windows never vanish under a slow run.)
+      if (u.pathname === "/api/coder/projects/c1/state") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ running: true, project, events: events.slice(Number(u.searchParams.get("since")) || 0), next: events.length }) });
       if (u.pathname.startsWith("/api/")) return route.fulfill({ contentType: "application/json", body: JSON.stringify(u.pathname.includes("/events") ? { events, project } : {}) });
       const file = path.join(PUB, u.pathname === "/" || isAppPath(u.pathname) ? "index.html" : u.pathname);
       if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
@@ -322,7 +324,8 @@ test("BG7 page: the site ask and the browser plan ask come one window at a time 
     await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
     await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfRecents [data-chat='c1']", { timeout: 15000 });
-    await page.click("#gfRecents [data-chat='c1']");
+    // (A running chat opens by itself as the last chat, its window over the page; otherwise open it from the sidebar.)
+    if (!(await page.waitForSelector(".cd-permmodal", { timeout: 4000 }).catch(() => null))) await page.click("#gfRecents [data-chat='c1']");
     await page.waitForSelector(".cd-permmodal [data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const site = page.locator("[data-perm='pa1site']");
     assert.deepEqual((await site.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Yes", "No, and tell Coder what to do differently"]);
@@ -336,6 +339,8 @@ test("BG7 page: the site ask and the browser plan ask come one window at a time 
     // The next ask shows once this one is answered.
     await page.waitForSelector(".cd-permmodal [data-perm='pa2plan'] [data-perm-choice]", { timeout: 15000 });
     const plan = page.locator("[data-perm='pa2plan']");
+    // (No repaint loop while the window is up, 2026-12-12: across two polls the window and the sidebar's row stay the same nodes.)
+    assert.deepEqual(await page.evaluate(() => new Promise((ok) => { const m = document.querySelector(".cd-permmodal"), r = document.querySelector("#gfRecents [data-chat='c1']"); setTimeout(() => ok([m.isConnected, r.isConnected]), 3500); })), [true, true]);
     assert.deepEqual((await plan.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Approve plan", "Deny"]);
     assert.match(await plan.textContent(), /news\.example, docs\.example/);
     assert.match(await plan.textContent(), /1\. Open the news/);
