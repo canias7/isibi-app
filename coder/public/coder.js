@@ -6277,7 +6277,7 @@
   }
   function gloopySide(sd) {
     if (!sd || !sd.tools || !sd.tools.isConnected) return;
-    sd.tools.innerHTML = '';
+    sd.tools.innerHTML = ''; sd.tools._gfHtml = null; sd.recents._gfHtml = null;
     sd.recents.innerHTML = '<div class="gf-item on" title="Your chat with Gloopy"><span class="gf-item-t">Your chat with Gloopy</span>' + (S.running ? '<i class="gf-dot" title="Gloopy is working"></i>' : '') + '</div>';
   }
   const GLOOPY_STARTS = ['Introduce yourself and ask me about my work', 'Research something for me, with sources', 'Help me plan my week'];
@@ -6383,7 +6383,7 @@
     // (A shared chat's page loads no chats of its own: its buttons lead back to the owner's own page, and the list says what this
     // is, not "Connect GitHub to start." Live test r11, 2026-11-23.)
     const sharedView = S.phase === 'shared';
-    sd.tools.innerHTML =
+    const toolsHTML =
       '<button type="button" class="gf-nav" id="cdSideNew"' + (ready || sharedView ? '' : ' disabled') + '>' + SIDE_ICON.plus + 'New chat</button>' +
       // THE SIDEBAR'S OTHER ITEMS (the owner, 2026-11-23, with a picture of the reference app's sidebar: "under repo ... put plugins
       // with a drop down and it has connectors, skills, etc"): Plugins (folds open) and More (owner: no Search or Artifacts).
@@ -6397,6 +6397,11 @@
         // Memory, Permission rules and Connectors are sections of the settings screen, under the gear.)
         '<button type="button" class="gf-nav" id="cdSidePlugins"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins</button>' +
         '');
+    // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
+    // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
+    // listeners stay.)
+    const sideSet = (el, h) => { if (el._gfHtml === h && el.isConnected) return false; el.innerHTML = h; el._gfHtml = h; return true; };
+    const toolsNew = sideSet(sd.tools, toolsHTML);
     const cur = S.project && S.phase === 'chat' ? S.project.id : '';
     // ARCHIVED CHATS (round 6, 2026-11-21; the reference app on the web: an archived session leaves the list and can be shown and
     // restored): the row's ⋯ menu archives; "Archived (N)" at the end of Recents shows them, each with Unarchive.
@@ -6443,12 +6448,12 @@
     const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = S.projects.filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
-    sd.recents.innerHTML = rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
-      (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
+    const recNew = sideSet(sd.recents, rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+      (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : ''));
     // PINNED (owner, 2026-12-11): its own group above Recents, made once before the Recents heading.
     const pinBox = sidePinned(sd);
-    if (pinBox) { pinBox.hidden = !pinned.length; pinBox.innerHTML = pinned.length ? '<div class="gf-rec gf-pin-h">Pinned</div><div class="gf-pin-list">' + pinned.map(row).join('') + '</div>' : ''; }
-    const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
+    const pinNew = pinBox ? (pinBox.hidden = !pinned.length, sideSet(pinBox, pinned.length ? '<div class="gf-rec gf-pin-h">Pinned</div><div class="gf-pin-list">' + pinned.map(row).join('') + '</div>' : '')) : false;
+    const on = (el, sel, ev, fn) => { if (el === sd.tools ? toolsNew : el === pinBox ? pinNew : recNew) el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn)); };
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
@@ -6464,8 +6469,7 @@
       on(box, '[data-delete]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); removeChat(e.currentTarget.dataset.delete); });
       on(box, '[data-unarchive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.unarchive, false); });
     }
-    rcSideWire(sd.recents);
-    sideRenameWire();
+    if (recNew) { rcSideWire(sd.recents); sideRenameWire(); }
     on(sd.recents, '#cdSideArchived', 'click', () => { S.showArchived = !S.showArchived; drawSide(); });
   }
   // THE SEARCH BOX OVER RECENTS (2026-12-11): made once, above the list, so typing never loses its place when the list is drawn.

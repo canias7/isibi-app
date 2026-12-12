@@ -6,6 +6,12 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-12: two fixes after the avatars deploy
+
+- The sidebar is now redrawn only when something in it changed. While a chat ran, it was rebuilt from scratch every 1.5 seconds, so a click on a chat could land on a row that had just been replaced.
+- The still Coder logos on older replies are now held still with a rule that stays inside the chat's own styles. The rule I used before broke a style check.
+- The test for the browser asks now treats its chat as still running, as a real one is while it waits for you. Before, the asks could vanish under a slow test run.
+
 ## 2026-12-12: a button to delete every Coder account's data
 
 - New button "delete accounts" (`.github/workflows/delete-accounts.yml`, `coder/delete-accounts.mjs`), like "delete cloud chats": "list" (the default) shows counts per kind and per person, sizes and sample keys, and changes nothing; "delete" runs only when the box says DELETE and cannot be undone. Not pressed yet.
