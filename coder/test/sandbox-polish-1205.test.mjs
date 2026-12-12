@@ -440,9 +440,9 @@ test("PO8 a \"!\" command shows in its bubble as it was typed, sent at once or q
     assert.equal(await bubble(), "! echo y", "a space typed is kept");
     assert.deepEqual(await turns(), [["", "echo x", "!echo x"], ["", "echo y", "! echo y"]]);
     // A refused site whose result holds the runner's line and the engine's line for the same site, and a line twice. (Since
-    // 2026-12-12 a local turn's steps are one line while it runs, so what it was refused is read once it has ended.)
+    // 2026-12-12 Coder's words close the steps line, so it is read once the turn has ended.)
     await send(p, "site");
-    await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
+    await p.locator(".cd-ai", { hasText: "The site was refused." }).waitFor({ timeout: 15000 });
     // Typed while Coder works: it waits, shown as typed, and runs as typed.
     await send(p, "!echo queued");
     assert.equal(await until(p, () => { const w = document.querySelector("[data-local-bang] .cd-bubble-shell"); return w ? w.textContent : false; }), "!echo queued");

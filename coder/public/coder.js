@@ -4742,10 +4742,10 @@
       group = [];
       if (plan) { out.push(plan); plan = ''; }
     };
-    // ONE STEPS LINE PER TURN (live test 2026-12-12, the real local chat: Coder's words and answered cards came between its
-    // steps, and each piece became its own "Ran 1 command ›" row): every step of a turn that ran goes into one line, put where
-    // the turn's first step was; Coder's words and the cards are drawn in order around it. turnAdd keeps a step for it,
-    // closeTurn draws it (at your next message, and at the end).
+    // THE STEPS LINE (owner rule 2026-12-12): a steps line holds only the steps that run back to back. Coder's words close it;
+    // steps after them start a new steps line below the words, with its own live state, timer and summary. Answered ask cards
+    // fold into the line and don't split it; a card still waiting sits right after its line. turnAdd keeps a step for the
+    // open steps line, closeTurn draws it (at Coder's words, your next message, and the end).
     let turnSlot = -1, turnSteps = [];
     const turnAdd = (x) => { if (turnSlot < 0) { flush(); turnSlot = out.length; out.push(''); } turnSteps.push(x); };
     const closeTurn = () => {
@@ -4825,7 +4825,7 @@
       if (e.type === 'text' && e.quiet === true) return;
       // (A workflow run's progress in a local chat: on its step's one line, not a card; it does not split the steps.)
       if (!GLOOPY && e.type === 'note' && e.wfView && typeof e.wfView === 'object' && wfLinked.has(String(e.wfView.runId || ''))) return;
-      if (!GLOOPY && e.type === 'user') closeTurn();
+      if (!GLOOPY && (e.type === 'user' || e.type === 'text' || e.type === 'done')) closeTurn();
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;

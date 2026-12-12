@@ -5,6 +5,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: the steps line splits at Coder's words
+
+- **The steps line** (owner rule, 2026-12-12) now holds only the steps that run back to back. When Coder writes words, that
+  steps line closes; if Coder then runs more steps, a new steps line starts below the words. An answer reads: steps line,
+  words, steps line, words. Each steps line has its own live line and timer while it runs and its own grey summary when done.
+  Answered "Allow once" cards still fold in without splitting; a card still waiting sits right after its steps line. The
+  browser summary with Watch, no Browser pane auto-open and no repeated Changes card stay. Gloopy's chat is unchanged.
+
 ## 2026-12-12: the deploy's failed tests fixed
 
 - **Line comments in diffs removed** (owner, 2026-12-12: "only the changes, no comments"): no hover +, comment box, chips,

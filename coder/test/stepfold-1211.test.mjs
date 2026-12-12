@@ -125,13 +125,13 @@ async function chat(browser) {
 const shot = async (p, n) => { if (process.env.STEP_SHOT) await p.screenshot({ path: join(process.env.STEP_SHOT, n) }); };
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 
-test("SF1 closed: a turn's finished steps are one grey line, Coder's words between them don't split it (live test 2026-12-12); no step rows, no files card", skip, async () => {
+test("SF1 closed: the steps line rule (owner 2026-12-12): Coder's words close a steps line, the steps after them make a new one, each a grey summary; no step rows, no files card", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created 1 file, edited 1 file, listed 1 directory, ran 1 command +4 −2 ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created 1 file +1 ›", "Edited 1 file, listed 1 directory, ran 1 command +3 −2 ›"]);
     const order = await p.evaluate(() => [...document.querySelectorAll(".cd-sf-sum, .cd-ai")].map((n) => n.className.split(" ")[0]));
-    assert.deepEqual(order.slice(-3), ["cd-sf-sum", "cd-ai", "cd-ai"], "the line where the first step was, Coder's words below it");
+    assert.deepEqual(order.slice(-4), ["cd-sf-sum", "cd-ai", "cd-sf-sum", "cd-ai"], "steps line, words, steps line, words");
     assert.equal(await p.locator(".cd-sf-box").count(), 0);
     assert.equal(await p.locator(".cd-log .cd-cmd").count(), 0, "no old step rows");
     assert.equal(await p.locator(".cd-fbox").count(), 0, "no Created-files card under the answer");
@@ -171,7 +171,8 @@ test("SF3 an edit: +3 −2 on its row; opened, red lines then green, a grey cont
   try {
     const { p, errors } = await chat(browser);
     await p.locator(".cd-sf-sum").first().click();
-    await p.locator(".cd-sf-box").waitFor();
+    await p.locator(".cd-sf-sum").nth(1).click();
+    await p.waitForFunction(() => document.querySelectorAll(".cd-sf-box").length === 2);
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Wrote hello.txt +1 ›", "Edited app.py +3 −2 ›", "Ran ls -la ›", "Ran seq 1 12 ›"]);
     assert.equal(await p.locator(".cd-sf-rh .cd-del").evaluate((el) => getComputedStyle(el).color), "rgb(196, 60, 60)");
     await shot(p, "stepfold-4-edit-open.png");
@@ -233,9 +234,11 @@ test("SF6 the line's words as the reference app's: short counts, no names (owner
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chatWith(browser, "Show the words.", ".cd-sf-files");
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 2 commands, created 1 file, edited 1 file, listed 2 directories, queried 2 connectors · 1 failed +8 ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 2 commands, created 1 file, edited 1 file · 1 failed +8 ›", "Listed 2 directories, queried 2 connectors ›"]);
     assert.equal(await p.locator(".cd-sf-sum .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
     await p.locator(".cd-sf-sum").first().click();
+    await p.locator(".cd-sf-sum").nth(1).click();
+    await p.waitForFunction(() => document.querySelectorAll(".cd-sf-box").length === 2);
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Show git status Failed ›", "Wrote summary.txt +6 ›", "Edited summary.txt +2 ›", "Showed summary file ›", "Ran ls src ›", "Ran ls docs ›", "Used Linear: list issues ›", "Used Linear: search ›"]);
     assert.equal(await p.locator(".cd-sf-fail").evaluate((el) => getComputedStyle(el).color), "rgb(196, 60, 60)");
     assert.equal(await p.locator(".cd-todo").count(), 0, "no tasks once the turn ended");
