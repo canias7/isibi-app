@@ -10073,25 +10073,10 @@
     '</div>';
   }
   const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
-  // (EACH CHAT ITS OWN COPY, 2026-12-11: the desktop app makes this chat a worktree of its own from the repository's mirror, at
-  // `branch` ("" = GitHub's default branch). Another branch picked before the first message: a new worktree, and the one
-  // picked before is dropped when nothing is in it. desktop/folders.js clone.)
-  async function nlClone(repo, branch) {
-    S.local = S.local || {};
-    if (!repo || S.local.cloning || !nlCanClone()) return;
-    const was = S.local.pickRepo ? S.local.pick : '';
-    S.local.cloning = repo; S.local.error = ''; draw();
-    let f = null; try { f = await DESKTOP_LOCAL.clone(repo, branch || '', await authPair()); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
-    S.local.cloning = ''; S.local.cloningBranch = '';
-    if (!f || !f.path) { S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
-    if (was && was !== f.path && typeof DESKTOP_LOCAL.dropWorktree === 'function') DESKTOP_LOCAL.dropWorktree(was).catch(() => null);
-    S.nlMenu = ''; S.local.noFolder = false; S.local.pick = f.path; S.local.pickRepo = repo; S.local.pickBranch = f.branch || ''; S.local.error = f.note || '';
-    return loadLocal();
-  }
   // THE BRANCH STEP (2026-12-11; cloud sessions: "change the branch in the control after the repository selector"; the owner's
   // design "brD"): a repository clicked turns the same card into its branches: "‹ owner/repo · pick a branch" (‹ back to the
   // repositories), "Start on <default>", a search box, then one thin row per branch, the default first and highlighted; Enter
-  // picks the highlighted one. The pick makes the chat's own worktree there (nlClone). The chip under the box then reads
+  // picks the highlighted one. The pick is only remembered; nlSend makes the chat's own worktree there (2026-12-12). The chip under the box then reads
   // "owner/repo · branch", and a click on it opens this step again. Own class names (cd-nl-br-*). desktop/folders.js branches.
   const nlCanBranch = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.branches === 'function');
   async function nlBranchStep(repo) {

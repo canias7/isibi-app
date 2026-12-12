@@ -13,7 +13,7 @@ const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const fn = (name) => { const i = JS.indexOf("function " + name + "("); assert.ok(i > 0, name); return JS.slice(i, JS.indexOf("\n  }\n", i)); };
 
 test("RB1 source: a branch pick only remembers; the send clones the picked branch", () => {
-  assert.doesNotMatch(fn("nlBrPick"), /nlClone|DESKTOP_LOCAL\.clone/);
+  assert.doesNotMatch(fn("nlBrPick"), /DESKTOP_LOCAL\.clone/);
   assert.doesNotMatch(fn("nlPickGh"), /clone\(/);
   assert.match(fn("nlSend"), /DESKTOP_LOCAL\.clone\(gh\.repo, gh\.branch && gh\.branch !== gh\.def \? gh\.branch : ''/);
   assert.ok(JS.includes("'<span>Cloning ' + esc(S.nlPending.cloning) + '…</span>"));

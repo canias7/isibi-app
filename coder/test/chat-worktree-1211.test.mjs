@@ -41,7 +41,8 @@ test("CWP2 the branch step inside the repository card; no chip under the box; th
   assert.match(PAGE, /nlBranchStep\(b\.getAttribute\('data-clone'\)\)/);
   assert.doesNotMatch(PAGE, /id="cdNlFolder"/); // (no chip under the box while picking, owner 2026-12-11; the repo row opens the step again)
   assert.match(PAGE, /DESKTOP_LOCAL\.clone\(repo, branch \|\| '', await authPair\(\)\)/);
-  assert.match(PAGE, /if \(was && was !== f\.path && typeof DESKTOP_LOCAL\.dropWorktree === 'function'\) DESKTOP_LOCAL\.dropWorktree\(was\)/);
+  // (Owner, 2026-12-12: a branch pick only remembers; the copy is made once, on send, so there is none to drop.)
+  assert.doesNotMatch(PAGE.slice(PAGE.indexOf("function nlPickGh("), PAGE.indexOf("function newLocalHTML(")), /DESKTOP_LOCAL\.clone/);
   assert.match(PAGE, /DESKTOP_LOCAL\.claimWorktree\(p, S\.project\.id\)/);
   assert.match(readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), /#gfApp \.cd-nl-br-row\.is-on/);
 });
