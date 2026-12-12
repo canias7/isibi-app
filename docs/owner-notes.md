@@ -5,6 +5,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: three tests that failed the live deploy, made steady
+
+- The deploy stopped on three page tests that passed on our side. Two (the live step's file name, and the edit ask's file
+  name) added their made-up events before sending the message, so on a slower machine those events could come with an
+  earlier check of the chat and be dropped; they now add them once the turn is running. The third (Ctrl+X Ctrl+K twice)
+  could press the second time just after its 3-second window on a busy machine, so it only asked again; the test now
+  tries the pair again when that happens. No change to Coder itself.
+
 ## 2026-12-12: fixes from the desktop app's live test against the approved flow
 
 - **Send, clone and chat are one view.** No more "Loading chat…" after the clone: your message stays where it is, the

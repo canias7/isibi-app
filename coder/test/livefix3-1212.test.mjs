@@ -78,8 +78,11 @@ test("B6 a plain ls is a command, not a listed directory", skip, async () => {
 test("B7 the live step names an attached file, not its whole path, on one line", skip, async () => {
   const { browser, p } = await open({ W: 900 });
   try {
-    await p.evaluate(() => { window.__inj.push({ type: "result", id: "c1", code: 0, output: "x" }, { type: "bash", id: "r9", tool: "read", verb: "Read", command: "/root/.coder/projects/-root--coder-repos-ana--shop/local-hk1.out/attached/fruit-and-vegetables-of-the-whole-year.csv" }); });
+    // (CI 48944584664: events added before the send could ride a /state poll from before the turn and be dropped. Add them once
+    // the turn's first step shows.)
     await send(p, "Read the attached file and the CSV, and tell me what is in each of them.");
+    await until(p, () => !!document.querySelector(".cd-sf-live"));
+    await p.evaluate(() => { window.__inj.push({ type: "result", id: "c1", code: 0, output: "x" }, { type: "bash", id: "r9", tool: "read", verb: "Read", command: "/root/.coder/projects/-root--coder-repos-ana--shop/local-hk1.out/attached/fruit-and-vegetables-of-the-whole-year.csv" }); });
     await until(p, () => /fruit-and-vegetables/.test((document.querySelector(".cd-sf-live") || {}).textContent || ""));
     const t = await p.textContent(".cd-sf-live .cd-sf-sh");
     assert.equal(t, "Reading fruit-and-vegetables-of-the-whole-year.csv");
@@ -126,8 +129,10 @@ test("B9 the edit ask names the file from the chat's folder", skip, async () => 
   for (const why of ["Do you want to make this edit to /Users/ana/work/calc/notes.txt?", "Do you want to make this edit to /root/.coder/worktrees/ana__shop/2026-12-12-84a7b693/notes.txt?"]) {
     const { browser, p } = await open();
     try {
-      await p.evaluate((w) => { window.__inj.push({ type: "permission", pid: "p7", id: "c1", tool: "write", why: w, lines: ["notes.txt"] }); }, why);
+      // (Added once the turn runs, not before the send: see B7.)
       await send(p, "Write the notes.");
+      await until(p, () => !!document.querySelector("#cdStop"));
+      await p.evaluate((w) => { window.__inj.push({ type: "permission", pid: "p7", id: "c1", tool: "write", why: w, lines: ["notes.txt"] }); }, why);
       await until(p, () => !!document.querySelector('[data-perm="p7"]'));
       const t = await p.textContent('[data-perm="p7"]');
       assert.match(t, /Do you want to make this edit to notes\.txt\?/);

@@ -303,13 +303,21 @@ test("AB13 browser: Ctrl+X Ctrl+K once says what it will stop; again within 3 se
     // (CI 47941441315: the screenshot alone can take past the 3-second window, so the next chord only asked again. Let the window
     // run out on purpose, check that the chord then asks again and stops nothing, and press the second one straight after it.)
     await hint.waitFor({ state: "detached", timeout: 10000 });
-    await page.keyboard.press("Control+x");
-    await page.keyboard.press("Control+k");
-    await hint.waitFor();
-    assert.match(await hint.textContent(), /^Press Ctrl\+X Ctrl\+K again to stop 2 running background helpers/);
-    assert.equal(posts.filter((p) => p.includes('"id":"h')).length, 0, "an expired first press stops nothing");
-    await page.keyboard.press("Control+x");
-    await page.keyboard.press("Control+k");
+    // (CI 48944584664: under load the second chord can still land past the 3-second window and only ask again. Each try presses
+    // a chord, waits for the ask, presses again at once, and reads what the line says: an ask means the window ran out, so try again.)
+    let stopped = false;
+    for (let k = 0; k < 5 && !stopped; k++) {
+      await page.keyboard.press("Control+x");
+      await page.keyboard.press("Control+k");
+      await page.waitForFunction(() => /^Press Ctrl\+X Ctrl\+K again to stop 2 running background helpers/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));
+      assert.equal(posts.filter((p) => p.includes('"id":"h')).length, 0, "an asking press stops nothing");
+      await page.keyboard.press("Control+x");
+      await page.keyboard.press("Control+k");
+      const said = await page.waitForFunction(() => { const t = (document.querySelector(".cd-keyhint") || {}).textContent || ""; return /^Stopp/.test(t); }, null, { timeout: 4000 }).then(() => true, () => false);
+      if (said) stopped = true;
+      else await page.locator(".cd-keyhint").waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    }
+    assert.ok(stopped, "the second chord stops");
     await page.waitForFunction(() => /Stopped 2 running background helpers/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));
     await page.waitForFunction(() => !/running task/.test(document.body.textContent) || /1 running task/.test(document.body.textContent));
     const stops = posts.filter((p) => p.startsWith("POST /api/coder/projects/c1/background"));
