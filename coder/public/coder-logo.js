@@ -76,11 +76,11 @@
   const into = () => (performance.now() - since) % LINE_MS;
   // CODER'S LOGO, </_ (the owner approved it, 2026-12-12: idea 21, the code symbol "</_" in a bold monospace, white on
   // a near-black rounded square): drawn as shapes, not font text, so it looks the same everywhere and reads at 16 px.
-  // Its source is public/icons/coder-logo.svg (the icons are made from it). It is still; the typewriter below is only
+  // Its source is public/icons/coder-logo.svg (the icons are made from it). It waves while Coder works (setWave, below); the typewriter below is only
   // the new-chat page's toy now (window.coderLogoPlayHTML). In dark mode the tile gets a faint light edge (coder-dark.css).
   const MARK = '<rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/>' +
-    '<path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/>' +
-    '<path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/>';
+    '<g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g>' +
+    '<g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/></g>';
   window.coderMarkHTML = function (h) {
     return '<svg class="cl-logo cl-mark" viewBox="0 0 100 100" width="' + h + '" height="' + h + '" aria-hidden="true" focusable="false">' + MARK + '</svg>';
   };
@@ -113,7 +113,26 @@
     finish = 0;
     for (const s of logos()) if (!s.classList.contains('cl-once') && !(s.closest && s.closest('.cd-cl-play'))) { s.classList.remove('cl-run'); s.style.removeProperty('--cl-d'); }
   }
-  window.coderLogo = { busy: setBusy };
+  // THE WAVE (the owner picked it, 2026-12-12): while Coder works on a turn in this chat, the </_ tile's three pieces
+  // bob up and back, one after another (coder-logo.css, the gf-cl-wave class on <html>). When the turn ends the wave
+  // that is under way finishes first (all three pieces at rest), so it stops smoothly. Nothing with reduced motion.
+  const WAVE_MS = 1400, WAVE_REST = 1140; // one wave; from WAVE_REST to its end all three pieces are still
+  let waving = false, waveAt = 0, waveStop = 0;
+  function setWave(on) {
+    on = !!on && !reduced();
+    const root = document.documentElement;
+    if (!root || !root.classList) return;
+    if (on) {
+      if (waveStop) { clearTimeout(waveStop); waveStop = 0; }
+      if (!waving) { waving = true; waveAt = performance.now(); root.classList.add('gf-cl-wave'); }
+      return;
+    }
+    if (!waving || waveStop) return;
+    const t = (performance.now() - waveAt) % WAVE_MS;
+    const end = () => { waveStop = 0; waving = false; root.classList.remove('gf-cl-wave'); };
+    if (t >= WAVE_REST || reduced()) end(); else waveStop = setTimeout(end, WAVE_REST - t);
+  }
+  window.coderLogo = { busy: (on) => { setWave(on); setBusy(on); }, wave: setWave };
   // THE TYPEWRITER PLAYING (owner, 2026-11-15: "instead of fix bug put funny words"): on the new-chat page its paper
   // types funny words, a new one each line. Same lines and motion as the logo's; only the words change, at each return.
   const FUNNY = ['hi mom!', 'eat pie', 'lol wut', 'brb nap', 'oh no!!', 'yay tea', 'cat bug', 'wow ok!', 'big oof', 'ship it'];

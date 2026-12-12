@@ -75,3 +75,10 @@ svg.cl-logo { display: block; overflow: visible; --cl-t: 2500ms; }
 /* CODER'S LOGO, </_ (owner, 2026-12-12): it keeps its dark tile in the Dark theme, with a faint light edge so it doesn't
    vanish on the dark page. */
 @media (--gf-dark) { .cl-tile { stroke: rgba(255,255,255,.16); stroke-width: 2; } }
+/* THE WAVE (the owner picked it, 2026-12-12): while Coder works on a turn in this chat (gf-cl-wave on <html>, set by
+   coder-logo.js), the </_ tile's three pieces bob up 10 units and back, one after another. Icons stay still. */
+.gf-cl-wave .clw-lt, .gf-cl-wave .clw-sl, .gf-cl-wave .clw-u { transform-box: fill-box; transform-origin: center; animation: clw-wave 1.4s ease-in-out infinite; }
+.gf-cl-wave .clw-sl { animation-delay: .15s; }
+.gf-cl-wave .clw-u { animation-delay: .3s; }
+@keyframes clw-wave { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .gf-cl-wave .clw-lt, .gf-cl-wave .clw-sl, .gf-cl-wave .clw-u { animation: none !important; } }

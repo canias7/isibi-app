@@ -5,6 +5,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: the </_ logo waves while Coder works
+
+- The logo you picked, Wave: while Coder is working on a turn in the chat you have open, the three pieces of the </_
+  logo (the <, the slash and the underscore) bob up and back down one after another. It's on the logo at the top left
+  of the sidebar, the one beside the chat's name and the big one in an empty chat.
+- When the turn ends, the wave that's under way finishes first, so it stops smoothly with every piece back in place.
+- It never moves if your computer is set to reduce motion. The icons (browser tab, desktop and phone apps) stay still.
+  The typewriter on the new-chat page is unchanged.
+
 ## 2026-12-12: the live deploy's failed tests fixed (no change to the app)
 
 - The deploy stopped on four tests and then hung. Three tests pressed Stop while an approval window was up; the window

@@ -114,7 +114,8 @@ test("TW2 (2026-12-12, the owner's new logo </_) Coder's logo is drawn once, in 
 test("TW3 it moves only while it types (cl-run), only by transforms and opacity, every moving part on one line's clock; never with reduced motion, nor in a phone's closed side; only Coder's chat says Coder is working", () => {
   const css = read("public/coder-logo.css"), js = read("public/coder-logo.js"), ui = read("public/coder.js");
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const frames = new Map([...plain.matchAll(/@keyframes ([\w-]+)\{((?:[^{}]*\{[^{}]*\})*)\}/g)].map((m) => [m[1], m[2]]));
+  // (clw-wave is the </_ tile's wave, logo-wave-1212.test.mjs; the typewriter's parts are clg-.)
+  const frames = new Map([...plain.matchAll(/@keyframes (clg-[\w-]+)\{((?:[^{}]*\{[^{}]*\})*)\}/g)].map((m) => [m[1], m[2]]));
   const rest = plain.replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*\}/g, "");
   const runs = [...rest.matchAll(/([^{}\n]+?)\s*\{\s*animation:\s*([^;}]+);\s*\}/g)].map((m) => ({ sel: m[1].trim(), value: m[2].trim() }));
   const drawing = /const DRAWING = \[([\s\S]*?)\]\.join\(''\);/.exec(js)[1];
@@ -129,7 +130,7 @@ test("TW3 it moves only while it types (cl-run), only by transforms and opacity,
     assert.match(drawing, new RegExp('class="(clg-m )?' + name + '"'), name + " is a part of the drawing");
   }
   // Every other animation rule is the one that stops it.
-  assert.deepEqual(runs.filter((x) => !frames.has(x.value.split(" ")[0])).map((x) => x.sel + " " + x.value), [".cl-logo * none !important"]);
+  assert.deepEqual(runs.filter((x) => !frames.has(x.value.split(" ")[0])).map((x) => x.sel + " " + x.value), [".cl-logo * none !important", ".gf-cl-wave .clw-lt, .gf-cl-wave .clw-sl, .gf-cl-wave .clw-u none !important"]);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.cl-logo \* \{ animation: none !important; \} \}/);
   assert.match(css, /@media \(max-width: 760px\) \{ body:not\(\.gf-side-open\) \.gf-rail \.cl-logo \* \{ animation-play-state: paused; \} \}/);
   assert.match(read("public/app.css"), /@media \(max-width: 760px\) \{\n\s+\.gf-sidewrap \{ position: fixed;[^}]*transform: translateX\(-100%\)/, "(that is when the side is off the screen)");
@@ -216,7 +217,7 @@ test("TW5 in a real browser: a line of typing ends as it began (every part where
   }
 });
 
-test("TW6 (2026-12-12) in a real browser, the page: Coder's tab shows the </_ logo at 24 px, its chat's bar at 26 and its empty chat at 120, the sidebar's top-left the same tile; none moves, on a hover, a click, or while Coder works", async (t) => {
+test("TW6 (2026-12-12) in a real browser, the page: Coder's tab shows the </_ logo at 24 px, its chat's bar at 26 and its empty chat at 120, the sidebar's top-left the same tile; none moves on a hover or a click; while Coder works the tiles wave (2026-12-12, the owner's pick), never the typewriter", async (t) => {
   const { hasBrowser } = await import("../container/gloopy-browser.mjs");
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   const { chromium } = createRequire(import.meta.url)("playwright");
@@ -235,7 +236,11 @@ test("TW6 (2026-12-12) in a real browser, the page: Coder's tab shows the </_ lo
     await page.waitForFunction(() => document.querySelector("#gfApp #cdStop"), null, { timeout: 8000 });
     await page.waitForTimeout(400);
     assert.equal(st.sent, 1);
-    assert.equal((await logos()).reduce((n, x) => n + x.moving + (x.run ? 1 : 0), 0), 0, "still");
+    const working = await logos();
+    assert.equal(working.filter((x) => x.run).length, 0, "no typewriter typing");
+    const waving = await page.evaluate(() => document.getAnimations().filter((a) => a.animationName === "clw-wave").length);
+    assert.ok(waving > 0 && waving % 3 === 0, "the tiles wave, three pieces each");
+    assert.equal(working.reduce((n, x) => n + x.moving, 0), waving, "only the wave moves");
     st.running = false;
     assert.deepEqual(errors, []);
   } finally {
