@@ -2792,6 +2792,13 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl-psub { margin: 0 0 18px; text-align: center; color: #6b6b6b; font-size: 14px; }
 #gfApp .cd-nl-ptabs { width: 520px; max-width: 100%; margin: 0 auto 12px; box-sizing: border-box; display: flex; gap: 4px; padding: 4px; background: #ecebe6; border-radius: 12px; }
 #gfApp .cd-nl-ptab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; background: #fff; border-radius: 9px; box-shadow: 0 1px 3px rgba(0,0,0,.12); font: 600 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
+/* The repository and branch picked on the new-chat screen, before anything is cloned (owner, 2026-12-12). */
+#gfApp .cd-nl-psum { display: flex; align-items: center; gap: 6px; width: 520px; max-width: 100%; margin: -4px auto 12px; box-sizing: border-box; padding: 8px 12px; background: #fff; border: 1px solid #e3e1dc; border-radius: 10px; font: 500 13px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; text-align: left; }
+#gfApp .cd-nl-psum:hover { border-color: #c9c6bf; background: #faf9f7; }
+#gfApp .cd-nl-psum svg { width: 14px; height: 14px; flex: none; color: #5b6470; }
+#gfApp .cd-nl-psum-dot { color: #8a8f98; }
+#gfApp .cd-nl-clonestep { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font: 500 13px Inter, system-ui, sans-serif; color: #5b6470; }
+#gfApp .cd-nl-clonestep svg { width: 14px; height: 14px; flex: none; }
 #gfApp .cd-nl-pfold { flex: none; width: 96px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 0; background: transparent; border-radius: 9px; cursor: pointer; color: #0d1b2a; }
 #gfApp .cd-nl-pfold:hover { background: #e2e0da; }
 #gfApp .cd-nl-pfold.is-on { background: #fff; box-shadow: 0 0 0 1px #0d1b2a inset; }

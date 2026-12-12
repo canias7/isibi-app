@@ -4746,10 +4746,10 @@
       group = [];
       if (plan) { out.push(plan); plan = ''; }
     };
-    // ONE STEPS LINE PER TURN (live test 2026-12-12, the real local chat: Coder's words and answered cards came between its
-    // steps, and each piece became its own "Ran 1 command ›" row): every step of a turn that ran goes into one line, put where
-    // the turn's first step was; Coder's words and the cards are drawn in order around it. turnAdd keeps a step for it,
-    // closeTurn draws it (at your next message, and at the end).
+    // THE STEPS LINE (owner rule 2026-12-12): a steps line holds only the steps that run back to back. Coder's words close it;
+    // steps after them start a new steps line below the words, with its own live state, timer and summary. Answered ask cards
+    // fold into the line and don't split it; a card still waiting sits right after its line. turnAdd keeps a step for the
+    // open steps line, closeTurn draws it (at Coder's words, your next message, and the end).
     let turnSlot = -1, turnSteps = [];
     const turnAdd = (x) => { if (turnSlot < 0) { flush(); turnSlot = out.length; out.push(''); } turnSteps.push(x); };
     const closeTurn = () => {
@@ -4829,7 +4829,7 @@
       if (e.type === 'text' && e.quiet === true) return;
       // (A workflow run's progress in a local chat: on its step's one line, not a card; it does not split the steps.)
       if (!GLOOPY && e.type === 'note' && e.wfView && typeof e.wfView === 'object' && wfLinked.has(String(e.wfView.runId || ''))) return;
-      if (!GLOOPY && e.type === 'user') closeTurn();
+      if (!GLOOPY && (e.type === 'user' || e.type === 'text' || e.type === 'done')) closeTurn();
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
@@ -10087,47 +10087,37 @@
       : S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>'
       : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
       : '<input type="search" class="cd-nl-psearch" id="cdNlRepoQ" placeholder="Search your repositories" aria-label="Search your repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
-        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pick && L.pickRepo === x.repo), 'data-clone="' + esc(x.repo) + '"' + (L.cloning ? ' disabled' : ''), x.repo, L.cloning === x.repo ? '<small>Cloning…</small>' : '')).join('') : '<p class="cd-nl-note">No repository matches.</p>') + '</div>' +
+        '<div class="cd-nl-plist" id="cdNlRepoList">' + (xs.length ? xs.map((x) => row(!!(L.pickGh && L.pickGh.repo === x.repo), 'data-clone="' + esc(x.repo) + '"', x.repo, '')).join('') : '<p class="cd-nl-note">No repository matches.</p>') + '</div>' +
         // (ANY PUBLIC REPOSITORY, owner 2026-12-11: its own band under the list, never mixed into the search.)
         '<form class="cd-nl-ppub" id="cdNlPubForm"><label for="cdNlPubIn">Or open any public repository</label><div class="cd-nl-ppub-row"><input id="cdNlPubIn" placeholder="owner/name or GitHub link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" value="' + esc(S.nlPubQ || '') + '"><button type="submit" class="cd-btn-2" id="cdNlPubOpen"' + (L.cloning ? ' disabled' : '') + '>Open</button></div>' +
           (S.nlPubErr ? '<p class="cd-errline" id="cdNlPubErr">' + esc(S.nlPubErr) + '</p>' : '') + '</form>' +
         (S.github && S.github.install ? '<div class="cd-nl-pfoot"><span>Don’t see a repository?</span><a href="' + esc(S.github.install) + '" target="_blank" rel="noopener" id="cdNlAddGh">Add repositories on GitHub ↗</a></div>' : '');
     const folderOn = !!(L.pick && !L.pickRepo);
+    // (REPOSITORY AND BRANCH PICKED, owner 2026-12-12: nothing is cloned yet. The card closes and a small summary,
+    //  "owner/repo · branch", shows under the tabs; a click opens the list again. The clone starts on send.)
+    const gp = L.pickGh;
+    const sum = gp ? '<button type="button" class="cd-nl-psum" id="cdNlGhPicked" title="Change the repository or branch">' + ICON.gh + '<span class="cd-ell">' + esc(gp.repo) + '</span><span class="cd-nl-psum-dot">·</span>' + ICON.branch + '<span class="cd-ell">' + esc(gp.branch || 'default branch') + '</span></button>' : '';
+    const closed = (folderOn || gp) && !S.nlShowRepos;
     return '<div class="cd-nl-pick" id="cdNlPick">' +
       '<h2 class="cd-nl-ptitle">What do you want to work on?</h2>' +
       '<p class="cd-nl-psub">Pick a repository, a folder on this computer, or just start typing.</p>' +
       '<div class="cd-nl-ptabs">' +
         '<span class="cd-nl-ptab is-cur" id="cdNlGhTab" role="button" tabindex="0" title="Your repositories">' + ICON.gh + '<span>GitHub repository</span></span>' +
         '<button type="button" class="cd-nl-pfold' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder" title="' + esc(folderOn ? L.pick : 'Open a folder on this computer') + '" aria-label="Open a folder on this computer"><span class="cd-nl-pplus" aria-hidden="true">+</span>' + FOLDER_IC + '</button>' +
-      '</div>' +
+      '</div>' + sum +
       // (A FOLDER PICKED: the repository list closes; the tab opens it again. Owner, 2026-12-12, from a live test.)
-      (body && !(folderOn && !S.nlShowRepos) ? '<div class="cd-nl-pcard">' + body + '</div>' : '') +
+      (body && !closed ? '<div class="cd-nl-pcard">' + body + '</div>' : '') +
     '</div>';
   }
   const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
-  // (EACH CHAT ITS OWN COPY, 2026-12-11: the desktop app makes this chat a worktree of its own from the repository's mirror, at
-  // `branch` ("" = GitHub's default branch). Another branch picked before the first message: a new worktree, and the one
-  // picked before is dropped when nothing is in it. desktop/folders.js clone.)
-  async function nlClone(repo, branch) {
-    S.local = S.local || {};
-    if (!repo || S.local.cloning || !nlCanClone()) return;
-    const was = S.local.pickRepo ? S.local.pick : '';
-    S.local.cloning = repo; S.local.error = ''; draw();
-    let f = null; try { f = await DESKTOP_LOCAL.clone(repo, branch || '', await authPair()); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
-    S.local.cloning = ''; S.local.cloningBranch = '';
-    if (!f || !f.path) { S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
-    if (was && was !== f.path && typeof DESKTOP_LOCAL.dropWorktree === 'function') DESKTOP_LOCAL.dropWorktree(was).catch(() => null);
-    S.nlMenu = ''; S.local.noFolder = false; S.local.pick = f.path; S.local.pickRepo = repo; S.local.pickBranch = f.branch || ''; S.local.error = f.note || '';
-    return loadLocal();
-  }
   // THE BRANCH STEP (2026-12-11; cloud sessions: "change the branch in the control after the repository selector"; the owner's
   // design "brD"): a repository clicked turns the same card into its branches: "‹ owner/repo · pick a branch" (‹ back to the
   // repositories), "Start on <default>", a search box, then one thin row per branch, the default first and highlighted; Enter
-  // picks the highlighted one. The pick makes the chat's own worktree there (nlClone). The chip under the box then reads
+  // picks the highlighted one. The pick is only remembered; nlSend makes the chat's own worktree there (2026-12-12). The chip under the box then reads
   // "owner/repo · branch", and a click on it opens this step again. Own class names (cd-nl-br-*). desktop/folders.js branches.
   const nlCanBranch = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.branches === 'function');
   async function nlBranchStep(repo) {
-    if (!nlCanBranch()) return nlClone(repo, '');
+    if (!nlCanBranch()) return nlPickGh(repo, '', '');
     S.nlBr = { repo, list: null, def: '', q: '', sel: 0 }; draw();
     let r = null; try { r = await DESKTOP_LOCAL.branches(repo, await authPair()); } catch (er) { r = null; }
     if (!S.nlBr || S.nlBr.repo !== repo) return;
@@ -10151,8 +10141,17 @@
   function nlBrPick(br) {
     const b = S.nlBr; if (!b) return;
     S.nlBr = null;
-    S.local = S.local || {}; S.local.cloningBranch = br;
-    nlClone(b.repo, br === b.def ? '' : br);
+    nlPickGh(b.repo, br, b.def);
+  }
+  // (A PICK, NOT A CLONE, owner 2026-12-12: the repository and branch are only remembered here; the list closes and the summary
+  //  shows. nlSend clones that branch when the first message goes, and the chat is made then.)
+  function nlPickGh(repo, br, def) {
+    S.local = S.local || {};
+    S.nlBr = null; S.nlShowRepos = false; S.nlMenu = '';
+    S.local.pickGh = { repo, branch: br || def || '', def: def || '' };
+    S.local.pick = ''; S.local.pickRepo = '';
+    S.local.noFolder = false; S.local.error = '';
+    draw();
   }
   // (+ REPOSITORY REMOVED, owner 2026-12-11: one chat, one repository, one branch. A chat that already has more keeps them.)
   function newLocalHTML() {
@@ -10212,6 +10211,15 @@
       if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
       S.local.pick = f.path;
     }
+    // (THE CLONE STARTS ON SEND, owner 2026-12-12: the picked repository's branch is cloned now, "Cloning owner/repo…" showing
+    //  as the chat's first step; the chat is made once it is there, its work branch cut from that branch.)
+    const gh = !env && S.local.pickGh;
+    if (gh) {
+      S.nlPending = { text, at: Date.now(), cloning: gh.repo }; draw();
+      let f = null; try { f = await DESKTOP_LOCAL.clone(gh.repo, gh.branch && gh.branch !== gh.def ? gh.branch : '', await authPair()); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
+      if (!f || !f.path) { S.nlPending = null; S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
+      S.local.pick = f.path; S.local.pickRepo = gh.repo; S.local.pickBranch = f.branch || gh.branch; S.local.pickGh = null;
+    }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
     if (!S.local.pick && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.scratch === 'function') { const sf = await DESKTOP_LOCAL.scratch().catch(() => null); if (sf && sf.path) S.local.pick = sf.path; }
@@ -10220,9 +10228,11 @@
     const own = [S.local.pickRepo ? S.local.pick : ''].filter(Boolean);
     // (THE MESSAGE SHOWS AT ONCE, owner 2026-12-12 from a live test: the chat stayed blank for about two seconds while it was
     // made. Your message and the working line show now; the chat's own events take over once it is sent.)
-    S.nlPending = { text, at: Date.now() }; draw();
+    S.nlPending = { text, at: (S.nlPending && S.nlPending.at) || Date.now(), ...(gh ? { cloned: gh.repo } : {}) }; draw();
     await startLocalChat({ env: env ? env.id : '' });
     if (!S.project || S.project.where !== 'local') { S.nlPending = null; return draw(); }
+    // (The picked branch shows under the box at once, before the runner reports the chat's own branch. 2026-12-12.)
+    if (gh && !S.project.branch && S.local.pickBranch) S.project = { ...S.project, branch: S.local.pickBranch };
     // (The chat's own worktrees: kept as long as the chat is, never swept as left. desktop/folders.js claim.)
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.claimWorktree === 'function') for (const p of own) DESKTOP_LOCAL.claimWorktree(p, S.project.id).catch(() => null);
     S.nlPlan = false; S.nlPicked = false;
@@ -10289,7 +10299,7 @@
     if (f.trusted) {
       const i = look ? await DESKTOP_LOCAL.inspect(f.path).catch(() => null) : null;
       if (i && i.problem) { S.local.error = i.problem; S.local.pick = ''; return draw(); }
-      S.local.pick = f.path; S.nlShowRepos = false; return draw();
+      S.local.pick = f.path; S.local.pickRepo = ''; S.local.pickGh = null; S.nlShowRepos = false; return draw();
     }
     const ask = S.local.trustAsk = { ...f, checking: look };
     draw();
@@ -10311,7 +10321,7 @@
     if (yes) {
       let ok = false; try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; }
       if (ok && S.local.trustFor === 'env' && S.envDlg) { S.local.trustFor = ''; if (!S.envDlg.folders.some((x) => x.path === f.path)) S.envDlg.folders.push({ path: f.path, label: f.label || f.path }); return loadLocal(); }
-      if (ok) { S.local.pick = f.path; S.local.pickRepo = ''; S.nlShowRepos = false; S.nlMenu = ''; return loadLocal(); }
+      if (ok) { S.local.pick = f.path; S.local.pickRepo = ''; S.local.pickGh = null; S.nlShowRepos = false; S.nlMenu = ''; return loadLocal(); }
       S.local.error = 'That folder can’t be trusted. Choose a folder inside your home folder instead.';
     }
     draw();
@@ -13377,7 +13387,9 @@
     return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
   }
   /** The first message of a chat still being made (nlSend), as its bubble will look. */
-  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(S.nlPending.text) + '</div></div>' : '';
+  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(S.nlPending.text) + '</div></div>' +
+    (S.nlPending.cloning ? '<div class="cd-nl-clonestep" id="cdNlCloning" role="status">' + ICON.gh + '<span>Cloning ' + esc(S.nlPending.cloning) + '…</span></div>'
+      : S.nlPending.cloned ? '<div class="cd-nl-clonestep is-done" id="cdNlCloned">' + ICON.gh + '<span>Cloned ' + esc(S.nlPending.cloned) + '</span></div>' : '') : '';
   function chatHTML() {
     // chat
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
@@ -13740,7 +13752,8 @@
     if (S.root) S.root.querySelectorAll('[data-nl-br]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBrPick(b.getAttribute('data-nl-br')); }));
     if (S.root) S.root.querySelectorAll('[data-clone]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBranchStep(b.getAttribute('data-clone')); }));
     on('#cdNlPickFolder', 'click', () => { S.nlMenu = ''; chooseFolder(); });
-    on('#cdNlGhTab', 'click', () => { if (S.local && S.local.pick && !S.local.pickRepo && !S.nlShowRepos) { S.nlShowRepos = true; draw(); } });
+    on('#cdNlGhTab', 'click', () => { if (S.local && ((S.local.pick && !S.local.pickRepo) || S.local.pickGh) && !S.nlShowRepos) { S.nlShowRepos = true; draw(); } });
+    on('#cdNlGhPicked', 'click', (e) => { e.stopPropagation(); const g = S.local && S.local.pickGh; S.nlShowRepos = true; if (g) nlBranchStep(g.repo); else draw(); });
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; S.local.pickRepo = ''; draw(); chooseFolder(); });
     // (Three options since 2026-12-07: Manual, Plan (on or off, as before), Auto.)
     // (The mode dropdown, 2026-12-11: the button opens the menu; a row picks Plan or Auto.)

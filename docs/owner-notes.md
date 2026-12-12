@@ -23,6 +23,31 @@ restart mid-turn, the queue, double sends, Stop then send, and answering a card 
 Everything else in the list held: no lost, doubled or out-of-order notes when switching chats, with two chats running,
 with the network dropping, or after a reload or restart; the timer never went back; menus and typed text survive redraws.
 Before/after recordings and the full bug list are with the helper's report.
+## 2026-12-12: the steps line splits at Coder's words
+
+- **The steps line** (owner rule, 2026-12-12) now holds only the steps that run back to back. When Coder writes words, that
+  steps line closes; if Coder then runs more steps, a new steps line starts below the words. An answer reads: steps line,
+  words, steps line, words. Each steps line has its own live line and timer while it runs and its own grey summary when done.
+  Answered "Allow once" cards still fold in without splitting; a card still waiting sits right after its steps line. The
+  browser summary with Watch, no Browser pane auto-open and no repeated Changes card stay. Gloopy's chat is unchanged.
+
+## 2026-12-12: pick a repository and branch first, clone on send
+
+- **Clicking a repository on the new-chat screen no longer clones anything or makes a chat.** The same card turns into that
+  repository's branches (back arrow and name at the top, a search box, the default branch first and marked default).
+- **Clicking a branch closes the card** and shows a small "owner/repo · branch" summary under the GitHub tab; click it to change.
+- **Only sending clones**: the first step in the chat reads "Cloning owner/repo…", then the chat is made on that branch's copy
+  (its work branch cut from it). Repository and branch show under the box in the chat. Folder picks work as before.
+- Tests: `coder/test/repobranch-1212.test.mjs`; `chat-worktree-1211` updated for the new flow.
+
+## 2026-12-12: two tests that failed now and then are steady
+
+- The sandbox self-test (ES2) wrote its scratch file under one fixed name in the shared temp folder, so two self-tests at the
+  same time (other runs on the same computer) could remove each other's file. The file now has its own random name, and the
+  test gives the self-test its own temp folder and more time per probe when the computer is busy.
+- The secret-card test (RS11) only passed with suggestions turned off by `npm test`; it now turns them off itself.
+- Both files ran 5 times in a row with the computer fully busy: all passed. The last 10 deploys showed no other test failing
+  twice (AB3, BR2, SF5 and M-d-10 were not among their failures).
 
 ## 2026-12-12: the chat is smooth (Coder's words, your messages, the phone too)
 
