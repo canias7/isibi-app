@@ -346,6 +346,8 @@ test("RS11 Coder's machine: the step waits for the card, and the owner's \"saved
   const { join } = await import("node:path");
   const { createApp } = await import("../container/server.mjs");
   const root = await mkdtemp(join(tmpdir(), "coder-root-")), mem = await mkdtemp(join(tmpdir(), "coder-mem-")), git = await mkdtemp(join(tmpdir(), "coder-git-")), bgr = await mkdtemp(join(tmpdir(), "coder-bgr-"));
+  // Prompt suggestions would add a third model call after the answer; npm test turns them off, so this test does too (2026-12-12).
+  const hadSuggest = process.env.CODER_ENABLE_PROMPT_SUGGESTION; process.env.CODER_ENABLE_PROMPT_SUGGESTION = "false";
   const seen = [];
   let n = 0;
   const steps = [say("", [call("request_secret", { host: "api.stripe.com", reason: "The balance check needs a key." }, "k1")]), say("Saved, thanks.")];
@@ -367,7 +369,7 @@ test("RS11 Coder's machine: the step waits for the card, and the owner's \"saved
     assert.equal(seen.length, 2, "one turn");
     assert.ok(seen[1].messages.some((m) => m.role === "tool" && m.tool_call_id === "k1" && m.content === "saved"));
     assert.ok(st.events.some((e) => e.type === "permanswer" && e.pid === card.pid && e.choice === "saved"));
-  } finally { await post("/stop", { project: "shop-rs2" }).catch(() => {}); await new Promise((ok) => srv.close(ok)); }
+  } finally { await post("/stop", { project: "shop-rs2" }).catch(() => {}); await new Promise((ok) => srv.close(ok)); if (hadSuggest === undefined) delete process.env.CODER_ENABLE_PROMPT_SUGGESTION; else process.env.CODER_ENABLE_PROMPT_SUGGESTION = hadSuggest; }
 });
 
 // ── THE PAGE: THE CARD (keyCardHTML) ──

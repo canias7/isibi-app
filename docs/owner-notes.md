@@ -5,6 +5,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: two tests that failed now and then are steady
+
+- The sandbox self-test (ES2) wrote its scratch file under one fixed name in the shared temp folder, so two self-tests at the
+  same time (other runs on the same computer) could remove each other's file. The file now has its own random name, and the
+  test gives the self-test its own temp folder and more time per probe when the computer is busy.
+- The secret-card test (RS11) only passed with suggestions turned off by `npm test`; it now turns them off itself.
+- Both files ran 5 times in a row with the computer fully busy: all passed. The last 10 deploys showed no other test failing
+  twice (AB3, BR2, SF5 and M-d-10 were not among their failures).
+
 ## 2026-12-12: the chat is smooth (Coder's words, your messages, the phone too)
 
 You said messages and text in the chat were not smooth. Measured first with a replayed local turn (no AI call), on video at
