@@ -83,7 +83,7 @@ test("AM3 each menu of the chat stays open through a redraw, with its listeners 
 
 test("AM4 the pages over the chat (Tools, Memory, Connectors, Schedule, Plugins, Pages) keep a field's value and focus through the chat's redraws", skip, () => withTurn(async (H) => {
   let k = 20;
-  for (const path of ["/settings/tools", "/settings/memory", "/settings/connectors", "/schedule", "/plugins", "/pages"]) {
+  for (const path of ["/settings/tools", "/settings/memory", "/plugins/connectors", "/schedule", "/plugins", "/pages"]) {
     await H.p.evaluate((u) => { history.pushState(null, "", u); dispatchEvent(new PopStateEvent("popstate")); }, path);
     await wait(800);
     const has = await H.p.evaluate(() => { const i = [...document.querySelectorAll("input[type=text], input[type=search], input:not([type])")].find((x) => x.offsetParent && x.id !== "cdIn"); if (!i) return false; i.focus(); i.value = ""; return true; });

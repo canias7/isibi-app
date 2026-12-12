@@ -5,6 +5,24 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: the Plugins page shows everything in one place, with tabs
+
+- The sidebar's Plugins now opens one page titled "Plugins" with an underlined tab row: Plugins, Skills and Connectors,
+  each with its number, as in the approved mockups.
+- Plugins tab: your installed plugins, each with its description, what it holds ("1 skill · 1 connector"), its version,
+  an on/off switch and Manage (which opens its settings, update and remove). Discover and Marketplaces are there too, and
+  Errors when something failed to load. No Helpers, Hooks or Commands links.
+- Skills tab: the Skills page as it was. Connectors tab: the Connectors page, with the status in words and a button
+  (Connected and Manage, Needs sign-in and Sign in, Off), GitHub "Connected as ...", Discover, + Add, turn off all and On
+  this computer.
+- Connectors is no longer in Settings (owner's change, same day): its menu item is gone, and every way that opened it
+  (its old address /settings/connectors, the chat's Manage connectors, a connector's sign-in coming back) opens the
+  Plugins page's Connectors tab instead.
+- Addresses: /plugins (Plugins tab), /plugins/skills, /plugins/connectors; /connectors, /settings/connectors and
+  /plugins/plugins lead there too.
+  Typing /plugin opens the Plugins tab. Works in dark and at phone width.
+- Tests: pluginstabs-1212, and the older tests that opened Skills from the sidebar now click its tab.
+
 ## 2026-12-12: three tests that failed the live deploy, made steady
 
 - The deploy stopped on three page tests that passed on our side. Two (the live step's file name, and the edit ask's file

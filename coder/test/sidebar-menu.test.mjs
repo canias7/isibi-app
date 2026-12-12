@@ -66,6 +66,7 @@ test("sidebar: Pages and Schedule sit under New chat (Repositories removed again
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector(".cd-filecard");
     await page.click("#cdSidePlugins");
+    await page.click('[data-hub-tab="skills"]');
     await page.waitForSelector(".sk [data-sk-open='deploy']");
     assert.match(await page.textContent(".sk"), /\/deploy[\s\S]*How we deploy the shop/);
     await page.click(".cd-page-back");

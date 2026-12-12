@@ -24,20 +24,23 @@
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
     const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
-    // (Plugins' own parts under it: /plugins/skills…)
+    // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
+    // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
+    PATHS.pconnectors = '/plugins/connectors';
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
     // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
     const SET_MENU = [
       ['Account', [['profile', 'Profile', 'profile'], ['notifications', 'Notifications', 'notifications']]],
       ['App', [['settings', 'General', 'general'], ['appearance', 'Appearance', 'appearance'], ['tools', 'Tools & permissions', 'tools'], ['memory', 'Memory', 'memory']]],
-      ['Connections', [['github', 'GitHub', 'github'], ['connectors', 'Connectors', 'connectors']]],
+      // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
+      ['Connections', [['github', 'GitHub', 'github']]],
     ];
     const SET_KEYS = {};
     SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
     // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
     const OLD = { '/tools': 'tools', '/permissions': 'tools', '/permission-rules': 'tools', '/settings': 'profile', '/notifications': 'notifications',
-      '/memory': 'memory', '/connectors': 'connectors', '/plugins/connectors': 'connectors' };
+      '/memory': 'memory', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
     const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h === 'permissions' ? 'tools' : h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
@@ -126,7 +129,7 @@
       if (k) return k;
       // (An old address: its section, and the address made the new one.)
       if (OLD[p] && !gl()) { try { history.replaceState(history.state, '', PATHS[OLD[p]] + location.search); } catch (e) {} return OLD[p]; }
-      if (gl() && OLD[p]) return OLD[p] === 'profile' ? 'settings' : OLD[p];
+      if (gl() && OLD[p]) return OLD[p] === 'profile' ? 'settings' : OLD[p] === 'pconnectors' ? 'connectors' : OLD[p];
       return '';
     };
     if (typeof window !== 'undefined') {
@@ -1955,8 +1958,14 @@
     const def = { 'https:': '443', 'http:': '80', 'wss:': '443', 'ws:': '80' }[u.protocol];
     return u.protocol + '//' + (u.username ? u.username + (u.password ? ':' + u.password : '') + '@' : '') + u.hostname.toLowerCase() + (u.port && u.port !== def ? ':' + u.port : '') + u.pathname.replace(/\/+$/, '') + u.search;
   }
-  async function showConnectors(note) {
+  // (opts.into, 2026-12-12: drawn inside the Plugins page's Connectors tab instead of its own page; opts.close closes that page,
+  // opts.count(n) gets how many there are for the tab's number.)
+  async function showConnectors(note, opts) {
+    const hub = opts && opts.into ? opts : null;
+    // (Coder's Connectors page is the Plugins page's Connectors tab since 2026-12-12; Gloopy keeps its own page.)
+    if (!hub && !GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.hub) { window.CoderPluginsUI.hub(skillsPage(), 'connectors', null, note); return; }
     const r = await call('/connectors');
+    if (r.status !== 200 && hub) { hub.into.innerHTML = '<div class="cx-note cpx-err">' + esc((r.data && r.data.error) || 'Connectors could not be opened.') + '</div>'; return; }
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Connectors could not be opened.'; return draw(); }
     let list = r.data.connectors || [];
     const catalog = r.data.catalog || [];
@@ -1973,10 +1982,10 @@
     if (S.github && S.github.connected) { const t = await call('/tool-choices'); if (t.status === 200 && t.data && Array.isArray(t.data.github)) { gh.rows = t.data.github; gh.choices = t.data.choices || {}; } }
     const ghOn = () => !!(S.github && S.github.connected && gh.rows.length);
     const GH_NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
-    const page = document.createElement('div'); page.className = 'cx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Connectors');
-    PAGE.mount(page, 'connectors', () => close());
-    const close = () => { document.removeEventListener('keydown', key); page.remove(); };
-    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (st.open) { st.open = ''; paint(); } else close(); } };
+    const page = hub ? hub.into : document.createElement('div');
+    if (!hub) { page.className = 'cx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Connectors'); PAGE.mount(page, 'connectors', () => close()); }
+    const close = () => { document.removeEventListener('keydown', key); if (hub) hub.close(); else page.remove(); };
+    const key = (e) => { if (hub && !page.isConnected) return document.removeEventListener('keydown', key); if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (st.open) { st.open = ''; paint(); } else close(); } };
     document.addEventListener('keydown', key);
     const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
     const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
@@ -1988,6 +1997,16 @@
     // that points at the same URL", which /mcp lists as hidden): a web connector at the same URL as one on this computer that
     // is on is hidden; turning the computer's off uses the web one again. Same rule as container/mcp-endpoint.mjs urlKey.
     const cxHiddenBy = (c) => (st.lm && st.lm.servers || []).find((x) => x.scope !== 'account' && x.kind === 'web' && x.status !== 'disabled' && x.status !== 'skipped' && cxUrlKey(x.shown) && cxUrlKey(x.shown) === cxUrlKey(c.url)) || null;
+    // (THE PLUGINS PAGE'S CONNECTORS TAB, owner-approved mockup 2026-12-12: the status in words with its button: Connected and
+    // Manage, Needs sign-in and Sign in, Off.)
+    const hubStatus = (c) => {
+      const open = '<button type="button" class="cx-btn" data-act="open" data-id="' + esc(c.id) + '">Manage</button>';
+      if (c.status !== 'disabled' && cxHiddenBy(c)) return statusCell(c);
+      if (c.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + open;
+      if (c.status === 'ok') return (c.changes ? '<span class="cx-pill cx-pill-warn" title="Its tools changed since you last looked">Tools changed</span>' : '<span class="pgx-st pgx-ok">Connected</span>') + open;
+      if (c.status === 'auth') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="check" data-id="' + esc(c.id) + '">Sign in</button>';
+      return '<span class="pgx-st pgx-warn" title="' + esc(c.error || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
+    };
     const typeCell = (c) => '<span class="cx-type">Web</span>' + (c.custom ? '<span class="cx-pill">Custom</span>' : '');
     const listView = () => {
       const added = new Set(list.map((c) => c.url));
@@ -1995,12 +2014,13 @@
       const ghRow = st.tab === 'yours' && ghKnown() && match({ name: 'GitHub', url: 'github built in' }) ? '<div class="cx-row' + (ghOn() ? ' cx-click' : '') + ' cx-gh" id="cxGhRow"' + (ghOn() ? ' data-row="github" tabindex="0"' : '') + '><div class="cx-name"><span class="cx-badge cx-ghmark">' + GH_MARK(26) + '</span><span><span>GitHub</span><span class="cx-about">Used in GitHub workspaces.</span></span></div><div class="cx-tcol"><span class="cx-type">Built in</span></div><div class="cx-scol cx-ghstat">' +
         (ghIn ? '<span class="cx-conn">Connected</span><span class="cx-about">as ' + esc(S.github.login || '') + '</span>' : '<button type="button" class="cx-btn cx-btn-dark" data-act="ghon" id="cxGhConnect"' + (st.busy === 'github' ? ' disabled' : '') + '>' + (st.busy === 'github' ? 'Connecting…' : 'Connect') + '</button>') + '</div></div>' : '';
       const rows = ghRow + (st.tab === 'yours'
-        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol">' + statusCell(c) + '</div></div>').join('')
+        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('')
         : catalog.filter((k) => !added.has(k.url) && match(k)).map((k, i, all) => (i === 0 || all[i - 1].group !== k.group ? '<div class="cx-group-h">' + esc(k.group || '') + '</div>' : '') + '<div class="cx-row"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol"><button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(k.url) + '" data-name="' + esc(k.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === k.url ? 'Connecting…' : 'Connect') + '</button></div></div>').join(''));
       const soon = st.tab === 'discover' ? later.filter(match).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
       const empty = st.tab === 'yours' ? (list.length || ghKnown() ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add for any MCP server.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
-      return '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-        '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>' +
+      if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0));
+      return (hub ? '' : '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
+        '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>') +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
         (list.length ? '<label class="cx-alloff"><input type="checkbox" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
@@ -2234,6 +2254,7 @@
     };
     const act = async (what, b) => {
       if (what === 'close') return close();
+      if (what === 'open') { st.open = b.getAttribute('data-id'); st.note = ''; paint(); page.scrollTop = 0; return; }
       if (what === 'back') { st.open = ''; st.note = ''; return paint(); }
       if (what === 'add') return addForm();
       // (This computer's connectors: Add, Sign in, Clear sign-in, Reconnect and Remove, through the chat's runner.)
@@ -6359,7 +6380,7 @@
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
-    on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(skillsPage()) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
+    on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'plugins') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
     for (const box of [sd.recents, pinBox].filter(Boolean)) {
       on(box, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-item-in') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
@@ -7682,7 +7703,7 @@
       if (!g) return;
       close();
       const w = g.dataset.helpGo;
-      if (w === 'tools') showTools(); else if (w === 'settings') showSettings(); else if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage());
+      if (w === 'tools') showTools(); else if (w === 'settings') showSettings(); else if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills');
     });
     const host = document.getElementById('gfApp') || document.body;
     host.append(wrap);
@@ -10530,7 +10551,7 @@
     const c = m[1].toLowerCase();
     if (c === 'help') showHelp();
     else if (c === 'config' || c === 'settings') showSettings();
-    else if (c === 'skills') { if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage()); }
+    else if (c === 'skills') { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); }
     else hooksCmd();
     return true;
   }
@@ -14821,10 +14842,13 @@
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => showSettings('github'), connectors: () => showConnectors(), notifications: showNotifications,
       profile: showProfile, appearance: showAppearance, memory: showMemory,
       pages: showPagesList, schedule: showSchedule,
-      skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage()); },
+      skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
+      plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },
+      pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },
     };
-    // (/plugins and the pages taken off the menu open Skills: the owner, 2026-11-29.)
-    if (!GLOOPY && ['plugins', 'commands', 'helpers', 'hooks'].includes(h)) h = 'skills';
+    // (THE PLUGINS PAGE, owner 2026-12-12: /plugins its Plugins tab, /plugins/skills Skills, /plugins/connectors Connectors. The
+    // pages taken off the menu still open Skills: the owner, 2026-11-29.)
+    if (!GLOOPY && ['commands', 'helpers', 'hooks'].includes(h)) h = 'skills';
     if (!R[h]) return false;
     R[h]();
     return true;
@@ -14916,7 +14940,7 @@
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
-  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, draw: () => draw(), project: () => S.project, events: () => S.events || [] });
+  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, draw: () => draw(), project: () => S.project, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage() });
   return view;
   }
   window.CoderView = makeView('coder');

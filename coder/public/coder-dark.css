@@ -1725,6 +1725,19 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .cpx-modal .cpx-errs .cpx-name span.cpx-err { color: #d96e68 }
 #gfApp .cpx-cardwarn { color: #beb9af; background: #2e2d2a; border: 1px solid #524f4a }
 #gfApp .cpx-note .cpx-link { color: #c8c5c0 }
+.pgx-tabs { border-bottom: 1px solid #4e4b46 }
+.pgx-tab { color: #9f9993 }
+.pgx-tab:hover { color: #ecebeb }
+.pgx-tab.on { color: #eeedec; border-bottom-color: #e6e4e2 }
+.pgx-tab i { color: #888177 }
+.pgx-ok { color: #95e4b1 }
+.pgx-warn { color: #dda478 }
+.pgx-off { color: #8d877f }
+.pgx-ic { background: #33322f; color: #c6c4c0 }
+.pgx-prow.cpx-off .pgx-n { color: #8d877f }
+.pgx-sw span { background: #44433f }
+.pgx-sw span::after { background: #252525 }
+.pgx-sw input:checked + span { background: #e3e1df }
 /* The hand-made dark rules, last. */
 /* coder.css */
 .sh-com { color:#8b949e }

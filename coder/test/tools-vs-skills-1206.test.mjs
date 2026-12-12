@@ -189,6 +189,7 @@ test("Skills page in Chromium, a local chat: a line under the title, only skills
   try {
     const { page, errors } = await openChat(browser);
     await page.click("#cdSidePlugins");
+    await page.click('[data-hub-tab="skills"]');
     await page.waitForSelector(".sk [data-sk-open='standup']");
     await page.waitForSelector(".sk [data-sk-open='deploy'] .sk-tag");
     await shot(page, "skills-yours.png");
@@ -199,8 +200,8 @@ test("Skills page in Chromium, a local chat: a line under the title, only skills
     await page.click(".sk [data-tab='discover']");
     await page.waitForSelector(".sk [data-sk-row='commit-messages']");
     await shot(page, "skills-discover.png");
-    assert.equal(await page.textContent(".sk .cx-h"), "Skills");
-    assert.match(sub, /^Recipes Coder follows\. Type \/ and a skill’s name to run one\./);
+    assert.equal(await page.textContent(".sk .cx-h"), "Plugins"); // (the Plugins page, Skills tab: 2026-12-12)
+    assert.match(sub, /Skills are recipes Coder follows: type \/ and a name/);
     const disc = await page.$$eval(".sk [data-sk-row] .sk-n", (x) => x.map((y) => y.textContent));
     assert.deepEqual(disc, ["/commit-messages", "/explain-code"]);
     await page.click(".sk [data-tab='yours']");
