@@ -409,7 +409,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
   assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,900}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
   // What is saved: as the steps come and at the end, both through the two "kept" helpers.
-  assert.match(PAGE, /JSON\.stringify\(\{ partial: true, events: localEvsKept\(part\), title: run\.text \}\)/);
+  assert.match(PAGE, /JSON\.stringify\(\{ partial: true, events: localEvsKept\(part\), title: firstTitle\(run\.text\) \}\)/);
   assert.match(PAGE, /events: localEvsKept\(evs\), \.\.\.\(msgs \|\| on \? \{ messages: localMsgsKept\(msgs \|\| base\) \} : \{\}\)/);
   // The picture's small copy is put on the turn's own record, and back on a step shown from the server.
   assert.match(PAGE, /S\.localThumbs\.id === run\.id\) \{ const u = fresh\.find\(/);

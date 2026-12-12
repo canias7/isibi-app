@@ -10,7 +10,8 @@ test("HC1: a terminal search is named as a search", () => {
   assert.deepEqual(bashSearch('grep -rn "TODO" src'), { kind: "search", what: "TODO" });
   assert.deepEqual(bashSearch("rg -n 'fetch\\(' --type js | head -20"), { kind: "search", what: "fetch\\(" });
   assert.deepEqual(bashSearch('find . -name "*.mjs" 2>/dev/null'), { kind: "search", what: "*.mjs" });
-  assert.deepEqual(bashSearch("ls -la coder"), { kind: "list", what: "coder" });
+  // (A terminal ls is a command since 2026-12-12's live test: "Ran 1 command", not "Listed 1 directory".)
+  assert.equal(bashSearch("ls -la coder"), null);
   assert.equal(bashSearch("npm test"), null);
   assert.equal(bashSearch("grep x a && rm -rf b"), null);
   assert.equal(bashSearch("grep x a > out.txt"), null);

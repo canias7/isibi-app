@@ -5,6 +5,28 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: fixes from the desktop app's live test against the approved flow
+
+- **Send, clone and chat are one view.** No more "Loading chat…" after the clone: your message stays where it is, the
+  composer keeps Stop from the moment you send (Stop while cloning puts your message back in the box), and the clone is
+  the first step of the first steps line ("Cloned owner/repo, read 1 file").
+- **One timer from the send.** It no longer goes back to 0s when the chat opens, and the steps line shows the whole time.
+- **The new chat stays in Recents** from the send on (it used to vanish until the turn ended).
+- **A step Coder has moved past is never shown as still running.** "ls" stayed live with Run in background while the
+  answer quoting its output streamed; once Coder writes again, the steps before are finished.
+- **The turn ends as the answer comes.** Stop and the timer no longer hang on 5 to 7 seconds while the computer saves.
+- **"ls" reads "Ran 1 command"**, not "Listed 1 directory".
+- **A step on an attached file names the file** (fruit.csv), not its whole path, and the steps line stays on one line.
+- **Pasted text chips survive a reload**: each paste's size is saved with the message.
+- **The edit ask names the file from the repository** (notes.txt), not the worktree's full path.
+- **A new chat gets a short title** from its first message ("Read the README"), no model call.
+- **The branch step**: no black "Start on …" button (the default row is enough), a quiet focus on the search, and the
+  pick shows in the GitHub tab itself as "repo · branch".
+- **One branch name**: the chat shows its own work branch (coder/<chat>) from the start, so the chip no longer changes
+  after the first turn.
+- **A sent message no longer slides down** at a turn's end: the timer line's room is kept, and the chat never shrinks
+  under it while a turn runs.
+
 ## 2026-12-12: Windows build test fixed
 
 A terminal test assumed every computer uses zsh, so it failed on Windows (PowerShell) and stopped the desktop build. It now pretends to be a Mac, like the other terminal tests.

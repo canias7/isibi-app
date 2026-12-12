@@ -62,7 +62,7 @@ test("LE2c the page takes a 'renamed' step of a local turn into the header and R
   // (2026-12-04: the turn is followed by the app whether or not its chat is on screen, ltPoll and ltEnd; in the browser:
   // local-run-1204.test.mjs.)
   assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'renamed' && e\.text\) \{\n\s+const title = String\(e\.text\)\.slice\(0, 80\);[\s\S]{0,200}if \(on\) \{ S\.project = \{ \.\.\.S\.project, title \}; syncEntry\(\); \}/);
-  assert.match(PAGE, /body: JSON\.stringify\(\{ events: localEvsKept\(evs\), \.\.\.\(msgs \|\| on \? \{ messages: localMsgsKept\(msgs \|\| base\) \} : \{\}\), title: run\.text, [\s\S]{0,80}\.\.\.names \}\)/);
+  assert.match(PAGE, /body: JSON\.stringify\(\{ events: localEvsKept\(evs\), \.\.\.\(msgs \|\| on \? \{ messages: localMsgsKept\(msgs \|\| base\) \} : \{\}\), title: firstTitle\(run\.text\), [\s\S]{0,80}\.\.\.names \}\)/);
 });
 
 // ── 1 and 4 in Chromium, the desktop bridge stubbed ───────────────────────────────────────────────────────────────────────

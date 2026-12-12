@@ -1665,6 +1665,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-idiff-card .cd-idiff-all { border-top: 1px solid #494642; color: #a1a09e }
 #gfApp .cd-idiff-card .cd-idiff-all:hover { color: #ecebeb }
 #gfApp .cd-jump { border: 1px solid #4e4c47; background: #252525; color: #cfcfcc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) }
+#gfApp .cd-nl-br-q:focus, #gfApp .cd-nl-br-q:focus-visible { border-color: #64615a }
+#gfApp .cd-nl-ptab-pick .cd-nl-psum-dot { color: #777d88 }
+#gfApp .cd-sf-live.cd-nl-clonestep { color: #85837f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

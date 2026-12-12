@@ -16,7 +16,7 @@ test("RB1 source: a branch pick only remembers; the send clones the picked branc
   assert.doesNotMatch(fn("nlBrPick"), /DESKTOP_LOCAL\.clone/);
   assert.doesNotMatch(fn("nlPickGh"), /clone\(/);
   assert.match(fn("nlSend"), /DESKTOP_LOCAL\.clone\(gh\.repo, gh\.branch && gh\.branch !== gh\.def \? gh\.branch : ''/);
-  assert.ok(JS.includes("'<span>Cloning ' + esc(S.nlPending.cloning) + '…</span>"));
+  assert.ok(JS.includes("<span class=\"cd-sf-sh\">Cloning ' + esc(S.nlPending.cloning) + '</span> '"));
 });
 
 test("RB2 desktop: the branch handed to clone is the one the chat's copy starts from", async () => {
@@ -121,7 +121,7 @@ test("RB3 browser: pick a repository, then a branch, then send", skip, async () 
     await p.fill("#cdNlIn", "Fix the login page");
     await p.click("#cdNlForm .cd-send");
     await p.waitForSelector("#cdNlCloning");
-    assert.match(await p.textContent("#cdNlCloning"), /Cloning ana\/shop…/);
+    assert.match(await p.textContent("#cdNlCloning"), /Cloning ana\/shop \d+s/);
     assert.deepEqual(await p.evaluate(() => window.__clones), [["ana/shop", "dev"]]);
     assert.equal(posts(), 0, "no chat before the clone is there");
     await shot("04-sent-cloning.png");
@@ -131,7 +131,8 @@ test("RB3 browser: pick a repository, then a branch, then send", skip, async () 
     assert.equal(posts(), 1);
     // 4. The chat's footer: repository and branch under the box.
     await p.waitForSelector("#cdGhLine", { timeout: 10000 });
-    assert.match(await p.textContent("#cdGhLine"), /ana\/shop.*dev/);
+    // (The chat's own branch, coder/<chat>, from the start: livefix3-1212.)
+    assert.match(await p.textContent("#cdGhLine"), /ana\/shop.*coder\/p1/);
     await shot("05-chat-footer.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

@@ -390,7 +390,7 @@ test("BL11 in the browser: the \"!\" popup is there for a bare \"!\", goes as so
     await p.keyboard.type("!");
     await popup(true);
     assert.deepEqual(await box(), { value: "!", same: true, focused: true, caret: [1, 1], shell: true });
-    assert.equal(await p.evaluate(() => { const b = document.querySelector(".cd-bang"); return b.textContent + "|" + (b.nextElementSibling && b.nextElementSibling.id); }), "! command" + BANG_POPUP + "|cdForm");
+    assert.equal(await p.evaluate(() => { const b = document.querySelector(".cd-bang"); const n = b.nextElementSibling && b.nextElementSibling.classList.contains("cd-turnhold") ? b.nextElementSibling.nextElementSibling : b.nextElementSibling; return b.textContent + "|" + (n && n.id); }), "! command" + BANG_POPUP + "|cdForm");
     if (shots) await p.screenshot({ path: join(shots, "1-bare-bang-with-popup.png") });
     // A space alone is still the bare "!".
     await p.keyboard.type(" ");
@@ -432,7 +432,7 @@ test("BL11 in the browser: the \"!\" popup is there for a bare \"!\", goes as so
     await p.keyboard.press("Enter");
     await p.waitForFunction(() => document.body.textContent.includes("Write a command after !"));
     await popup(true);
-    assert.equal(await p.evaluate(() => document.querySelector(".cd-bang").nextElementSibling.id), "cdForm");
+    assert.equal(await p.evaluate(() => (() => { const s = document.querySelector(".cd-bang").nextElementSibling; return (s.classList.contains("cd-turnhold") ? s.nextElementSibling : s).id; })()), "cdForm");
     assert.deepEqual(await turns(p), [], "a bare \"!\" ran nothing");
     // The same fault, the same line, for "/": the list of commands went on showing over "/compact now". It goes now too.
     await p.fill("#cdIn", "");

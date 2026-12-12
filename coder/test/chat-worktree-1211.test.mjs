@@ -35,7 +35,8 @@ test("CWP1 a chat's own worktree is a GitHub chat; nothing else under .coder cou
 test("CWP2 the branch step inside the repository card; no chip under the box; the repo row opens it again", () => {
   assert.match(PAGE, /: S\.nlBr \? nlBranchStepHTML\(\)/);
   assert.match(PAGE, /<span class="cd-nl-br-sub">· pick a branch<\/span>/);
-  assert.match(PAGE, /'>Start on ' \+ esc\(b\.def\) \+ '<\/button>'/);
+  // (No "Start on …" button since 2026-12-12's live test: the default branch's own row, first and highlighted.)
+  assert.doesNotMatch(PAGE, /'>Start on ' \+ esc\(b\.def\) \+ '<\/button>'/);
   assert.match(PAGE, /placeholder="Search branches"/);
   assert.match(PAGE, /DESKTOP_LOCAL\.branches\(repo, await authPair\(\)\)/);
   assert.match(PAGE, /nlBranchStep\(b\.getAttribute\('data-clone'\)\)/);
@@ -125,12 +126,12 @@ test("CWP5 in the page: the branch step in the card, Start on main, the summary 
     await p.click("#cdSideNew");
     await p.waitForSelector('[data-clone="ana/shop"]');
     await p.click('[data-clone="ana/shop"]');
-    await p.waitForSelector("#cdNlBr .cd-nl-br-start", { timeout: 15000 });
-    assert.match(await p.textContent("#cdNlBr .cd-nl-br-start"), /Start on main/);
+    await p.waitForSelector("#cdNlBr .cd-nl-br-row.is-on", { timeout: 15000 });
+    assert.equal(!!(await p.$("#cdNlBr .cd-nl-br-start")), false);
     assert.match(await p.textContent("#cdNlBr .cd-nl-br-row.is-on"), /main\s*default/);
     if (process.env.CW_SHOT) await p.screenshot({ path: process.env.CW_SHOT });
     // (Start on main.)
-    await p.click("#cdNlBr .cd-nl-br-start");
+    await p.click("#cdNlBr .cd-nl-br-row.is-on");
     // (Owner, 2026-12-12: a pick clones nothing; the card closes and the summary shows. The summary opens the step again.)
     await p.waitForSelector("#cdNlGhPicked", { timeout: 15000 });
     assert.match(await p.textContent("#cdNlGhPicked"), /ana\/shop·main/);
@@ -148,7 +149,7 @@ test("CWP5 in the page: the branch step in the card, Start on main, the summary 
     assert.deepEqual(calls.filter((c) => c[0] === "clone"), [["clone", "ana/shop", "fix"]]);
     assert.deepEqual(calls.find((c) => c[0] === "claim"), ["claim", WT + "w1", "local-cw1"]);
     assert.equal(posted[0].folder, WT + "w1"); assert.equal(posted[0].kind, "github");
-    assert.equal(await p.$("#cdNlErr"), null);
+    assert.equal(!!(await p.$("#cdNlErr")), false);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

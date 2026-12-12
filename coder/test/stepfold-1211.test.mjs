@@ -129,7 +129,7 @@ test("SF1 closed: the steps line rule (owner 2026-12-12): Coder's words close a 
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created 1 file +1 ›", "Edited 1 file, listed 1 directory, ran 1 command +3 −2 ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Created 1 file +1 ›", "Edited 1 file, ran 2 commands +3 −2 ›"]);
     const order = await p.evaluate(() => [...document.querySelectorAll(".cd-sf-sum, .cd-ai")].map((n) => n.className.split(" ")[0]));
     assert.deepEqual(order.slice(-4), ["cd-sf-sum", "cd-ai", "cd-sf-sum", "cd-ai"], "steps line, words, steps line, words");
     assert.equal(await p.locator(".cd-sf-box").count(), 0);
@@ -234,7 +234,7 @@ test("SF6 the line's words as the reference app's: short counts, no names (owner
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chatWith(browser, "Show the words.", ".cd-sf-files");
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 2 commands, created 1 file, edited 1 file · 1 failed +8 ›", "Listed 2 directories, queried 2 connectors ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 2 commands, created 1 file, edited 1 file · 1 failed +8 ›", "Ran 2 commands, queried 2 connectors ›"]);
     assert.equal(await p.locator(".cd-sf-sum .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
     await p.locator(".cd-sf-sum").first().click();
     await p.locator(".cd-sf-sum").nth(1).click();

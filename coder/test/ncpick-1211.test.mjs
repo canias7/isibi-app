@@ -9,7 +9,8 @@ const fn = (name) => { const i = JS.indexOf("function " + name + "("); assert.ok
 
 test("NCP1 picker: a GitHub repository tab and a small folder box that opens the folder picker", () => {
   const h = fn("nlPickHTML");
-  assert.match(h, /cd-nl-ptab is-cur[^']*'\s*\+\s*ICON\.gh\s*\+\s*'<span>GitHub repository/);
+  // (The tab reads "owner/repo · branch" once picked, 2026-12-12; "GitHub repository" before.)
+  assert.match(h, /cd-nl-ptab is-cur[^\n]*ICON\.gh \+ \(sum \|\| '<span>GitHub repository<\/span>'\)/);
   assert.match(h, /id="cdNlOpenFolder"[^>]*aria-label="Open a folder on this computer"/);
   assert.match(h, /cd-nl-pplus/);
   assert.doesNotMatch(h, /Select folder to work in/);

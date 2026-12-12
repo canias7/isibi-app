@@ -435,7 +435,8 @@
       if (!f) return x;
       // (The open chat's own state is the page's, which follows it live.)
       const open = S.project && S.project.id === x.id && S.phase === 'chat';
-      return { ...x, ...entryOf(f), ...(open ? { status: S.running ? 'running' : f.status === 'running' ? 'idle' : f.status } : {}), title: f.title || x.title };
+      // (A chat that joined Recents on its first message stays, though the server's copy is still empty. 2026-12-12.)
+      return { ...x, ...entryOf(f), ...(open ? { status: S.running ? 'running' : f.status === 'running' ? 'idle' : f.status } : {}), title: f.title || x.title, ...(x.empty === false ? { empty: false } : {}) };
     });
     for (const f of r.data.projects) if (!S.projects.some((x) => x.id === f.id)) S.projects.push(entryOf(f));
     drawSide();
@@ -1362,7 +1363,18 @@
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
   const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), empty: emptyOf(m) });
   // A CHAT JOINS RECENTS AS ITS FIRST MESSAGE IS SENT (2026-12-11), titled from that message unless it already has a title.
-  const firstTitle = (text) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  // A SHORT TITLE, NOT THE PROMPT CUT OFF (live test 2026-12-12: "Read the README, tell me in on…"). No model call: the
+  // message's first clause, its pasted texts and polite openings left out, at most about 40 characters on a word's end.
+  const firstTitle = (text) => {
+    let t = (typeof userPastes === 'function' ? userPastes(String(text || '')).text : String(text || '')).replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    if (/^[!/]/.test(t)) return t.slice(0, 80);
+    t = t.replace(/^(?:(?:hey|hi|hello|ok(?:ay)?|so|please|pls|can you|could you|would you|i want you to|i need you to|i'd like you to)[,\s]+)+/i, '');
+    const m = /^(.{6,}?)(?:[.,;:!?](?:\s|$)| then | and then | - | — )/i.exec(t);
+    let h = (m ? m[1] : t).replace(/[\s.,;:!?]+$/, '');
+    if (h.length > 40) { const cut = h.slice(0, 41).replace(/\s+\S*$/, ''); h = cut.length >= 12 ? cut : h.slice(0, 40); }
+    return (h.charAt(0).toUpperCase() + h.slice(1)) || t.slice(0, 40);
+  };
   function joinRecents(p, text) {
     if (!p || !p.id) return;
     const t = firstTitle(text);
@@ -1380,7 +1392,7 @@
     if (!S.project) return;
     const e = entryOf(S.project);
     const i = S.projects.findIndex((x) => x.id === e.id);
-    if (i >= 0) S.projects[i] = { ...S.projects[i], ...e, title: e.title || S.projects[i].title };
+    if (i >= 0) S.projects[i] = { ...S.projects[i], ...e, title: e.title || S.projects[i].title, ...(S.projects[i].empty === false ? { empty: false } : {}) };
   }
   // CODER'S OWN "ARE YOU SURE?" (not the browser's popup).
   // ── SHARING A CHAT (MISS-54), like the reference app's on a personal plan: Private or Public (here: anyone signed in to Coder), its
@@ -4406,7 +4418,8 @@
       return { kind: 'search', what: ni >= 0 && args[ni + 1] ? args[ni + 1] : plain[0] || '.' };
     }
     if (prog === 'fd' || prog === 'fdfind') return { kind: 'search', what: plain[0] || '.' };
-    if (prog === 'ls' || prog === 'tree') return { kind: 'list', what: plain[0] || '.' };
+    // (A TERMINAL ls OR tree IS A COMMAND, live test 2026-12-12: "Run ls" read "Listed 1 directory". Only a list tool says
+    // "Listed"; a command the person asked to run reads "Ran 1 command".)
     return null;
   }
   function groupWords(steps) {
@@ -4599,8 +4612,11 @@
     let add = 0, del = 0, bad = 0;
     const n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
     const count = (k) => more.set(k, (more.get(k) || 0) + 1);
+    const clones = [];
     for (const it of items) {
       if (it.failed) bad++;
+      // (THE CLONE THE CHAT STARTED WITH, 2026-12-12: "Cloned owner/repo", first in steps line 1.)
+      if (it.e.tool === 'clone') { clones.push('cloned ' + String(it.e.command || 'the repository')); continue; }
       const c = changeOf(it.r);
       if (c && !it.failed && /^(write|edit|notebook_edit)$/.test(String(it.e.tool || ''))) { if (!c.big) { add += n(c.add); del += n(c.del); } rest.push(it); continue; }
       const fl = it.r && it.r.files && Array.isArray(it.r.files.files) ? it.r.files.files : [];
@@ -4610,7 +4626,7 @@
       if (it.e.tool === 'connector' && it.e.readOnly === true && !it.failed) { count('connector'); continue; }
       rest.push(it);
     }
-    const parts = [];
+    const parts = clones.slice();
     if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind === 'browser' ? 'browser_used' : it.kind, failed: it.failed, file: stepFile(it.e) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
     const VERB = { skill: 'loaded', workflow: 'ran', connector: 'queried' };
     for (const [k, m] of more) parts.push(VERB[k] + ' ' + m + ' ' + (k === 'connector' ? 'connector' : k) + (m === 1 ? '' : 's'));
@@ -4624,7 +4640,9 @@
   const wfViewOf = (e) => (e && e.tool === 'workflow' && S.wfFor && S.wfFor[e.id] && S.wfViews ? S.wfViews.get(S.wfFor[e.id]) || null : null);
   const wfNameOf = (e) => { const v = wfViewOf(e); return String((v && v.name) || String(e.command || '').split('\n')[0] || 'workflow').trim(); };
   function stepLiveHTML(e, from, waiting) {
-    const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first = cmd.split('\n')[0].slice(0, 120);
+    const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first0 = cmd.split('\n')[0];
+    // (A FILE'S NAME, NOT ITS WHOLE PATH, live test 2026-12-12: "Reading /root/.coder/projects/…/attached/fruit.csv" over two lines.)
+    const first = (/^(read|write|edit|notebook_edit)$/.test(e.tool || '') && /^(?:[A-Za-z]:)?[\\/]/.test(first0) ? first0.replace(/^.*[\\/]/, '') : first0).slice(0, 120);
     const ing = { Read: 'Reading', Wrote: 'Writing', Edited: 'Editing', Searched: 'Searching', Used: 'Using', Fetched: 'Fetching', Found: 'Finding' };
     const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents : [], cur = ag.filter((a) => a && a.status === 'running').pop();
     const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
@@ -4652,8 +4670,8 @@
       S.events.forEach((x, i) => { if (x && x.type === 'bash' && x.tool === 'workflow' && x.id) for (const [id, k] of w.first) if (k > i && !taken.has(id)) { taken.add(id); S.wfFor[x.id] = id; break; } }); }
     const wfLinked = new Set(Object.values(S.wfFor));
     let lastFlush = false;
-    let lastUser = -1;
-    S.events.forEach((e, i) => { if (e.type === 'user') lastUser = i; });
+    let lastUser = -1, lastSaid = -1;
+    S.events.forEach((e, i) => { if (e.type === 'user') lastUser = i; if ((e.type === 'text' && e.quiet !== true && !e.agent) || e.type === 'done') lastSaid = i; });
     // A LONG CHAT DRAWS ONLY ITS NEWEST STEPS, "Show earlier" for the rest (the reference app's fullscreen view only draws what is on
     // screen, and does "less re-render work per turn in long conversations"): each redraw's work no longer grows with the
     // whole chat. 2026-11-20.
@@ -4694,7 +4712,11 @@
     const answered = new Set(S.events.filter((x) => x.type === 'permanswer').map((x) => x.pid));
     const waitingIds = new Set(S.events.filter((x) => x.type === 'permission' && x.id && !answered.has(x.pid)).map((x) => x.id));
     // (And one waiting on a card its paused job left open: coder-park.mjs.)
-    const stateOf = (e, i) => { const r = results[e.id]; const end = r && r.background && r.job ? S.bgEnded[r.job] : null; return !r ? (S.running && i > lastUser ? (waitingIds.has(e.id) ? 'wait' : 'run') : waitingIds.has(e.id) && S.project && S.project.parked && S.project.parked.call === e.id ? 'wait' : 'gone') : end ? (end.ok ? 'ok' : 'bgend') : r.background ? 'bg' : r.code === 0 || r.ok === true ? 'ok' : 'bad'; };
+    // (A STEP CODER HAS ALREADY MOVED PAST IS NOT RUNNING, live test 2026-12-12: "ls" stayed live with Run in background for
+    // 22s while the answer that quoted its output streamed under it. Grok writes again only once every call of its round has
+    // its result, so a step with Coder's words after it, or while its words stream, has ended, its result still on the way.)
+    const movedPast = (i) => !!(S.running && !GLOOPY && (S.drafting || lastSaid > i));
+    const stateOf = (e, i) => { const r = results[e.id]; const end = r && r.background && r.job ? S.bgEnded[r.job] : null; return !r ? (S.running && i > lastUser && !waitingIds.has(e.id) && movedPast(i) ? 'ok' : S.running && i > lastUser ? (waitingIds.has(e.id) ? 'wait' : 'run') : waitingIds.has(e.id) && S.project && S.project.parked && S.project.parked.call === e.id ? 'wait' : 'gone') : end ? (end.ok ? 'ok' : 'bgend') : r.background ? 'bg' : r.code === 0 || r.ok === true ? 'ok' : 'bad'; };
     // Commands in a row (with nothing said between them) are one group.
     let group = [], kidNow = false, liveTodo = '', todoAt = -1;
     // CODER'S CHECKLIST DOESN'T SPLIT A RUN OF COMMANDS (the reference app's task list, the owner, 2026-11-14: "Do all the talk to
@@ -4736,7 +4758,9 @@
           const cur = group.find(([e, i]) => live(e, i));
           // (A step held under its waiting card is the one the line names: "Running the settings tests", not the step before.)
           const held = !cur && lastFlush ? S.events.slice(lastUser + 1).filter((x) => x && x.type === 'bash' && x.id && waitingIds.has(x.id) && x.by !== 'owner').pop() : null;
-          if (cur || (lastFlush && S.running)) out.push(stepLiveHTML(cur ? cur[0] : held || group[group.length - 1][0], Number(group[0][0].at) || 0, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait')) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join(''));
+          // (NOT ONCE CODER WRITES, live test 2026-12-12: the finished "ls" stayed the live step, with Run in background, while
+          // the answer streamed under it. Its words, as they stream, close the line as its written words do.)
+          if (cur || (lastFlush && S.running && !(S.drafting && S.drafting.text))) out.push(stepLiveHTML(cur ? cur[0] : held || group[group.length - 1][0], Number(group[0][0].at) || 0, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait')) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join(''));
           else out.push(stepFoldHTML(group, results, kindOf, (e, i) => stateOf(e, i) === 'bad'));
           group = []; if (plan) { out.push(plan); plan = ''; } return;
         }
@@ -4860,7 +4884,7 @@
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
       let ups = null;
-      if (e.type === 'user' && (ups = userPastes(e.text), true)) out.push('<div class="cd-user' + (e.pending || e.local ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" title="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      if (e.type === 'user' && (ups = userPastes(e.text, e.pastes), true)) out.push('<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" title="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
@@ -5422,7 +5446,10 @@
   // no rotating words; gone when the turn ends. "5s · ↓ 1.1k tokens" once the agent's first `tokens` event (the turn's
   // running output tokens) has come (2026-12-11).
   function turnLineHTML() {
-    if (GLOOPY || !S.running || S.ending) return '';
+    // (A SENT MESSAGE NEVER MOVES, live test 2026-12-12: at the turn's end the timer's line left the composer, the chat grew
+    // 26px taller and everything in it slid down. Its room is kept, empty, while no turn runs.)
+    if (GLOOPY) return '';
+    if (!S.running || S.ending) return S.project ? '<div class="cd-turnhold" aria-hidden="true"></div>' : '';
     let u = -1; S.events.forEach((e, i) => { if (e.type === 'user') u = i; });
     const ev = u >= 0 ? S.events[u] : null;
     if (!S.workFrom || S.workFrom.k !== u) S.workFrom = { k: u, at: Date.now() };
@@ -6628,8 +6655,14 @@
   // A LONG PASTE STAYS A CHIP ON THE SENT MESSAGE (the owner's approved flow video, 2026-12-12): what was pasted is kept on
   // this page (PASTE_SENT, text -> its number), and a message ending in it shows the words, then a "Pasted text" chip.
   const PASTE_SENT = new Map();
-  function userPastes(text) {
+  function userPastes(text, lens) {
     let t = String(text || ''); const pastes = [];
+    // (The lengths saved with the message, 2026-12-12: its pastes are found again after a reload, from the end.)
+    if (!GLOOPY && Array.isArray(lens) && lens.length) {
+      let u = t; const got = [];
+      for (const n of lens.slice().reverse()) { const k = Number(n) || 0; if (k <= 0 || k > u.length) { got.length = 0; break; } const p = u.slice(u.length - k); got.unshift(p); u = u.slice(0, u.length - k); if (u && !u.endsWith('\n\n')) { got.length = 0; break; } u = u.replace(/\n\n$/, ''); }
+      if (got.length === lens.length) { got.forEach((x) => { if (!PASTE_SENT.has(x)) PASTE_SENT.set(x, PASTE_SENT.size); }); return { text: u, pastes: got }; }
+    }
     if (!PASTE_SENT.size || GLOOPY) return { text: t, pastes };
     for (let go = true; go;) { go = false; for (const p of PASTE_SENT.keys()) if (t.length > p.length && t.endsWith(p) && (t.endsWith('\n\n' + p) || t === p)) { pastes.unshift(p); t = t.slice(0, t.length - p.length).replace(/\n\n$/, ''); go = true; break; } else if (t === p) { pastes.unshift(p); t = ''; break; } }
     return { text: t, pastes };
@@ -8995,6 +9028,14 @@
   function permCapsHTML(e) {
     return Array.isArray(e.caps) && e.caps.length ? '<ul class="cd-perm-caps" aria-label="What the page may do">' + e.caps.slice(0, 12).map((c) => '<li><b>' + esc(c && c.name) + '</b> ' + esc(c && c.meaning) + '</li>').join('') + '</ul>' : '';
   }
+  // A PATH IN THE CHAT'S OWN FOLDER, SAID FROM THAT FOLDER (live test 2026-12-12: the edit ask showed
+  // "/root/.coder/worktrees/owner__repo/2026-12-12-84a7b693/notes.txt"): the folder's part is left out, worktrees' too.
+  function chatRel(text) {
+    let t = String(text || '');
+    const f = String((S.project && S.project.folder) || '').replace(/[\\/]+$/, '');
+    if (f) t = t.split(f + '/').join('').split(f + '\\').join('');
+    return t.replace(/(?:[A-Za-z]:)?[\\/](?:[^\s\\/?]+[\\/])*?\.coder[\\/]worktrees[\\/][^\s\\/]+[\\/][^\s\\/]+[\\/]/g, '');
+  }
   function permLineHTML(e, ans, live, sent, body) {
     const L = permLine(e);
     // (A command whose first line is a comment or blank, or that holds a hidden character, opens with its card, so the
@@ -9004,7 +9045,7 @@
     const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + (L.objTitle ? ' title="' + esc(L.objTitle) + '"' : '') + '>' + (L.mono ? seeAll(L.obj) : esc(L.obj)) + '</b>' : '') +
       (L.file ? (L.count ? ' <span class="cd-pl-n"><i>·</i> ' + esc(L.count) + '</span>' : '') + (toggle ? ' ' + toggle : '') : '') + '</div>' +
       (L.file && !(L.helper && open) ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
-    const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
+    const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(typeof chatRel === 'function' ? chatRel(d) : d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
     const fileCls = L.file ? ' cd-pl-file' + (L.wf ? ' cd-pl-wf' : '') + (L.br ? ' cd-pl-br' : '') : '';
     // (A file ask you said No to: a red ✕ in the icon column and "Denied." with your words. It is the only record: the
     // step's own "not run" row is not drawn after it, deniedByYou.)
@@ -9116,7 +9157,7 @@
     return '<div class="cd-perm' + (plan ? ' cd-plan' : '') + (live ? ' is-live' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1">' +
       '<div class="cd-perm-head"><span class="cd-perm-ic">' + (plan ? ICON.plan : ICON.term) + '</span><b>' + (plan ? 'Coder\'s plan' : esc(PERM_TITLE[e.tool] || 'Coder asks')) + '</b>' + (dn ? '<span class="cd-perm-dn" title="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' +
       body +
-      (!plan && e.why ? '<p class="cd-perm-why">' + esc(e.why) + '</p>' : '') +
+      (!plan && e.why ? '<p class="cd-perm-why">' + esc(typeof chatRel === 'function' ? chatRel(e.why) : e.why) + '</p>' : '') +
       (live
         ? '<p class="cd-perm-q">' + (plan ? 'Would you like to proceed?' : 'Do you want to proceed?') + '</p>' +
           '<div class="cd-perm-opts">' + opts.map(([c, label], k) => '<button type="button" class="cd-perm-opt' + (c === 'no' ? ' is-no' : '') + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '"' + (planShort[c] ? ' aria-label="' + esc(label) + '"' : '') + (sent ? ' disabled' : '') + '><kbd>' + (k + 1) + '</kbd><span>' + (planShort[c] || label) + '</span></button>').join('') + '</div>' +
@@ -10146,17 +10187,18 @@
     // (REPOSITORY AND BRANCH PICKED, owner 2026-12-12: nothing is cloned yet. The card closes and a small summary,
     //  "owner/repo · branch", shows under the tabs; a click opens the list again. The clone starts on send.)
     const gp = L.pickGh;
-    const sum = gp ? '<button type="button" class="cd-nl-psum" id="cdNlGhPicked" title="Change the repository or branch">' + ICON.gh + '<span class="cd-ell">' + esc(gp.repo) + '</span><span class="cd-nl-psum-dot">·</span>' + ICON.branch + '<span class="cd-ell">' + esc(gp.branch || 'default branch') + '</span></button>' : '';
+    // (IN THE TAB ITSELF, live test 2026-12-12 against the approved flow: the tab reads "repo · branch", no row of its own.)
+    const sum = gp ? '<span class="cd-nl-ptab-pick" id="cdNlGhPicked" title="Change the repository or branch"><span class="cd-ell">' + esc(gp.repo) + '</span><span class="cd-nl-psum-dot">·</span><span class="cd-ell">' + esc(gp.branch || 'default branch') + '</span></span>' : '';
     const closed = (folderOn || gp) && !S.nlShowRepos;
     return '<div class="cd-nl-pick" id="cdNlPick">' +
       '<h2 class="cd-nl-ptitle">What do you want to work on?</h2>' +
       '<p class="cd-nl-psub">Pick a repository, a folder on this computer, or just start typing.</p>' +
       '<div class="cd-nl-ptabs">' +
-        '<span class="cd-nl-ptab is-cur" id="cdNlGhTab" role="button" tabindex="0" title="Your repositories">' + ICON.gh + '<span>GitHub repository</span></span>' +
+        '<span class="cd-nl-ptab is-cur" id="cdNlGhTab" role="button" tabindex="0" title="' + (gp ? esc(gp.repo + ' · ' + (gp.branch || 'default branch')) : 'Your repositories') + '">' + ICON.gh + (sum || '<span>GitHub repository</span>') + '</span>' +
         '<button type="button" class="cd-nl-pfold' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder" title="' + esc(folderOn ? L.pick : 'Open a folder on this computer') + '" aria-label="Open a folder on this computer"><span class="cd-nl-pplus" aria-hidden="true">+</span>' + FOLDER_IC + '</button>' +
-      '</div>' + sum +
+      '</div>' +
       // (A FOLDER PICKED: the repository list closes; the tab opens it again. Owner, 2026-12-12, from a live test.)
-      (body && !closed ? '<div class="cd-nl-pcard">' + body + '</div>' : '') +
+      (body && !closed ? '<div class="cd-nl-pcard"' + (S.nlBr && S.nlCardH > 0 ? ' style="min-height:' + Math.round(S.nlCardH) + 'px"' : '') + '>' + body + '</div>' : '') +
     '</div>';
   }
   const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
@@ -10168,6 +10210,8 @@
   const nlCanBranch = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.branches === 'function');
   async function nlBranchStep(repo) {
     if (!nlCanBranch()) return nlPickGh(repo, '', '');
+    // (THE BLOCK STAYS PUT, live test 2026-12-12: the home block moved as the card changed height; the step keeps the card's.)
+    { const c = S.root && S.root.querySelector('.cd-nl-pcard'); S.nlCardH = c ? c.offsetHeight : 0; }
     S.nlBr = { repo, list: null, def: '', q: '', sel: 0 }; draw();
     let r = null; try { r = await DESKTOP_LOCAL.branches(repo, await authPair()); } catch (er) { r = null; }
     if (!S.nlBr || S.nlBr.repo !== repo) return;
@@ -10183,8 +10227,8 @@
     const head = '<div class="cd-nl-br-head"><button type="button" class="cd-nl-br-back" id="cdNlBrBack" aria-label="Back to the repositories">‹</button><b class="cd-ell">' + esc(b.repo) + '</b><span class="cd-nl-br-sub">· pick a branch</span></div>';
     const body = b.list == null ? '<p class="cd-nl-note">Loading branches…</p>'
       : b.list.error ? '<p class="cd-nl-note">' + esc(b.list.error) + '</p><button type="button" class="cd-nl-br-start" data-nl-br="">Start on the default branch</button>'
-      : '<button type="button" class="cd-nl-br-start" data-nl-br="' + esc(b.def) + '"' + (L.cloning ? ' disabled' : '') + '>Start on ' + esc(b.def) + '</button>' +
-        '<input type="search" class="cd-nl-br-q" id="cdNlBrQ" placeholder="Search branches" aria-label="Search branches" autocomplete="off" value="' + esc(b.q || '') + '">' +
+      // (NO "Start on …" BUTTON, live test 2026-12-12: the default branch's own row, first and highlighted, is enough.)
+      : '<input type="search" class="cd-nl-br-q" id="cdNlBrQ" placeholder="Search branches" aria-label="Search branches" autocomplete="off" value="' + esc(b.q || '') + '">' +
         '<div class="cd-nl-br-list" role="listbox" aria-label="Branches">' + (xs.length ? xs.map((x, i) => '<button type="button" role="option" aria-selected="' + (i === sel) + '" class="cd-nl-br-row' + (i === sel ? ' is-on' : '') + '" data-nl-br="' + esc(x) + '"' + (L.cloning ? ' disabled' : '') + '>' + ICON.branch + '<span class="cd-ell">' + esc(x) + '</span>' + (x === b.def ? '<small>default</small>' : L.cloning === b.repo && L.cloningBranch === x ? '<small>Starting…</small>' : '') + '</button>').join('') : '<p class="cd-nl-note">No branch matches.</p>') + '</div>';
     return '<div class="cd-nl-br" id="cdNlBr">' + head + body + '</div>';
   }
@@ -10271,8 +10315,11 @@
     //  as the chat's first step; the chat is made once it is there, its work branch cut from that branch.)
     const gh = !env && S.local.pickGh;
     if (gh) {
-      S.nlPending = { text, at: Date.now(), cloning: gh.repo }; draw();
+      const pend = S.nlPending = { text, at: Date.now(), cloning: gh.repo, pastes: (S.pastes || []).slice() }; draw();
       let f = null; try { f = await DESKTOP_LOCAL.clone(gh.repo, gh.branch && gh.branch !== gh.def ? gh.branch : '', await authPair()); } catch (er) { f = { error: 'The repository could not be cloned.' }; }
+      // (STOP WHILE IT CLONES, 2026-12-12: the composer keeps its Stop from the send. Stopped, nothing is made and your message
+      // goes back in the box.)
+      if (pend.stopped || S.nlPending !== pend) return;
       if (!f || !f.path) { S.nlPending = null; S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
       S.local.pick = f.path; S.local.pickRepo = gh.repo; S.local.pickBranch = f.branch || gh.branch; S.local.pickGh = null;
     }
@@ -10284,14 +10331,20 @@
     const own = [S.local.pickRepo ? S.local.pick : ''].filter(Boolean);
     // (THE MESSAGE SHOWS AT ONCE, owner 2026-12-12 from a live test: the chat stayed blank for about two seconds while it was
     // made. Your message and the working line show now; the chat's own events take over once it is sent.)
-    S.nlPending = { text, at: (S.nlPending && S.nlPending.at) || Date.now(), ...(gh ? { cloned: gh.repo } : {}) }; draw();
+    S.nlPending = { text, at: (S.nlPending && S.nlPending.at) || Date.now(), pastes: (S.nlPending && S.nlPending.pastes) || (S.pastes || []).slice(), ...(gh ? { cloned: gh.repo } : {}) }; draw();
+    const pend2 = S.nlPending;
     // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
     const carry = { pics: S.pics || [], attach: S.attach || [] };
     await startLocalChat({ env: env ? env.id : '' });
     if (S.project && S.project.where === 'local') { S.pics = carry.pics; S.attach = carry.attach; }
     if (!S.project || S.project.where !== 'local') { S.nlPending = null; return draw(); }
-    // (The picked branch shows under the box at once, before the runner reports the chat's own branch. 2026-12-12.)
-    if (gh && !S.project.branch && S.local.pickBranch) S.project = { ...S.project, branch: S.local.pickBranch };
+    // (IN RECENTS FROM THE SEND ON, live test 2026-12-12: it showed for a moment, then left until the turn ended.)
+    joinRecents(S.project, text);
+    // (ONE BRANCH NAME, live test 2026-12-12: the chip said the picked branch, then the chat's own coder/<chat> once the runner
+    // reported it. The chat works on its own branch from the start (desktop/local.js, local-git.mjs chatBranchFor), so that
+    // is the name shown at once.)
+    if (gh && !S.project.branch) S.project = { ...S.project, branch: 'coder/' + String(S.project.id || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 12) };
+    if (pend2.stopped) { S.nlPending = null; return draw(); }
     // (The chat's own worktrees: kept as long as the chat is, never swept as left. desktop/folders.js claim.)
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.claimWorktree === 'function') for (const p of own) DESKTOP_LOCAL.claimWorktree(p, S.project.id).catch(() => null);
     S.nlPlan = false; S.nlPicked = false;
@@ -10301,6 +10354,13 @@
     if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
     S.draft = ''; S.pastes = [];
     try { return await send(text); } finally { S.nlPending = null; }
+  }
+  /** Stop pressed while the first message's chat is still being made: nothing more is done, and the message goes back in the box. */
+  function nlStop() {
+    const pnd = S.nlPending; if (!pnd) return;
+    pnd.stopped = true; S.nlPending = null;
+    S.draft = userPastes(pnd.text).text; S.pastes = (pnd.pastes || []).slice();
+    draw();
   }
   // TRUST THIS FOLDER? (like the reference app's workspace trust dialog, "Trust this folder in the reference app?" in VS Code): the
   // first time a folder is used, with its path. Cancel leaves it untrusted.
@@ -11174,6 +11234,11 @@
     // goes back to wait for the turn that runs now.)
     if (text && S.running && opts && opts.auto && opts.typed && p) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }]; return; }
     if (!text || S.running) return;
+    // (A turn whose answer showed but whose record is still ending, ltPoll's `answered`, 2026-12-12: this message waits for
+    // that end, so it goes with the conversation as that turn left it and the turn's end never touches this one.)
+    if (p && LT.get(p.id) && LT.get(p.id).answered) { S.sending = true; draw(); for (let k = 0; k < 600 && LT.get(p.id) && LT.get(p.id).answered; k++) await new Promise((ok) => setTimeout(ok, 100)); S.sending = false; }
+    if (p && LT_ENDING.has(p.id)) await LT_ENDING.get(p.id);
+    if (S.running || !S.project || !p || S.project.id !== p.id) return;
     // (YOUR OWN "!" COMMAND, localBang: only a message you typed or queued, with no picture or file. SHOWN AS TYPED,
     // 2026-12-05: "!echo x" showed as "! echo x", a space added. The runner is given what was typed as `shown`, beside the
     // command, and shows that.)
@@ -11202,11 +11267,19 @@
     // for one that had died: it started it again and sent the turn. Now each send has a record (LT_SENDING) that Stop
     // marks: a send that was stopped never hands its turn over, and never starts the runner again (localStop,
     // localSendStopped).
-    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: Date.now(), text, bang: !!bang, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), loop: (opts && opts.loop) || null };
+    // (ONE TIMER FROM THE SEND, live test 2026-12-12: the first message of a chat made on send counted from its clone's start
+    // to 4s, then started again at 0s here. The message keeps the time it was sent at, nlSend's.)
+    const nlp = S.nlPending && Number(S.nlPending.at) > 0 && Number(S.nlPending.at) <= Date.now() ? S.nlPending : null;
+    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: nlp ? Number(nlp.at) : Date.now(), text, bang: !!bang, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), loop: (opts && opts.loop) || null };
     LT_SENDING.set(p.id, me);
     // (YOUR MESSAGE SHOWS AT ONCE, with its pictures and files, owner 2026-12-12: it waited for the runner's first answer. A
     // stand-in until the runner's own copy comes (ltPoll drops it then); never saved.)
-    if (own) { S.events = S.events.concat([{ at: me.at, type: 'user', text: me.shown, pending: true, ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }]); S.nlPending = null; }
+    // (ITS PASTED TEXTS ARE NAMED WITH IT, live test 2026-12-12: after a reload the "Pasted text · 60 lines" chip was gone and
+    // the 60 lines showed in the bubble. Each paste's length goes with the message, so the saved chat draws its chips again.)
+    const pasteLens = !bang ? userPastes(me.shown).pastes.map((x) => x.length) : [];
+    // (THE CLONE THE CHAT WAS MADE FROM is the turn's first step, "Cloned owner/repo", kept with the chat. 2026-12-12.)
+    const cloneEvs = own && nlp && nlp.cloned ? [{ at: me.at, type: 'bash', id: 'clone-' + me.at.toString(36), tool: 'clone', verb: 'Cloned', command: String(nlp.cloned), noBg: true }, { at: me.at, type: 'result', id: 'clone-' + me.at.toString(36), code: 0, output: 'Cloned ' + String(nlp.cloned) }] : [];
+    if (own) { S.events = S.events.concat([{ at: me.at, type: 'user', text: me.shown, pending: true, ...(nlp ? { stay: true } : {}), ...(pasteLens.length ? { pastes: pasteLens } : {}), ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length, thumbs: pics.map((x) => x.url) } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }], cloneEvs); S.nlPending = null; }
     draw(true);
     try {
       // (A message stopped just before this one is saved first: the saved chat keeps the order they were sent in.)
@@ -11249,6 +11322,7 @@
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
       if (S.localCleared === p.id) S.localCleared = '';
       ltStart(p, shown || text, { head: settled, sum: S.localSum, msgs: S.localMsgs || [], loop: opts && opts.loop });
+      if (cloneEvs.length && LT.get(p.id)) LT.get(p.id).cloneEvs = cloneEvs;
     } catch (er) {
       // (Stop ended the runner while it was starting: the message was stopped, it did not fail.)
       if (me.stop) return localSendStopped(me);
@@ -11406,7 +11480,9 @@
         let shown = fresh;
         if (on && fresh.some((e) => e && e.type === 'user')) {
           const k = S.events.findIndex((e) => e && e.pending && e.type === 'user'), u = fresh.find((e) => e && e.type === 'user');
-          if (k >= 0 && u) { S.events = S.events.slice(); S.events[k] = { ...u, at: Number(S.events[k].at) || u.at, ...(S.events[k].thumbs && !u.thumbs ? { thumbs: S.events[k].thumbs } : {}) }; LT_SHOWN_AS.set(S.events[k], u); shown = fresh.filter((e) => e !== u); }
+          if (k >= 0 && u) { const sd = S.events[k]; if (Array.isArray(sd.pastes) && !u.pastes) u.pastes = sd.pastes; if (Array.isArray(sd.files) && sd.files.length && !u.files) u.files = sd.files; S.events = S.events.slice(); S.events[k] = { ...u, at: Number(sd.at) || u.at, ...(sd.thumbs && !u.thumbs ? { thumbs: sd.thumbs } : {}) }; LT_SHOWN_AS.set(S.events[k], u); shown = fresh.filter((e) => e !== u); }
+          // (The clone step drawn under the stand-in is kept right after the runner's copy, so the saved chat has it there.)
+          if (u && run.cloneEvs) { const ui = run.evs.indexOf(u); if (ui >= 0) run.evs.splice(ui + 1, 0, ...run.cloneEvs); run.cloneEvs = null; }
           S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
         }
         if (on) S.events = S.events.concat(shown);
@@ -11438,6 +11514,11 @@
         for (const e of fresh) if (e && e.type === 'notify' && e.nid) ltNotifyAck(run, e);
         if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) if (!(e && e.type === 'notify' && e.nid)) stepNotify(e, run.id, name, info); }
         // (Nothing new: nothing is drawn. A step: drawn, the chat following it only if you were at the bottom.)
+        // (THE TURN ENDS ON SCREEN AS THE ANSWER COMES, live test 2026-12-12: Stop and the timer stayed 5 to 7 seconds after the
+        // answer and its summary showed, while the runner saved and ran its end-of-turn work. Its `answered`, or the done step
+        // itself, ends the turn's look now; the turn's record still ends with its result, ltEnd.)
+        const answeredNow = !!(st.answered || fresh.some((e) => e && e.type === 'done' && !e.agent));
+        if (answeredNow && !run.answered) { run.answered = true; if (on && S.running) { S.running = false; S.drafting = null; draw(); } }
         if (on && !onlyDraft && (fresh.length || !!dWas !== !!dNow)) draw();
         ltSave(run);
       }
@@ -11463,7 +11544,7 @@
     const part = run.evs.filter((e) => e && !e.local && !run.done.has(e));
     if (!part.length) return;
     run.saving = true; run.savedAt = Date.now();
-    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ partial: true, events: localEvsKept(part), title: run.text }) }).catch(() => null);
+    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ partial: true, events: localEvsKept(part), title: firstTitle(run.text) }) }).catch(() => null);
     if (r && r.status === 200) for (const e of part) run.done.add(e);
     run.saving = false;
   }
@@ -11576,7 +11657,7 @@
     // point the turn is counted from on screen, and was never saved if the turn ended within the next few seconds.)
     { const inAll = new Set(all); for (const e of run.evs) if (e && !inAll.has(e) && !run.done.has(e) && !e.local && !all.some((x) => evKey(x) && evKey(x) === evKey(e))) all.push(e); }
     const evs = all.filter((e) => !run.done.has(e));
-    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: localEvsKept(evs), ...(msgs || on ? { messages: localMsgsKept(msgs || base) } : {}), title: run.text, ...(run.started ? { turnAt: run.started } : {}), ...names }) }).catch(() => null);
+    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: localEvsKept(evs), ...(msgs || on ? { messages: localMsgsKept(msgs || base) } : {}), title: firstTitle(run.text), ...(run.started ? { turnAt: run.started } : {}), ...names }) }).catch(() => null);
     const saved = r && r.status === 200 && r.data && r.data.project ? r.data.project : null;
     if (saved && on && ltOn(run.id)) { S.project = { ...saved, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
     else if (saved) { S.projects = (S.projects || []).map((x) => (x.id === run.id ? { ...x, ...entryOf(saved) } : x)); drawSide(); }
@@ -12382,7 +12463,7 @@
       if (ltOn(p.id)) {
         const k = S.events.findIndex((e) => e && e.pending && e.type === 'user'), u = fresh.find((e) => e && e.type === 'user');
         let shown = fresh;
-        if (k >= 0 && u) { S.events = S.events.slice(); S.events[k] = { ...u, at: Number(S.events[k].at) || u.at }; LT_SHOWN_AS.set(S.events[k], u); shown = fresh.filter((e) => e !== u); }
+        if (k >= 0 && u) { if (Array.isArray(S.events[k].pastes) && !u.pastes) u.pastes = S.events[k].pastes; S.events = S.events.slice(); S.events[k] = { ...u, at: Number(S.events[k].at) || u.at }; LT_SHOWN_AS.set(S.events[k], u); shown = fresh.filter((e) => e !== u); }
         S.events = S.events.concat(shown);
       }
     }
@@ -13445,15 +13526,23 @@
   }
   function pickHTML() {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
-    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return '<div class="cd-log" id="cdLog"><div class="cd-thread">' + nlPendingHTML() + '</div></div>' + '<div class="cd-composewrap cd-nl-pendwrap">' + '<div class="cd-turnline" role="status" aria-label="Coder is working">' + secsHTML(S.nlPending.at) + '</div></div>';
+    // (ONE VIEW FROM THE SEND, live test 2026-12-12: the chat's own look, its head, your message where it stays, the steps line
+    // and the composer with Stop, while the repository clones and the chat is made; the chat then takes over in place.)
+    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML();
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
     // (CODER IS LOCAL ONLY, 2026-12-04: the cloud repository picker is gone; outside the desktop app the page points to it.)
     return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
   }
   /** The first message of a chat still being made (nlSend), as its bubble will look. */
-  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(userPastes(S.nlPending.text).text) + '</div></div>' +
-    (S.nlPending.cloning ? '<div class="cd-nl-clonestep" id="cdNlCloning" role="status">' + ICON.gh + '<span>Cloning ' + esc(S.nlPending.cloning) + '…</span></div>'
-      : S.nlPending.cloned ? '<div class="cd-nl-clonestep is-done" id="cdNlCloned">' + ICON.gh + '<span>Cloned ' + esc(S.nlPending.cloned) + '</span></div>' : '') : '';
+  // (Its clone is the steps line's live step, "Cloning owner/repo 2s ›", then "Cloned owner/repo", timed from the send:
+  // the same line the chat draws once it is made, localSend's clone step. 2026-12-12.)
+  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(userPastes(S.nlPending.text).text) + '</div><div class="cd-meta cd-meta-u"><span class="cd-meta-t">✓ Just now</span></div></div>' +
+    (S.nlPending.cloning ? '<div class="cd-sf-live cd-nl-clonestep" id="cdNlCloning" role="status"><span class="cd-sf-sh">Cloning ' + esc(S.nlPending.cloning) + '</span> ' + secsHTML(S.nlPending.at) + ' <span class="cd-sf-ch">›</span></div>'
+      : S.nlPending.cloned ? '<div class="cd-sf-live cd-nl-clonestep is-done" id="cdNlCloned" role="status"><span class="cd-sf-sh">Cloned ' + esc(S.nlPending.cloned) + '</span> ' + secsHTML(S.nlPending.at) + ' <span class="cd-sf-ch">›</span></div>' : '') : '';
+  // The composer while the first message's chat is made: the box (it waits), the turn's timer and Stop.
+  const nlPendComposerHTML = () => '<div class="cd-composewrap cd-nl-pendwrap"><div class="cd-turnline" role="status" aria-label="Coder is working">' + secsHTML(S.nlPending.at) + '</div>' +
+    '<form class="cd-compose" id="cdNlPendForm"><textarea class="cd-nl-pendin" rows="1" disabled placeholder="Queue another message…" aria-label="Message"></textarea>' +
+    '<button type="button" class="cd-attach" disabled aria-hidden="true" tabindex="-1">' + ICON.plus + '</button><button type="button" class="cd-send cd-stop" id="cdNlStop" aria-label="Stop">' + ICON.stop + '</button></form><div class="cd-picks cd-nl-pendpicks" aria-hidden="true"></div></div>';
   function chatHTML() {
     // chat
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
@@ -13462,7 +13551,7 @@
     const empty = !S.events.length && !S.running && !pend;
     // A CHAT STILL LOADING (the frontend audit of 2026-11-24: opening Coder showed an empty "What should we work on?" for a
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
-    const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error;
+    const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error && !S.nlPending;
     return headHTML() +
       '<div class="cd-log" id="cdLog">' +
         (loadingChat ? '<div class="cd-loading-chat" role="status" aria-live="polite"><span class="cd-spin" aria-hidden="true"></span> Loading chat…</div>' : '') +
@@ -13472,7 +13561,7 @@
         '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread">' + pend + '</div>' : '') +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
-      composerHTML() + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
+      (pend && !S.running ? nlPendComposerHTML() : composerHTML()) + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
   }
 
   // A PRESS THAT A REDRAW CUT IN TWO (live test, 2026-11-16: while Coder works the page redraws every 300 ms to 1 s, and a
@@ -13700,6 +13789,16 @@
     if (GLOOPY && S.project) markGloopy(!S.running && gloopyWaits(S.project));
     listFit(root, listTop);
     const nlog = root.querySelector('#cdLog');
+    // (AND THE CHAT NEVER SHRINKS UNDER IT WHILE A TURN RUNS, 2026-12-12: a live line that wrapped and then fit, or a card that
+    // folded, made the chat shorter, and with the view at the bottom your message moved down. Its steps keep the tallest
+    // height they had this turn; a new message starts again.)
+    if (nlog && !GLOOPY) {
+      const th = nlog.querySelector('.cd-thread');
+      const tk = (S.project ? S.project.id : '') + '|' + S.events.filter((e) => e && e.type === 'user').length;
+      if (!S.turnMin || S.turnMin.k !== tk) S.turnMin = { k: tk, h: 0 };
+      if (th && S.running) { th.style.minHeight = ''; S.turnMin.h = Math.max(S.turnMin.h, th.offsetHeight); th.style.minHeight = S.turnMin.h + 'px'; }
+      else if (th && S.turnMin.h) th.style.minHeight = S.turnMin.h + 'px';
+    }
     if (nlog && (scroll || atBottom)) nlog.scrollTop = nlog.scrollHeight;
     else if (nlog && log) nlog.scrollTop = logTop;
     { const nchg = root.querySelector('.cd-changes'); if (nchg && chg && chgTop) nchg.scrollTop = chgTop; }
@@ -13816,6 +13915,7 @@
     if (S.root) S.root.querySelectorAll('[data-nl-br]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBrPick(b.getAttribute('data-nl-br')); }));
     if (S.root) S.root.querySelectorAll('[data-clone]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBranchStep(b.getAttribute('data-clone')); }));
     on('#cdNlPickFolder', 'click', () => { S.nlMenu = ''; chooseFolder(); });
+    on('#cdNlStop', 'click', nlStop);
     on('#cdNlGhTab', 'click', () => { if (S.local && ((S.local.pick && !S.local.pickRepo) || S.local.pickGh) && !S.nlShowRepos) { S.nlShowRepos = true; draw(); } });
     on('#cdNlGhPicked', 'click', (e) => { e.stopPropagation(); const g = S.local && S.local.pickGh; S.nlShowRepos = true; if (g) nlBranchStep(g.repo); else draw(); });
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; S.local.pickRepo = ''; draw(); chooseFolder(); });

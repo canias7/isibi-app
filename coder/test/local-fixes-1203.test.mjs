@@ -197,7 +197,7 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
     await shot(p, "3-new-local-chat");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
     await p.waitForSelector('.gf-item[data-chat="local-shop1"]', { timeout: 5000 });
-    assert.match(await p.textContent('.gf-item[data-chat="local-shop1"]'), /list the files/);
+    assert.match(await p.textContent('.gf-item[data-chat="local-shop1"]'), /list the files/i);
     assert.deepEqual((await calls(p)).find((c) => c[2] === "/turn").slice(0, 4), ["call", "POST", "/turn", "default"]);
     await shot(p, "4-in-recents");
     await new Promise((r) => setTimeout(r, 600));

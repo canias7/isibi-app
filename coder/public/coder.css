@@ -3227,3 +3227,20 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-jump { position: absolute; left: 50%; transform: translateX(-50%); top: -40px; z-index: 5; border: 1px solid #e3e1dc; background: #fff; color: #3d3d3a; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); cursor: pointer; }
 #gfApp .cd-jump[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { #gfApp .cd-user.cd-user-in, #gfApp .cd-draft.is-writing > :last-child::after { animation: none; } }
+/* LIVE FIXES, 2026-12-12 (the desktop app's live test against the approved flow). */
+/* The live steps line stays on one line; a long step ends in an ellipsis. */
+#gfApp .cd-sf-live { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+#gfApp .cd-sf-live .cd-sf-sh { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sf-live > :not(.cd-sf-sh) { flex: none; }
+/* The branch search: the normal subtle focus, not the orange ring. */
+#gfApp .cd-nl-br-q:focus, #gfApp .cd-nl-br-q:focus-visible { outline: none; border-color: #c9c6bf; box-shadow: none; }
+/* The picked repository and branch, inside the GitHub tab. */
+#gfApp .cd-nl-ptab-pick { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; cursor: pointer; }
+#gfApp .cd-nl-ptab-pick .cd-nl-psum-dot { color: #8a8f98; font-weight: 400; }
+/* The first message while its chat is made: the composer's box waits. */
+#gfApp .cd-nl-pendin { resize: none; }
+#gfApp .cd-sf-live.cd-nl-clonestep { margin: 2px 0 6px; gap: 4px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #8a8884; }
+/* The timer line's room, kept while no turn runs, so the chat's height never changes at a turn's end. */
+#gfApp .cd-turnhold { font-size: 13px; margin: 0 0 6px 4px; visibility: hidden; }
+#gfApp .cd-turnhold::before { content: "\00a0"; }
+#gfApp .cd-nl-pendpicks { min-height: 28px; }
