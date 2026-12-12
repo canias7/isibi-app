@@ -66,9 +66,12 @@ test("F9-1 a step waiting for your yes shows only its card, reading 'Run …', n
     assert.match(wait, /Waiting for your approval/);
     assert.equal(await page.$(".cd-cmd.is-wait"), null, "no second row for the waiting step");
     assert.doesNotMatch(await page.textContent(".cd-chat, body"), /Ran npm test/);
-    const head = await page.textContent(".cd-sf-sum");
-    assert.match(head, /\b2\b/, head);
-    assert.doesNotMatch(head, /\b3\b/, head);
+    // (WHILE THE ASK WAITS THE LINE STAYS LIVE, the owner's approved flow video, 2026-12-12: it names the waiting step, no
+    // grey summary yet and no Run in background.)
+    const head = await page.textContent(".cd-sf-live");
+    assert.match(head, /Running npm test/, head);
+    assert.equal(await page.$(".cd-sf-sum"), null);
+    assert.equal(await page.$(".cd-sf-live .cd-bgmove"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
   const b2 = await chromium.launch();

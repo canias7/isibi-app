@@ -3185,3 +3185,27 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fv-head .cd-fv-act, #gfApp .cd-fv-head .cd-sp-grey, #gfApp .cd-fv-head .cd-fe-st { white-space: nowrap; flex: none; }
 #gfApp .cd-fv-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-fv-head svg { flex: none; }
+/* Where each chat runs, at the start of its row in Recents (2026-12-12): a GitHub mark or a folder. */
+#gfApp .gf-where { flex: none; display: inline-flex; align-items: center; width: 14px; margin-right: 8px; color: #8a8884; }
+#gfApp .gf-where svg { flex: none; width: 14px; height: 14px; display: block; }
+/* The files card's diff in place (2026-12-12): the first 10 lines (24px each), then "Show all N lines ⌄" / "Show less ⌃". */
+#gfApp .cd-idiff-card .cd-sfd { margin: 4px 10px 0; }
+#gfApp .cd-idiff-card.is-long:not(.is-all) .cd-sfd { max-height: 242px; overflow: hidden; }
+#gfApp .cd-idiff-card.is-all .cd-sfd { max-height: none; overflow: visible; }
+#gfApp .cd-idiff-card .cd-idiff-all { display: block; width: calc(100% - 20px); margin: 0 10px 6px; padding: 7px 0; border-top: 1px solid #ece8e1; text-align: center; text-decoration: none; color: #6b6a68; font-size: 12.5px; }
+#gfApp .cd-idiff-card .cd-idiff-all:hover { color: #1f1e1d; }
+#gfApp .cd-idiff-card:not(.is-long) .cd-sfd { margin-bottom: 8px; }
+/* The title bar's right-hand group at the far right, whatever its first item (2026-12-12). */
+#gfApp .cd-head > .cd-head-sp { flex: 1 1 auto; min-width: 8px; margin-left: auto; }
+/* The new-chat box takes attachments as a chat's does (2026-12-12): chips on top, the + at the bottom left. */
+#gfApp .cd-nl-form { position: relative; flex-wrap: wrap; padding-bottom: 44px; }
+#gfApp .cd-nl-form > .cd-boxatt { flex: 0 0 100%; order: -1; padding-top: 6px; }
+#gfApp .cd-nl-form > .cd-send { position: absolute; right: 10px; bottom: 10px; }
+#gfApp .cd-nl-form > .cd-attach { left: 10px; bottom: 8px; }
+/* The repository and branch under the box are not cut short when a pane narrows the chat (2026-12-12): the row wraps, the
+   model, mode and context chips going to a second line on the right; a name is cut only when it alone is wider than the box. */
+#gfApp .cd-composewrap .cd-picks { flex-wrap: wrap; row-gap: 2px; }
+#gfApp .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { max-width: 100%; }
+#gfApp .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) + * { margin-left: auto; }
+#gfApp.has-pane .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 100%; margin-right: 0; }
+#gfApp.has-pane .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) + * { margin-left: auto; }

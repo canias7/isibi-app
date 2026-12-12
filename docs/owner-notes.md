@@ -5,6 +5,23 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: what the flow video faked, built for real
+
+- **Recents** shows where each chat runs at the start of its row: a GitHub mark for a repository chat, a folder for the rest.
+- **Step rows read in the past** once done: "Clicked “Dark mode”" (not "Used the browser"), "Ran the settings tests";
+  while running, "Running the settings tests".
+- **The command ask** looks like the browser ask: ">_ Run <command>", its description, then Yes ↵ and "No, and tell
+  Coder what to do differently".
+- **While an ask waits, the steps line stays live**, naming the step that waits; the grey summary comes when steps finish.
+- **The files card's diff** shows 10 lines, then "Show all N lines ⌄", then "Show less ⌃".
+- **The Files pane's top folder** reads the repository's name ("tourapp"), not "owner__repo".
+- **The title bar's right-hand buttons** stay at the far right even with no Remote Control switch.
+- **The repository and branch under the box** move to their own line when a pane is open, instead of being cut short.
+- **The new-chat box takes attachments**: the +, picture and file chips inside the box, a long paste as a "Pasted text"
+  chip; they go with the first message.
+- **A sent message** shows a chip for each attachment (picture, file, Pasted text) above the bubble, with only your words
+  inside; a click on a chip opens its preview.
+
 ## 2026-12-12: the deploy's failed tests fixed
 
 - **Line comments in diffs removed** (owner, 2026-12-12: "only the changes, no comments"): no hover +, comment box, chips,

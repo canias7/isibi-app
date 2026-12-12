@@ -4471,7 +4471,11 @@
   function brWords(e) {
     const c = String(e.command || '').trim(), v = String(e.verb || ''), name = e.chrome || (BR_NAMES[c] || c === 'computer' ? c : '');
     if (e.chrome === 'navigate' || v === 'Open' || v === 'Opened') return c && c !== 'navigate' ? 'Opened ' + c : 'Opened a page';
-    if (BR_ACTS[e.act]) return BR_ACTS[e.act];
+    // (A CLICK ON A NAMED THING says what was clicked, as the owner's approved flow video shows, 2026-12-12: "Clicked “Dark
+    // mode”", not "Used the browser".)
+    const act = e.act || e.chrome || '';
+    if (/click$/.test(act) && c && c !== act && !BR_NAMES[c] && !BR_ACTS[c]) return (BR_ACTS[act] || 'Clicked on the page').replace(/ on the page$/, '') + ' \u201c' + c.replace(/^\u201c|\u201d$/g, '') + '\u201d';
+    if (BR_ACTS[act]) return BR_ACTS[act];
     if (/gif_creator/.test(c)) return BR_NAMES.gif_creator;
     if (BR_NAMES[name]) return BR_NAMES[name];
     if (BR_ACTS[c]) return BR_ACTS[c];
@@ -4483,6 +4487,25 @@
   }
   const BR_ING = { Opened: 'Opening', Read: 'Reading', Looked: 'Looking', Ran: 'Running', Filled: 'Filling', Resized: 'Resizing', Made: 'Making', Started: 'Starting', Asked: 'Asking', Planned: 'Planning', Uploaded: 'Uploading', Took: 'Taking', Clicked: 'Clicking', 'Right-clicked': 'Right-clicking', 'Double-clicked': 'Double-clicking', Dragged: 'Dragging', Typed: 'Typing', Pressed: 'Pressing', Scrolled: 'Scrolling', Hovered: 'Hovering', Waited: 'Waiting for the page', Used: 'Using', Chose: 'Choosing', Went: 'Going' };
   const brLive = (e) => { const w = brWords(e), m = /^(\S+)(.*)$/.exec(w); return m && BR_ING[m[1]] ? (m[1] === 'Waited' ? BR_ING.Waited : BR_ING[m[1]] + m[2]) : w; };
+  // A COMMAND'S DESCRIPTION IN THE PAST ONCE IT HAS RUN (the owner's approved flow video, 2026-12-12): "Run the settings
+  // tests" reads "Ran the settings tests". Only a known leading verb changes; anything else is kept as written.
+  const PAST_IRREG = { Run: 'Ran', Build: 'Built', Make: 'Made', Find: 'Found', Write: 'Wrote', Read: 'Read', Get: 'Got', Set: 'Set', Put: 'Put', Take: 'Took', Show: 'Showed', Go: 'Went', Choose: 'Chose', Do: 'Did', Begin: 'Began', Send: 'Sent', Upload: 'Uploaded' };
+  const PAST_REG = /^(Install|Check|Start|Stop|List|Test|Fetch|Search|Open|Close|Clean|Lint|Format|Compile|Create|Delete|Remove|Update|Upgrade|Download|Print|Count|Look|Show|Add|Copy|Move|Rename|Restart|Deploy|Push|Pull|Commit|Clone|Merge|Rebase|Reset|Verify|Watch|Kill|Type|Click|Press|Scroll|Load|Save|Export|Import|Generate|Measure|Compare|Inspect|Serve|Bundle|Package|Publish|Uninstall|Ping|Query|Seed|Migrate|Profile|Benchmark|Preview|Validate|Configure|Change|Use|Refresh|Sort|Extract|Convert|Resize|Unzip|Zip|Tidy)$/;
+  function pastDesc(d) {
+    const s = String(d || '').trim(), m = /^([A-Z][a-z]+)\b(.*)$/s.exec(s);
+    if (!m) return s;
+    const w = m[1];
+    if (PAST_IRREG[w]) return PAST_IRREG[w] + m[2];
+    if (!PAST_REG.test(w)) return s;
+    return (/e$/.test(w) ? w + 'd' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ied' : /^(Stop|Ping|Zip|Unzip)$/.test(w) ? w + w.slice(-1) + 'ed' : w + 'ed') + m[2];
+  }
+  // (And while it runs, the -ing form: "Running the settings tests".)
+  function ingDesc(d) {
+    const s = String(d || '').trim(), m = /^([A-Z][a-z]+)\b(.*)$/s.exec(s);
+    if (!m || !(PAST_IRREG[m[1]] || PAST_REG.test(m[1]))) return s;
+    const w = m[1];
+    return (/^(Run|Set|Put|Get|Begin|Stop|Ping|Zip|Unzip)$/.test(w) ? w + w.slice(-1) : /[^e]e$/.test(w) ? w.slice(0, -1) : w) + 'ing' + m[2];
+  }
   function stepFoldLabel(e, r) {
     if (e.tool === 'browser') return brWords(e);
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
@@ -4495,7 +4518,7 @@
     // (A SKILL STEP FOLDS LIKE THE REST, owner-approved 2026-12-11, mockup 42b: "Loaded the <name> skill".)
     if (e.tool === 'skill') return 'Loaded the ' + first + ' skill';
     if (e.tool === 'workflow') return 'Ran workflow ' + wfNameOf(e);
-    if (!e.tool && typeof e.desc === 'string' && e.desc.trim()) return e.desc.trim();
+    if (!e.tool && typeof e.desc === 'string' && e.desc.trim()) return pastDesc(e.desc);
     if (!e.tool) return 'Ran ' + first;
     return String(e.verb || 'Did') + (first ? ' ' + first : '');
   }
@@ -4596,14 +4619,14 @@
   // step; stepsHTML sets S.wfFor, step id -> run id, and S.wfViews, run id -> its newest view.)
   const wfViewOf = (e) => (e && e.tool === 'workflow' && S.wfFor && S.wfFor[e.id] && S.wfViews ? S.wfViews.get(S.wfFor[e.id]) || null : null);
   const wfNameOf = (e) => { const v = wfViewOf(e); return String((v && v.name) || String(e.command || '').split('\n')[0] || 'workflow').trim(); };
-  function stepLiveHTML(e, from) {
+  function stepLiveHTML(e, from, waiting) {
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first = cmd.split('\n')[0].slice(0, 120);
     const ing = { Read: 'Reading', Wrote: 'Writing', Edited: 'Editing', Searched: 'Searching', Used: 'Using', Fetched: 'Fetching', Found: 'Finding' };
     const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents : [], cur = ag.filter((a) => a && a.status === 'running').pop();
     const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
-    const label = e.tool === 'browser' ? brLive(e) : e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
+    const label = e.tool === 'browser' ? brLive(e) : e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? ingDesc(e.desc) : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
     return '<div class="cd-sf-live" role="status"><span class="cd-sf-sh">' + esc(label) + '</span> ' + secsHTML(Number(from) || Number(e.at) || Date.now()) + ' <span class="cd-sf-ch">›</span>' +
-      (!e.tool && !e.noBg && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
+      (!e.tool && !e.noBg && S.running && !waiting ? '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // (A helper Coder waits for keeps its Run in background on the one line too, as before the fold: 2026-12-07, AB10.)
       (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>';
   }
@@ -4702,17 +4725,21 @@
         // ONE STEPS LINE (owner-approved 2026-12-11, video 42-workflow-line3): while the run goes, the one line says the step
         // running now, shimmering, its timer counting from the run's start; each next step's words replace it, and between
         // steps it keeps the last ones. When the run ends, the same line is the grey summary.
-        const live = (e, i) => e.by !== 'owner' && (stateOf(e, i) === 'run' || wfGoing(e));
+        // (WHILE AN ASK WAITS THE LINE STAYS LIVE, the owner's approved flow video, 2026-12-12: the step waiting for your yes is
+        // the live step, "Running the settings tests 7s ›", and the grey summary comes only when the steps have finished.)
+        const live = (e, i) => e.by !== 'owner' && (stateOf(e, i) === 'run' || stateOf(e, i) === 'wait' || wfGoing(e));
         if (group.every(([e, i]) => doneStep(e, i) || live(e, i))) {
           const cur = group.find(([e, i]) => live(e, i));
-          if (cur || (lastFlush && S.running)) out.push(stepLiveHTML((cur || group[group.length - 1])[0], Number(group[0][0].at) || 0));
+          // (A step held under its waiting card is the one the line names: "Running the settings tests", not the step before.)
+          const held = !cur && lastFlush ? S.events.slice(lastUser + 1).filter((x) => x && x.type === 'bash' && x.id && waitingIds.has(x.id) && x.by !== 'owner').pop() : null;
+          if (cur || (lastFlush && S.running)) out.push(stepLiveHTML(cur ? cur[0] : held || group[group.length - 1][0], Number(group[0][0].at) || 0, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait')));
           else out.push(stepFoldHTML(group, results, kindOf, (e, i) => stateOf(e, i) === 'bad'));
           group = []; if (plan) { out.push(plan); plan = ''; } return;
         }
         let k = 0; while (k < group.length && doneStep(group[k][0], group[k][1])) k++;
         if (k) { out.push(stepFoldHTML(group.slice(0, k), results, kindOf, (e, i) => stateOf(e, i) === 'bad')); group = group.slice(k); }
         // (ONE LIVE LINE WHILE A STEP RUNS: its words, shimmering, and a timer; no output until it ends and folds in.)
-        if (group.length && group[0][0].by !== 'owner' && stateOf(group[0][0], group[0][1]) === 'run') { out.push(stepLiveHTML(group[0][0])); group = group.slice(1).filter(([e, i]) => stateOf(e, i) !== 'run'); }
+        if (group.length && live(group[0][0], group[0][1])) { out.push(stepLiveHTML(group[0][0])); group = group.slice(1).filter(([e, i]) => !live(e, i)); }
         if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       }
       if (group.length === 1) {
@@ -4751,9 +4778,8 @@
     const closeTurn = () => {
       if (turnSlot < 0) return;
       flush();
-      // (While a card waits for your answer nothing runs: the line is the summary of what ran so far, not a live line.)
+      // (While a card waits for your answer the line stays live: owner's approved flow video, 2026-12-12.)
       const n0 = out.length, was = lastFlush;
-      if (lastFlush && S.events.some((x, k) => k > lastUser && (x.type === 'permission' || x.type === 'question') && x.pid && !answered.has(x.pid))) lastFlush = false;
       group = turnSteps; flush();
       const made = out.splice(n0).join('');
       out[turnSlot] = made; lastFlush = was; turnSlot = -1; turnSteps = [];
@@ -4829,7 +4855,8 @@
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
-      if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      let ups = null;
+      if (e.type === 'user' && (ups = userPastes(e.text), true)) out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" title="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' title="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' title="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" title="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission' && kidOf(e) && doneHl.has(kidOf(e))) { /* a finished helper's ask: its step is in its box */ }
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
@@ -5340,7 +5367,7 @@
       (deskOk(S.project) && (add || del) ? '<button type="button" class="cd-sf-hnums" data-desk="changes" title="Show all changes">' + nums(add, del) + '</button>' : '') +
       (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="' + (files.length > 1 ? 'Put all ' + files.length + ' files back' : 'Put the file back') + ' as before this message">Undo</button>' : '') + '</div><div class="cd-sf-fbody">' +
       shown.map((f) => { const k = 'sf:' + i + ':' + f.path, open = !!(S.open && S.open[k]); return '<div class="cd-sf-file' + (open ? ' is-open' : '') + '" role="button" tabindex="0" aria-expanded="' + open + '" data-sf-diff="' + esc(k) + '"><span class="cd-sf-fi">' + ICON.doc + '</span><span class="cd-sf-fn" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-sf-fc">' +
-        nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span><span class="cd-sf-chev" aria-hidden="true">⌄</span></div>' + (open ? sfDiffHTML(f) : ''); }).join('') +
+        nums(f.kind !== 'delete' ? f.add : 0, f.kind !== 'create' ? f.del : 0) + '</span><span class="cd-sf-chev" aria-hidden="true">⌄</span></div>' + (open ? inlineDiffHTML(f, k, true) : ''); }).join('') +
       (files.length > shown.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') +
       '<div class="cd-sf-ftot">Total <span class="cd-sf-fc">' + (nums(add, del) || '<span class="cd-add">+0</span>') + '</span></div></div></div>';
   }
@@ -6156,6 +6183,10 @@
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+      // (THE RIGHT-HAND GROUP AT THE FAR RIGHT, whatever comes first in it, the owner's approved flow video, 2026-12-12: a
+      // spacer takes the room between, so >_, Changes, the globe, the folder and Open in stay right even with no Remote
+      // Control switch. Only Share sits by the title.)
+      '<span class="cd-head-sp" aria-hidden="true"></span>' +
       envPillHTML(p) +
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
       (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<label class="cd-rc-sw-wrap"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
@@ -6229,9 +6260,12 @@
   const kindIcon = (x) => { const k = rowKind(x); if (!k || k.kind !== 'github') return ''; const br = S.project && S.project.id === x.id ? chatBranchNow(S.project) : x.branch || ''; const pr = prOf(k.tip !== 'GitHub' ? k.tip : '', br); return '<span class="gf-kind gf-kind-github" data-pr="' + pr.state + '" title="' + esc(k.tip + (br ? ' · ' + br : '') + ' · ' + PR_WORD[pr.state] + (pr.number ? ' #' + pr.number : '')) + '" aria-label="' + esc('GitHub: ' + k.tip + ', ' + PR_WORD[pr.state]) + '">' + PR_IC[pr.state] + '</span>'; };
   // (The icon hides while the row is hovered, for ⋯ and ×, so the row's own tooltip names the repository or folder: live test
   // 2026-12-10, it said only "hi · " for a local chat.)
+  // WHERE IT RUNS, AT THE ROW'S START (the owner's approved flow video, 2026-12-12): a GitHub mark for a repository chat, a
+  // folder for every other chat (a folder chat, or a no-folder chat's scratch folder).
+  const whereIcon = (x) => { const k = rowKind(x), gh = !!k && k.kind === 'github'; return '<span class="gf-where gf-where-' + (gh ? 'github' : 'folder') + '" aria-hidden="true">' + (gh ? GH_MARK(14) : KIND_FOLDER) + '</span>'; };
   const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
   const row = (x) =>
-      '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' +
+      '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' + whereIcon(x) +
         (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + '</span>') +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
@@ -6524,7 +6558,7 @@
       S.attach = [...(S.attach || []), chip]; draw();
       // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
       // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
-      if (S.project && S.project.where === 'local') {
+      if (!S.project || S.project.where === 'local') {
         const data = await readB64(f);
         S.attach = (S.attach || []).filter((x) => x !== chip);
         if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); S.attach = [...S.attach, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]; }
@@ -6554,8 +6588,18 @@
   function boxAttHTML() { const h = picsHTML() + attachHTML(); return h ? '<div class="cd-boxatt">' + h + '</div>' : ''; }
   // A LONG PASTE (over 20 lines or 1000 characters) becomes a "Pasted text" chip; it is sent with the message, after the words.
   const longPaste = (t) => t.length > 1000 || t.split('\n').length > 20;
+  // A LONG PASTE STAYS A CHIP ON THE SENT MESSAGE (the owner's approved flow video, 2026-12-12): what was pasted is kept on
+  // this page (PASTE_SENT, text -> its number), and a message ending in it shows the words, then a "Pasted text" chip.
+  const PASTE_SENT = new Map();
+  function userPastes(text) {
+    let t = String(text || ''); const pastes = [];
+    if (!PASTE_SENT.size || GLOOPY) return { text: t, pastes };
+    for (let go = true; go;) { go = false; for (const p of PASTE_SENT.keys()) if (t.length > p.length && t.endsWith(p) && (t.endsWith('\n\n' + p) || t === p)) { pastes.unshift(p); t = t.slice(0, t.length - p.length).replace(/\n\n$/, ''); go = true; break; } else if (t === p) { pastes.unshift(p); t = ''; break; } }
+    return { text: t, pastes };
+  }
   function boxText(v) {
     const t = String(v || ''), ps = (S.pastes || []).map((x) => x.text);
+    ps.forEach((x) => { if (!PASTE_SENT.has(x)) PASTE_SENT.set(x, PASTE_SENT.size); });
     return ps.length ? [t.trim(), ...ps].filter(Boolean).join('\n\n') : t;
   }
   // Files' own bytes, kept on this page only, so a chip (in the box or on a sent message) can be shown again.
@@ -6660,7 +6704,8 @@
     S.pics = S.pics || [];
     // (ANY FILE IN CODER'S CHAT TOO, as the reference app's cloud sessions take them, its less common pictures "as regular files":
     // audit M-d-14. Only PNG, JPEG, WebP and GIF are shown to Coder as pictures.)
-    if (S.project) { const docs = [...files].filter((f) => !/^image\/(png|jpeg|webp|gif)$/.test(f.type)); if (docs.length) addFiles(docs); }
+    // (The new-chat box takes files too, read here for the chat it starts: 2026-12-12.)
+    if (S.project || !GLOOPY) { const docs = [...files].filter((f) => !/^image\/(png|jpeg|webp|gif)$/.test(f.type)); if (docs.length) addFiles(docs); }
     for (const f of [...files].filter((f) => (GLOOPY ? /^image\//.test(f.type) : /^image\/(png|jpeg|webp|gif)$/.test(f.type)))) {
       if (S.pics.length >= 4) { note('At most 4 pictures a message.'); break; }
       const p = await shrink(f);
@@ -8668,7 +8713,10 @@
   // (A helper's command ask in a local chat: Yes and No-and-tell like a file ask. Owner-approved 2026-12-11, mockup 38.)
   function isHelperAsk(e) { return !!(e && e.agent && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   function helperAskQ(cmd) { const w = String(cmd || '').trim().split(/\s+/)[0] || ''; return /^(rg|grep|ag|ack|find|fd|ls|tree|git\s*grep)$/.test(w) ? 'Let the helper search the code?' : /^(cat|head|tail|less|wc|sed)$/.test(w) ? 'Let the helper read this file?' : 'Let the helper run this command?'; }
-  function isEditCard(e) { return isHelperAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script) || e.tool === 'browser_site') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  // THE COMMAND ASK, AS THE BROWSER ASK (the owner's approved flow video, 2026-12-12): Coder's own command in a local chat
+  // gets the same three lines, ">_ Run <command>", its description (or a short question), then Yes and No-and-tell.
+  function isCmdAsk(e) { return !!(e && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  function isEditCard(e) { return isHelperAsk(e) || isCmdAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script) || e.tool === 'browser_site') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   // THE PLAN CARD'S CHOICES (the owner, 2026-12-11, mockup 41-two): "Yes, and use Auto" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
   // clears the planning conversation and names how much of the context the planning used. A helper's plan: the reference
   // app's two choices, "Yes, and switch to default (ask each time) for this session" and "No" (Manual is Coder's default).
@@ -8824,6 +8872,7 @@
       // Show command", a short question, then Yes and No-and-tell; no Tools-page sentence.)
       if (isHelperAsk(e)) { const one = lines.join(' ').replace(/\s+/g, ' ').trim(); const short = one.length > 44 || lines.length > 1 ? one.slice(0, 40).trim() + ' …' : one; return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: short, objTitle: one, mono: true, file: true, ask: helperAskQ(lines[0] || ''), count: '', detail: [], more: 'command', helper: true }; }
       const openFirst = lines.length > 1 && (/^\s*(#|$)/.test(lines[0]) || lines.some(hiddenIn));
+      if (isCmdAsk(e)) { const one = lines.join(' ').replace(/\s+/g, ' ').trim(); const short = one.length > 72 || lines.length > 1 ? one.slice(0, 68).trim() + ' …' : one; return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: short, objTitle: one, mono: true, file: true, ask: (typeof e.desc === 'string' && e.desc.trim()) || 'Let Coder run this command?', count: hosts, detail: [], more: lines.length > 1 || Number(e.more) > 0 ? 'command' : '', cmd: true }; }
       return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: lines[0] || '', mono: true, openFirst, detail: [e.desc, lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
     }
     if (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') {
@@ -9892,6 +9941,7 @@
   const MONITOR_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>';
   // owner/repo for a copy under ~/.coder/repos/<owner>__<repo>, or a chat's own worktree of it under
   // ~/.coder/worktrees/<owner>__<repo>/<id> (2026-12-11; container/chat-kind.mjs clonedRepoOf), else ''.
+  function filesRootName(p) { const f = String((p && p.folder) || '').replace(/[\\/]+$/, ''), r = copyRepoOf(f); return r ? r.split('/').pop() : f.split(/[\\/]/).pop(); }
   function copyRepoOf(x) {
     const m = /[\\/]\.coder[\\/](repos|worktrees)[\\/]([A-Za-z0-9-]+)__([A-Za-z0-9_.-]+)([\\/](?!\.\.?[\\/]*$)[A-Za-z0-9._-]+)?[\\/]*$/.exec(String(x || ''));
     return m && (m[1] === 'repos' ? !m[4] : !!m[4]) ? m[2] + '/' + m[3] : '';
@@ -10128,8 +10178,12 @@
       (env ? '' : nlPickHTML()) +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
-      '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' +
+      // (ATTACHMENTS HERE TOO, the owner's approved flow video, 2026-12-12, as in a chat: the + for files and pictures, their
+      // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
+      '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' + boxAttHTML() +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
+        '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" title="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
+        '<input type="file" id="cdFile" multiple hidden>' +
         '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>' +
       '</form>' +
       '<div class="cd-nl-row">' +
@@ -10155,8 +10209,10 @@
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
   async function nlSend(typed) {
     const box = S.root && S.root.querySelector('#cdNlIn');
-    let text = String(typed || (box && box.value) || S.draft || '').trim();
+    let text = boxText(String(typed || (box && box.value) || S.draft || '')).trim();
     S.local = S.local || {};
+    if ((S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
+    if (!text && ((S.attach || []).length || (S.pics || []).length)) text = (S.attach || []).length ? '(see the attached file' + (S.attach.length > 1 ? 's' : '') + ')' : '(see the picture' + (S.pics.length > 1 ? 's' : '') + ')';
     if (!text || S.localStarting) return;
     // (BEFORE A CHAT EXISTS, 2026-12-06: /config, /settings, /skills, /hooks and /artifacts open their page, and /plan turns the
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
@@ -10184,7 +10240,10 @@
     // (THE MESSAGE SHOWS AT ONCE, owner 2026-12-12 from a live test: the chat stayed blank for about two seconds while it was
     // made. Your message and the working line show now; the chat's own events take over once it is sent.)
     S.nlPending = { text, at: Date.now() }; draw();
+    // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
+    const carry = { pics: S.pics || [], attach: S.attach || [] };
     await startLocalChat({ env: env ? env.id : '' });
+    if (S.project && S.project.where === 'local') { S.pics = carry.pics; S.attach = carry.attach; }
     if (!S.project || S.project.where !== 'local') { S.nlPending = null; return draw(); }
     // (The chat's own worktrees: kept as long as the chat is, never swept as left. desktop/folders.js claim.)
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.claimWorktree === 'function') for (const p of own) DESKTOP_LOCAL.claimWorktree(p, S.project.id).catch(() => null);
@@ -10193,7 +10252,7 @@
     await setChatMode(plan ? 'plan' : 'default');
     // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
     if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
-    S.draft = '';
+    S.draft = ''; S.pastes = [];
     try { return await send(text); } finally { S.nlPending = null; }
   }
   // TRUST THIS FOLDER? (like the reference app's workspace trust dialog, "Trust this folder in the reference app?" in VS Code): the
@@ -11279,7 +11338,7 @@
         const fresh = (run.keys ? st.events.filter((e) => { const k = evKey(e); return !(k && run.keys.has(k)); }) : st.events).filter((e) => planRenameKept(run, e));
         // (The message's pictures show as small copies over it, as in a cloud chat: this page still has them. On the turn's
         // own record, so they are still there when the chat is left and opened again mid-turn; never saved: localEvsKept.)
-        if (S.localThumbs && S.localThumbs.id === run.id) { const u = fresh.find((e) => e && e.type === 'user' && e.images && !e.thumbs); if (u) { u.thumbs = S.localThumbs.urls; S.localThumbs = null; } }
+        if (S.localThumbs && S.localThumbs.id === run.id) { const u = fresh.find((e) => e && e.type === 'user' && !e.thumbs && !e.shell); if (u) { u.thumbs = S.localThumbs.urls; u.images = u.images || u.thumbs.length; S.localThumbs = null; } }
         run.evs.push(...fresh);
         if (on && fresh.some((e) => e && e.type === 'user')) S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
         if (on) S.events = S.events.concat(fresh);
@@ -12810,10 +12869,13 @@
   function diffRowsOf(lines, kind) { return stepFoldDiff({ kind, lines: diffBody(lines, kind) }); }
   /** THE IN-PLACE DIFF IN CHANGES: the files card's own (sfDiffHTML: at most 10 lines high, scrolling inside), with "Show all
    *  N lines" to let it grow and "Show less" to put it back. `key` names it in S.open. */
-  function inlineDiffHTML(f, key) {
-    const n = (f.rows || []).length, all = !!S.open[key + ':all'], long = n > IDIFF_LINES;
-    return '<div class="cd-idiff' + (all ? ' is-all' : '') + '">' + sfDiffHTML(f) +
-      (long ? '<button type="button" class="cd-idiff-all" data-idiff-all="' + esc(key) + '">' + (all ? 'Show less' : 'Show all ' + n + ' lines') + '</button>' : '') + '</div>';
+  // (THE FILES CARD'S DIFF TOO, `card`, the owner's approved flow video, 2026-12-12: the first 10 lines, then "Show all N
+  // lines ⌄", and once open "Show less ⌃". Its own data-sfd-all, as the pane sits in the same page as the chat.)
+  function inlineDiffHTML(f, key, card) {
+    const d = sfDiffHTML(f), n = Array.isArray(f.rows) ? f.rows.length : (d.match(/class="cd-sfd-l/g) || []).length;
+    const all = !!(S.open && S.open[key + ':all']), long = n > IDIFF_LINES;
+    return '<div class="cd-idiff' + (card ? ' cd-idiff-card' : '') + (all ? ' is-all' : '') + (long ? ' is-long' : '') + '">' + d +
+      (long ? '<button type="button" class="cd-idiff-all"' + (card ? ' data-sfd-all="' : ' data-idiff-all="') + esc(key) + '">' + (all ? 'Show less' + (card ? ' ⌃' : '') : 'Show all ' + n + ' lines' + (card ? ' ⌄' : '')) + '</button>' : '') + '</div>';
   }
   /** What Coder changed in this chat, file by file, from its steps (for a folder without git, or "this chat only"). */
   function chatChanges(events) {
@@ -12937,7 +12999,9 @@
       for (const k of Object.keys(n.d).sort()) { const path = pre ? pre + '/' + k : k, open = !!F.dirs[path]; out.push(row(path, depth, true, open)); if (open) walk(n.d[k], path, depth + 1); }
       for (const f of n.f) out.push(row(f, depth, false));
     };
-    const rootName = String(S.project.folder || '').split(/[\\/]/).pop();
+    // (A repository's copy, ~/.coder/repos/<owner>__<repo> or its worktree, reads the repository's name: "tourapp", not
+    // "owner__tourapp". The owner's approved flow video, 2026-12-12.)
+    const rootName = filesRootName(S.project);
     out.push('<div class="cd-ft-row cd-ft-root" style="padding-left:8px">' + KIND_FOLDER + '<span class="cd-ft-n">' + esc(rootName) + '</span></div>');
     walk(tree, '', 1);
     return out.join('');
@@ -13290,7 +13354,7 @@
     return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
   }
   /** The first message of a chat still being made (nlSend), as its bubble will look. */
-  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(S.nlPending.text) + '</div></div>' : '';
+  const nlPendingHTML = () => S.nlPending ? '<div class="cd-user cd-user-pending"><div class="cd-bubble">' + esc(userPastes(S.nlPending.text).text) + '</div></div>' : '';
   function chatHTML() {
     // chat
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
@@ -13582,6 +13646,14 @@
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); }
     });
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
+    // (A picture or a long paste in the new-chat box, as in a chat's: a picture chip, or a "Pasted text" chip. 2026-12-12.)
+    on('#cdNlIn', 'paste', (e) => {
+      const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); return; }
+      const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '', input = e.currentTarget;
+      if (t && longPaste(t) && !/^[!/]/.test(input.value)) { e.preventDefault(); S.draft = input.value; S.pastes = [...(S.pastes || []), { text: t, lines: t.replace(/\n$/, '').split('\n').length }]; const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
+    });
+    on('#cdNlForm', 'dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
+    on('#cdNlForm', 'drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } });
     on('#cdTrustYes', 'click', () => trustFolder(true));
     on('#cdTrustNo', 'click', () => trustFolder(false));
     on('#cdMenu', 'click', () => window.dispatchEvent(new CustomEvent('gf:side', { detail: true })));
@@ -14227,7 +14299,7 @@
     on('#cdTitleIn', 'blur', (e) => { const el = e.currentTarget; setTimeout(() => { if (el.isConnected && document.activeElement !== el) saveTitle(el.value); }, 0); });
     const pickFile = () => { const f = root.querySelector('#cdFile'); if (f) f.click(); };
     on('#cdAttach', 'click', (e) => {
-      if (GLOOPY || !S.project) return pickFile();
+      if (GLOOPY || !S.project || !root.querySelector('#cdForm')) return pickFile();
       e.stopPropagation(); S.attachMenu = !S.attachMenu; draw();
       if (S.attachMenu) { const off = (ev) => { if (ev.target.closest && ev.target.closest('#cdAttachMenu, #cdAttach')) return; document.removeEventListener('click', off, true); if (S.attachMenu) { S.attachMenu = false; draw(); } }; document.addEventListener('click', off, true); }
     });
@@ -14246,6 +14318,7 @@
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
     on('[data-peek]', 'click', (e) => { if (e.target.closest && e.target.closest('button')) return; peekFrom(e.currentTarget.dataset.peek); });
+    on('[data-upeek-paste]', 'click', (e) => { const n = Number(e.currentTarget.dataset.upeekPaste); if (e.currentTarget.dataset.upeekPaste === '') return; const t = [...PASTE_SENT.keys()].find((k) => PASTE_SENT.get(k) === n); if (t) peekPaste({ text: t, lines: t.replace(/\n$/, '').split('\n').length }); });
     on('[data-upeek-pic]', 'click', (e) => peekPicture(e.currentTarget.dataset.upeekPic));
     on('[data-upeek-file]', 'click', (e) => { const d = e.currentTarget.dataset; const f = { name: d.upeekFile, size: Number(d.upeekSize) || 0, pages: Number(d.upeekPages) || 0 }; if (!PEEKS.has(peekKey(f)) && d.fileGet) return; e.stopImmediatePropagation(); peekFile(f); });
     on('[data-unattach]', 'click', (e) => { e.stopPropagation(); S.attach.splice(Number(e.currentTarget.dataset.unattach), 1); draw(); });
@@ -14282,6 +14355,7 @@
     on('[data-rate]', 'click', (e) => { const k = e.currentTarget.dataset.rateK, v = e.currentTarget.dataset.rate; S.rated = S.rated || {}; S.rated[k] = S.rated[k] === v ? '' : v; draw(); });
     on('[data-files-undo]', 'click', (e) => { rewind(Number(e.currentTarget.dataset.filesUndo), 'code', { undo: true }); });
     on('[data-sf-diff]', 'click', (e) => { const k = e.currentTarget.dataset.sfDiff; S.open = S.open || {}; S.open[k] = !S.open[k]; draw(); });
+    on('[data-sfd-all]', 'click', (e) => { e.stopPropagation(); const k = e.currentTarget.dataset.sfdAll + ':all'; S.open = S.open || {}; S.open[k] = !S.open[k]; draw(); });
     on('[data-sf-diff]', 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } });
     on('[data-files-all]', 'click', () => { S.showChanges = true; loadChanges(); draw(); });
     // (The findings card, 2026-12-09: a file opens in the local changes view; Fix this one, Apply fixes, Walk through in changes.)

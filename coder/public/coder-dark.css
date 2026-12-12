@@ -1656,6 +1656,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-fctx hr { border-top: 1px solid #46443f }
 #gfApp .cd-fctx-chev { color: #85837f }
 #gfApp .cd-fctx-none { color: #85837f }
+#gfApp .gf-where { color: #85837f }
+#gfApp .cd-idiff-card .cd-idiff-all { border-top: 1px solid #494642; color: #a1a09e }
+#gfApp .cd-idiff-card .cd-idiff-all:hover { color: #ecebeb }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

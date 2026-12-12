@@ -363,7 +363,7 @@ test("M-d-14 save_upload writes in the project's .coder-files, never over anothe
 });
 
 test("M-d-14 the page: any file can be attached in Coder's chat (no picture-only filter; uncommon pictures as regular files; pasted files too), 'Attach files'", () => {
-  assert.match(ui, /if \(S\.project\) \{ const docs = \[\.\.\.files\]\.filter\(\(f\) => !\/\^image\\\/\(png\|jpeg\|webp\|gif\)\$\/\.test\(f\.type\)\); if \(docs\.length\) addFiles\(docs\); \}/);
+  assert.match(ui, /if \(S\.project \|\| !GLOOPY\) \{ const docs = \[\.\.\.files\]\.filter\(\(f\) => !\/\^image\\\/\(png\|jpeg\|webp\|gif\)\$\/\.test\(f\.type\)\); if \(docs\.length\) addFiles\(docs\); \}/);
   assert.match(ui, /\(GLOOPY \? \/\^image\\\/\/\.test\(f\.type\) : \/\^image\\\/\(png\|jpeg\|webp\|gif\)\$\/\.test\(f\.type\)\)/);
   assert.match(ui, /<input type="file" id="cdFile" accept="' \+ \(GLOOPY \? 'image\/png,[^']*' : ''\) \+ '" multiple hidden>'/, "no filter in Coder's chat (an empty accept takes any file)");
   assert.match(ui, /aria-label="' \+ \(GLOOPY \? 'Attach a file' : 'Attach files'\) \+ '"/);
