@@ -319,6 +319,9 @@ test("RC13 browser (phone app): connected chats in Recents by computer; the chat
     await p.evaluate(() => document.querySelector('[data-rc-open]').click());
     await p.waitForSelector(".cd-rcv-card");
     assert.match(await p.textContent(".cd-rcv"), /Working on it\./);
+    // (No rebuild while nothing changed, 2026-12-12: a poll used to redraw the whole view, and a tap pressed on the old Send and
+    // let go on the new one was lost. Across a poll the Send button stays the same node.)
+    assert.equal(await p.evaluate(() => new Promise((ok) => { const b = document.querySelector(".cd-rcv-send"); setTimeout(() => ok(b.isConnected), 2000); })), true);
     const n = async (k) => { for (let i = 0; i < 100 && posted.length < k; i++) await new Promise((ok) => setTimeout(ok, 50)); };
     await p.click('[data-rcv-ans="yes"]'); await n(1);
     await p.click("#cdRcvStop"); await n(2);

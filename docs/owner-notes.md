@@ -7,6 +7,11 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-12: lost taps on the phone's remote chat, and one more test fix
+
+- On the phone, a chat on your computer is checked every 1.5 seconds while Coder works, and each check rebuilt the whole screen. A tap that landed just as it was rebuilt (pressed on the old Send button, let go on the new one) was lost, so a message could fail to send. The screen is now only rebuilt when something on it changed.
+- The browser-asks page test now treats its chat as still running, the same fix as the other one, so the asks never vanish under a slow test run.
+
 ## 2026-12-12: one more test after the sidebar fix
 
 - A test expected the sidebar to be rebuilt while you press a row. Since the sidebar is now only redrawn when it changes, the row can stay; the test now just checks the press still works. The app is unchanged.

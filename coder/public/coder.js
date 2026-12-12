@@ -12498,7 +12498,7 @@
     const d = V.data || {}, c = d.chat || null;
     const keep = V.wrap.querySelector('#cdRcvIn'), draft = keep ? keep.value : V.draft || '';
     const mode = c ? c.mode : 'default';
-    V.wrap.innerHTML = '<div class="cd-rcv-head"><b class="cd-rcv-title">' + esc(c ? c.title || c.name || 'Local chat' : 'Loading…') + '</b>' +
+    const html = '<div class="cd-rcv-head"><b class="cd-rcv-title">' + esc(c ? c.title || c.name || 'Local chat' : 'Loading…') + '</b>' +
       (c ? '<small class="cd-rcv-where"><i class="gf-rc-dot' + (d.online ? ' is-on' : '') + '"></i>' + esc(d.computer || '') + ' · ' + esc(rcFolder(c.folder)) + (c.branch ? ' · ' + esc(c.branch) : '') + '</small>' : '') + '</div>' +
       (d.gone ? '<div class="cd-rc-error" role="alert"><b>This chat is no longer connected</b><p>Remote Control was turned off for it on the computer, or it was archived.</p></div>' : rcpErrHTML(V)) +
       '<div class="cd-thread cd-rcv-log">' + (c ? c.events.map(rcpEvHTML).join('') + (c.cards || []).map((x) => rcpCardHTML(x, V)).join('') : '') +
@@ -12507,6 +12507,12 @@
         (c.status === 'working' ? '<button type="button" class="cd-rcv-stop" id="cdRcvStop">Stop</button>' : '') + '</div>' +
         '<form class="cd-rcv-form" id="cdRcvForm"><textarea id="cdRcvIn" rows="2" placeholder="' + (d.online ? 'Message Coder on ' + esc(d.computer || 'your computer') : 'Computer offline: your message is kept and sent when it reconnects') + '"></textarea><button type="submit" class="cd-rcv-send">Send</button></form>' +
         (V.note ? '<p class="cd-rcv-note">' + esc(V.note) + '</p>' : '') : '');
+    // (DRAWN AGAIN ONLY WHEN IT CHANGED, 2026-12-12: it polls every 1.5 seconds while the chat works, and each poll rebuilt the
+    // whole view, so a tap that landed as it was rebuilt (pressed on the old Send, let go on the new one) was lost. Same markup:
+    // the nodes, their listeners and the box's focus stay.)
+    if (V.html === html && V.wrap.firstChild) return;
+    V.html = html;
+    V.wrap.innerHTML = html;
     const box = V.wrap.querySelector('#cdRcvIn'); if (box) box.value = draft;
     // (AN ANSWER AND STOP CLEAR AT ONCE, as the mode buttons do (live test, 2026-12-10: 1.5 s for a card, 0.9 s for Stop): the
     // card or Stop goes before the command is sent, held up to RCP_PEND_MS, and comes back with the error if it fails.)
@@ -12528,14 +12534,14 @@
     const on = (sel, ev, fn) => V.wrap.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on('#cdRcvForm', 'submit', async (e) => { e.preventDefault(); const t = String((V.wrap.querySelector('#cdRcvIn') || {}).value || '').trim(); if (!t || V.sending) return; V.sending = true; const r = await cmd({ kind: 'send', text: t }); V.sending = false; if (r.status === 200) { V.wrap.querySelector('#cdRcvIn').value = ''; V.draft = ''; } rcpPaint(V); });
     on('#cdRcvStop', 'click', async () => { await cmd({ kind: 'stop' }); rcpPaint(V); });
-    on('[data-rcv-mode]', 'click', async (e) => { const m = e.currentTarget.dataset.rcvMode; if (c) c.mode = m; rcpPaint(V); await cmd({ kind: 'mode', mode: m }); rcpPaint(V); });
+    on('[data-rcv-mode]', 'click', async (e) => { const m = e.currentTarget.dataset.rcvMode, cc = (V.data && V.data.chat) || c; if (cc) cc.mode = m; rcpPaint(V); await cmd({ kind: 'mode', mode: m }); rcpPaint(V); });
     on('.cd-rcv-opt input', 'change', (e) => { const card = e.currentTarget.closest('[data-rcv-pid]').dataset.rcvPid, q = e.currentTarget.dataset.q; const p = V.picks[card] = V.picks[card] || {}; if (e.currentTarget.type === 'radio') for (const k of Object.keys(p)) if (k.startsWith(q + ':')) delete p[k]; p[q + ':' + e.currentTarget.value] = e.currentTarget.checked; });
     on('[data-rcv-ans]', 'click', async (e) => {
       const card = e.currentTarget.closest('[data-rcv-pid]'), pid = card.dataset.rcvPid, choice = e.currentTarget.dataset.rcvAns;
-      const q = (c.cards || []).find((x) => x.pid === pid);
+      const cc = (V.data && V.data.chat) || c, q = (cc.cards || []).find((x) => x.pid === pid);
       const answers = choice === 'answers' && q && q.questions ? q.questions.map((qq, k) => ({ options: Object.entries(V.picks[pid] || {}).filter(([kk, v]) => v && kk.startsWith(k + ':')).map(([kk]) => Number(kk.split(':')[1])), other: '' })) : null;
       const r = await cmd({ kind: 'answer', pid, choice, ...(answers ? { answers } : {}) });
-      if (r.status === 200 || r.status === 409) { c.cards = (c.cards || []).filter((x) => x.pid !== pid); if (r.status === 409) V.note = 'Already answered.'; }
+      if (r.status === 200 || r.status === 409) { const c2 = (V.data && V.data.chat) || cc; c2.cards = (c2.cards || []).filter((x) => x.pid !== pid); if (r.status === 409) V.note = 'Already answered.'; }
       rcpPaint(V);
     });
     on('#cdRcvFix', 'click', async (e) => {
