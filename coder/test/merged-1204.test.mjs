@@ -292,26 +292,25 @@ test("MG1 in the page, on the real runner: one message carries a pasted picture,
     assert.ok(await waitFor(() => savesOf(api).filter((x) => x[2].partial !== true).length === 2), "the second turn was saved");
     await sleep(300);
 
-    // TWO "ALWAYS ALLOW" CLICKS IN ONE TURN (the code check's fix, inside the turn the app follows): each rule goes to
-    // Coder's server when its card is answered, one request after the other, while the turn still runs; both are kept.
+    // TWO COMMAND ASKS IN ONE TURN. (The command ask is the browser ask's Yes and No-and-tell since the owner's approved flow
+    // video, 2026-12-12: no Always on the card, the Tools page is where a command stops asking. So a Yes saves no rule.)
     await p.fill("#cdIn", "say one and two"); await p.press("#cdIn", "Enter");
     assert.ok(await waitFor(() => turnsOf(calls).length === 3), "the third turn reached the runner");
     assert.equal(turnsOf(calls)[2].mode, "default", "Manual: its commands ask first");
     for (const n of [1, 2]) {
-      await p.waitForSelector('.cd-perm.is-live [data-perm-choice="always"]:not([disabled])', { timeout: 15000 });
-      await p.click('.cd-perm.is-live [data-perm-choice="always"]:not([disabled])');
-      assert.ok(await waitFor(() => perms.list.length === n), "rule " + n + " reached Coder's server as its card was answered");
+      await p.waitForSelector('.cd-perm.is-live [data-perm-choice="yes"]:not([disabled])', { timeout: 15000 });
+      assert.equal(await p.$('.cd-perm.is-live [data-perm-choice="always"]'), null, "no Always on the command ask " + n);
+      assert.match(await p.textContent('.cd-perm.is-live [data-perm-choice="no"]'), /No, and tell Coder what to do differently/);
+      await p.click('.cd-perm.is-live [data-perm-choice="yes"]:not([disabled])');
+      await sleep(300);
     }
     assert.ok(await waitFor(() => s.seen.length >= 6), "both commands ran and Coder is thinking");
     assert.equal(savesOf(api).filter((x) => x[2].partial !== true).length, 2, "the turn has not ended yet");
-    assert.equal(perms.list.length, 2); assert.equal(perms.most, 1, "never two requests at the same moment");
-    assert.deepEqual(perms.list.map((x) => [x[0], x[2]]), [["allow", "local-shop1"], ["allow", "local-shop1"]]);
-    assert.match(perms.list[0][1], /touch/); assert.match(perms.list[1][1], /mkdir/);
     release2();
     await p.waitForFunction(() => document.body.textContent.includes("Troisième réponse."));
     assert.ok(await waitFor(() => savesOf(api).filter((x) => x[2].partial !== true).length === 3), "the third turn was saved");
     await sleep(500);
-    assert.equal(perms.list.length, 2, "and neither is sent again when the turn ends");
+    assert.equal(perms.list.length, 0, "a Yes saves no rule");
 
     // A SCHEDULED TASK'S MODE (the code check's fix, through the one body every local turn has): a chat a task started in
     // Accept edits keeps that mode on this computer, and its next turn is sent in it; the switch names it.

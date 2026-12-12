@@ -140,6 +140,8 @@ test("AB3 browser: a sent message's picture and file are small chips above it; a
     await p.fill("#cdIn", "What is in these?");
     await p.press("#cdIn", "Enter");
     await p.waitForSelector(".cd-user .cd-user-att .cd-thumbs img");
+    // (The message shows at once, before the runner has the turn: wait for the turn itself. Flaky in a loaded full run.)
+    await p.waitForFunction(() => (window.__turns || []).length > 0);
     const turn = (await p.evaluate(() => window.__turns))[0];
     assert.equal(turn.text, "What is in these?\n\n" + "x".repeat(1200));
     assert.equal(await p.locator("#cdForm .cd-boxatt").count(), 0, "the box is empty again");

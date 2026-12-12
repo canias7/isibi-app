@@ -92,7 +92,8 @@ const shot = async (p, n) => { if (process.env.OL_SHOT) await p.screenshot({ pat
 const JS = readFileSync(join(PUB, "coder.js"), "utf8");
 
 test("OL1 source: one live line from the run start; a workflow's words; its progress is not a card in a local chat", () => {
-  assert.match(JS, /stepLiveHTML\(\(cur \|\| group\[group\.length - 1\]\)\[0\], Number\(group\[0\]\[0\]\.at\) \|\| 0\)/);
+  // (A step held under its waiting card is named instead of the step before: the flow video, 2026-12-12.)
+  assert.match(JS, /stepLiveHTML\(cur \? cur\[0\] : held \|\| group\[group\.length - 1\]\[0\], Number\(group\[0\]\[0\]\.at\) \|\| 0,/);
   assert.match(JS, /'Running workflow ' \+ wfNameOf\(e\) \+ \(cur \? ' · step '/);
   assert.match(JS, /const VERB = \{ skill: 'loaded', workflow: 'ran', connector: 'queried' \};/);
   assert.match(JS, /wfLinked\.has\(String\(e\.wfView\.runId \|\| ''\)\)\) return;/);

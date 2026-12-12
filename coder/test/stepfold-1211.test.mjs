@@ -236,7 +236,7 @@ test("SF6 the line's words as the reference app's: short counts, no names (owner
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 2 commands, created 1 file, edited 1 file, listed 2 directories, queried 2 connectors · 1 failed +8 ›"]);
     assert.equal(await p.locator(".cd-sf-sum .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
     await p.locator(".cd-sf-sum").first().click();
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Show git status Failed ›", "Wrote summary.txt +6 ›", "Edited summary.txt +2 ›", "Showed summary file ›", "Ran ls src ›", "Ran ls docs ›", "Used Linear: list issues ›", "Used Linear: search ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Showed git status Failed ›" /* (a description in the past once run: the flow video, 2026-12-12) */, "Wrote summary.txt +6 ›", "Edited summary.txt +2 ›", "Showed summary file ›", "Ran ls src ›", "Ran ls docs ›", "Used Linear: list issues ›", "Used Linear: search ›"]);
     assert.equal(await p.locator(".cd-sf-fail").evaluate((el) => getComputedStyle(el).color), "rgb(196, 60, 60)");
     assert.equal(await p.locator(".cd-todo").count(), 0, "no tasks once the turn ended");
     assert.match(await txt(p.locator(".cd-sf-file")), /^summary\.txt \+8/);

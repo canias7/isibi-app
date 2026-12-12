@@ -108,7 +108,9 @@ test("WF2 page: the skill folds to one grey line; the workflow ask's lines, Show
     await sendText(p, "Use your workflow tool to run a tiny 2-step workflow.");
     const card = p.locator(".cd-pl-wf.is-live");
     try { await card.waitFor({ timeout: 15000 }); } catch (er) { console.log("LOG:", await p.locator(".cd-log").innerText().catch(() => "?"), errors); throw er; }
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Loaded 1 skill ›"]);
+    // (While the ask waits the steps line stays live, naming the waiting step: the owner's approved flow video, 2026-12-12.)
+    assert.equal(await p.locator(".cd-sf-sum").count(), 0, "no grey summary while the ask waits");
+    assert.match(await txt(p.locator(".cd-sf-live").first()), /^Running workflow /);
     assert.equal(await p.locator(".cd-log .cd-bgmove").count(), 0, "no Run in background");
     assert.equal(await txt(card.locator(".cd-pl-t")), "Workflow Count files, then summarize Show script");
     assert.equal(await card.locator(".cd-pl-t").evaluate((el) => getComputedStyle(el).fontWeight), "600");

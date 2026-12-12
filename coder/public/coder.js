@@ -4732,7 +4732,7 @@
           const cur = group.find(([e, i]) => live(e, i));
           // (A step held under its waiting card is the one the line names: "Running the settings tests", not the step before.)
           const held = !cur && lastFlush ? S.events.slice(lastUser + 1).filter((x) => x && x.type === 'bash' && x.id && waitingIds.has(x.id) && x.by !== 'owner').pop() : null;
-          if (cur || (lastFlush && S.running)) out.push(stepLiveHTML(cur ? cur[0] : held || group[group.length - 1][0], Number(group[0][0].at) || 0, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait')));
+          if (cur || (lastFlush && S.running)) out.push(stepLiveHTML(cur ? cur[0] : held || group[group.length - 1][0], Number(group[0][0].at) || 0, !!held || (cur && stateOf(cur[0], cur[1]) === 'wait')) + group.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join(''));
           else out.push(stepFoldHTML(group, results, kindOf, (e, i) => stateOf(e, i) === 'bad'));
           group = []; if (plan) { out.push(plan); plan = ''; } return;
         }
@@ -10178,9 +10178,9 @@
       (env ? '' : nlPickHTML()) +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
-      // (ATTACHMENTS HERE TOO, the owner's approved flow video, 2026-12-12, as in a chat: the + for files and pictures, their
-      // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
       '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' + boxAttHTML() +
+        // (ATTACHMENTS HERE TOO, the owner's approved flow video, 2026-12-12, as in a chat: the + for files and pictures, their
+        // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" title="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +

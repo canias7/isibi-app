@@ -92,8 +92,9 @@ test("in the page: a row opens its diff in place, again closes it; a 30-line dif
     await page.waitForSelector("#gfApp .cd-sfd");
     assert.equal(await page.locator("#gfApp .cd-sf-file").first().getAttribute("aria-expanded"), "true");
     const box = await page.locator("#gfApp .cd-sfd").evaluate((el) => { const s = getComputedStyle(el); return { h: el.clientHeight, sh: el.scrollHeight, oy: s.overflowY, mh: s.maxHeight, r: s.borderRadius, inCard: !!el.closest(".cd-sf-files") }; });
-    assert.equal(box.mh, "240px"); assert.equal(box.oy, "auto"); assert.equal(box.r, "8px"); assert.ok(box.inCard);
-    assert.ok(box.h <= 242 && box.sh > box.h, "scrolls inside: " + JSON.stringify(box));
+    assert.equal(box.mh, "240px"); assert.equal(box.oy, "hidden"); // (10 lines, then "Show all 30 lines ⌄": the flow video, 2026-12-12)
+    assert.match(await page.textContent("#gfApp .cd-idiff-card [data-sfd-all]"), /^Show all 30 lines ⌄$/); assert.equal(box.r, "8px"); assert.ok(box.inCard);
+    assert.ok(box.h <= 242 && box.sh > box.h, "cut at 10 lines: " + JSON.stringify(box));
     const rows = await page.$$eval("#gfApp .cd-sfd-l", (a) => a.map((x) => [x.querySelector(".cd-sfd-n").textContent, x.querySelector(".cd-sfd-m").textContent, x.querySelector(".cd-sfd-t").textContent]));
     assert.equal(rows.length, 30);
     assert.deepEqual(rows[0], ["1", "+", "# Title"]);

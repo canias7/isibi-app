@@ -57,7 +57,7 @@ test("V5 the files card's diff shows 10 lines, then Show all and Show less", () 
   assert.match(PAGE, /'Show all ' \+ n \+ ' lines' \+ \(card \? ' ⌄' : ''\)/);
   assert.match(PAGE, /'Show less' \+ \(card \? ' ⌃' : ''\)/);
   assert.match(PAGE, /on\('\[data-sfd-all\]', 'click'/);
-  assert.match(CSS, /\.cd-idiff-card\.is-long:not\(\.is-all\) \.cd-sfd \{ max-height: 242px; overflow: hidden; \}/);
+  assert.match(CSS, /\.cd-idiff-card\.is-long:not\(\.is-all\) \.cd-sfd \{ max-height: 240px; overflow: hidden; \}/);
 });
 
 test("V6 the Files root is the repository's name", () => {

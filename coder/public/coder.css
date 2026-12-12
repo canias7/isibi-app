@@ -3190,7 +3190,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .gf-where svg { flex: none; width: 14px; height: 14px; display: block; }
 /* The files card's diff in place (2026-12-12): the first 10 lines (24px each), then "Show all N lines ⌄" / "Show less ⌃". */
 #gfApp .cd-idiff-card .cd-sfd { margin: 4px 10px 0; }
-#gfApp .cd-idiff-card.is-long:not(.is-all) .cd-sfd { max-height: 242px; overflow: hidden; }
+#gfApp .cd-idiff-card.is-long:not(.is-all) .cd-sfd { max-height: 240px; overflow: hidden; }
 #gfApp .cd-idiff-card.is-all .cd-sfd { max-height: none; overflow: visible; }
 #gfApp .cd-idiff-card .cd-idiff-all { display: block; width: calc(100% - 20px); margin: 0 10px 6px; padding: 7px 0; border-top: 1px solid #ece8e1; text-align: center; text-decoration: none; color: #6b6a68; font-size: 12.5px; }
 #gfApp .cd-idiff-card .cd-idiff-all:hover { color: #1f1e1d; }
