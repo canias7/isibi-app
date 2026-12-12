@@ -159,7 +159,7 @@ test("GL6 GitHub repository… lists the repos, picking one clones it here and t
     await p.waitForSelector("#cdNlForm");
     await p.waitForSelector('[data-clone="ana/blog"]');
     await p.click('[data-clone="ana/shop"]');
-    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlRepoList .is-on") || {}).textContent || ""), null, { timeout: 15000 });
+    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlGhPicked") || {}).textContent || ""), null, { timeout: 15000 });
     // (No + Repository: one chat, one repository, one branch. Owner, 2026-12-11.)
     assert.equal(await p.$("#cdNlAddRepo"), null);
     await p.fill("#cdNlIn", "HEY");
