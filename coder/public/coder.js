@@ -9834,13 +9834,52 @@
     if (st.enabled && !String(S.draft || '') && (VOICE ? VOICE.sessionsSeen() : 9) <= 3) return '<div class="cd-voiceline is-hint">hold space to speak</div>';
     return '';
   }
+  // THE NEW VOICE BUTTONS (owner's design, 2026-12-12, from the reference app): idle, a grey mic and a black voice-mode button
+  // (Send's place while the box is empty); with text, voice mode turns grey and Send shows. Recording, the row becomes
+  // ✕ (cancel) · the live waveform · m:ss · ■ (stop, words kept) · ↑ (stop and send).
+  const VBARS = 48;
+  let voiceBars = new Array(VBARS).fill(0), voiceBarAt = 0, voiceClockT = 0, voiceLiveT = 0, voiceLiveBusy = false;
+  const MIC_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   function micHTML() {
     if (!VOICE) return '';
-    const v = S.voice, rec = v.phase === 'rec', busy = v.phase === 'busy';
-    const label = rec ? 'Stop dictating' : busy ? 'Transcribing' : 'Dictate';
-    const tip = rec ? 'Stop dictating (Esc cancels)' : busy ? 'Transcribing…' : voiceSet().enabled ? 'Dictate (or ' + (voiceSet().mode === 'tap' ? 'tap' : 'hold') + ' Space)' : 'Dictate';
-    return '<button type="button" class="cd-mic' + (rec ? ' is-rec' : '') + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + label + '" aria-pressed="' + (rec ? 'true' : 'false') + '" title="' + tip + '"' + (busy ? ' disabled' : '') + '>' +
-      (rec ? '<span class="cd-mic-lvl" aria-hidden="true"><i style="--lvl:' + voiceLevel.toFixed(2) + '"></i></span>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>') + '</button>';
+    const busy = S.voice.phase === 'busy';
+    const tip = busy ? 'Transcribing…' : voiceSet().enabled ? 'Dictate (or ' + (voiceSet().mode === 'tap' ? 'tap' : 'hold') + ' Space)' : 'Dictate';
+    return '<button type="button" class="cd-mic cd-vbtn' + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + (busy ? 'Transcribing' : 'Dictate') + '" aria-pressed="false" title="' + tip + '"' + (busy ? ' disabled' : '') + '>' + MIC_SVG + '</button>';
+  }
+  function vmodeHTML() {
+    if (!VOICE) return '';
+    return '<button type="button" class="cd-vmode" id="cdVoiceMode" aria-label="Voice mode" title="Voice mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>';
+  }
+  function voiceBarsHTML() { return voiceBars.map((l) => '<i style="height:' + Math.round(12 + l * 88) + '%"></i>').join(''); }
+  /** While recording: the words heard so far (live, grey) and the recording row, in place of the box's buttons. */
+  function voiceRowHTML() {
+    if (!VOICE || S.voice.phase !== 'rec') return '';
+    return '<div class="cd-vghost" id="cdVoiceGhost" aria-live="polite">' + esc(S.voice.live || '') + '</div>' +
+      '<div class="cd-vrow" id="cdVoiceRow">' +
+      '<button type="button" class="cd-vbtn cd-vx" id="cdVoiceX" aria-label="Cancel dictation" title="Cancel (Esc)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
+      '<div class="cd-vwave" id="cdVoiceWave" aria-hidden="true">' + voiceBarsHTML() + '</div>' +
+      '<span class="cd-vtime" id="cdVoiceTime">' + VOICE.clock(voiceRec ? voiceRec.ms : 0) + '</span>' +
+      '<button type="button" class="cd-vbtn cd-vstop" id="cdMic" aria-label="Stop dictating" aria-pressed="true" title="Stop: the words stay in the box"><span aria-hidden="true"></span></button>' +
+      '<button type="button" class="cd-send cd-vsend" id="cdVoiceSend" aria-label="Stop and send" title="Stop and send">' + ICON.send + '</button></div>';
+  }
+  function voiceLevelIn(lvl) {
+    voiceLevel = lvl;
+    const now = Date.now(); if (now - voiceBarAt < 70) return; voiceBarAt = now;
+    voiceBars.push(lvl); voiceBars = voiceBars.slice(-VBARS);
+    const w = S.root && S.root.querySelector('#cdVoiceWave'); if (!w) return;
+    const kids = w.children; for (let k = 0; k < kids.length && k < voiceBars.length; k++) kids[k].style.height = Math.round(12 + voiceBars[k] * 88) + '%';
+  }
+  function voiceTimersOff() { clearInterval(voiceClockT); clearInterval(voiceLiveT); voiceClockT = 0; voiceLiveT = 0; voiceLiveBusy = false; }
+  /** LIVE WORDS (gf_voice_live): every 2 seconds the audio so far goes to /transcribe as a live update (counted once, server side). */
+  async function voiceLiveTick(rec, rid) {
+    if (voiceLiveBusy || voiceRec !== rec) return;
+    const snap = rec.snapshot(); if (!snap) return;
+    voiceLiveBusy = true;
+    const r = await call('/transcribe?s=' + snap.seconds + '&lang=' + encodeURIComponent(voiceSet().language) + '&r=' + rid + '&interim=1', { method: 'POST', raw: snap.blob }).catch(() => null);
+    voiceLiveBusy = false;
+    if (!r || r.status !== 200 || voiceRec !== rec || S.voice.phase !== 'rec' || S.voice.rid !== rid) return;
+    S.voice.live = String((r.data && r.data.text) || '').trim();
+    const g = S.root && S.root.querySelector('#cdVoiceGhost'); if (g) g.textContent = S.voice.live;
   }
   function voiceBox() { return S.root && S.root.querySelector('#cdIn'); }
   function voicePaint() { const i = voiceBox(), sel = i && document.activeElement === i ? [i.selectionStart, i.selectionEnd] : null; draw(); const n = voiceBox(); if (n && sel) { n.focus(); try { n.setSelectionRange(sel[0], sel[1]); } catch (e) { /* no cursor */ } } }
@@ -9855,27 +9894,34 @@
     if (VF.paused(Date.now())) { S.voice.err = 'Voice input is failing repeatedly and has been paused'; return voicePaint(); }
     const i = voiceBox();
     const at = i ? [i.selectionStart, i.selectionEnd] : [String(S.draft || '').length, String(S.draft || '').length];
-    S.voice = { phase: 'rec', via, err: '', kept: S.voice.kept, before: String(S.draft || ''), at, line: via === 'tap' ? '● REC · tap to send' : 'listening…' };
-    voiceLevel = 0;
-    const rec = VOICE.recorder((lvl) => { voiceLevel = lvl; const m = S.root && S.root.querySelector('.cd-mic-lvl i'); if (m) m.style.setProperty('--lvl', lvl.toFixed(2)); });
+    const rid = VOICE.recId();
+    S.voice = { phase: 'rec', via, err: '', kept: S.voice.kept, before: String(S.draft || ''), at, rid, live: '', line: via === 'tap' ? '● REC · tap to send' : via === 'hold' ? 'listening…' : '' };
+    voiceLevel = 0; voiceBars = new Array(VBARS).fill(0);
+    const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } } });
     voiceRec = rec; voicePaint();
     try { await rec.start(); } catch (e) { if (voiceRec === rec) voiceFail(String(e.message || e)); return; }
     if (voiceRec !== rec) { rec.cancel(); return; }
+    voiceClockT = setInterval(() => { const t = S.root && S.root.querySelector('#cdVoiceTime'); if (t && voiceRec === rec) t.textContent = VOICE.clock(rec.ms); }, 500);
+    if (VOICE.liveOn()) voiceLiveT = setInterval(() => voiceLiveTick(rec, rid), 2000);
     // ("It stops by itself … after 10 minutes total"; the words stay in the box, unsent.)
     voiceTimer = setTimeout(() => { if (voiceRec === rec) voiceStop({ why: 'dictation stopped at its 10m limit · text kept, Enter to send' }); }, VOICE.MAX_MS);
   }
   /** Stops and transcribes. `submit`: send when three words or more; `why`: the line to leave (a recording that stopped by itself). */
   async function voiceStop(o) {
     const rec = voiceRec; if (!rec || S.voice.phase !== 'rec') return;
-    clearTimeout(voiceTimer); voiceRec = null;
+    clearTimeout(voiceTimer); voiceTimersOff(); voiceRec = null;
     S.voice = { ...S.voice, phase: 'busy', line: 'transcribing…' }; voicePaint();
     const got = await rec.stop();
     if (S.voice.phase !== 'busy') return;
-    if (!got || !got.heard) return voiceFail('No audio detected from microphone');
+    if (!got) return voiceFail('The recording stopped unexpectedly. Try again.');
+    if (!got.heard) return voiceFail('No audio detected from microphone');
     const ac = typeof AbortController !== 'undefined' ? new AbortController() : null; voiceAbort = ac;
+    // (Never stuck on "transcribing…": the request gives up after 30 seconds.)
+    const giveUp = ac ? setTimeout(() => { try { ac.abort(); } catch (e) { /* done */ } }, 30000) : 0;
     const draftAtStop = String(S.draft || '');
-    const r = await call('/transcribe?s=' + got.seconds + '&lang=' + encodeURIComponent(voiceSet().language), { method: 'POST', raw: got.blob, ...(ac ? { signal: ac.signal } : {}) });
-    if (voiceAbort !== ac || S.voice.phase !== 'busy') return;
+    const r = await call('/transcribe?s=' + got.seconds + '&lang=' + encodeURIComponent(voiceSet().language) + (S.voice.rid ? '&r=' + S.voice.rid : ''), { method: 'POST', raw: got.blob, ...(ac ? { signal: ac.signal } : {}) }).catch(() => ({ status: 0, data: {} }));
+    clearTimeout(giveUp);
+    if (voiceAbort !== ac || S.voice.phase !== 'busy') { if (ac && ac.signal.aborted && S.voice.phase === 'busy') { voiceAbort = null; return voiceFail('Voice connection failed'); } return; }
     voiceAbort = null;
     if (r.status === 0) return voiceFail('Voice connection failed');
     if (r.status !== 200) return voiceFail((r.data && r.data.error) || 'Voice connection failed');
@@ -9890,13 +9936,13 @@
     S.voice = { phase: 'idle', via: '', err: '', line: (o && o.why) || '', kept: o && o.why ? { value: put.value, words: added } : null };
     draw();
     const i = voiceBox(); if (i) { i.value = put.value; i.focus(); i.setSelectionRange(put.pos, put.pos); }
-    if (o && o.submit && added >= 3) { S.voice.line = ''; S.voice.kept = null; send(put.value); }
+    if (o && ((o.submit && added >= 3) || (o.send && put.value.trim()))) { S.voice.line = ''; S.voice.kept = null; send(put.value); }
   }
   /** Esc or Ctrl+C: "stops the microphone, discards the transcript, and restores the prompt to what it held before". */
   function voiceCancel() {
     if (!voiceActive()) return false;
     const was = S.voice;
-    clearTimeout(voiceTimer);
+    clearTimeout(voiceTimer); voiceTimersOff();
     if (voiceRec) { voiceRec.cancel(); voiceRec = null; }
     if (voiceAbort) { try { voiceAbort.abort(); } catch (e) { /* done */ } voiceAbort = null; }
     // (A prompt edited during processing stays as it was left.)
@@ -9906,7 +9952,7 @@
     return true;
   }
   /** Sending stops a recording (the reference app: "recording also stops when you send … the prompt"). */
-  function voiceOnSend() { if (S.voice.phase === 'rec' || S.voice.phase === 'warm') { clearTimeout(voiceTimer); if (voiceRec) voiceRec.cancel(); voiceRec = null; } if (S.voice.phase !== 'busy') S.voice = { phase: 'idle', via: '', line: '', err: '', kept: null }; }
+  function voiceOnSend() { if (S.voice.phase === 'rec' || S.voice.phase === 'warm') { clearTimeout(voiceTimer); voiceTimersOff(); if (voiceRec) voiceRec.cancel(); voiceRec = null; } if (S.voice.phase !== 'busy') S.voice = { phase: 'idle', via: '', line: '', err: '', kept: null }; }
   /** Space in the box: hold mode's push-to-talk and tap mode's tap. True when the key was dictation's. */
   function voiceKey(e, input) {
     if (!VOICE || e.key !== ' ' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
@@ -9968,6 +10014,7 @@
       '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="enabled"' + (st.enabled ? ' checked' : '') + '><span><b>Dictate with Space</b> (/voice)<br>Hold Space while you speak, or tap it with the box empty. The mic button in the box works either way. Kept in this browser.</span></label>' +
       '<label class="cd-set-row"><span><b>Mode</b><br>Hold: records while Space is held. Tap: tap to start, tap again to send.</span><select data-voice-set="mode" aria-label="Voice mode"><option value="hold"' + (st.mode === 'hold' ? ' selected' : '') + '>Hold (default)</option><option value="tap"' + (st.mode === 'tap' ? ' selected' : '') + '>Tap</option></select></label>' +
       '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b> (autoSubmit)<br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="live"' + (VOICE.liveOn() ? ' checked' : '') + '><span><b>Show words while I talk</b><br>The words appear in the box as you speak. Each update is another transcription request.</span></label>' +
       '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>';
   }
   function wireVoiceSet(box) {
@@ -9978,6 +10025,7 @@
       const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
       if (f === 'enabled' && v) { const bad = await VOICE.micCheck(); if (bad) { e.target.checked = false; S.voice.err = bad; return voicePaint(); } if (!window['__gfVoiceSess']) window['__gfVoiceSess'] = VOICE.countSession(); }
       if (f === 'enabled' && !v) voiceCancel();
+      if (f === 'live') return VOICE.setLive(v);
       VOICE.save({ [f]: v });
     });
   }
@@ -9991,8 +10039,9 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
-      turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div>' +
+      turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div>' +
         '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+        (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (THE 📎 MENU, as the reference app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
         // The owner, 2026-11-29. Gloopy, and a box with no chat yet, keep the plain file picker.)
@@ -10009,7 +10058,7 @@
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
           '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" title="Queue it: it goes to ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
-          : '<button type="submit" class="cd-send" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>') +
+          : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>'))) +
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
@@ -14674,6 +14723,12 @@
     // (The mic button: click to start, click again to stop; the words go in at the cursor, unsent.)
     on('#cdMic', 'mousedown', (e) => e.preventDefault());
     on('#cdMic', 'click', () => { if (S.voice.phase === 'rec') voiceStop({}); else if (S.voice.phase === 'idle') voiceStart('button'); });
+    on('#cdVoiceX', 'mousedown', (e) => e.preventDefault());
+    on('#cdVoiceX', 'click', () => voiceCancel());
+    on('#cdVoiceSend', 'mousedown', (e) => e.preventDefault());
+    on('#cdVoiceSend', 'click', () => voiceStop({ send: true }));
+    // (Voice mode, talking back and forth, comes later: for now its button only says so. No model call.)
+    on('#cdVoiceMode', 'click', (e) => { const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
     on('#cdAttachConn', 'click', () => { S.attachMenu = false; draw(); showChatConnectors(); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });

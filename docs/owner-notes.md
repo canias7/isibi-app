@@ -5,6 +5,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: the new voice buttons in the message box
+
+- Empty box: a grey mic and, where Send goes, a black voice-mode button (wave bars). With text, voice mode turns grey and
+  Send shows. Voice mode (talking back and forth) comes later: for now its button says "Voice mode is coming soon". No AI call.
+- Pressing the mic: the row becomes X (cancel, throws it away), a live waveform from the mic's level, a timer, a square
+  (stop: the words go in the box to edit) and the send arrow (stop and send). Your typed text stays above.
+- Words while you talk: a setting, "Show words while I talk", OFF by default, because it sends the audio so far every 2
+  seconds (more transcription calls, needs your OK to turn on by default). Off, the words appear when you stop.
+- The server counts each second of one recording once, however many live updates; the daily 60-minute cap still holds.
+- Fixes: the level meter could read 0 (its audio context was never started) and throw real recordings away as "No audio
+  detected"; a recorder that breaks or never stops, or a stuck request (30 seconds), no longer leaves "transcribing…" up;
+  the desktop app's microphone check now lets an "unknown" audio request through on gofarther.dev's own page only.
+- Not checked: Cloudflare's docs don't say which audio types its Whisper takes (WebM/Opus from Chrome may or may not work);
+  it needs one real try to confirm.
+- Tests: coder/test/voice2-1212.test.mjs (with the browser, a fake microphone), desktop/test/mic.test.mjs.
+
 ## 2026-12-12: the live deploy's failed tests fixed (no change to the app)
 
 - The deploy stopped on four tests and then hung. Three tests pressed Stop while an approval window was up; the window
