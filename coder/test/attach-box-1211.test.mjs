@@ -145,7 +145,8 @@ test("AB3 browser: a sent message's picture and file are small chips above it; a
     const turn = (await p.evaluate(() => window.__turns))[0];
     assert.equal(turn.text, "What is in these?\n\n" + "x".repeat(1200));
     assert.equal(await p.locator("#cdForm .cd-boxatt").count(), 0, "the box is empty again");
-    const img = await p.$eval(".cd-user-att .cd-thumbs img", (i) => [i.getBoundingClientRect().width, i.getBoundingClientRect().height]);
+    // (Rounded: the sent message slides in over 150ms, so mid-animation the size can read 47.99998.)
+    const img = await p.$eval(".cd-user-att .cd-thumbs img", (i) => [Math.round(i.getBoundingClientRect().width), Math.round(i.getBoundingClientRect().height)]);
     assert.deepEqual(img, [48, 48]);
     assert.match(await p.textContent(".cd-user-att .cd-file-chip"), /tour-data\.csv/);
     await p.click(".cd-user-att .cd-file-chip");

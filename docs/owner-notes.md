@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: A picture-size test made steady
+
+The test that checks a sent picture is 48 by 48 now rounds the size, because the message slides in and the size can read 47.99998 mid-slide. This was the only failure blocking the deploy.
+
 ## 2026-12-12: what the flow video faked, built for real
 
 - **Recents** shows where each chat runs at the start of its row: a GitHub mark for a repository chat, a folder for the rest.
