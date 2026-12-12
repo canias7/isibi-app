@@ -79,9 +79,10 @@ const bridge = () => `(() => { window.__calls = [];
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-hk1", name: "calc", repo: "", title: "Calc", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser, W = 1280, H = 800) {
+async function site(browser, W = 1280, H = 800, init = "") {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
   await ctx.addInitScript(bridge());
+  if (init) await ctx.addInitScript(init);
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
@@ -99,6 +100,7 @@ async function site(browser, W = 1280, H = 800) {
         "GET /api/coder/projects": { projects: [{ id: "local-hk1", title: "Calc", repo: "", where: "local", computer: "vm", computerId: CID, at: Date.now() }, ...Array.from({ length: 30 }, (_, k) => ({ id: "local-x" + k, title: "Say hi in one short line " + k, repo: "", where: "local", computer: "vm", computerId: CID, at: Date.now() - (k + 1) * 60000 }))] },
         ["GET " + P]: { project: LOCALP, events: [{ type: "user", text: "Calc" }, { type: "done", text: "Looked at cart.js." }], messages: [{ role: "user", content: "Calc" }, { role: "assistant", content: "Looked." }], queue: [] },
         "GET /api/coder/settings": { prefs: {} },
+        "DELETE /api/coder/profile/photo": { ok: true },
         "GET /api/coder/connectors": { connectors: [] },
       };
       return j(API[m + " " + u.pathname] || {});
@@ -133,8 +135,8 @@ const geo = (p) => p.evaluate(() => {
     logOver: (() => { const l = document.querySelector("#cdLog"); return l.scrollWidth - l.clientWidth; })(),
   };
 });
-async function twoTurns(browser, W, H) {
-  const s = await site(browser);
+async function twoTurns(browser, W, H, init) {
+  const s = await site(browser, 1280, 800, init);
   if (W < 1280) { await s.p.setViewportSize({ width: W, height: H }); await s.p.waitForTimeout(300); }
   await s.p.locator(".cd-ai", { hasText: "Looked at cart.js" }).waitFor();
   await sendText(s.p, "Make hello.txt and save todos in JSON.");
@@ -201,6 +203,23 @@ test("AV3 phone width: 24px avatars, no sideways scroll", skip, async () => {
     for (const a of g.logos) assert.equal(Math.round(a.svg.w), 24);
     assert.equal(g.over, 0); assert.ok(g.logOver <= 0, "chat has no sideways scroll");
     await shot(p, "avatars-phone.png");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("AV4 your photo (window.gfProfile) shows beside your messages; removing it repaints them with your letter at once", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+    const init = "try { localStorage.setItem('gf_profile_v1', JSON.stringify({ email: 'ana@test.dev', name: 'ana', photo: '" + PNG + "', photoAt: 1 })); } catch (e) {}";
+    const { p, errors } = await twoTurns(browser, 1280, 800, init);
+    assert.equal(await p.locator(".cd-uav img.gf-pav-img").count(), 2, "your photo by each message");
+    assert.equal(await p.locator(".cd-uav").first().evaluate((n) => n.classList.contains("gf-pav")), true);
+    const sz = await p.locator(".cd-uav").first().evaluate((n) => [n.getBoundingClientRect().width, getComputedStyle(n).borderTopLeftRadius]);
+    assert.equal(Math.round(sz[0]), 30); assert.equal(sz[1], "50%");
+    await shot(p, "avatars-photo.png");
+    await p.evaluate(() => window.gfProfile.removePhoto());
+    await p.waitForFunction(() => document.querySelectorAll(".cd-uav img").length === 0 && [...document.querySelectorAll(".cd-uav")].every((n) => n.textContent === "A"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

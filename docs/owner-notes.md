@@ -11,7 +11,14 @@ log (81,000 lines) is in git history.
 - Your messages now sit on the right, with your round picture beside them (the same one as at the bottom of the sidebar: your photo, or your first letter). The "Just now" line and copy button sit under the message, on the right.
 - Each of Coder's replies starts with its round </_ logo on the left, once per reply; the steps, words, files card and thumbs of that reply line up after it. The newest reply's logo waves while Coder works, like the one at the top left. Gloopy's tab shows Gloopy's own picture there.
 - On a phone the pictures are smaller (24 px) and nothing scrolls sideways. Nothing else changed: the permission window, the Thinking line, the steps line and the voice box are as before.
+- Your picture comes from the same place as the sidebar and Settings (your photo, or your letter), and changes beside every message as soon as you change it.
 - Tests: coder/test/avatars-1212.test.mjs.
+## 2026-12-12: Change photo and Edit name on Profile
+
+Settings > Profile now has "Edit name", "Change photo" and "Remove photo". The photo is cut to a square and made small
+(256 by 256, under 60 KB) on your device, then kept on your account (only you can see it). The name you type shows instead
+of the sign-in name; sign-in itself is not changed. The sidebar's avatar and name at the bottom show the same photo and
+name. If the photo can't load (offline), the first letter shows instead. Tests: `coder/test/profile-1212.test.mjs`.
 
 ## 2026-12-12: two test fixes after the voice change
 

@@ -3309,3 +3309,17 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-aav > svg { left: -32px; width: 24px; height: 24px; }
   #gfApp .cd-aav-g > svg { left: -30px; }
 }
+/* CHANGE PHOTO AND EDIT NAME (owner, 2026-12-12): the avatar's photo (public/profile.js), the name box and the links. */
+#gfApp .cd-set-av { overflow: hidden; }
+#gfApp .cd-set-profile .cd-set-who { align-items: flex-start; }
+#gfApp .cd-set-profile .cd-set-av { width: 56px; height: 56px; font-size: 22px; }
+#gfApp .cd-set-whot { gap: 2px; flex: 1; }
+#gfApp .cd-set-acts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+#gfApp .cd-set-link { border: 0; background: none; padding: 0; font: inherit; font-size: 13.5px; color: #1f1e1d; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+#gfApp .cd-set-link:disabled { color: #8a857c; cursor: default; }
+#gfApp .cd-set-link[hidden] { display: none; }
+#gfApp .cd-set-namebox { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#gfApp .cd-set-namebox input { flex: 1 1 160px; min-width: 0; font: inherit; font-size: 15px; padding: 6px 10px; border: 1px solid #dcd8d0; border-radius: 8px; background: #fff; color: #1f1e1d; }
+#gfApp .cd-set-mini { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+#gfApp .cd-set-mini-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
+#gfApp .cd-set-err { color: #b3261e; font-size: 13px; margin-top: 6px; }

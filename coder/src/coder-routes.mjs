@@ -33,6 +33,7 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
 import { resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
@@ -1948,6 +1949,8 @@ export async function handleCoder(request, env, ctx, deps) {
     return json({ error: "not found" }, 404);
   }
 
+  // THE PROFILE'S OWN NAME AND PHOTO (owner, 2026-12-12; src/coder-profile.mjs): the signed-in user's own, nobody else's.
+  if (parts[0] === "profile" && parts.length <= 2) return profileRoute(request, bucket, uid, parts);
   // THE MODEL LIST AND THE USER'S PICK (kept on their account).
   if (parts[0] === "settings") {
     const saved = await getJson(bucket, settingsKey(uid), {});

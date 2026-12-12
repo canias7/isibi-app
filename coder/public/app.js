@@ -74,8 +74,11 @@
     $('gfGate').hidden = true;
     $('gfShell').hidden = false;
     const mail = window.Auth.email();
-    $('gfEmail').textContent = mail.split('@')[0] || mail;
-    $('gfMeAv').textContent = (mail[0] || '?').toUpperCase();
+    // THE FOOTER'S NAME AND AVATAR (2026-12-12): from window.gfProfile, the one source (the photo when there is one).
+    const meFoot = () => { const P = window.gfProfile; if (!P) { $('gfEmail').textContent = mail.split('@')[0] || mail; $('gfMeAv').textContent = (mail[0] || '?').toUpperCase(); return; } $('gfEmail').textContent = P.get().name; P.paint($('gfMeAv')); };
+    meFoot();
+    addEventListener('gf-profile', meFoot);
+    if (window.gfProfile) window.gfProfile.load();
     $('gfTabGloopy').innerHTML = window.gloopyHTML(34);
     // CODER'S LOGO, </_ (the owner, 2026-12-12; the typewriter before), in place of the laptop emoji.
     if (window.coderLogoHTML) $('gfTabCoder').innerHTML = window.coderLogoHTML(34);
