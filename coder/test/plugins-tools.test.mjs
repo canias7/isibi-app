@@ -349,6 +349,8 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     await page.click('.cd-page-back');
     // Skills: the repository's, saved, plugins' and ones to add.
     await page.click("#cdSidePlugins");
+    // (Since 2026-12-12 the sidebar's Plugins opens the Plugins page on its Plugins tab; Skills is its second tab.)
+    await page.click('[data-hub-tab="skills"]');
     // (The Skills page like Connectors since 2026-12-05: Yours with each skill's source, Discover with Add.)
     await page.waitForSelector(".sk [data-sk-open='docs-writer:changelog']");
     const txt = await page.textContent(".sk");
@@ -371,6 +373,7 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-plugins-dark.png") });
     await page.click('.cd-page-back');
     await page.click("#cdSidePlugins");
+    await page.click('[data-hub-tab="skills"]');
     await page.waitForSelector(".sk [data-sk-open]");
     // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
     assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(43, 42, 39)");

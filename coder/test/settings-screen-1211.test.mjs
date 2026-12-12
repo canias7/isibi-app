@@ -19,7 +19,8 @@ test("settings: the account pop-up, More and Plugins' drop-down are gone; no Del
   assert.doesNotMatch(js, /cdSideMore|SIDE_MORE|SIDE_PLUGINS|sidePlugins|gf-sinfo/);
   assert.doesNotMatch(js + app, /Delete account/);
   assert.match(js, /\['Account', \[\['profile', 'Profile'/);
-  assert.match(js, /\['Connections', \[\['github', 'GitHub', 'github'\], \['connectors', 'Connectors', 'connectors'\]\]\]/);
+  // (Connectors left Settings on 2026-12-12: only the Plugins page's Connectors tab.)
+  assert.match(js, /\['Connections', \[\['github', 'GitHub', 'github'\]\]\]/);
 });
 
 test("settings: every section's address and the old ones are served the app", () => {
@@ -80,7 +81,7 @@ test("settings: gear opens Profile full page; menu moves between sections with a
     assert.equal((await page.textContent(".cd-set-title")).trim(), "Profile");
     assert.equal((await page.textContent(".cd-set-item.on")).trim(), "Profile");
     assert.deepEqual(await page.$$eval(".cd-set-group", (x) => x.map((y) => y.textContent)), ["Account", "App", "Connections"]);
-    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((y) => y.textContent)), ["Profile", "Notifications", "General", "Appearance", "Tools & permissions", "Memory", "GitHub", "Connectors"]);
+    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((y) => y.textContent)), ["Profile", "Notifications", "General", "Appearance", "Tools & permissions", "Memory", "GitHub"]);
     assert.equal(await page.textContent("#cdSetName"), "Ana Silva");
     assert.equal(await page.textContent("#cdSetMail"), "ana@test.dev");
     assert.equal(await page.textContent("#cdSetProv"), "Google");
@@ -127,7 +128,7 @@ test("settings: old addresses redirect to sections; Plugins opens Skills; Sign o
     const { page, errors } = await openApp(browser, "/tools");
     await page.waitForSelector(".cd-set-page .cd-tools .cd-tl-row", { timeout: 15000 });
     assert.equal(at(page), "/settings/tools");
-    for (const [from, to, sel] of [["/memory", "/settings/memory", ".cd-memory"], ["/connectors", "/settings/connectors", ".cx"], ["/settings", "/settings/profile", ".cd-set-profile"], ["/notifications", "/settings/notifications", ".cd-notify"], ["/permission-rules", "/settings/tools", ".cd-tools"]]) {
+    for (const [from, to, sel] of [["/memory", "/settings/memory", ".cd-memory"], ["/settings", "/settings/profile", ".cd-set-profile"], ["/notifications", "/settings/notifications", ".cd-notify"], ["/permission-rules", "/settings/tools", ".cd-tools"]]) {
       await page.goto("https://gofarther.test" + from, { waitUntil: "domcontentloaded" });
       await page.waitForSelector(".cd-set-page " + sel, { timeout: 15000 });
       assert.equal(at(page), to, from);
@@ -136,7 +137,11 @@ test("settings: old addresses redirect to sections; Plugins opens Skills; Sign o
     await page.click(".cd-set-back");
     await page.waitForFunction(() => !document.querySelector(".cd-page"));
     await page.click("#cdSidePlugins");
-    await page.waitForSelector(".cd-page .sk");
+    // (Since 2026-12-12: the Plugins page on its Plugins tab; /connectors now opens its Connectors tab, pluginstabs-1212.)
+    await page.waitForSelector(".cd-page .pgx");
+    assert.equal(at(page), "/plugins");
+    await page.click('[data-hub-tab="skills"]');
+    await page.waitForSelector(".cd-page .sk [data-sk-open]");
     assert.equal(at(page), "/plugins/skills");
     await page.click("#gfGear");
     await page.click('.cd-set-item[data-set="appearance"]');

@@ -176,7 +176,7 @@ test("LO6 browser: after Disconnect GitHub nothing on the page asks to connect i
   assert.equal(await p.$('[data-row="github"]'), null);
   assert.ok(await p.$("#cxGhRow #cxGhConnect"));
   await shot(p, "2-github-after-disconnect-connectors");
-  await p.click(".cd-set-back"); // (the settings screen's way out, 2026-12-11)
+  await p.click(".cd-page-back"); // (Connectors is the Plugins page's tab since 2026-12-12)
   await p.waitForSelector(".cx", { state: "detached" });
   // The app itself: the chat, then New chat, with the sidebar live and no Connect GitHub anywhere.
   await p.waitForSelector("#cdSideNew:not([disabled])");

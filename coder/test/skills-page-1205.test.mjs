@@ -66,6 +66,7 @@ async function openSkills(page) {
   await page.waitForSelector("#gfApp .cd-msg, #gfApp .cd-log", { timeout: 15000 });
   await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
   await page.click("#cdSidePlugins");
+  await page.click('[data-hub-tab="skills"]');
   await page.waitForSelector(".sk [data-sk-open='standup']");
 }
 
@@ -168,13 +169,13 @@ test("page in Chromium: the Skills page (tabs, search, one line with …, source
     assert.equal(await left(), l1);
     // Connectors: the same, between a short Yours and a long Discover.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
-    await page.waitForSelector(".cd-page[data-page='connectors'] .cx [data-tab='discover']");
-    const cl = () => page.$eval(".cd-page[data-page='connectors'] .cx-in", (e) => Math.round(e.getBoundingClientRect().left));
+    await page.waitForSelector(".cd-page[data-page='pconnectors'] .cx [data-tab='discover']");
+    const cl = () => page.$eval(".cd-page[data-page='pconnectors'] .cx-in", (e) => Math.round(e.getBoundingClientRect().left));
     const c1 = await cl();
     await shot(page, "07-connectors-yours.png");
     await page.click(".cx [data-tab='discover']");
     await page.waitForSelector(".cx [data-act='connect']");
-    assert.ok(await page.$eval(".cd-page .cd-set-main", (e) => e.scrollHeight > e.clientHeight), "Discover is long enough to scroll"); // (the settings screen scrolls its middle, 2026-12-11)
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll(".cd-page, .cd-page .cx")].some((e) => e.scrollHeight > e.clientHeight)), "Discover is long enough to scroll"); // (the Plugins page's Connectors tab since 2026-12-12)
     assert.equal(await cl(), c1);
     await shot(page, "08-connectors-discover.png");
     assert.deepEqual(errors, []);

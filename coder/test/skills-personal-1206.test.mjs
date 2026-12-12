@@ -124,6 +124,7 @@ async function openPage(browser, { saved, running }) {
   await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
   await page.click("#cdSidePlugins");
+  await page.click('[data-hub-tab="skills"]');
   await page.waitForSelector(".sk [data-sk-open='standup']");
   return { page, errors };
 }

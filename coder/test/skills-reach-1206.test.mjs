@@ -231,6 +231,7 @@ test("page in Chromium: Add and Remove on the Skills page refresh the chat's / l
   try {
     const { page, errors } = await openChat(browser);
     await page.click("#cdSidePlugins");
+    await page.click('[data-hub-tab="skills"]');
     await page.click(".sk [data-tab='discover']");
     await page.waitForSelector(".sk [data-sk='add'][data-sk-name='explain-code']");
     // The runner now names it too (the account's skills reach it).
@@ -238,20 +239,21 @@ test("page in Chromium: Add and Remove on the Skills page refresh the chat's / l
     const before = await asks(page);
     await page.click(".sk [data-sk='add'][data-sk-name='explain-code']");
     await page.waitForFunction((n) => window.__calls.filter((c) => /skills=1/.test(c[1] || "")).length > n, before);
-    await page.click(".sk [data-sk='close']");
+    await page.click("[data-hub='close']");
     await page.waitForSelector(".sk", { state: "detached" });
     await typeSlash(page, "expl");
     await page.waitForFunction(() => /SAVEDMARK/.test(document.body.textContent || ""));
     // Removed: gone from the list after the page's refresh.
     await page.fill("#cdIn", "");
     await page.click("#cdSidePlugins");
+    await page.click('[data-hub-tab="skills"]');
     await page.waitForSelector(".sk [data-sk-open='explain-code']");
     await page.click(".sk [data-sk-open='explain-code']");
     await page.evaluate(() => { window.__skills = window.__skills.filter((s) => s.name !== "explain-code"); });
     const b2 = await asks(page);
     await page.click(".sk [data-sk='remove']");
     await page.waitForFunction((n) => window.__calls.filter((c) => /skills=1/.test(c[1] || "")).length > n, b2);
-    await page.click(".sk [data-sk='close']");
+    await page.click("[data-hub='close']");
     await page.waitForSelector(".sk", { state: "detached" });
     await page.fill("#cdIn", "/explain-code x");
     await page.press("#cdIn", "Enter");
@@ -278,12 +280,13 @@ test("page in Chromium: the Skills page shows the skill files that did not load;
     const { page, errors } = await openChat(browser, { scale: 2 });
     await page.evaluate(() => { window.__issues = ["Skill name refused: \"bad\\u200bname\" (it holds a zero-width, control or direction-changing character) in /home/ana/shop4/.coder/skills/bad\u200bname/SKILL.md", "Two skills are named fmt: /home/ana/shop4/.coder/skills/fmt/SKILL.md and /home/ana/shop4/.coder/commands/fmt.md. The first one is used."]; });
     await page.click("#cdSidePlugins");
+    await page.click('[data-hub-tab="skills"]');
     await page.waitForSelector(".sk .sk-issue");
     const notes = await page.$$eval(".sk .sk-issue", (r) => r.map((e) => e.textContent));
     assert.equal(notes.length, 2);
     assert.match(notes[1], /Two skills are named fmt/);
     await page.screenshot({ path: new URL("../../docs/screens/skills-match-1209-skills-page.png", import.meta.url).pathname });
-    await page.click(".sk [data-sk='close']");
+    await page.click("[data-hub='close']");
     await page.waitForSelector(".sk", { state: "detached" });
     await page.fill("#cdIn", "/nosuchthing tidy the readme");
     await page.press("#cdIn", "Enter");
