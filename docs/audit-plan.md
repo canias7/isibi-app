@@ -5,8 +5,10 @@ and deployed, on a stronger model.
 
 ## Goal
 
-Find every bug in Coder's page (`coder/public/`), the desktop app's side of it
-(`coder/desktop/`) and the phone app (`coder/mobile/`), with dropped messages first.
+Find every bug in Coder's page (`coder/public/`) and the desktop app's side of it
+(`coder/desktop/`), with dropped messages first.
+
+Left out (owner, 2026-12-12): the phone app, Remote Control and Gloopy.
 Each bug comes with a recording or a test that shows it, then gets fixed with a test.
 
 ## How we test
@@ -17,7 +19,6 @@ Each bug comes with a recording or a test that shows it, then gets fixed with a 
   2. Frame-by-frame differences, which flag flicker, jumps and text that vanishes.
   3. A log from inside the page: every message received, every redraw, layout shift,
      scroll jump and timer value, checked against rules.
-- Phone size (390x844) as well as desktop size.
 
 ## Areas, in order
 
@@ -43,7 +44,6 @@ Each bug comes with a recording or a test that shows it, then gets fixed with a 
 9. **Errors and edge cases.** Signed out mid-chat, the Worker down, Grok errors, huge files,
    huge outputs, very long chats (speed), empty states.
 10. **Speed.** Start-up time, opening a long chat, typing lag, memory after an hour.
-11. **Phone app.** The same flows at phone size; keyboard covering the box; switching apps.
 
 ## Output
 
