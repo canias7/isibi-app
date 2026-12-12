@@ -5,6 +5,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: new logo, </_
+
+- Coder's logo is now the one you picked (idea 21): the code symbol </_ in a bold monospace, white on a near-black
+  rounded square. It is drawn as shapes, not typed text, so it looks the same on every computer and still reads at 16 px.
+- It is in the sidebar's top-left, next to the chat's name in the title bar, in the empty chat, on the sign-in card and
+  top bar, on the Docs page and the apps' offline pages, as the browser tab's icon and the home-screen icon, and as the
+  Mac/Windows app icon and the iPhone/Android app icons and splash screens (all made from one SVG,
+  coder/public/icons/coder-logo.svg). It does not move. The typewriter stays only as the new-chat page's toy.
+- In the Dark theme the tile stays dark, with a faint light edge so it doesn't vanish.
+- Tests: logo-1212 (new), coder-logo and the phone app's icon test updated.
+
 ## 2026-12-12: no time line or Changes box, live steps open, bigger browser, preview row, gap fix, tests
 
 - The grey "218s · ↓ 2.1k tokens" line over the message box is gone (and "Writing · …"), with no empty room kept for it,

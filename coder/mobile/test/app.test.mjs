@@ -17,10 +17,10 @@ test("M1 the app opens gofarther.dev, says it is the app, keeps GitHub's sign-in
   for (const v of Object.values({ ...pkg.dependencies, ...pkg.devDependencies })) assert.match(v, /^\d+\.\d+\.\d+$/, "exact versions");
 });
 
-test("M2 the Android and iPhone projects are named Go Farther and use the GF icons", () => {
+test("M2 the Android and iPhone projects are named Go Farther and use the </_ icons (2026-12-12; GF before)", () => {
   assert.match(read("android/app/src/main/res/values/strings.xml"), /<string name="app_name">Go Farther<\/string>/);
   assert.match(read("ios/App/App/Info.plist"), /<key>CFBundleDisplayName<\/key>\s*<string>Go Farther<\/string>/);
-  assert.match(read("android/app/src/main/res/values/ic_launcher_background.xml"), /#0D1B2A/);
+  assert.match(read("android/app/src/main/res/values/ic_launcher_background.xml"), /#1F1E1C/);
   assert.deepEqual(png("ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"), [1024, 1024]);
   assert.deepEqual(png("android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"), [192, 192]);
   // The iPhone icon has no see-through parts (Apple refuses those).
