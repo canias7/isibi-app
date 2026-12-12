@@ -26,10 +26,10 @@ const draftTo = (p, k) => p.evaluate((t) => window.__draftTo(t), words.slice(0, 
 // (Through the two steps, to where Coder starts writing.)
 async function toWriting(p) {
   await send(p);
-  await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
+  await p.locator(".cd-sf-live:not(.cd-thinkline)").waitFor({ timeout: 15000 });
   await p.evaluate(() => window.__next());
   await p.evaluate(() => window.__next());
-  await p.waitForFunction(() => /Writing summary/.test((document.querySelector(".cd-sf-live") || {}).textContent || ""), null, { timeout: 15000 });
+  await p.waitForFunction(() => /Writing summary/.test((document.querySelector(".cd-sf-live:not(.cd-thinkline)") || {}).textContent || ""), null, { timeout: 15000 });
 }
 
 for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
@@ -71,7 +71,7 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
       assert.ok(ms < 250, "shown at once: " + ms + " ms");
       const mine = await p.evaluateHandle(() => [...document.querySelectorAll(".cd-log .cd-user")].pop());
       assert.equal(await p.evaluate((n) => n.classList.contains("cd-user-in") && getComputedStyle(n).animationName, mine), "cd-user-in");
-      await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
+      await p.locator(".cd-sf-live:not(.cd-thinkline)").waitFor({ timeout: 15000 });
       await p.evaluate(() => window.__next());
       await draftTo(p, 12);
       await p.locator("#cdDraft").waitFor({ timeout: 5000 });
@@ -114,7 +114,7 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
     try {
       await p.evaluate(PROBE);
       await send(p);
-      await p.locator(".cd-sf-live [data-work-from]").first().waitFor({ timeout: 5000 }); // (the steps line's timer: the line over the box is gone, 2026-12-12)
+      await p.locator(".cd-sf-live:not(.cd-thinkline) [data-work-from]").first().waitFor({ timeout: 5000 }); // (the steps line's timer: the line over the box is gone, 2026-12-12)
       for (let i = 0; i < 2; i++) { await p.waitForTimeout(900); await p.evaluate(() => window.__next()); }
       for (let k = 3; k <= 30; k += 3) { await draftTo(p, k); await p.waitForTimeout(100); }
       await p.waitForTimeout(1200);

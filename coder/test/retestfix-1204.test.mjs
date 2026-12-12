@@ -270,8 +270,8 @@ test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window 
     const pid = await p.getAttribute(".cd-pl.is-live", "data-perm");
     await shot(p, "1a-card-waiting");
 
-    // STOP.
-    await p.click("#cdStop");
+    // STOP. (The window covers the page by design, so Stop is pressed by script: the Stop logic is what is tested.)
+    await p.$eval("#cdStop", (b) => b.click());
     await p.waitForFunction(() => !document.querySelector("#cdStop") && [...document.querySelectorAll(".cd-localnote, .cd-note, #gfApp *")].some((x) => x.children.length === 0 && x.textContent.trim() === "Stopped."), null, { timeout: 20000 });
     assert.deepEqual(await liveCards(p), NONE_LIVE, "no live card, no buttons, nothing waits");
     assert.equal(await p.locator('.cd-permmodal, .cd-pl[data-perm="' + pid + '"]').count(), 0, "the window closed; nothing stays in the chat");
@@ -330,7 +330,7 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
   assert.equal((await liveCards(p)).live, 2);
   // (The old card is not live while this turn runs: its buttons were back in the re-test.)
   assert.equal(await p.locator('[data-perm-pid="old1"]').count(), 0);
-  await p.click("#cdStop");
+  await p.$eval("#cdStop", (b) => b.click()); // (the window covers Stop by design)
   await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
   assert.deepEqual(await liveCards(p), NONE_LIVE);
   assert.match(await p.textContent(".cd-qline"), /Stopped/, "the question card, one line (2026-12-11)");

@@ -252,7 +252,9 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     a = await openApp(browser, [...base, { type: "bash", id: "x1", tool: "worktree", verb: "Removed the worktree", command: "remove" }, card, { type: "permanswer", pid: "p1", choice: "no" }, { type: "result", id: "x1", code: 0, output: "Exited", label: "Left the worktree (kept)" }, { type: "worktree", name: "", branch: "", path: "" }, { type: "answer", text: "Kept it." }]);
     assert.equal((await a.page.locator(".cd-head .cd-branch").first().innerText()).trim(), "coder/c1");
     assert.equal(await a.page.locator(".cd-head .cd-wt-tag").count(), 0);
-    assert.match(await a.page.locator(".cd-pl.is-done").first().innerText(), /Kept · the worktree stays on disk/);
+    // (Since asks became a centred window, an answered ask leaves no card in the chat, only its step.)
+    assert.equal(await a.page.locator('.cd-pl[data-perm="p1"], .cd-permmodal').count(), 0);
+    assert.match(await a.page.locator("#cdLog").innerText(), /Did 3 steps/); // (the keep step is in the folded list)
     await shot(a.page, "after");
     assert.deepEqual(a.errors, []);
     await a.ctx.close();
