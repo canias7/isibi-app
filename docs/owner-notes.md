@@ -6,6 +6,13 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-12: Change photo and Edit name on Profile
+
+Settings > Profile now has "Edit name", "Change photo" and "Remove photo". The photo is cut to a square and made small
+(256 by 256, under 60 KB) on your device, then kept on your account (only you can see it). The name you type shows instead
+of the sign-in name; sign-in itself is not changed. The sidebar's avatar and name at the bottom show the same photo and
+name. If the photo can't load (offline), the first letter shows instead. Tests: `coder/test/profile-1212.test.mjs`.
+
 ## 2026-12-12: two test fixes after the voice change
 
 - The deploy stopped on two tests. One checked the message box's code word for word and didn't know the new recording state. The other gave Stop 10 seconds to clear and sometimes needed longer on GitHub's machines; it now waits up to 25. The app is unchanged.

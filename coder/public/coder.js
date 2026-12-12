@@ -1717,20 +1717,41 @@
     return { wrap, box, close };
   }
   const SET_PROVIDER = { email: 'Email', google: 'Google', github: 'GitHub', apple: 'Apple' };
+  // CHANGE PHOTO AND EDIT NAME (owner, 2026-12-12): the avatar and name come from window.gfProfile (public/profile.js), the
+  // one source the sidebar footer uses too; both change at once, before the account answers, and go back on an error.
   async function showProfile() {
     if (!ghKnown() || ghStale()) await ghEnsure().catch(() => {});
     const { wrap, box, close } = setSection('Profile', 'cd-set-profile');
-    PAGE.mount(wrap, 'profile', () => close());
+    const P = window.gfProfile;
+    const onProf = () => { if (!wrap.isConnected) { removeEventListener('gf-profile', onProf); return; } if (!editing) paint(); else paintWho(); };
+    addEventListener('gf-profile', onProf);
+    PAGE.mount(wrap, 'profile', () => { removeEventListener('gf-profile', onProf); close(); });
     const A = window.Auth || {};
     const mail = (A.email && A.email()) || '';
-    const name = (A.name && A.name()) || mail.split('@')[0] || mail;
+    const signName = (A.name && A.name()) || mail.split('@')[0] || mail;
+    const who = () => (P ? P.get() : { name: signName, photoUrl: '', letter: (signName[0] || mail[0] || '?').toUpperCase(), email: mail });
     const prov = (A.provider && A.provider()) || '';
     const gh = S.github && S.github.connected ? S.github.login || '' : null;
-    let out = false;
+    let out = false, editing = false, err = '', busy = '';
+    const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
+    const paintWho = () => {
+      const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);
+      const rm = box.querySelector('#cdSetPhotoRm'); if (rm) rm.hidden = !who().photoUrl;
+    };
     const paint = () => {
+      const w = who();
       box.innerHTML =
-        '<div class="cd-set-card cd-set-who"><span class="cd-set-av" aria-hidden="true">' + esc((name[0] || mail[0] || '?').toUpperCase()) + '</span>' +
-          '<span class="cd-set-whot"><b id="cdSetName">' + esc(name) + '</b><span id="cdSetMail">' + esc(mail) + '</span></span></div>' +
+        '<div class="cd-set-card cd-set-who">' + avHTML() +
+          '<span class="cd-set-whot">' + (editing
+            ? '<span class="cd-set-namebox"><input type="text" id="cdSetNameIn" maxlength="40" aria-label="Name" autocomplete="name" value="' + esc(w.name) + '"><button type="button" class="cd-set-mini cd-set-mini-dark" id="cdSetNameOk">Save</button><button type="button" class="cd-set-mini" id="cdSetNameNo">Cancel</button></span>'
+            : '<b id="cdSetName">' + esc(w.name) + '</b>') +
+          '<span id="cdSetMail">' + esc(mail) + '</span>' +
+          (P ? '<span class="cd-set-acts">' + (editing ? '' : '<button type="button" class="cd-set-link" id="cdSetNameEd">Edit name</button>') +
+            '<button type="button" class="cd-set-link" id="cdSetPhoto"' + (busy ? ' disabled' : '') + '>' + (busy === 'photo' ? 'Saving photo…' : 'Change photo') + '</button>' +
+            '<button type="button" class="cd-set-link" id="cdSetPhotoRm"' + (w.photoUrl ? '' : ' hidden') + (busy ? ' disabled' : '') + '>Remove photo</button>' +
+            '<input type="file" id="cdSetPhotoIn" accept="image/jpeg,image/png,image/webp" hidden></span>' : '') +
+          (err ? '<span class="cd-set-err" id="cdSetErr" role="alert">' + esc(err) + '</span>' : '') +
+          '</span></div>' +
         '<div class="cd-set-card cd-set-rows">' +
           '<div class="cd-set-kv"><span>Signed in with</span><b id="cdSetProv">' + esc(SET_PROVIDER[prov] || 'Email') + '</b></div>' +
           '<div class="cd-set-kv"><span>GitHub</span>' + (gh !== null ? '<b class="cd-set-ok" id="cdSetGhLogin">Connected as ' + esc(gh) + '</b>' : '<b class="cd-set-no" id="cdSetGhLogin">Not connected</b>') + '</div>' +
@@ -1738,8 +1759,39 @@
         '</div>' +
         '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
       box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
+      if (!P) return;
+      const $q = (id) => box.querySelector('#' + id);
+      if ($q('cdSetNameEd')) $q('cdSetNameEd').onclick = () => { editing = true; err = ''; paint(); const i = $q('cdSetNameIn'); i.focus(); i.select(); };
+      if (editing) {
+        const save = async () => {
+          const v = $q('cdSetNameIn').value;
+          if (!v.trim()) { err = 'Type a name, 1 to 40 characters.'; paint(); $q('cdSetNameIn').focus(); return; }
+          editing = false; err = '';
+          const r = await P.setName(v);
+          if (!r.ok) { err = r.error; editing = true; }
+          if (wrap.isConnected) { paint(); if (editing) { const i = $q('cdSetNameIn'); i.value = v; i.focus(); } }
+        };
+        $q('cdSetNameOk').onclick = save;
+        $q('cdSetNameNo').onclick = () => { editing = false; err = ''; paint(); };
+        $q('cdSetNameIn').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editing = false; err = ''; paint(); } };
+      }
+      $q('cdSetPhoto').onclick = () => $q('cdSetPhotoIn').click();
+      $q('cdSetPhotoIn').onchange = async (e) => {
+        const f = e.currentTarget.files && e.currentTarget.files[0]; if (!f) return;
+        busy = 'photo'; err = ''; paint();
+        const r = await P.setPhoto(f);
+        busy = ''; err = r.ok ? '' : r.error;
+        if (wrap.isConnected) paint();
+      };
+      $q('cdSetPhotoRm').onclick = async () => {
+        busy = 'rm'; err = ''; paint();
+        const r = await P.removePhoto();
+        busy = ''; err = r.ok ? '' : r.error;
+        if (wrap.isConnected) paint();
+      };
     };
     paint();
+    if (P) P.load();
   }
   const THEMES = [['light', 'Light', ''], ['dark', 'Dark', '']];
   function showAppearance() {
