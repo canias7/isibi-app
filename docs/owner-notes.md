@@ -22,6 +22,10 @@ log (81,000 lines) is in git history.
 - **A sent message** shows a chip for each attachment (picture, file, Pasted text) above the bubble, with only your words
   inside; a click on a chip opens its preview.
 
+## 2026-12-12: Saved the approved target video
+
+The video of how Coder should work (pick repo, then branch, send, steps lines, panes, attachments) is saved in `docs/target/`. Every test from now on records the real app and compares it to this video.
+
 ## 2026-12-12: the deploy's failed tests fixed
 
 - **Line comments in diffs removed** (owner, 2026-12-12: "only the changes, no comments"): no hover +, comment box, chips,
