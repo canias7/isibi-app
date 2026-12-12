@@ -7,6 +7,11 @@ log (81,000 lines) is in git history.
 
 
 
+
+## 2026-12-12: one more timing test
+
+- When you press No on an ask and then Stop right away, the ask is saved either as No or as stopped, depending on which reaches Coder first. A test expected only one of them; it now accepts either. The app is unchanged.
+
 ## 2026-12-12: lost taps on the phone's remote chat, and one more test fix
 
 - On the phone, a chat on your computer is checked every 1.5 seconds while Coder works, and each check rebuilt the whole screen. A tap that landed just as it was rebuilt (pressed on the old Send button, let go on the new one) was lost, so a message could fail to send. The screen is now only rebuilt when something on it changed.
