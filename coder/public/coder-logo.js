@@ -74,11 +74,24 @@
   // How far into its line the typing is (ms): a logo drawn again while Coder works (its chat's bar is redrawn every 1.5
   // seconds) goes on from there, in step with the others, instead of starting the line again.
   const into = () => (performance.now() - since) % LINE_MS;
-  window.coderLogoHTML = function (h) {
+  // CODER'S LOGO, </_ (the owner approved it, 2026-12-12: idea 21, the code symbol "</_" in a bold monospace, white on
+  // a near-black rounded square): drawn as shapes, not font text, so it looks the same everywhere and reads at 16 px.
+  // Its source is public/icons/coder-logo.svg (the icons are made from it). It is still; the typewriter below is only
+  // the new-chat page's toy now (window.coderLogoPlayHTML). In dark mode the tile gets a faint light edge (coder-dark.css).
+  const MARK = '<rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/>' +
+    '<path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/>' +
+    '<path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/>';
+  window.coderMarkHTML = function (h) {
+    return '<svg class="cl-logo cl-mark" viewBox="0 0 100 100" width="' + h + '" height="' + h + '" aria-hidden="true" focusable="false">' + MARK + '</svg>';
+  };
+  window.coderLogoHTML = window.coderMarkHTML;
+  window.coderTypewriterHTML = (h) => typewriterHTML(h);
+  // The typewriter (the new-chat page's toy).
+  const typewriterHTML = function (h) {
     const on = (busy || !!finish) && !reduced();
     return '<svg class="cl-logo' + (on ? ' cl-run' : '') + '" viewBox="0 0 100 100" width="' + h + '" height="' + h + '"' + (on ? ' style="--cl-d:-' + Math.round(into()) + 'ms"' : '') + ' aria-hidden="true" focusable="false">' + DRAWING + '</svg>';
   };
-  const logos = () => document.querySelectorAll('svg.cl-logo');
+  const logos = () => document.querySelectorAll('svg.cl-logo:not(.cl-mark)');
   // CODER IS WORKING, or not (coder.js, each time it draws Coder's chat). It types from then on; when Coder is done it
   // finishes its line first, so it stops as it started (the drawing at rest), with no jump.
   function setBusy(on) {
@@ -116,7 +129,7 @@
       lineSVG(w(3), 44, (i) => (i < 3 ? 'clg-m clg-n' + (i + 1) : 'clg-m')) + '</g>';
   }
   window.coderLogoPlayHTML = function (h) {
-    const svg = window.coderLogoHTML(h).replace('class="cl-logo"', 'class="cl-logo cl-run cl-play" style="--cl-d:0ms"').replace(/class="cl-logo cl-run" style="[^"]*"/, 'class="cl-logo cl-run cl-play" style="--cl-d:0ms"');
+    const svg = typewriterHTML(h).replace('class="cl-logo"', 'class="cl-logo cl-run cl-play" style="--cl-d:0ms"').replace(/class="cl-logo cl-run" style="[^"]*"/, 'class="cl-logo cl-run cl-play" style="--cl-d:0ms"');
     const a = svg.indexOf('<g class="clg-feed"'), b = svg.indexOf('<rect x="14" y="39"');
     if (a < 0 || b < 0) return svg;
     const end = svg.lastIndexOf('</g>', b);
@@ -143,7 +156,7 @@
     const s = t.closest('svg.cl-logo'), b = t.closest('button');
     return b && (!s || b.contains(s)) ? b : s;
   };
-  const logoIn = (h) => (!h ? null : h.matches('svg.cl-logo') ? h : h.querySelector('svg.cl-logo'));
+  const logoIn = (h) => (!h ? null : h.matches('svg.cl-logo:not(.cl-mark)') ? h : h.querySelector('svg.cl-logo:not(.cl-mark)'));
   document.addEventListener('animationend', (e) => {
     if (e.animationName !== 'clg-car') return;
     const s = e.target.closest && e.target.closest('svg.cl-logo');

@@ -1,0 +1,55 @@
+// CODER'S NEW LOGO, </_ (the owner approved it, 2026-12-12: idea 21, the code symbol "</_" in a bold monospace, white on a
+// near-black #1f1e1c rounded square). Drawn as shapes in public/coder-logo.js and public/icons/coder-logo.svg; the page's
+// icons and the desktop and phone apps' icons are made from it.
+//   LG1  The sidebar's top-left logo and the sign-in card show the </_ tile, not "GF".
+//   LG2  The chat's title bar draws Coder's logo (coderFig(26) -> coderLogoHTML), which is the </_ tile.
+//   LG3  The SVG source and the drawing in coder-logo.js are the same shapes.
+//   LG4  The icons are there at their sizes (page, desktop, phone), and the offline pages and Docs show the tile.
+//   LG5  In the Dark theme the tile keeps its colour, with a faint light edge.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const here = new URL("..", import.meta.url).pathname;
+const read = (f) => readFileSync(here + f, "utf8");
+const pngSize = (f) => { const b = readFileSync(here + f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+const SHAPES = ['<rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/>', '<path d="M35.5 36L22 50L35.5 64"', '<path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/>', '<path d="M63 61.5H81V69H63Z" fill="#faf9f7"/>'];
+
+test("LG1 the sidebar's top-left logo and the sign-in card show the </_ tile, not GF", () => {
+  const html = read("public/index.html");
+  const spans = html.match(/<span class="gf-logo" aria-hidden="true">[\s\S]*?<\/span>/g);
+  assert.equal(spans.length, 3, "the top bar, the sign-in card and the sidebar");
+  for (const s of spans) { for (const x of SHAPES) assert.ok(s.includes(x.replace(/ fill="#faf9f7"\/>$/, "")), x); assert.doesNotMatch(s, /GF|<text/); }
+  assert.match(html, /<div class="gf-colbrand"><span class="gf-logo" aria-hidden="true"><svg/);
+  assert.doesNotMatch(read("public/app.css"), /\.gf-logo \{[^}]*background/);
+});
+
+test("LG2 the title bar and the tab draw the </_ tile through coderLogoHTML", () => {
+  const ui = read("public/coder.js"), app = read("public/app.js");
+  assert.match(ui, /'<span class="cd-cl-av" aria-hidden="true">' \+ coderFig\(26\) \+ '<\/span>'/);
+  assert.match(app, /\$\('gfTabCoder'\)\.innerHTML = window\.coderLogoHTML\(34\)/);
+  const window = { matchMedia: () => ({ matches: false }) };
+  vm.runInNewContext(read("public/coder-logo.js"), { window, document: { addEventListener() {}, querySelectorAll: () => [] }, performance: { now: () => 0 }, setTimeout, clearTimeout });
+  const svg = window.coderLogoHTML(26);
+  assert.match(svg, /^<svg class="cl-logo cl-mark" viewBox="0 0 100 100" width="26" height="26"/);
+  for (const x of SHAPES) assert.ok(svg.includes(x), x);
+});
+
+test("LG3 public/icons/coder-logo.svg holds the same shapes", () => {
+  const svg = read("public/icons/coder-logo.svg");
+  assert.match(svg, /<rect width="100" height="100" rx="22" fill="#1f1e1c"\/>/);
+  for (const x of SHAPES.slice(1)) assert.ok(svg.includes(x), x);
+});
+
+test("LG4 the icons at their sizes; the offline pages and Docs show the tile", () => {
+  for (const [f, n] of [["public/icons/favicon-32.png", 32], ["public/icons/apple-touch-icon.png", 180], ["public/icons/icon-192.png", 192], ["public/icons/icon-512.png", 512], ["public/icons/icon-maskable-512.png", 512], ["desktop/build/icon.png", 1024], ["mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png", 1024], ["mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", 192], ["mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png", 432]]) assert.deepEqual(pngSize(f), [n, n], f);
+  assert.match(read("mobile/android/app/src/main/res/values/ic_launcher_background.xml"), /#1F1E1C/);
+  for (const f of ["public/docs.html", "desktop/offline.html", "mobile/www/offline.html"]) { const h = read(f); assert.ok(h.includes(SHAPES[0]), f); assert.doesNotMatch(h, />GF</, f); }
+});
+
+test("LG5 Dark theme: the tile keeps its colour, with a faint light edge", () => {
+  assert.match(read("public/coder-logo.css"), /@media \(--gf-dark\) \{ \.cl-tile \{ stroke: rgba\(255,255,255,\.16\); stroke-width: 2; \} \}/);
+  assert.match(read("public/coder-dark.css"), /\.cl-tile \{ stroke: rgba\(255,255,255,\.16\); stroke-width: 2; \}/);
+  assert.doesNotMatch(read("public/coder-dark.css"), /\.gf-logo \{/);
+});

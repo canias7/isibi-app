@@ -1,6 +1,6 @@
 Coder's guide (gofarther.dev/docs)
 
-GFGo FartherDocs
+Go FartherDocs
 Open Coder
 
 # Coder docs

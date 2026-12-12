@@ -91,7 +91,7 @@ test("TW1 (2026-11-14) Coder's tab on the left shows the typewriter, not the �
   assert.ok(at("/coder-logo.js") > 0 && at("/coder-logo.js") < at("/coder.js") && at("/coder.js") < at("/app.js"));
 });
 
-test("TW2 the typewriter is drawn once, in coder-logo.js (window.coderLogoHTML, as gloopy.js draws Gloopy), for Coder's tab (34 px), its chat's bar (26 px, after ☰, before the chat's name) and its empty chat (120 px); with no ids, so it can be on the page three times; still while Coder is not working", () => {
+test("TW2 (2026-12-12, the owner's new logo </_) Coder's logo is drawn once, in coder-logo.js (window.coderLogoHTML), for Coder's tab (34 px), its chat's bar (26 px, after ☰, before the chat's name) and its empty chat (120 px): the still </_ tile, no ids; the typewriter stays only as the new-chat page's toy (window.coderTypewriterHTML)", () => {
   const js = read("public/coder-logo.js"), ui = read("public/coder.js");
   assert.equal(js.match(/const DRAWING = \[/g).length, 1);
   for (const f of ["index.html", "app.js", "coder.js", "gloopy.js", "auth.js", "app.css", "coder.css", "gloopy.css"]) assert.doesNotMatch(read("public/" + f), /clg-/, f + " draws none of it itself");
@@ -101,12 +101,14 @@ test("TW2 the typewriter is drawn once, in coder-logo.js (window.coderLogoHTML, 
   assert.equal(ui.match(/coderFig\(/g).length, 2, "in Coder's chat: its bar and its empty chat");
   const { window } = logoScript();
   const svg = window.coderLogoHTML(34);
-  assert.match(svg, /^<svg class="cl-logo" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true" focusable="false">/);
-  assert.doesNotMatch(svg, /\sid="/, "no ids");
-  // The paper and its lines, the roller and knobs, the return lever, the ribbon, the two type bars, the keys and the space bar.
-  for (const part of ["clg-car", "clg-lever", "clg-feed", "clg-l2", "clg-l3", "clg-rb", "clg-bl", "clg-br", "clg-sp", "clg-k0", "clg-k10"]) assert.match(svg, new RegExp('class="' + part + '"'), part);
-  assert.doesNotMatch(svg, /cl-run|style=/, "still");
+  assert.match(svg, /^<svg class="cl-logo cl-mark" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"\/>/);
+  assert.doesNotMatch(svg, /\sid="|<text|clg-/, "no ids, no font text, no typewriter parts");
+  assert.equal(svg.match(/fill="#faf9f7"|stroke="#faf9f7"/g).length, 3, "three white shapes: <, / and _");
   assert.match(window.coderLogoHTML(120), /width="120" height="120"/);
+  // The typewriter (the new-chat page's toy) is still there, still while Coder is not working.
+  const tw = window.coderTypewriterHTML(34);
+  for (const part of ["clg-car", "clg-lever", "clg-feed", "clg-l2", "clg-l3", "clg-rb", "clg-bl", "clg-br", "clg-sp", "clg-k0", "clg-k10"]) assert.match(tw, new RegExp('class="' + part + '"'), part);
+  assert.doesNotMatch(tw, /cl-run|style=/, "still");
 });
 
 test("TW3 it moves only while it types (cl-run), only by transforms and opacity, every moving part on one line's clock; never with reduced motion, nor in a phone's closed side; only Coder's chat says Coder is working", () => {
@@ -147,9 +149,9 @@ test("TW4 while Coder works, a logo drawn again (the chat's bar is redrawn every
   assert.ok(tab.cls.has("cl-run"), "the tab's logo types");
   assert.equal(tab.vars["--cl-d"], "-0ms", "from the start of a line");
   clock.now = 1600;
-  assert.match(window.coderLogoHTML(26), /^<svg class="cl-logo cl-run" viewBox="0 0 100 100" width="26" height="26" style="--cl-d:-600ms"/, "the bar's, drawn again, 600 ms into the line too");
+  assert.match(window.coderTypewriterHTML(26), /^<svg class="cl-logo cl-run" viewBox="0 0 100 100" width="26" height="26" style="--cl-d:-600ms"/, "the bar's, drawn again, 600 ms into the line too");
   clock.now = 1000 + LINE_MS + 200;
-  assert.match(window.coderLogoHTML(26), /style="--cl-d:-200ms"/, "a line later: 200 ms into the next");
+  assert.match(window.coderTypewriterHTML(26), /style="--cl-d:-200ms"/, "a line later: 200 ms into the next");
   window.coderLogo.busy(true);
   assert.equal(timers.length, 0, "(told again: nothing changes)");
   clock.now = 1000 + LINE_MS + 300;
@@ -157,10 +159,10 @@ test("TW4 while Coder works, a logo drawn again (the chat's bar is redrawn every
   assert.equal(timers.length, 1);
   assert.equal(timers[0].ms, LINE_MS - 300, "it stops at the end of its line");
   assert.ok(tab.cls.has("cl-run"), "and types till then");
-  assert.match(window.coderLogoHTML(26), /cl-run/, "as does one drawn meanwhile");
+  assert.match(window.coderTypewriterHTML(26), /cl-run/, "as does one drawn meanwhile");
   timers[0].fn();
   assert.ok(!tab.cls.has("cl-run") && !("--cl-d" in tab.vars), "then still");
-  assert.doesNotMatch(window.coderLogoHTML(26), /cl-run|style=/);
+  assert.doesNotMatch(window.coderTypewriterHTML(26), /cl-run|style=/);
   // Working again before its last line ends: it goes on, in step.
   clock.now = 10000;
   window.coderLogo.busy(true);
@@ -169,13 +171,13 @@ test("TW4 while Coder works, a logo drawn again (the chat's bar is redrawn every
   window.coderLogo.busy(true);
   assert.equal(timers.at(-1).on, false, "the stop was called off");
   assert.ok(tab.cls.has("cl-run"));
-  assert.match(window.coderLogoHTML(26), /style="--cl-d:-500ms"/);
+  assert.match(window.coderTypewriterHTML(26), /style="--cl-d:-500ms"/);
   // Reduced motion: never.
   const r = logoScript({ reduced: true });
   const t2 = r.logo();
   r.window.coderLogo.busy(true);
   assert.ok(!t2.cls.has("cl-run"));
-  assert.doesNotMatch(r.window.coderLogoHTML(26), /cl-run/);
+  assert.doesNotMatch(r.window.coderTypewriterHTML(26), /cl-run/);
 });
 
 test("TW5 in a real browser: a line of typing ends as it began (every part where it was, the paper's lines in the same places, as dark), so the logo can type line after line, or stop at a line's end, with no jump; in between, it moves", async (t) => {
@@ -190,7 +192,7 @@ test("TW5 in a real browser: a line of typing ends as it began (every part where
     // visible (with its groups'), its colour.
     const pose = (at) => page.evaluate((at) => {
       const w = document.getElementById("w");
-      w.innerHTML = window.coderLogoHTML(160);
+      w.innerHTML = window.coderTypewriterHTML(160);
       const s = w.firstChild;
       if (at !== null) { s.classList.add("cl-run", "held"); s.style.setProperty("--cl-d", "-" + at + "ms"); }
       const shown = [];
@@ -214,78 +216,26 @@ test("TW5 in a real browser: a line of typing ends as it began (every part where
   }
 });
 
-test("TW6 in a real browser, the page: Coder's tab shows the typewriter at 34 px (no emoji), its chat's bar at 26 and its empty chat at 120, all still; a hover on the tab, or a click on a logo, types one line, then it is still again; a message makes the tab's and the bar's type in step through the bar's redraws, until Coder is done", async (t) => {
+test("TW6 (2026-12-12) in a real browser, the page: Coder's tab shows the </_ logo at 24 px, its chat's bar at 26 and its empty chat at 120, the sidebar's top-left the same tile; none moves, on a hover, a click, or while Coder works", async (t) => {
   const { hasBrowser } = await import("../container/gloopy-browser.mjs");
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   const { chromium } = createRequire(import.meta.url)("playwright");
   const browser = await chromium.launch();
   try {
     const { page, st, errors, logos } = await openPage(browser);
-    const one = async (where) => (await logos()).find((x) => x.where === where);
-    assert.deepEqual((await logos()).map((x) => [x.where, x.w, x.h, x.run, x.moving]), [["tab", 24, 24, false, 0], ["bar", 26, 26, false, 0], ["empty", 120, 120, false, 0]]  /* (24: the one sidebar's small switch, 2026-11-15) */);
+    assert.deepEqual((await logos()).map((x) => [x.where, x.w, x.h, x.run, x.moving]), [["tab", 24, 24, false, 0], ["bar", 26, 26, false, 0], ["empty", 120, 120, false, 0]]);
+    assert.equal(await page.locator("svg.cl-logo:not(.cl-mark)").count(), 0, "no typewriter as the logo");
     assert.equal((await page.textContent('.gf-tab[data-agent="coder"]')).trim(), "", "no emoji in the tab");
-    const movingIn = (sel) => page.waitForFunction((sel) => { const s = document.querySelector(sel); return s && s.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length > 10; }, sel, { timeout: 3000 });
-    // A hover on Coder's tab: one line, then still, by itself.
-    await page.mouse.move(700, 700);
-    await page.hover('.gf-tab[data-agent="coder"]');
-    await movingIn("#gfTabCoder svg.cl-logo");
-    assert.equal((await one("empty")).moving, 0, "the others don't");
-    await page.waitForFunction(() => !document.querySelector("svg.cl-logo.cl-run"), null, { timeout: LINE_MS + 3000 });
-    assert.equal((await one("tab")).moving, 0, "still again");
-    // A click on the empty chat's logo: the same.
-    await page.click("#gfApp .cd-cl-fig svg.cl-logo");
-    await movingIn("#gfApp .cd-cl-fig svg.cl-logo");
-    await page.waitForFunction(() => !document.querySelector("svg.cl-logo.cl-run"), null, { timeout: LINE_MS + 3000 });
-    // A message: Coder works, and the tab's and the bar's logos type.
-    await page.mouse.move(700, 120);
-    await page.click("#gfApp .cd-start");
-    await page.waitForFunction(() => document.querySelectorAll("svg.cl-logo.cl-run").length === 2, null, { timeout: 8000 });
-    assert.equal(st.sent, 1);
-    await movingIn("#gfApp .cd-cl-av svg.cl-logo");
-    // The bar is drawn again (each 1.5-second look at the chat): its new logo goes on with the line, not from its start.
-    const bar = () => page.evaluate((LINE) => { const s = document.querySelector("#gfApp .cd-cl-av svg"); const a = s.getAnimations({ subtree: true }).find((x) => x.animationName === "clg-car"); s.dataset.seen = "1"; return { at: performance.now(), into: a.effect.getComputedTiming().progress * LINE }; }, LINE_MS);
-    const before = await bar();
-    await page.waitForFunction(() => !document.querySelector("#gfApp .cd-cl-av svg[data-seen]"), null, { timeout: 6000 });
-    const after = await bar();
-    const off = (a, b) => { const d = Math.abs(a - b) % LINE_MS; return Math.min(d, LINE_MS - d); };
-    assert.ok(off(after.into, before.into + (after.at - before.at)) < 200, "the line goes on through the redraw (" + Math.round(before.into) + " ms, then " + Math.round(after.into) + " ms " + Math.round(after.at - before.at) + " ms later)");
-    // (Since 2026-12-12 a redraw keeps the logo's node while it types, smooth-1212: no new one with its own delay; the line
-    // going on is checked just above.)
-    const [tab, b2] = [await one("tab"), await one("bar")];
-    assert.ok(off(tab.into, b2.into) < 400, "the tab's and the bar's in step (" + Math.round(tab.into) + " and " + Math.round(b2.into) + " ms into the line)");
-    // Coder is done: each finishes its line, then all are still.
-    st.running = false;
-    await page.waitForFunction(() => !document.querySelector("svg.cl-logo.cl-run"), null, { timeout: 1500 + LINE_MS + 3000 });
-    assert.deepEqual((await logos()).map((x) => [x.where, x.moving]), [["tab", 0], ["bar", 0]]);
-    assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-  }
-});
-
-test("TW7 in a real browser with reduced motion: nothing moves, on a hover, a click, or while Coder works (and a logo told to type stays still)", async (t) => {
-  const { hasBrowser } = await import("../container/gloopy-browser.mjs");
-  if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
-  const { chromium } = createRequire(import.meta.url)("playwright");
-  const browser = await chromium.launch();
-  try {
-    const { page, st, errors, logos } = await openPage(browser, { reduced: true });
-    const moving = async () => (await logos()).reduce((n, x) => n + x.moving, 0);
+    assert.equal(await page.locator(".gf-colbrand .gf-logo svg .cl-tile").count(), 1, "the sidebar's top-left logo is the tile");
+    assert.doesNotMatch(await page.textContent(".gf-colbrand .gf-logo"), /GF/);
     await page.mouse.move(700, 700);
     await page.hover('.gf-tab[data-agent="coder"]');
     await page.click("#gfApp .cd-cl-fig svg.cl-logo");
-    await page.waitForTimeout(200);
-    assert.equal(await moving(), 0);
     await page.click("#gfApp .cd-start");
     await page.waitForFunction(() => document.querySelector("#gfApp #cdStop"), null, { timeout: 8000 });
-    await page.waitForTimeout(1800);
+    await page.waitForTimeout(400);
     assert.equal(st.sent, 1);
-    assert.equal(await moving(), 0, "Coder works, the logo is still");
-    assert.equal(await page.locator("svg.cl-logo.cl-run").count(), 0);
-    await page.evaluate(() => document.querySelectorAll("svg.cl-logo").forEach((s) => s.classList.add("cl-run")));
-    await page.waitForTimeout(100);
-    assert.equal(await moving(), 0, "the style stops it too");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("svg.cl-logo .clg-car")).animationName), "none");
+    assert.equal((await logos()).reduce((n, x) => n + x.moving + (x.run ? 1 : 0), 0), 0, "still");
     st.running = false;
     assert.deepEqual(errors, []);
   } finally {
@@ -323,7 +273,7 @@ test("TW8 the logo's two files are served like the page's others (Coder's Worker
 
 test("TW9 (2026-11-14, the owner: \"lets make it a bit more real, like more present\") more real: a shadow under it, feet, light and shade as shapes of their own (no gradients, so still no ids), the roller's knobs with grips, the ribbon spools and the type basket on its deck, and typewriter letters on the paper (strokes, not text), the same line each time; the ribbon lifts to the paper as each bar strikes", () => {
   const { window } = logoScript();
-  const svg = window.coderLogoHTML(160);
+  const svg = window.coderTypewriterHTML(160);
   assert.doesNotMatch(svg, /\sid="|url\(#|Gradient/, "no ids, so no gradients");
   assert.match(svg, /^<svg class="cl-logo"[^>]*><ellipse cx="50" cy="94.4" rx="46" ry="3.4" fill="#0d1b2a" opacity=".14"\/>/, "first, its shadow on the desk");
   assert.equal((svg.match(/<ellipse cx="(25.4|74.6)" /g) || []).length, 6, "two ribbon spools (the ribbon, its metal, its hub)");

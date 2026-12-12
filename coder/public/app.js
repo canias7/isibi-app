@@ -77,7 +77,7 @@
     $('gfEmail').textContent = mail.split('@')[0] || mail;
     $('gfMeAv').textContent = (mail[0] || '?').toUpperCase();
     $('gfTabGloopy').innerHTML = window.gloopyHTML(34);
-    // CODER'S LOGO, THE TYPEWRITER (the owner, 2026-11-14: "that will be the logo for Coder"), in place of the laptop emoji.
+    // CODER'S LOGO, </_ (the owner, 2026-12-12; the typewriter before), in place of the laptop emoji.
     if (window.coderLogoHTML) $('gfTabCoder').innerHTML = window.coderLogoHTML(34);
     document.querySelectorAll('.gf-tab').forEach((t) => t.addEventListener('click', () => pick(t.dataset.agent, true)));
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the gear, the avatar and the name all open it, at Profile.
