@@ -91,14 +91,14 @@ test("DK5c the popped-out terminal: links (opened in your browser), copy, paste,
 
 test("DK5d a terminal that can't start says why (node-pty missing or the shell refused), never a blank pane (2026-12-12)", () => {
   const d = tmp("termfail");
-  const missing = makeDesk({ folders: folders(d), env: { SHELL: "/bin/zsh" }, pty: () => { throw new Error("Cannot find module 'node-pty'\nRequire stack:\n- desk.js"); } });
+  const missing = makeDesk({ folders: folders(d), platform: "darwin", env: { SHELL: "/bin/zsh" }, pty: () => { throw new Error("Cannot find module 'node-pty'\nRequire stack:\n- desk.js"); } });
   assert.deepEqual(missing.termStart({ id: "term-x1", folder: d }), { ok: false, error: "The terminal couldn't start: Cannot find module 'node-pty'" });
-  const refused = makeDesk({ folders: folders(d), env: { SHELL: "/bin/zsh" }, pty: () => ({ spawn: () => { throw new Error("posix_spawnp failed."); } }) });
+  const refused = makeDesk({ folders: folders(d), platform: "darwin", env: { SHELL: "/bin/zsh" }, pty: () => ({ spawn: () => { throw new Error("posix_spawnp failed."); } }) });
   assert.deepEqual(refused.termStart({ id: "term-x2", folder: d }), { ok: false, error: "The terminal couldn't start: posix_spawnp failed." });
   assert.equal(refused.termInput({ id: "term-x2", data: "x" }).ok, false, "nothing kept for it");
   // The shell starts in the chat's folder, as a login shell.
   const seen = [];
-  const good = makeDesk({ folders: folders(d), env: { SHELL: "/bin/zsh" }, pty: () => ({ spawn: (sh, args, o) => { seen.push([sh, args, o.cwd]); return { onData() {}, onExit() {}, kill() {} }; } }) });
+  const good = makeDesk({ folders: folders(d), platform: "darwin", env: { SHELL: "/bin/zsh" }, pty: () => ({ spawn: (sh, args, o) => { seen.push([sh, args, o.cwd]); return { onData() {}, onExit() {}, kill() {} }; } }) });
   assert.deepEqual(good.termStart({ id: "term-x3", folder: d }), { ok: true, shell: "zsh" });
   assert.deepEqual(seen, [["/bin/zsh", ["-l"], d]]);
 });

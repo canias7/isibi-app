@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-12-12: Windows build test fixed
+
+A terminal test assumed every computer uses zsh, so it failed on Windows (PowerShell) and stopped the desktop build. It now pretends to be a Mac, like the other terminal tests.
+
 ## 2026-12-12: A picture-size test made steady
 
 The test that checks a sent picture is 48 by 48 now rounds the size, because the message slides in and the size can read 47.99998 mid-slide. This was the only failure blocking the deploy.
