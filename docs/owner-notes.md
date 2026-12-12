@@ -6,6 +6,11 @@ log (81,000 lines) is in git history.
 
 
 
+
+## 2026-12-12: one more test after the sidebar fix
+
+- A test expected the sidebar to be rebuilt while you press a row. Since the sidebar is now only redrawn when it changes, the row can stay; the test now just checks the press still works. The app is unchanged.
+
 ## 2026-12-12: two fixes after the avatars deploy
 
 - The sidebar is now redrawn only when something in it changed. While a chat ran, it was rebuilt from scratch every 1.5 seconds, so a click on a chat could land on a row that had just been replaced.

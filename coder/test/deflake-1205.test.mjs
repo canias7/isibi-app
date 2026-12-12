@@ -159,7 +159,8 @@ test("DF5 a press on the sidebar's Plugins, and on a chat's row, with the sideba
     await press("#cdSidePlugins");
     g.open();
     await p.waitForSelector("text=Loaded First chat.");
-    assert.ok(await until(() => redrawn("#cdSidePlugins")), "the button pressed was replaced by a new copy");
+    // (Since 2026-12-12 the sidebar is only rewritten when it changed, so the pressed copy may stay; either way the press works.)
+    await until(() => redrawn("#cdSidePlugins"), 1500);
     await p.mouse.up();
     await p.waitForSelector(".cd-page");
     await p.evaluate(() => window.CoderPage.close());
@@ -168,7 +169,7 @@ test("DF5 a press on the sidebar's Plugins, and on a chat's row, with the sideba
     await p.fill("#cdIn", "run it");
     await p.press("#cdIn", "Enter");
     await p.waitForSelector("text=Done: run it");
-    assert.ok(await until(() => redrawn(".gf-item[data-chat='local-dfb1']")), "the row pressed was replaced by a new copy");
+    await until(() => redrawn(".gf-item[data-chat='local-dfb1']"), 1500);
     await p.mouse.up();
     await p.waitForSelector("text=Loaded Second chat.");
     assert.deepEqual(errors, []);
