@@ -67,6 +67,16 @@ function mayAllow(permission, details, wc, frameUrl) {
   return isAppPage(url) && (!wc || typeof wc.getURL !== "function" || isAppPage(wc.getURL()));
 }
 
+/** The permission CHECK for the microphone (2026-12-12): Electron's check often says mediaType "unknown" or nothing at all for a
+ *  microphone, which used to be read as "other" and refused. Audio, unknown or missing count as audio; video still never passes;
+ *  every other limit of mayAllow (app page only, main frame, never /page/) stays. */
+function mayCheckMedia(details, wc, origin) {
+  const d = details || {};
+  const t = d.mediaType;
+  const type = !t || t === "audio" || t === "unknown" ? "audio" : "other";
+  return mayAllow("media", { mediaTypes: [type], isMainFrame: d.isMainFrame === false ? false : true }, wc, d.requestingUrl || String(origin || "") + "/");
+}
+
 // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11): the start opens in the computer's browser (where the user is signed in
 // to the provider); the finished sign-in comes back as gofarther://signin?id=<43 characters>.
 function isSigninStart(raw) {
@@ -78,4 +88,4 @@ function signinIdOf(raw) {
   return m ? m[1] : "";
 }
 
-module.exports = { HOME, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, mayAllow };
+module.exports = { HOME, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, mayAllow, mayCheckMedia };

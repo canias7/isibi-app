@@ -115,41 +115,75 @@
 
   /**
    * One recording: `start()` opens the microphone (rejecting with the reference app's words when it cannot), `level` is 0–1 for the
-   * button's meter, `stop()` gives { blob, seconds, heard } and closes the microphone, `cancel()` throws it all away.
+   * waveform, `stop()` gives { blob, seconds, heard } (or null when the recorder failed) and closes the microphone, `cancel()` throws
+   * it all away, `snapshot()` is the audio so far as one whole file (the first chunk carries the header, so it always plays from
+   * the start), for the live words. `o.onError` hears a recorder that broke mid-way (2026-12-12).
    */
-  function recorder(onLevel) {
-    let stream = null, rec = null, ctx = null, raf = 0, chunks = [], t0 = 0, peak = 0, done = null;
+  function recorder(onLevel, o) {
+    const opt = o || {};
+    let stream = null, rec = null, ctx = null, raf = 0, chunks = [], t0 = 0, peak = 0, meterOk = false, done = null, type = '', stopT = 0;
     const close = () => {
       if (raf) cancelAnimationFrame(raf); raf = 0;
       if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null;
       if (ctx) { try { ctx.close(); } catch (e) { /* closed */ } } ctx = null;
     };
+    const mime = () => ((rec && rec.mimeType) || type || 'audio/webm').split(';')[0];
+    const finish = () => {
+      clearTimeout(stopT);
+      const blob = new Blob(chunks, { type: mime() }); chunks = [];
+      // HEARD (audit, 2026-12-12): the meter decides only when it really ran (a suspended AudioContext reads flat 0 and used to
+      // throw real recordings away); otherwise the recording's size does.
+      const r = { blob, seconds: Math.max(1, Math.ceil((Date.now() - t0) / 1000)), heard: meterOk ? peak > 0.008 : blob.size >= 1000 };
+      close(); const d = done; done = null; if (d) d(r);
+    };
     return {
       async start() {
         if (!supported()) throw new Error('Voice mode isn’t available in this browser.');
         try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); } catch (e) { throw new Error(micError(e)); }
-        const type = pickType();
+        type = pickType();
         try { rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 }); } catch (e) { close(); throw new Error('Voice mode isn’t available in this browser.'); }
-        chunks = []; peak = 0;
+        chunks = []; peak = 0; meterOk = false;
         rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-        rec.onstop = () => { const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] }); chunks = []; const r = { blob, seconds: Math.max(1, Math.ceil((Date.now() - t0) / 1000)), heard: peak > 0.02 }; close(); if (done) done(r); };
-        // THE LEVEL (the reference app: the cursor "rises and falls with your microphone level"): also how silence is told apart.
+        rec.onstop = finish;
+        rec.onerror = () => { clearTimeout(stopT); chunks = []; close(); const d = done; done = null; if (d) d(null); if (opt.onError) opt.onError(); };
+        // THE LEVEL: the waveform, and how silence is told apart. resume(): a context made outside a click can start suspended.
         try {
           const AC = root.AudioContext || root.webkitAudioContext;
-          ctx = new AC(); const an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an);
+          ctx = new AC();
+          if (ctx.state === 'suspended' && ctx.resume) { try { await ctx.resume(); } catch (e) { /* stays suspended: size decides */ } }
+          const an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an);
           const buf = new Uint8Array(an.fftSize);
-          const tick = () => { an.getByteTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; sum += x * x; } const lvl = Math.min(1, Math.sqrt(sum / buf.length) * 4); if (lvl > peak) peak = lvl; if (onLevel) onLevel(lvl); raf = requestAnimationFrame(tick); };
+          const tick = () => { an.getByteTimeDomainData(buf); let sum = 0, moved = false; for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; if (buf[i] !== 128) moved = true; sum += x * x; } if (moved && ctx && ctx.state === 'running') meterOk = true; const lvl = Math.min(1, Math.sqrt(sum / buf.length) * 4); if (lvl > peak) peak = lvl; if (onLevel) onLevel(lvl); raf = requestAnimationFrame(tick); };
           tick();
-        } catch (e) { peak = 1; /* no meter: never call it silence */ }
+        } catch (e) { meterOk = false; /* no meter: the size decides */ }
         t0 = Date.now(); rec.start(1000);
       },
-      stop() { return new Promise((res) => { if (!rec || rec.state === 'inactive') { close(); return res(null); } done = res; rec.stop(); }); },
-      cancel() { done = null; try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch (e) { /* stopped */ } chunks = []; close(); },
+      stop() {
+        return new Promise((res) => {
+          if (!rec || rec.state === 'inactive') { close(); return res(null); }
+          done = res;
+          // (A recorder that never says it stopped: what was recorded is used after 3 seconds, so the box never sticks.)
+          stopT = setTimeout(() => { if (done) finish(); }, 3000);
+          try { rec.stop(); } catch (e) { finish(); }
+        });
+      },
+      cancel() { done = null; clearTimeout(stopT); try { if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch (e) { /* stopped */ } chunks = []; close(); },
+      snapshot() { return chunks.length ? { blob: new Blob(chunks.slice(), { type: mime() }), seconds: Math.max(1, Math.ceil((Date.now() - t0) / 1000)) } : null; },
       get ms() { return t0 ? Date.now() - t0 : 0; },
     };
   }
 
-  const api = { LANGS, MAX_MS, WARM_REPEATS, settings, save, langCode, countSession, sessionsSeen, wordCount, insertAt, onText, command, failures, micError, supported, pickType, micCheck, recorder };
+  /** Live words while talking (`gf_voice_live`: "1" on, "0" off, unset = LIVE_DEFAULT). Each live update is another model call,
+   *  on by default: the owner approved it (2026-12-12). */
+  const LIVE_DEFAULT = true;
+  function liveOn(store) { try { const v = (store || root.localStorage).getItem('gf_voice_live'); return v === '1' ? true : v === '0' ? false : LIVE_DEFAULT; } catch (e) { return LIVE_DEFAULT; } }
+  function setLive(on, store) { try { (store || root.localStorage).setItem('gf_voice_live', on ? '1' : '0'); } catch (e) { /* not kept */ } }
+  /** m:ss for the timer. */
+  function clock(ms) { const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  /** A recording's id, for the server's seconds count (each second counted once however many live calls). */
+  function recId() { let s = ''; for (let i = 0; i < 16; i++) s += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]; return s; }
+
+  const api = { LANGS, MAX_MS, WARM_REPEATS, settings, save, langCode, countSession, sessionsSeen, wordCount, insertAt, onText, command, failures, micError, supported, pickType, micCheck, recorder, liveOn, setLive, LIVE_DEFAULT, clock, recId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CoderVoice = api;
 })(typeof window !== 'undefined' ? window : globalThis);

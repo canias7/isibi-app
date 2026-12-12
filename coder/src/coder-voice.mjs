@@ -25,7 +25,7 @@ function toBase64(bytes) {
 }
 
 /**
- * POST /api/coder/transcribe?s=<seconds>&lang=<code>: the recording's own bytes (audio/webm, audio/mp4…), from a signed-in
+ * POST /api/coder/transcribe?s=<seconds>&lang=<code>[&r=<recording id>[&interim=1]]: the recording's own bytes (audio/webm, audio/mp4…), from a signed-in
  * account in CODER_USERS (checked by handleCoder before this). Answers `{ text }`; `{ error }` with 400/413/429/503 otherwise.
  */
 export async function transcribeRoute(request, env, bucket, uid, url, now = Date.now()) {
@@ -41,18 +41,29 @@ export async function transcribeRoute(request, env, bucket, uid, url, now = Date
   const raw = String(url.searchParams.get("lang") || "en").toLowerCase();
   const lang = VOICE_LANGS.includes(raw) ? raw : "en";
 
+  // ONE RECORDING, COUNTED ONCE (2026-12-12): with `r` (the recording's id) only the seconds not yet counted for it are added, so
+  // the live words' calls (`interim=1`, each sending the audio so far) and the final call never count the same second twice.
+  const rid = String(url.searchParams.get("r") || "");
+  const interim = url.searchParams.get("interim") === "1";
+  if (rid && !/^[a-z0-9]{8,32}$/.test(rid)) return json({ error: "That recording id is not valid." }, 400);
+  if (interim && !rid) return json({ error: "A live update needs its recording id." }, 400);
+
   // TODAY'S CAP, before any paid call.
   const key = voiceDayKey(uid, now);
-  let used = 0;
-  try { const o = await bucket.get(key); if (o) used = Number((await o.json()).seconds) || 0; } catch { used = 0; }
-  if (used + secs > VOICE_DAY_SECONDS) return json({ error: "Voice dictation has reached today's limit (" + Math.round(VOICE_DAY_SECONDS / 60) + " minutes). It starts again tomorrow (UTC).", limit: true }, 429);
+  let used = 0, recs = {};
+  try { const o = await bucket.get(key); if (o) { const d = await o.json(); used = Number(d.seconds) || 0; recs = d.recs && typeof d.recs === "object" ? d.recs : {}; } } catch { used = 0; recs = {}; }
+  const before = rid ? Number(recs[rid]) || 0 : 0;
+  const add = Math.max(0, secs - before);
+  if (used + add > VOICE_DAY_SECONDS) return json({ error: "Voice dictation has reached today's limit (" + Math.round(VOICE_DAY_SECONDS / 60) + " minutes). It starts again tomorrow (UTC).", limit: true }, 429);
 
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.length > VOICE_MAX_BYTES) return json({ error: "That recording is too long (10 minutes at most)." }, 413);
   if (bytes.length < 200) return json({ error: "No audio detected from microphone" }, 400);
 
   // Counted before the call, so a failing call cannot be repeated past the cap.
-  await bucket.put(key, JSON.stringify({ seconds: used + secs }), { httpMetadata: { contentType: "application/json" } }).catch(() => {});
+  const rec = {};
+  if (rid) { for (const k of Object.keys(recs).slice(-49)) rec[k] = recs[k]; rec[rid] = Math.max(before, secs); }
+  await bucket.put(key, JSON.stringify(rid || Object.keys(recs).length ? { seconds: used + add, recs: rid ? rec : recs } : { seconds: used + add }), { httpMetadata: { contentType: "application/json" } }).catch(() => {});
   let out;
   try {
     out = await env.AI.run(VOICE_MODEL, { audio: toBase64(bytes), language: lang, task: "transcribe", vad_filter: true });
@@ -61,5 +72,5 @@ export async function transcribeRoute(request, env, bucket, uid, url, now = Date
     return json({ error: "Voice connection failed" }, 502);
   }
   const text = String((out && out.text) || "").replace(/\s+/g, " ").trim().slice(0, 10000);
-  return json({ text, language: lang });
+  return json({ text, language: lang, ...(interim ? { interim: true } : {}) });
 }

@@ -28,3 +28,16 @@ test("D-mic2 main.js asks links.js for every permission, and the Mac build says 
   assert.match(main, /setPermissionCheckHandler\(/);
   assert.ok(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).build.mac.extendInfo.NSMicrophoneUsageDescription);
 });
+
+test("D-mic3 the permission check (2026-12-12): mediaType unknown or missing counts as audio on the app's page; video and other sites still never", () => {
+  const { mayCheckMedia } = createRequire(import.meta.url)("../links.js");
+  const home = "https://gofarther.dev/";
+  for (const t of ["audio", "unknown", undefined, ""]) assert.equal(mayCheckMedia({ mediaType: t, requestingUrl: home }, wc(home), "https://gofarther.dev"), true, String(t));
+  assert.equal(mayCheckMedia(undefined, wc(home), "https://gofarther.dev"), true, "no details at all");
+  assert.equal(mayCheckMedia({ mediaType: "video", requestingUrl: home }, wc(home), home), false, "never the camera");
+  assert.equal(mayCheckMedia({ mediaType: "unknown", isMainFrame: false, requestingUrl: home }, wc(home), home), false, "never a frame");
+  assert.equal(mayCheckMedia({ mediaType: "unknown" }, wc("https://evil.com/"), "https://evil.com"), false);
+  assert.equal(mayCheckMedia({ mediaType: "unknown", requestingUrl: "https://gofarther.dev/page/AAAAAAAAAAAAAAAAAAAAAA" }, wc(home), home), false);
+  const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(main, /setPermissionCheckHandler\(\(wc, permission, origin, details\) => permission !== "media" \|\| mayCheckMedia\(details, wc, origin\)\)/);
+});

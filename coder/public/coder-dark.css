@@ -1200,6 +1200,17 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-mic:hover { background: #302f2d; color: #ecebeb }
 #gfApp .cd-mic:focus-visible { outline: 2px solid #e1e3e6 }
 #gfApp .cd-mic.is-rec { background: #2e2b2a; color: #da746c }
+#gfApp .cd-compose .cd-mic.cd-vbtn { background: #31302e; color: #edeceb }
+#gfApp .cd-compose .cd-mic.cd-vbtn:hover { background: #393734 }
+#gfApp .cd-vmode { background: #e1e0de; color: #212121 }
+#gfApp .cd-compose.has-text .cd-vmode { background: #31302e; color: #edeceb }
+#gfApp .cd-vmode-tip { background: #e1e0de; color: #212121 }
+#gfApp .cd-vghost { color: #888177 }
+#gfApp .cd-vrow .cd-vbtn { background: #31302e; color: #edeceb }
+#gfApp .cd-vrow .cd-vbtn:hover { background: #393734 }
+#gfApp .cd-vstop span { background: #e1e0de }
+#gfApp .cd-vwave i { background: #e1e0de }
+#gfApp .cd-vtime { color: #8c877f }
 #gfApp .cd-voiceline { color: #a1a09e }
 #gfApp .cd-voiceline.is-rec { color: #da746c }
 #gfApp .cd-voiceline.is-err { color: #da746c }
