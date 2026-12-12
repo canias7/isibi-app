@@ -82,7 +82,7 @@ test("NCN2 in the page: a picked repo shows only in the picker; after the first 
     await p.click('[data-clone="ana/shop"]');
     await p.waitForSelector("#cdNlBr .cd-nl-br-start", { timeout: 15000 });
     await p.click("#cdNlBr .cd-nl-br-start");
-    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlRepoList .is-on") || {}).textContent || ""), null, { timeout: 15000 });
+    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlGhPicked") || {}).textContent || ""), null, { timeout: 15000 });
     assert.equal(await p.$("#cdNlFolder"), null);
     assert.equal(await p.$(".cd-nl-row .cd-nl-dot"), null);
     assert.doesNotMatch(await p.textContent(".cd-nl-row"), /ana\/shop|main/);

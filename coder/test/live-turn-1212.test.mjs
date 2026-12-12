@@ -1,7 +1,8 @@
 // A REAL LOCAL CHAT'S EVENTS THROUGH THE PAGE (live test 2026-12-12, the desktop app's Local mode with Grok): Coder's words
 // before and between its steps, an ask card and its answer, a write, tokens, then done; and a browser turn (coder-chrome.mjs's
-// shapes: tool "browser", chrome "navigate" / "get_page_text"). The turn shows ONE steps line: live while it runs with one
-// timer from its first step, a grey summary after; the browser's summary is "Used the browser 2 times" with Watch; the
+// shapes: tool "browser", chrome "navigate" / "get_page_text"). The steps line rule (owner 2026-12-12): a steps line holds
+// the steps that run back to back; Coder's words close it and later steps start a new one below them, each live with its own
+// timer while it runs and its own grey summary after; the browser's summary is "Used the browser 2 times" with Watch; the
 // Browser pane does not open by itself; no second Changes card under the answer. LIVE_SHOT=<dir> saves pictures.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -98,7 +99,7 @@ const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const shot = async (p, n) => { if (process.env.LIVE_SHOT) await p.screenshot({ path: join(process.env.LIVE_SHOT, n) }); };
 const secs = async (p) => Number((/(\d+)s/.exec(await txt(p.locator(".cd-sf-live"))) || [])[1]);
 
-test("LS1 a real-shaped local turn: one live line while it runs (one timer from the first step, across Coder's words and the ask card), then one grey summary; Coder's words around it; no second Changes card", skip, async () => {
+test("LS1 a real-shaped local turn: words, steps line 1, words, steps line 2 (live, its own timer), words; each line its own summary; no second Changes card", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -110,26 +111,28 @@ test("LS1 a real-shaped local turn: one live line while it runs (one timer from 
     await p.evaluate(() => window.__next());
     await p.locator(".cd-sf-live").waitFor({ timeout: 15000 });
     assert.equal(await p.locator(".cd-sf-live").count(), 1, "one live line");
-    assert.equal(await p.locator(".cd-sf-sum").count(), 0, "no summary while it runs");
+    // Coder's words closed steps line 1 (its summary); the write runs on steps line 2, below the words.
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command ›"]);
     assert.match(await txt(p.locator(".cd-sf-live")), /^Writing summary\.md \d+s ›/);
     const t1 = await secs(p);
-    assert.ok(t1 >= 1, "the timer counts from the first step, not from the write: " + t1);
-    // The live line sits where the first step was: Coder's first words above it, its later words below.
-    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .cd-sf-live")].map((n) => n.className.split(" ")[0]));
-    assert.deepEqual(order.slice(-3), ["cd-ai", "cd-sf-live", "cd-ai"]);
+    assert.ok(t1 < 1, "steps line 2 has its own timer, from its own first step: " + t1);
+    const order = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .cd-sf-sum, .cd-sf-live")].map((n) => n.className.split(" ")[0]));
+    assert.deepEqual(order.slice(-4), ["cd-ai", "cd-sf-sum", "cd-ai", "cd-sf-live"]);
     await shot(p, "live-1-running.png");
     await p.evaluate(() => window.__next());
     await p.locator(".cd-ai", { hasText: "one line per data row" }).waitFor({ timeout: 15000 });
     await p.waitForFunction(() => !document.querySelector(".cd-sf-live"), null, { timeout: 15000 });
-    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command, created 1 file +3 ›"]);
+    assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 1 command ›", "Created 1 file +3 ›"]);
     const done = await p.evaluate(() => [...document.querySelectorAll(".cd-log .cd-ai, .cd-sf-sum")].map((n) => n.className.split(" ")[0]));
-    assert.deepEqual(done.slice(-4), ["cd-ai", "cd-sf-sum", "cd-ai", "cd-ai"]);
+    assert.deepEqual(done.slice(-5), ["cd-ai", "cd-sf-sum", "cd-ai", "cd-sf-sum", "cd-ai"]);
     assert.equal(await p.locator(".cd-perm").count(), 0, "the answered card folded into the line");
     // One files card under the answer; the folder's Changes card is not drawn again under it.
     await p.waitForFunction(() => window.__calls.filter((c) => c[1] === "/git/changes").length >= 1, null, { timeout: 15000 });
     await p.waitForTimeout(400);
     assert.equal(await p.locator(".cd-thread #cdLpr").count(), 0, "no CHANGES card repeating the files card");
-    await p.locator(".cd-sf-sum").click();
+    await p.locator(".cd-sf-sum").first().click();
+    await p.locator(".cd-sf-sum").nth(1).click();
+    await p.waitForFunction(() => document.querySelectorAll(".cd-sf-box").length === 2);
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Read the CSV ›", "Wrote summary.md +3 ›"]);
     await shot(p, "live-2-done.png");
     assert.deepEqual(errors, []);
@@ -165,9 +168,10 @@ test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows
   } finally { await browser.close(); }
 });
 
-test("LS3 the source: the turn's steps go into one line; no auto-open; Coder's browser steps name their tool; no Claude", () => {
+test("LS3 the source: steps go into the open steps line, Coder's words close it; no auto-open; Coder's browser steps name their tool; no Claude", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
   assert.match(js, /if \(!GLOOPY\) return turnAdd\(\[e, i\]\);/);
+  assert.match(js, /if \(!GLOOPY && \(e\.type === 'user' \|\| e\.type === 'text' \|\| e\.type === 'done'\)\) closeTurn\(\);/);
   assert.doesNotMatch(js, /if \(m\.open && !S\.desk\.br\.open\) deskBrowser\(true\)/);
   assert.match(readFileSync(new URL("../container/coder-chrome.mjs", import.meta.url), "utf8"), /tool: "browser", chrome: name,/);
   assert.ok(!/Claude|Anthropic/.test(js));

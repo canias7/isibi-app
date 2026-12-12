@@ -758,10 +758,12 @@ test("ES2 the self-test on real bubblewrap: 18 numbered lines, all PASS, nothing
   });
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const port = srv.address().port;
+  // Its own temp folder (2026-12-12): the shared one is used by other test files and other runs at the same time, so "nothing left behind" is checked where only this run writes.
+  const ownTmp = join(top, "tmp"); mkdirSync(ownTmp); const hadTmp = process.env.TMPDIR; process.env.TMPDIR = ownTmp;
   const before = { tmp: readdirSync(tmpdir()).filter((f) => f.startsWith("coder-selftest-")), home: existsSync(join(process.env.HOME || "/root", "coder-sandbox-probe")) };
   const said = [];
   try {
-    const r = await runSelfTest({ emit: (l) => said.push(l), sites: { allowedUrl: "http://allowed.selftest:" + port + "/", blockedUrl: "http://blocked.selftest:" + port + "/", gitUrl: "http://allowed.selftest:" + port + "/repo.git", allow: ["127.0.0.1:" + port] }, lookupFn: lookupLocal });
+    const r = await runSelfTest({ emit: (l) => said.push(l), timeoutMs: 90_000, sites: { allowedUrl: "http://allowed.selftest:" + port + "/", blockedUrl: "http://blocked.selftest:" + port + "/", gitUrl: "http://allowed.selftest:" + port + "/repo.git", allow: ["127.0.0.1:" + port] }, lookupFn: lookupLocal });
     console.log(r.lines.join("\n"));
     assert.deepEqual(said, r.lines);
     assert.match(r.lines[0], /^Sandbox self-test · Linux \S+ · bubblewrap · \d{4}-\d\d-\d\d \d\d:\d\d$/);
@@ -779,7 +781,7 @@ test("ES2 the self-test on real bubblewrap: 18 numbered lines, all PASS, nothing
     assert.equal(hits.some((h) => h.startsWith("blocked.selftest")), false, "the site not on the list was never reached");
     assert.deepEqual(readdirSync(tmpdir()).filter((f) => f.startsWith("coder-selftest-")), before.tmp, "the throwaway folder is removed");
     assert.equal(existsSync(join(process.env.HOME || "/root", "coder-sandbox-probe")), before.home, "nothing left in the home folder");
-  } finally { await new Promise((ok) => srv.close(ok)); rmSync(top, { recursive: true, force: true }); }
+  } finally { if (hadTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = hadTmp; await new Promise((ok) => srv.close(ok)); rmSync(top, { recursive: true, force: true }); }
 });
 
 test("ES3 the self-test is the runner's own: it is not a tool, makes no model call, and tries the new macOS profile whichever one is in use", () => {

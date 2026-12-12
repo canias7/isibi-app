@@ -22,6 +22,68 @@ log (81,000 lines) is in git history.
 - **A sent message** shows a chip for each attachment (picture, file, Pasted text) above the bubble, with only your words
   inside; a click on a chip opens its preview.
 
+## 2026-12-12: front-end audit, part 1 — lost and doubled messages fixed
+
+You said the page drops a lot of messages. A new stress test plays made-up turns through the real page (no AI call): a fake
+runner sends numbered notes and steps, and each one must show once, in order, and be saved once. It covers fast bursts, a
+120-step turn, two chats at once, switching chats mid-turn, the window hidden, the network dropping, a reload and an app
+restart mid-turn, the queue, double sends, Stop then send, and answering a card then switching chats. What it found, now fixed:
+
+- **Your message showed twice after a reload** when a turn took more than a few seconds: it was saved once as the turn went
+  and again at its end.
+- **Stop lost the last steps:** whatever Coder did in the moment before you pressed Stop (its last steps and words) vanished.
+- **A message sent just as Coder finished sat waiting** until some later turn ended, instead of going out.
+- **A waiting message could be dropped** when the chat was busy again by the time it was its turn.
+- **The Changes / Files pane** got the chat's click handlers again on every redraw, so one click ran them many times, and a
+  click in it could change the chat's mode switch.
+
+Everything else in the list held: no lost, doubled or out-of-order notes when switching chats, with two chats running,
+with the network dropping, or after a reload or restart; the timer never went back; menus and typed text survive redraws.
+Before/after recordings and the full bug list are with the helper's report.
+## 2026-12-12: the steps line splits at Coder's words
+
+- **The steps line** (owner rule, 2026-12-12) now holds only the steps that run back to back. When Coder writes words, that
+  steps line closes; if Coder then runs more steps, a new steps line starts below the words. An answer reads: steps line,
+  words, steps line, words. Each steps line has its own live line and timer while it runs and its own grey summary when done.
+  Answered "Allow once" cards still fold in without splitting; a card still waiting sits right after its steps line. The
+  browser summary with Watch, no Browser pane auto-open and no repeated Changes card stay. Gloopy's chat is unchanged.
+
+## 2026-12-12: pick a repository and branch first, clone on send
+
+- **Clicking a repository on the new-chat screen no longer clones anything or makes a chat.** The same card turns into that
+  repository's branches (back arrow and name at the top, a search box, the default branch first and marked default).
+- **Clicking a branch closes the card** and shows a small "owner/repo · branch" summary under the GitHub tab; click it to change.
+- **Only sending clones**: the first step in the chat reads "Cloning owner/repo…", then the chat is made on that branch's copy
+  (its work branch cut from it). Repository and branch show under the box in the chat. Folder picks work as before.
+- Tests: `coder/test/repobranch-1212.test.mjs`; `chat-worktree-1211` updated for the new flow.
+
+## 2026-12-12: two tests that failed now and then are steady
+
+- The sandbox self-test (ES2) wrote its scratch file under one fixed name in the shared temp folder, so two self-tests at the
+  same time (other runs on the same computer) could remove each other's file. The file now has its own random name, and the
+  test gives the self-test its own temp folder and more time per probe when the computer is busy.
+- The secret-card test (RS11) only passed with suggestions turned off by `npm test`; it now turns them off itself.
+- Both files ran 5 times in a row with the computer fully busy: all passed. The last 10 deploys showed no other test failing
+  twice (AB3, BR2, SF5 and M-d-10 were not among their failures).
+
+## 2026-12-12: the chat is smooth (Coder's words, your messages, the phone too)
+
+You said messages and text in the chat were not smooth. Measured first with a replayed local turn (no AI call), on video at
+desktop and phone size:
+
+- **Coder's answer came whole at the end.** The runner already had Grok's words as they were written, but a local chat's page
+  never took them. Now they come in word by word, with a soft cursor at the end, and the line over the box reads
+  "Writing · 6s · ↓ 228 tokens". When the answer is done it takes the words' place without a blink.
+- **The whole chat was redrawn on every look** (30 message nodes taken out and put back in one short turn), and each look
+  pulled the chat to the bottom. Now only what changed is redrawn: the messages already there stay as they are.
+- **Scrolling:** the chat follows Coder's words only while you are at the bottom. Scroll up to read and it stays put; a
+  "↓ Jump to latest" pill shows over the box and takes you back down.
+- **Your message** shows the moment you press Enter, slides in once (about 150 ms), and is never swapped or moved when the
+  runner's copy comes.
+- **The timer** went back a second when the runner's copy of your message came (its clock can differ from the page's). It
+  now only counts up.
+- The same on the phone (390 px wide).
+
 ## 2026-12-12: Saved the approved target video
 
 The video of how Coder should work (pick repo, then branch, send, steps lines, panes, attachments) is saved in `docs/target/`. Every test from now on records the real app and compares it to this video.

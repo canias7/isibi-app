@@ -162,7 +162,7 @@ for (const [w, h] of [[960, 600], [1280, 800]]) {
       await p.fill("#cdNlPubIn", "not a repo"); await p.press("#cdNlPubIn", "Enter");
       await p.waitForSelector("#cdNlPubErr");
       await p.fill("#cdNlPubIn", "https://github.com/octo/hello"); await p.click("#cdNlPubOpen");
-      await p.waitForFunction(() => /octo\/hello/.test((document.querySelector("#cdNlBr") || {}).textContent || "") || (window.__clones || []).includes("octo/hello"), null, { timeout: 10000 });
+      await p.waitForFunction(() => /octo\/hello/.test(((document.querySelector("#cdNlBr") || document.querySelector("#cdNlGhPicked")) || {}).textContent || "") || (window.__clones || []).includes("octo/hello"), null, { timeout: 10000 });
       if (SHOT) { await p.click("#cdNlBrBack").catch(() => {}); await p.click("#cdPlanSw").catch(() => {}); }
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
