@@ -16,7 +16,7 @@ test("settings: the account pop-up, More and Plugins' drop-down are gone; no Del
   const html = read("index.html"), js = read("coder.js"), app = read("app.js");
   assert.doesNotMatch(html, /id="gfMenu"|id="gfOut"|id="gfSettings"/);
   assert.doesNotMatch(app, /gfMenu/);
-  assert.doesNotMatch(js, /cdSideMore|SIDE_MORE|SIDE_PLUGINS|sidePlugins|gf-sinfo/);
+  assert.doesNotMatch(js, /SIDE_MORE|SIDE_PLUGINS|sidePlugins|gf-sinfo/); // (More came back as a fold with Tools, owner 2026-12-13: more-1213.test.mjs.)
   assert.doesNotMatch(js + app, /Delete account/);
   assert.match(js, /\['Account', \[\['profile', 'Profile'/);
   // (Connectors left Settings on 2026-12-12: only the Plugins page's Connectors tab.)

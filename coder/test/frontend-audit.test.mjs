@@ -244,7 +244,7 @@ test("FA9 the gear opens Tools & permissions; Escape leaves it; Plugins is one i
       },
     });
     await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
-    assert.equal(await page.$("#cdSideMore"), null);
+    assert.equal(await page.$("#cdSideMoreTools"), null); // (More is closed at first, owner 2026-12-13)
     assert.equal(await page.$("#gfColTools .gf-sinfo"), null);
     await page.click("#gfGear");
     await page.click('.cd-set-item[data-set="tools"]');
