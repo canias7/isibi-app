@@ -9,6 +9,31 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-13: "Yes was clicked and the turn ended with nothing": what really happened, and a Deny now leaves a line
+
+In today's test of the desktop app, a turn seemed to end by itself after Yes was clicked on an ask, and the next turn showed
+nothing at all under the message, even after a reload. It looked like lost work from today's three batches. It was not.
+
+- **What happened.** The app's own record of those two turns says: the file ask was answered Yes and the file was made.
+  Then a second ask came, "Use Pages" (your Permissions page asks before Pages), and it was answered **No**, both times.
+  The test script clicked "the first button with yes in its text". On a file ask that is the Yes button. On every other
+  ask the buttons say Allow and Deny, and "Deny" with its "esc" key reads "Denyesc", which has y-e-s in it. So the script
+  pressed Deny. Nothing was lost, and none of today's batches (data, safety, cleanup) caused it.
+- **Why the screen showed nothing.** A No ends the turn with no closing words (your decision of 2026-11-14, as Claude Code
+  does). Since 2026-12-12 an answered ask leaves nothing in the chat, because the tool's own step shows instead. But an ask
+  that comes before its tool has a step (Pages, a connector) has no step. So after a Deny there was nothing under your
+  message at all, then and after a reload. That part is real, and is what I changed.
+- **The change (small, and yours to keep or drop).** When you say No to an ask whose tool has no step in the chat, one
+  quiet line stays under your message: "Coder asks Use Pages", the reason ("Your Permissions page says to ask before Coder
+  uses Pages.") and "Denied". It is the same line the chat had before asks became a window. It is saved, so it is there after a reload.
+  Nothing else changes: an allowed ask still leaves nothing, a denied command or file edit still shows only its "not
+  run" step, the plan's card and Gloopy are untouched. Screenshot: `docs/screens/2026-12-13-denied-line.png`.
+- **Checked with the real runner, no AI call:** Yes on "Use Pages" goes on to the tool and the answer; No ends the turn
+  right there.
+- Tests: `coder/test/askdeny-1213.test.mjs` (6). Three of them fail on the code before this change.
+- Not deployed, not merged: on the branch `helper-askfix-1213`.
+- For live tests from now on: press an ask's buttons by what they do (`data-perm-choice="yes"`), never by their words.
+
 ## 2026-12-13: Deploys made faster and less flaky
 
 You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than

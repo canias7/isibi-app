@@ -9066,9 +9066,21 @@
   function permHTML(e) {
     const h = permCardHTML(e);
     if (GLOOPY || !h) return h;
+    // A NO THAT WOULD LEAVE NOTHING AT ALL (2026-12-13, live: "Use Pages" was denied in the window and the turn ended with
+    // nothing under the message, then and after a reload, which read as a lost turn). A No ends the turn with no closing
+    // words, and an ask that came before its tool had a step in the chat (the Permissions page's Ask on Pages, a connector,
+    // a helper) has no "not run" step to show for it. That ask keeps its one quiet line, "Denied", in the chat.
+    if (permNoTrace(e) && /^<div class="cd-perm[^"]*\bis-done\b/.test(h)) return h;
     if (!/^<div class="cd-perm[^"]*\bis-live\b/.test(h)) return '';
     if (e && e.pid && S.permSent && S.permSent[e.pid]) return '';
     return '<div class="cd-permmodal" data-permmodal="' + esc(e.pid || '') + '"><div class="cd-permmodal-box" role="dialog" aria-modal="true" aria-label="Coder needs your approval">' + h + '</div></div>';
+  }
+  /** Whether an ask was answered No by the person and its tool has no step of its own in the chat. */
+  function permNoTrace(e) {
+    if (!e || !e.pid || e.tool === 'plan') return false;
+    const ans = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid);
+    if (!ans || ans.choice !== 'no' || ans.hook === true) return false;
+    return !(e.id && S.events.some((x) => x && x.id === e.id && x.type !== 'permission' && x.type !== 'permanswer'));
   }
   /** After a draw: only the first waiting ask is shown (it stays where it was drawn, so a redraw keeps it); others wait. */
   function permModalSettle(root) {
