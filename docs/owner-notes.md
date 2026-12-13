@@ -9,6 +9,10 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: two old tests brought up to date
+
+The deploy stopped on two checks written before today's changes: one still said Connect GitHub must appear nowhere (the new card on the new-chat page now offers it, once), and one still expected the old + menu. Both now check the new behaviour.
+
 ## 2026-12-13: a clearer Connect GitHub on the new-chat page
 
 When GitHub isn't connected and "GitHub repository" is chosen, the greyed row is gone. In its place is the card you

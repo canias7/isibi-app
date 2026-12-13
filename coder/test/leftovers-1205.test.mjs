@@ -30,8 +30,10 @@ test("LO1 the page's code: no bypass switch, mode, confirmation or flag; the run
 test("LO2 the page's code: no Connect GitHub screen, button or sign-in start; Disconnect and the server's routes stay", () => {
   // (2026-12-10, the live test: Connect GitHub came back, in Settings and the local repository picker only, gh-connect-1210.
   // The old wall, its buttons and its words stay gone.)
-  for (const bad of ["cdConnect", "cdReconnectGh", "Connect your GitHub", "S.phase === 'connect'", "until you connect again"]) assert.equal(PAGE.includes(bad), false, bad);
+  for (const bad of ["cdConnect", "cdReconnectGh", "S.phase === 'connect'", "until you connect again"]) assert.equal(PAGE.includes(bad), false, bad);
   assert.doesNotMatch(PAGE, /async function connect\(\)/);
+  // (the new-chat page's Connect GitHub card, owner 2026-12-13, is the one place it is offered)
+  assert.equal(PAGE.split('Connect your GitHub').length - 1, 1);
   assert.match(PAGE, /data-act="ghoff">Disconnect<\/button>/);
   assert.match(PAGE, /call\('\/github\/disconnect', \{ method: 'POST' \}\)/);
   assert.match(ROUTES, /\/api\/coder\/github\/start/); assert.match(ROUTES, /\/api\/coder\/github\/disconnect/);
