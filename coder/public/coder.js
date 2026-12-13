@@ -3177,10 +3177,10 @@
   }
   async function openProject(id) {
     stopPoll();
-    // (A message of another local chat still on its way to its runner: its send no longer touches the screen. 2026-12-13, localSend.)
-    for (const [k, m] of LT_SENDING) if (k !== id) m.away = true;
     keepDraft(S, id);
     sureCloseAll();
+    // (A message of another local chat still on its way to its runner: its send no longer touches the screen. 2026-12-13, localSend.)
+    for (const [k, m] of LT_SENDING) if (k !== id) m.away = true;
     // (THE SIDE PANEL'S BRANCH, 2026-12-11: a chat showed the last chat's branch. Another chat's changes are dropped here.)
     if (S.lpr && S.lpr.id !== id) S.lpr = null;
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
