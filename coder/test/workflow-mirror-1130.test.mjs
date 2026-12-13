@@ -145,7 +145,7 @@ test("a workflow's agents use its own caps, not the job's 10; the budget ceiling
 
 test("the background list and chat block code: no sidebar page, no product names", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /function wfHTML\(v\)/);
+  assert.match(js, /function wfLineHTML\(/);
   assert.match(js, /data-wf-skip/); assert.match(js, /data-wf-stop/);
   const block = js.slice(js.indexOf("function wfLatest()"), js.indexOf("function monitorHTML("));
   assert.doesNotMatch(block.replace(/\/\/.*$/gm, ""), /Claude|Anthropic/);

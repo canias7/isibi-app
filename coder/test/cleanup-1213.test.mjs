@@ -13,7 +13,7 @@ test("CL1 dark: the dim layer behind a dialog stays dark, and a small see-throug
   assert.equal(darkColor("rgba(0, 0, 0, 0.25)", "bg"), "rgba(0, 0, 0, 0.45)");
   assert.match(darkColor("rgba(0, 0, 0, 0.6)", "bg"), /^rgba\(2\d\d, 2\d\d, 2\d\d, 0\.6\)$/, "a stronger dark surface still turns light");
   assert.match(darkColor("rgba(0, 0, 0, 0.05)", "bg"), /^rgba\(2\d\d, 2\d\d, 2\d\d, 0\.05\)$/, "a faint hover tint still turns light");
-  for (const sel of [".cd-sure", ".cd-em", "#gfApp .cd-mcp-wrap", "#gfApp .cd-sc-form-wrap", "#gfApp .cd-bgp-back", "#gfApp .gfs-wrap"]) {
+  for (const sel of [".cd-sure", "#gfApp .cd-mcp-wrap", "#gfApp .cd-sc-form-wrap", "#gfApp .cd-bgp-back", "#gfApp .gfs-wrap"]) {
     const m = new RegExp("^" + sel.replace(/[.#]/g, "\\$&") + " \\{ background: (rgba\\([^)]*\\)) \\}", "m").exec(DARK);
     assert.ok(m, sel + " has a dark rule");
     assert.match(m[1], /^rgba\(0, 0, 0, 0\.[45]\d?\)$/, sel + ": " + m[1]);

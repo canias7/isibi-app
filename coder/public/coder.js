@@ -1293,7 +1293,7 @@
   // CODER'S BROWSER WINDOW'S SIZE (owner, 2026-11-30: "like a regular browser window"): the desktop app's browser pane and
   // Gloopy's window use it. (The cloud chats' browser window, which looked at a Coder machine's browser, was removed
   // 2026-12-04 with the rest of the cloud: only a local chat in the desktop app has a browser now.)
-  const BW_W = 440, BW_H = 330;
+  const BW_H = 330;
   const bwPhone = () => typeof window !== 'undefined' && window.innerWidth <= 640;
   // THE BROWSER BUBBLE (owner, 2026-11-30): a round 🌐 button floating over the page, dragged anywhere (kept inside the
   // window, its place not kept); a click, not a drag, opens or closes the browser window near it. Green dot: live.
@@ -1508,18 +1508,17 @@
   // (`part`, 2026-12-11: the settings screen shows this page twice, as General and as GitHub; each shows its own rows, the
   // others stay in the page hidden, so every switch is wired as before.)
   async function showSettings(part) {
-    const gh = part === 'github';
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
     let fbOff = !!(S.settings && S.settings.feedbackOff);
-    const nst = gh ? null : await notifyLoad();
+    const nst = await notifyLoad();
     { const f = await call('/feedback').catch(() => null); if (f && f.status === 200 && f.data) fbOff = f.data.off === true; }
     // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
-    wrap.append(box); PAGE.mount(wrap, gh ? 'github' : 'settings', () => close());
+    wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -1582,15 +1581,8 @@
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
-        '<div class="cd-sure-text" id="cdSetTop"' + (gh ? ' hidden' : '') + '>' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
-        // GITHUB (owner, 2026-12-11): only Code review and Auto-fix, per repository. Connecting and disconnecting GitHub is on
-        // the Connectors page only.
-        '<div class="cd-set-ghpart"' + (gh ? '' : ' hidden') + '>' +
-        '<div class="cd-set-head">GitHub</div>' +
-        (!ghKnown() ? '<div class="cd-set-row" id="cdSetGh">' + ghUnknownHTML('cdSetGh') + '</div>' : S.github.connected
-          ? '<div id="cdSetRvBox">' + rvSetHTML() + '</div>'
-          : '<p class="cd-set-fact" id="cdSetGh">GitHub isn’t connected. Connect it on the Connectors page to turn on Code review and Auto-fix for a repository.</p>') +
-        '</div><div class="cd-set-genpart"' + (gh ? ' hidden' : '') + '>' +
+        '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
+        '<div class="cd-set-genpart">' +
         (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
@@ -1670,11 +1662,8 @@
       $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
-      { const again = $('cdSetGhRetry');
-        if (again) again.onclick = () => { S.ghFail = false; paint(); ghEnsure(true).then(() => { if (box.isConnected) paint(); }); }; }
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       rcSettingsWire(box, paint);
-      rvSetWire(box);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
         const x = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: want }) });
@@ -1707,7 +1696,7 @@
     };
     paint();
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
-    if (!gh) { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
+    { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
@@ -1803,7 +1792,6 @@
     if (P) P.load();
   }
   const THEMES = [['light', 'Light', ''], ['dark', 'Dark', '']];
-  function showAppearance() { return showSettings(); }
   // SETTINGS → PERMISSIONS (owner, 2026-12-13): one item for the Tools page (each tool's Ask, Always allow or Never) and,
   // under "Rules", the Permission rules. Every old address and caller of either page opens it.
   async function showSetTools() {
@@ -3490,7 +3478,6 @@
   // A CARD LEFT OPEN WHILE CODER'S JOB PAUSED (container/coder-park.mjs; the reference app: "Questions stay open until you answer
   // them"): the chat's paused turn waits on it (`project.parked`), so it stays live, and its answer takes the turn up again in a
   // job of its own, which the page then follows as after a message.
-  const parkedPid = () => (S.project && S.project.parked && typeof S.project.parked.pid === 'string' ? S.project.parked.pid : '');
   function followTakenUp(r) {
     const p = r && r.status === 200 && r.data ? r.data.project : null;
     if (!p || p.status !== 'running' || !S.project || p.id !== S.project.id || S.running) return false;
@@ -4077,37 +4064,11 @@
     S.events.forEach((x, i) => { if (x && x.type === 'note' && x.wfView && typeof x.wfView === 'object') { const id = String(x.wfView.runId || ''); if (!first.has(id)) first.set(id, i); view.set(id, x.wfView); } });
     return { first, view };
   }
-  const wfTok = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n); };
   const wfTime = (a) => { const ms = a.status === 'running' && a.at ? Date.now() - Number(a.at) : Number(a.ms) || 0; const s = Math.round(ms / 1000); return !ms ? '' : s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   const WF_STATUS = { running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Skipped', cached: 'Cached', stopped: 'Stopped' };
   // (The two save buttons of a workflow run and what its last save said: the panel's transcript and the run's own block.)
   const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" title="Save to .coder/workflows/ in this project: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" title="Save to your personal workflows: in every project, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
   const wfSaveBarHTML = (run) => '<div class="cd-wf-save cd-bgp-wfbar">' + wfSaveButtons(run) + '</div>';
-  function wfHTML(v) {
-    if (!v) return '';
-    const id = String(v.runId || ''), agents = Array.isArray(v.agents) ? v.agents : [], live = v.status === 'running';
-    const shut = S.wfShut instanceof Set ? S.wfShut.has(id) : false, open = S.wfOpen instanceof Set && S.wfOpen.has(id) ? true : live ? !shut : false;
-    const phases = (Array.isArray(v.phases) ? v.phases : []).filter((x) => x && x.title);
-    const groups = phases.map((x) => ({ title: x.title, detail: x.detail || '', list: agents.filter((a) => a.phase === x.title) }));
-    const loose = agents.filter((a) => !phases.some((x) => x.title === a.phase));
-    if (loose.length) groups.push({ title: '', detail: '', list: loose });
-    const row = (a) => '<div class="cd-wf-row" data-st="' + esc(a.status) + '"><span class="cd-wf-dot" aria-hidden="true"></span><span class="cd-wf-label">' + esc(a.label) + (a.retry ? ' (retry ' + esc(a.retry) + ')' : '') + '</span><span class="cd-wf-st">' + esc(WF_STATUS[a.status] || a.status) + '</span><span class="cd-wf-model">' + esc(a.model || '') + '</span><span class="cd-wf-tok">' + (a.tokens ? esc(wfTok(a.tokens)) + ' tokens' : '') + '</span><span class="cd-wf-time">' + esc(wfTime(a)) + '</span>' + (live && a.status === 'running' ? '<button type="button" class="cd-wf-skip cd-wf-stop1" data-wf-stop1="' + esc(id + ':' + a.n) + '" title="Stop this agent; the others go on" aria-label="Stop ' + esc(a.label) + '"><span class="cd-wf-sq" aria-hidden="true"></span>Stop</button>' : '') + '</div>';
-    const count = (l) => { const d = l.filter((a) => a.status !== 'running').length; return l.length ? d + '/' + l.length : '0'; };
-    const body = (Array.isArray(v.logs) && v.logs.length ? '<div class="cd-wf-logs">' + v.logs.slice(-20).map((l) => '<div class="cd-wf-log">' + esc(l) + '</div>').join('') + '</div>' : '') +
-      groups.map((g) => '<div class="cd-wf-phase"><div class="cd-wf-phead"><b>' + esc(g.title || 'Agents') + '</b>' + (g.detail ? '<span class="cd-wf-pdetail">' + esc(g.detail) + '</span>' : '') + '<span class="cd-wf-pcount">' + count(g.list) + '</span></div>' + g.list.map(row).join('') + '</div>').join('') +
-      (v.cached ? '<div class="cd-wf-cached">' + esc(v.cached) + ' agent call' + (v.cached === 1 ? '' : 's') + ' reused from cache</div>' : '') +
-      (v.error ? '<div class="cd-wf-error">' + esc(v.error) + '</div>' : '') +
-      (v.result ? '<div class="cd-wf-result"><div class="cd-wf-rhead">Result</div><pre>' + esc(v.result) + '</pre></div>' : '') +
-      '';
-    const st = WF_STATUS[v.status] || v.status || '';
-    return '<div class="cd-wf" data-wf="' + esc(id) + '" data-st="' + esc(v.status || '') + '"><button type="button" class="cd-wf-head" data-wf-toggle="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"><span class="cd-wf-chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><span class="cd-wf-name">Workflow · ' + esc(v.name || id) + '</span><span class="cd-wf-state">' + esc(st) + ' · ' + agents.length + ' agent' + (agents.length === 1 ? '' : 's') + '</span></button>' +
-      (v.description ? '<div class="cd-wf-desc">' + esc(v.description) + '</div>' : '') + (open ? '<div class="cd-wf-body">' + body + '</div>' : '') +
-      // (SAVE A FINISHED RUN AS A COMMAND, on the run's own block (live test 2026-12-02: after a run finished its row left the
-      // background panel, so its Save buttons were nowhere to be found). Live re-test 2026-12-03: a finished run's block is
-      // drawn folded, and the buttons were inside the folded body, so the chat showed none; they sit under the head now, folded
-      // or not. The reference /workflows: "select the run you want to keep, and press s".)
-      (!live && id ? wfSaveBarHTML(id) : '') + '</div>';
-  }
   async function wfControl(run, what, btn) {
     const id = S.project && S.project.id;
     if (!id) return;
@@ -5412,14 +5373,6 @@
       '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' +
       (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" title="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
   }
-  /**
-   * THE CHANGED-FILES BOX UNDER CODER'S ANSWER, LIKE THE REFERENCE APP ON THE WEB (2026-11-16): "Created 2 files" / "Edited 1 file" /
-   * "Changed N files" with Undo on the right, then a row per file (icon, name, +N −M); over FILES_BOX_ROWS + 1 files, the first
-   * FILES_BOX_ROWS and "See all", which opens See changes. Worked out from the turn's write and edit steps (their `change`)
-   * and the files its commands changed (`files`). Undo restores the code only, to before the turn's message (rewind's "Restore
-   * code only"), and shows only on the latest turn when there is code to restore.
-   */
-  const FILES_BOX_ROWS = 2;
   function turnFiles(events, doneIdx) {
     let from = doneIdx;
     // (ONLY THIS TURN'S FILES, owner bug 2026-12-12: a turn with no message of yours, such as one told a background job ended,
@@ -5447,25 +5400,6 @@
       for (const f of fl) if (f && typeof f.path === 'string' && !f.outside) add(f.path, f.kind === 'create' ? 'create' : f.kind === 'delete' ? 'delete' : 'update', f.add, f.del, f.lines);
     }
     return [...map.values()];
-  }
-  function filesBoxWords(files) {
-    const k = files.length, s = k === 1 ? ' file' : ' files';
-    return (files.every((f) => f.kind === 'create') ? 'Created ' : files.every((f) => f.kind === 'update') ? 'Edited ' : 'Changed ') + k + s;
-  }
-  function filesBoxHTML(i) {
-    const files = turnFiles(S.events, i);
-    if (!files.length) return '';
-    let u = i; while (u >= 0 && S.events[u].type !== 'user') u--;
-    const mark = u >= 0 && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === u && !m.noCode) : null;
-    const latest = !S.events.slice(i + 1).some((x) => x.type === 'user' || x.type === 'done');
-    const undo = mark && latest && !S.running && !S.rewinding && codeToRestore(S.project.commits || [], Number(mark.turn));
-    const shown = files.length > FILES_BOX_ROWS + 1 ? files.slice(0, FILES_BOX_ROWS) : files;
-    const base = (p) => p.replace(/\/+$/, '').split('/').pop() || p;
-    return '<div class="cd-fbox"><div class="cd-fbox-head"><span>' + esc(filesBoxWords(files)) + '</span>' +
-      (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="Put the files back as they were before this message">Undo</button>' : '') + '</div>' +
-      shown.map((f) => '<div class="cd-fbox-row">' + ICON.doc + '<span class="cd-fbox-n" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-wcount">' +
-        (f.kind !== 'delete' ? '<span class="cd-add">+' + f.add + '</span>' : '') + (f.kind !== 'create' ? '<span class="cd-del">−' + f.del + '</span>' : '') + '</span></div>').join('') +
-      (shown.length < files.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') + '</div>';
   }
   // THE FILES A TURN CHANGED, one outlined card under the answer (owner, 2026-12-11, mockup 41de): a header ("Created 3 files",
   // "Changed 2 files", "Created 1 file and changed 2 files") with one Undo on the latest turn, which puts the code back as it
@@ -5549,13 +5483,6 @@
     // with nothing there at the start or end of a turn, the chat never jumps. The steps line keeps its own timer.)
     return '';
   }
-  // (The turn's output tokens: the last `tokens` step, plus about a token for each four letters of the answer being written.)
-  function turnTokens(u) {
-    if (u == null) { u = -1; S.events.forEach((e, i) => { if (e.type === 'user') u = i; }); }
-    let tk = 0; for (let i = S.events.length - 1; i > u; i--) { const e = S.events[i]; if (e && e.type === 'tokens') { tk = Number(e.out) || 0; break; } }
-    const d = S.drafting && S.drafting.text ? Math.min(S.draftLen || 0, S.drafting.text.length) : 0;
-    return tk + Math.ceil(d / 4);
-  }
   // "↓ JUMP TO LATEST" (2026-12-12): the chat follows new words and steps only while you are at the bottom; scrolled up, it
   // stays where you are and this pill shows over the box; a click goes down to the newest.
   function jumpSee() {
@@ -5566,11 +5493,6 @@
     if (b.hidden === away) b.hidden = !away;
   }
   const jumpHTML = () => (S.phase === 'chat' && S.project ? '<button type="button" class="cd-jump" id="cdJump"' + (S.jumpShown ? '' : ' hidden') + '>↓ Jump to latest</button>' : '');
-  function tokensText(n) {
-    if (n < 1000) return n + ' tokens';
-    const k = Math.round(n / 100) / 10;
-    return (k >= 100 ? Math.round(k) : k) + 'k tokens';
-  }
   const workingHTML = (lastUser) => waitHTML(lastUser);
   // A STEP RUNNING BEFORE CODER'S FIRST WORDS: its short description (or what it runs), live, with its seconds.
   function stepLineHTML(lastUser, results) {
@@ -6282,7 +6204,6 @@
     const ev = (S.events || []).find((x) => x && x.type === 'worktree' && x.of && x.of === id && x.path);
     return ev ? '<div class="cd-wt-line">Worktree · ' + (ev.branch ? '<code>' + esc(ev.branch) + '</code> · ' : '') + '<code>' + esc(ev.path) + '</code></div>' : '';
   }
-  const LOCK_IC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="locked" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   // THE CHAT'S SAVED ENVIRONMENT (owner, 2026-12-11): only for a chat started from one; a grey pill before Remote Control, and a
   // card under it with its folders (the first is "main") and its variables' NAMES only, never their values.
   const chatEnv = (p) => (p && p.where === 'local' && p.envId ? savedEnvs().find((x) => x.id === p.envId) || null : null);
@@ -6533,53 +6454,6 @@
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); };
-  }
-  // THE COMMANDS AND HELPERS LISTS (the owner's approved side menu, 2026-11-24): read-only, as the Skills list. Commands: Coder's
-  // / commands, the repository's skills (in an open chat) and installed plugins' commands; Helpers: the helper types the agent
-  // tool starts (container/coder-agents.mjs AGENT_TYPES) and installed plugins' agents, named plugin:agent.
-  async function installedPlugins() { const r = await call('/plugins'); return r && r.status === 200 && r.data && Array.isArray(r.data.installed) ? r.data.installed : []; }
-  async function showCommands() {
-    const plug = await installedPlugins();
-    const fromPlugins = plug.flatMap((p) => (Array.isArray(p.commands) ? p.commands : []).map((c) => ['/' + p.name + ':' + c, 'From the ' + p.name + ' plugin']));
-    sideList('Commands', [...SLASH.map(slashLocal).map(([c, d]) => [c, d]), ...(S.project ? skillsSlash().map(([c, d]) => [c, d]) : []), ...fromPlugins],
-      'Type / in the message box to use one. Plugins can add their own.', '', 'No commands yet.');
-  }
-  const HELPER_TYPES = [
-    ['general-purpose', 'For research, searching code and jobs with several steps. It can read, change files and run commands.'],
-    ['Explore', 'Searches and reads the code quickly. It never changes anything.'],
-    ['Plan', 'Researches the code and writes a step-by-step plan. It never changes anything.'],
-    ['web-fetch', 'Reads a web page and answers a question about it.'],
-  ];
-  // THE HOOKS LIST (the frontend audit of 2026-11-24: Plugins > Hooks opened Settings): your own hooks, each event with what
-  // it runs, and the installed plugins' hooks; "Edit hooks" opens them in Settings, where they are written.
-  async function showHooks() {
-    const [st, plug] = await Promise.all([call('/settings'), installedPlugins()]);
-    const prefs = (st && st.data && st.data.prefs) || {};
-    let parsed = null;
-    try { parsed = typeof prefs.hooks === 'string' && prefs.hooks.trim() ? JSON.parse(prefs.hooks) : null; } catch (er) { parsed = null; }
-    const map = parsed && typeof parsed === 'object' ? (parsed.hooks && typeof parsed.hooks === 'object' ? parsed.hooks : parsed) : {};
-    const what = (h) => (h && typeof h === 'object' ? String(h.command || h.url || h.prompt || h.type || '') : '');
-    const mine = [];
-    for (const [ev, groups] of Object.entries(map || {})) {
-      if (!Array.isArray(groups)) continue;
-      for (const g of groups) for (const h of (g && Array.isArray(g.hooks) ? g.hooks : [])) mine.push([ev + (g.matcher ? ' · ' + g.matcher : ''), (h.type || 'command') + ': ' + what(h).slice(0, 200)]);
-    }
-    // (Plugins' hooks are not listed on the page: owner, 2026-11-28, the page shows only a plugin's skills and connectors.)
-    const fromPlugins = [];
-    const bad = typeof prefs.hooks === 'string' && prefs.hooks.trim() && !parsed;
-    sideList('Hooks', [...mine, ...fromPlugins], bad ? 'Your hooks could not be read: fix them in Settings, under Advanced.' : 'Your own commands that run at set moments, like after every file edit. Plugins can add their own.', '', 'No hooks yet. Add one with Edit hooks.');
-    const box = document.querySelector('.gf-sidelist');
-    if (box && !box.querySelector('#cdHooksEdit')) {
-      const b = document.createElement('button'); b.type = 'button'; b.id = 'cdHooksEdit'; b.className = 'cd-btn-2'; b.textContent = 'Edit hooks';
-      b.onclick = () => { const w = box.closest('.cd-sure'); if (w) w.click(); const d = box.querySelector('.cd-notify-done'); if (d) d.click(); S.setAdv = true; showSettings(); };
-      const row = box.querySelector('.cd-sure-row'); if (row) row.prepend(b);
-    }
-  }
-  async function showHelpers() {
-    const plug = await installedPlugins();
-    // (Plugins' helpers are not listed on the page: owner, 2026-11-28.)
-    const fromPlugins = []; void plug;
-    sideList('Helpers', [...HELPER_TYPES, ...fromPlugins], 'Helper AIs Coder can start for part of a job (its agent tool). Each uses more Grok. Plugins can add their own.', '', 'No helpers.');
   }
   // Archive or unarchive: only the chat's mark changes, on the server; nothing is deleted, and a failure leaves it as it was.
   async function archiveChat(id, archived) {
@@ -8226,7 +8100,6 @@
   // Stop): they go on after Coder's answer, until they end, are stopped, or reach their time limit; Coder is told when one ends.
   const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : []);
   const bgFinishedList = () => (Array.isArray(S.bgFinished) ? S.bgFinished : S.project && Array.isArray(S.project.finished) ? S.project.finished : []).filter((f) => f && f.ended);
-  const bgAge = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h'; };
   // THE BACKGROUND TASKS (the owner's design, 2026-11-30): above the message box only a blue link, "N running tasks", while
   // any run (commands, monitors, helpers and workflows in one count); it opens the "Background tasks" panel (a centered box;
   // a sheet from the bottom on a phone), Running and Finished, each card with its kind and time, a round Stop while it runs,
@@ -8781,8 +8654,6 @@
     return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
-  /** The local switch's options in the order Ctrl/Cmd+Shift+M goes through them (the reference app's cycle: … → plan → auto → back). */
-  const LOCAL_SWITCH = [['default', 'Auto'], ['plan', 'Plan']];
   /** The next mode for Ctrl/Cmd+Shift+M in a local chat: Manual → Plan → Auto → Manual (no Auto when Settings turn it off). */
   function nextLocalMode(cur) { return cur === 'plan' ? 'default' : 'plan'; }
   // THE MODE DROPDOWN (owner, 2026-12-11): Manual is gone; a small "Auto ▾" button opens upward a menu with Plan and Auto.
@@ -12632,15 +12503,6 @@
     await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
     return ltEnd(run, null);
   }
-  // (RUN IN BACKGROUND FOR A RUNNING INLINE SKILL, 2026-12-09, the reference's "Run in background" for a running skill: the
-  // newest skill step of the turn still running, in a local chat. The turn stops, and a helper forked from the conversation
-  // finishes the skill in the background (/subtask); its result comes back when it ends.)
-  function skillBgNow(e) {
-    if (!S.running || !S.project || !localHere(S.project)) return false;
-    const evs = S.events || [];
-    for (let i = evs.length - 1; i >= 0; i--) { const x = evs[i]; if (!x) continue; if (x.type === 'user') return false; if (x.tool === 'skill') return x === e; }
-    return false;
-  }
   const skillBgPrompt = (name) => '/subtask Finish the /' + name + ' skill that was running in the conversation, from where it stopped, following its instructions. Then report what you did.';
   async function localStop(quiet) {
     const p = S.project; if (!p) return;
@@ -12834,7 +12696,6 @@
   // THE SESSION DETAILS PANEL OF A LOCAL CHAT (2026-12-02, the reference app's docs: "a set of cards beside the chat that show
   // where the session runs, what it changed"): the right-hand panel (lprPanelHTML) with Environment and the
   // Changes card, while the chat is wide enough; the header's panel button hides or shows it.
-  function lprHas() { return !!lprCardHTML(); }
   function lprPanelHTML() {
     const p = S.project, card = lprCardHTML(), desk = deskOk(p);
     if (!p || (!card && !desk)) return '';

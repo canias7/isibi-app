@@ -15,20 +15,8 @@ const docker = readFileSync(new URL("../container/Dockerfile", import.meta.url),
 const VENDOR = /(?<!\.)claude(?!\.md|_)|anthropic/i;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-function wfHTMLOf(S) {
-  const a = page.indexOf("  const wfTok = "), b = page.indexOf("  async function wfControl", a);
-  return new Function("S", "esc", page.slice(a, b) + "\nreturn wfHTML;")(S, esc);
-}
-
-test("LF3-1 a finished workflow's block in the chat (drawn folded) shows Save as command and Save as personal command", () => {
-  const wfHTML = wfHTMLOf({ wfOpen: new Set(), wfShut: new Set() });
-  const done = wfHTML({ runId: "wf-1", name: "tiny-ab", status: "done", agents: [{ n: 1, label: "a", status: "done", ms: 500 }, { n: 2, label: "b", status: "done", ms: 600 }] });
-  assert.doesNotMatch(done, /cd-wf-body/, "folded");
-  assert.match(done, /data-wf-save="wf-1" data-wf-where="project"[^>]*>Save as command/);
-  assert.match(done, /data-wf-save="wf-1" data-wf-where="personal"[^>]*>Save as personal command/);
-  const running = wfHTML({ runId: "wf-2", name: "x", status: "running", agents: [{ n: 1, label: "a", status: "running", at: Date.now() }] });
-  assert.doesNotMatch(running, /data-wf-save/);
-});
+// (LF3-1 tried wfHTML, the old block's drawing, which nothing called; it left the page on 2026-12-13. The Save buttons on
+// the chat's line are tried in live-fixes-1203b.test.mjs LF1.)
 
 test("LF3-2 saving takes the workflow's own name, as the docs' save dialog (locations only, no name field)", () => {
   const wf = readFileSync(new URL("../container/coder-workflow-skills.mjs", import.meta.url), "utf8");

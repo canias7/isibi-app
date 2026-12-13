@@ -7,15 +7,10 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 [hidden] { display: none !important; }
 
 .gf-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #ece8e1; background: #fff; flex: none; }
-.gf-brand { display: inline-flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; }
-.gf-brand b { font-size: 16px; letter-spacing: -.01em; }
 /* Coder's logo, </_ (owner, 2026-12-12): the tile is in the SVG itself. */
 .gf-logo { width: 28px; height: 28px; flex: none; display: block; }
 .gf-logo svg { display: block; }
 .gf-tag { font-size: 12px; font-weight: 600; color: #0f766e; background: #effaf7; border: 1px solid #b7e0d9; border-radius: 999px; padding: 1px 9px; }
-.gf-user { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.gf-email { color: #6b7280; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gf-out { border: 1px solid #e0dbd2; background: #fff; border-radius: 999px; padding: 5px 13px; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; flex: none; }
 
 .gf-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .gf-app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -38,7 +33,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-codeacts[hidden] { display: none; }
 .gf-msg.gf-ok { color: #067647; }
 
-@media (max-width: 520px) { .gf-email { display: none; } .gf-top { padding: 10px 14px; } }
+@media (max-width: 520px) { .gf-top { padding: 10px 14px; } }
 
 /* THE LEFT SIDE, LIKE THE CLAUDE APP: the agent rail, then the open agent's
    column (New chat, Repositories, Recents, the account at the bottom). */
@@ -67,8 +62,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-item.on { background: #e4e0d9; }
 .gf-item-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gf-dot { width: 7px; height: 7px; border-radius: 50%; background: #e8912d; flex: none; }
-.gf-prn { font: 600 11px Inter, system-ui, sans-serif; color: #0f766e; flex: none; }
-.gf-item:hover .gf-dot, .gf-item:hover .gf-prn { display: none; }
+.gf-item:hover .gf-dot { display: none; }
 .gf-none { color: #8a857d; font-size: 13px; padding: 4px 10px; margin: 0; }
 .gf-none a { color: inherit; text-decoration: underline; }
 /* The desktop app's update item (2026-12-03), just above the account row; update-item.js draws it. */
@@ -89,10 +83,6 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-mename { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gf-gear { border: 0; background: none; color: #6b7280; cursor: pointer; padding: 4px; border-radius: 8px; display: grid; }
 .gf-gear:hover { background: #ece9e3; }
-.gf-menu { position: absolute; left: 6px; right: 6px; bottom: 46px; background: #fff; border: 1px solid #e3ded6; border-radius: 12px; box-shadow: 0 10px 30px rgba(13,27,42,.12); padding: 6px; display: flex; flex-direction: column; z-index: 20; }
-.gf-menu-mail { font-size: 12.5px; color: #8a857d; padding: 6px 10px 8px; overflow: hidden; text-overflow: ellipsis; }
-.gf-menu button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 8px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; }
-.gf-menu button:hover { background: #f3f1ed; }
 .gf-shell > .gf-app { flex: 1; min-width: 0; }
 .gf-scrim { display: none; }
 
@@ -171,15 +161,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 
 /* THE SIDE MENU'S "!" NOTES (the owner's approved layout, 2026-11-24): placed beside the sidebar by coder.js (sideTips). The
    sidebar is outside #gfApp, so these sit here. */
-.gf-sidewrap .gf-nav.gf-subnav { padding: 7px 10px 7px 40px; font-size: 14px; color: #3a3833; }
-.gf-sidewrap .gf-nav.gf-subnav.gf-subnav-ic { gap: 10px; }
 /* (The "!" at the row's right edge, away from the label, so a click on the item opens it: the frontend audit of 2026-11-24.) */
-.gf-sidewrap .gf-subnav .gf-sname { flex: 1 1 auto; min-width: 0; }
-.gf-sidewrap .gf-sinfo { margin-left: auto !important; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 15px; height: 15px; box-sizing: border-box; border: 1.5px solid #9a958c; border-radius: 50%; color: #6b665e; font-size: 10px; font-weight: 700; margin-left: 8px; cursor: default; outline: none; }
-.gf-sidewrap .gf-sinfo:focus-visible { box-shadow: 0 0 0 2px #2783f2; }
-.gf-sidewrap .gf-stip { display: none; pointer-events: none; position: fixed; z-index: 200; background: #1f1f1f; color: #fff; font-weight: 400; font-size: 12.5px; line-height: 1.45; padding: 9px 11px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.2); white-space: normal; text-align: left; box-sizing: border-box; }
-.gf-sidewrap .gf-sinfo:focus-visible .gf-stip, .gf-sidewrap .gf-sinfo.show .gf-stip { display: block; }
-@media (hover: hover) { .gf-sidewrap .gf-sinfo:hover .gf-stip { display: block; } }
 /* A chat being removed, and the list still loading (the frontend audit of 2026-11-24). */
 .gf-item.is-removing { opacity: .5; cursor: default; pointer-events: none; }
 .gf-item.is-removing .gf-more { display: none; }
@@ -191,7 +173,6 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-loading { color: #8a857d; }
 /* The account menu from the name (2026-12-11), and Sign out of Coder set apart at its end. */
 .gf-meav, .gf-mename { cursor: pointer; }
-.gf-menu .gf-menu-out { border-top: 1px solid #e3ded6; border-radius: 0 0 8px 8px; margin-top: 4px; padding-top: 10px; }
 /* Search chats over Recents (2026-12-11). */
 .gf-search { display: flex; align-items: center; gap: 6px; margin: 2px 8px 6px; padding: 5px 8px; border: 1px solid #e3ded6; border-radius: 8px; color: #8a857d; background: #fff; }
 .gf-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; }
