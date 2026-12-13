@@ -13,7 +13,7 @@ const FLOW = readFileSync(new URL("../../.github/workflows/deploy-coder.yml", im
 test("TC1 (2026-11-10) wrangler.jsonc read as JSON: comments go, never a // or /* inside a string (an address, a key)", () => {
   assert.deepEqual(JSON.parse(stripJsonc('{\n  // a comment\n  "a": "https://x.example/y", /* another */ "b": "say \\"//\\" and /* this */",\n  "c": [1, 2,],\n}\n')), { a: "https://x.example/y", b: 'say "//" and /* this */', c: [1, 2] });
   assert.equal(LIVE.name, "gofarther-coder");
-  assert.equal(LIVE.vars.SUPABASE_URL, "https://ujrqdmmtcptvimazlhom.supabase.co");
+  assert.equal(LIVE.vars.SUPABASE_URL, "https://auth.gofarther.dev");
 });
 
 test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: its own name, address, storage and machines, the page and its machines told its address; everything else as live; nothing of the live Worker's own, nor of the other copy's", () => {

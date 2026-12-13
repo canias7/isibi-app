@@ -8,6 +8,10 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: sign-in now goes through auth.gofarther.dev
+
+You turned on Supabase's custom domain (auth.gofarther.dev, $10 a month). Coder now talks to Supabase at that address, so the GitHub, Google and Apple sign-in pages will say gofarther.dev instead of the Supabase project address. Their callback address is https://auth.gofarther.dev/auth/v1/callback. The old address still works too.
+
 ## 2026-12-13: Settings, General redesigned; Notifications and Appearance moved into it
 
 Your design "1". Settings → General now has small grey capital-letter section
