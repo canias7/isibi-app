@@ -6327,6 +6327,9 @@
     chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   };
   const KIND_FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  // (The sidebar's More: open or closed, kept in S and in the browser.)
+  function moreOpen() { if (typeof S.moreOpen !== 'boolean') { try { S.moreOpen = localStorage.getItem('gf_side_more') === '1'; } catch (e) { S.moreOpen = false; } } return S.moreOpen; }
+  function setMoreOpen(v) { S.moreOpen = !!v; try { localStorage.setItem('gf_side_more', v ? '1' : '0'); } catch (e) { /* not kept */ } }
   function drawSide() {
     const sd = S.side;
     // Only the tab that is showing draws the side (the other may still be following a job).
@@ -6351,6 +6354,9 @@
         // (PLUGINS, ONE ITEM, the owner's settings design of 2026-12-11: no drop-down; it opens the Skills page for now. Tools,
         // Memory, Permission rules and Connectors are sections of the settings screen, under the gear.)
         '<button type="button" class="gf-nav" id="cdSidePlugins"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins</button>' +
+        // (MORE, owner 2026-12-13, option 1: folds open in place; Tools sits under it, indented. Open or closed is remembered.)
+        '<button type="button" class="gf-nav gf-sidemore" id="cdSideMore" aria-expanded="' + (moreOpen() ? 'true' : 'false') + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + 'More<span class="gf-chev gf-more-chev' + (moreOpen() ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
+        (moreOpen() ? '<div class="gf-sub gf-more-sub"><button type="button" class="gf-nav gf-subnav gf-more-item" id="cdSideMoreTools"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.tools + 'Tools</button></div>' : '') +
         '');
     // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
     // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
@@ -6412,6 +6418,8 @@
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
+    on(sd.tools, '#cdSideMore', 'click', () => { setMoreOpen(!moreOpen()); drawSide(); });
+    on(sd.tools, '#cdSideMoreTools', 'click', () => showTools());
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'plugins') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));

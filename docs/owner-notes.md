@@ -9,6 +9,13 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: More in the sidebar, with Tools under it
+
+The sidebar has a new item, More, right under Plugins (the option you picked).
+Click it and it folds open where it is, showing Tools, indented under it; its
+little arrow points right when closed and down when open. Tools opens the Tools
+page. The sidebar remembers whether More was open, even after a reload. It is
+not shown on a shared chat's page. Tests: `coder/test/more-1213.test.mjs`.
 ## 2026-12-13: two old tests brought up to date
 
 The deploy stopped on two checks written before today's changes: one still said Connect GitHub must appear nowhere (the new card on the new-chat page now offers it, once), and one still expected the old + menu. Both now check the new behaviour.
