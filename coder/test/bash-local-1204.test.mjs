@@ -437,7 +437,8 @@ test("BL10b the / menu's lines in a local chat say what is true on your computer
   assert.deepEqual(lineFor("local")(["/model", "Set the AI model for this chat"]), ["/model", "Set the AI model for this chat"]);
   assert.deepEqual(lineFor("")(["/status", "x"]), ["/status", "x"], "no chat open, or a cloud chat: as it was");
   assert.match(PAGE, /\(other \|\| \[\]\)\.some\(hit\)\)\.map\(slashLocal\);/);
-  assert.match(PAGE, /sideList\('Commands', \[\.\.\.SLASH\.map\(slashLocal\)\.map\(/);
+  // (The old Commands side list, showCommands, was unused and left on 2026-12-13; the /help window draws the same lines.)
+  assert.match(PAGE, /const rows = slashPool\(\)\.map\(slashLocal\)\.map\(/);
   assert.equal(PAGE.includes("Auto or Plan"), false, "no line says Auto or Plan any more");
   assert.equal(/Claude|Anthropic/.test(PAGE), false, "nothing of the reference app's name on the page");
 });

@@ -34,7 +34,7 @@ code tho").
 | `coder/test/` | `npm test` from `coder/` |
 | `coder/desktop/` | The desktop app for Mac and Windows (Electron): gofarther.dev in its own window, and where every chat runs (`local.js` starts the agent, `agent-ota.js` fetches its newest code, `remote.js` is Remote Control, `scheduled.js` the Schedule page's tasks, `updater.js` app updates); `npm test` from `coder/desktop/` |
 | `coder/mobile/` | The phone app for iPhone and Android (Capacitor): gofarther.dev in its own app; `npm test` from `coder/mobile/` |
-| `coder/make-*.mjs`, `coder/test-copy.mjs` | Helper scripts: the agent bundle for installed apps, the dark style sheet (run `node make-dark-css.mjs` from `coder/public` after changing `coder.css`), the guide as text for the agent, the tools' sizes, and the two test copies' settings |
+| `coder/make-*.mjs`, `coder/test-copy.mjs` | Helper scripts: the agent bundle for installed apps, the dark style sheet (run `node make-dark-css.mjs` from `coder/` after changing `coder.css`), the guide as text for the agent, the tools' sizes, and the two test copies' settings |
 | `docs/` | `owner-preferences.md`, `owner-notes.md` (and `owner-notes/` by month), `future-changes.md`, `target/` (the owner-approved target video and frames, 2026-12-12), `screens/` (screenshots the notes point to), older plans and comparisons |
 | `.github/workflows/build-mobile.yml` | The phone build button: Android `.apk`; iPhone built for the simulator (TestFlight needs the owner's Apple certificates) |
 | `.github/workflows/build-desktop.yml` | The desktop build button: Mac `.dmg` and Windows `.exe`; tick "publish" for a public release |

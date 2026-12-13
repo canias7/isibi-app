@@ -9,6 +9,33 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-13: The cleanup batch from the audit
+
+You approved the cleanup, with one rule: "Dont delete gooopy code tho". Nothing of Gloopy's or of the paused cloud chats
+was removed.
+
+- **Docs.** `coder/README.md`, `CLAUDE.md`, `docs/owner-preferences.md` and `docs/future-changes.md` now describe the
+  app as it is: local only, in the desktop app; Settings has Profile, General and Permissions; the Plugins page has
+  Skills and Connectors; Memory is in the sidebar. Your rules and quotes are kept as you said them. Where two rules
+  disagree (record or don't record; merge to main only on your word or merge and deploy automatically), both are left
+  for you to decide.
+- **These notes are split by month.** This file keeps the current month; November is in `docs/owner-notes/2026-11.md`.
+  The "Waiting on you" list is at the bottom of this file.
+- **Dark mode.** A dialog now dims the page instead of washing it out to pale grey. A switch that is off can be seen.
+  The line for the step Coder is working on shows its words again (it was a solid grey bar).
+- **Old words.** "Tools page" now reads "Permissions page" everywhere, also on the cards Coder shows. The New task
+  form and Remote Control's settings say "Auto" where they said "Manual" (the mode itself is the same one). Settings,
+  General no longer shows code names in brackets. The guide no longer names two settings after the other product and
+  no longer speaks of "the gear's menu".
+- **Removed, nothing you can see:** 20 functions and constants that nothing called and the hidden GitHub part of the
+  old Settings page (139 lines of `coder.js`), about 160 style rules for screens that no longer exist, four test
+  leftovers in `coder/` (`anim.gif`, `doc.pdf`, `nb.ipynb`, `shot.png`), the one-off "fix gofarther.dev" button from
+  2026-11-05, and the old website builder's lines in `.gitignore`.
+- **Left alone on purpose:** everything of Gloopy and the cloud chats (also the small unused pieces of theirs the audit
+  listed), the plugin marketplace code, the pictures in `docs/screens`, `docs/target`, and all branches.
+- Checked by screenshots of every main screen, light and dark, before and after: the removal changed nothing visible.
+  Tests: `cleanup-1213` (new) and the ones that named the old words or the removed functions.
+
 ## 2026-12-13: The Plugins page has no Plugins tab any more
 
 You asked for the Plugins page to show only Skills and Connectors. The Plugins

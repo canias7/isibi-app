@@ -17,7 +17,7 @@ test("LD1 the page: the bridge, the head's buttons only in a local chat on this 
   assert.match(ui, /const deskOk = \(p\) => !!\(DESKTOP_DESK && !GLOOPY && p && p\.where === 'local' && localHere\(p\) && p\.folder\);/);
   assert.match(ui, /localStorage\.getItem\('gf_local_notify'\) !== '0'/, "on unless turned off");
   assert.match(ui, /if \(justEnded && S\.project && S\.project\.where === 'local' && DESKTOP_APP && localNotifyOn\(\) && !\(document\.visibilityState === 'visible' && document\.hasFocus\(\)\)/);
-  for (const c of ["#gfApp.has-term {", "#gfApp.has-browser {", "#gfApp .cd-desk-menu {", "body:has(#gfApp) .cd-brw .cd-desk-srv {", "#gfApp .cd-pvrow {"]) assert.ok(css.includes(c), c);
+  for (const c of ["#gfApp.has-term {", "#gfApp.has-browser {", "#gfApp .cd-desk-menu {", "#gfApp .cd-pvrow {"]) assert.ok(css.includes(c), c);
   const words = (ui.match(/function deskHeadHTML[\s\S]*?\n  function lprWire/) || [""])[0];
   assert.ok(words.length > 1000);
   assert.doesNotMatch(words, /Claude|Anthropic/);
