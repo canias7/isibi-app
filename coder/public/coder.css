@@ -3032,7 +3032,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-livebox { margin: 0 0 8px; }
 #gfApp .cd-sf-row.is-running .cd-sf-rh { cursor: default; }
 #gfApp .cd-sf-runw { color: #8a8884; }
-#gfApp .cd-sf-sh { background: linear-gradient(90deg, #8a8884 0%, #8a8884 40%, #e0ddd8 50%, #8a8884 60%, #8a8884 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: cd-sf-sh 1.6s linear infinite; }
+#gfApp .cd-sf-sh { background-image: linear-gradient(90deg, #8a8884 0%, #8a8884 40%, #e0ddd8 50%, #8a8884 60%, #8a8884 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: cd-sf-sh 1.6s linear infinite; }
 @keyframes cd-sf-sh { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 @media (prefers-reduced-motion: reduce) { #gfApp .cd-sf-sh { animation: none; color: #8a8884; background: none; } }
 #gfApp .cd-sf-sum .cd-add, #gfApp .cd-sf-sum .cd-del { margin-left: 0; font-size: 13px; font-weight: 400; }
@@ -3372,3 +3372,14 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-rules .cd-rules-empty { font-size: 13px; color: #8a847c; text-align: center; border: 1px dashed #e3e0da; border-radius: 12px; padding: 18px 14px; margin: 0 0 22px; }
 #gfApp .cd-rules .cd-rules-trust { margin: 0; cursor: default; }
 @media (max-width: 520px) { #gfApp .cd-rules .cd-tl-row { gap: 10px; } #gfApp .cd-rules .cd-tl-card { padding: 2px 12px; } }
+/* DARK FIXES (the look audit of 2026-12-13). The running step's words: the dark copy used the "background" shorthand, which
+   reset background-clip, so the words became a solid grey bar; the gradient is a background-image now, and in Dark the
+   sweep is a lighter grey over light-grey words. An off switch was dark grey on dark grey with a dark knob: its track is a
+   clear mid grey with a light knob, and an on switch keeps its light track with a dark knob. */
+@media (--gf-dark) {
+  #gfApp .cd-sf-sh { background-image: linear-gradient(90deg, #8f8d88 0%, #8f8d88 40%, #f0eee9 50%, #8f8d88 60%, #8f8d88 100%); }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, .cx-switch span { background: #6f6c66; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, .cx-switch span::after { background: #f0eee9; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, .cx-switch input:checked + span { background: #e1e0df; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, .cx-switch input:checked + span::after { background: #252525; }
+}
