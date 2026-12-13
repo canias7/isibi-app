@@ -137,7 +137,9 @@ test("LC6 the page: these commands run in a local chat; the rest still say so", 
   const here = eval(/const LOCAL_HERE_CMDS = (\/.*\/i);/.exec(PAGE)[1]);
   for (const c of ["/clear", "/compact", "/context", "/rewind", "/undo", "/status", "/tasks"]) assert.ok(here.test(c), c);
   assert.match(PAGE, /return localSend\(t, \{ compact: t\.replace\(\/\^\\\/compact\\s\*\/i, ''\)\.trim\(\) \}\)/);
-  assert.match(PAGE, /\.\.\.\(cmp !== null \? \{ compact: \{ focus: cmp \} \} : \{\}\), \.\.\.\(S\.localCleared === p\.id \? \{ cleared: true \} : \{\}\)/);
+  // (2026-12-13: whether the chat was cleared is taken when the send begins, `cleared0`, as the conversation is.)
+  assert.match(PAGE, /const convo0 = S\.localMsgs \|\| \[\], sum0 = S\.localSum, cleared0 = S\.localCleared === p\.id;/);
+  assert.match(PAGE, /\.\.\.\(cmp !== null \? \{ compact: \{ focus: cmp \} \} : \{\}\), \.\.\.\(cleared0 \? \{ cleared: true \} : \{\}\)/);
   // The docs' rewind choices, by their names.
   for (const w of ["Restore code and conversation", "Restore conversation", "Restore code", "Summarize from here", "Summarize up to here"]) assert.ok(PAGE.includes("'" + w + "'"), w);
   // No product names in what a person sees.

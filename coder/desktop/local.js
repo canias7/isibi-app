@@ -15,6 +15,8 @@ const { parseVars } = require("./envs");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const CALL_MS = 60_000;
+// (How long a runner may take to say it is ready: generous, as its start may make a worktree of a large repository. 2026-12-13.)
+const START_MS = 120_000;
 // (With the chat's background list, an output, Stop on one and a workflow's controls: coder-local.mjs LOCAL_PATHS, 2026-12-03.)
 // (And /mcp, the chat's MCP servers: coder-local.mjs, 2026-12-02.)
 // (And /files, the folder's files for the @ list, 2026-12-04; the page asks it as /state?files=1, which older builds pass on too.)
@@ -57,7 +59,7 @@ const scratchFor = (chat, platform = process.platform) => (platform !== "win32" 
 // that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
 // `envs` (envs.js, 2026-12-02): the saved local environments; a chat started from one works in its folders with its variables
 // and its Worktree default.
-function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, holdScript = null, exists = fs.existsSync, rgPath = "" }) {
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS }) {
   // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
   const procEnv = env;
   const runners = new Map();
@@ -134,13 +136,22 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
     r.ready.catch(() => {}); // (Its failure is told to whoever waits on it: start, or a call.)
+    // A RUNNER THAT NEVER SAYS IT IS READY (2026-12-13, the audit: nothing limited its start, so the chat's first message and
+    // every later call waited for ever): after START_MS it is ended and forgotten, and whoever waits is told why in plain
+    // words; the next message starts a fresh one.
+    r.startTimer = setTimeout(() => {
+      const why = "Coder took too long to start on this computer. Send your message again.";
+      gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); letGo();
+    }, startMs);
+    if (typeof r.startTimer.unref === "function") r.startTimer.unref();
+    const started = () => { clearTimeout(r.startTimer); };
     child.stdout && child.stdout.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
     child.stderr && child.stderr.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
     child.on("message", (m) => {
       if (!m || typeof m !== "object") return;
-      if (m.type === "ready") { if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
+      if (m.type === "ready") { started(); if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
       // (A start that failed ends its runner and is forgotten, so the next message starts a fresh one. 2026-12-03 e.)
-      else if (m.type === "error") { gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
+      else if (m.type === "error") { started(); gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
       // (Coder's browser steps for this chat, answered by the Browser pane of its folder: browser-pane.js. 2026-12-03.)
       else if (m.type === "browser" && Number.isInteger(m.id)) {
         const answer = (x) => { try { child.send({ type: "browserReply", id: m.id, ...x }); } catch { /* gone */ } };
@@ -153,13 +164,14 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       else if (m.type === "reply" && r.waiting.has(m.id)) { const w = r.waiting.get(m.id); r.waiting.delete(m.id); w({ status: m.status, body: m.body }); }
     });
     child.on("exit", (code, signal) => {
+      started();
       const why = "Coder stopped on this computer" + (code != null ? " (exit " + code + ")" : signal ? " (" + signal + ")" : "") + (lastLine(r.log) ? ": " + lastLine(r.log).slice(0, 300) : ".");
       if (!gone.has(chat) || runners.get(chat) === r) gone.set(chat, why);
       if (runners.get(chat) === r) runners.delete(chat);
       letGo();
       r.no(new Error(why)); for (const w of r.waiting.values()) w({ status: 503, body: { error: why } }); r.waiting.clear(); });
     // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
-    child.on("error", (e) => { const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });
+    child.on("error", (e) => { started(); const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });
     runners.set(chat, r);
     if (envs && !before) { envs.remember(chat, { env: envId, worktree: wt }); envs.used(folder); }
     // (A GITHUB CHAT'S OWN WORKTREE, 2026-12-11, folders.js clone: noted for the chat, so it is removed about 30 days after the
@@ -228,7 +240,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const r = runners.get(String(chat || ""));
     if (!r) return { ok: true, stopped: false };
     runners.delete(String(chat)); gone.delete(String(chat));
-    killTree(r.child, platform); r.letGo();
+    clearTimeout(r.startTimer); killTree(r.child, platform); r.letGo();
     return { ok: true, stopped: true };
   }
   const stopAll = () => { for (const chat of [...runners.keys()]) stop({ chat }); };
@@ -236,4 +248,4 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   return { signin, gitToken, start, call, stop, stopAll, peer, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
-module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS };
+module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS };

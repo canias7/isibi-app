@@ -48,6 +48,10 @@
 .cd-gh { display: flex; gap: 8px; align-items: center; color: #374151; font-size: 13px; background: #f3f1ed; border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; }
 .cd-err, .cd-errbar { color: #b42318; background: #fdecea; border-radius: 10px; padding: 8px 12px; font-size: 13px; }
 .cd-errbar { max-width: 760px; margin: 0 auto 6px; width: calc(100% - 40px); box-sizing: border-box; }
+/* The last answer is not saved yet (2026-12-13): the error bar's look, with "Save now" at its right. */
+.cd-unsaved { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cd-unsaved button { flex: none; font: inherit; font-weight: 600; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; padding: 3px 10px; cursor: pointer; }
+.cd-unsaved button:disabled { opacity: .5; cursor: default; }
 .cd-note { color: #9ca3af; font-size: 12.5px; text-align: center; }
 
 /* Working. */

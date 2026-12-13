@@ -8,6 +8,44 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Four ways a chat could lose things, fixed (from the audit)
+
+You approved fixing the data-loss bugs the audit found. What changed, in plain words:
+
+- **A chat's history could be wiped by a storage hiccup.** While Coder works, the page saves the chat's steps every 3
+  seconds. The server read the saved steps, added the new ones and wrote the list back. If that read failed for a moment
+  (storage does that now and then), the server took it for "no steps yet" and wrote back only the new ones: the whole
+  earlier chat was gone after a reload. Now a failed read fails the save, nothing is written, and the page sends the same
+  steps again. The same mistake could drop your other computers' desktop sign-ins and set the day's AI call count back to
+  zero; both are fixed the same way. Two saves at the same moment no longer undo each other either.
+- **The 3-second save could undo a rename.** Renaming, archiving, changing the mode or setting a goal while Coder was
+  working could quietly go back to the old value. The save now changes only its own fields on the chat as it is at that
+  moment.
+- **A message could go to the wrong chat.** If you sent a message and opened another chat in the next second or two, the
+  message could run in the second chat, with the second chat's conversation, or leave a red error and missing steps there.
+  A send (and a Stop) now stays with the chat it started in, whichever chat is on screen. The other chat is not touched.
+- **A finished turn's save was tried only once.** If that one save failed, nothing said so, and after a reload the last
+  answer was missing and Coder had forgotten it. It is now tried again after 1, 3 and 8 seconds. If it still fails, a line
+  above the message box says "The last answer in this chat is not saved yet. It could be missing if you reload or close the
+  app now." with a "Save now" button, and it keeps trying by itself (every 30 seconds, when you come back to the window,
+  when the network returns). This line is the only thing that looks new.
+- **Coder on your computer could stop over one error.** One failed request could end Coder's whole process for the chat
+  ("Coder stopped on this computer") and kill its background commands. It now answers that one request with the error and
+  keeps going. And a start that never finishes is given up after 2 minutes with "Coder took too long to start on this
+  computer. Send your message again." in place of spinning for ever.
+
+How: one new shared storage file, `coder/src/coder-store.mjs` (a read that says "empty" only when the file is truly not
+there, and a read-change-write that checks nobody else wrote in between). Only the local-chat paths use it so far; about
+twenty older copies of the read helper in other files are left for a later tidy-up (two of them, in `coder-remote.mjs` and
+`coder-memory.mjs`, still hide read errors, but what they could lose is small: a phone link's id, the "last edited" times
+on the Memory page). Not done: storage backups, size limits on a saved turn, per-turn step files, and the queue of waiting
+messages surviving a reload. No Gloopy or cloud code was deleted.
+
+Tests: `coder/test/data-loss-1213.test.mjs` (18: a failing read during a save leaves the stored steps alone; two writers at
+once both keep their change; a rename during a save is kept; switching chats mid-send in the browser; the save retry and
+the notice) and `coder/desktop/test/start-timeout-1213.test.mjs`. Not yet tried live on gofarther.dev: it is on the
+branch `helper-data-1213`, not deployed.
+
 ## 2026-12-13: The Plugins page has no Plugins tab any more
 
 You asked for the Plugins page to show only Skills and Connectors. The Plugins
