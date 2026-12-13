@@ -8,6 +8,13 @@ log (81,000 lines) is in git history.
 
 
 
+
+## 2026-12-13: all accounts deleted (your word: "Delete yes bro")
+
+- Coder's stored data for every account was deleted: 897 files (3.5 MB) in the bucket gofarther-coder, by the delete-accounts button. Only the push-notification key was kept.
+- All 15 sign-in accounts were deleted from the sign-in database. To use Coder again, sign up again with an email on the allowed list.
+- Local chat files on your own computer were not touched.
+
 ## 2026-12-12: one more timing test
 
 - When you press No on an ask and then Stop right away, the ask is saved either as No or as stopped, depending on which reaches Coder first. A test expected only one of them; it now accepts either. The app is unchanged.
