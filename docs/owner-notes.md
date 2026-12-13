@@ -8,6 +8,15 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: The Plugins page has no Plugins tab any more
+
+You asked for the Plugins page to show only Skills and Connectors. The Plugins
+tab (and its number) is gone. The sidebar's Plugins, /plugin typed in a chat, and
+the old addresses /plugins and /plugins/plugins now open the Skills tab. The
+sidebar item and the page title still say "Plugins". The plugin code behind it is
+kept; it just can't be reached from this page. Tests updated
+(pluginstabs-1212, settings-screen-1211); the full test run passes.
+
 ## 2026-12-13: Two tests that kept blocking deploys fixed
 
 - Two tests passed on our machines but kept failing on the deploy button's test run, which stopped deploys.

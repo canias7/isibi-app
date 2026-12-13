@@ -135,9 +135,9 @@ test("settings: old addresses redirect to sections; Plugins opens Skills; Sign o
     await page.click(".cd-set-back");
     await page.waitForFunction(() => !document.querySelector(".cd-page"));
     await page.click("#cdSidePlugins");
-    // (Since 2026-12-12: the Plugins page on its Plugins tab; /connectors now opens its Connectors tab, pluginstabs-1212.)
+    // (Since 2026-12-13: the Plugins page opens on its Skills tab; it has no Plugins tab, pluginstabs-1212.)
     await page.waitForSelector(".cd-page .pgx");
-    assert.equal(at(page), "/plugins");
+    assert.equal(at(page), "/plugins/skills");
     await page.click('[data-hub-tab="skills"]');
     await page.waitForSelector(".cd-page .sk [data-sk-open]");
     assert.equal(at(page), "/plugins/skills");

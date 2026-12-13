@@ -104,34 +104,21 @@ async function site(browser, EVS, W = 1280, H = 800) {
 const go = (p, path) => p.evaluate((u) => { history.pushState(null, '', u); dispatchEvent(new PopStateEvent('popstate')); }, path);
 const tabs = (p) => p.evaluate(() => Array.from(document.querySelectorAll('.pgx-tab')).map((b) => (b.classList.contains('on') ? '*' : '') + b.textContent));
 
-test("sidebar Plugins opens the Plugins tab; tabs carry counts and addresses; no unwanted words", skip, async () => {
+test("sidebar Plugins opens the Skills tab; only Skills and Connectors tabs, with counts and addresses; no unwanted words", skip, async () => {
   const b = await chromium.launch();
   try {
     const { p, errors } = await site(b, []);
     await p.click('#cdSidePlugins');
-    await p.waitForSelector('.pgx-prow');
-    await p.waitForFunction(() => document.querySelectorAll('.pgx-tab i').length === 3);
-    assert.equal(new URL(p.url()).pathname, '/plugins');
-    assert.deepEqual(await tabs(p), ['*Plugins3', 'Skills' + (await p.evaluate(() => document.querySelectorAll('.pgx-tab i')[1].textContent)), 'Connectors5']);
+    await p.waitForSelector('.pgx-pane[data-hub-pane="skills"] .sk-row');
+    await p.waitForFunction(() => document.querySelectorAll('.pgx-tab i').length === 2);
+    assert.equal(new URL(p.url()).pathname, '/plugins/skills');
+    assert.deepEqual(await tabs(p), ['*Skills' + (await p.evaluate(() => document.querySelectorAll('.pgx-tab i')[0].textContent)), 'Connectors5']);
+    assert.equal(await p.$('[data-hub-tab="plugins"]'), null);
     assert.equal(await p.textContent('.pgx .cx-h'), 'Plugins');
-    const rows = await p.$$eval('.pgx-prow', (r) => r.map((x) => x.textContent));
-    assert.equal(rows.length, 3);
-    assert.match(rows[0], /Frontend design.*1 skill · 1 connector.*1\.2\.0.*Manage/);
-    assert.equal(await p.$$eval('.pgx-prow input[data-pp-on]', (x) => x.map((i) => i.checked).join()), 'true,true,false');
-    const segs = await p.$$eval('.pgx-pane .cx-seg button', (x) => x.map((y) => y.textContent));
-    assert.deepEqual(segs, ['Installed', 'Discover', 'Marketplaces']);
     const txt = await p.textContent('.pgx');
     assert.doesNotMatch(txt, /Also in plugins|Claude|Anthropic/);
-    // Manage opens the plugin's full row.
-    await p.click('[data-pp="manage"]');
-    await p.waitForSelector('.pgx-manage .cpx-prow');
-    // Skills tab: the Skills page, at /plugins/skills.
-    await p.click('[data-hub-tab="skills"]');
-    await p.waitForSelector('.pgx-pane[data-hub-pane="skills"] .sk-row');
-    assert.equal(new URL(p.url()).pathname, '/plugins/skills');
     // The saved skills arrive after the built-in list is drawn; wait for them.
     await p.waitForFunction(() => /\/release-notes/.test(document.querySelector('.pgx-pane[data-hub-pane="skills"]')?.textContent || ''), null, { timeout: 10000 });
-    assert.match(await p.textContent('.pgx-pane[data-hub-pane="skills"]'), /\/release-notes/);
     // Connectors tab: status words and buttons.
     await p.click('[data-hub-tab="connectors"]');
     await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row[data-row="c2"]');
@@ -149,7 +136,7 @@ test("sidebar Plugins opens the Plugins tab; tabs carry counts and addresses; no
   } finally { await b.close(); }
 });
 
-test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins/plugins open their tabs; Settings has no Connectors", skip, async () => {
+test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins/plugins open their tabs (the old Plugins tab's addresses open Skills); Settings has no Connectors", skip, async () => {
   const b = await chromium.launch();
   try {
     const { p, errors } = await site(b, []);
@@ -157,15 +144,17 @@ test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins
     assert.match((await tabs(p)).find((x) => x[0] === '*'), /^\*Skills/);
     await go(p, '/connectors'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
-    await go(p, '/plugins/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="plugins"]');
-    assert.equal(new URL(p.url()).pathname, '/plugins');
+    await go(p, '/plugins/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"]');
+    assert.equal(await p.$('.pgx-pane[data-hub-pane="plugins"]'), null);
+    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"]');
+    assert.equal(new URL(p.url()).pathname, '/plugins/skills');
     // (Connectors left Settings, owner 2026-12-12: its old address opens the Plugins page's tab, and the menu has no item.)
     await go(p, '/settings/profile'); await p.waitForSelector('.cd-set-page');
     assert.equal(await p.$('.cd-set-item[data-set="connectors"]'), null);
     await go(p, '/settings/connectors'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
     // (Anything that opened the Connectors page now opens this tab.)
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-prow');
+    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"]');
     await p.evaluate(() => window.dispatchEvent(new Event('gf:connectors')));
     await p.waitForFunction(() => location.pathname === '/plugins/connectors' && document.querySelector('.pgx-pane[data-hub-pane="connectors"] .cx-row'));
     assert.deepEqual(errors, []);
@@ -177,7 +166,7 @@ test("phone width: the tab row fits without a sideways page scroll", skip, async
   try {
     const { p } = await site(b, []);
     await p.setViewportSize({ width: 390, height: 800 });
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-prow');
+    await go(p, '/plugins'); await p.waitForSelector('.pgx-tabs .pgx-tab');
     const w = await p.evaluate(() => ({ doc: document.documentElement.scrollWidth, tabs: document.querySelector('.pgx-tabs').getBoundingClientRect().right }));
     assert.ok(w.doc <= 390 && w.tabs <= 390, JSON.stringify(w));
   } finally { await b.close(); }

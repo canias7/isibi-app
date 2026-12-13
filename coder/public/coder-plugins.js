@@ -660,22 +660,22 @@
    * address: /plugins, /plugins/skills, /plugins/connectors. `tab` is 'plugins', 'skills' or 'connectors'; `popts` go to the
    * Plugins tab (a plugin to confirm, a note).
    */
-  const HUB_TABS = [['plugins', 'Plugins', 'plugins'], ['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors']];
+  // (2026-12-13, owner: the page has only Skills and Connectors; the old Plugins tab and its address lead to Skills.)
+  const HUB_TABS = [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors']];
   const HUB_SUB = {
-    plugins: 'A plugin bundles skills, connectors, helpers, hooks and language servers, installed or removed as one. What it adds shows up on the Skills and Connectors tabs.',
     skills: 'Everything that extends Coder, in one place. Skills are recipes Coder follows: type / and a name, or Coder loads one when a task matches.',
     connectors: 'Connectors let Coder use your apps and services (MCP). Web connectors work in every chat; ones on this computer only in local chats.',
   };
   function hub(chat, tab, popts, cnote) {
-    const t0 = HUB_TABS.some((x) => x[0] === tab) ? tab : 'plugins';
+    const t0 = HUB_TABS.some((x) => x[0] === tab) ? tab : 'skills';
     const page = document.createElement('div'); page.className = 'cx sk pgx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Plugins');
-    const h = { tab: t0, n: { plugins: null, skills: null, connectors: null } };
+    const h = { tab: t0, n: { skills: null, connectors: null } };
     const P = window.CoderPage;
     const key = (k) => (HUB_TABS.find((x) => x[0] === k) || HUB_TABS[0])[2];
     const close = () => { if (P && P.cur && P.cur.wrap === page) P.close(); else page.remove(); };
     if (P) P.mount(page, key(t0), () => page.remove()); else document.body.append(page);
     page.innerHTML = '<div class="cx-in"><div class="cx-top"><div class="cx-h">Plugins</div><button type="button" class="cx-x" data-hub="close" aria-label="Close">' + SK_ICON.close + '</button></div>' +
-      '<div class="cx-sub pgx-sub"></div><div class="pgx-tabs" role="tablist" aria-label="Plugins, Skills and Connectors"></div><div class="pgx-body"></div></div>';
+      '<div class="cx-sub pgx-sub"></div><div class="pgx-tabs" role="tablist" aria-label="Skills and Connectors"></div><div class="pgx-body"></div></div>';
     const tabsEl = page.querySelector('.pgx-tabs'), body = page.querySelector('.pgx-body'), sub = page.querySelector('.pgx-sub');
     const drawTabs = () => {
       tabsEl.innerHTML = HUB_TABS.map(([k, label]) => '<button type="button" role="tab" class="pgx-tab' + (h.tab === k ? ' on' : '') + '" data-hub-tab="' + k + '" aria-selected="' + (h.tab === k) + '">' + label + (h.n[k] == null ? '' : '<i>' + h.n[k] + '</i>') + '</button>').join('');
@@ -691,15 +691,12 @@
       const o = { into, close, count: counter(k), note: k === 'connectors' ? cnote || '' : '' };
       if (k === 'connectors') cnote = '';
       if (k === 'skills') skillsPanel(chat, o);
-      else if (k === 'connectors') { if (X && X.connectors) X.connectors(o); else into.innerHTML = '<div class="cx-empty">Connectors are not available here.</div>'; }
-      else pluginsPanel(Object.assign({}, popts || {}, o));
-      popts = null;
+      else { if (X && X.connectors) X.connectors(o); else into.innerHTML = '<div class="cx-empty">Connectors are not available here.</div>'; }
     };
     page.querySelector('[data-hub="close"]').onclick = close;
     show(t0, false);
     // (The other tabs' numbers, read once: each tab sets its own exactly when it is drawn.)
     if (X && X.call) {
-      if (t0 !== 'plugins') X.call('/plugins').then((r) => { if (h.n.plugins == null && r && r.status === 200 && r.data) counter('plugins')((r.data.installed || []).length); }, () => {});
       if (t0 !== 'skills') X.call('/owner-skills').then((r) => {
         if (h.n.skills != null || !(r && r.status === 200 && r.data)) return;
         const names = new Set([...((chat && chat.skills) || []), ...(r.data.saved || []), ...(r.data.plugin || [])].map((s) => String(s.name || '').replace(/^\//, '').toLowerCase()).filter(Boolean));
