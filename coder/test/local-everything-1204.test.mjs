@@ -492,7 +492,7 @@ test("LE13 browser: Permission rules in a local chat are its folder's; the heade
     assert.doesNotMatch(t, /which repository|repository’s settings/);
     assert.ok(asked.some(([m, u]) => m === "GET" && u === "/api/coder/permissions?chat=local-shop1"));
     await p.fill(".cd-rules-add input", "Bash(git status)"); await p.click(".cd-rules-add button[type=submit]");
-    await p.waitForFunction(() => /Bash\(git status\)/.test(document.querySelector(".cd-rules ul") ? document.querySelector(".cd-rules").textContent : ""));
+    await p.waitForFunction(() => /Bash\(git status\)/.test(document.querySelector(".cd-rules [data-rules-card]") ? document.querySelector(".cd-rules").textContent : ""));
     const sent = asked.find(([m, u, b]) => m === "POST" && u === "/api/coder/permissions" && b && b.add === "Bash(git status)");
     assert.deepEqual(sent[2], { chat: "local-shop1", kind: "allow", add: "Bash(git status)" });
     await shot(p, "rules");

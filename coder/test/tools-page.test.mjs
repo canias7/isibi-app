@@ -81,15 +81,15 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     const { page, errors, go } = await open(browser, store);
     await openTools(page);
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
-    assert.deepEqual(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
-    const names = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
+    assert.deepEqual(await page.$$eval(".cd-tools .cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
+    const names = await page.$$eval(".cd-tools .cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
     assert.equal(names.length, 45); // (Agent left the page 2026-12-11.) // (Connector files shown since 2026-12-09; REPL since 2026-12-09.)
     for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
     assert.ok(!names.includes("Agent"), "Agent is always allowed, no row (2026-12-11)");
     assert.ok(names.includes("Connector files"), "Connector files shown since 2026-12-09");
     for (const n of ["Connector tools", "Projects", "Install plugin", "Save skill", "EndConversation"]) assert.ok(!names.includes(n), "not a tool, hidden (2026-11-29): " + n);
     for (const n of ["Push", "Auto-fix", "Pull request", "Review comments"]) assert.ok(!names.includes(n), "GitHub rows moved to the Connectors page: " + n);
-    assert.ok(!(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent))).includes("GitHub"), "no GitHub group");
+    assert.ok(!(await page.$$eval(".cd-tools .cd-tl-sec", (x) => x.map((y) => y.textContent))).includes("GitHub"), "no GitHub group");
     // Nothing chosen: each row shows plainly its starting value, with no "(default)" label and no Reset (the owner, 2026-11-28).
     assert.equal(await page.$$eval(".cd-tl-def", (x) => x.length), 0);
     assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.options[s.selectedIndex].text), "Ask");

@@ -1694,6 +1694,27 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-set-mini { border: 1px solid #56534e; background: #252525; color: #ecebeb }
 #gfApp .cd-set-mini-dark { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
 #gfApp .cd-set-err { color: #d96e68 }
+#gfApp .cd-rules .cd-rules-intro { color: #a9a49f }
+#gfApp .cd-rules .cd-tl-sec { color: #929292 }
+#gfApp .cd-rules .cd-rules-cnt { color: #888077 }
+#gfApp .cd-rules .cd-tl-card { border: 1px solid #404040; background: #252525 }
+#gfApp .cd-rules .cd-tl-row + .cd-tl-row { border-top: 1px solid #413f3a }
+#gfApp .cd-rules .cd-tl-t b { color: #eaeaea }
+#gfApp .cd-rules .cd-tl-t small { color: #808080 }
+#gfApp .cd-rules .cd-tl-t b code { background: #32312e; color: #d7d4d0 }
+#gfApp .cd-rules .cd-tl-pick { color: #d6d6d6 }
+#gfApp .cd-rules .cd-tl-pick select:hover { background: #302f2c }
+#gfApp .cd-rules .cd-tl-pick.is-ask { color: #dda478 }
+#gfApp .cd-rules .cd-tl-pick.is-deny { color: #d86565 }
+#gfApp .cd-rules .cd-tl-pick select option { color: #eaeaea }
+#gfApp .cd-rules .cd-rules-x { color: #888077 }
+#gfApp .cd-rules .cd-rules-x:hover { background: #302f2c; color: #d96e68 }
+#gfApp .cd-rules .cd-rules-add select, #gfApp .cd-rules .cd-rules-add input, #gfApp .cd-rules .cd-rules-dirform input { border: 1px solid #4f4d48; background: #252525; color: #e4e2df }
+#gfApp .cd-rules .cd-rules-add button { background: #e1e0df; color: #212121 }
+#gfApp .cd-rules .cd-rules-dirform button { border: 1px solid #4f4d48; background: #252525; color: #e4e2df }
+#gfApp .cd-rules .cd-rules-hint { color: #8d877f }
+#gfApp .cd-rules .cd-rules-hint code { background: #32312e; color: #d7d4d0 }
+#gfApp .cd-rules .cd-rules-empty { color: #8d877f; border: 1px dashed #4f4d48 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

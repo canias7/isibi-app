@@ -131,7 +131,7 @@ test("CD386d the Worker keeps them: the auto mode rules and refusing instead of 
   // (Auto mode rules left Settings with Auto itself: the owner's one Plan switch, 2026-11-28.)
   assert.doesNotMatch(page, /Auto mode rules|cdSetAutoSave|cdSetAutoOff/);
   assert.match(page, /\$\('cdSetDeny'\)\.onchange = \(e\) => save\('denyInstead', e\.currentTarget\.checked\);/);
-  assert.match(page, /\['dirs', 'Working folders', /);
+  assert.match(page, /'<div class="cd-tl-sec">Working folders<\/div>/); assert.match(page, /change\(\{ kind: 'dirs', add: v \}\)/); // (Design 1, 2026-12-13: its own card.)
 });
 
 test("CD386e on a real machine: a working folder of the owner's is one of the chat's (a cd there carries over to the next command, Coder is told of it); one that is not a folder here is left out; the settings reach the loop", async () => {

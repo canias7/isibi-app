@@ -9686,8 +9686,28 @@
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); };
-    // (And its working folders, the reference app's additionalDirectories: Coder works there as in the project.)
-    const KINDS = [['allow', 'Allow', 'runs without asking'], ['ask', 'Ask', 'always asks first, even in Auto'], ['deny', 'Deny', 'never runs'], ['dirs', 'Working folders', 'Coder works there as in the project: a full path, or ~/ for ' + (isLocal ? 'your home folder' : 'Coder’s home')]];
+    // SETTINGS → PERMISSION RULES, DESIGN 1 (owner, 2026-12-13): an "Add a rule" card (a tool, what, Allow/Ask/Block), then
+    // one card per tool in the Tools page's row style, each rule with its own Allow/Ask/Block choice (which moves it between
+    // the lists) and a ×; rules of any other tool or form in "Other"; working folders and the trust switch as their own cards.
+    // The same rules as before: deny, ask and allow lists, saved for this folder, Block before Ask before Allow.
+    const RT = [['bash', 'Run commands', 'Bash', 'npm test *'], ['read', 'Read files', 'Read', './.env'], ['edit', 'Edit files', 'Edit', 'src/**'], ['web', 'Websites', 'WebFetch', 'docs.python.org']];
+    const DEC = [['allow', 'Allow'], ['ask', 'Ask'], ['deny', 'Block']];
+    let addTool = 'bash', addKind = 'allow';
+    // (A rule's card and the part shown: Bash(x) is x on Run commands, WebFetch(domain:x) is x on Websites; others in Other.)
+    const ruleCard = (x) => {
+      const m = /^(Bash|Read|Edit|WebFetch)\(([\s\S]*)\)$/.exec(x);
+      if (!m) return ['other', x];
+      if (m[1] === 'WebFetch') { const d = /^domain:(.+)$/.exec(m[2]); return d ? ['web', d[1]] : ['other', x]; }
+      return [{ Bash: 'bash', Read: 'read', Edit: 'edit' }[m[1]], m[2]];
+    };
+    // (What is typed into "what", made into the rule: a whole rule like Bash(git status) is kept as typed.)
+    const ruleOf = (tool, v) => {
+      if (/^[A-Z][\w-]*\([\s\S]*\)$/.test(v) || /^mcp__\w+$/.test(v)) return v;
+      if (tool === 'web') return 'WebFetch(domain:' + v.replace(/^[a-z]+:\/\//i, '').replace(/^domain:/, '').replace(/[/?#].*$/, '') + ')';
+      return (RT.find((t) => t[0] === tool) || RT[0])[2] + '(' + v + ')';
+    };
+    const pickHTML = (k, x) => '<label class="cd-tl-pick is-' + k + '"><select data-rule-kind="' + k + '" data-rule="' + esc(x) + '" aria-label="' + esc(x) + '">' + DEC.map(([v, n]) => '<option value="' + v + '"' + (v === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
+    const delHTML = (k, x, what) => '<button type="button" class="cd-rules-x" data-rule-del="' + k + '" data-rule="' + esc(x) + '" aria-label="Remove ' + esc(what) + '" title="Delete">×</button>';
     const change = async (body) => {
       const x = await call('/permissions', { method: 'POST', body: JSON.stringify({ ...who, ...body }) });
       if (x.status === 200 && x.data && x.data.rules) { rules = x.data.rules; notices = x.data.notices || {}; warn = typeof x.data.warning === 'string' ? x.data.warning : ''; err = ''; return true; }
@@ -9696,22 +9716,45 @@
       return false;
     };
     const paint = () => {
+      const keep = box.closest('.cd-set-main') ? null : box.scrollTop;
+      const groups = { bash: [], read: [], edit: [], web: [], other: [] };
+      for (const k of ['deny', 'ask', 'allow']) for (const x of rules[k] || []) { const [g, what] = ruleCard(x); groups[g].push([k, x, what]); }
+      const rowHTML = ([k, x, what]) => '<div class="cd-tl-row"><div class="cd-tl-t cd-rules-r"><b><code>' + esc(what) + '</code></b>' + (what !== x ? '<small>' + esc(x) + '</small>' : '') + (notices[k + '\n' + x] ? '<span class="cd-rules-note">⚠ ' + esc(notices[k + '\n' + x]) + '</span>' : '') + '</div><span class="cd-rules-acts">' + pickHTML(k, x) + delHTML(k, x, x) + '</span></div>';
+      const cards = [...RT.map(([g, name, tool]) => [g, name, tool]), ['other', 'Other', '']].filter(([g]) => groups[g].length)
+        .map(([g, name, tool]) => '<div class="cd-tl-sec">' + esc(name) + ' <span class="cd-rules-cnt">' + (tool ? esc(tool) + ' · ' : '') + groups[g].length + '</span></div><div class="cd-tl-card" data-rules-card="' + g + '">' + groups[g].map(rowHTML).join('') + '</div>').join('');
+      const dirs = rules.dirs || [];
       box.innerHTML = '<div class="cd-sure-title">Permission rules</div>' +
-        '<div class="cd-sure-text">For ' + esc(whose) + ', in all its chats' + (isLocal ? ' (they apply from your next message)' : '') + '. Deny rules come first, then ask, then allow. A rule looks like <code>Bash(npm test *)</code> (a <code>*</code> is any text), <code>Bash(git push *)</code>, or <code>WebFetch(domain:example.com)</code>. For files, <code>Read(./.env)</code> or <code>Edit(src/**)</code>, written as in a .gitignore: <code>//</code> starts at the computer\'s root, <code>~/</code> at your home folder, <code>/</code> at the project, and any other path at the folder Coder is in. Deny and ask rules with such a path also apply from the project and the working folders.</div>' +
-        KINDS.map(([k, name, info]) => '<div class="cd-rules-k"><div class="cd-rules-h"><b>' + name + '</b> <span>' + info + '</span></div>' + ((rules[k] || []).length ? '<ul>' + rules[k].map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code>' + (notices[k + '\n' + x] ? '<span class="cd-rules-note">⚠ ' + esc(notices[k + '\n' + x]) + '</span>' : '') + '</span><button type="button" data-rule-del="' + k + '" data-rule="' + esc(x) + '" aria-label="Remove ' + esc(x) + '">×</button></li>').join('') + '</ul>' : '<p class="cd-rules-none">None yet</p>') + '</div>').join('') +
-        '<form class="cd-rules-add"><select aria-label="Kind">' + KINDS.map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join('') + '</select><input type="text" placeholder="Bash(npm test *)" aria-label="Rule" maxlength="300" autocomplete="off" spellcheck="false"><button type="submit">Add</button></form>' +
-        (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
-        (warn ? '<p class="cd-rules-warn">⚠ ' + esc(warn) + '</p>' : '') +
-        // TRUSTING THE REPOSITORY'S OWN SETTINGS (the reference app's workspace trust): its allow rules and working folders.
-        '<label class="cd-rules-trust"><input type="checkbox" data-rules-trust' + (rules.trust ? ' checked' : '') + '><span><b>Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings</b>Use the allow rules and working folders in its own <code>.coder/settings.json</code>, once you trust it. Its deny and ask rules always apply.</span></label>' +
-        '';
-      
+        '<div class="cd-sure-text cd-rules-intro">Exceptions to the Tools page: allow, ask or block one specific command, file or website. For <b>' + esc(whose) + '</b>, in all its chats' + (isLocal ? ', from your next message' : '') + '. Block wins over Ask, and Ask wins over Allow.</div>' +
+        '<div class="cd-tl-sec">Add a rule</div>' +
+        '<div class="cd-tl-card cd-rules-addcard"><form class="cd-rules-add">' +
+          '<select data-add-tool aria-label="Tool">' + RT.map(([g, n]) => '<option value="' + g + '"' + (g === addTool ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
+          '<input type="text" placeholder="What: ' + esc((RT.find((t) => t[0] === addTool) || RT[0])[3]) + '" aria-label="What" maxlength="300" autocomplete="off" spellcheck="false">' +
+          '<select data-add-kind aria-label="Allow, Ask or Block">' + DEC.map(([v, n]) => '<option value="' + v + '"' + (v === addKind ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
+          '<button type="submit">Add</button></form>' +
+          '<div class="cd-rules-hint">Command: type it as you would; <code>*</code> means anything here, e.g. <code>npm test *</code>.<br>File or folder: a path like <code>src/**</code> (everything inside src), <code>./.env</code>, or <code>~/</code> for your home folder.<br>Website: just the address, e.g. <code>docs.python.org</code>.</div>' +
+          (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
+          (warn ? '<p class="cd-rules-warn">⚠ ' + esc(warn) + '</p>' : '') +
+        '</div>' +
+        (cards || '<p class="cd-rules-empty">No rules yet. Everything follows the Tools page.</p>') +
+        // (And its working folders, the reference app's additionalDirectories: Coder works there as in the project.)
+        '<div class="cd-tl-sec">Working folders</div><div class="cd-tl-card cd-rules-dirs">' +
+          dirs.map((d) => '<div class="cd-tl-row"><div class="cd-tl-t"><b>' + esc(d) + '</b><small>Coder can read and change files here, as if it were part of this project</small></div>' + delHTML('dirs', d, d) + '</div>').join('') +
+          '<div class="cd-tl-row"><form class="cd-rules-dirform"><input type="text" placeholder="A full path, or ~/ for ' + (isLocal ? 'your home folder' : 'Coder’s home') + '" aria-label="Folder" maxlength="300" autocomplete="off" spellcheck="false"><button type="submit">Add folder</button></form></div></div>' +
+        // TRUSTING THE FOLDER'S OWN SETTINGS (the reference app's workspace trust): its allow rules and working folders.
+        '<div class="cd-tl-sec">This ' + (isLocal ? 'folder' : 'repository') + '’s own settings</div><div class="cd-tl-card"><div class="cd-tl-row cd-rules-trust"><div class="cd-tl-t"><b>Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings</b><small>Also use the Allow rules and working folders in its own <code>.coder/settings.json</code>. Its Ask and Block rules always apply.</small></div>' +
+          '<label class="cx-switch cd-tl-sw"><input type="checkbox" data-rules-trust aria-label="Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings"' + (rules.trust ? ' checked' : '') + '><span></span></label></div></div>';
+      if (keep !== null) box.scrollTop = keep;
       const trustBox = box.querySelector('[data-rules-trust]');
       if (trustBox) trustBox.onchange = async () => { await change({ kind: 'trust', on: trustBox.checked }); paint(); };
       box.querySelectorAll('[data-rule-del]').forEach((b) => { b.onclick = async () => { await change({ kind: b.dataset.ruleDel, remove: b.dataset.rule }); paint(); }; });
+      // (A rule's Allow/Ask/Block moves it: added to the new list first, then taken off the old one, so it is never missing.)
+      box.querySelectorAll('[data-rule-kind]').forEach((s) => { s.onchange = async () => { const from = s.dataset.ruleKind, to = s.value, x = s.dataset.rule; if (from === to) return; s.disabled = true; if (await change({ kind: to, add: x })) await change({ kind: from, remove: x }); paint(); }; });
       const form = box.querySelector('.cd-rules-add');
-      form.querySelector('select').onchange = (e) => { form.querySelector('input').placeholder = e.currentTarget.value === 'dirs' ? '~/shared or /data/notes' : 'Bash(npm test *)'; };
-      form.onsubmit = async (e) => { e.preventDefault(); const v = form.querySelector('input').value.trim(); if (!v) return; const kind = form.querySelector('select').value; const ok = await change({ kind, add: v }); paint(); if (!ok) { const i = box.querySelector('.cd-rules-add input'); i.value = v; box.querySelector('.cd-rules-add select').value = kind; i.focus(); } };
+      form.querySelector('[data-add-tool]').onchange = (e) => { addTool = e.currentTarget.value; form.querySelector('input').placeholder = 'What: ' + (RT.find((t) => t[0] === addTool) || RT[0])[3]; };
+      form.querySelector('[data-add-kind]').onchange = (e) => { addKind = e.currentTarget.value; };
+      form.onsubmit = async (e) => { e.preventDefault(); const v = form.querySelector('input').value.trim(); if (!v) return; const kind = form.querySelector('[data-add-kind]').value; addKind = kind; const ok = await change({ kind, add: ruleOf(addTool, v) }); paint(); if (!ok) { const i = box.querySelector('.cd-rules-add input'); i.value = v; box.querySelector('.cd-rules-add [data-add-kind]').value = kind; i.focus(); } };
+      const dform = box.querySelector('.cd-rules-dirform');
+      dform.onsubmit = async (e) => { e.preventDefault(); const v = dform.querySelector('input').value.trim(); if (!v) return; const ok = await change({ kind: 'dirs', add: v }); paint(); if (!ok) { const i = box.querySelector('.cd-rules-dirform input'); i.value = v; i.focus(); } };
     };
     paint();
     const first = box.querySelector('.cd-rules-add input'); if (first) first.focus();
