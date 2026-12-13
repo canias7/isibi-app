@@ -304,7 +304,7 @@ test("CD384c on a real machine: CLAUDE_ENV_FILE carries a SessionStart hook's va
   try {
     // 1. CLAUDE_ENV_FILE: what the SessionStart hook wrote there is in the next command; the HTTP hook posted from here, with
     // the owner's variable it may use.
-    assert.equal((await post("/turn", { project, text: "go", messages: [], hooks: account, setup: { vars: { HOOK_TOKEN: "tok-1" } } })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project, text: "go", messages: [], hooks: account, setup: { vars: { HOOK_TOKEN: "tok-1" } } })).status, 200);
     let st = await done();
     assert.equal(st.events.find((e) => e.type === "result" && e.id === "b1").output, "set-by-session-start");
     assert.deepEqual([posted.length, posted[0].auth, posted[0].body.hook_event_name, posted[0].body.tool_input.command], [1, "Bearer tok-1", "PostToolUse", "echo \"$FROM_HOOK\""]);
@@ -317,7 +317,7 @@ test("CD384c on a real machine: CLAUDE_ENV_FILE carries a SessionStart hook's va
     assert.ok(ended.length >= 1 && ended.every((j) => j.end), "ended by now");
     assert.equal(untoldOf(project).length, 1, "only the asyncRewake one that exited 2 wakes the chat");
     // 3. Woken: Coder is told what each said (the asyncRewake one's stderr; the async one's additionalContext).
-    assert.equal((await post("/turn", { project, text: "", wake: true, messages: seen[1].messages.slice(1).concat([{ role: "assistant", content: "Done." }]), hooks: account })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project, text: "", wake: true, messages: seen[1].messages.slice(1).concat([{ role: "assistant", content: "Done." }]), hooks: account })).status, 200);
     st = await done();
     const told = seen.at(-1).messages.map((m) => m.content).join("\n");
     assert.match(told, /an asyncRewake PostToolUse hook exited with code 2:\nthe build broke/);
@@ -326,13 +326,13 @@ test("CD384c on a real machine: CLAUDE_ENV_FILE carries a SessionStart hook's va
     // 4. THE QUIET RULE: the hook printed an allow and left `sleep 30` holding its output; Coder stopped waiting 1.5 seconds
     // after it ended (10 on a real machine) and did not believe it.
     const t0 = Date.now();
-    assert.equal((await post("/turn", { project, text: "go again", messages: [{ role: "user", content: "go" }, { role: "assistant", content: "Done." }], hooks: { ...account, hooks: { PreToolUse: account.hooks.PreToolUse } } })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project, text: "go again", messages: [{ role: "user", content: "go" }, { role: "assistant", content: "Done." }], hooks: { ...account, hooks: { PreToolUse: account.hooks.PreToolUse } } })).status, 200);
     st = await done();
     assert.ok(Date.now() - t0 < 15_000, "not the 30 seconds of the program it left");
     assert.equal(st.events.find((e) => e.type === "result" && e.id === "q1").output, "PreToolUse:Bash hook error: [command hook]: " + H.QUIET_GRANT);
     // 5. SESSIONEND when the machine stops: the chat's hooks, with why ("other").
     assert.equal(await app.sessionEnd("other"), 0, "the last message had none");
-    assert.equal((await post("/turn", { project, text: "bye", messages: [{ role: "user", content: "go" }, { role: "assistant", content: "Done." }], hooks: { hooks: { SessionEnd: account.hooks.SessionEnd } } })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project, text: "bye", messages: [{ role: "user", content: "go" }, { role: "assistant", content: "Done." }], hooks: { hooks: { SessionEnd: account.hooks.SessionEnd } } })).status, 200);
     await done();
     assert.equal(await app.sessionEnd("other"), 1);
     const endIn = JSON.parse(readFileSync(join(roots.root, project, "ended.json"), "utf8"));

@@ -142,7 +142,7 @@ test("CD293 (docs check: Claude Code's CLAUDECODE=1 and, in its cloud sessions, 
   const { base, close } = await serve(S.createApp({ root, send: s.send, remote, ...rr }));
   try {
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
-    assert.equal((await post("/turn", { project: "shop-mk2", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-mk2", token: "", chatUrl: "https://gofarther.dev/?chat=shop-mk2", setup: { vars: { GOFARTHER_CODER: "0", GOFARTHER_CODER_CHAT_ID: "someone-else" } } })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project: "shop-mk2", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-mk2", token: "", chatUrl: "https://gofarther.dev/?chat=shop-mk2", setup: { vars: { GOFARTHER_CODER: "0", GOFARTHER_CODER_CHAT_ID: "someone-else" } } })).status, 200);
     let st;
     for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=shop-mk2&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     const res = st.events.find((e) => e.type === "result");

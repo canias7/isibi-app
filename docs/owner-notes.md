@@ -8,6 +8,48 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Safety fixes from the security check (first batch)
+
+You approved fixing the top findings of the security check. Four are fixed here. Each was checked in the code first, and
+each has tests. The update signing, the account hooks and the test copies' keys are for later batches.
+
+- **A page Coder wrote could take over the desktop app (the red one).** The desktop app gives gofarther.dev's page special
+  powers: the terminal, saving files, starting chats. But pages the AI writes are also served from gofarther.dev (under
+  /api/coder/...). A page shown in the chat could open itself as the app's whole window, and then it had those powers too:
+  it could run any command on the computer with no question asked. Fixed three ways at once. (1) The app's powers now answer
+  only a short list of the app's own addresses by name (the home page, Settings, Pages, Schedule, Plugins, Memory, Remote
+  Control and so on), never anything under /api/ or /page/. (2) Such a page is not even handed the powers when it loads.
+  (3) The app's window never loads those addresses: a link or a pop-up to one opens in the computer's browser instead,
+  where there are no powers to take. Frames inside the page never had them, and still don't. A page's own link
+  (gofarther.dev/page/...) also always opens in the browser now.
+- **A GitHub repository the app cloned was trusted without asking.** A folder you pick gets "Trust this folder?", which
+  says its hooks (commands of its own) will run. A repository picked from the GitHub list skipped the question, so a
+  repository with a hook in it ran that command on your computer at the first message. Now the first time you send a message
+  in a repository, the same "Trust this folder?" window comes up after the clone, with the repository's name and the list of
+  what its settings would run. Cancel starts nothing and puts your message back in the box. Trust is remembered per
+  repository on this computer, so later chats in it don't ask again (as a picked folder is asked once). Repositories you
+  already have chats in keep working without a new question. Auto-fix, @coder and Code review will not start by themselves
+  in a repository you have not trusted yet: they say "Trust owner/repo first".
+- **What I did not change, and why:** the check also said a folder's hooks load "whether or not Trust this folder's
+  settings is ticked". That part is how it is meant to work, and it is what the trust window itself says: hooks run once
+  you trust the folder (as in Claude Code), and the tick on the Permission rules page is only for the folder's allow rules
+  and extra folders. The real hole was that a clone never got the trust question. With that closed, no chat can start in a
+  folder you have not trusted, so its hooks cannot load. If you would rather have hooks wait for the tick too, say so.
+- **A mode Coder didn't recognise counted as Auto.** If a chat's mode was missing, old or misspelled, Coder treated it as
+  Auto, the loosest ordinary mode. Now it is treated as Manual: it asks before edits and commands. The page does the same
+  for Coder's chats. (Gloopy, paused, is left as it was.)
+- **A stranger's text could start an unattended run in Auto.** A Schedule task set to start on "an issue is opened" or
+  "someone comments" gets that text added to its instructions, and on a public repository anyone can write an issue. If the
+  task was saved in Auto (or Accept edits, or the old Bypass), the stranger's words ran with nobody watching. Now GitHub's
+  own signed news says whether the people whose words are in the event can write to the repository (owner, member,
+  collaborator, or your own connected account). If not, or if it can't tell, the run goes in Manual: it asks before every
+  edit and command, and since nobody is there it stops as "Needs your answer" in the task's history, which says why. Tasks
+  saved in Manual or Plan run as before, and events from you or your collaborators keep the task's own mode. The event's
+  text is now also fenced off and marked as data, not instructions, in every run.
+- Until the site is deployed, events already waiting don't carry the "who wrote it" mark, so they run in Manual: the safe side.
+- Tests: desktop bridge-1213, clone-trust-1213, sched-stranger-1213; Coder safety-1213 (with a click-through in the
+  browser of the new trust question). Older tests that expected the old behaviour were updated.
+
 ## 2026-12-13: The Plugins page has no Plugins tab any more
 
 You asked for the Plugins page to show only Skills and Connectors. The Plugins

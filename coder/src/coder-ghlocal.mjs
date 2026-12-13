@@ -70,6 +70,24 @@ async function saveState(bucket, uid, s) {
 export function eventName(event, p) {
   return String(event || "") + (p && typeof p.action === "string" && p.action ? "." + p.action : "");
 }
+/**
+ * WHO WROTE THE EVENT'S TEXT (the safety audit, 2026-12-13): a Schedule task started by a GitHub event gets the event's text
+ * (an issue's title, a comment, a pull request's title and branch) after its prompt, and on a public repository anyone can
+ * write those. true only when everyone whose words are in the text can already write to the repository (GitHub's own
+ * author_association in its signed news: OWNER, MEMBER or COLLABORATOR) or is the connected GitHub account itself. A push and a
+ * release need write access by themselves; a workflow run counts only when it ran on the repository's own branch, not a
+ * fork's. Anything else, or anything missing, is false: the desktop app then runs the task asking first (scheduled.js).
+ */
+const CAN_WRITE = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+export function eventTrusted(name, p, login = "") {
+  if (!p || typeof p !== "object") return false;
+  const ok = (x) => !!x && typeof x === "object" && (CAN_WRITE.has(String(x.author_association || "")) || (!!login && !!x.user && same(x.user.login, login)));
+  if (p.pull_request) return ok(p.pull_request);
+  if (p.issue) return ok(p.issue) && (!p.comment || ok(p.comment));
+  if (name === "push" || p.release) return true;
+  if (p.workflow_run) { const head = p.workflow_run.head_repository, repo = p.repository; return !!head && !!repo && !!head.full_name && same(head.full_name, repo.full_name); }
+  return false;
+}
 /** One line about the event, for a Schedule task's run. */
 function eventSummary(name, p) {
   const who = p.sender && p.sender.login ? " by @" + p.sender.login : "";
@@ -122,7 +140,7 @@ export async function localGithubEvent(env, deps, event, p) {
     let changed = false;
     // SCHEDULE TASKS ON A GITHUB EVENT (the desktop's own scheduler starts them: desktop/scheduled.js fireEvent).
     const ownComment = p.comment && isOwnText(p.comment.body);
-    for (const t of s.events) if (same(t.repo, repo) && Array.isArray(t.events) && t.events.includes(name) && !ownComment) items.push({ kind: "event", task: String(t.id), repo, event: name, text: eventSummary(name, p).slice(0, 3000) });
+    for (const t of s.events) if (same(t.repo, repo) && Array.isArray(t.events) && t.events.includes(name) && !ownComment) items.push({ kind: "event", task: String(t.id), repo, event: name, text: eventSummary(name, p).slice(0, 3000), trusted: eventTrusted(name, p, login) });
     // CODE REVIEW: a pull request opened, pushed to or marked ready; Re-run on the check; "@coder review" by the owner.
     const rs = s.review[repo] || Object.entries(s.review).find(([k]) => same(k, repo))?.[1];
     if (rv && rs && rs.on && !(rv.kind === "pr" && (rv.draft || rv.fork)) && !(rv.kind !== "pr" && (rv.bot || !same(rv.login, login)))) {

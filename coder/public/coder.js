@@ -8752,7 +8752,8 @@
   }
   function chatMode0() {
     const p = S.project || {};
-    let m = MODE_LIST.some((x) => x.id === p.mode) ? p.mode : 'auto';
+    // (A mode Coder doesn't know, or none, is Manual, never Auto: the safety audit, 2026-12-13. Gloopy, paused, keeps its own.)
+    let m = MODE_LIST.some((x) => x.id === p.mode) ? p.mode : GLOOPY ? 'auto' : 'default';
     // (And Plan when Coder entered it, its enter_plan_mode: the reference app's EnterPlanMode puts the session in Plan as the mode
     // menu would. 2026-11-14.)
     const sw = S.running ? S.events.filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
@@ -10523,6 +10524,14 @@
       // goes back in the box.)
       if (pend.stopped || S.nlPending !== pend) return;
       if (!f || !f.path) { S.nlPending = null; S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
+      // (THE SAME QUESTION A PICKED FOLDER GETS, the safety audit 2026-12-13: a repository cloned for the first time is not
+      // trusted yet. Its hooks would run on this first message, so "Trust this folder?" asks first, listing them. Cancel:
+      // nothing starts and your message goes back in the box.)
+      if (f.trusted === false) {
+        const yes = await askTrustClone(f, gh.repo);
+        if (pend.stopped || S.nlPending !== pend) return;
+        if (!yes) { nlStop(); S.local.error = 'Nothing was started: ' + gh.repo + ' was not trusted.'; return draw(); }
+      }
       S.local.pick = f.path; S.local.pickRepo = gh.repo; S.local.pickBranch = f.branch || gh.branch; S.local.pickGh = null;
     }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
@@ -10561,6 +10570,8 @@
   function nlStop() {
     const pnd = S.nlPending; if (!pnd) return;
     pnd.stopped = true; S.nlPending = null;
+    // (Stopped while "Trust this folder?" is up for the repository just cloned: the question goes too, answered no.)
+    if (S.local && S.local.trustAsk && typeof S.local.trustAsk.done === 'function') { const d = S.local.trustAsk.done; S.local.trustAsk = null; d(false); }
     S.draft = userPastes(pnd.text).text; S.pastes = (pnd.pastes || []).slice();
     draw();
   }
@@ -10575,7 +10586,7 @@
     if (!f) return '';
     return '<div class="cd-sure cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
       '<div class="cd-sure-title" id="cdTrustT">Trust this folder?</div>' +
-      '<code class="cd-trust-path">' + esc(f.path) + '</code>' +
+      '<code class="cd-trust-path">' + esc(f.repo ? f.repo + ' (' + (f.label || f.path) + ')' : f.path) + '</code>' +
       (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">' + esc(TRUST_TEXT) + '</div>') +
       (f.problem ? '' : trustGrantsHTML(f.grants)) +
       '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button><button type="button" class="cd-trust-yes" id="cdTrustYes"' + (f.problem || f.checking ? ' disabled' : '') + '>Trust folder</button></div>' +
@@ -10634,10 +10645,30 @@
     try { const f = await DESKTOP_LOCAL.choose(); if (!f) return; await loadLocal(); pickFolder((S.local.folders || []).find((x) => x.path === f.path) || f); }
     catch (er) { S.local.error = 'The folder could not be opened.'; draw(); }
   }
+  /** "Trust this folder?" for a repository just cloned (nlSend): → true once trusted, false for Cancel or a folder that can't be. */
+  function askTrustClone(f, repo) {
+    return new Promise((done) => {
+      const look = typeof DESKTOP_LOCAL.inspect === 'function';
+      const ask = S.local.trustAsk = { ...f, repo, checking: look, done };
+      draw();
+      if (!look) return;
+      DESKTOP_LOCAL.inspect(f.path).catch(() => null).then((i) => {
+        if (S.local.trustAsk !== ask) return;
+        S.local.trustAsk = { ...ask, checking: false, problem: i ? i.problem || '' : 'The desktop app did not answer. Try again.', grants: i ? i.grants : null };
+        draw();
+      });
+    });
+  }
   async function trustFolder(yes) {
     const f = S.local && S.local.trustAsk; if (!f) return;
     if (yes && (f.problem || f.checking)) return;
     S.local.trustAsk = null;
+    if (typeof f.done === 'function') {
+      let ok = false;
+      if (yes) { try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; } }
+      draw();
+      return f.done(ok);
+    }
     if (!yes) S.local.trustFor = '';
     if (yes) {
       let ok = false; try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; }
@@ -12181,6 +12212,8 @@
     if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.clone !== 'function') throw new Error('This desktop app can’t clone repositories. Update it.');
     const f = await DESKTOP_LOCAL.clone(repo, branch || '', await authPair());
     if (!f || !f.path) throw new Error((f && f.error) || 'The repository could not be cloned.');
+    // (NOTHING RUNS BY ITSELF IN A REPOSITORY YOU HAVE NOT TRUSTED, the safety audit 2026-12-13: its own hooks would run.)
+    if (f.trusted === false) throw new Error('Trust ' + repo + ' first: start a chat in it here once and answer “Trust this folder?”.');
     S.local = S.local || {};
     if (!S.local.info) await loadLocal();
     const a = await authPair();
@@ -12209,7 +12242,7 @@
     if (!c || !c.kind) return true;
     if (c.kind === 'event') {
       if (!DESKTOP_SCHED || typeof DESKTOP_SCHED.event !== 'function') return true;
-      await DESKTOP_SCHED.event({ task: c.task, repo: c.repo, event: c.event, text: c.text }).catch(() => null);
+      await DESKTOP_SCHED.event({ task: c.task, repo: c.repo, event: c.event, text: c.text, trusted: c.trusted === true }).catch(() => null);
       lscChanged(); return true;
     }
     if (c.kind === 'fix' && !c.chat) {
@@ -13751,7 +13784,7 @@
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
     // (ONE VIEW FROM THE SEND, live test 2026-12-12: the chat's own look, its head, your message where it stays, the steps line
     // and the composer with Stop, while the repository clones and the chat is made; the chat then takes over in place.)
-    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML();
+    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML() + trustHTML();
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
     // (CODER IS LOCAL ONLY, 2026-12-04: the cloud repository picker is gone; outside the desktop app the page points to it.)
     return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');

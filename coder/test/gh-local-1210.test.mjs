@@ -42,9 +42,11 @@ test("GL2 clone: mirror in ~/.coder/repos/<owner>__<repo>, the chat's own worktr
     const r = await f.clone("ana/shop");
     assert.equal(path.dirname(r.path), path.join(home, ".coder", "worktrees", "ana__shop"));
     assert.ok(existsSync(path.join(home, ".coder", "repos", "ana__shop", ".git")));
-    assert.equal(r.trusted, true); assert.equal(r.repo, "ana/shop"); assert.equal(r.branch, "main"); assert.equal(r.worktree, true);
+    // (Not trusted by being cloned since 2026-12-13: the page asks "Trust this folder?" first. desktop/test/clone-trust-1213.)
+    assert.equal(r.trusted, false); assert.equal(r.repo, "ana/shop"); assert.equal(r.branch, "main"); assert.equal(r.worktree, true);
     assert.equal(readFileSync(path.join(r.path, "a.txt"), "utf8"), "1\n");
-    assert.equal(f.isTrusted(r.path), true);
+    assert.equal(f.isTrusted(r.path), false);
+    assert.equal(f.trust(r.path), true); assert.equal(f.isTrusted(r.path), true);
     assert.ok(f.recent().some((x) => x.path === r.path));
     const bad = await f.clone("../etc");
     assert.ok(bad.error); assert.equal(existsSync(path.join(home, ".coder", "repos", "..__etc")), false);

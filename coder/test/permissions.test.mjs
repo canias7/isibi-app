@@ -18,8 +18,9 @@ test("CD305 the three modes of Claude Code's cloud sessions, named and described
   assert.equal(MODE_INFO.auto, "Coder handles permission decisions");
   assert.equal(MODE_INFO.acceptEdits, "Automatically accept all file edits");
   assert.equal(MODE_INFO.plan, "Create a plan before making changes");
-  assert.equal(normMode("bypassPermissions"), "auto"); // (Claude Code: "Bypass permissions isn't available in cloud sessions")
-  assert.equal(normMode(undefined), "auto");
+  // (A mode that is not one of these, or none, is Manual since 2026-12-13, never Auto: safety-1213.test.mjs.)
+  assert.equal(normMode("bypassPermissions"), "default"); // (Claude Code: "Bypass permissions isn't available in cloud sessions")
+  assert.equal(normMode(undefined), "default");
   assert.equal(normMode("plan"), "plan");
 });
 

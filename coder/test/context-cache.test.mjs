@@ -40,7 +40,7 @@ async function machine() {
   const base = "http://127.0.0.1:" + srv.address().port;
   const job = async (body, list) => {
     steps = list; n = 0; seen.length = 0;
-    const r = await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "auto", ...body }) });
     assert.equal(r.status, 200, await r.text());
     let st;
     for (let i = 0; i < 300; i++) { st = await (await fetch(base + "/state?project=" + body.project + "&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }

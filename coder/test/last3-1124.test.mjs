@@ -44,7 +44,7 @@ async function isoRun({ finish }) {
     if (isSub(req)) { if (!sub) subSys.push(req.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n")); sub++; return sub === 1 ? say("", [call("write", { path: ROOT + "/iso.txt", content: "hi" }, "w1"), call("bash", { command: "cat iso.txt" }, "b1")]) : say("", [call("subagent_handback", { message: "DONE" }, "h")]); }
     return main[Math.min(mi++, main.length - 1)];
   };
-  const r = await A.runCoder(base(send, { exec }), { text: "go", mode: "bypassPermissions", rules: { allow: [], ask: [], deny: [] } });
+  const r = await A.runCoder(base(send, { exec }), { text: "go", mode: "auto", rules: { allow: [], ask: [], deny: [] } }); // (was "bypassPermissions", which this chat took as Auto; an unknown mode is Manual since 2026-12-13)
   return { r, tools, cmds, subSys };
 }
 

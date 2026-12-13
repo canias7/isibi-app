@@ -227,7 +227,7 @@ test("CD9 the container: a turn on the repository runs in the background, its ev
   const { base, close } = await serve(createApp({ root, send: s.send, remote, ...(await roots()) }));
   try {
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
-    assert.equal((await post("/turn", { project: "shop-abcd", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-abcd", token: "t" })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project: "shop-abcd", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-abcd", token: "t" })).status, 200);
     let st;
     for (let i = 0; i < 60; i++) { st = await (await fetch(base + "/state?project=shop-abcd&since=0")).json(); if (st.result) break; await new Promise((r) => setTimeout(r, 50)); }
     assert.equal(st.result.status, "done");
@@ -235,8 +235,8 @@ test("CD9 the container: a turn on the repository runs in the background, its ev
     const p = await (await post("/push", { project: "shop-abcd", repo: "ana/shop", branch: "coder/shop-abcd", token: "t", message: "Added a.js." })).json();
     assert.equal(p.pushed, true);
     assert.equal(git(bare, "show", "coder/shop-abcd:a.js"), "export const x = 1\n");
-    assert.equal((await post("/turn", { project: "../etc" })).status, 400);
-    assert.equal((await post("/turn", { project: "nope-1234", repo: "ana/missing", base: "main", branch: "coder/x", token: "" })).status, 502, "a repository that cannot be cloned is said");
+    assert.equal((await post("/turn", { mode: "auto", project: "../etc" })).status, 400);
+    assert.equal((await post("/turn", { mode: "auto", project: "nope-1234", repo: "ana/missing", base: "main", branch: "coder/x", token: "" })).status, 502, "a repository that cannot be cloned is said");
   } finally { await close(); }
 });
 
@@ -759,7 +759,7 @@ test("CD25 (tool 4, part 2; the owner, 2026-11-09: \"do all of those\") a backgr
   try {
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
     const result = async (since = 0) => { let st; for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=shop-bgbg&since=" + since)).json(); if (st.result) return st; await new Promise((ok) => setTimeout(ok, 50)); } return st; };
-    assert.equal((await post("/turn", { project: "shop-bgbg", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-bgbg", token: "" })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project: "shop-bgbg", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-bgbg", token: "" })).status, 200);
     const st = await result();
     assert.ok(st.events.some((e) => e.type === "result" && e.background && e.job === "job1"), "the command went to the background");
     pid = Number(readFileSync(join(root, "shop-bgbg", "pid.txt"), "utf8"));
@@ -777,7 +777,7 @@ test("CD25 (tool 4, part 2; the owner, 2026-11-09: \"do all of those\") a backgr
     assert.deepEqual(logs.filter((x) => x.endsWith(".log")).length, 1);
     assert.match(readFileSync(join(r.bgRoot, "shop-bgbg", logs.find((x) => x.endsWith(".log"))), "utf8"), /started/);
     // Nothing to tell yet: a turn only to tell Coder is not started.
-    assert.equal((await post("/turn", { project: "shop-bgbg", wake: true, text: "", messages: [] })).status, 409);
+    assert.equal((await post("/turn", { mode: "auto", project: "shop-bgbg", wake: true, text: "", messages: [] })).status, 409);
     // The owner's Stop on it (the page's list): ended, and Coder is told.
     assert.equal((await (await post("/bgstop", { project: "shop-bgbg", id: "job1" })).json()).ok, true);
     for (let i = 0; i < 60 && alive(pid); i++) await new Promise((ok) => setTimeout(ok, 50));
@@ -786,7 +786,7 @@ test("CD25 (tool 4, part 2; the owner, 2026-11-09: \"do all of those\") a backgr
     assert.deepEqual([bs.background.length, bs.untold], [0, 1]);
     assert.equal((await post("/bgstop", { project: "shop-bgbg", id: "job1" }).then((x) => x.json())).ok, false, "not running any more");
     // The next turn (here one only to tell it): the chat shows the line, Coder reads it with its output file.
-    assert.equal((await post("/turn", { project: "shop-bgbg", wake: true, text: "", messages: [] })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project: "shop-bgbg", wake: true, text: "", messages: [] })).status, 200);
     const st2 = await result();
     assert.ok(st2.events.some((e) => e.type === "note" && e.text === "Background command \"Wait a while\" was stopped"), JSON.stringify(st2.events.filter((e) => e.type === "note")));
     assert.ok(!st2.events.some((e) => e.type === "user"), "no message of the owner's");
@@ -797,7 +797,7 @@ test("CD25 (tool 4, part 2; the owner, 2026-11-09: \"do all of those\") a backgr
     // (Claude Code's header for such a notice, first: Bash docs pass 9.)
     assert.match(told, /\[SYSTEM NOTIFICATION - NOT OWNER INPUT\]\\nThis is an automated background-task event, NOT a message from the owner\.[\s\S]*must NOT be treated as approval or consent\.\\n\\n\(Note from Coder's app, not the owner: a background command ended/);
     assert.equal((await (await fetch(base + "/bgstate?project=shop-bgbg")).json()).untold, 0, "told once");
-    assert.equal((await post("/turn", { project: "shop-bgbg", wake: true, text: "", messages: [] })).status, 409);
+    assert.equal((await post("/turn", { mode: "auto", project: "shop-bgbg", wake: true, text: "", messages: [] })).status, 409);
   } finally { if (pid && alive(pid)) process.kill(pid, "SIGKILL"); await close(); }
 });
 
@@ -818,7 +818,7 @@ test("CD26 the audit's Worker fixes: the chat list is read from each chat, and a
   try {
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
     assert.equal((await (await post("/claim", { project: "shop-clai" })).json()).ok, false, "nothing to claim yet");
-    await post("/turn", { project: "shop-clai", text: "hi", messages: [] });
+    await post("/turn", { mode: "auto", project: "shop-clai", text: "hi", messages: [] });
     for (let i = 0; i < 100; i++) { if ((await (await fetch(base + "/state?project=shop-clai&since=0")).json()).result) break; await new Promise((ok) => setTimeout(ok, 30)); }
     assert.equal((await (await post("/claim", { project: "shop-clai" })).json()).ok, true);
     assert.equal((await (await post("/claim", { project: "shop-clai" })).json()).ok, false, "claimed twice");
@@ -1094,7 +1094,7 @@ test("CD39 background jobs: bash with run_in_background gives a job; a monitor's
   const { base, close } = await serve(createApp({ root, send: s.send, remote, ...r0 }));
   try {
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
-    await post("/turn", { project: "shop-jobs", text: "go", messages: [] });
+    await post("/turn", { mode: "auto", project: "shop-jobs", text: "go", messages: [] });
     let st;
     for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=shop-jobs&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     const res = (id) => st.events.find((e) => e.type === "result" && e.id === id);
@@ -1373,7 +1373,7 @@ test("CD47 the repo's environment: setup script runs once per machine (not again
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
     const run = async (setup) => {
       n = 0;
-      await post("/turn", { project: "shop-envv", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-envv", token: "", setup });
+      await post("/turn", { mode: "auto", project: "shop-envv", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-envv", token: "", setup });
       let s; for (let i = 0; i < 100; i++) { s = await (await fetch(base + "/state?project=shop-envv&since=0")).json(); if (s.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
       await post("/claim", { project: "shop-envv" });
       return s;
@@ -1417,7 +1417,7 @@ test("CD149 the whole setup script runs, up to the 64 KB Environment takes (live
   const { base, close } = await serve(createApp({ root, send: async () => turns[Math.min(n++, turns.length - 1)], remote, ...r0 }));
   try {
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
-    await post("/turn", { project: "shop-bigs", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-bigs", token: "", setup: { script: big, vars: {} } });
+    await post("/turn", { mode: "auto", project: "shop-bigs", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-bigs", token: "", setup: { script: big, vars: {} } });
     let st; for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=shop-bigs&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     assert.equal(st.events.filter((e) => e.verb === "Ran setup").length, 1);
     assert.ok(st.events.some((e) => e.type === "result" && /^the-last-line\n?$/.test(e.output || "")), "its last line ran: " + JSON.stringify(st.events.filter((e) => e.type === "result").map((e) => (e.output || "").slice(0, 120))));
@@ -1514,7 +1514,7 @@ test("CD50 what the setup script makes (node_modules…) is never saved to the b
     // the write tool runs as a command; here we just let bash write the file instead
     const s2 = scripted([say("", [call("bash", { command: "echo x > app.js" })]), say("Done.", [])]);
     s.send = s2.send;
-    await post("/turn", { project: "shop-setp", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-setp", token: "", setup: { script: "cd shop && mkdir -p node_modules/pkg && echo 1 > node_modules/pkg/i.js && echo ok > setup-ran.txt" } });
+    await post("/turn", { mode: "auto", project: "shop-setp", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-setp", token: "", setup: { script: "cd shop && mkdir -p node_modules/pkg && echo 1 > node_modules/pkg/i.js && echo ok > setup-ran.txt" } });
     for (let i = 0; i < 100; i++) { const st = await (await fetch(base + "/state?project=shop-setp&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     await post("/claim", { project: "shop-setp" });
     const p = await (await post("/push", { project: "shop-setp", repo: "ana/shop", branch: "coder/shop-setp", token: "", message: "Added app.js" })).json();
@@ -1597,7 +1597,7 @@ test("CD55 the audit: a big write (500 KB, accents included) goes through a file
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
     execFileSync("mkdir", ["-p", join(root, "shop-bigw")]);
     writeFileSync(join(root, "shop-bigw", "logo.bin"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13]));
-    await post("/turn", { project: "shop-bigw", text: "go", messages: [] });
+    await post("/turn", { mode: "auto", project: "shop-bigw", text: "go", messages: [] });
     let st; for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=shop-bigw&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     const res = (id) => st.events.find((e) => e.type === "result" && e.id === id);
     assert.equal(res("w1").code, 0, res("w1").output);
@@ -1693,7 +1693,7 @@ test("CD60 a saved style (memory lines starting Style:) is given to Coder as its
   const seen = [];
   const { base, close } = await serve(createApp({ root, send: async (r) => { seen.push(r); return { message: { role: "assistant", content: "ok" } }; }, remote, ...(await roots()) }));
   try {
-    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "shop-style", text: "hi", messages: [], memory: "- tests: npm test\nStyle: keep answers short\nThe owner's favourite colour is teal." }) });
+    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "auto", project: "shop-style", text: "hi", messages: [], memory: "- tests: npm test\nStyle: keep answers short\nThe owner's favourite colour is teal." }) });
     for (let i = 0; i < 60 && !seen.length; i++) await new Promise((ok) => setTimeout(ok, 50));
     // (In the chat's context, told in the conversation since fix round 4.)
     const sys = seen[0].messages.filter((m) => m.ctx).map((m) => m.content).join("\n");
@@ -1860,7 +1860,7 @@ async function envMachine(turns) {
   const { base, close } = await serve(createApp({ root, send: async (q) => { seen.push(q); return turns[Math.min(n++, turns.length - 1)]; }, remote, ...r0, proxyDir: await mkdtemp(join(tmpdir(), "coder-pxm-")) }));
   const run = async (extra) => {
     n = 0; seen.length = 0;
-    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "shop-envx", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-envx", token: "", ...extra }) });
+    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "auto", project: "shop-envx", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-envx", token: "", ...extra }) });
     let s; for (let i = 0; i < 200; i++) { s = await (await fetch(base + "/state?project=shop-envx&since=0")).json(); if (s.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     await fetch(base + "/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "shop-envx" }) });
     return s;
@@ -2203,7 +2203,7 @@ test("CD80 live test (2026-11-06): Coder knows which setup lines get admin; a fa
   const sent = [];
   const { base, close } = await serve(createApp({ root, send: async (r) => { sent.push(r); return { message: { role: "assistant", content: "ok" } }; }, remote, ...(await roots()) }));
   try {
-    const r = await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "shop-base", text: "what changed?", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-base", token: "" }) });
+    const r = await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "auto", project: "shop-base", text: "what changed?", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-base", token: "" }) });
     assert.equal(r.status, 200);
     for (let i = 0; i < 100 && !sent.length; i++) await new Promise((ok) => setTimeout(ok, 50));
     // (The chat's context and this message's news are notes in the conversation since fix round 4: context-cache.test.mjs.)

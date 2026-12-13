@@ -29,7 +29,9 @@ export const MODES = ["auto", "acceptEdits", "plan", "default"];
 export const MODE_NAMES = { auto: "Auto", acceptEdits: "Accept edits", plan: "Plan", default: "Manual" };
 /** The menu's lines (the Claude app's, with Coder's name). */
 export const MODE_INFO = { auto: "Coder handles permission decisions", acceptEdits: "Automatically accept all file edits", plan: "Create a plan before making changes", default: "Ask before edits and commands" };
-export function normMode(m) { return MODES.includes(m) ? m : "auto"; }
+// (AN UNKNOWN OR MISSING MODE IS MANUAL, the safety audit 2026-12-13: it used to count as Auto, the loosest ordinary mode, so a
+// lost, old or misspelled value quietly took the prompts away. Now it asks before edits and commands.)
+export function normMode(m) { return MODES.includes(m) ? m : "default"; }
 
 // ── CLAUDE CODE'S SAFE OPTIONS ───────────────────────────────────────────────
 // Each option's kind: "none" (no value), "string", "number", "char", "{}" (xargs -I's), "EOF".
