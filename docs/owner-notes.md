@@ -8,6 +8,21 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Settings, General redesigned; Notifications and Appearance moved into it
+
+Your design "1". Settings → General now has small grey capital-letter section
+names, and each section is a white rounded card of rows: the name and a one-line
+description on the left, the control on the right, thin lines between. Tick
+boxes are now on/off switches (dark when on). Every setting is still there and
+works as before.
+
+Notifications and Appearance no longer have their own items in the Settings menu.
+They are the first two sections of General: Notifications ("On for this
+computer" with Send a test, "When a job finishes", "When Coder needs you"), then
+Appearance (the theme). The old addresses (/notifications, /settings/notifications,
+/settings/appearance) open General. In Gloopy's tab (paused), the Notifications
+event opens Gloopy's settings. Tests updated and a new browser test added.
+
 ## 2026-12-12: one more timing test
 
 - When you press No on an ask and then Stop right away, the ask is saved either as No or as stopped, depending on which reaches Coder first. A test expected only one of them; it now accepts either. The app is unchanged.

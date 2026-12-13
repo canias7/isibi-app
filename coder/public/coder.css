@@ -3323,3 +3323,20 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-mini { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
 #gfApp .cd-set-mini-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
 #gfApp .cd-set-err { color: #b3261e; font-size: 13px; margin-top: 6px; }
+/* SETTINGS, GENERAL (owner's design "1", 2026-12-13): grey uppercase section labels, each section a white rounded card of
+   rows (title and one line on the left, the control on the right, thin lines between), switches in place of checkboxes. */
+#gfApp .cd-set-genpart > .cd-set-head { margin: 22px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #8a8782; }
+#gfApp .cd-set-genpart > .cd-set-head:first-child { margin-top: 4px; }
+#gfApp .cd-set-gcard { background: #fff; border: 1px solid #e8e5df; border-radius: 12px; margin-bottom: 8px; overflow: hidden; }
+#gfApp .cd-set-gcard > * { margin: 0 !important; padding: 13px 18px !important; border-bottom: 0 !important; }
+#gfApp .cd-set-gcard > * + * { border-top: 1px solid #efece6 !important; }
+#gfApp .cd-set-gcard .cd-set-row, #gfApp .cd-set-gcard .cd-notify-sw { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+#gfApp .cd-set-gcard .cd-notify-sw { flex-direction: row-reverse; }
+#gfApp .cd-set-gcard .cd-set-row b, #gfApp .cd-set-gcard .cd-notify-sw b { font-size: 14px; font-weight: 600; color: #1f1e1d; }
+#gfApp .cd-set-gcard .cd-set-row > span:first-child, #gfApp .cd-set-gcard .cd-notify-sw > span { font-size: 13px; color: #8a8884; line-height: 1.45; flex: 1 1 auto; min-width: 0; }
+#gfApp .cd-set-gcard .cd-set-ctl { display: flex; align-items: center; gap: 10px; flex: none; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: #d9d5ce; cursor: pointer; transition: background .15s; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked { background: #1f1e1d; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after { left: 18px; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:disabled, #gfApp .cd-switch:disabled { opacity: .45; cursor: default; }

@@ -162,12 +162,12 @@ test("CD190 Coder's notify tool (no limit a job since 2026-12-09, as Claude Code
   assert.match(r.messages.find((m) => m.tool_call_id === "n2").content, /^error: write the message/);
   assert.doesNotMatch(r.messages.find((m) => m.tool_call_id === "n5").content, /^error/);
   // THE PAGE.
-  // (Notifications: a section of the settings screen since 2026-12-11.)
-  assert.match(readFileSync(HERE("public/coder.js"), "utf8"), /\['notifications', 'Notifications', 'notifications'\]/);
+  // (Notifications: a section of Settings, General since 2026-12-13; no menu item or page of their own.)
+  assert.doesNotMatch(readFileSync(HERE("public/coder.js"), "utf8"), /\['notifications', 'Notifications', 'notifications'\]/);
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   // (2026-11-13: from the tab that's showing, Coder's or Gloopy's; GL147.)
   assert.match(ui, /window\.addEventListener\('gf:notify', \(\) => \{ if \(S\.root && S\.root\.isConnected && S\.root\.getClientRects\(\)\.length\) showNotifications\(\); \}\)/);
-  assert.match(ui, /<b>Push when ' \+ who \+ ' decides<\/b>[\s\S]*<b>Push when actions are required<\/b>/);
+  assert.match(ui, /<b>When a job finishes<\/b>[\s\S]*<b>When ' \+ who \+ ' needs you<\/b>/);
   assert.match(ui, /reg\.pushManager\.subscribe\(\{ userVisibleOnly: true, applicationServerKey: keyBytes\(info\.key\) \}\)/);
   assert.match(ui, /navigator\.serviceWorker\.register\('\/sw\.js'\)/);
   assert.match(ui, /const seen = document\.visibilityState === 'visible' && document\.hasFocus\(\) \? '&seen=1' : '';/);
@@ -209,7 +209,7 @@ test("CD191 the desktop app (no web push in its window): while it is open it sho
   assert.deepEqual(desktopNews([{ ...run, status: "idle" }], [{ ...run, status: "idle", ran: 9e6 }], on), [], "only a job that just ended");
   // THE PAGE: the panel's own switch for the app, the watcher started at load, the open chat's news.
   assert.match(ui, /const DESKTOP_APP = \/GoFartherDesktop\\\/\/\.test\(navigator\.userAgent\);/);
-  assert.match(ui, /id="cdLocalOn">Turn on in this app<\/button>/);
+  assert.match(ui, /setLocalNotify\(true\); S\.pushInfo = info; startDesktopWatch\(\);/);
   assert.match(ui, /S\.projects = \(p\.data && p\.data\.projects\) \|\| \[\];\n(?:[^\n]*\n){3}\s+if \(DESKTOP_APP\) startDesktopWatch\(\);/);
   assert.match(ui, /if \(DESKTOP_APP && localNotifyOn\(\) && !document\.hasFocus\(\) && 'Notification' in window && Notification\.permission === 'granted'\) \{/);
   assert.match(readFileSync(HERE("desktop/main.js"), "utf8"), /backgroundThrottling: false/);
