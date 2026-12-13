@@ -262,7 +262,7 @@ test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window 
   const c = computer();
   const steps = [
     () => callTool("write", { path: "notes.txt", content: "changed\n" }, "w1"),
-    // (After No, Coder is still thinking when the owner presses Stop; the next message is answered.)
+    // (After the No with words, Coder is still thinking when the owner presses Stop; the next message is answered.)
     async (req) => { const next = JSON.stringify(req.messages).includes("What did you change?"); await sleep(next ? 2500 : 8000); return say(next ? "Second answer: nothing was changed." : "never said"); },
   ];
   const R = await realRunner(c, steps);
@@ -278,10 +278,15 @@ test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window 
 
     // NOTHING BEHIND THE WINDOW CAN BE USED (owner-approved 2026-12-12): Stop is under it. No is the way out, then Stop.
     assert.equal(await p.evaluate(() => { const b = document.querySelector("#cdStop").getBoundingClientRect(); const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!(t && t.closest(".cd-permmodal")); }), true, "the window covers Stop");
-    // (No on an edit opens the "tell Coder what to do instead" box; Escape there sends the No with nothing said.)
+    // (No on an edit opens the "tell Coder what to do instead" box. A No WITH words, sent with Enter: Coder then goes on
+    // thinking (the model is asked again), so the turn is still running when Stop is pressed. A No with nothing said
+    // (Escape there) ends the turn by itself, as Claude Code's deny with "interrupt" does (closeRound in coder-agent.mjs), so
+    // Stop then raced the turn's own end: on a busy machine it was gone before the press, or the press met a turn already
+    // over and no "Stopped." came (deploy runs 49057077522 and 49069097859). Escape's own No is askcard's and dupesc-1125's.)
     await p.click('.cd-permmodal [data-perm-choice=no]', { timeout: 10000 });
     await p.waitForSelector(".cd-permmodal [data-perm-tell]", { timeout: 10000 });
-    await p.press(".cd-permmodal [data-perm-tell]", "Escape", { timeout: 10000 });
+    await p.fill(".cd-permmodal [data-perm-tell]", "Leave the notes alone", { timeout: 10000 });
+    await p.press(".cd-permmodal [data-perm-tell]", "Enter", { timeout: 10000 });
     await p.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 10000 });
     // STOP.
     await p.click("#cdStop", { timeout: 10000 });
