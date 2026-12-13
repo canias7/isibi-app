@@ -55,10 +55,10 @@ test("sidebar: Pages and Schedule sit under New chat (Repositories removed again
     const { page, errors } = await open(browser);
     const order = await page.$$eval(".gf-nav", (b) => b.map((x) => x.id));
     assert.deepEqual(order.slice(0, 4), ["cdSideNew", "cdSidePages", "cdSideSchedule", "cdSidePlugins"]);
-    // (THE SETTINGS SCREEN, 2026-12-11: Plugins is one item, no drop-down; More (folded shut at first, owner 2026-12-13); Tools, Memory, Permission rules,
+    // (THE SETTINGS SCREEN, 2026-12-11: Plugins is one item, no drop-down; no More; Tools, Memory, Permission rules,
     // Connectors, Settings and Notifications are settings sections.)
-    assert.deepEqual(order.slice(3), ["cdSidePlugins", "cdSideMore"]); // (More, owner 2026-12-13)
-    for (const id of ["cdSideMoreTools", "cdSideSkills", "cdSideConnectors", "cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideSettings", "cdSideNotify", "cdSideTools"]) assert.equal(await page.$("#" + id), null, id);
+    assert.deepEqual(order.slice(3), ["cdSidePlugins"]);
+    for (const id of ["cdSideMore", "cdSideSkills", "cdSideConnectors", "cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideSettings", "cdSideNotify", "cdSideTools"]) assert.equal(await page.$("#" + id), null, id);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-menu.png") });
     assert.equal(await page.$("#cdSideSearch"), null);
     assert.equal(await page.$("#cdSideArtifacts"), null);

@@ -32,16 +32,16 @@
     // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
     const SET_MENU = [
       ['Account', [['profile', 'Profile', 'profile'], ['notifications', 'Notifications', 'notifications']]],
-      ['App', [['settings', 'General', 'general'], ['appearance', 'Appearance', 'appearance'], ['tools', 'Tools & permissions', 'tools'], ['memory', 'Memory', 'memory']]],
+      ['App', [['settings', 'General', 'general'], ['appearance', 'Appearance', 'appearance'], ['permissions', 'Permissions', 'permissions'], ['memory', 'Memory', 'memory']]],
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
       ['Connections', [['github', 'GitHub', 'github']]],
     ];
     const SET_KEYS = {};
     SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
     // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
-    const OLD = { '/tools': 'tools', '/permissions': 'tools', '/permission-rules': 'tools', '/settings': 'profile', '/notifications': 'notifications',
+    const OLD = { '/tools': 'permissions', '/permissions': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings': 'profile', '/notifications': 'notifications',
       '/memory': 'memory', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
-    const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h === 'permissions' ? 'tools' : h);
+    const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h === 'tools' ? 'permissions' : h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
     const setHash = (h) => {
@@ -70,7 +70,7 @@
     };
     P.isSet = isSet;
     P.setKeys = SET_KEYS;
-    // (A second page under the open settings section: Tools & permissions holds Tools, then Permission rules.)
+    // (A second page under the open settings section: Permissions holds Tools, then the Rules.)
     P.appendNext = false;
     P.mount = (wrap, hash, close) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
@@ -82,7 +82,7 @@
         return;
       }
       P.appendNext = false;
-      if (isSet(hash)) return P.mountSet(wrap, hash === 'permissions' ? 'tools' : hash, close);
+      if (isSet(hash)) return P.mountSet(wrap, hash === 'tools' ? 'permissions' : hash, close);
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
       page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
@@ -1807,12 +1807,14 @@
     };
     paint();
   }
+  // SETTINGS → PERMISSIONS (owner, 2026-12-13): one item for the Tools page (each tool's Ask, Always allow or Never) and,
+  // under "Rules", the Permission rules. Every old address and caller of either page opens it.
   async function showSetTools() {
     await showTools();
     const cur = PAGE.cur;
     // (Tools could not be read: the section still holds the rules.)
-    if (!cur || !cur.set || cur.hash !== 'tools') { if (S.project) await showRules(); return; }
-    const head = document.createElement('h2'); head.className = 'cd-set-sub'; head.textContent = 'Permission rules';
+    if (!cur || !cur.set || cur.hash !== 'permissions') { if (S.project) await showRules(); return; }
+    const head = document.createElement('h2'); head.className = 'cd-set-sub'; head.textContent = 'Rules';
     cur.body.append(head);
     if (!S.project) { const p = document.createElement('p'); p.className = 'cd-set-fact cd-set-norules'; p.textContent = 'Open a chat first: permission rules are kept for each folder.'; cur.body.append(p); return; }
     PAGE.appendNext = true;
@@ -3251,7 +3253,7 @@
     // (Rewind or Undo still working: the message stays in the box until it is done, audit I65.)
     if (!GLOOPY && S.rewinding && text) { S.error = 'Coder is still rewinding this chat: send it once that is done.'; return draw(); }
     if (!GLOOPY && text) S.rewindAfter = false;
-    if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); showRules(); return; }
+    if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); showSetTools(); return; }
     if (!GLOOPY && pageCmd(text)) return;
     // /rename [name], THE REFERENCE APP'S ("Rename the current conversation", the person types it; 2026-11-23): with a name, the chat
     // is renamed at once (no AI call); alone, the name box opens in the top bar, as Rename in its menu does.
@@ -6327,9 +6329,6 @@
     chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   };
   const KIND_FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-  // (The sidebar's More: open or closed, kept in S and in the browser.)
-  function moreOpen() { if (typeof S.moreOpen !== 'boolean') { try { S.moreOpen = localStorage.getItem('gf_side_more') === '1'; } catch (e) { S.moreOpen = false; } } return S.moreOpen; }
-  function setMoreOpen(v) { S.moreOpen = !!v; try { localStorage.setItem('gf_side_more', v ? '1' : '0'); } catch (e) { /* not kept */ } }
   function drawSide() {
     const sd = S.side;
     // Only the tab that is showing draws the side (the other may still be following a job).
@@ -6354,9 +6353,6 @@
         // (PLUGINS, ONE ITEM, the owner's settings design of 2026-12-11: no drop-down; it opens the Skills page for now. Tools,
         // Memory, Permission rules and Connectors are sections of the settings screen, under the gear.)
         '<button type="button" class="gf-nav" id="cdSidePlugins"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins</button>' +
-        // (MORE, owner 2026-12-13, option 1: folds open in place; Tools sits under it, indented. Open or closed is remembered.)
-        '<button type="button" class="gf-nav gf-sidemore" id="cdSideMore" aria-expanded="' + (moreOpen() ? 'true' : 'false') + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + 'More<span class="gf-chev gf-more-chev' + (moreOpen() ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
-        (moreOpen() ? '<div class="gf-sub gf-more-sub"><button type="button" class="gf-nav gf-subnav gf-more-item" id="cdSideMoreTools"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.tools + 'Tools</button></div>' : '') +
         '');
     // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
     // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
@@ -6418,8 +6414,6 @@
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
-    on(sd.tools, '#cdSideMore', 'click', () => { setMoreOpen(!moreOpen()); drawSide(); });
-    on(sd.tools, '#cdSideMoreTools', 'click', () => showTools());
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'plugins') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
@@ -7743,7 +7737,7 @@
       if (!g) return;
       close();
       const w = g.dataset.helpGo;
-      if (w === 'tools') showTools(); else if (w === 'settings') showSettings(); else if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills');
+      if (w === 'tools') showSetTools(); else if (w === 'settings') showSettings(); else if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills');
     });
     const host = document.getElementById('gfApp') || document.body;
     host.append(wrap);
@@ -9596,7 +9590,7 @@
     let sbxAuto = sbxAutoNow();
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-tools'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Tools');
-    wrap.append(box); PAGE.mount(wrap, 'tools', () => close());
+    wrap.append(box); PAGE.mount(wrap, 'permissions', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') { const open = box.querySelector('.cd-ti.show'); if (open) open.classList.remove('show'); else close(); } };
     document.addEventListener('keydown', key);
@@ -15085,7 +15079,7 @@
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });
-        if (!GLOOPY) window.addEventListener('gf:rules', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showRules(); });
+        if (!GLOOPY) window.addEventListener('gf:rules', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showSetTools(); });
         // Back from a connector's sign-in: the list opens with how it went.
         const back = new URLSearchParams(location.search).get('connector');
         if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.'); }

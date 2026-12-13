@@ -38,7 +38,7 @@ test("real files, /docs and the API are not taken over", async () => {
 
 test("the page opens the sidebar's panels as pages with their own addresses", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const k of ["tools", "permissions", "connectors", "notifications", "profile", "appearance"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
+  for (const k of ["permissions", "connectors", "notifications", "profile", "appearance"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
   assert.match(js, /PAGE\.mount\(wrap, gh \? 'github' : 'settings'/);
   assert.match(js, /history\.pushState\(null, '', want/);
   assert.match(js, /addEventListener\('popstate'/);
@@ -96,10 +96,10 @@ test("pages: Tools & permissions opens as a settings section with its address; b
   try {
     const { page, errors } = await openApp(browser);
     await page.click("#gfGear");
-    await page.click('.cd-set-item[data-set="tools"]');
+    await page.click('.cd-set-item[data-set="permissions"]');
     await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row");
     await page.waitForSelector(".cd-page .cd-rules");
-    assert.equal(at(page), "/settings/tools");
+    assert.equal(at(page), "/settings/permissions");
     assert.equal(await page.$("body > .cd-sure"), null, "not a pop-up");
     await shot(page, "tools");
     await page.click('.cd-set-item[data-set="settings"]');
@@ -108,7 +108,7 @@ test("pages: Tools & permissions opens as a settings section with its address; b
     assert.equal(await page.$$eval(".cd-page", (x) => x.length), 1, "one page at a time");
     await page.goBack();
     await page.waitForSelector(".cd-page .cd-tools");
-    assert.equal(at(page), "/settings/tools");
+    assert.equal(at(page), "/settings/permissions");
     await page.goForward();
     await page.waitForSelector(".cd-page .cd-settings");
     await shot(page, "settings");
@@ -123,10 +123,10 @@ test("pages: opening /tools or /plugins/skills directly shows that page, and a r
   try {
     const { page, errors } = await openApp(browser, "/tools");
     await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row", { timeout: 15000 });
-    assert.equal(at(page), "/settings/tools", "the old address leads to its section");
+    assert.equal(at(page), "/settings/permissions", "the old address leads to its section");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row", { timeout: 15000 });
-    assert.equal(at(page), "/settings/tools");
+    assert.equal(at(page), "/settings/permissions");
     const p2 = await openApp(browser, "/plugins/skills");
     await p2.page.waitForSelector(".cd-page .sk", { timeout: 15000 });
     assert.equal(at(p2.page), "/plugins/skills");

@@ -51,7 +51,8 @@ test("NC7 sign-in tagline, PowerShell row and permission rules help use local wo
   // (The card's tagline became "New here? Signing in makes your account." with the new sign-in card, 2026-12-11.)
   assert.ok(idx.includes("New here? Signing in makes your account."));
   assert.match(TOOL_ROWS.find((r) => r.id === "powershell").note, /on your computer/);
-  assert.ok(!js.includes("machine\\'s root") && js.includes("computer\\'s root") && js.includes("at your home folder"));
+  // (Design 1 of the rules page, 2026-12-13: its plain hint says "~/ for your home folder".)
+  assert.ok(!js.includes("machine\\'s root") && js.includes("<code>~/</code> for your home folder"));
 });
 
 test("NC8 Settings' 'Show files commands change' names the local modes, not Auto", () => {

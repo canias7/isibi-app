@@ -172,7 +172,7 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
     assert.equal(await page.textContent(".cd-tools .cd-tl-lede"), "Actions Coder can take. Choose what it asks before using each.");
     assert.ok(await page.$eval(".cd-tools .cd-sure-title + .cd-tl-lede", () => true), "right under the title");
-    const ids = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.dataset.tool));
+    const ids = await page.$$eval(".cd-tools .cd-tl-row", (x) => x.map((y) => y.dataset.tool));
     assert.deepEqual(ids.slice().sort(), Object.keys(ROW_TOOL).sort());
     const text = await page.textContent(".cd-tools");
     for (const w of ["Push branch", "pull request", "Auto-fix", "Install plugin", "Save skill", "Connector tools", "/batch", "/simplify"]) assert.ok(!text.includes(w), "not on the Tools page: " + w);

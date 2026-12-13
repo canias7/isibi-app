@@ -9,6 +9,21 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Permissions in Settings, and the new Permission rules page
+
+- Settings now has one item, **Permissions**, in place of "Tools & permissions". It shows the Tools list first (each tool's
+  Ask, Always allow or Never), then **Rules**. The old addresses (/tools, /permissions, /permission-rules,
+  /settings/tools) and the /permissions command all open it, at /settings/permissions.
+- The sidebar's **More** is gone again: it only held Tools, which now lives in Settings → Permissions.
+- **Rules** is the design you picked (design 1): a line saying they are exceptions to the Tools page, an "Add a rule" card
+  (pick Run commands, Read files, Edit files or Websites, type what, choose Allow, Ask or Block, press Add), then one card
+  per tool with each rule's own Allow/Ask/Block choice (changing it moves the rule) and a × to delete it. Rules of any other
+  kind show in an "Other" card. With no rules at all, a quiet "No rules yet" line. Working folders and "Trust this folder's
+  settings" (now a switch) have their own cards. Rules are still saved per folder, Block still beats Ask, Ask beats Allow,
+  and "Don't ask again" rules still show up.
+- Tests: coder/test/perm-1213.test.mjs (adding, changing and deleting a rule, folders, trust, More gone); older checks
+  updated.
+
 ## 2026-12-13: More in the sidebar, with Tools under it
 
 The sidebar has a new item, More, right under Plugins (the option you picked).
