@@ -33,7 +33,7 @@ test("NCP3 mode: a dropdown with only Plan and Auto, no Manual", () => {
   const h = fn("localSwitchHTML");
   assert.match(h, /aria-haspopup="menu"/);
   assert.match(JS, /\['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'\]/);
-  assert.match(JS, /\['default', 'Auto', 'Works on its own, following your Tools page'\]/);
+  assert.match(JS, /\['default', 'Auto', 'Works on its own, following your Permissions page'\]/);
   assert.match(JS, /const LOCAL_SWITCH = \[\['default', 'Auto'\], \['plan', 'Plan'\]\];/);
   assert.match(CSS, /\.cd-mdd \{[^}]*bottom: calc\(100% \+ 6px\)/);
   assert.doesNotMatch(JS, /LOCAL_PLAN_TIP = 'Manual/);

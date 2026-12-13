@@ -210,7 +210,7 @@ test("PL2 list_plugins in a local chat: the account's as name@synced (off here w
 });
 
 test("PL3 Settings and the Plugins panel show this computer's switch (desktop app only), with no Claude or Anthropic on the page", () => {
-  assert.match(PUBLIC, /Use your account’s plugins on this computer<\/b> \(syncAccountPlugins\)/);
+  assert.match(PUBLIC, /Use your account’s plugins on this computer<\/b><br>/);
   assert.match(PUBLIC, /id="cdSetPlugSync"/);
   assert.match(PUBLIC, /data-plug-sync="/);
   assert.match(PUBLIC, /if \(!DESKTOP_LOCAL \|\| typeof DESKTOP_LOCAL\.pluginSync !== 'function'\) return '';/, "none in a browser");

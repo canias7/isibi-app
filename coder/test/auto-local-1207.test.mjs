@@ -218,7 +218,7 @@ test("AU8 browser (2026-12-11): the dropdown shows Auto; Plan and Auto pick the 
     await p.click("#cdPlanSw");
     const rows = await p.evaluate(() => [...document.querySelectorAll('[data-mdd="cdPlanSw"]')].map((r) => r.textContent.trim()));
     assert.equal(rows.length, 2);
-    assert.match(rows[0], /^Plan/); assert.match(rows[1], /^AutoWorks on its own, following your Tools page/);
+    assert.match(rows[0], /^Plan/); assert.match(rows[1], /^AutoWorks on its own, following your Permissions page/);
     assert.ok(!rows.some((r) => /Manual/.test(r)));
     await p.click('[data-mdd="cdPlanSw"][data-sw="plan"]'); await curIs(p, "plan");
     await sendText(p, "look around");

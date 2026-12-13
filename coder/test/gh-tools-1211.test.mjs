@@ -253,7 +253,7 @@ test("GH6 ask cards name the GitHub tools as the Connectors page does, never mcp
     assert.doesNotMatch(toolChoiceDenied("mcp__github__" + n), /mcp__/);
   }
   assert.equal(GITHUB_ROWS.find((r) => r.id === "github:pull").name, "Pull from GitHub");
-  assert.equal(toolChoiceAskWhy("Bash"), "Your Tools page says to ask before Coder uses Bash.");
+  assert.equal(toolChoiceAskWhy("Bash"), "Your Permissions page says to ask before Coder uses Bash.");
 });
 
 test("GH7 each chat its own branch: a new chat never continues another chat's; another chat's uncommitted work is never committed; a worktree branches from where it is", async () => {

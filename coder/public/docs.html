@@ -74,7 +74,7 @@
 
         <h3 id="read-text">Text files</h3>
         <ul>
-          <li>A whole file comes at once when it fits: up to about <b>100,000 characters</b>. <code>CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS</code> in the environment (or a repository's settings) changes this, in tokens of about 4 characters.</li>
+          <li>A whole file comes at once when it fits: up to about <b>100,000 characters</b>. <code>CODER_FILE_READ_MAX_OUTPUT_TOKENS</code> in the environment (or a repository's settings) changes this, in tokens of about 4 characters.</li>
           <li>A bigger file comes in parts. The first part ends with a note, such as <code>[PARTIAL view: lines 1-1111 of 1561 (about 90 KB of 127 KB). Read more with offset 1112 and limit 450. …]</code>, and Coder reads on before it answers.</li>
           <li>A file over <b>256 KB</b> isn't read whole in one go: Coder reads the part it needs, or searches it first.</li>
           <li>Lines are never cut. A single line too long for one read is read on its own.</li>
@@ -264,7 +264,7 @@
 
         <h3 id="bash-settings">Settings and hooks</h3>
         <ul>
-          <li>In the gear's menu, <b>Settings</b>: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, refusing instead of asking, turning Auto mode off, and Auto mode's rules.</li>
+          <li>In <b>Settings</b> (the gear at the bottom of the sidebar), under <b>General</b>: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, refusing instead of asking, turning Auto mode off, and Auto mode's rules.</li>
           <li><b>Hooks</b> are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.</li>
         </ul>
 
@@ -283,7 +283,7 @@
 
         <h3 id="conn-add">Adding one</h3>
         <ul>
-          <li>In the gear's menu, <b>Connectors</b>. <b>Discover</b> lists ready ones (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more), and <b>Add</b> takes any MCP server's address.</li>
+          <li>In the sidebar, <b>Plugins</b>, then the <b>Connectors</b> tab. <b>Discover</b> lists ready ones (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more), and <b>Add</b> takes any MCP server's address.</li>
           <li>Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.</li>
         </ul>
 
@@ -338,7 +338,7 @@
         <ul>
           <li><code>ENABLE_TOOL_SEARCH</code>, in the repository's <code>.coder/settings.json</code>: unset or <code>true</code> keeps it on; <code>false</code> gives Coder every tool at the start; <code>auto</code> turns it on once the waiting tools would take up 10% of what Grok can read at once (<code>auto:5</code> for 5%).</li>
           <li>A deny rule on <code>ToolSearch</code>, or <code>ToolSearch(*)</code>, turns it off too. With it off, a request carries at most 350 tools, Grok's limit.</li>
-          <li><code>CODER_MAX_MCP_DESCRIPTION_LENGTH</code> (or <code>CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH</code> in a repository's settings) sets how much of a connector tool's description Coder gets. Without it: 4,096 characters at the start, 16,384 once loaded.</li>
+          <li><code>CODER_MAX_MCP_DESCRIPTION_LENGTH</code> (also in a repository's settings) sets how much of a connector tool's description Coder gets. Without it: 4,096 characters at the start, 16,384 once loaded.</li>
         </ul>
       </section>
     </main>
