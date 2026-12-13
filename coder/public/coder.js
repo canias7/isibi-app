@@ -2358,51 +2358,6 @@
   }
   // THIS CHAT'S CONNECTORS (the reference app: "enable connectors for individual conversations", and "disable any tools that aren't
   // relevant to the current conversation"): each connector on or off here, each of its tools too; from the next message on.
-  async function showChatConnectors() {
-    if (!S.project) return;
-    const pid = S.project.id;
-    const r = await call('/projects/' + encodeURIComponent(pid) + '/connectors');
-    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Connectors could not be opened.'; return draw(); }
-    let list = r.data.connectors || [];
-    const allOff = r.data.allOff === true;
-    const open = {};
-    let note = '';
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-notify cx-chat'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Connectors in this chat');
-    wrap.append(box); document.body.append(wrap);
-    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
-    const key = (e) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', key);
-    wrap.onclick = (e) => { if (e.target === wrap) close(); };
-    const save = async () => {
-      const off = list.filter((c) => !c.on).map((c) => c.id);
-      const toolsOff = list.flatMap((c) => c.tools.filter((t) => !t.on).map((t) => c.id + ':' + t.name));
-      const x = await call('/projects/' + encodeURIComponent(pid) + '/connectors', { method: 'POST', body: JSON.stringify({ off, toolsOff }) });
-      if (x.status === 200) { list = x.data.connectors || list; note = 'Saved for this chat, from your next message.'; } else note = (x.data && x.data.error) || 'Not saved.';
-      paint();
-    };
-    const why = (c) => c.status === 'disabled' ? 'off for every chat' : c.status === 'auth' ? 'not signed in yet' : c.status === 'error' ? 'not working' : '';
-    const paint = () => {
-      box.innerHTML = '<div class="cd-sure-title">Connectors in this chat</div>' +
-        '<div class="cd-sure-text">' + (allOff ? 'All connectors are turned off on the Connectors page.' : 'Turn off what this chat doesn’t need: Coder sees fewer tools and stays focused.') + '</div>' +
-        (list.length ? '<div class="cx-chatlist">' + list.map((c) => {
-          const w = why(c), usable = c.tools.filter((t) => !t.blocked);
-          return '<div class="cx-chatrow"><div class="cx-chathead">' + cxBadge(c.name) + '<b>' + esc(c.name) + '</b>' + (w ? '<span class="cx-chatwhy">' + esc(w) + '</span>' : '') +
-            (usable.length ? '<button type="button" class="cx-chattools" data-tools="' + esc(c.id) + '">' + (open[c.id] ? 'Hide tools' : usable.filter((t) => t.on).length + '/' + usable.length + ' tools') + '</button>' : '') +
-            '<label class="cx-switch" title="On in this chat"><input type="checkbox" data-conn="' + esc(c.id) + '"' + (c.on ? ' checked' : '') + (allOff ? ' disabled' : '') + '><span></span></label></div>' +
-            (open[c.id] ? '<div class="cx-chattoollist">' + usable.map((t) => '<label><input type="checkbox" data-tool="' + esc(c.id + ':' + t.name) + '"' + (t.on ? ' checked' : '') + (c.on ? '' : ' disabled') + '> ' + esc(cxTitle(t)) + '</label>').join('') + '</div>' : '') +
-            '</div>';
-        }).join('') + '</div>' : '<div class="cx-conn-empty">No connectors yet.</div>') +
-        (note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '') +
-        '<div class="cd-sure-row"><button type="button" id="cxManage">Manage connectors</button><button type="button" class="cd-notify-done" id="cxChatDone">Done</button></div>';
-      box.querySelector('#cxChatDone').onclick = close;
-      box.querySelector('#cxManage').onclick = () => { close(); showConnectors(); };
-      box.querySelectorAll('[data-conn]').forEach((el) => { el.onchange = () => { const c = list.find((y) => y.id === el.getAttribute('data-conn')); if (c) { c.on = el.checked; save(); } }; });
-      box.querySelectorAll('[data-tool]').forEach((el) => { el.onchange = () => { const [cid, ...rest] = el.getAttribute('data-tool').split(':'); const c = list.find((y) => y.id === cid); const t = c && c.tools.find((y) => y.name === rest.join(':')); if (t) { t.on = el.checked; save(); } }; });
-      box.querySelectorAll('[data-tools]').forEach((el) => { el.onclick = () => { const id = el.getAttribute('data-tools'); open[id] = !open[id]; paint(); }; });
-    };
-    paint();
-  }
   async function showNotifications() {
     // Opened from the tab you're on, in its own words (live test, 2026-11-13: from Gloopy's tab it did not open at all).
     const who = GLOOPY ? 'Gloopy' : 'Coder';
@@ -10125,10 +10080,8 @@
         '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
-        // (THE 📎 MENU, as the reference app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
-        // The owner, 2026-11-29. Gloopy, and a box with no chat yet, keep the plain file picker.)
-        (S.attachMenu && S.project && !GLOOPY ? '<div class="cd-attach-menu" id="cdAttachMenu" role="menu"><button type="button" role="menuitem" id="cdAttachFile">' + ICON.clip + 'Attach a file</button>' +
-          '<button type="button" role="menuitem" id="cdAttachConn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Connectors</button></div>' : '') +
+        // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
+        // "remove connectors from here"); they are on the Plugins page's Connectors tab.)
         '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
         micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
@@ -14796,12 +14749,7 @@
     // (A click away saves; a redraw that replaces the box, e.g. while Coder works, is not a click away: the old box is gone then.)
     on('#cdTitleIn', 'blur', (e) => { const el = e.currentTarget; setTimeout(() => { if (el.isConnected && document.activeElement !== el) saveTitle(el.value); }, 0); });
     const pickFile = () => { const f = root.querySelector('#cdFile'); if (f) f.click(); };
-    on('#cdAttach', 'click', (e) => {
-      if (GLOOPY || !S.project || !root.querySelector('#cdForm')) return pickFile();
-      e.stopPropagation(); S.attachMenu = !S.attachMenu; draw();
-      if (S.attachMenu) { const off = (ev) => { if (ev.target.closest && ev.target.closest('#cdAttachMenu, #cdAttach')) return; document.removeEventListener('click', off, true); if (S.attachMenu) { S.attachMenu = false; draw(); } }; document.addEventListener('click', off, true); }
-    });
-    on('#cdAttachFile', 'click', () => { S.attachMenu = false; draw(); pickFile(); });
+    on('#cdAttach', 'click', () => pickFile());
     on('#cdDirChip', 'click', (e) => {
       e.stopPropagation(); S.dirMenu = !S.dirMenu; draw();
       if (S.dirMenu) { const off = (ev) => { if (ev.target.closest && ev.target.closest('#cdDirMenu, #cdDirChip')) return; document.removeEventListener('click', off, true); if (S.dirMenu) { S.dirMenu = false; draw(); } }; document.addEventListener('click', off, true); }
@@ -14817,7 +14765,6 @@
     on('#cdVoiceSend', 'click', () => voiceStop({ send: true }));
     // (Voice mode, talking back and forth, comes later: for now its button only says so. No model call.)
     on('#cdVoiceMode', 'click', (e) => { const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
-    on('#cdAttachConn', 'click', () => { S.attachMenu = false; draw(); showChatConnectors(); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });

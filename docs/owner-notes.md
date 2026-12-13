@@ -9,6 +9,12 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Connectors left the message box's + menu (your word: "remove connectors from here")
+
+- The + in Coder's message box now opens the file picker straight away, the way Gloopy's box already did. No menu: with only "Attach a file" left, a one-item menu made no sense.
+- Connectors are still on the Plugins page, under its Connectors tab. The small "Connectors in this chat" window the menu opened is gone too, since nothing else opened it.
+- Tests: the old menu tests now check that the + opens the file picker and that no Connectors item shows.
+
 ## 2026-12-13: all accounts deleted (your word: "Delete yes bro")
 
 - Coder's stored data for every account was deleted: 897 files (3.5 MB) in the bucket gofarther-coder, by the delete-accounts button. Only the push-notification key was kept.

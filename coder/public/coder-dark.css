@@ -442,14 +442,9 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cx-warnbox { color: #e8bca3; background: #2f2e2b; border: 1px solid #5e5b55 }
 .cx-warnbox code { background: #3a3936 }
 .cx-when { color: #ecebeb }
-.cx-chatrow { border: 1px solid #4d4b46 }
-.cx-chathead b { color: #ecebeb }
-.cx-chatwhy { color: #e3af8f }
-.cx-chattools { color: #a1a09e }
 .cx-switch span { background: #42413d }
 .cx-switch span::after { background: #252525; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) }
 .cx-switch input:checked + span { background: #e1e0df }
-.cx-chattoollist { color: #ecebeb }
 .cd-connchip { color: #abb1ba }
 .cd-connchip:hover { background: #302f2c; color: #ebedef }
 .cx-adv { color: #abb1ba }

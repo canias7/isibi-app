@@ -247,7 +247,7 @@ test("pages save on change, with no Done button; Tools shows a short Saved note 
   } finally { await browser.close(); }
 });
 
-test("the attach menu: Attach a file and this chat's Connectors; no Connectors chip under the box (owner, 2026-11-29)", { skip: !chromium && "playwright not installed" }, async () => {
+test("the + opens the file picker straight away: no menu, no Connectors item; no Connectors chip under the box (owner, 2026-12-13)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const conns = { connectors: [{ id: "notion", name: "Notion", on: true, tools: [] }] };
@@ -255,17 +255,15 @@ test("the attach menu: Attach a file and this chat's Connectors; no Connectors c
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector("#cdAttach");
     assert.equal(await page.$("#cdConnChip"), null);
+    const fc = page.waitForEvent("filechooser", { timeout: 5000 });
     await page.click("#cdAttach");
-    await page.waitForSelector("#cdAttachMenu");
-    assert.deepEqual(await page.$$eval("#cdAttachMenu button", (b) => b.map((x) => x.textContent.trim())), ["Attach a file", "Connectors"]);
+    const chooser = await fc;
+    assert.equal(chooser.isMultiple(), true, "several files at once");
+    await page.waitForTimeout(200);
+    assert.equal(await page.$("#cdAttachMenu, #cdAttachFile, #cdAttachConn"), null, "no one-item menu, no Connectors");
+    assert.equal(await page.$$eval("#cdForm button", (b) => b.filter((x) => /Connectors/.test(x.textContent)).length), 0);
     const shot = process.env.ATTACH_SHOT;
-    if (shot) { const b = await (await page.$("#cdForm")).boundingBox(); await page.screenshot({ path: shot, type: "jpeg", quality: 80, clip: { x: Math.max(0, b.x - 10), y: Math.max(0, b.y - 110), width: Math.min(b.width + 20, 800), height: b.height + 130 } }); }
-    // A click outside closes it; Connectors opens this chat's toggles.
-    await page.mouse.click(600, 120);
-    await page.waitForFunction(() => !document.querySelector("#cdAttachMenu"));
-    await page.click("#cdAttach");
-    await page.click("#cdAttachConn");
-    await page.waitForFunction(() => !document.querySelector("#cdAttachMenu") && !!document.querySelector("#cxChatDone, .cd-sure"));
+    if (shot) { const b = await (await page.$("#cdForm")).boundingBox(); await page.screenshot({ path: shot, clip: { x: Math.max(0, b.x - 10), y: Math.max(0, b.y - 110), width: Math.min(b.width + 20, 800), height: b.height + 130 } }); }
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
