@@ -239,13 +239,25 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
     if (p0 === "/plan") calls.push(["/plan:answer", res.body]);
     return { status: res.status, body: res.body };
   };
-  const s = await site(browser, { runner, scale: SHOT ? 2 : 1, prefs });
-  await first(s.p);
-  await s.p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
-  await send(s.p, "Plan the fix for the cart total");
-  await s.p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
+  // (A PLAN CARD THAT NEVER CAME LEFT THE RUNNER RUNNING, 2026-12-13. When the wait below gave up (a busy machine), this
+  // threw before the test had anything to clean up: the runner, still in its turn, kept the test file alive for ever, and
+  // the whole test run with it. Now what was started here is ended here when the set-up fails. The wait is 45 s, not 20.)
+  let s = null;
+  try {
+    s = await site(browser, { runner, scale: SHOT ? 2 : 1, prefs });
+    await first(s.p);
+    await s.p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
+    await send(s.p, "Plan the fix for the cart total");
+    await s.p.waitForSelector(".cd-plan.is-live", { timeout: PLAN_WAIT_MS });
+  } catch (e) {
+    if (s) await s.ctx.close().catch(() => {});
+    try { await r.call("POST", "/stop", {}); } catch { /* ended */ }
+    c.done();
+    throw e;
+  }
   return { ...s, c, r, seen, modes, turnBodies, calls };
 }
+const PLAN_WAIT_MS = Number(process.env.EXITPLAN_WAIT_MS) || 45000;
 const choices = (p) => p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent));
 const modeShown = (p) => p.textContent("#cdPlanSw span");
 

@@ -3,6 +3,7 @@
 //   RN2  a file that fails once and passes on its second run: the run passes, and the file is named
 //   RN3  a file that fails twice fails the run; a file that crashes counts as failed; nothing is skipped
 //   RN4  many failed files are a real break: nothing is run again
+//   RN4b a test file that never ends is stopped at its time limit and counts as failed; it does not hold the run
 //   RN5  the deploy: four parts that match the runner, a fifth job for the root-only tests, and the deploy needs all of them
 //   RN6  `npm test` goes through the runner; the image check runs with its button only
 //   RN7  the tests' screenshots go to a temp folder unless UPDATE_SCREENS=1; no test file writes into docs/screens by itself
@@ -13,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { allTestFiles, partsOf, slowFiles, readShard, DEFAULT_SECONDS, RERUN_MAX } from "../run-tests.mjs";
+import { allTestFiles, partsOf, slowFiles, readShard, DEFAULT_SECONDS, RERUN_MAX, FILE_MINUTES } from "../run-tests.mjs";
 import { screensDir } from "./shots.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -62,15 +63,16 @@ function tryRunner(files, more = {}) {
     flaky: 'import test from "node:test"; import fs from "node:fs"; test("FL1 passes only the second time", () => { if (!fs.existsSync(process.env.RN_MARK)) { fs.writeFileSync(process.env.RN_MARK, "1"); throw new Error("first time"); } });',
     bad: 'import test from "node:test"; test("BD1 always fails", () => { throw new Error("always"); });',
     crash: 'import test from "node:test"; test("fine before the crash", () => {}); setTimeout(() => { throw new Error("boom"); }, 20);',
+    hang: 'import test from "node:test"; test("fine, then the file never ends", () => {}); setInterval(() => {}, 1000);',
     skipped: 'import test from "node:test"; test("left out on purpose", { skip: "not here" }, () => {}); test("to do", { todo: true }, () => { throw new Error("not yet"); });',
   };
   const names = files.map((f, k) => { const n = path.join(dir, f + k + ".test.mjs"); writeFileSync(n, BODY[f.replace(/\d+$/, "")] + "\n"); return n; });
   const drive = path.join(dir, "drive.mjs");
-  writeFileSync(drive, 'import { runTests } from ' + JSON.stringify(RUNNER) + ';\nconst r = await runTests(JSON.parse(process.argv[2]));\nconsole.log("\\nRESULT " + JSON.stringify(r));\nprocess.exit(r.code);\n');
+  writeFileSync(drive, 'import { runTests } from ' + JSON.stringify(RUNNER) + ';\nconst r = await runTests(JSON.parse(process.argv[2]), JSON.parse(process.argv[3] || "{}"));\nconsole.log("\\nRESULT " + JSON.stringify(r));\nprocess.exit(r.code);\n');
   const env = { ...process.env, RN_MARK: mark, GITHUB_ACTIONS: more.github ? "true" : "", GITHUB_STEP_SUMMARY: more.github ? path.join(dir, "summary.md") : "" };
   delete env.NODE_TEST_CONTEXT;
   try {
-    const r = spawnSync(process.execPath, [drive, JSON.stringify(names)], { encoding: "utf8", env, timeout: 120000 });
+    const r = spawnSync(process.execPath, [drive, JSON.stringify(names), JSON.stringify(more.options || {})], { encoding: "utf8", env, timeout: 120000 });
     const out = r.stdout + r.stderr, m = /\nRESULT (.*)\n/.exec(out);
     const base = (list) => list.map((f) => path.basename(f).replace(/\d+\.test\.mjs$/, ""));
     const res = m ? JSON.parse(m[1]) : null;
@@ -122,6 +124,18 @@ test("RN4 more failed files than the limit is a real break: nothing is run again
   assert.doesNotMatch(r.out, /SECOND RUN/);
   assert.match(r.out, new RegExp("TESTS FAILED in " + (RERUN_MAX + 1) + " files \\(more than " + RERUN_MAX + ": a real break, so nothing is run again\\)"));
   assert.equal(r.twice.length, RERUN_MAX + 1);
+});
+
+test("RN4b a test file that never ends is stopped at its time limit, counts as failed and is tried once more; the run ends", () => {
+  const t0 = Date.now();
+  const r = tryRunner(["hang", "ok"], { options: { fileMs: 1500 } });
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(r.twice, ["hang"]);
+  assert.match(r.out, /test timed out after 1500ms/);
+  assert.match(r.out, /SECOND RUN: 1 file failed/);
+  assert.ok(Date.now() - t0 < 60000, "it ended by itself");
+  assert.ok(FILE_MINUTES >= 3 && FILE_MINUTES * 2 < 20, "two tries of a stuck file fit inside the deploy's 20-minute test step");
+  assert.match(read("run-tests.mjs"), /timeout: fileMs/);
 });
 
 test("RN5 the deploy: live only from main and the secrets are checked first; four test parts that are the runner's four; the root-only tests beside them; the deploy job needs all of them", () => {

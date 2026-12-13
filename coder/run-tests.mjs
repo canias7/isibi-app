@@ -16,6 +16,9 @@
 //    run is printed by name at the end (and on GitHub as a warning and in the run's summary), so a test that only
 //    sometimes passes stays in sight and gets fixed. No test is ever skipped or switched off here. When more than
 //    RERUN_MAX files fail, that is a real break, not chance: nothing is run again and the run fails at once.
+// 3. A TIME LIMIT FOR EACH FILE (FILE_MINUTES; the slowest file takes about a minute and a half). A test file that never
+//    ends (it happens when a failed test leaves something running) used to hold the whole run until the deploy's own
+//    limit. Now it is stopped, counts as failed, and gets its one more try like any other.
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
 import { readdirSync, readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
@@ -25,6 +28,7 @@ import path from "node:path";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_SECONDS = 2;
 export const RERUN_MAX = 10;
+export const FILE_MINUTES = 6;
 
 /** Every test file of the suite, sorted by name (as the shell's test/*.test.mjs gave them). */
 export function allTestFiles(dir = path.join(HERE, "test")) {
@@ -58,12 +62,12 @@ export function readShard(s) {
 }
 
 /** One pass over `files`: the test output goes to `out`; resolves with what failed and how long each file took. */
-function pass(files, { concurrency, out }) {
+function pass(files, { concurrency, out, fileMs }) {
   return new Promise((done) => {
     const failed = new Map(), took = new Map();
     let ok = true, tests = 0;
     const rel = (f) => (f ? path.relative(HERE, f).split(path.sep).join("/") : "");
-    const stream = run({ files: files.map((f) => path.resolve(HERE, f)), concurrency, cwd: HERE });
+    const stream = run({ files: files.map((f) => path.resolve(HERE, f)), concurrency, cwd: HERE, timeout: fileMs });
     stream.on("test:fail", (d) => {
       if (d.todo !== undefined || d.skip !== undefined) return;
       const f = rel(d.file) || "(no file)";
@@ -87,10 +91,10 @@ function pass(files, { concurrency, out }) {
 }
 
 /** Runs the files, then the failed ones once more. Resolves with { code, again, twice }. */
-export async function runTests(files, { out = process.stdout, concurrency = true, rerunMax = RERUN_MAX, times = "" } = {}) {
+export async function runTests(files, { out = process.stdout, concurrency = true, rerunMax = RERUN_MAX, times = "", fileMs = FILE_MINUTES * 60000 } = {}) {
   const say = (s) => out.write(s + "\n");
   const t0 = Date.now();
-  const one = await pass(files, { concurrency, out });
+  const one = await pass(files, { concurrency, out, fileMs });
   const first = [...one.failed.keys()];
   if (times) { try { writeFileSync(times, JSON.stringify(Object.fromEntries([...one.took].sort((a, b) => b[1] - a[1]).map(([f, ms]) => [path.basename(f), Math.round(ms / 100) / 10])), null, 1) + "\n"); } catch { /* extra */ } }
   const slowest = [...one.took].sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -109,7 +113,7 @@ export async function runTests(files, { out = process.stdout, concurrency = true
   say("SECOND RUN: " + first.length + " file" + (first.length === 1 ? "" : "s") + " failed and " + (first.length === 1 ? "is" : "are") + " run once more, one at a time:");
   for (const f of first) say("  " + f + nameList(one.failed.get(f)));
   say("=".repeat(100) + "\n");
-  const two = await pass(first, { concurrency: 1, out });
+  const two = await pass(first, { concurrency: 1, out, fileMs });
   const twice = first.filter((f) => two.failed.has(f)), healed = first.filter((f) => !two.failed.has(f));
   // (A second run that failed without naming a file is a failure of all of them.)
   if (!two.ok && !twice.length) { twice.push(...first); healed.length = 0; }

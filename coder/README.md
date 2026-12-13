@@ -3725,7 +3725,8 @@ ones; a new test file needs no entry), every file in exactly one part.
 once more, alone; the run passes only when it passes then, and the file is
 named at the end of the log (on GitHub also as a warning and in the run's
 summary) so it gets fixed. More than 10 failed files is a real break: nothing
-is run again. The tests' screenshots go to a temp folder; only
+is run again. A test file that runs for more than 6 minutes is stopped and
+counts as failed (it used to hold the whole run). The tests' screenshots go to a temp folder; only
 `UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
 
 ## Desktop downloads (2026-12-10)

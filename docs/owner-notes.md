@@ -22,6 +22,10 @@ half of the last 30 deploys failed on a test that only sometimes fails.
   passes then. Every file that needed its second try is named at the end of the log, as a yellow warning on the run's
   page and in the run's summary, so it still gets fixed. No test is skipped or switched off. If more than 10 files
   fail, that is a real break and nothing is tried again. `npm test` uses the same runner (`coder/run-tests.mjs`).
+- **A test file that never ends no longer holds the deploy.** Found while checking this work: when the plan card's tests
+  (exitplan-1208) failed on a busy machine, the file never ended and the whole run sat there until the time limit (this
+  is what the 30-minute deploy on 12-12 was like). The runner now stops any file after 6 minutes and counts it as failed,
+  and those tests now end what they started when their set-up fails.
 - **Three tests that failed by chance are fixed at the root.** "Stop in the first seconds" (SF1a, b, c) asked for exactly
   one request waiting, but the page can ask from three places, so a second one made the test fail; it now checks that
   the message's own request waits, however many others there are. The schedule's "checks on the whole minute" tests
@@ -37,7 +41,7 @@ half of the last 30 deploys failed on a test that only sometimes fails.
 - **Looked at, not changed:** the nine test files whose time swings with how busy the machine is. None has a wrong
   check I could point to; they are slow under load, not failing. The second try covers them, and names them if it
   ever has to.
-- Checked: all 568 test files pass through the new runner (4,370 tests, 0 failed), the four parts together are exactly
+- Checked: all 568 test files pass through the new runner (4,371 tests, 0 failed), the four parts together are exactly
   the whole suite (no file left out, none twice), and no picture changed.
 
 ## 2026-12-13: The Plugins page has no Plugins tab any more
