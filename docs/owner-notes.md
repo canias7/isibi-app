@@ -8,6 +8,16 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Memory moved to the sidebar; GitHub left Settings
+
+- You asked: "put memory in left side bar instead of settings". Memory is now an item in the left sidebar, right under
+  Plugins. It opens the Memory page on its own (same page as before), at gofarther.dev/memory.
+- Memory is gone from Settings, and so is the GitHub item (and its Connections heading). Settings now has only Profile,
+  General and Permissions.
+- Code review and Auto-fix, which only lived on Settings > GitHub, are now on Plugins > Connectors > GitHub, above its
+  tools. Disconnect is there too, as before.
+- Old addresses still work: /memory and /settings/memory open the Memory page; /settings/github opens Plugins > Connectors.
+- Tests: coder/test/memside-1213.test.mjs.
 ## 2026-12-13: sign-in now goes through auth.gofarther.dev
 
 You turned on Supabase's custom domain (auth.gofarther.dev, $10 a month). Coder now talks to Supabase at that address, so the GitHub, Google and Apple sign-in pages will say gofarther.dev instead of the Supabase project address. Their callback address is https://auth.gofarther.dev/auth/v1/callback. The old address still works too.

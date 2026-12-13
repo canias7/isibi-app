@@ -1,10 +1,11 @@
-// Memory (owner, 2026-12-01: in the sidebar's More), since 2026-12-11 a section of the settings screen.
+// Memory (owner, 2026-12-01: in the sidebar's More), 2026-12-11 a section of the settings screen, since 2026-12-13 back in
+// the sidebar as its own page (owner: "put memory in left side bar instead of settings"; memside-1213.test.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-test("SM1 Memory is a settings section and opens the /settings/memory screen", () => {
-  assert.match(src, /\['memory', 'Memory', 'memory'\]/);
+test("SM1 Memory is a sidebar item that opens its own /memory page, not a settings section", () => {
+  assert.doesNotMatch(src, /\['memory', 'Memory', 'memory'\]/);
   assert.match(src, /profile: showProfile, appearance: \(\) => showSettings\(\), memory: showMemory,/);
-  assert.doesNotMatch(src, /cdSideMemory/);
+  assert.match(src, /on\(sd\.tools, '#cdSideMemory', 'click', \(\) => showMemory\(\)\);/);
 });
