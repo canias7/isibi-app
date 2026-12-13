@@ -1,31 +1,52 @@
 # Coder
 
-gofarther.dev. A developer agent that works through a Linux terminal on the
-code in **each user's own GitHub**.
+gofarther.dev. A developer agent that works on the code in a folder on **the person's own computer**,
+inside the desktop app for Mac and Windows.
+
+**As it is now (2026-12-13).** Coder is local only (since 2026-12-03). A chat is a trusted folder on the person's
+computer (a folder they pick, a GitHub repository cloned onto the computer, or a fresh scratch folder under
+`~/.coder/chats/` when nothing is picked). The desktop app (`desktop/`) opens gofarther.dev in its own window and
+starts the agent (`container/`, through `container/coder-local.mjs`) as a child process for each open chat; nothing
+on the computer listens on the network. The agent's AI calls go to this Worker (`/api/coder/model`), which passes
+them to Grok; the Grok key never reaches the computer. Each deploy also sends the agent's newest code to installed
+apps (`make-agent-bundle.mjs`, `desktop/agent-ota.js`). A browser alone can sign in and read, but cannot run a chat.
+**Cloud chats and Gloopy are paused, not deleted** (`worker.js` always passes `cloudPaused: true`): their code and
+tests stay on purpose, and the rows below that describe them say so. The long "How it works" section further down
+is a dated log of changes, oldest product first; much of it describes the cloud product as it was.
 
 | Path | What it is |
 |---|---|
 | `worker.js` | The Cloudflare Worker (`gofarther-coder`): the page and `/api/coder/*` |
 | `wrangler.jsonc` | Its config: addresses, bucket, settings (no container since 2026-12-03; migration `v2` deletes the old `CoderContainer` class) |
-| `public/` | The page: sign-in (`auth.js`, `app.js`), the tabs (Coder, Gloopy agent), Coder's chat (`coder.js`, `coder.css`) |
-| `src/coder-routes.mjs` | `/api/coder/...`: GitHub, projects, message, follow, stop |
-| `src/coder-git.mjs` | Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
-| `src/coder-control.mjs` | The key that locks a machine's control panel (made from `CODER_TOKEN_KEY`) |
-| `src/coder-live.mjs` | The chat saved as it goes: the machine sends each job's steps here every few seconds; kept sealed until the job is saved, put back in the chat if the machine is lost |
-| `src/coder-watch.mjs` | The watch list: every minute, each running job is kept awake and saved when it ends, with or without an open tab |
+| `public/` | The page: sign-in (`auth.js`, `app.js`), Coder's chat and its pages (`coder.js`, `coder.css`; `coder-dark.css` is made from `coder.css` by `make-dark-css.mjs`), the Plugins page with its Skills and Connectors tabs (`coder-plugins.js`), dictation (`coder-voice.js`), the phone pairing code (`coder-qr.js`), the sidebar's update item (`update-item.js`), pages shown and shared (`page-view.js`, `page-frame.js`, `page-share.js`, `invite-view.js`), the users' guide (`docs.html`). Gloopy's tab (`gloopy.js`, `gloopy.css`, which also draw the logo's figure) is hidden while Gloopy is paused |
+| `desktop/` | The desktop app (Electron), where every chat runs: `local.js` (one runner per open chat), `agent-ota.js` (the agent's newest code), `folders.js` (trusted folders), `remote.js` (Remote Control), `scheduled.js` (the Schedule page's tasks), `memory.js` (a folder's memories for the Memory page), `updater.js` (app updates), `desk.js` / `term.js` (the terminal pane), `browser-pane.js`. See `desktop/README.md` |
+| `container/coder-local.mjs` | The local runner: the desktop app starts it in one trusted folder; it runs the same agent (`server.mjs`) with the cloud-only parts off (`LOCAL_OFF`) and talks to the app over the child process's own channel only |
+| `src/coder-local.mjs` | Local chats on the Worker: the desktop app's per-install credential (refused for anything a web page could send), and the few actions a local chat may ask of the Worker (`LOCAL_ALLOWED`) |
+| `src/coder-remote.mjs` | Remote Control (2026-12-10): a chat running in the desktop app, watched and driven from the phone app; the desktop calls out, nothing listens |
+| `src/coder-ghlocal.mjs` | GitHub automation for local GitHub chats (2026-12-10): Auto-fix, `@coder` on a pull request, code review and tasks started by a GitHub event; GitHub is written to from the Worker, the AI work happens on the computer |
+| `src/coder-desktop-dl.mjs`, `src/coder-downloads.mjs` | The desktop app's downloads from gofarther.dev (`/download`) |
+| `src/coder-legal.mjs` | The public Privacy Policy and Terms pages (`/privacy`, `/terms`) |
+| `src/coder-artifact*.mjs`, `src/coder-page-*.mjs`, `src/coder-page-types/` | Pages (artifacts): stored, shared, their data, comments and types |
+| `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Plugins, saved skills and plugin marketplaces |
+| `src/coder-routes.mjs` | `/api/coder/...`: settings, chats' records, GitHub, pages, schedule, and the cloud chats' and Gloopy's actions (paused: they answer "paused") |
+| `src/coder-git.mjs` | Cloud chats only (paused). Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
+| `src/coder-control.mjs` | Cloud chats only (paused). The key that locks a machine's control panel (made from `CODER_TOKEN_KEY`) |
+| `src/coder-live.mjs` | Cloud chats only (paused). The chat saved as it goes: the machine sends each job's steps here every few seconds; kept sealed until the job is saved, put back in the chat if the machine is lost |
+| `src/coder-watch.mjs` | Cloud chats only (paused; the Worker has no every-minute run now). The watch list: every minute, each running job is kept awake and saved when it ends, with or without an open tab |
 | `src/coder-github.mjs` | Sign in with GitHub, the user's token (encrypted), repositories, pull requests |
 | `src/coder-auth.mjs` | Go Farther sign-in (Supabase), the Worker's proof that the emailed code was taken here, and the counts of codes sent and code checks |
 | `src/coder-signin.mjs` | `/api/auth/...`: the code sent from the email alone (no password), the code taken, refresh, sign-out |
 | `src/coder-page.mjs` | Serves the page with its safety headers |
 | `src/coder-mcp.mjs` | Connectors (MCP): each person's list, sign-in to each app (OAuth, kept sealed), its tools, and the machine's connector calls, which go through the Worker (`/api/coder/mcp`) with the job's pass |
-| `container/coder-toolchoices.mjs` | The Tools page (sidebar: More, Tools; 2026-11-24): its 42 rows in 11 groups, each with its "!" explanation, and how the owner's Ask / Always allow / Never choices (kept per owner in `coder/<uid>/tools.json`, route `/api/coder/tool-choices`) become Coder's permission rules after the owner's and the repository's own; rows never changed add nothing. The Read row is locked at Always allow (2026-12-09; typed rules like `Read(.env)` still apply; `test/notebook-1209.test.mjs`). Tests: `test/tool-choices.test.mjs`, `test/tools-page.test.mjs`. The sidebar's Plugins (Installed plugins, Skills, Commands, Helpers, Hooks, Connectors) and More (Tools, Permission rules, Projects), each with a "!" note, are drawn in `public/coder.js` (SIDE_PLUGINS, SIDE_MORE) |
+| `container/coder-toolchoices.mjs` | The Permissions page (Settings, Permissions; it was the Tools page under the sidebar's More from 2026-11-24, and `/tools` still leads there): its rows in groups, each with its "!" explanation, and how the owner's Ask / Always allow / Never choices (kept per owner in `coder/<uid>/tools.json`, route `/api/coder/tool-choices`) become Coder's permission rules after the owner's and the repository's own; rows never changed add nothing. The Read row is locked at Always allow (2026-12-09; typed rules like `Read(.env)` still apply; `test/notebook-1209.test.mjs`). Tests: `test/tool-choices.test.mjs`, `test/tools-page.test.mjs`. The sidebar's Plugins is one item that opens the Plugins page (Skills, Connectors); there is no More menu any more |
 | `test-copy.mjs` | The two test copies' settings (test.gofarther.dev, where Gloopy was built, and jessica.gofarther.dev, where the connectors were: each its own Worker, storage and machines), made from `wrangler.jsonc` for the deploy button's "test" and "jessica" choices |
-| `src/gloopy-*.mjs` | Gloopy's side of the Worker: its schedules (started by the every-minute run) and webhooks, the Vault (saved logins, cards, keys, contact info: sealed), its files in and out, its pages, the backup of its computer, and a card read from a photo |
+| `src/gloopy-*.mjs` | Gloopy (paused, kept on purpose; `gloopy-pages.mjs` is in use by Coder's pages). Gloopy's side of the Worker: its schedules (started by the every-minute run) and webhooks, the Vault (saved logins, cards, keys, contact info: sealed), its files in and out, its pages, the backup of its computer, and a card read from a photo |
 | `src/coder-cors.mjs` | Only gofarther.dev may call it from another address |
-| `container/` | The machine's image (Ubuntu 24.04 with Claude Code's tools; its helpers in `container/tools/`): the agent loop, the AI call (Grok 4.7 with an effort level), the safety checks, and the service that clones, runs commands, commits and pushes |
-| `container/gloopy-*.mjs` | Gloopy on its machine: its instructions and tools (`gloopy-agent.mjs`), its own browser (`gloopy-browser.mjs`, Playwright's Chromium), the check before a step that could change something (`gloopy-check.mjs`), what it may do on its own (`gloopy-permissions.mjs`), its browser through the owner's computer (`gloopy-route.mjs`) and its schedules' times (`gloopy-schedule.mjs`) |
+| `container/` | The agent, run on the person's computer by the desktop app: the agent loop and its tools (`coder-agent.mjs`), the AI call (Grok 4.7 with an effort level), the safety checks and permissions, and the service that runs commands and file tools (`server.mjs`). `Dockerfile`, `coder-sandbox-init.sh` and `container/tools/` are the paused cloud machine's image (Ubuntu 24.04) and its helpers |
+| `container/gloopy-*.mjs` | Gloopy (paused, kept on purpose; `gloopy-browser.mjs`, `gloopy-check.mjs`, `gloopy-permissions.mjs` and `gloopy-schedule.mjs` are in use by Coder's own browser and the Worker). Gloopy on its machine: its instructions and tools (`gloopy-agent.mjs`), its own browser (`gloopy-browser.mjs`, Playwright's Chromium), the check before a step that could change something (`gloopy-check.mjs`), what it may do on its own (`gloopy-permissions.mjs`), its browser through the owner's computer (`gloopy-route.mjs`) and its schedules' times (`gloopy-schedule.mjs`) |
 | `delete-cloud-chats.mjs` | The "delete cloud chats" button's work (`.github/workflows/delete-cloud-chats.yml`): lists, or deletes on DELETE, the cloud chats' records and the Fly-only records in the bucket |
-| `test/` | `npm test` from this folder |
+| `make-agent-bundle.mjs`, `make-dark-css.mjs`, `make-docs-text.mjs`, `make-tool-sizes.mjs` | Helper scripts: the agent's code for installed apps (made on each deploy), `public/coder-dark.css` from `public/coder.css` (`node make-dark-css.mjs`, from this folder), the guide as text for the agent, the tools' sizes for the Permissions page |
+| `test/` | `npm test` from this folder. The tests that open the real page need Playwright; without it they pass without running |
 
 
 ## Coder's own folder: `.coder/` (owner, 2026-12-08)
@@ -48,20 +69,44 @@ plugin format other people publish; `.coder-plugin/` is read first), the page ru
 `window.claude` API, and the hook/plugin variables `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT`,
 `CLAUDE_PLUGIN_DATA`, `CLAUDE_ENV_FILE` that third-party hooks and plugins expect.
 
-## The settings screen (2026-12-11)
+## The settings screen (2026-12-11, as of 2026-12-13)
 
 The gear, the avatar and the name at the bottom of the sidebar open a full-page settings screen (`PAGE.mountSet` in
-`public/coder.js`). While it is open, `body.cd-set-open` hides the sidebar and the screen's own left menu takes its place:
-Account (Profile, Notifications), App (General, Appearance, Tools & permissions, Memory), Connections (GitHub, Connectors).
-Each section is at `/settings/<name>` (served by `APP_PATHS` in `src/coder-page.mjs`); `/tools`, `/memory`, `/connectors`,
-`/permission-rules`, `/permissions`, `/settings` and `/notifications` lead to their sections. "Back to app" and Escape return
-to the address the screen was opened from. The sections are the existing pages mounted inside it: General and GitHub are
-`showSettings()` and `showSettings('github')` (each shows its own rows, the others stay hidden in the page); Tools &
-permissions is `showTools()` with `showRules()` appended under a heading (`PAGE.appendNext`). Profile and Appearance are new
-(`showProfile`, `showAppearance`); the theme (Match system, Light, Dark) is `window.gfTheme` in `public/app.js`, saved in the
-browser's `gf_theme`. The sidebar's Plugins is one item that opens Skills. Tests: `test/settings-screen-1211.test.mjs`.
+`public/coder.js`). While it is open, `body.cd-set-open` hides the sidebar and the screen's own left menu takes its place.
+It has three sections (`SET_MENU`): **Profile** (`showProfile`, `/settings/profile`), **General** (`showSettings()`,
+`/settings/general`: notifications, appearance, and the app's other settings, Remote Control among them) and
+**Permissions** (`showTools()` with `showRules()` appended under a heading by `PAGE.appendNext`, `/settings/permissions`).
+Each address is served by `APP_PATHS` in `src/coder-page.mjs`. "Back to app" and Escape return to the address the screen
+was opened from. The theme (Light, Dark) is `window.gfTheme` in `public/app.js`, saved in the browser's `gf_theme`.
+
+What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
+- Notifications and Appearance are inside General (2026-12-13): `/notifications`, `/settings/notifications`,
+  `/appearance` and `/settings/appearance` open General.
+- Memory is its own page in the sidebar (2026-12-13, owner: "put memory in left side bar instead of settings"):
+  `/memory`; `/settings/memory` opens it.
+- Connectors live only on the Plugins page's Connectors tab (2026-12-12): `/plugins/connectors`; `/connectors` and
+  `/settings/connectors` open it.
+- GitHub left Settings (2026-12-13): Code review and Auto-fix are on Plugins, Connectors, GitHub; `/settings/github`
+  opens Connectors.
+- `/tools`, `/permissions`, `/permission-rules` and `/settings/tools` open Permissions; `/settings` opens Profile.
+
+The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
+`HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
 
 ## How it works
+
+Now (local only, since 2026-12-03):
+
+1. The person installs the desktop app and signs in.
+2. They start a chat from a folder on their computer, from a GitHub repository (connected through GitHub's own
+   sign-in and cloned onto the computer), or from nothing (a fresh scratch folder).
+3. Each message: the desktop app's runner works in that folder with Coder's tools (read, edit, write, grep, glob,
+   bash, web_search and the rest: `CODER_TOOLS` in `container/coder-agent.mjs`), asks first where Settings,
+   Permissions says to, and finishes by answering in words.
+
+Everything below this point is the dated log of changes, in the words of the day each was made. Where it says
+"Coder's machine", "the machine" or "cloud", it describes the cloud product that is paused; the same agent code now
+runs on the person's computer. The original three steps (2026-11-05), kept for the record:
 
 1. The user signs in, then connects GitHub: Coder sends them to GitHub's own
    sign-in, and they choose which repositories Coder may use.

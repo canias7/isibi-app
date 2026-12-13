@@ -928,16 +928,18 @@
   const SC_EVENTS = [['pull_request.opened', 'A pull request is opened'], ['pull_request.labeled', 'A pull request is labeled'], ['pull_request.closed', 'A pull request is closed'], ['push', 'Code is pushed'], ['issues.opened', 'An issue is opened'], ['issue_comment.created', 'Someone comments on an issue'], ['release.published', 'A release is published'], ['workflow_run.completed', 'A workflow run finishes']];
   const LSC_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   // (No bypass mode, owner 2026-12-05: its Settings switch is gone, so a task saved with it earlier reads and runs as Manual.)
-  const LSC_MODES = [['default', 'Manual'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto']];
+  // ("Manual" is not a name any more, 2026-12-13: the mode menu has had only Plan and Auto since 2026-12-11, and its Auto is this
+  // 'default'. The value sent is unchanged. The older checker mode a task may have been saved with reads "Auto (old)".)
+  const LSC_MODES = [['default', 'Auto'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto (old)']];
   // WHAT THE FORM OFFERS (2026-12-04, the live test: it still listed five modes): a local chat is Manual or Plan, so a task
   // is too. A task saved earlier with another mode keeps it, and its runs still go in it (LSC_MODES names it); the form
   // shows that one as "saved earlier". And the effort, as a chat has it under its box, sent with the run.
-  const LSC_FORM_MODES = [['default', 'Manual'], ['plan', 'Plan']];
+  const LSC_FORM_MODES = [['default', 'Auto'], ['plan', 'Plan']];
   const lscModeOpts = (m) => (LSC_FORM_MODES.some((x) => x[0] === m) || !LSC_MODES.some((x) => x[0] === m) ? LSC_FORM_MODES : [...LSC_FORM_MODES, [m, LSC_MODES.find((x) => x[0] === m)[1] + ' (saved earlier)']]);
   const SCHED_CARD_MIN = 5;
   const lscModeHint = (m) => (m === 'plan' ? 'Plan: Coder only looks and writes a plan, then waits for you to approve it. Not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
-    : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Manual: Coder asks before each tool your Tools page sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, set the tools it needs to Always allow on the Tools page (More, then Tools).'
-    : LSC_MODES.find((x) => x[0] === m)[1] + ' was saved with this task earlier and its runs still use it. New tasks run in Manual or Plan; your Tools page decides what Coder asks about.');
+    : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Auto: Coder asks before each tool your Permissions page sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, set the tools it needs to Always allow on the Permissions page (Settings, then Permissions).'
+    : LSC_MODES.find((x) => x[0] === m)[1] + ' was saved with this task earlier and its runs still use it. New tasks run in Plan or Auto; your Permissions page decides what Coder asks about.');
   const lscEfforts = (model) => ((MODELS.find((x) => x.id === model) || MODELS[0]).efforts || ['low']).map((e) => [e, EFFORT_NAME[e] || e]);
   // (The effort is kept by the desktop app with the task; an installed app from before 2026-12-04 does not keep it, so the
   // page also keeps it on this computer by the task's name.)
@@ -1178,7 +1180,7 @@
       else if (Date.now() - since >= waitMs) {
         const what = w.type === 'question' ? 'a question' : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
         const mins = Math.max(1, Math.round(waitMs / 60000));
-        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. To let the task run without you, set the tools it needs to Always allow on the Tools page (More, then Tools).' };
+        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. To let the task run without you, set the tools it needs to Always allow on the Permissions page (Settings, then Permissions).' };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
         lscChanged();
@@ -1291,7 +1293,7 @@
   // CODER'S BROWSER WINDOW'S SIZE (owner, 2026-11-30: "like a regular browser window"): the desktop app's browser pane and
   // Gloopy's window use it. (The cloud chats' browser window, which looked at a Coder machine's browser, was removed
   // 2026-12-04 with the rest of the cloud: only a local chat in the desktop app has a browser now.)
-  const BW_W = 440, BW_H = 330;
+  const BW_H = 330;
   const bwPhone = () => typeof window !== 'undefined' && window.innerWidth <= 640;
   // THE BROWSER BUBBLE (owner, 2026-11-30): a round 🌐 button floating over the page, dragged anywhere (kept inside the
   // window, its place not kept); a click, not a drag, opens or closes the browser window near it. Green dot: live.
@@ -1506,18 +1508,17 @@
   // (`part`, 2026-12-11: the settings screen shows this page twice, as General and as GitHub; each shows its own rows, the
   // others stay in the page hidden, so every switch is wired as before.)
   async function showSettings(part) {
-    const gh = part === 'github';
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
     let fbOff = !!(S.settings && S.settings.feedbackOff);
-    const nst = gh ? null : await notifyLoad();
+    const nst = await notifyLoad();
     { const f = await call('/feedback').catch(() => null); if (f && f.status === 200 && f.data) fbOff = f.data.off === true; }
     // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
-    wrap.append(box); PAGE.mount(wrap, gh ? 'github' : 'settings', () => close());
+    wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -1560,7 +1561,7 @@
       const all = !psync || psync.all !== false, off = (psync && psync.off) || [];
       const list = (psyncList || []).filter((p) => p && p.enabled !== false);
       return '<div class="cd-set-head">Plugins</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlugSync"' + (all ? ' checked' : '') + (psync ? '' : ' disabled') + '><span><b>Use your account’s plugins on this computer</b> (syncAccountPlugins)<br>Chats on this computer load the plugins on your Coder account: their skills, helpers, hooks and connectors, named <code>name@synced</code>. A plugin installed on this computer with the same name is used instead. For this computer only.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlugSync"' + (all ? ' checked' : '') + (psync ? '' : ' disabled') + '><span><b>Use your account’s plugins on this computer</b><br>Chats on this computer load the plugins on your Coder account: their skills, helpers, hooks and connectors, named <code>name@synced</code>. A plugin installed on this computer with the same name is used instead. For this computer only.</span></label>' +
         (psync && psync.error ? '<p class="cd-secret-err">' + esc(psync.error) + '</p>' : '') +
         (all && list.length ? '<div class="cd-set-hint">One at a time:</div>' + list.map((p) => '<label class="cd-notify-sw cd-set-sub"><input type="checkbox" data-plug-sync="' + esc(p.name) + '"' + (off.includes(String(p.name).toLowerCase()) ? '' : ' checked') + '><span><b>' + esc(p.name) + '@synced</b><br>' + esc(p.description || '') + '</span></label>').join('') : '');
     };
@@ -1580,15 +1581,8 @@
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
-        '<div class="cd-sure-text" id="cdSetTop"' + (gh ? ' hidden' : '') + '>' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
-        // GITHUB (owner, 2026-12-11): only Code review and Auto-fix, per repository. Connecting and disconnecting GitHub is on
-        // the Connectors page only.
-        '<div class="cd-set-ghpart"' + (gh ? '' : ' hidden') + '>' +
-        '<div class="cd-set-head">GitHub</div>' +
-        (!ghKnown() ? '<div class="cd-set-row" id="cdSetGh">' + ghUnknownHTML('cdSetGh') + '</div>' : S.github.connected
-          ? '<div id="cdSetRvBox">' + rvSetHTML() + '</div>'
-          : '<p class="cd-set-fact" id="cdSetGh">GitHub isn’t connected. Connect it on the Connectors page to turn on Code review and Auto-fix for a repository.</p>') +
-        '</div><div class="cd-set-genpart"' + (gh ? ' hidden' : '') + '>' +
+        '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
+        '<div class="cd-set-genpart">' +
         (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
@@ -1626,12 +1620,12 @@
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
         // showClearContextOnPlanAccept on this computer, when one sets it, counts over this switch.)
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b> (showClearContextOnPlanAccept)<br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b><br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
         // (CODE MODE, 2026-12-09: the reference app's Code Mode, experimental and off by default. CODER_EXPERIMENTAL_CODE_MODE on
         // the computer decides over this switch: 0 keeps it off, 1 on.)
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Tools page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Permissions page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b><br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
@@ -1640,10 +1634,10 @@
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
         // SKILL DESCRIPTION LENGTH (2026-12-09; the reference app's skillListingMaxDescChars, default 1536). A settings.json in
         // ~/.coder or the project that sets it counts over this.
-        '<label class="cd-set-row"><span><b>Skill description length</b> (skillListingMaxDescChars)<br>How many characters of each skill\u2019s description Coder sees in its list of skills. A settings.json in ~/.coder or the project that sets it counts over this.</span>' +
+        '<label class="cd-set-row"><span><b>Skill description length</b><br>How many characters of each skill\u2019s description Coder sees in its list of skills. A settings.json in ~/.coder or the project that sets it counts over this.</span>' +
           '<input type="number" id="cdSetSkillDesc" min="1" max="100000" step="1" inputmode="numeric" aria-label="Skill description length in characters" value="' + (Number(prefs.skillListingMaxDescChars) || 1536) + '"></label>' +
         // LARGEST CONNECTOR ANSWER (owner, 2026-12-09; the reference app's MAX_MCP_OUTPUT_TOKENS, default 25,000).
-        '<label class="cd-set-row"><span><b>Largest connector answer before saving to a file</b><br>In tokens (about 4 characters each). A connector answer over this is saved to a file that Coder reads in parts. Default 25,000. CODER_MAX_MCP_OUTPUT_TOKENS on the computer counts over this.</span>' +
+        '<label class="cd-set-row"><span><b>Largest connector answer before saving to a file</b><br>In tokens (about 4 characters each). A connector answer over this is saved to a file that Coder reads in parts. Default 25,000. If this computer has its own limit set for connector answers, that one counts over this.</span>' +
           '<input type="number" id="cdSetMcpTokens" min="1000" max="1000000" step="1000" inputmode="numeric" aria-label="Largest connector answer in tokens" value="' + (Number(prefs.mcpOutputTokens) || 25000) + '"></label>' +
         // PROJECT INSTRUCTIONS (2026-12-01; the memory docs' setting of that name): which of a repository's CLAUDE.md and AGENTS.md load.
         '<label class="cd-set-row"><span><b>Project instructions</b><br>Which of a project’s CODER.md and AGENTS.md files Coder reads.</span>' +
@@ -1668,11 +1662,8 @@
       $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
-      { const again = $('cdSetGhRetry');
-        if (again) again.onclick = () => { S.ghFail = false; paint(); ghEnsure(true).then(() => { if (box.isConnected) paint(); }); }; }
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       rcSettingsWire(box, paint);
-      rvSetWire(box);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
         const x = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: want }) });
@@ -1705,7 +1696,7 @@
     };
     paint();
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
-    if (!gh) { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
+    { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
@@ -1801,7 +1792,6 @@
     if (P) P.load();
   }
   const THEMES = [['light', 'Light', ''], ['dark', 'Dark', '']];
-  function showAppearance() { return showSettings(); }
   // SETTINGS → PERMISSIONS (owner, 2026-12-13): one item for the Tools page (each tool's Ask, Always allow or Never) and,
   // under "Rules", the Permission rules. Every old address and caller of either page opens it.
   async function showSetTools() {
@@ -3179,6 +3169,8 @@
     stopPoll();
     keepDraft(S, id);
     sureCloseAll();
+    // (A message of another local chat still on its way to its runner: its send no longer touches the screen. 2026-12-13, localSend.)
+    for (const [k, m] of LT_SENDING) if (k !== id) m.away = true;
     // (THE SIDE PANEL'S BRANCH, 2026-12-11: a chat showed the last chat's branch. Another chat's changes are dropped here.)
     if (S.lpr && S.lpr.id !== id) S.lpr = null;
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
@@ -3488,7 +3480,6 @@
   // A CARD LEFT OPEN WHILE CODER'S JOB PAUSED (container/coder-park.mjs; the reference app: "Questions stay open until you answer
   // them"): the chat's paused turn waits on it (`project.parked`), so it stays live, and its answer takes the turn up again in a
   // job of its own, which the page then follows as after a message.
-  const parkedPid = () => (S.project && S.project.parked && typeof S.project.parked.pid === 'string' ? S.project.parked.pid : '');
   function followTakenUp(r) {
     const p = r && r.status === 200 && r.data ? r.data.project : null;
     if (!p || p.status !== 'running' || !S.project || p.id !== S.project.id || S.running) return false;
@@ -4075,37 +4066,11 @@
     S.events.forEach((x, i) => { if (x && x.type === 'note' && x.wfView && typeof x.wfView === 'object') { const id = String(x.wfView.runId || ''); if (!first.has(id)) first.set(id, i); view.set(id, x.wfView); } });
     return { first, view };
   }
-  const wfTok = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n); };
   const wfTime = (a) => { const ms = a.status === 'running' && a.at ? Date.now() - Number(a.at) : Number(a.ms) || 0; const s = Math.round(ms / 1000); return !ms ? '' : s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   const WF_STATUS = { running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Skipped', cached: 'Cached', stopped: 'Stopped' };
   // (The two save buttons of a workflow run and what its last save said: the panel's transcript and the run's own block.)
   const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" title="Save to .coder/workflows/ in this project: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" title="Save to your personal workflows: in every project, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
   const wfSaveBarHTML = (run) => '<div class="cd-wf-save cd-bgp-wfbar">' + wfSaveButtons(run) + '</div>';
-  function wfHTML(v) {
-    if (!v) return '';
-    const id = String(v.runId || ''), agents = Array.isArray(v.agents) ? v.agents : [], live = v.status === 'running';
-    const shut = S.wfShut instanceof Set ? S.wfShut.has(id) : false, open = S.wfOpen instanceof Set && S.wfOpen.has(id) ? true : live ? !shut : false;
-    const phases = (Array.isArray(v.phases) ? v.phases : []).filter((x) => x && x.title);
-    const groups = phases.map((x) => ({ title: x.title, detail: x.detail || '', list: agents.filter((a) => a.phase === x.title) }));
-    const loose = agents.filter((a) => !phases.some((x) => x.title === a.phase));
-    if (loose.length) groups.push({ title: '', detail: '', list: loose });
-    const row = (a) => '<div class="cd-wf-row" data-st="' + esc(a.status) + '"><span class="cd-wf-dot" aria-hidden="true"></span><span class="cd-wf-label">' + esc(a.label) + (a.retry ? ' (retry ' + esc(a.retry) + ')' : '') + '</span><span class="cd-wf-st">' + esc(WF_STATUS[a.status] || a.status) + '</span><span class="cd-wf-model">' + esc(a.model || '') + '</span><span class="cd-wf-tok">' + (a.tokens ? esc(wfTok(a.tokens)) + ' tokens' : '') + '</span><span class="cd-wf-time">' + esc(wfTime(a)) + '</span>' + (live && a.status === 'running' ? '<button type="button" class="cd-wf-skip cd-wf-stop1" data-wf-stop1="' + esc(id + ':' + a.n) + '" title="Stop this agent; the others go on" aria-label="Stop ' + esc(a.label) + '"><span class="cd-wf-sq" aria-hidden="true"></span>Stop</button>' : '') + '</div>';
-    const count = (l) => { const d = l.filter((a) => a.status !== 'running').length; return l.length ? d + '/' + l.length : '0'; };
-    const body = (Array.isArray(v.logs) && v.logs.length ? '<div class="cd-wf-logs">' + v.logs.slice(-20).map((l) => '<div class="cd-wf-log">' + esc(l) + '</div>').join('') + '</div>' : '') +
-      groups.map((g) => '<div class="cd-wf-phase"><div class="cd-wf-phead"><b>' + esc(g.title || 'Agents') + '</b>' + (g.detail ? '<span class="cd-wf-pdetail">' + esc(g.detail) + '</span>' : '') + '<span class="cd-wf-pcount">' + count(g.list) + '</span></div>' + g.list.map(row).join('') + '</div>').join('') +
-      (v.cached ? '<div class="cd-wf-cached">' + esc(v.cached) + ' agent call' + (v.cached === 1 ? '' : 's') + ' reused from cache</div>' : '') +
-      (v.error ? '<div class="cd-wf-error">' + esc(v.error) + '</div>' : '') +
-      (v.result ? '<div class="cd-wf-result"><div class="cd-wf-rhead">Result</div><pre>' + esc(v.result) + '</pre></div>' : '') +
-      '';
-    const st = WF_STATUS[v.status] || v.status || '';
-    return '<div class="cd-wf" data-wf="' + esc(id) + '" data-st="' + esc(v.status || '') + '"><button type="button" class="cd-wf-head" data-wf-toggle="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"><span class="cd-wf-chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><span class="cd-wf-name">Workflow · ' + esc(v.name || id) + '</span><span class="cd-wf-state">' + esc(st) + ' · ' + agents.length + ' agent' + (agents.length === 1 ? '' : 's') + '</span></button>' +
-      (v.description ? '<div class="cd-wf-desc">' + esc(v.description) + '</div>' : '') + (open ? '<div class="cd-wf-body">' + body + '</div>' : '') +
-      // (SAVE A FINISHED RUN AS A COMMAND, on the run's own block (live test 2026-12-02: after a run finished its row left the
-      // background panel, so its Save buttons were nowhere to be found). Live re-test 2026-12-03: a finished run's block is
-      // drawn folded, and the buttons were inside the folded body, so the chat showed none; they sit under the head now, folded
-      // or not. The reference /workflows: "select the run you want to keep, and press s".)
-      (!live && id ? wfSaveBarHTML(id) : '') + '</div>';
-  }
   async function wfControl(run, what, btn) {
     const id = S.project && S.project.id;
     if (!id) return;
@@ -5410,14 +5375,6 @@
       '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button>' +
       (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" title="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
   }
-  /**
-   * THE CHANGED-FILES BOX UNDER CODER'S ANSWER, LIKE THE REFERENCE APP ON THE WEB (2026-11-16): "Created 2 files" / "Edited 1 file" /
-   * "Changed N files" with Undo on the right, then a row per file (icon, name, +N −M); over FILES_BOX_ROWS + 1 files, the first
-   * FILES_BOX_ROWS and "See all", which opens See changes. Worked out from the turn's write and edit steps (their `change`)
-   * and the files its commands changed (`files`). Undo restores the code only, to before the turn's message (rewind's "Restore
-   * code only"), and shows only on the latest turn when there is code to restore.
-   */
-  const FILES_BOX_ROWS = 2;
   function turnFiles(events, doneIdx) {
     let from = doneIdx;
     // (ONLY THIS TURN'S FILES, owner bug 2026-12-12: a turn with no message of yours, such as one told a background job ended,
@@ -5445,25 +5402,6 @@
       for (const f of fl) if (f && typeof f.path === 'string' && !f.outside) add(f.path, f.kind === 'create' ? 'create' : f.kind === 'delete' ? 'delete' : 'update', f.add, f.del, f.lines);
     }
     return [...map.values()];
-  }
-  function filesBoxWords(files) {
-    const k = files.length, s = k === 1 ? ' file' : ' files';
-    return (files.every((f) => f.kind === 'create') ? 'Created ' : files.every((f) => f.kind === 'update') ? 'Edited ' : 'Changed ') + k + s;
-  }
-  function filesBoxHTML(i) {
-    const files = turnFiles(S.events, i);
-    if (!files.length) return '';
-    let u = i; while (u >= 0 && S.events[u].type !== 'user') u--;
-    const mark = u >= 0 && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === u && !m.noCode) : null;
-    const latest = !S.events.slice(i + 1).some((x) => x.type === 'user' || x.type === 'done');
-    const undo = mark && latest && !S.running && !S.rewinding && codeToRestore(S.project.commits || [], Number(mark.turn));
-    const shown = files.length > FILES_BOX_ROWS + 1 ? files.slice(0, FILES_BOX_ROWS) : files;
-    const base = (p) => p.replace(/\/+$/, '').split('/').pop() || p;
-    return '<div class="cd-fbox"><div class="cd-fbox-head"><span>' + esc(filesBoxWords(files)) + '</span>' +
-      (undo ? '<button type="button" class="cd-fbox-undo" data-files-undo="' + Number(mark.turn) + '" title="Put the files back as they were before this message">Undo</button>' : '') + '</div>' +
-      shown.map((f) => '<div class="cd-fbox-row">' + ICON.doc + '<span class="cd-fbox-n" title="' + esc(f.path) + '">' + esc(base(f.path)) + '</span><span class="cd-wcount">' +
-        (f.kind !== 'delete' ? '<span class="cd-add">+' + f.add + '</span>' : '') + (f.kind !== 'create' ? '<span class="cd-del">−' + f.del + '</span>' : '') + '</span></div>').join('') +
-      (shown.length < files.length ? '<button type="button" class="cd-fbox-all" data-files-all>See all</button>' : '') + '</div>';
   }
   // THE FILES A TURN CHANGED, one outlined card under the answer (owner, 2026-12-11, mockup 41de): a header ("Created 3 files",
   // "Changed 2 files", "Created 1 file and changed 2 files") with one Undo on the latest turn, which puts the code back as it
@@ -5547,13 +5485,6 @@
     // with nothing there at the start or end of a turn, the chat never jumps. The steps line keeps its own timer.)
     return '';
   }
-  // (The turn's output tokens: the last `tokens` step, plus about a token for each four letters of the answer being written.)
-  function turnTokens(u) {
-    if (u == null) { u = -1; S.events.forEach((e, i) => { if (e.type === 'user') u = i; }); }
-    let tk = 0; for (let i = S.events.length - 1; i > u; i--) { const e = S.events[i]; if (e && e.type === 'tokens') { tk = Number(e.out) || 0; break; } }
-    const d = S.drafting && S.drafting.text ? Math.min(S.draftLen || 0, S.drafting.text.length) : 0;
-    return tk + Math.ceil(d / 4);
-  }
   // "↓ JUMP TO LATEST" (2026-12-12): the chat follows new words and steps only while you are at the bottom; scrolled up, it
   // stays where you are and this pill shows over the box; a click goes down to the newest.
   function jumpSee() {
@@ -5564,11 +5495,6 @@
     if (b.hidden === away) b.hidden = !away;
   }
   const jumpHTML = () => (S.phase === 'chat' && S.project ? '<button type="button" class="cd-jump" id="cdJump"' + (S.jumpShown ? '' : ' hidden') + '>↓ Jump to latest</button>' : '');
-  function tokensText(n) {
-    if (n < 1000) return n + ' tokens';
-    const k = Math.round(n / 100) / 10;
-    return (k >= 100 ? Math.round(k) : k) + 'k tokens';
-  }
   const workingHTML = (lastUser) => waitHTML(lastUser);
   // A STEP RUNNING BEFORE CODER'S FIRST WORDS: its short description (or what it runs), live, with its seconds.
   function stepLineHTML(lastUser, results) {
@@ -6280,7 +6206,6 @@
     const ev = (S.events || []).find((x) => x && x.type === 'worktree' && x.of && x.of === id && x.path);
     return ev ? '<div class="cd-wt-line">Worktree · ' + (ev.branch ? '<code>' + esc(ev.branch) + '</code> · ' : '') + '<code>' + esc(ev.path) + '</code></div>' : '';
   }
-  const LOCK_IC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="locked" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   // THE CHAT'S SAVED ENVIRONMENT (owner, 2026-12-11): only for a chat started from one; a grey pill before Remote Control, and a
   // card under it with its folders (the first is "main") and its variables' NAMES only, never their values.
   const chatEnv = (p) => (p && p.where === 'local' && p.envId ? savedEnvs().find((x) => x.id === p.envId) || null : null);
@@ -6531,53 +6456,6 @@
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); };
-  }
-  // THE COMMANDS AND HELPERS LISTS (the owner's approved side menu, 2026-11-24): read-only, as the Skills list. Commands: Coder's
-  // / commands, the repository's skills (in an open chat) and installed plugins' commands; Helpers: the helper types the agent
-  // tool starts (container/coder-agents.mjs AGENT_TYPES) and installed plugins' agents, named plugin:agent.
-  async function installedPlugins() { const r = await call('/plugins'); return r && r.status === 200 && r.data && Array.isArray(r.data.installed) ? r.data.installed : []; }
-  async function showCommands() {
-    const plug = await installedPlugins();
-    const fromPlugins = plug.flatMap((p) => (Array.isArray(p.commands) ? p.commands : []).map((c) => ['/' + p.name + ':' + c, 'From the ' + p.name + ' plugin']));
-    sideList('Commands', [...SLASH.map(slashLocal).map(([c, d]) => [c, d]), ...(S.project ? skillsSlash().map(([c, d]) => [c, d]) : []), ...fromPlugins],
-      'Type / in the message box to use one. Plugins can add their own.', '', 'No commands yet.');
-  }
-  const HELPER_TYPES = [
-    ['general-purpose', 'For research, searching code and jobs with several steps. It can read, change files and run commands.'],
-    ['Explore', 'Searches and reads the code quickly. It never changes anything.'],
-    ['Plan', 'Researches the code and writes a step-by-step plan. It never changes anything.'],
-    ['web-fetch', 'Reads a web page and answers a question about it.'],
-  ];
-  // THE HOOKS LIST (the frontend audit of 2026-11-24: Plugins > Hooks opened Settings): your own hooks, each event with what
-  // it runs, and the installed plugins' hooks; "Edit hooks" opens them in Settings, where they are written.
-  async function showHooks() {
-    const [st, plug] = await Promise.all([call('/settings'), installedPlugins()]);
-    const prefs = (st && st.data && st.data.prefs) || {};
-    let parsed = null;
-    try { parsed = typeof prefs.hooks === 'string' && prefs.hooks.trim() ? JSON.parse(prefs.hooks) : null; } catch (er) { parsed = null; }
-    const map = parsed && typeof parsed === 'object' ? (parsed.hooks && typeof parsed.hooks === 'object' ? parsed.hooks : parsed) : {};
-    const what = (h) => (h && typeof h === 'object' ? String(h.command || h.url || h.prompt || h.type || '') : '');
-    const mine = [];
-    for (const [ev, groups] of Object.entries(map || {})) {
-      if (!Array.isArray(groups)) continue;
-      for (const g of groups) for (const h of (g && Array.isArray(g.hooks) ? g.hooks : [])) mine.push([ev + (g.matcher ? ' · ' + g.matcher : ''), (h.type || 'command') + ': ' + what(h).slice(0, 200)]);
-    }
-    // (Plugins' hooks are not listed on the page: owner, 2026-11-28, the page shows only a plugin's skills and connectors.)
-    const fromPlugins = [];
-    const bad = typeof prefs.hooks === 'string' && prefs.hooks.trim() && !parsed;
-    sideList('Hooks', [...mine, ...fromPlugins], bad ? 'Your hooks could not be read: fix them in Settings, under Advanced.' : 'Your own commands that run at set moments, like after every file edit. Plugins can add their own.', '', 'No hooks yet. Add one with Edit hooks.');
-    const box = document.querySelector('.gf-sidelist');
-    if (box && !box.querySelector('#cdHooksEdit')) {
-      const b = document.createElement('button'); b.type = 'button'; b.id = 'cdHooksEdit'; b.className = 'cd-btn-2'; b.textContent = 'Edit hooks';
-      b.onclick = () => { const w = box.closest('.cd-sure'); if (w) w.click(); const d = box.querySelector('.cd-notify-done'); if (d) d.click(); S.setAdv = true; showSettings(); };
-      const row = box.querySelector('.cd-sure-row'); if (row) row.prepend(b);
-    }
-  }
-  async function showHelpers() {
-    const plug = await installedPlugins();
-    // (Plugins' helpers are not listed on the page: owner, 2026-11-28.)
-    const fromPlugins = []; void plug;
-    sideList('Helpers', [...HELPER_TYPES, ...fromPlugins], 'Helper AIs Coder can start for part of a job (its agent tool). Each uses more Grok. Plugins can add their own.', '', 'No helpers.');
   }
   // Archive or unarchive: only the chat's mark changes, on the server; nothing is deleted, and a failure leaves it as it was.
   async function archiveChat(id, archived) {
@@ -7754,7 +7632,7 @@
       '<input type="search" class="cd-help-q" id="cdHelpQ" placeholder="Search commands" aria-label="Search commands" autocomplete="off" spellcheck="false">' +
       '<h2 class="cd-help-h">Commands</h2><div class="cd-help-cmds" id="cdHelpCmds">' + cmds() + '</div>' +
       '<h2 class="cd-help-h">Keyboard shortcuts</h2>' + keys() +
-      '<h2 class="cd-help-h">More</h2><p class="cd-help-more">Choose how Coder asks before each tool on the <button type="button" class="cd-help-go" data-help-go="tools">Tools page</button>, see your skills on the <button type="button" class="cd-help-go" data-help-go="skills">Skills page</button>, and change the rest in <button type="button" class="cd-help-go" data-help-go="settings">Settings</button>.</p></div>';
+      '<h2 class="cd-help-h">More</h2><p class="cd-help-more">Choose how Coder asks before each tool on the <button type="button" class="cd-help-go" data-help-go="tools">Permissions page</button>, see your skills on the <button type="button" class="cd-help-go" data-help-go="skills">Skills page</button>, and change the rest in <button type="button" class="cd-help-go" data-help-go="settings">Settings</button>.</p></div>';
     const qi = wrap.querySelector('#cdHelpQ');
     qi.addEventListener('input', () => { q = qi.value; wrap.querySelector('#cdHelpCmds').innerHTML = cmds(); });
     wrap.addEventListener('click', (e) => {
@@ -7971,11 +7849,11 @@
       let body = '';
       if (tab === 'mode') body =
         sw('radio', 'name="cdSbxMode" value="off"', mode === 'off', off, 'Off', 'Commands run on this computer without the sandbox.') +
-        sw('radio', 'name="cdSbxMode" value="regular"', mode === 'regular', off, 'On, ask as usual', 'Commands run inside the sandbox. Coder still asks before each one your Tools page sets to Ask.') +
+        sw('radio', 'name="cdSbxMode" value="regular"', mode === 'regular', off, 'On, ask as usual', 'Commands run inside the sandbox. Coder still asks before each one your Permissions page sets to Ask.') +
         sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, SBX_AUTO_NAME, 'A command that runs inside the sandbox runs with no card. A command that runs outside it, a rule of yours that names a command, and Plan still ask.') +
         '<p class="cd-set-hint">Saved for this folder in <code>.coder/settings.local.json</code>; the next command uses it. Type <code>/sandbox test</code> to check the sandbox on this computer.</p>';
       else if (tab === 'over') body =
-        '<p class="cd-set-fact">When a command fails inside the sandbox, Coder may ask to run it again outside it. You get a card first, unless Bash is set to Always allow on your Tools page or one of your rules allows the command.</p>' +
+        '<p class="cd-set-fact">When a command fails inside the sandbox, Coder may ask to run it again outside it. You get a card first, unless Bash is set to Always allow on your Permissions page or one of your rules allows the command.</p>' +
         sw('checkbox', 'id="cdSbxStrict"', strict, off || strictLocked, 'Strict sandbox mode', 'No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.') +
         (strictLocked ? '<p class="cd-rules-warn" data-sbx-locked>' + esc(SBX_CANT_CHANGE) + '</p>' : '') +
         '<p class="cd-set-hint">A command you type yourself with <code>!</code> runs outside the sandbox.</p>';
@@ -8224,7 +8102,6 @@
   // Stop): they go on after Coder's answer, until they end, are stopped, or reach their time limit; Coder is told when one ends.
   const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : []);
   const bgFinishedList = () => (Array.isArray(S.bgFinished) ? S.bgFinished : S.project && Array.isArray(S.project.finished) ? S.project.finished : []).filter((f) => f && f.ended);
-  const bgAge = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h'; };
   // THE BACKGROUND TASKS (the owner's design, 2026-11-30): above the message box only a blue link, "N running tasks", while
   // any run (commands, monitors, helpers and workflows in one count); it opens the "Background tasks" panel (a centered box;
   // a sheet from the bottom on a phone), Running and Finished, each card with its kind and time, a round Stop while it runs,
@@ -8752,7 +8629,8 @@
   }
   function chatMode0() {
     const p = S.project || {};
-    let m = MODE_LIST.some((x) => x.id === p.mode) ? p.mode : 'auto';
+    // (A mode Coder doesn't know, or none, is Manual, never Auto: the safety audit, 2026-12-13. Gloopy, paused, keeps its own.)
+    let m = MODE_LIST.some((x) => x.id === p.mode) ? p.mode : GLOOPY ? 'auto' : 'default';
     // (And Plan when Coder entered it, its enter_plan_mode: the reference app's EnterPlanMode puts the session in Plan as the mode
     // menu would. 2026-11-14.)
     const sw = S.running ? S.events.filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
@@ -8762,10 +8640,10 @@
   /** The Plan switch under Coder's message box. */
   // (Two named options, the owner, 2026-11-28: "Auto" is Plan off, each tool as the Tools page says, never the old AI
   // checker; "Plan" looks and plans only until the plan is approved.)
-  const PLAN_TIP = 'Auto: each tool does what your Tools page says (Ask, Always allow or Never). Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  const PLAN_TIP = 'Auto: each tool does what your Permissions page says (Ask, Always allow or Never). Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   /** The mode key's name, as the page shows it. */
   const MODE_KEY_LABEL = (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M';
-  const LOCAL_PLAN_TIP = 'Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: Coder works on its own, following your Tools page (Ask, Always allow or Never). (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  const LOCAL_PLAN_TIP = 'Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: Coder works on its own, following your Permissions page (Ask, Always allow or Never). (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   function planSwitchHTML() {
     const on = chatMode() === 'plan';
     // (A LOCAL CHAT, 2026-12-03: its turns go in Manual, Local's default, "asks before editing files or running commands";
@@ -8779,13 +8657,11 @@
     return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
-  /** The local switch's options in the order Ctrl/Cmd+Shift+M goes through them (the reference app's cycle: … → plan → auto → back). */
-  const LOCAL_SWITCH = [['default', 'Auto'], ['plan', 'Plan']];
   /** The next mode for Ctrl/Cmd+Shift+M in a local chat: Manual → Plan → Auto → Manual (no Auto when Settings turn it off). */
   function nextLocalMode(cur) { return cur === 'plan' ? 'default' : 'plan'; }
   // THE MODE DROPDOWN (owner, 2026-12-11): Manual is gone; a small "Auto ▾" button opens upward a menu with Plan and Auto.
   // Auto follows the Tools page exactly (Ask shows a card, Always allow runs, Never is refused): the mode sent is 'default'.
-  const LOCAL_MODE_ITEMS = [['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'], ['default', 'Auto', 'Works on its own, following your Tools page']];
+  const LOCAL_MODE_ITEMS = [['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'], ['default', 'Auto', 'Works on its own, following your Permissions page']];
   /** The mode dropdown of a local chat (and of the new-chat screen): Plan or Auto. */
   function localSwitchHTML(id, cur, offName, tip) {
     const isPlan = cur === 'plan', open = S.mddOpen === id;
@@ -9606,7 +9482,7 @@
    */
   async function showTools() {
     const r = await call('/tool-choices');
-    if (r.status !== 200 || !r.data || !Array.isArray(r.data.rows)) { S.error = (r.data && r.data.error) || 'The Tools page could not be opened.'; return draw(); }
+    if (r.status !== 200 || !r.data || !Array.isArray(r.data.rows)) { S.error = (r.data && r.data.error) || 'The Permissions page could not be opened.'; return draw(); }
     const rows = r.data.rows, groups = Array.isArray(r.data.groups) ? r.data.groups : [];
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
@@ -9752,7 +9628,7 @@
         .map(([g, name, tool]) => '<div class="cd-tl-sec">' + esc(name) + ' <span class="cd-rules-cnt">' + (tool ? esc(tool) + ' · ' : '') + groups[g].length + '</span></div><div class="cd-tl-card" data-rules-card="' + g + '">' + groups[g].map(rowHTML).join('') + '</div>').join('');
       const dirs = rules.dirs || [];
       box.innerHTML = '<div class="cd-sure-title">Permission rules</div>' +
-        '<div class="cd-sure-text cd-rules-intro">Exceptions to the Tools page: allow, ask or block one specific command, file or website. For <b>' + esc(whose) + '</b>, in all its chats' + (isLocal ? ', from your next message' : '') + '. Block wins over Ask, and Ask wins over Allow.</div>' +
+        '<div class="cd-sure-text cd-rules-intro">Exceptions to your tool choices: allow, ask or block one specific command, file or website. For <b>' + esc(whose) + '</b>, in all its chats' + (isLocal ? ', from your next message' : '') + '. Block wins over Ask, and Ask wins over Allow.</div>' +
         '<div class="cd-tl-sec">Add a rule</div>' +
         '<div class="cd-tl-card cd-rules-addcard"><form class="cd-rules-add">' +
           '<select data-add-tool aria-label="Tool">' + RT.map(([g, n]) => '<option value="' + g + '"' + (g === addTool ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
@@ -9763,7 +9639,7 @@
           (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
           (warn ? '<p class="cd-rules-warn">⚠ ' + esc(warn) + '</p>' : '') +
         '</div>' +
-        (cards || '<p class="cd-rules-empty">No rules yet. Everything follows the Tools page.</p>') +
+        (cards || '<p class="cd-rules-empty">No rules yet. Everything follows your tool choices.</p>') +
         // (And its working folders, the reference app's additionalDirectories: Coder works there as in the project.)
         '<div class="cd-tl-sec">Working folders</div><div class="cd-tl-card cd-rules-dirs">' +
           dirs.map((d) => '<div class="cd-tl-row"><div class="cd-tl-t"><b>' + esc(d) + '</b><small>Coder can read and change files here, as if it were part of this project</small></div>' + delHTML('dirs', d, d) + '</div>').join('') +
@@ -10121,7 +9997,7 @@
     return '<div class="cd-set-head">Voice dictation</div>' +
       '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="enabled"' + (st.enabled ? ' checked' : '') + '><span><b>Dictate with Space</b> (/voice)<br>Hold Space while you speak, or tap it with the box empty. The mic button in the box works either way. Kept in this browser.</span></label>' +
       '<label class="cd-set-row"><span><b>Mode</b><br>Hold: records while Space is held. Tap: tap to start, tap again to send.</span><select data-voice-set="mode" aria-label="Voice mode"><option value="hold"' + (st.mode === 'hold' ? ' selected' : '') + '>Hold (default)</option><option value="tap"' + (st.mode === 'tap' ? ' selected' : '') + '>Tap</option></select></label>' +
-      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b> (autoSubmit)<br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b><br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
       '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="live"' + (VOICE.liveOn() ? ' checked' : '') + '><span><b>Show words while I talk</b><br>The words appear in the box as you speak. Each update is another transcription request.</span></label>' +
       '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>';
   }
@@ -10523,6 +10399,14 @@
       // goes back in the box.)
       if (pend.stopped || S.nlPending !== pend) return;
       if (!f || !f.path) { S.nlPending = null; S.local.error = (f && f.error) || 'The repository could not be cloned.'; return draw(); }
+      // (THE SAME QUESTION A PICKED FOLDER GETS, the safety audit 2026-12-13: a repository cloned for the first time is not
+      // trusted yet. Its hooks would run on this first message, so "Trust this folder?" asks first, listing them. Cancel:
+      // nothing starts and your message goes back in the box.)
+      if (f.trusted === false) {
+        const yes = await askTrustClone(f, gh.repo);
+        if (pend.stopped || S.nlPending !== pend) return;
+        if (!yes) { nlStop(); S.local.error = 'Nothing was started: ' + gh.repo + ' was not trusted.'; return draw(); }
+      }
       S.local.pick = f.path; S.local.pickRepo = gh.repo; S.local.pickBranch = f.branch || gh.branch; S.local.pickGh = null;
     }
     // (NO FOLDER, 2026-12-10, as the reference app: "Choose folder" left empty still starts the chat, in a fresh empty folder
@@ -10561,6 +10445,8 @@
   function nlStop() {
     const pnd = S.nlPending; if (!pnd) return;
     pnd.stopped = true; S.nlPending = null;
+    // (Stopped while "Trust this folder?" is up for the repository just cloned: the question goes too, answered no.)
+    if (S.local && S.local.trustAsk && typeof S.local.trustAsk.done === 'function') { const d = S.local.trustAsk.done; S.local.trustAsk = null; d(false); }
     S.draft = userPastes(pnd.text).text; S.pastes = (pnd.pastes || []).slice();
     draw();
   }
@@ -10575,7 +10461,7 @@
     if (!f) return '';
     return '<div class="cd-sure cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
       '<div class="cd-sure-title" id="cdTrustT">Trust this folder?</div>' +
-      '<code class="cd-trust-path">' + esc(f.path) + '</code>' +
+      '<code class="cd-trust-path">' + esc(f.repo ? f.repo + ' (' + (f.label || f.path) + ')' : f.path) + '</code>' +
       (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">' + esc(TRUST_TEXT) + '</div>') +
       (f.problem ? '' : trustGrantsHTML(f.grants)) +
       '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button><button type="button" class="cd-trust-yes" id="cdTrustYes"' + (f.problem || f.checking ? ' disabled' : '') + '>Trust folder</button></div>' +
@@ -10634,10 +10520,30 @@
     try { const f = await DESKTOP_LOCAL.choose(); if (!f) return; await loadLocal(); pickFolder((S.local.folders || []).find((x) => x.path === f.path) || f); }
     catch (er) { S.local.error = 'The folder could not be opened.'; draw(); }
   }
+  /** "Trust this folder?" for a repository just cloned (nlSend): → true once trusted, false for Cancel or a folder that can't be. */
+  function askTrustClone(f, repo) {
+    return new Promise((done) => {
+      const look = typeof DESKTOP_LOCAL.inspect === 'function';
+      const ask = S.local.trustAsk = { ...f, repo, checking: look, done };
+      draw();
+      if (!look) return;
+      DESKTOP_LOCAL.inspect(f.path).catch(() => null).then((i) => {
+        if (S.local.trustAsk !== ask) return;
+        S.local.trustAsk = { ...ask, checking: false, problem: i ? i.problem || '' : 'The desktop app did not answer. Try again.', grants: i ? i.grants : null };
+        draw();
+      });
+    });
+  }
   async function trustFolder(yes) {
     const f = S.local && S.local.trustAsk; if (!f) return;
     if (yes && (f.problem || f.checking)) return;
     S.local.trustAsk = null;
+    if (typeof f.done === 'function') {
+      let ok = false;
+      if (yes) { try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; } }
+      draw();
+      return f.done(ok);
+    }
     if (!yes) S.local.trustFor = '';
     if (yes) {
       let ok = false; try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; }
@@ -10692,9 +10598,11 @@
   }
   // (An error from the desktop app's bridge, without Electron's "Error invoking remote method 'local:start': Error: " in front.)
   const ipcWhy = (er) => String((er && er.message) || er).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
-  async function localCall(method, path, body) {
-    const p = S.project, a = await authPair();
-    return DESKTOP_LOCAL.call({ chat: p.id, method, path, body: body ? { project: p.id, ...body } : null, ...a });
+  // (WHICH CHAT, 2026-12-13, the audit's "message to the wrong chat": `id` is the chat the call is for. A caller that has
+  // waited for anything since it began gives the chat it began in; without it, the chat on screen as the call is made.)
+  async function localCall(method, path, body, id) {
+    const chat = typeof id === 'string' && id ? id : S.project.id, a = await authPair();
+    return DESKTOP_LOCAL.call({ chat, method, path, body: body ? { project: chat, ...body } : null, ...a });
   }
   // SLASH COMMANDS IN A LOCAL CHAT (2026-12-03; they went to the AI as plain messages): the page's own commands that need no
   // Coder machine run here as in a cloud chat; the ones that start a turn (/init, /review, /security-review, /doctor,
@@ -11440,6 +11348,8 @@
     // that end, so it goes with the conversation as that turn left it and the turn's end never touches this one.)
     if (p && LT.get(p.id) && LT.get(p.id).answered) { S.sending = true; draw(); for (let k = 0; k < 600 && LT.get(p.id) && LT.get(p.id).answered; k++) await new Promise((ok) => setTimeout(ok, 100)); S.sending = false; }
     if (p && LT_ENDING.has(p.id)) await LT_ENDING.get(p.id);
+    // (A last answer of this chat that is not saved yet is saved first, so the saved chat keeps its order. 2026-12-13.)
+    if (p && lsMap().has(p.id)) await lsRetry(p.id);
     if (S.running || !S.project || !p || S.project.id !== p.id) return;
     // (YOUR OWN "!" COMMAND, localBang: only a message you typed or queued, with no picture or file. SHOWN AS TYPED,
     // 2026-12-05: "!echo x" showed as "! echo x", a space added. The runner is given what was typed as `shown`, beside the
@@ -11474,6 +11384,15 @@
     const nlp = S.nlPending && Number(S.nlPending.at) > 0 && Number(S.nlPending.at) <= Date.now() ? S.nlPending : null;
     const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: nlp ? Number(nlp.at) : Date.now(), text, bang: !!bang, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), loop: (opts && opts.loop) || null };
     LT_SENDING.set(p.id, me);
+    // THE SEND BELONGS TO THE CHAT IT BEGAN IN (2026-12-13, the audit's "message to the wrong chat"). What follows waits for
+    // the runner, Coder's server and the connectors, seconds in a new chat, and the person may open another chat meanwhile.
+    // Before, the turn was then built from the conversation on screen (the other chat's) and sent to the chat on screen, and
+    // a failure rewrote the other chat's steps. Now this chat's conversation is taken here, every call names this chat, and
+    // the screen is touched only while this chat is still the one shown and was never left (`here`; opening another chat
+    // marks the send `away`, and localAttach shows its turn or its saved outcome when the chat is opened again).
+    const convo0 = S.localMsgs || [], sum0 = S.localSum, cleared0 = S.localCleared === p.id;
+    me.msgs = convo0;
+    const here = () => { if (!ltOn(p.id)) me.away = true; return !me.away; };
     // (YOUR MESSAGE SHOWS AT ONCE, with its pictures and files, owner 2026-12-12: it waited for the runner's first answer. A
     // stand-in until the runner's own copy comes (ltPoll drops it then); never saved.)
     // (ITS PASTED TEXTS ARE NAMED WITH IT, live test 2026-12-12: after a reload the "Pasted text · 60 lines" chip was gone and
@@ -11503,44 +11422,51 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '' } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
+      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '' } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
       me.sent = true;
-      let r = await localCall('POST', '/turn', body);
+      let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
       // gone, the desktop app's reason shows: its start's error, or what it printed as it stopped.)
       // (Not when Stop was pressed: the runner is gone because Stop ended it.)
-      if (!me.stop && r && r.body && r.body.notRunning) { await localRunner(p); if (!me.stop) r = await localCall('POST', '/turn', body); }
+      if (!me.stop && r && r.body && r.body.notRunning) { await localRunner(p); if (!me.stop) r = await localCall('POST', '/turn', body, p.id); }
       // (Stop pressed while the turn was on its way: Stop ended the runner, and the turn with it.)
       if (me.stop) return localSendStopped(me);
       // THE RUNNER IS STILL IN A TURN THIS PAGE NO LONGER FOLLOWS ("busy", 2026-12-05): not a red line and a lost message.
       // The turn it is in is followed again, and this message waits for it as one typed while Coder works does.
       if (r && r.status === 409 && r.body && r.body.error === 'busy' && own && !pics.length && !att.length && !(opts && opts.loop)) {
-        S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
         S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, ...(bang ? { shell: true } : {}) }];
-        ltStart(p, '', { head: settled, keys: new Set(S.events.map(evKey).filter(Boolean)), msgs: S.localMsgs || [] });
+        // (Another chat is on screen by now: the message waits; the turn is followed again when this chat is opened.)
+        if (!here()) return;
+        S.events = S.events.filter((e) => !(e && e.pending && e.type === 'user'));
+        ltStart(p, '', { head: settled, keys: new Set(S.events.map(evKey).filter(Boolean)), msgs: convo0 });
         return draw(true);
       }
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
       if (S.localCleared === p.id) S.localCleared = '';
-      ltStart(p, shown || text, { head: settled, sum: S.localSum, msgs: S.localMsgs || [], loop: opts && opts.loop });
+      here();
+      ltStart(p, shown || text, { head: settled, sum: sum0, msgs: convo0, loop: opts && opts.loop });
       if (cloneEvs.length && LT.get(p.id)) LT.get(p.id).cloneEvs = cloneEvs;
     } catch (er) {
       // (Stop ended the runner while it was starting: the message was stopped, it did not fail.)
       if (me.stop) return localSendStopped(me);
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
       // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
-      const why = ipcWhy(er);
-      S.running = false; S.error = why;
+      // (Only on this chat's own screen: with another chat shown by now, its steps, its error line and the box are left
+      // alone, and this chat's message and error are saved all the same, to show when it is opened. 2026-12-13.)
+      const why = ipcWhy(er), on = here();
+      if (on) { S.running = false; S.error = why; }
       if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
       const evs = [...settled, { at: Date.now(), type: 'user', text, ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }, { at: Date.now(), type: 'error', text: why }];
-      S.events = S.events.slice(0, S.localTurnFrom).concat(evs);
-      // (What it carried goes back in the box, to send again.)
-      if (pics.length || att.length) { S.pics = pics; S.attach = att; }
-      S.localThumbs = null;
-      draw(true);
-      const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: localMsgsKept(S.localMsgs || []), title: text }) }).catch(() => null);
-      if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
+      if (on) {
+        S.events = S.events.slice(0, S.localTurnFrom).concat(evs);
+        // (What it carried goes back in the box, to send again.)
+        if (pics.length || att.length) { S.pics = pics; S.attach = att; }
+        S.localThumbs = null;
+        draw(true);
+      } else if (S.localThumbs && S.localThumbs.id === p.id) S.localThumbs = null;
+      const r = await localSave(p.id, { events: evs, messages: localMsgsKept(convo0), title: text });
+      if (r && r.status === 200 && r.data && r.data.project) lsApplied(p.id, r.data.project, !here());
     } finally { if (LT_SENDING.get(p.id) === me) LT_SENDING.delete(p.id); }
   }
   // A MESSAGE STOPPED BEFORE THE RUNNER HAD ITS TURN (2026-12-05): nothing of it ran. The message stays in the chat with
@@ -11551,13 +11477,16 @@
     if (me.over) return;
     me.over = true;
     if (LT_SENDING.get(me.id) === me) LT_SENDING.delete(me.id);
-    const on = ltOn(me.id);
+    // (`away`: the chat was left since the send began, or left and opened again; its screen is not this send's to change.)
+    const on = ltOn(me.id) && !me.away;
     const evs = [...me.head, { at: me.at, type: 'user', text: me.shown, ...(me.bang ? { shell: true } : {}), ...(me.pics ? { images: me.pics } : {}), ...(me.files.length ? { files: me.files } : {}) }, ...(me.quiet ? [] : [{ at: Date.now(), type: 'note', text: 'Stopped.' }])];
     if (on) { S.events = S.events.slice(0, S.localTurnFrom).concat(evs); S.running = false; S.localThumbs = null; S.localSum = null; draw(true); }
     if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: me.id }).catch(() => {});
-    const save = call('/projects/' + encodeURIComponent(me.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: localEvsKept(evs), ...(on ? { messages: localMsgsKept(S.localMsgs || []) } : {}), title: me.text }) }).catch(() => null).then((r) => {
+    // (The conversation the send began with, `me.msgs`: this chat's own, whichever chat is on screen now. 2026-12-13.)
+    const convo = Array.isArray(me.msgs) ? me.msgs : on ? S.localMsgs || [] : null;
+    const save = localSave(me.id, { events: localEvsKept(evs), ...(convo ? { messages: localMsgsKept(convo) } : {}), title: me.text }).catch(() => null).then((r) => {
       if (LT_STOPSAVE.get(me.id) === save) LT_STOPSAVE.delete(me.id);
-      if (r && r.status === 200 && r.data && r.data.project && ltOn(me.id)) { S.project = r.data.project; syncEntry(); draw(); }
+      if (r && r.status === 200 && r.data && r.data.project) lsApplied(me.id, r.data.project, !on);
     });
     LT_STOPSAVE.set(me.id, save);
     { const left = localQueueLeft(me.id); if (left && on) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); }
@@ -11570,6 +11499,69 @@
   // (the runners live in the desktop app, not in the page), and a turn that ended while no page watched is saved then.
   const LT = new Map();
   const LT_ENDING = new Map();
+  // A TURN'S LAST SAVE IS TRIED AGAIN (2026-12-13, the audit's "final save not retried"). The steps and the conversation of
+  // a finished turn were posted to Coder's server once; if that call failed (offline for a moment, a storage error, a
+  // timeout) nothing said so, and after a reload the last answer was gone and Coder had forgotten it too. Now the save is
+  // sent again after 1, 3 and 8 seconds. If it still has not gone through it is kept for the chat (lsMap), a line above the
+  // box says the last answer is not saved yet, with "Save now", and it is tried again every 30 seconds, when the window
+  // is looked at again and when the network comes back. `saveId` and `again` let the server tell a save it already has from
+  // a new one, so nothing is saved twice. A later save of the same chat carries the unsaved steps in front of its own.
+  const LS_WAITS = [1000, 3000, 8000], LS_LATER_MS = 30000;
+  let lsTimer = 0;
+  function lsMap() { return (S.lsUnsaved = S.lsUnsaved || new Map()); }
+  const lsNewId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  const lsPost = (id, body) => call('/projects/' + encodeURIComponent(id) + '/local-save', { method: 'POST', body: JSON.stringify(body) }).catch(() => null);
+  // (An answer that will not change by asking again: the chat is gone, or the sign-in is.)
+  const lsGaveUp = (r) => !!r && r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429;
+  /** The chat's record as the save left it: on the chat's own screen, or in the list. */
+  function lsApplied(id, saved, listOnly) {
+    if (!saved) return;
+    if (!listOnly && ltOn(id)) { S.project = { ...saved, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
+    else { S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, ...entryOf(saved) } : x)); drawSide(); }
+  }
+  function lsLater() {
+    if (lsTimer || !lsMap().size) return;
+    lsTimer = setTimeout(() => { lsTimer = 0; lsRetryAll(); }, LS_LATER_MS);
+  }
+  async function lsRetryAll() { for (const id of [...lsMap().keys()]) await lsRetry(id); lsLater(); }
+  /** One more try of a chat's unsaved last save -> whether it is saved now. */
+  async function lsRetry(id) {
+    const u = lsMap().get(id);
+    if (!u || u.busy) return false;
+    u.busy = true; if (ltOn(id)) draw();
+    const r = await lsPost(id, { ...u.body, again: true });
+    u.busy = false;
+    if (lsMap().get(id) !== u) return false;
+    const ok = !!(r && r.status === 200);
+    if (ok || lsGaveUp(r)) lsMap().delete(id);
+    if (ok && r.data && r.data.project) lsApplied(id, r.data.project);
+    if (ltOn(id)) draw();
+    return ok;
+  }
+  /** Save a local turn's end (never a partial or a Restore chat's save): tried again, then kept to try later. -> the answer. */
+  async function localSave(id, body) {
+    const old = lsMap().get(id);
+    if (old) { lsMap().delete(id); body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; }
+    body = { ...body, saveId: lsNewId() };
+    let r = null;
+    for (let i = 0; ; i++) {
+      r = await lsPost(id, i || old ? { ...body, again: true } : body);
+      if (r && r.status === 200) { if (old && ltOn(id)) draw(); return r; }
+      if (lsGaveUp(r) || i >= LS_WAITS.length) break;
+      await new Promise((ok) => setTimeout(ok, LS_WAITS[i]));
+    }
+    if (!lsGaveUp(r)) { lsMap().set(id, { body, busy: false }); lsLater(); }
+    if (ltOn(id)) draw();
+    return r;
+  }
+  window.addEventListener('online', () => { lsRetryAll(); });
+  window.addEventListener('focus', () => { if (lsMap().size) lsRetryAll(); });
+  /** The line above the box while the chat's last answer is not saved. */
+  function lsNoticeHTML() {
+    const u = S.project && S.project.where === 'local' ? lsMap().get(S.project.id) : null;
+    if (!u) return '';
+    return '<div class="cd-errbar cd-unsaved" role="status"><span>' + (u.busy ? 'Saving the last answer…' : 'The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.') + '</span><button type="button" id="cdSaveRetry"' + (u.busy ? ' disabled' : '') + '>Save now</button></div>';
+  }
   const LT_SAVE_MS = 3000;
   // (YOUR MESSAGE, SAVED ONCE, audit 2026-12-12: the copy on screen carries the stand-in's time, the runner's copy its own. The
   // steps saved as they come kept the runner's copy and the turn's end saved the one on screen as well, so after a reload the
@@ -11743,6 +11735,8 @@
   // The steps so far, saved as they come: at most every LT_SAVE_MS, one save at a time.
   async function ltSave(run) {
     if (run.saving || Date.now() - run.savedAt < LT_SAVE_MS) return;
+    // (An earlier turn's last save still waits: this turn's steps go after it, with the turn's end. 2026-12-13.)
+    if (lsMap().has(run.id)) return;
     const part = run.evs.filter((e) => e && !e.local && !run.done.has(e));
     if (!part.length) return;
     run.saving = true; run.savedAt = Date.now();
@@ -11761,6 +11755,21 @@
     const thumbsBack = (run) => { for (const e of run.evs) { if (!e || !e.thumbs) continue; const x = evKey(e), o = x && S.events.find((y) => y && !y.thumbs && evKey(y) === x); if (o) o.thumbs = e.thumbs; } };
     const show = (run) => { const k = have(); thumbsBack(run); S.localTurnFrom = S.events.length; S.events = S.events.concat(run.evs.filter((e) => { const x = evKey(e); return !(x && k.has(x)); })); S.running = true; S.error = ''; stopBgWatch(); draw(true); };
     if (LT.has(id)) return show(LT.get(id));
+    // (OPENED AGAIN AFTER IT WAS LEFT WHILE ITS MESSAGE IS STILL ON ITS WAY TO THE RUNNER, 2026-12-13: that send no longer
+    // touches this screen (`away`: openProject marks it when another chat is opened, and the send itself when it finds another
+    // chat shown); the chat shows as working until the send is over, then its turn, or its saved outcome when it never began.)
+    if (LT_SENDING.has(id) && LT_SENDING.get(id).away) {
+      const snd = LT_SENDING.get(id);
+      S.running = true; S.error = ''; draw(true);
+      for (let i = 0; i < 3000 && LT_SENDING.get(id) === snd; i++) await new Promise((ok) => setTimeout(ok, 100));
+      if (LT_STOPSAVE.has(id)) await LT_STOPSAVE.get(id);
+      if (!ltOn(id)) return;
+      if (LT.has(id)) return show(LT.get(id));
+      if (LT_ENDING.has(id)) await LT_ENDING.get(id).catch(() => {});
+      if (!ltOn(id)) return;
+      S.running = false;
+      return openProject(id);
+    }
     for (let i = 0; i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
     if (!ltOn(id) || !localHere(S.project) || LT.has(id) || S.running) return;
     const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=0').catch(() => null);
@@ -11859,7 +11868,8 @@
     // point the turn is counted from on screen, and was never saved if the turn ended within the next few seconds.)
     { const inAll = new Set(all); for (const e of run.evs) if (e && !inAll.has(e) && !run.done.has(e) && !e.local && !all.some((x) => evKey(x) && evKey(x) === evKey(e))) all.push(e); }
     const evs = all.filter((e) => !run.done.has(e));
-    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: localEvsKept(evs), ...(msgs || on ? { messages: localMsgsKept(msgs || base) } : {}), title: firstTitle(run.text), ...(run.started ? { turnAt: run.started } : {}), ...names }) }).catch(() => null);
+    // (Tried again when it fails, and kept with a notice if it still does: localSave. 2026-12-13.)
+    const r = await localSave(run.id, { events: localEvsKept(evs), ...(msgs || on ? { messages: localMsgsKept(msgs || base) } : {}), title: firstTitle(run.text), ...(run.started ? { turnAt: run.started } : {}), ...names });
     const saved = r && r.status === 200 && r.data && r.data.project ? r.data.project : null;
     if (saved && on && ltOn(run.id)) { S.project = { ...saved, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
     else if (saved) { S.projects = (S.projects || []).map((x) => (x.id === run.id ? { ...x, ...entryOf(saved) } : x)); drawSide(); }
@@ -11938,10 +11948,12 @@
       if (S.running || !S.project || S.project.id !== p.id) return;
       const settled = settleLateCards();
       S.running = true; S.turnStartAt = Date.now(); S.error = ''; S.localTurnFrom = S.events.length; S.events = S.events.concat(settled); stopBgWatch(); draw(true);
-      const r = await localCall('POST', '/turn', ltBody(p, st, { wake: true, text: '', messages: S.localMsgs || [] }));
-      if (!r || r.status !== 200) { S.running = false; draw(); return startBgWatch(); }
-      ltStart(p, '', { head: settled, msgs: S.localMsgs || [] });
-    } catch (er) { S.running = false; draw(); } finally { S.localWaking = false; }
+      // (This chat's conversation and id, taken before the wait: another chat may be on screen when it answers. 2026-12-13.)
+      const convo = S.localMsgs || [];
+      const r = await localCall('POST', '/turn', ltBody(p, st, { wake: true, text: '', messages: convo }), p.id);
+      if (!r || r.status !== 200) { if (ltOn(p.id)) { S.running = false; draw(); return startBgWatch(); } return; }
+      ltStart(p, '', { head: settled, msgs: convo });
+    } catch (er) { if (ltOn(p.id)) { S.running = false; draw(); } } finally { S.localWaking = false; }
   }
   // ── REMOTE CONTROL, PHASE 1 (owner, 2026-12-10; desktop/remote.js, src/coder-remote.mjs) ─────────────────────────────────
   // ON THE COMPUTER: each local chat has a Remote Control switch (the title's ▾ menu) and /rc (/remote-control) [name]. The
@@ -12060,8 +12072,8 @@
     return '<div class="cd-set-head" id="cdSetRc">Remote Control</div>' +
       row('cdSetRcNever', s.never, 'Never allow Remote Control on this computer', 'No chat on this computer can be connected to the phone app. Turning this on disconnects every chat.') +
       row('cdSetRcKeep', s.keepRunning, 'Keep running when window is closed', 'While a chat has Remote Control on, closing the window keeps the app running in the tray or menu bar. Only Quit stops it.') +
-      row('cdSetRcLogin', s.openAtLogin, 'Open at login', 'Starts the app hidden when you sign in to this computer. Chats with Remote Control on start in Manual.') +
-      (DESKTOP_REMOTE.launcher ? row('cdSetRcLauncher', s.launcher, 'Let my phone open the app', 'Installs a tiny helper that starts with this computer. When the app is closed, the phone app can open it (hidden, chats in Manual). The helper can only open the app, nothing else.') +
+      row('cdSetRcLogin', s.openAtLogin, 'Open at login', 'Starts the app hidden when you sign in to this computer. Chats with Remote Control on start in Auto.') +
+      (DESKTOP_REMOTE.launcher ? row('cdSetRcLauncher', s.launcher, 'Let my phone open the app', 'Installs a tiny helper that starts with this computer. When the app is closed, the phone app can open it (hidden, chats in Auto). The helper can only open the app, nothing else.') +
         (RC.launcherErr ? '<p class="cd-set-err" role="alert">' + esc(RC.launcherErr) + '</p>' : '') : '');
   }
   function rcSettingsWire(box, paint) {
@@ -12181,6 +12193,8 @@
     if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.clone !== 'function') throw new Error('This desktop app can’t clone repositories. Update it.');
     const f = await DESKTOP_LOCAL.clone(repo, branch || '', await authPair());
     if (!f || !f.path) throw new Error((f && f.error) || 'The repository could not be cloned.');
+    // (NOTHING RUNS BY ITSELF IN A REPOSITORY YOU HAVE NOT TRUSTED, the safety audit 2026-12-13: its own hooks would run.)
+    if (f.trusted === false) throw new Error('Trust ' + repo + ' first: start a chat in it here once and answer “Trust this folder?”.');
     S.local = S.local || {};
     if (!S.local.info) await loadLocal();
     const a = await authPair();
@@ -12209,7 +12223,7 @@
     if (!c || !c.kind) return true;
     if (c.kind === 'event') {
       if (!DESKTOP_SCHED || typeof DESKTOP_SCHED.event !== 'function') return true;
-      await DESKTOP_SCHED.event({ task: c.task, repo: c.repo, event: c.event, text: c.text }).catch(() => null);
+      await DESKTOP_SCHED.event({ task: c.task, repo: c.repo, event: c.event, text: c.text, trusted: c.trusted === true }).catch(() => null);
       lscChanged(); return true;
     }
     if (c.kind === 'fix' && !c.chat) {
@@ -12630,15 +12644,6 @@
     await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null);
     return ltEnd(run, null);
   }
-  // (RUN IN BACKGROUND FOR A RUNNING INLINE SKILL, 2026-12-09, the reference's "Run in background" for a running skill: the
-  // newest skill step of the turn still running, in a local chat. The turn stops, and a helper forked from the conversation
-  // finishes the skill in the background (/subtask); its result comes back when it ends.)
-  function skillBgNow(e) {
-    if (!S.running || !S.project || !localHere(S.project)) return false;
-    const evs = S.events || [];
-    for (let i = evs.length - 1; i >= 0; i--) { const x = evs[i]; if (!x) continue; if (x.type === 'user') return false; if (x.tool === 'skill') return x === e; }
-    return false;
-  }
   const skillBgPrompt = (name) => '/subtask Finish the /' + name + ' skill that was running in the conversation, from where it stopped, following its instructions. Then report what you did.';
   async function localStop(quiet) {
     const p = S.project; if (!p) return;
@@ -12659,7 +12664,9 @@
     }
     if (run) run.stopping = true;
     const since = run ? run.next : 0;
-    const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + since).catch(() => null);
+    // (EVERY CALL NAMES THE CHAT STOP WAS PRESSED IN, and the screen is changed only while that chat is still the one shown:
+    // before, with another chat opened during these waits, that chat was sent the stop and got the "Stopped." line. 2026-12-13.)
+    const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + since, null, p.id).catch(() => null);
     if (run && last && last.body && Array.isArray(last.body.events) && run.next > since) last.body.events = last.body.events.slice(run.next - since);
     for (const e of (last && last.body && Array.isArray(last.body.events) ? last.body.events : [])) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(p.id, 'allow', e.rule);
     // (THE STEPS SINCE THE LAST LOOK ARE KEPT, audit 2026-12-12: what the runner did in the last moments before Stop was read
@@ -12675,11 +12682,12 @@
         S.events = S.events.concat(shown);
       }
     }
-    await localCall('POST', '/stop', {}).catch(() => null);
+    await localCall('POST', '/stop', {}, p.id).catch(() => null);
     await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
-    if (!quiet) S.events = S.events.concat([{ at: Date.now(), type: 'note', text: 'Stopped.' }]);
+    const shownStill = ltOn(p.id);
+    if (!quiet) { const ev = { at: Date.now(), type: 'note', text: 'Stopped.' }; if (shownStill) S.events = S.events.concat([ev]); else if (run && LT.get(p.id) === run) run.evs.push(ev); }
     if (run) return ltEnd(run, null);
-    S.running = false; draw(true);
+    if (shownStill) { S.running = false; draw(true); }
   }
   // A LOCAL CHAT'S CHANGES (2026-12-02, the owner's mockups): in the details panel, the folder's changes ("+N −M" and its
   // files, untracked ones too) and their diff with line comments (Cmd/Ctrl+Enter sends them all to Coder as one message).
@@ -12832,7 +12840,6 @@
   // THE SESSION DETAILS PANEL OF A LOCAL CHAT (2026-12-02, the reference app's docs: "a set of cards beside the chat that show
   // where the session runs, what it changed"): the right-hand panel (lprPanelHTML) with Environment and the
   // Changes card, while the chat is wide enough; the header's panel button hides or shows it.
-  function lprHas() { return !!lprCardHTML(); }
   function lprPanelHTML() {
     const p = S.project, card = lprCardHTML(), desk = deskOk(p);
     if (!p || (!card && !desk)) return '';
@@ -13751,7 +13758,7 @@
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
     // (ONE VIEW FROM THE SEND, live test 2026-12-12: the chat's own look, its head, your message where it stays, the steps line
     // and the composer with Stop, while the repository clones and the chat is made; the chat then takes over in place.)
-    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML();
+    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML() + trustHTML();
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
     // (CODER IS LOCAL ONLY, 2026-12-04: the cloud repository picker is gone; outside the desktop app the page points to it.)
     return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
@@ -13779,11 +13786,11 @@
       '<div class="cd-log" id="cdLog">' +
         (loadingChat ? '<div class="cd-loading-chat" role="status" aria-live="polite"><span class="cd-spin" aria-hidden="true"></span> Loading chat…</div>' : '') +
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
-        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Tools page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
+        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
       '</div>' +
-      (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
+      (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') + lsNoticeHTML() +
       (pend && !S.running ? nlPendComposerHTML() : composerHTML()) + (GLOOPY ? '' : lprDiffHTML() + (S.project ? envDialogHTML() : ''));
   }
 
@@ -14102,6 +14109,8 @@
       el.addEventListener(ev, fn);
     });
     on('#cdRetry', 'click', load);
+    // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
+    on('#cdSaveRetry', 'click', () => { if (S.project) lsRetry(S.project.id); });
     // (↓ Jump to latest, and the chat's scroll deciding whether it shows: jumpSee. 2026-12-12.)
     on('#cdJump', 'click', () => { const log = S.root && S.root.querySelector('#cdLog'); if (log) log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' }); S.jumpShown = false; const b = S.root && S.root.querySelector('#cdJump'); if (b) b.hidden = true; });
     on('#cdLog', 'scroll', () => jumpSee());

@@ -49,12 +49,14 @@ export function makeRunners() {
   return R;
 }
 
-export async function site(chromium, { W = 1280, H = 800, video = "" } = {}) {
+export async function site(chromium, { W = 1280, H = 800, video = "", scale = 1 } = {}) {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 1, ...(video ? { recordVideo: { dir: video, size: { width: W, height: H } } } : {}) });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: scale, ...(video ? { recordVideo: { dir: video, size: { width: W, height: H } } } : {}) });
   const R = makeRunners();
   const saved = Object.fromEntries(CHATS.map((id) => [id, []]));
   const saves = [];
+  // (What a test may set: a chat's saved conversation, saves of a turn's end that fail, a slow answer to local-setup. 2026-12-13.)
+  const knobs = { saveFail: 0, saveTries: 0, setupDelay: 0, messages: {} };
   let n = 0;
   const now = () => Date.now() + ++n / 1000; // (distinct times: two events never share one)
   const H0 = { ...Object.fromEntries(CHATS.map((id) => [id, [{ at: 1000, type: "user", text: "Hello " + id }, { at: 1001, type: "done", text: "Hi from " + id + "." }]])) };
@@ -93,9 +95,15 @@ export async function site(chromium, { W = 1280, H = 800, video = "" } = {}) {
       const mm = /^\/api\/coder\/projects\/(local-[a-z0-9]+)(\/[a-z-]+)?$/.exec(u.pathname);
       if (mm && R[mm[1]]) {
         const id = mm[1], sub = mm[2] || "";
-        if (m === "POST" && sub === "/local-save") { const b = JSON.parse(req.postData() || "{}"); saves.push({ id, ...b }); saved[id].push(...(b.events || [])); return j({ ok: true, project: project(id) }); }
+        if (m === "POST" && sub === "/local-save") {
+          const b = JSON.parse(req.postData() || "{}");
+          // (`knobs.saveFail`, 2026-12-13: that many saves of a turn's end are refused first, as a storage error is; `saveTries` counts them all.)
+          if (!b.partial) { knobs.saveTries++; if (knobs.saveFail > 0) { knobs.saveFail--; return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Coder's storage is having trouble. Try again in a minute.", retry: true }) }); } }
+          saves.push({ id, ...b }); saved[id].push(...(b.events || [])); return j({ ok: true, project: project(id) });
+        }
+        if (sub === "/local-setup") { if (knobs.setupDelay) await new Promise((res) => setTimeout(res, knobs.setupDelay)); }
         if (sub === "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
-        if (!sub) return j({ project: project(id), events: [...H0[id], ...saved[id]], messages: [], queue: [] });
+        if (!sub) return j({ project: project(id), events: [...H0[id], ...saved[id]], messages: knobs.messages[id] || [], queue: [] });
         return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
       }
       if (u.pathname === "/api/coder/tool-choices") return j({ ok: true, rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: [], choices: {} });
@@ -125,7 +133,7 @@ export async function site(chromium, { W = 1280, H = 800, video = "" } = {}) {
   await open(p, CHATS[0]);
   await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   const api = {
-    browser, ctx, R, saved, saves, errors,
+    browser, ctx, R, saved, saves, errors, knobs,
     get p() { return p; },
     open: (id) => open(p, id),
     /** The runner emits events now. */

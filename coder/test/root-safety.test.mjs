@@ -412,10 +412,10 @@ test("CD92 H1: a project folder swapped for a link is refused by every root path
   await symlink(elsewhere, join(P.root, "loose-link"));
   const { post, close } = await serve(createApp({ root: P.root, gitRoot: P.gitRoot, remote: P.remote, memRoot: await tmp("coder-rs-mem-"), bgRoot: await tmp("coder-rs-bg-"), send: async () => ({ message: { role: "assistant", content: "ok" } }) }));
   try {
-    const t = await post("/turn", { project: "shop-link", text: "go", messages: [], repo: "ana/shop", base: "main", branch: P.branch, token: "" });
+    const t = await post("/turn", { mode: "auto", project: "shop-link", text: "go", messages: [], repo: "ana/shop", base: "main", branch: P.branch, token: "" });
     assert.equal(t.status, 502); assert.match((await t.json()).error, refused);
     assert.match((await (await post("/push", { project: "shop-link", repo: "ana/shop", branch: P.branch, token: "", message: "x" })).json()).why, refused);
-    const l = await post("/turn", { project: "loose-link", text: "go", messages: [] });
+    const l = await post("/turn", { mode: "auto", project: "loose-link", text: "go", messages: [] });
     assert.equal(l.status, 500); assert.match((await l.json()).error, /^refused: the project folder .*loose-link is a link/);
   } finally { await close(); }
   assert.equal(snap(), was, "something was read or written through the link");
@@ -575,7 +575,7 @@ const srv = http.createServer(createApp({ root, gitRoot, memRoot, bgRoot, remote
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
 const base = "http://127.0.0.1:" + srv.address().port;
 const out = {};
-out.turn = (await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "loose-e2e", text: "go", messages: [], setup: { network: { mode: "full" } } }) })).status;
+out.turn = (await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "auto", project: "loose-e2e", text: "go", messages: [], setup: { network: { mode: "full" } } }) })).status;
 for (let n = 0; n < 200 && !out.result; n++) { const s = await (await fetch(base + "/state?project=loose-e2e&since=0")).json(); if (s.result) out.result = s.result.status; else await new Promise((r) => setTimeout(r, 50)); }
 srv.close();
 const o = { dir: join(root, "repo-e2e"), repo: "ana/shop", base: "main", branch: "coder/repo-e2e", token: "", remote, gitRoot, root };

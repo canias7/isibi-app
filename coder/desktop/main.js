@@ -10,7 +10,7 @@ const { windowBounds } = require("./window-state");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isPageLink, fromAppFrame, mayAllow, mayCheckMedia, isAppPage } = require("./links");
+const { HOME, signinIdOf, isInsideApp, isSafeOutside, whereTo, fromAppFrame, mayAllow, mayCheckMedia, isAppRoute } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
@@ -57,9 +57,11 @@ function createWindow() {
   win.on("closed", () => { win = null; });
 
   // LINKS: the app's own pages (and GitHub's sign-in) stay; everything else opens in the browser.
-  win.webContents.setWindowOpenHandler(({ url }) => { if (isSigninStart(url) || isPageLink(url)) openOutside(url); else if (isInsideApp(url)) win.loadURL(url); else openOutside(url); return { action: "deny" }; });
-  win.webContents.on("will-navigate", (e, url) => { if (isSigninStart(url) || !isInsideApp(url)) { e.preventDefault(); openOutside(url); } });
-  win.webContents.on("will-redirect", (e, url) => { if (!isInsideApp(url)) { e.preventDefault(); openOutside(url); } });
+  // (2026-12-13, the safety audit: links.js whereTo. gofarther.dev also serves pages the AI wrote, under /api/coder/...; those
+  // are never loaded in this window, by window.open, a link or a redirect: they go to the computer's browser, which has no bridge.)
+  win.webContents.setWindowOpenHandler(({ url }) => { if (whereTo(url, "open") === "inside") win.loadURL(url); else openOutside(url); return { action: "deny" }; });
+  win.webContents.on("will-navigate", (e, url) => { if (whereTo(url, "navigate") !== "inside") { e.preventDefault(); openOutside(url); } });
+  win.webContents.on("will-redirect", (e, url, _inPlace, isMainFrame) => { if (whereTo(url, "redirect", isMainFrame === false || e.isMainFrame === false ? false : true) !== "inside") { e.preventDefault(); openOutside(url); } });
 
   // NO INTERNET: a small page with "Try again" instead of a blank window.
   win.webContents.on("did-fail-load", (_e, code, _desc, url, isMain) => {
@@ -248,7 +250,7 @@ let deskTools = null, paneTools = null;
 const termWins = new Map(); // a popped-out terminal's id → its window
 const sendPage = (ch, m) => {
   if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); return; }
-  if (win && !win.isDestroyed() && isAppPage(win.webContents.getURL())) win.webContents.send(ch, m);
+  if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send(ch, m);
 };
 const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win : null), desk: desk(), send: sendPage }));
 const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), send: sendPage,
@@ -315,7 +317,7 @@ app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched
 // to start runs; again when the computer wakes (missed runs). A due run goes to gofarther.dev's own page, which starts it as
 // a new local chat.
 let sched = null;
-const schedPage = () => win && !win.isDestroyed() && isAppPage(win.webContents.getURL());
+const schedPage = () => win && !win.isDestroyed() && isAppRoute(win.webContents.getURL());
 const sc = () => sched || (sched = makeScheduled({
   dataFile: path.join(app.getPath("userData"), "scheduled-tasks.json"), home: os.homedir(), isTrusted: (f) => fold().isTrusted(f),
   deliver: (run) => { if (!schedPage()) return false; win.webContents.send("sched:due", run); return true; },
@@ -338,7 +340,7 @@ ipcMain.handle("sched:event", allowed((o) => sc().fireEvent(o || {})));
 // reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
 // needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.
 let updater = null;
-const sendStatus = (s) => { if (win && !win.isDestroyed() && isAppPage(win.webContents.getURL())) win.webContents.send("update:status", s); };
+const sendStatus = (s) => { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("update:status", s); };
 function upd() {
   if (updater || !app.isPackaged) return updater;
   const { autoUpdater } = require("electron-updater");

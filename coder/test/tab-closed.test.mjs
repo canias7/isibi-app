@@ -126,7 +126,7 @@ test("CD114 wiring: every minute the Worker runs the watch list beside @coder's 
   assert.doesNotMatch(worker, /job\(runWatchedJobs\(/);
   assert.match(worker, /cloudPaused: true \}\);/);
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: modeIn\(body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, start \};/);
+  assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: modeIn\(gloopy && body\.mode === undefined \? "auto" : body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, start \};/);
   assert.match(server, /t\.ended = Date\.now\(\);\n\s+t\.running = false;/);
   assert.match(server, /if \(want && req\.headers\["x-coder-key"\] !== want\) return send\(403, \{ error: "not allowed" \}\);[\s\S]{0,300}if \(url\.pathname === "\/busy" && req\.method === "GET"\) return send\(200, \{ \.\.\.busyState\(turns\), idleMs: Math\.max\(0, Date\.now\(\) - lastAsked\) \}\);/, "after the key check");
 });
@@ -307,7 +307,6 @@ test("CD281 (tool 4, part 3) shell mode on the Worker and the page: a message st
   assert.match(page, /on\('\[data-bg-stop\]', 'click', \(e\) => \{ stopBg\(e\.currentTarget\.dataset\.bgStop, e\.currentTarget\); \}\);/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /\.cd-compose\.is-shell \+ \.cd-shellhint \{ display: block; \}/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.cd-bg-dot \{ animation: none; \} \}/);
 });
 
 test("B21c L-server-48 a machine that took this turn and then restarted (answers 'no job') frees the chat at once, not after the 8-minute grace; one that never took it still shows 'container'", async () => {

@@ -35,9 +35,8 @@ async function coderRepo() {
 }
 
 test("LF2F-1 a finished workflow run's block has Save as command and Save as personal command; a running one doesn't", () => {
-  const i = page.indexOf("function wfHTML(v)");
-  const body = page.slice(i, page.indexOf("async function wfControl", i));
-  assert.match(body, /!live && id \? wfSaveBarHTML\(id\)/);
+  // (The old block's own drawing, wfHTML, was unused and left on 2026-12-13; the chat's line and the panel use these buttons.)
+  assert.doesNotMatch(page, /function wfHTML\(v\)/);
   assert.match(page, /const wfSaveButtons = \(run\) => [^\n]*data-wf-where="project"[^\n]*Save as command[^\n]*data-wf-where="personal"[^\n]*Save as personal command/);
   // (The panel's transcript uses the same buttons.)
   assert.match(page, /data-wf-filter="1">Filter: ' \+ esc\(WF_FILTER_NAMES\[S\.wfFilter \|\| 'all'\]\) \+ '<\/button> ' \+ wfSaveButtons\(o\.run\)/);

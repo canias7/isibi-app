@@ -89,7 +89,7 @@ test("LF2G-3 a workflow that finished after the turn ended: its last view (done)
   assert.ok(shown.some((e) => e.type === "note" && e.wfView && e.wfView.status === "done"), "the done view");
   assert.ok(shown.some((e) => e.type === "wfrun" && e.run === "wf-3"), "the run kept");
   // The page's block draws the newest view of a run, and Save only on a finished one.
-  assert.match(page, /\(!live && id \? wfSaveBarHTML\(id\) : ''\)/);
+  assert.match(page, /const wfSaveButtons = \(run\) =>/); // (the old block's drawing, wfHTML, was unused and left on 2026-12-13)
 });
 
 test("LF2G-4 the wake: a chat not on the background list yet is answered 409 (the machine tries again); a 200 that woke nothing is tried again", async () => {

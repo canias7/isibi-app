@@ -12,13 +12,13 @@ const SHOT = process.env.CD_FILES_SHOT || "";
 
 function logic() {
   const js = read("public/coder.js");
-  const src = js.slice(js.indexOf("const FILES_BOX_ROWS"), js.indexOf("function filesBoxHTML"));
-  return new Function(src + "; return { turnFiles, filesBoxWords };")();
+  const src = js.slice(js.indexOf("  function turnFiles(events, doneIdx) {"), js.indexOf("  // THE FILES A TURN CHANGED, one outlined card"));
+  return new Function(src + "; return { turnFiles };")();
 }
 const w = (id, tool, p, kind, add, del) => [{ type: "bash", id, tool, command: p }, { type: "result", id, code: 0, change: { kind, add, del, lines: [] } }];
 
 test("the files of a turn: writes, edits and a command's files, added up per file", () => {
-  const { turnFiles, filesBoxWords } = logic();
+  const { turnFiles } = logic();
   const ev = [
     { type: "user", text: "old" }, ...w("o", "write", "old.js", "create", 9, 0), { type: "done", text: "x" },
     { type: "user", text: "new" }, ...w("a", "write", "src/a.js", "create", 3, 0), ...w("b", "edit", "src/b.js", "update", 2, 1), ...w("b2", "edit", "src/b.js", "update", 1, 1),
@@ -27,9 +27,6 @@ test("the files of a turn: writes, edits and a command's files, added up per fil
   ];
   const f = turnFiles(ev, ev.length - 1);
   assert.deepEqual(f.map((x) => [x.path, x.kind, x.add, x.del]), [["src/a.js", "create", 3, 0], ["src/b.js", "update", 3, 2], ["src/c.js", "delete", 0, 4]]);
-  assert.equal(filesBoxWords(f), "Changed 3 files");
-  assert.equal(filesBoxWords(f.slice(0, 1)), "Created 1 file");
-  assert.equal(filesBoxWords(f.slice(1, 2)), "Edited 1 file");
   assert.deepEqual(turnFiles(ev, 3).map((x) => x.path), ["old.js"]);
   assert.deepEqual(turnFiles([{ type: "user" }, { type: "done" }], 1), []);
 });

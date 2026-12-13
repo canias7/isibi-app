@@ -155,7 +155,7 @@ test("TK2 the page (2026-12-12, owner): no time or token line over the chat box 
   } finally { await browser.close(); }
 });
 
-test("TK3 the page has no token part over the box (2026-12-12), and keeps its formatter", () => {
+test("TK3 the page has no token part over the box (2026-12-12), nor its unused formatter (2026-12-13)", () => {
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.ok(!page.includes("cd-turntok") && page.includes("function tokensText("));
+  assert.ok(!page.includes("cd-turntok") && !page.includes("function tokensText("));
 });

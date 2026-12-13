@@ -6423,6 +6423,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // person's opt-in, and no disableBypassPermissionsMode in their settings). Claude Code: "Bypass permissions isn't available in
   // cloud sessions".)
   // (Not allowed, it is Manual, never Auto: a local chat asks rather than run unasked.)
+  // (A mode that is missing or not known is Manual, never Auto: coder-perms.mjs normMode, the safety audit 2026-12-13. Gloopy's
+  // turns never carried a mode and ran as Auto with its own checks; that is now said outright where its turn starts.)
   const modeIn = (m) => (LOCAL && m === "bypassPermissions" ? (localInfo && localInfo.bypass === true ? m : "default") : normMode(m));
   const projectDir = (project) => LOCAL_DIR || join(root, project);
   // The setup script's packages are installed as root (this service's own user), never as `dev`.
@@ -6589,7 +6591,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // MARKED RUNNING FIRST, so two requests at once cannot both start.
     // (`mode`: the chat's permission mode, which the owner may change while it runs, /mode; `answers`: the owner's answers
     // to its cards, /answer; `asking`: the card a step waits on.)
-    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
+    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(gloopy && body.mode === undefined ? "auto" : body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
     t.fgMarks = new Set();
     // THE TURN'S STEP TIMES (2026-11-15: where a message's seconds go), handed to the Worker with the result: `timing`.
     t.timing = { got: t.started };

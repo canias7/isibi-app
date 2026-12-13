@@ -1056,6 +1056,31 @@ export function endOnExit(getRunner, proc = process) {
   return endNow;
 }
 
+/**
+ * ONE REQUEST FROM THE DESKTOP APP, ANSWERED WHATEVER HAPPENS (2026-12-13, the audit: the handler awaited the runner's call
+ * with nothing around it, and the process had no handler for a promise nobody caught, so one call that threw ended the
+ * whole runner: "Coder stopped on this computer (exit 1)" in the middle of a turn, its background commands killed with it).
+ * A call that throws is answered 500 with its reason, and the runner goes on.
+ */
+export async function answerCall(runner, m, send) {
+  let r;
+  try { r = runner ? await runner.call(m.method, m.path, m.body) : { status: 503, body: { error: "not ready" } }; }
+  catch (e) { r = { status: 500, body: { error: String((e && e.message) || e).slice(0, 300) } }; }
+  try { send({ type: "reply", id: m.id, ...r }); } catch { /* the app is gone: endOnExit ends this process */ }
+}
+/**
+ * ERRORS NOBODY CAUGHT DO NOT END THE RUNNER: a promise that was rejected with no one waiting, and a network error on a
+ * socket (as Coder's cloud machine keeps running through them, server.mjs), are written to its log and it goes on. Any
+ * other uncaught error still ends it, as before, with the error as the last thing it printed (the app shows that line).
+ */
+export function keepRunning(proc = process, log = console.error) {
+  proc.on("unhandledRejection", (e) => { log("coder-local: an error nobody handled, kept running: " + String((e && (e.stack || e.message)) || e).slice(0, 2000)); });
+  proc.on("uncaughtException", (e) => {
+    if (e && /^E(CONNRESET|PIPE|CONNREFUSED|TIMEDOUT|HOSTUNREACH|NETUNREACH|AI_AGAIN|NOTFOUND)$|^ERR_STREAM|^UND_ERR/.test(String(e.code || ""))) log("coder-local: network error, kept running: " + e.code);
+    else { log(e); proc.exit(1); }
+  });
+}
+
 // RUN BY THE DESKTOP APP: told the folder and the model's address on its IPC channel, then each request.
 if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_RUNNER === "1") {
   if (typeof process.send !== "function") { console.error("coder-local: run only by the desktop app"); process.exit(2); }
@@ -1074,11 +1099,9 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
       return;
     }
     if (m.type === "token" && runner) { runner.renew(m.model); return; }
-    if (m.type === "call") {
-      const r = runner ? await runner.call(m.method, m.path, m.body) : { status: 503, body: { error: "not ready" } };
-      process.send({ type: "reply", id: m.id, ...r });
-    }
+    if (m.type === "call") await answerCall(runner, m, (x) => process.send(x));
   });
+  keepRunning();
   // (Its MCP servers are ended first, as Claude Code stops them when a session ends.)
   // (AND EVERY COMMAND IT STARTED, 2026-12-04, at once and before anything that could wait: when the app's channel closes
   // (the app quit, or crashed), and when the app asks it to end (SIGTERM from Stop or Quit; also SIGINT and SIGHUP).)

@@ -141,8 +141,11 @@ test("CW6 envs.js: a GitHub chat's worktree waits its 30 days; removed with its 
   assert.equal(e.removeFor("local-cccc3"), true);
   assert.equal(git(root, "branch", "--list", "coder/local-cccc3"), "");
   assert.ok(git(bare, "rev-parse", "coder/local-cccc3"), "GitHub keeps it");
-  // (Trusted off the list: the folder list's 50 don't push a chat's worktree out.)
+  // (Trusted off the list: the folder list's 50 don't push a chat's worktree out. Since 2026-12-13 only for a repository
+  // you trusted: a clone alone is not trusted, test/clone-trust-1213.test.mjs.)
   const w4 = await f.clone("ana/shop");
+  assert.equal(w4.trusted, false); assert.equal(f.isTrusted(w4.path), false);
+  assert.equal(f.trust(w4.path), true);
   writeFileSync(path.join(home, "app", "local-folders.json"), "[]");
   assert.equal(f.isTrusted(w4.path), true);
   assert.equal(f.isTrusted(path.join(home, ".coder", "worktrees", "ana__shop", "missing")), false);

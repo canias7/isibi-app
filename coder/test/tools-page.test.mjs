@@ -153,7 +153,7 @@ test("mode switch: one switch under the message box with two named options, Auto
     assert.equal(await page.$("#cdMode"), null);
     assert.equal(await page.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")), "false");
     assert.deepEqual(await page.$$eval("#cdPlanSw .cd-seg", (x) => x.map((y) => [y.textContent, y.classList.contains("is-cur")])), [["Auto", true], ["Plan", false]]);
-    assert.match(await page.getAttribute("#cdPlanSw", "title"), /Auto: each tool does what your Tools page says.*Plan: Coder only looks and makes a plan/);
+    assert.match(await page.getAttribute("#cdPlanSw", "title"), /Auto: each tool does what your Permissions page says.*Plan: Coder only looks and makes a plan/);
     assert.doesNotMatch(await page.textContent("#cdApp, body"), /Accept edits|Auto mode/);
     await page.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
     await page.waitForSelector('#cdPlanSw[aria-checked="true"]');

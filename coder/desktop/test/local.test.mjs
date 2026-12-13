@@ -109,7 +109,8 @@ test("LD6 hard rules in the code: no port, preload on the main frame only, isola
   for (const [n, s] of [["local.js", loc], ["coder-local.mjs", runner]]) assert.equal(/\.listen\(|createServer|node:net|WebSocketServer/.test(s), false, n + " opens no port");
   assert.match(main, /contextIsolation: true, sandbox: true, nodeIntegration: false/);
   assert.equal(/nodeIntegrationInSubFrames/.test(main), false);
-  assert.match(pre, /if \(process\.isMainFrame !== false\) contextBridge\.exposeInMainWorld/);
+  // (And only at one of the app's own addresses by name, 2026-12-13: test/bridge-1213.test.mjs.)
+  assert.match(pre, /if \(process\.isMainFrame !== false && appAddress\(typeof location === "undefined" \? null : location\)\) contextBridge\.exposeInMainWorld/);
   for (const ch of ["local:signin", "local:start", "local:call", "local:stop", "local:envs", "local:envSave", "local:envDelete", "local:settings", "local:setSettings", "local:archived"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", allowed\\('));
   const pkg = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8"));
   assert.ok(pkg.build.files.includes("local.js"));

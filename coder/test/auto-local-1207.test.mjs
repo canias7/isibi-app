@@ -122,7 +122,6 @@ test("AU6 Manual and Plan: no checker call for a helper (Plan's behaviour unchan
 
 test("AU7 the page (2026-12-11): the dropdown offers Plan and Auto, no Manual, and Ctrl/Cmd+Shift+M switches them", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /LOCAL_SWITCH = \[\['default', 'Auto'\], \['plan', 'Plan'\]\]/);
   assert.match(js, /setChatMode\(isLocalChat\(\) \? nextLocalMode\(chatMode\(\)\)/);
   assert.equal(/Claude|Anthropic/.test(js), false, "no vendor names on the page");
 });
@@ -218,7 +217,7 @@ test("AU8 browser (2026-12-11): the dropdown shows Auto; Plan and Auto pick the 
     await p.click("#cdPlanSw");
     const rows = await p.evaluate(() => [...document.querySelectorAll('[data-mdd="cdPlanSw"]')].map((r) => r.textContent.trim()));
     assert.equal(rows.length, 2);
-    assert.match(rows[0], /^Plan/); assert.match(rows[1], /^AutoWorks on its own, following your Tools page/);
+    assert.match(rows[0], /^Plan/); assert.match(rows[1], /^AutoWorks on its own, following your Permissions page/);
     assert.ok(!rows.some((r) => /Manual/.test(r)));
     await p.click('[data-mdd="cdPlanSw"][data-sw="plan"]'); await curIs(p, "plan");
     await sendText(p, "look around");

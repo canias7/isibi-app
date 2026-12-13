@@ -118,7 +118,7 @@ test("CD162 in a real job: after Coder writes a file with eval( and the repo's o
   const base = "http://127.0.0.1:" + srv.address().port;
   try {
     const post = async (p, b) => (await fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) })).json();
-    assert.deepEqual(await post("/turn", { project: "shop-sec1", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-sec1", token: "" }), { ok: true });
+    assert.deepEqual(await post("/turn", { mode: "auto", project: "shop-sec1", text: "go", messages: [], repo: "ana/shop", base: "main", branch: "coder/shop-sec1", token: "" }), { ok: true });
     let st; for (let k = 0; k < 200; k++) { st = await (await fetch(base + "/state?project=shop-sec1&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     assert.equal(st.result.status, "done");
     const tools = seen[1].messages.filter((m) => m.role === "tool");

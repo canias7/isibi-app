@@ -17,7 +17,7 @@ const SHOT = process.env.PERM_SHOT || "";
 
 test("PR1 the page's words: the intro, the four tools, Block, no old Deny heading", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /Exceptions to the Tools page: allow, ask or block one specific command, file or website\./);
+  assert.match(js, /Exceptions to your tool choices: allow, ask or block one specific command, file or website\./);
   assert.match(js, /\['bash', 'Run commands', 'Bash', 'npm test \*'\], \['read', 'Read files', 'Read', '\.\/\.env'\], \['edit', 'Edit files', 'Edit', 'src\/\*\*'\], \['web', 'Websites', 'WebFetch', 'docs\.python\.org'\]/);
   assert.match(js, /const DEC = \[\['allow', 'Allow'\], \['ask', 'Ask'\], \['deny', 'Block'\]\];/);
   assert.doesNotMatch(js, /\['deny', 'Deny', 'never runs'\]/);
@@ -70,7 +70,7 @@ test("PR2 browser: add, move and delete a rule; Other; working folders; trust", 
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "permissions" })));
     await page.waitForSelector(".cd-rules .cd-rules-add");
     const R = ".cd-rules";
-    assert.match(await page.textContent(R), /Exceptions to the Tools page: allow, ask or block one specific command, file or website\./);
+    assert.match(await page.textContent(R), /Exceptions to your tool choices: allow, ask or block one specific command, file or website\./);
     assert.match(await page.textContent(R), /No rules yet/, "a calm empty state");
     assert.equal(await page.$$eval(R + " [data-rules-card]", (x) => x.length), 0);
     assert.deepEqual(await page.$$eval(R + " [data-add-tool] option", (x) => x.map((o) => o.textContent)), ["Run commands", "Read files", "Edit files", "Websites"]);

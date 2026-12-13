@@ -55,6 +55,9 @@ export function darkColor(t, role) {
   // (A strong colour in the middle, an orange dot or a blue button, stays itself on a surface or a line.)
   if (role !== "text" && chroma > 0.35 && l > 0.3 && l < 0.75) return t;
   let L, S = chroma < 0.25 ? Math.min(s, 0.1) : Math.min(s, 0.6);
+  // (The dim layer behind a dialog, a see-through dark grey over the whole page, stays dark, a little stronger: turned
+  // light like other dark surfaces it washed the dark page out to pale grey. The look audit of 2026-12-13.)
+  if (role === "bg" && c.a >= 0.2 && c.a < 0.58 && l < 0.2 && chroma < 0.25) return "rgba(0, 0, 0, " + +Math.min(0.6, c.a + 0.2).toFixed(3) + ")";
   if (role === "bg") {
     // Light surfaces turn dark (white is the page's #262624, tints a step lighter); dark ones (buttons, tooltips) turn light.
     if (l > 0.5) { L = 0.145 + (1 - l) * 0.62; S = Math.min(S, 0.04); } else L = clamp(0.93 - l * 0.45, 0.55, 0.93);

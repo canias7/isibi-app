@@ -328,7 +328,7 @@ test("CD282 (tool 4, docs pass 2) what persists between commands, as in Claude C
     const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
     // (Bash's startup file under bash: CODER_SHELL=bash. Since pass 9 a machine with zsh runs commands in zsh, as Claude Code's
     // cloud machine does, and zsh reads ~/.zshrc: below.)
-    assert.equal((await post("/turn", { project: "shop-snap", text: "go", messages: [], setup: { vars: { CODER_ENV_FILE: "~/env.sh", CODER_SHELL: "bash" } } })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project: "shop-snap", text: "go", messages: [], setup: { vars: { CODER_ENV_FILE: "~/env.sh", CODER_SHELL: "bash" } } })).status, 200);
     let st; for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=shop-snap&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     const out = st.events.find((e) => e.type === "result" && e.id === "s1").output;
     assert.equal(out, "hi from an alias\nhello you\nmytool ran\nno-completion\nfrom-env-file", out);
@@ -337,7 +337,7 @@ test("CD282 (tool 4, docs pass 2) what persists between commands, as in Claude C
     if (existsSync("/usr/bin/zsh") || existsSync("/bin/zsh")) {
       await writeFile(join(home, ".zshrc"), "echo 'Welcome!'\nalias hi='echo hi from an alias'\ngreet() { echo \"hello $1\"; }\n_comp_x() { :; }\nexport PATH=\"$HOME/tools:$PATH\"\n");
       n = 0;
-      assert.equal((await post("/turn", { project: "shop-snapz", text: "go", messages: [], setup: { vars: { CODER_ENV_FILE: "~/env.sh" } } })).status, 200);
+      assert.equal((await post("/turn", { mode: "auto", project: "shop-snapz", text: "go", messages: [], setup: { vars: { CODER_ENV_FILE: "~/env.sh" } } })).status, 200);
       for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=shop-snapz&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
       const outZ = st.events.find((e) => e.type === "result" && e.id === "s1").output;
       assert.equal(outZ, "hi from an alias\nhello you\nmytool ran\nno-completion\nfrom-env-file", outZ);
@@ -362,7 +362,7 @@ test("CD283 (tool 4, docs pass 2) the owner moves a running command to the backg
   let pid = 0;
   try {
     assert.deepEqual(await (await post("/bgmove", { project: "shop-move" })).json(), { ok: false, why: "no command of Coder's is running now" });
-    assert.equal((await post("/turn", { project: "shop-move", text: "go", messages: [] })).status, 200);
+    assert.equal((await post("/turn", { mode: "auto", project: "shop-move", text: "go", messages: [] })).status, 200);
     for (let i = 0; i < 100 && !existsSync(join(root, "shop-move", "pid.txt")); i++) await new Promise((ok) => setTimeout(ok, 50));
     await new Promise((ok) => setTimeout(ok, 200));
     assert.deepEqual(await (await post("/bgmove", { project: "shop-move" })).json(), { ok: true });
@@ -411,7 +411,7 @@ test("CD284 (tool 4, docs pass 2) the environment's BASH_DEFAULT_TIMEOUT_MS and 
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = "http://127.0.0.1:" + srv.address().port;
   try {
-    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "shop-lost", text: "go", messages: [], background: [{ id: "job1", desc: "Start the dev server" }, { id: "nope" }] }) });
+    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "auto", project: "shop-lost", text: "go", messages: [], background: [{ id: "job1", desc: "Start the dev server" }, { id: "nope" }] }) });
     let st; for (let i = 0; i < 100; i++) { st = await (await fetch(base + "/state?project=shop-lost&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     assert.ok(st.events.some((e) => e.type === "note" && e.text === "Coder's machine was restarted before background work reported back: \"Start the dev server\". It is not running any more."));
     assert.ok(seen[0].messages.some((m) => m.role === "user" && m.content.includes("(task job1). That work is lost")));
@@ -445,7 +445,7 @@ test("CD285 (tool 4, changelog pass) Claude Code's later Bash fixes in Coder: a 
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = "http://127.0.0.1:" + srv.address().port;
   try {
-    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "shop-prog", text: "go", messages: [] }) });
+    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "auto", project: "shop-prog", text: "go", messages: [] }) });
     let got = null, st;
     for (let i = 0; i < 80; i++) { st = await (await fetch(base + "/state?project=shop-prog&since=0")).json(); if (st.progress && st.progress.lines.length >= 3) got = got || st.progress; if (st.result) break; await new Promise((ok) => setTimeout(ok, 100)); }
     assert.ok(got && got.lines.every((l) => /^line \d$/.test(l)) && got.lines.length <= 5, JSON.stringify(got));

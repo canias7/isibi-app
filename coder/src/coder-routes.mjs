@@ -233,7 +233,8 @@ import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, GITHUB_ROWS, cleanToolChoices, chan
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
-import { localChatMeta, saveLocalTurn, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
+import { localChatMeta, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
+import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handlePluginRoutes, sharedGuide, ownerSkills, ownerPluginParts, readCardStates, autoUpdatePlugins, feedbackOff } from "./coder-plugins.mjs";
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
@@ -2318,9 +2319,20 @@ export async function handleCoder(request, env, ctx, deps) {
   if (meta.where === "local") {
     if (action === "local-save" && request.method === "POST") {
       let b = {}; try { b = await request.json(); } catch { b = {}; }
-      const next = await saveLocalTurn(bucket, uid, meta, b, { maxEvents: MAX_EVENTS });
-      await saveMeta(bucket, uid, next);
-      return json({ ok: true, project: next });
+      // (2026-12-13, the audit's data-loss fixes. The steps: a failed read of the stored ones fails this save (503, the page
+      // sends it again) and never writes over them. The chat's record: read again at the moment of writing and only the
+      // fields a save owns are changed on it (localTurnMeta), with a conditional write, so a rename, a mode, an archive or a
+      // goal set while this save ran, every 3 seconds during a turn, is kept.)
+      try {
+        const now = Date.now();
+        await saveLocalTurn(bucket, uid, meta, b, { maxEvents: MAX_EVENTS, now });
+        const r = await updateJson(bucket, keyOf(uid, id, "meta.json"), (cur) => (cur && typeof cur === "object" && cur.where === "local" ? localTurnMeta(cur, b, now) : undefined));
+        if (!r.value) return json({ error: "not found" }, 404);
+        return json({ ok: true, project: r.value });
+      } catch (e) {
+        if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503);
+        throw e;
+      }
     }
     if (!action && request.method === "GET") return json({ ok: true, project: meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), messages: await getJson(bucket, keyOf(uid, id, "messages.json"), []), queue: [] });
     // (What each local turn takes from the account, as a cloud turn does: the Tools page's choices and the permission rules.)

@@ -13,7 +13,7 @@ Read opens a file in your project and shows it to Coder with line numbers, the w
 
 ### Text files
 
-- A whole file comes at once when it fits: up to about 100,000 characters. CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS in the environment (or a repository's settings) changes this, in tokens of about 4 characters.
+- A whole file comes at once when it fits: up to about 100,000 characters. CODER_FILE_READ_MAX_OUTPUT_TOKENS in the environment (or a repository's settings) changes this, in tokens of about 4 characters.
 
 - A bigger file comes in parts. The first part ends with a note, such as [PARTIAL view: lines 1-1111 of 1561 (about 90 KB of 127 KB). Read more with offset 1112 and limit 450. …], and Coder reads on before it answers.
 
@@ -219,7 +219,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ### Settings and hooks
 
-- In the gear's menu, Settings: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, refusing instead of asking, turning Auto mode off, and Auto mode's rules.
+- In Settings (the gear at the bottom of the sidebar), under General: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, refusing instead of asking, turning Auto mode off, and Auto mode's rules.
 
 - Hooks are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.
 
@@ -239,7 +239,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### Adding one
 
-- In the gear's menu, Connectors. Discover lists ready ones (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more), and Add takes any MCP server's address.
+- In the sidebar, Plugins, then the Connectors tab. Discover lists ready ones (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more), and Add takes any MCP server's address.
 
 - Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.
 
@@ -301,4 +301,4 @@ Coder doesn't get every tool's full instructions at the start of a chat. Some to
 
 - A deny rule on ToolSearch, or ToolSearch(*), turns it off too. With it off, a request carries at most 350 tools, Grok's limit.
 
-- CODER_MAX_MCP_DESCRIPTION_LENGTH (or CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH in a repository's settings) sets how much of a connector tool's description Coder gets. Without it: 4,096 characters at the start, 16,384 once loaded.
+- CODER_MAX_MCP_DESCRIPTION_LENGTH (also in a repository's settings) sets how much of a connector tool's description Coder gets. Without it: 4,096 characters at the start, 16,384 once loaded.

@@ -29,7 +29,9 @@ export const MODES = ["auto", "acceptEdits", "plan", "default"];
 export const MODE_NAMES = { auto: "Auto", acceptEdits: "Accept edits", plan: "Plan", default: "Manual" };
 /** The menu's lines (the Claude app's, with Coder's name). */
 export const MODE_INFO = { auto: "Coder handles permission decisions", acceptEdits: "Automatically accept all file edits", plan: "Create a plan before making changes", default: "Ask before edits and commands" };
-export function normMode(m) { return MODES.includes(m) ? m : "auto"; }
+// (AN UNKNOWN OR MISSING MODE IS MANUAL, the safety audit 2026-12-13: it used to count as Auto, the loosest ordinary mode, so a
+// lost, old or misspelled value quietly took the prompts away. Now it asks before edits and commands.)
+export function normMode(m) { return MODES.includes(m) ? m : "default"; }
 
 // ── CLAUDE CODE'S SAFE OPTIONS ───────────────────────────────────────────────
 // Each option's kind: "none" (no value), "string", "number", "char", "{}" (xargs -I's), "EOF".
@@ -2457,11 +2459,11 @@ export const shownTool = (name) => {
 };
 /** The GitHub connector's tools as the Connectors page names them. */
 export const GITHUB_SHOWN = Object.freeze({ push_branch: "Push branch", pull_request: "Create pull request", pull: "Pull from GitHub", pr_read: "Read pull request", pr_update: "Update pull request", pr_comments: "Post review comments", reply_review: "Reply to a review comment", auto_fix: "Auto-fix", review: "Review" });
-const pageOf = (name) => (/^mcp__github__/.test(String(name || "")) ? "Connectors page (GitHub)" : "Tools page");
-export const toolChoiceAskWhy = (name) => /^mcp__github__/.test(String(name || "")) ? "Your " + pageOf(name) + " says to ask before Coder uses " + shownTool(name) + "." : "Your Tools page says to ask before Coder uses " + shownTool(name) + ".";
-export const toolChoiceDenied = (name) => "Permission to use " + shownTool(name) + " has been denied: " + shownTool(name) + " is set to Never on your Tools page.";
+const pageOf = (name) => (/^mcp__github__/.test(String(name || "")) ? "Connectors page (GitHub)" : "Permissions page");
+export const toolChoiceAskWhy = (name) => /^mcp__github__/.test(String(name || "")) ? "Your " + pageOf(name) + " says to ask before Coder uses " + shownTool(name) + "." : "Your Permissions page says to ask before Coder uses " + shownTool(name) + ".";
+export const toolChoiceDenied = (name) => "Permission to use " + shownTool(name) + " has been denied: " + shownTool(name) + " is set to Never on your Permissions page.";
 /** The system message's line for the tools the Tools page set to Never, so Coder names the right place when it says why. */
-export const pageNeverWords = (names) => "The owner set these tools to Never on their Tools page, so they are not available here: " + names.join(", ") + ". If the task needs one, say it is set to Never on the owner's Tools page (not a permission rule) and that they can change it there.";
+export const pageNeverWords = (names) => "The owner set these tools to Never on their Permissions page, so they are not available here: " + names.join(", ") + ". If the task needs one, say it is set to Never on the owner's Permissions page (not a permission rule) and that they can change it there.";
 /** Whether this rule is one the Tools page added (coder-toolchoices.mjs `ruled`), not one the owner or repository wrote. */
 export const pageMadeRule = (rules, rule) => !!(rules && rules.toolChoices && Array.isArray(rules.toolChoices.ruled) && typeof rule === "string" && rules.toolChoices.ruled.includes(rule));
 /** The rules without those the Tools page added. */

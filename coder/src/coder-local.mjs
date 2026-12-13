@@ -18,6 +18,7 @@ import { chatKind } from "../container/chat-kind.mjs";
 import { hiddenByLocal } from "../container/mcp-endpoint.mjs";
 import { jobConnectors, mcpCallFor, readConnectors, refreshChanged } from "./coder-mcp.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
+import { getJson, putJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 
 /**
  * The chat's record with the connectors of the account plugins this computer turned off (`off`: their short names) added to
@@ -37,8 +38,10 @@ const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i 
 const same = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const err = (message, status) => json({ error: { message } }, status);
-const getJson = async (bucket, k, d) => { try { const o = await bucket.get(k); return o ? JSON.parse(await o.text()) : d; } catch { return d; } };
-const putJson = (bucket, k, v) => bucket.put(k, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
+// (getJson, putJson, updateJson: coder-store.mjs since 2026-12-13. This file's own getJson answered "empty" for any failed read,
+// and the saves below then wrote over what was stored. A failed read now fails the request: storageDown.)
+/** A storage failure as an answer (503, plain words); anything else is thrown on. */
+const storageDown = (e) => { if (e instanceof StoreError) return err(STORE_TROUBLE, 503); throw e; };
 
 export const DESKTOP_PATH = "/api/coder/desktop/register";
 export const DESKTOP_HEADER = "x-coder-desktop";
@@ -90,9 +93,11 @@ export async function handleDesktopRegister(request, env, deps) {
   if (!INSTALL_ID.test(install)) return err("bad install", 400);
   const credential = await desktopCredential(env, who.user.id, install);
   if (!credential) return err("Coder's server is not set up for the desktop app", 503);
-  const list = (await getJson(bucket, installsKey(who.user.id), [])).filter((x) => x && x.id !== install);
   const computer = String(body.computer || "").slice(0, 80);
-  await putJson(bucket, installsKey(who.user.id), [{ id: install, computer, at: Date.now() }, ...list].slice(0, MAX_INSTALLS));
+  // (The list as it is now, with this install first: a failed read refuses the sign-in, so the other computers' installs are
+  // never dropped; two computers signing in at once both stay. 2026-12-13.)
+  try { await updateJson(bucket, installsKey(who.user.id), (list) => [{ id: install, computer, at: Date.now() }, ...(Array.isArray(list) ? list : []).filter((x) => x && x.id !== install)].slice(0, MAX_INSTALLS), { fallback: [] }); }
+  catch (e) { return storageDown(e); }
   return json({ ok: true, credential });
 }
 
@@ -100,10 +105,21 @@ export async function handleDesktopRegister(request, env, deps) {
 async function takeCall(env, bucket, uid, now) {
   const day = new Date(now).toISOString().slice(0, 10);
   const cap = Number(env && env.CODER_LOCAL_CALLS_DAY) > 0 ? Number(env.CODER_LOCAL_CALLS_DAY) : LOCAL_CALLS_DAY;
-  const c = await getJson(bucket, callsKey(uid, day), { n: 0 });
-  if ((Number(c.n) || 0) >= cap) return false;
-  await putJson(bucket, callsKey(uid, day), { n: (Number(c.n) || 0) + 1 });
-  return true;
+  // (2026-12-13: counted with a conditional write, so calls made at the same moment by helpers and other chats are each
+  // counted; a count that cannot be read throws (the call is refused, never counted from zero again).)
+  const key = callsKey(uid, day), count = (c) => Number(c && c.n) || 0;
+  let ok = true;
+  const step = (c) => { ok = count(c) < cap; return ok ? { ...(c && typeof c === "object" && !Array.isArray(c) ? c : {}), n: count(c) + 1 } : undefined; };
+  try { await updateJson(bucket, key, step, { fallback: { n: 0 }, tries: 8 }); }
+  catch (e) {
+    if (!(e instanceof StoreError) || e.code !== "busy") throw e;
+    // So many calls at once that the count kept moving: count this one without the check rather than refuse it.
+    const c = await getJson(bucket, key, { n: 0 });
+    if (count(c) >= cap) return false;
+    await putJson(bucket, key, { ...(c && typeof c === "object" && !Array.isArray(c) ? c : {}), n: count(c) + 1 });
+    return true;
+  }
+  return ok;
 }
 
 /** `POST /api/coder/model` from a local chat's runner (X-Coder-Desktop): one AI call, with the server's key added here. */
@@ -118,11 +134,14 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   const who = await signedIn(request, env, deps);
   if (who.res) return who.res;
   const uid = who.user.id;
-  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
+  // (A storage read that fails is "try again" (503, which the runner's model calls retry), never "not the desktop app".)
   const chat = String(request.headers.get("x-coder-local-chat") || "");
-  if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
-  const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
-  if (!meta || meta.where !== "local") return err("not a local chat", 403);
+  try {
+    if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
+    if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
+    const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
+    if (!meta || meta.where !== "local") return err("not a local chat", 403);
+  } catch (e) { return storageDown(e); }
   if (Number(request.headers.get("content-length")) > MODEL_BODY_MAX) return err("that AI call is too large", 413);
   const text = await request.text();
   if (text.length > MODEL_BODY_MAX) return err("that AI call is too large", 413);
@@ -131,7 +150,9 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   if (!req || typeof req !== "object" || Array.isArray(req)) return err("that AI call could not be read", 400);
   const models = new Set([...CODER_MODELS.map((m) => m.id), coderModel(env)]);
   if (!models.has(String(req.model || ""))) return err("not one of Coder's models", 403);
-  if (!(await takeCall(env, bucket, uid, now))) return err("You have used today's local AI calls. Try again tomorrow.", 429);
+  let left;
+  try { left = await takeCall(env, bucket, uid, now); } catch (e) { return storageDown(e); }
+  if (!left) return err("You have used today's local AI calls. Try again tomorrow.", 429);
   req.prompt_cache_key = await cacheKeyFor(uid + "/" + chat);
   let r;
   try { r = await fetchFn(CODER_ENDPOINT, { method: "POST", body: JSON.stringify(req), headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
@@ -157,10 +178,13 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   const who = await signedIn(request, env, deps);
   if (who.res) return who.res;
   const uid = who.user.id;
-  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
   const chat = String(request.headers.get("x-coder-local-chat") || "");
-  if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
-  const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
+  let meta = null;
+  try {
+    if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
+    if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
+    meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
+  } catch (e) { return storageDown(e); }
   if (!meta || meta.where !== "local") return err("not a local chat", 403);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
@@ -209,23 +233,57 @@ export const LOCAL_REFUSED = { has: (a) => !LOCAL_ALLOWED.has(String(a || "")) }
 export const livesOn = (meta) => "This chat lives on " + (meta.computer || "another computer") + ". Open it in the desktop app there to continue.";
 
 /** POST /projects/<id>/local-save `{ events, messages, title }`: the page saves a local turn's steps, as cloud chats keep theirs. */
+// (2026-12-13, the audit's "chat history wipe": the stored steps are read with coder-store's getJson, which throws when the
+// read fails, and written back with updateJson (only if the file is still as it was read). A save whose read fails throws
+// and the route answers 503: the page sends the same steps again. Before, a failed read counted as "no steps yet" and the
+// file was written over with only the new ones.)
+// (`again: true`: the page is sending a save again because it never saw the first one answered. The steps at the front of
+// the batch that the stored list already ends with are not added twice: all of them when the first copy did arrive, the
+// first part when a later save carries an unanswered one in front of its own.)
+function notYetStored(was, add) {
+  const a = add.map((e) => JSON.stringify(e)), w = was.slice(-a.length).map((e) => JSON.stringify(e));
+  for (let n = Math.min(a.length, w.length); n > 0; n--) {
+    let same = true;
+    for (let i = 0; i < n && same; i++) same = w[w.length - n + i] === a[i];
+    if (same) return add.slice(n);
+  }
+  return add;
+}
 export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000, now = Date.now() } = {}) {
   const k = (f) => "coder/" + uid + "/" + meta.id + "/" + f;
   // (`replace`: the chat's whole list of steps, after /rewind's Restore chat, 2026-12-02; otherwise the turn's, added at the end.)
   const replace = body.replace === true;
+  const again = body.again === true;
+  const append = (add) => updateJson(bucket, k("events.json"), (was) => { const old = Array.isArray(was) ? was : [], more = again ? notYetStored(old, add) : add; return more.length ? [...old, ...more].slice(-maxEvents) : undefined; }, { fallback: [] });
   // STEPS SAVED AS THE TURN GOES (2026-12-04, `partial: true`): the page sends a running turn's new steps every few seconds,
   // so leaving, reloading or closing the app mid-turn keeps what was done so far. Only the steps are added (and the title of
   // a chat that has none): the conversation, the turn count and the rest wait for the turn's end.
   if (body.partial === true && !replace) {
     const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
-    if (add.length) { const was = await getJson(bucket, k("events.json"), []); await putJson(bucket, k("events.json"), [...(Array.isArray(was) ? was : []), ...add].slice(-maxEvents)); }
+    if (add.length) await append(add);
+    return localTurnMeta(meta, body, now);
+  }
+  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(replace ? -maxEvents : 0, replace ? undefined : 2000) : [];
+  if (replace) await putJson(bucket, k("events.json"), events.slice(-maxEvents));
+  else await append(events);
+  if (Array.isArray(body.messages)) await putJson(bucket, k("messages.json"), body.messages.filter((m) => m && typeof m === "object").slice(-2000));
+  return localTurnMeta(meta, body, now);
+}
+
+/**
+ * The chat's record after a local save, from the record AS IT IS NOW (`meta`) and the save's body. Only the fields a save
+ * owns are changed (the first title, the turn's name, context, goal, turn mark, folder, turn count, status, time), so the
+ * route can apply it to a freshly read record and keep a rename, a mode, an archive or a goal set while the save ran.
+ * Nothing is read or written here.
+ */
+export function localTurnMeta(meta, body, now = Date.now()) {
+  if (body.partial === true && body.replace !== true) {
     const t = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
     return { ...meta, title: t, convoEnded: undefined, at: now };
   }
-  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(replace ? -maxEvents : 0, replace ? undefined : 2000) : [];
-  const old = replace ? [] : await getJson(bucket, k("events.json"), []);
-  await putJson(bucket, k("events.json"), [...(Array.isArray(old) ? old : []), ...events].slice(-maxEvents));
-  if (Array.isArray(body.messages)) await putJson(bucket, k("messages.json"), body.messages.filter((m) => m && typeof m === "object").slice(-2000));
+  // (A save sent again whose first copy did reach the record, by its `saveId`: the record stays as it is.)
+  const saveId = typeof body.saveId === "string" && /^[\w-]{6,64}$/.test(body.saveId) ? body.saveId : "";
+  if (body.again === true && saveId && meta.lastSave === saveId) return meta;
   const title = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
   // THE NAME THE TURN GAVE THE CHAT (2026-12-03 e: a local chat's plan named it, the note said so, but the header kept the
   // first message): as a cloud turn's are taken (coder-routes.mjs, hookTitle and planTitle): a hook's or /rename's name is
@@ -245,7 +303,7 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   // WHERE THE TURN'S COMMANDS LEFT OFF (2026-12-08, the owner: "match Claude Code"), kept as a cloud turn's `cwd` is and sent
   // with the next local turn: a chat inside a worktree comes back to it, isolated, after a reload or a resume. `null` clears it.
   const cwdNow = body.cwd === null ? { cwd: undefined } : typeof body.cwd === "string" && /^(\/|[A-Za-z]:[\\/])/.test(body.cwd) && body.cwd.length <= 1000 ? { cwd: body.cwd } : {};
-  const out = { ...meta, title, ...named, ...ctx, ...goal, ...turnAt, ...cwdNow, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
+  const out = { ...meta, title, ...named, ...ctx, ...goal, ...turnAt, ...cwdNow, ...(saveId ? { lastSave: saveId } : {}), turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
   // (Coder has no end_conversation since 2026-12-08: an old chat's convoEnded mark is dropped, and never locks it.)
   delete out.convoEnded;
   return out;

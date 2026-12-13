@@ -219,7 +219,7 @@ test("CD383c on a real machine: the owner's hooks and the repository's .coder/se
   await new Promise((r) => srv.listen(0, r));
   const base = "http://127.0.0.1:" + srv.address().port;
   try {
-    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "hk-test1", text: "clean and greet", messages: [], hooks: account }) });
+    await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "auto", project: "hk-test1", text: "clean and greet", messages: [], hooks: account }) });
     let st;
     for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=hk-test1&since=0")).json(); if (st.result) break; await new Promise((r) => setTimeout(r, 100)); }
     const last = seen.at(-1).messages;

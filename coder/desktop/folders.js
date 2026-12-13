@@ -22,6 +22,26 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   const claimFile = paths.join(paths.dirname(file), "local-worktrees.json");
   const readClaims = () => { try { const v = JSON.parse(fs.readFileSync(claimFile, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
   const writeClaims = (c) => { try { const keys = Object.keys(c); for (const k of keys.slice(0, Math.max(0, keys.length - 2000))) delete c[k]; fs.writeFileSync(claimFile, JSON.stringify(c)); } catch { /* not kept */ } };
+  // THE REPOSITORIES YOU TRUSTED (the safety audit, 2026-12-13), beside the folder list: userData/local-repos.json. A GitHub
+  // repository the app clones used to be trusted with no question, so its own .coder/settings.json hooks ran on the first
+  // message. Now a clone is trusted only once its repository is here, which happens when the page's "Trust this folder?"
+  // question is answered yes for one of its copies (trust() below); later chats in the same repository don't ask again, as a
+  // picked folder doesn't. STARTED FROM WHAT WAS ALREADY IN USE: the first time this file is read, the repositories of the
+  // copies on the folder list and of the copies chats took are put in it, so chats from before keep working.
+  const repoFile = paths.join(paths.dirname(file), "local-repos.json");
+  const repoKey = (r) => String(r || "").toLowerCase();
+  const wtRepo = (p) => { const m = /^([A-Za-z0-9-]+)__([A-Za-z0-9_.-]+)$/.exec(paths.basename(paths.dirname(String(p || ""))) || ""); return m && home && paths.dirname(paths.dirname(p)) === paths.join(home, ".coder", "worktrees") ? m[1] + "/" + m[2] : ""; };
+  const readRepos = () => {
+    try { const v = JSON.parse(fs.readFileSync(repoFile, "utf8")); if (v && typeof v === "object" && !Array.isArray(v)) return v; } catch { /* not there yet, or not readable */ }
+    if (fs.existsSync(repoFile)) return {};
+    const v = {};
+    for (const x of read()) if (x.trusted === true && x.worktree === true && typeof x.repo === "string" && repoName(x.repo)) v[repoKey(x.repo)] = Date.now();
+    for (const k of Object.keys(readClaims())) { const r = wtRepo(k); if (r) v[repoKey(r)] = Date.now(); }
+    writeRepos(v);
+    return v;
+  };
+  const writeRepos = (v) => { try { fs.mkdirSync(path.dirname(repoFile), { recursive: true }); fs.writeFileSync(repoFile, JSON.stringify(v)); } catch { /* not kept */ } };
+  const repoTrusted = (r) => !!r && Object.prototype.hasOwnProperty.call(readRepos(), repoKey(r));
   // The app's GitHub read token for one repository, as git's environment: { env, why }.
   const authEnv = async (name, auth) => {
     let a = null;
@@ -45,8 +65,14 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     trust(p) {
       const list = read(), x = list.find((y) => y.path === p);
       if (!x || (home && p === home) || folderProblem(p, { home, paths })) return false;
-      x.trusted = true; write(list); return true;
+      x.trusted = true; write(list);
+      // (A copy of a GitHub repository the app cloned: its repository is trusted from here on. 2026-12-13.)
+      const r = wtRepo(p);
+      if (r) { const v = readRepos(); v[repoKey(r)] = Date.now(); writeRepos(v); }
+      return true;
     },
+    /** Did the person say yes to "Trust this folder?" for a copy of this GitHub repository (owner/repo)? */
+    repoTrusted: (r) => repoTrusted(repoName(r)),
     // A CHAT WITH NO FOLDER (2026-12-10; the reference app starts a local session with "Choose folder" left empty): a fresh,
     // empty folder of its own under ~/.coder/chats/, made here (never a path the page gives) and trusted, so the chat works
     // there. A folder can still be added later (Add folder). Not the home folder: that can't be trusted.
@@ -115,8 +141,11 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       catch { try { fs.rmSync(wt, { recursive: true, force: true }); } catch { /* nothing made */ } return { error: "This chat's copy of the repository could not be made." }; }
       const rp = real(wt);
       if (folderProblem(rp, { home, paths })) return { error: "The repository's folder can't be used." };
-      write([{ path: rp, trusted: true, at: now, repo: name, worktree: true }, ...read().filter((x) => x.path !== rp)]);
-      return { ...view({ path: rp, trusted: true }), repo: name, branch: want || "", ...(def ? { defaultBranch: def } : {}), worktree: true, ...(note ? { note } : {}) };
+      // (NOT TRUSTED BY BEING CLONED, 2026-12-13: only when its repository was trusted before; otherwise the page asks
+      // "Trust this folder?" for it, listing what its settings would run, exactly as for a folder you pick.)
+      const ok = repoTrusted(name);
+      write([{ path: rp, trusted: ok, at: now, repo: name, worktree: true }, ...read().filter((x) => x.path !== rp)]);
+      return { ...view({ path: rp, trusted: ok }), repo: name, branch: want || "", ...(def ? { defaultBranch: def } : {}), worktree: true, ...(note ? { note } : {}) };
     },
     // THE BRANCH CONTROL'S LIST (2026-12-11): GitHub's branches of the repository (git ls-remote with the same read token), the
     // default branch first. → { branches, defaultBranch } or { error }.
@@ -195,8 +224,9 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     },
     forget(p) { write(read().filter((x) => x.path !== p)); return true; },
     // (Phase 2: a Local chat starts only in a folder on the list, trusted, still there, and never the home folder.)
-    // (A chat's own worktree of a repository, made by clone above, stays trusted when it has left the list's 50.)
-    isTrusted(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && (read().some((x) => x.path === p && x.trusted === true) || (!!this.worktreeInfo(p) && real(p) === p && fs.existsSync(paths.join(p, ".git")) && !folderProblem(p, { home, paths }))); },
+    // (A chat's own worktree of a repository, made by clone above, stays trusted when it has left the list's 50, but only
+    // when its repository is one you trusted: being under ~/.coder/worktrees is not enough. 2026-12-13.)
+    isTrusted(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && (read().some((x) => x.path === p && x.trusted === true) || (!!this.worktreeInfo(p) && repoTrusted(this.worktreeInfo(p).repo) && real(p) === p && fs.existsSync(paths.join(p, ".git")) && !folderProblem(p, { home, paths }))); },
     // CHECKED WHEN THE FOLDER IS CHOSEN (2026-12-03): why a Local chat can't work in it ("" when it can), the same checks the
     // runner makes (container/server.mjs localDirProblem), so a refusal shows in the trust dialog, not on the first message.
     // No check of the folder's parent: on this computer the folder itself is the project (the cloud's /work check is not
