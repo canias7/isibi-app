@@ -8,6 +8,19 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Privacy Policy and Terms pages
+
+Google's sign-in screen needs a public Privacy Policy and Terms of Service before
+Google sign-in can be opened to everyone. Two plain pages now exist, no sign-in
+needed: gofarther.dev/privacy and gofarther.dev/terms. They say, in plain words,
+how sign-in works, what is stored, that prompts go to a third-party AI model
+provider, that GitHub is only used when you connect it, no selling data, no ads,
+and that the service is as-is and may change. The sign-in card's small line at the
+bottom now links to both. The contact line is a placeholder ("see the support email
+on gofarther.dev") because there is no public support email yet.
+**Please read both pages and change anything you want** (file:
+coder/src/coder-legal.mjs). Tests: coder/test/legal-1213.test.mjs.
+
 ## 2026-12-13: Memory moved to the sidebar; GitHub left Settings
 
 - You asked: "put memory in left side bar instead of settings". Memory is now an item in the left sidebar, right under

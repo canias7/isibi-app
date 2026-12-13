@@ -91,7 +91,7 @@ test("SO5: the card: Apple only on a Mac, Google and GitHub everywhere, the new 
   assert.match(js, /'Continue with email'/);
   assert.match(html, /New here\? Signing in makes your account\./);
   assert.match(html, /We’ll email you a code\./);
-  assert.match(html, /By continuing, you agree to the Terms and Privacy Policy\./);
+  assert.match(html.replace(/<[^>]+>/g, ''), /By continuing, you agree to the Terms and Privacy Policy\./);
   assert.match(auth, /sendCode, verifyCode, oauthStart, oauthClaim/);
   assert.doesNotMatch(html + js, /Claude|Anthropic/);
 });

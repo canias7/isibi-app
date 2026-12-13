@@ -2,6 +2,7 @@
 // (owner: "just dont use cloudfare for the vm … live the worker there"): chats run in the desktop app's Local mode.
 import { DOWNLOADS } from "./src/coder-downloads.mjs";
 import { handleDesktopDownload, isDesktopDownload } from "./src/coder-desktop-dl.mjs";
+import { handleLegal, isLegalPath } from "./src/coder-legal.mjs";
 import { serveMarketplace, MARKETPLACE_PATH } from "./src/gofarther-marketplace.mjs";
 import { handleCoder } from "./src/coder-routes.mjs";
 import { authUser } from "./src/coder-auth.mjs";
@@ -134,6 +135,9 @@ export default {
     } else if (url.pathname === MARKETPLACE_PATH && (request.method === "GET" || request.method === "HEAD")) {
       // CODER'S OWN PLUGIN MARKETPLACE (owner, 2026-12-09): the Plugins page's default marketplace.
       res = serveMarketplace(request);
+    } else if (isLegalPath(url.pathname)) {
+      // THE PRIVACY POLICY AND TERMS (2026-12-13, src/coder-legal.mjs): public, for Google's sign-in consent screen.
+      res = handleLegal(request, url.pathname);
     } else if (isDesktopDownload(url.pathname)) {
       // THE DESKTOP APP FROM OUR OWN ADDRESS (owner, 2026-12-10, src/coder-desktop-dl.mjs): /download, the latest-redirects
       // and the installers streamed from storage, so GitHub never shows in the link or the download bar.

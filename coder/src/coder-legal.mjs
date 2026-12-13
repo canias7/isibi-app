@@ -1,0 +1,72 @@
+/**
+ * THE PRIVACY POLICY AND TERMS OF SERVICE (2026-12-13): two plain public pages, /privacy and /terms, that Google's
+ * sign-in consent screen links to. No sign-in, no scripts, the app's light look with system fonts.
+ */
+export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "terms" });
+export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
+
+const UPDATED = "Last updated: 2026-12-13";
+const CONTACT = "Contact: see the support email on gofarther.dev";
+
+function page(title, body) {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} - Go Farther</title>
+<style>body{margin:0;background:#faf9f7;color:#1f1e1d;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:680px;margin:0 auto;padding:40px 16px 64px}h1{font-size:28px;font-weight:600;margin:0 0 4px}
+h2{font-size:18px;font-weight:600;margin:28px 0 6px}p,li{color:#3d3c3a}.upd{color:#6b7280;font-size:14px;margin:0 0 24px}
+a{color:#1f1e1d}.back{display:inline-block;margin-bottom:24px;font-size:14px;color:#6b7280}ul{padding-left:20px}</style></head>
+<body><main><a class="back" href="https://gofarther.dev/">&larr; Back to gofarther.dev</a>
+<h1>${title}</h1><p class="upd">${UPDATED}</p>
+${body}
+<h2>Contact</h2><p>${CONTACT}</p>
+</main></body></html>`;
+}
+
+const PRIVACY = page("Privacy Policy", `
+<p>This page explains what Go Farther (gofarther.dev, including its desktop and phone apps) collects and what it does with it.</p>
+<h2>Signing in</h2>
+<p>You sign in with an emailed code, or with Google, Apple or GitHub. Sign-in is handled by Supabase. From your account we get your name, email address and profile picture. We use them only to sign you in and show your account.</p>
+<h2>What we store</h2>
+<ul><li>Your account settings and profile.</li><li>Data related to your chats, such as chat lists, settings and items you choose to save or share.</li></ul>
+<p>This is stored in Cloudflare R2 storage. Chats run locally on your own computer in the desktop app.</p>
+<h2>The AI model</h2>
+<p>What you type to Coder, and the files and context it needs, are sent to a third-party AI model provider to produce answers.</p>
+<h2>GitHub</h2>
+<p>Coder reaches your GitHub account only if you choose to connect it, and only to do what you ask, such as reading a repository or opening a pull request. You can disconnect it at any time.</p>
+<h2>What we don't do</h2>
+<p>We do not sell your data. We do not show ads, and we do not use your data for advertising.</p>
+<h2>Deleting your account</h2>
+<p>To delete your account and its stored data, email us (see Contact below) from the email you sign in with.</p>
+<h2>Changes</h2>
+<p>If this policy changes, the date at the top changes too.</p>`);
+
+const TERMS = page("Terms of Service", `
+<p>These terms cover your use of Go Farther (gofarther.dev, including its desktop and phone apps). By using it, you agree to them.</p>
+<h2>Access</h2>
+<p>Go Farther is in testing. Access may be limited to invited accounts, and we may limit or remove access at any time.</p>
+<h2>Use at your own risk</h2>
+<p>Coder is an AI tool. It can make mistakes, and its answers and code may be wrong or incomplete. Check its work before you rely on it.</p>
+<h2>Your code and your changes</h2>
+<p>You are responsible for the code changes Coder makes for you, for reviewing them, and for what you run, commit, push or deploy. Keep backups of anything important.</p>
+<h2>Acceptable use</h2>
+<p>Don't use Go Farther to break the law, to harm others, or to attack or overload the service.</p>
+<h2>Changes to the service</h2>
+<p>The service can change or end at any time, with or without notice. These terms can change too; the date at the top shows the latest version.</p>
+<h2>No warranty</h2>
+<p>Go Farther is provided "as is" and "as available", without warranties of any kind, express or implied, including fitness for a particular purpose and non-infringement. To the extent the law allows, we are not liable for any loss or damage from using it.</p>
+<h2>Privacy</h2>
+<p>How we handle your data is in the <a href="/privacy">Privacy Policy</a>.</p>`);
+
+const PAGES = { privacy: PRIVACY, terms: TERMS };
+
+/** Answers /privacy and /terms (GET/HEAD). */
+export function handleLegal(request, pathname) {
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+  const html = PAGES[LEGAL_PATHS[pathname]];
+  return new Response(request.method === "HEAD" ? null : html, { status: 200, headers: {
+    "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "x-content-type-options": "nosniff",
+  } });
+}
