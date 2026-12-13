@@ -225,6 +225,7 @@ test("AD6 the page's rule: only a person's No, only when the tool has no step; n
   const js = readFileSync(PUB + "coder.js", "utf8");
   assert.match(js, /if \(GLOOPY \|\| !h\) return h;\n(?:\s*\/\/[^\n]*\n)+\s*if \(permNoTrace\(e\) && \/\^<div class="cd-perm\[\^"\]\*\\bis-done\\b\/\.test\(h\)\) return h;/);
   assert.match(js, /if \(!ans \|\| ans\.choice !== 'no' \|\| ans\.hook === true\) return false;/);
+  assert.match(js, /return !\(S\.running && n >= S\.events\.length\);/, "not while its turn is still going");
   assert.match(js, /if \(!e \|\| !e\.pid \|\| e\.tool === 'plan'\) return false;/);
   assert.doesNotMatch(js.slice(js.indexOf("A NO THAT WOULD LEAVE NOTHING"), js.indexOf("function permModalSettle")), /Claude|Anthropic/);
 });

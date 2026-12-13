@@ -9075,12 +9075,17 @@
     if (e && e.pid && S.permSent && S.permSent[e.pid]) return '';
     return '<div class="cd-permmodal" data-permmodal="' + esc(e.pid || '') + '"><div class="cd-permmodal-box" role="dialog" aria-modal="true" aria-label="Coder needs your approval">' + h + '</div></div>';
   }
-  /** Whether an ask was answered No by the person and its tool has no step of its own in the chat. */
+  /** Whether an ask was answered No by the person and nothing else in the chat shows it: its tool has no step, and its turn
+   *  ended there, with no step, note or answer after the No (a denied site's command still shows what it could not reach). */
   function permNoTrace(e) {
     if (!e || !e.pid || e.tool === 'plan') return false;
-    const ans = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid);
+    const k = S.events.findIndex((y) => y && y.type === 'permanswer' && y.pid === e.pid), ans = S.events[k];
     if (!ans || ans.choice !== 'no' || ans.hook === true) return false;
-    return !(e.id && S.events.some((x) => x && x.id === e.id && x.type !== 'permission' && x.type !== 'permanswer'));
+    if (e.id && S.events.some((x) => x && x.id === e.id && x.type !== 'permission' && x.type !== 'permanswer')) return false;
+    let n = k + 1;
+    for (; n < S.events.length && !(S.events[n] && S.events[n].type === 'user'); n++) if (S.events[n] && /^(bash|result|text|done|error|note|stopped)$/.test(S.events[n].type)) return false;
+    // (Its turn is still going: what comes next may show it.)
+    return !(S.running && n >= S.events.length);
   }
   /** After a draw: only the first waiting ask is shown (it stays where it was drawn, so a redraw keeps it); others wait. */
   function permModalSettle(root) {
