@@ -38,7 +38,8 @@ test("real files, /docs and the API are not taken over", async () => {
 
 test("the page opens the sidebar's panels as pages with their own addresses", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const k of ["permissions", "connectors", "notifications", "profile", "appearance"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
+  // (Notifications and Appearance are sections of General since 2026-12-13.)
+  for (const k of ["permissions", "connectors", "profile"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
   assert.match(js, /PAGE\.mount\(wrap, gh \? 'github' : 'settings'/);
   assert.match(js, /history\.pushState\(null, '', want/);
   assert.match(js, /addEventListener\('popstate'/);

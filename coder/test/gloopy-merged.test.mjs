@@ -194,7 +194,8 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
       await closeAll();
       await menu("gfNotify");
       assert.equal(await count(".cd-sure"), 1, "Notifications from " + tab);
-      assert.match(await page.locator(".cd-sure").innerText(), new RegExp("" + (tab === "gloopy" ? "Gloopy" : "Coder") + " tells you"));
+      // (Since 2026-12-13 Notifications live in Coder's Settings, General; in Gloopy's tab they open Gloopy's settings.)
+      assert.match(await page.locator(".cd-sure").innerText(), tab === "gloopy" ? /Permissions/ : /When Coder needs you/);
       await closeAll();
     }
     // Ctrl+Shift+M flips Coder's Plan switch once (one switch, 2026-11-28).

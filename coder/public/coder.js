@@ -31,15 +31,16 @@
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): a full page with its own left menu in place of the sidebar,
     // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
     const SET_MENU = [
-      ['Account', [['profile', 'Profile', 'profile'], ['notifications', 'Notifications', 'notifications']]],
-      ['App', [['settings', 'General', 'general'], ['appearance', 'Appearance', 'appearance'], ['permissions', 'Permissions', 'permissions'], ['memory', 'Memory', 'memory']]],
+      // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
+      ['Account', [['profile', 'Profile', 'profile']]],
+      ['App', [['settings', 'General', 'general'], ['permissions', 'Permissions', 'permissions'], ['memory', 'Memory', 'memory']]],
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
       ['Connections', [['github', 'GitHub', 'github']]],
     ];
     const SET_KEYS = {};
     SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
     // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
-    const OLD = { '/tools': 'permissions', '/permissions': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings': 'profile', '/notifications': 'notifications',
+    const OLD = { '/tools': 'permissions', '/permissions': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings': 'profile', '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
       '/memory': 'memory', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
     const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h === 'tools' ? 'permissions' : h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
@@ -1509,6 +1510,7 @@
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
     let fbOff = !!(S.settings && S.settings.feedbackOff);
+    const nst = gh ? null : await notifyLoad();
     { const f = await call('/feedback').catch(() => null); if (f && f.status === 200 && f.data) fbOff = f.data.off === true; }
     // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
@@ -1586,6 +1588,7 @@
           ? '<div id="cdSetRvBox">' + rvSetHTML() + '</div>'
           : '<p class="cd-set-fact" id="cdSetGh">GitHub isn’t connected. Connect it on the Connectors page to turn on Code review and Auto-fix for a repository.</p>') +
         '</div><div class="cd-set-genpart"' + (gh ? ' hidden' : '') + '>' +
+        (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -1659,6 +1662,9 @@
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
       const $ = (id) => box.querySelector('#' + id);
+      setCards(box.querySelector('.cd-set-genpart'));
+      if (nst) notifyWire(box, nst, paint);
+      $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       { const again = $('cdSetGhRetry');
@@ -1794,19 +1800,7 @@
     if (P) P.load();
   }
   const THEMES = [['light', 'Light', ''], ['dark', 'Dark', '']];
-  function showAppearance() {
-    const { wrap, box, close } = setSection('Appearance', 'cd-set-appear');
-    PAGE.mount(wrap, 'appearance', () => close());
-    const T = window.gfTheme;
-    const paint = () => {
-      const now = T ? T.get() : 'light';
-      box.innerHTML = '<div class="cd-set-card cd-set-rows">' +
-        '<label class="cd-set-row"><span><b>Theme</b><br>' + esc((THEMES.find((t) => t[0] === now) || THEMES[0])[2] || 'Saved on this device.') + '</span>' +
-        '<select id="cdSetTheme" aria-label="Theme">' + THEMES.map(([v, l]) => '<option value="' + v + '"' + (v === now ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label></div>';
-      box.querySelector('#cdSetTheme').onchange = (e) => { if (T) T.set(e.currentTarget.value); paint(); };
-    };
-    paint();
-  }
+  function showAppearance() { return showSettings(); }
   // SETTINGS → PERMISSIONS (owner, 2026-12-13): one item for the Tools page (each tool's Ask, Always allow or Never) and,
   // under "Rules", the Permission rules. Every old address and caller of either page opens it.
   async function showSetTools() {
@@ -2360,74 +2354,99 @@
   }
   // THIS CHAT'S CONNECTORS (the reference app: "enable connectors for individual conversations", and "disable any tools that aren't
   // relevant to the current conversation"): each connector on or off here, each of its tools too; from the next message on.
-  async function showNotifications() {
-    // Opened from the tab you're on, in its own words (live test, 2026-11-13: from Gloopy's tab it did not open at all).
-    const who = GLOOPY ? 'Gloopy' : 'Coder';
-    const r = await call('/push');
-    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Notifications could not be opened.'; return draw(); }
-    const info = r.data;
-    let sub = await deviceSub();
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-notify'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Notifications');
-    wrap.append(box); PAGE.mount(wrap, 'notifications', () => close());
-    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
-    const key = (e) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', key);
-    wrap.onclick = (e) => { if (e.target === wrap) close(); };
-    let note = '';
-    const paint = () => {
-      const blocked = canPush() && Notification.permission === 'denied';
-      const local = DESKTOP_APP && 'Notification' in window;
-      const localOn = local && Notification.permission === 'granted' && localNotifyOn();
-      box.innerHTML = '<div class="cd-sure-title">Notifications</div>' +
-        '<div class="cd-sure-text">' + who + ' tells you when a long job finishes or when you asked it to, and when it needs your answer. Never about a chat you’re looking at.</div>' +
-        '<div class="cd-notify-device">' + (local ? (localOn ? '<span class="cd-notify-on">On in this app</span><button type="button" id="cdLocalOff">Turn off here</button><span class="cd-notify-hint">The desktop app shows them while it’s open (minimized is fine).</span>' : '<button type="button" class="cd-notify-go" id="cdLocalOn">Turn on in this app</button><span class="cd-notify-hint">The desktop app shows them while it’s open (minimized is fine).</span>')
-          : !canPush() ? '<span>This browser can’t get notifications. On iPhone, add gofarther.dev to your Home Screen (Share, then Add to Home Screen) and open it from there.</span>'
-          : blocked ? '<span>Notifications are blocked for gofarther.dev in this browser’s settings.</span>'
-          : sub ? '<span class="cd-notify-on">On for this device</span><button type="button" id="cdNotifyOff">Turn off here</button>'
-          : '<button type="button" class="cd-notify-go" id="cdNotifyOn">Turn on for this device</button>') + '</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdPushDecides"' + (info.decides ? ' checked' : '') + '><span><b>Push when ' + who + ' decides</b><br>A long job finished, or you asked to be told (“notify me when the tests finish”).</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdPushActions"' + (info.actions ? ' checked' : '') + '><span><b>Push when actions are required</b><br>' + who + ' asks you something, or needs a key or your approval.</span></label>' +
-        (note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '') +
-        '<div class="cd-sure-row">' + (info.devices || localOn ? '<button type="button" id="cdPushTest">Send a test</button>' : '') + '</div>';
-      const $ = (id) => box.querySelector('#' + id);
-      const sw = async (field, el) => { const x = await call('/push/settings', { method: 'POST', body: JSON.stringify({ [field]: el.checked }) }); if (x.status === 200) { info[field] = el.checked; S.pushInfo = info; } else { el.checked = !el.checked; note = (x.data && x.data.error) || 'Not saved.'; paint(); } };
-      $('cdPushDecides').onchange = (e) => sw('decides', e.currentTarget);
-      $('cdPushActions').onchange = (e) => sw('actions', e.currentTarget);
-      if ($('cdPushTest')) $('cdPushTest').onclick = async () => {
-        // In the desktop app, a test shows here too; the server's goes to the devices turned on elsewhere.
-        if (localOn) showLocal({ id: '', title: who, body: 'Notifications are on in this app.' });
-        const x = info.devices ? await call('/push/test', { method: 'POST', body: '{}' }) : null;
-        note = localOn || (x && x.status === 200 && x.data.sent) ? 'Sent. It should arrive in a few seconds.' : 'Nothing was sent: no device took it.';
-        paint();
-      };
-      if ($('cdNotifyOn')) $('cdNotifyOn').onclick = async () => {
+  // NOTIFICATIONS, A SECTION OF GENERAL (owner's design "1", 2026-12-13): no page of their own any more. Anything that opened
+  // the Notifications page opens General. Three rows: on for this computer (with Send a test), when a job finishes, when
+  // Coder needs you. The same settings and calls as the old page (/push, /push/settings, /push/test, this device's push).
+  function showNotifications() { return GLOOPY ? showGloopySettings() : showSettings(); }
+  async function notifyLoad() {
+    const r = await call('/push').catch(() => null);
+    if (!r || r.status !== 200 || !r.data) return { who: GLOOPY ? 'Gloopy' : 'Coder', info: null, sub: null, note: '' };
+    return { who: GLOOPY ? 'Gloopy' : 'Coder', info: r.data, sub: await deviceSub().catch(() => null), note: '' };
+  }
+  const NOTIFY_SW = (id, on, off) => '<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>';
+  function notifyRowsHTML(st) {
+    const who = st.who, info = st.info;
+    if (!info) return '<div class="cd-set-head" id="cdSetNotifyHead">Notifications</div><p class="cd-set-fact" id="cdNotifyErr">Notifications could not be read. Open this page again to try.</p>';
+    const blocked = canPush() && Notification.permission === 'denied';
+    const local = DESKTOP_APP && 'Notification' in window;
+    const localOn = local && Notification.permission === 'granted' && localNotifyOn();
+    const on = local ? localOn : !!st.sub;
+    const cant = !local && (!canPush() || blocked);
+    const desc = local ? 'The desktop app shows them while it’s open (minimized is fine).'
+      : !canPush() ? 'This browser can’t get notifications. On iPhone, add gofarther.dev to your Home Screen (Share, then Add to Home Screen) and open it from there.'
+      : blocked ? 'Notifications are blocked for gofarther.dev in this browser’s settings.'
+      : who + ' tells you when a long job finishes or when it needs your answer. Never about a chat you’re looking at.';
+    return '<div class="cd-set-head" id="cdSetNotifyHead">Notifications</div>' +
+      '<div class="cd-set-row cd-notify-row" id="cdNotifyDevRow"><span><b>On for this computer</b><br>' + esc(desc) + '</span>' +
+        '<span class="cd-set-ctl">' + (info.devices || localOn ? '<button type="button" class="cd-set-mini" id="cdPushTest">Send a test</button>' : '') +
+        NOTIFY_SW('cdNotifyDev', on, cant) + '</span></div>' +
+      '<label class="cd-set-row cd-notify-row"><span><b>When a job finishes</b><br>A long job finished, or you asked to be told (“notify me when the tests finish”).</span>' + NOTIFY_SW('cdPushDecides', info.decides) + '</label>' +
+      '<label class="cd-set-row cd-notify-row"><span><b>When ' + who + ' needs you</b><br>' + who + ' asks you something, or needs a key or your approval.</span>' + NOTIFY_SW('cdPushActions', info.actions) + '</label>' +
+      (st.note ? '<div class="cd-notify-note" id="cdNotifyNote" role="status">' + esc(st.note) + '</div>' : '');
+  }
+  function notifyWire(box, st, paint) {
+    const info = st.info, who = st.who;
+    if (!info) return;
+    const $ = (id) => box.querySelector('#' + id);
+    const local = DESKTOP_APP && 'Notification' in window;
+    const localOn = local && Notification.permission === 'granted' && localNotifyOn();
+    const sw = async (field, el) => { const x = await call('/push/settings', { method: 'POST', body: JSON.stringify({ [field]: el.checked }) }); if (x.status === 200) { info[field] = el.checked; S.pushInfo = info; st.note = 'Saved.'; } else { el.checked = !el.checked; st.note = (x.data && x.data.error) || 'Not saved.'; } paint(); };
+    $('cdPushDecides').onchange = (e) => sw('decides', e.currentTarget);
+    $('cdPushActions').onchange = (e) => sw('actions', e.currentTarget);
+    if ($('cdPushTest')) $('cdPushTest').onclick = async () => {
+      // In the desktop app, a test shows here too; the server's goes to the devices turned on elsewhere.
+      if (localOn) showLocal({ id: '', title: who, body: 'Notifications are on in this app.' });
+      const x = info.devices ? await call('/push/test', { method: 'POST', body: '{}' }) : null;
+      st.note = localOn || (x && x.status === 200 && x.data.sent) ? 'Sent. It should arrive in a few seconds.' : 'Nothing was sent: no device took it.';
+      paint();
+    };
+    $('cdNotifyDev').onchange = async (e) => {
+      const want = e.currentTarget.checked;
+      if (local) {
+        if (want) {
+          if ((await Notification.requestPermission()) !== 'granted') { st.note = 'Notifications were not allowed.'; return paint(); }
+          setLocalNotify(true); S.pushInfo = info; startDesktopWatch(); st.note = 'On. This app will show ' + who + '’s notifications while it’s open.';
+        } else { setLocalNotify(false); stopDesktopWatch(); st.note = 'Off in this app.'; }
+        return paint();
+      }
+      if (want) {
         try {
-          if ((await Notification.requestPermission()) !== 'granted') { note = 'Notifications were not allowed.'; return paint(); }
+          if ((await Notification.requestPermission()) !== 'granted') { st.note = 'Notifications were not allowed.'; return paint(); }
           const reg = await navigator.serviceWorker.register('/sw.js');
           await navigator.serviceWorker.ready;
-          sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(info.key) });
-          const j = sub.toJSON();
+          st.sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(info.key) });
+          const j = st.sub.toJSON();
           const x = await call('/push/subscribe', { method: 'POST', body: JSON.stringify({ endpoint: j.endpoint, keys: j.keys }) });
-          if (x.status !== 200) { note = (x.data && x.data.error) || 'This device could not be added.'; await sub.unsubscribe().catch(() => {}); sub = null; }
-          else { info.devices = x.data.devices; note = 'On. ' + who + ' will notify this device.'; }
-        } catch (e) { note = 'This device could not be added: ' + String((e && e.message) || e).slice(0, 120); }
-        paint();
-      };
-      if ($('cdLocalOn')) $('cdLocalOn').onclick = async () => {
-        if ((await Notification.requestPermission()) !== 'granted') { note = 'Notifications were not allowed.'; return paint(); }
-        setLocalNotify(true); S.pushInfo = info; startDesktopWatch(); note = 'On. This app will show ' + who + '’s notifications while it’s open.'; paint();
-      };
-      if ($('cdLocalOff')) $('cdLocalOff').onclick = () => { setLocalNotify(false); stopDesktopWatch(); note = 'Off in this app.'; paint(); };
-      if ($('cdNotifyOff')) $('cdNotifyOff').onclick = async () => {
-        const endpoint = sub ? sub.endpoint : '';
-        try { if (sub) await sub.unsubscribe(); } catch (e) {}
+          if (x.status !== 200) { st.note = (x.data && x.data.error) || 'This device could not be added.'; await st.sub.unsubscribe().catch(() => {}); st.sub = null; }
+          else { info.devices = x.data.devices; st.note = 'On. ' + who + ' will notify this device.'; }
+        } catch (err) { st.note = 'This device could not be added: ' + String((err && err.message) || err).slice(0, 120); }
+      } else {
+        const endpoint = st.sub ? st.sub.endpoint : '';
+        try { if (st.sub) await st.sub.unsubscribe(); } catch (err) {}
         const x = await call('/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) });
         if (x.status === 200) info.devices = x.data.devices;
-        sub = null; note = 'Off for this device.'; paint();
-      };
+        st.sub = null; st.note = 'Off for this device.';
+      }
+      paint();
     };
-    paint();
+  }
+  // APPEARANCE, A SECTION OF GENERAL (2026-12-13): the theme row, saved on this device.
+  function appearRowsHTML() {
+    const T = window.gfTheme, now = T ? T.get() : 'light';
+    return '<div class="cd-set-head" id="cdSetAppearHead">Appearance</div>' +
+      '<label class="cd-set-row"><span><b>Theme</b><br>' + esc((THEMES.find((t) => t[0] === now) || THEMES[0])[2] || 'Saved on this device.') + '</span>' +
+      '<select id="cdSetTheme" aria-label="Theme">' + THEMES.map(([v, l]) => '<option value="' + v + '"' + (v === now ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>';
+  }
+  // (General's sections as cards, design "1": each run of rows after a section label goes in one white rounded card.)
+  function setCards(part) {
+    if (!part) return;
+    let card = null;
+    Array.from(part.children).forEach((el) => {
+      if (el.classList.contains('cd-set-head')) { card = null; return; }
+      if (!el.matches('.cd-set-row, .cd-notify-sw, .cd-set-fact, .cd-set-hint')) { card = null; return; }
+      if (!card) { card = document.createElement('div'); card.className = 'cd-set-card cd-set-gcard'; el.before(card); }
+      card.append(el);
+    });
   }
 
   // GLOOPY'S SETTINGS (the owner, 2026-11-10: "all of it"; Grok Bot's Custom Rules under Auto Review, dots' Custom rules
@@ -15020,8 +15039,8 @@
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
-      tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => showSettings('github'), connectors: () => showConnectors(), notifications: showNotifications,
-      profile: showProfile, appearance: showAppearance, memory: showMemory,
+      tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => showSettings('github'), connectors: () => showConnectors(), notifications: () => showSettings(),
+      profile: showProfile, appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule,
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },

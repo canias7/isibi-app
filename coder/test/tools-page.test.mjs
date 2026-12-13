@@ -58,7 +58,7 @@ const openTools = async (page) => {
 };
 
 // (THE SETTINGS SCREEN, 2026-12-11: More is gone; Tools, Memory and Permission rules are its sections, opened from the gear.)
-test("tools page: no More group; the gear opens settings, where Tools & permissions, General and Notifications are", { skip: !chromium && "playwright not installed" }, async () => {
+test("tools page: More is closed at first (owner 2026-12-13); the gear opens settings, where Permissions and General (with Notifications) are", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, { choices: {}, posts: [] });
@@ -68,8 +68,9 @@ test("tools page: no More group; the gear opens settings, where Tools & permissi
     await page.waitForSelector(".cd-set-page .cd-tools .cd-tl-row");
     await page.click('.cd-set-item[data-set="settings"]');
     await page.waitForSelector(".cd-set-page .cd-settings");
-    await page.click('.cd-set-item[data-set="notifications"]');
-    await page.waitForSelector(".cd-set-page .cd-notify");
+    // (Notifications are a section of General since 2026-12-13: no menu item of their own.)
+    assert.equal(await page.$('.cd-set-item[data-set="notifications"]'), null);
+    await page.waitForSelector(".cd-set-page .cd-settings #cdSetNotifyHead");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
