@@ -8,6 +8,20 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Two tests that kept blocking deploys fixed
+
+- Two tests passed on our machines but kept failing on the deploy button's test run, which stopped deploys.
+- "Stop while an ask waits" (RT1): the test pressed No on an approval with nothing said, then Stop. But a No with nothing
+  said already ends Coder's turn by itself (that is on purpose, the same as Claude Code), so Stop was racing the turn's own
+  end: on a slow machine the Stop button was already gone, or Stop came too late to say "Stopped.". Coder was right; the test
+  was wrong. It now says No with a reason ("Leave the notes alone"), so Coder really is still working when Stop is pressed.
+- "A stop ends what the command started outside its process group" (CD345): the deploy machine is now Ubuntu 26.04, whose
+  `timeout` program ends its own child when it is ended. So when Coder's stop ended `timeout`, its child was already gone a
+  moment later and the stop counted 2 instead of 3. Coder still ends everything; the test now checks exactly which processes
+  the stop goes after (all three) instead of how many signals landed.
+- Both were run 10 times in a row and under heavy load, then the full test suite. Tests: coder/test/retestfix-1204.test.mjs,
+  coder/test/bash-pass3.test.mjs.
+
 ## 2026-12-13: Memory moved to the sidebar; GitHub left Settings
 
 - You asked: "put memory in left side bar instead of settings". Memory is now an item in the left sidebar, right under

@@ -157,8 +157,13 @@ test("CD345 a stop ends what the command started outside its process group too (
     await until(3);
     await wait(300);
     assert.equal(marked(mark).length, 3);
-    // The new one: every process carrying the mark, and nothing else.
-    assert.equal(S.endMarked(mark, "SIGKILL", { look: mine }), 3);
+    // The new one: every process carrying the mark, and nothing else. (Which ones it signals is what counts, not how many
+    // signals landed: where `timeout` is uutils' (the runner's ubuntu-26.04), its child dies with it by the parent-death
+    // signal, and is already gone when the stop reaches it a moment later: CI runs 49067756716's "2 !== 3".)
+    const left = marked(mark).sort((a, b) => a - b), aimed = [];
+    assert.equal(left.length, 3);
+    S.endMarked(mark, "SIGKILL", { look: mine, kill: (pid, sig) => { aimed.push(pid); try { process.kill(pid, sig); } catch { /* gone */ } return true; } });
+    assert.deepEqual(aimed.sort((a, b) => a - b), left, "the stop aims at exactly the three that left the group");
     await until(0);
     assert.equal(marked(mark).length, 0);
     assert.equal(marked(other).length, 2);
