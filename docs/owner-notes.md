@@ -9,6 +9,42 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-13: Deploys made faster and less flaky
+
+You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than
+half of the last 30 deploys failed on a test that only sometimes fails.
+
+- **The tests now run on four machines at once.** The deploy button first checks, in a few seconds, that "live" is
+  pressed from `main` and every secret is there. Then four machines each run a quarter of the test files, and a fifth
+  runs the root-only safety tests, all at the same time. The deploy itself starts only when all five are green. "test"
+  and "jessica" work as before, and Chromium is still kept between deploys. Here each quarter took 4.5 to 5.5 minutes on
+  a 4-core machine like GitHub's, so a deploy should take about **6 to 7 minutes** instead of 17.
+- **A test file that fails gets one more try.** It is run again by itself at the end. The deploy goes on only if it
+  passes then. Every file that needed its second try is named at the end of the log, as a yellow warning on the run's
+  page and in the run's summary, so it still gets fixed. No test is skipped or switched off. If more than 10 files
+  fail, that is a real break and nothing is tried again. `npm test` uses the same runner (`coder/run-tests.mjs`).
+- **A test file that never ends no longer holds the deploy.** Found while checking this work: when the plan card's tests
+  (exitplan-1208) failed on a busy machine, the file never ended and the whole run sat there until the time limit (this
+  is what the 30-minute deploy on 12-12 was like). The runner now stops any file after 6 minutes and counts it as failed,
+  and those tests now end what they started when their set-up fails.
+- **Three tests that failed by chance are fixed at the root.** "Stop in the first seconds" (SF1a, b, c) asked for exactly
+  one request waiting, but the page can ask from three places, so a second one made the test fail; it now checks that
+  the message's own request waits, however many others there are. The schedule's "checks on the whole minute" tests
+  (SF2, and DS3 in the desktop app) used the machine's real clock with a 150 ms allowance; they now use the test's own
+  clock and are exact.
+- **The tests no longer change pictures in `docs/screens`.** Eleven test files rewrote 28 pictures there on every run.
+  They now go to a throwaway folder. To refresh the kept pictures on purpose: `UPDATE_SCREENS=1`.
+- **"Check Coder's machine" runs only with its button now.** It built the paused cloud machine's images on most pushes
+  (12 to 15 minutes each, half of them failing). Nothing was deleted; the button still works.
+- **Not done: making the page's files smaller at deploy (minifying).** It would need a new build tool in the deploy,
+  and the shipped copy would be one that no test and no browser check had run. That is risk, not a cheap win, so it is
+  left for its own piece of work. Caching was not touched.
+- **Looked at, not changed:** the nine test files whose time swings with how busy the machine is. None has a wrong
+  check I could point to; they are slow under load, not failing. The second try covers them, and names them if it
+  ever has to.
+- Checked: all 571 test files pass through the new runner (4,398 tests, 0 failed), the four parts together are exactly
+  the whole suite (no file left out, none twice), and no picture changed.
+
 ## 2026-12-13: The cleanup batch from the audit
 
 You approved the cleanup, with one rule: "Dont delete gooopy code tho". Nothing of Gloopy's or of the paused cloud chats
@@ -115,42 +151,6 @@ each has tests. The update signing, the account hooks and the test copies' keys 
 - Until the site is deployed, events already waiting don't carry the "who wrote it" mark, so they run in Manual: the safe side.
 - Tests: desktop bridge-1213, clone-trust-1213, sched-stranger-1213; Coder safety-1213 (with a click-through in the
   browser of the new trust question). Older tests that expected the old behaviour were updated.
-
-## 2026-12-13: Deploys made faster and less flaky
-
-You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than
-half of the last 30 deploys failed on a test that only sometimes fails.
-
-- **The tests now run on four machines at once.** The deploy button first checks, in a few seconds, that "live" is
-  pressed from `main` and every secret is there. Then four machines each run a quarter of the test files, and a fifth
-  runs the root-only safety tests, all at the same time. The deploy itself starts only when all five are green. "test"
-  and "jessica" work as before, and Chromium is still kept between deploys. Here each quarter took 4.5 to 5.5 minutes on
-  a 4-core machine like GitHub's, so a deploy should take about **6 to 7 minutes** instead of 17.
-- **A test file that fails gets one more try.** It is run again by itself at the end. The deploy goes on only if it
-  passes then. Every file that needed its second try is named at the end of the log, as a yellow warning on the run's
-  page and in the run's summary, so it still gets fixed. No test is skipped or switched off. If more than 10 files
-  fail, that is a real break and nothing is tried again. `npm test` uses the same runner (`coder/run-tests.mjs`).
-- **A test file that never ends no longer holds the deploy.** Found while checking this work: when the plan card's tests
-  (exitplan-1208) failed on a busy machine, the file never ended and the whole run sat there until the time limit (this
-  is what the 30-minute deploy on 12-12 was like). The runner now stops any file after 6 minutes and counts it as failed,
-  and those tests now end what they started when their set-up fails.
-- **Three tests that failed by chance are fixed at the root.** "Stop in the first seconds" (SF1a, b, c) asked for exactly
-  one request waiting, but the page can ask from three places, so a second one made the test fail; it now checks that
-  the message's own request waits, however many others there are. The schedule's "checks on the whole minute" tests
-  (SF2, and DS3 in the desktop app) used the machine's real clock with a 150 ms allowance; they now use the test's own
-  clock and are exact.
-- **The tests no longer change pictures in `docs/screens`.** Eleven test files rewrote 28 pictures there on every run.
-  They now go to a throwaway folder. To refresh the kept pictures on purpose: `UPDATE_SCREENS=1`.
-- **"Check Coder's machine" runs only with its button now.** It built the paused cloud machine's images on most pushes
-  (12 to 15 minutes each, half of them failing). Nothing was deleted; the button still works.
-- **Not done: making the page's files smaller at deploy (minifying).** It would need a new build tool in the deploy,
-  and the shipped copy would be one that no test and no browser check had run. That is risk, not a cheap win, so it is
-  left for its own piece of work. Caching was not touched.
-- **Looked at, not changed:** the nine test files whose time swings with how busy the machine is. None has a wrong
-  check I could point to; they are slow under load, not failing. The second try covers them, and names them if it
-  ever has to.
-- Checked: all 568 test files pass through the new runner (4,371 tests, 0 failed), the four parts together are exactly
-  the whole suite (no file left out, none twice), and no picture changed.
 
 ## 2026-12-13: The Plugins page has no Plugins tab any more
 
