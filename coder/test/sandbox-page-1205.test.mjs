@@ -421,7 +421,7 @@ test("SP6 the same switches in Settings, and the Tools page's Bash row says when
     // that is one folder's. The top line names the exception and the section's heading says whose it is.
     assert.deepEqual(await p.evaluate(() => [document.querySelector("#cdSetTop").textContent, document.querySelector("#cdSetSbxHead").textContent]),
       ["For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.", "Sandbox, for this chat’s folder only"]);
-    assert.equal(await p.evaluate(() => { const top = document.querySelector("#cdSetTop"), head = document.querySelector("#cdSetSbxHead"), fact = document.querySelector("#cdSetSbxFact"); return head.nextElementSibling === fact && !!(top.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING); }), true, "the heading sits right over the section's own first line");
+    assert.equal(await p.evaluate(() => { const top = document.querySelector("#cdSetTop"), head = document.querySelector("#cdSetSbxHead"), fact = document.querySelector("#cdSetSbxFact"); return head.nextElementSibling.firstElementChild === fact && !!(top.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING); }), true, "the heading sits right over the section's own first line");
     // The select shows the whole name of the third choice, not cut off.
     assert.equal(await p.evaluate(() => { const m = document.querySelector("#cdSetSbxMode"), was = m.value; m.value = "auto"; const fits = m.scrollWidth <= m.clientWidth + 1 && m.getBoundingClientRect().right <= m.closest(".cd-settings, .cd-sure, body").getBoundingClientRect().right; m.value = was; return fits; }), true);
     await p.selectOption("#cdSetSbxMode", "auto");
