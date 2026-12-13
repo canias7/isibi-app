@@ -168,7 +168,7 @@ export function changeToolChoice(now, id, value) {
     return { choices: out };
   }
   if (Object.hasOwn(OLD_GITHUB_ROWS, id)) return { error: "GitHub's tools moved to the Connectors page: GitHub." };
-  if (!BY_ID.has(id)) return { error: "Coder has no tool “" + String(id).slice(0, 60) + "” on its Tools page." };
+  if (!BY_ID.has(id)) return { error: "Coder has no tool “" + String(id).slice(0, 60) + "” on its Permissions page." };
   if (value !== "default" && !TOOL_CHOICE_VALUES.includes(value)) return { error: "A choice is Ask, Always allow, Never or Reset to default." };
   if (BY_ID.get(id).fixed) return { error: BY_ID.get(id).name + " is always allowed." };
   const only = BY_ID.get(id).choices;

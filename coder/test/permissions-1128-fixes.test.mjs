@@ -55,16 +55,16 @@ test("PF1 in Plan, Coder's own plan file is written with no card while the Tools
 });
 
 test("PF2 Never on the Tools page is said as the Tools page's Never, not a permission rule: the refusal, the system message and the tool-search note; Ask cards say the Tools page asks", async () => {
-  assert.equal(P.toolChoiceDenied("Bash"), "Permission to use Bash has been denied: Bash is set to Never on your Tools page.");
-  assert.match(P.pageNeverWords(["Bash"]), /Never on their Tools page.*Bash/);
+  assert.equal(P.toolChoiceDenied("Bash"), "Permission to use Bash has been denied: Bash is set to Never on your Permissions page.");
+  assert.match(P.pageNeverWords(["Bash"]), /Never on their Permissions page.*Bash/);
   const { RETRACT_CAUSES } = await import("../container/coder-toolsearch.mjs");
-  assert.equal(RETRACT_CAUSES.page_never, "Set to Never on the owner's Tools page");
+  assert.equal(RETRACT_CAUSES.page_never, "Set to Never on the owner's Permissions page");
   // File tools: a whole-tool page rule in the page's words; a rule the owner wrote keeps Claude Code's.
   const never = applyToolChoices(EMPTY, { write: "deny" });
   assert.equal(P.fileToolDecision("write", "/work/a.txt", { rules: never, root: "/work" }).why, P.toolChoiceDenied("Write"));
   assert.equal(P.fileToolDecision("write", "/work/a.txt", { rules: { ...EMPTY, deny: ["Write"] }, root: "/work" }).why, "Permission to use Write has been denied.");
   const ask = applyToolChoices(EMPTY, { write: "ask" });
-  assert.equal(P.fileToolDecision("write", "/work/a.txt", { rules: ask, root: "/work" }).why, "Your Tools page says to ask before Coder uses Write.");
+  assert.equal(P.fileToolDecision("write", "/work/a.txt", { rules: ask, root: "/work" }).why, "Your Permissions page says to ask before Coder uses Write.");
   // On Coder's loop: the system message names Bash as Never on the Tools page; a call to it is refused in those words.
   const { runCoder } = await import("../container/coder-agent.mjs");
   const seen = [];
@@ -77,10 +77,10 @@ test("PF2 Never on the Tools page is said as the Tools page's Never, not a permi
     ask: async () => ({ choice: "yes" }),
   }, { text: "go", mode: "default", rules });
   const sys = String(seen[0].messages[0].content);
-  assert.match(sys, /set these tools to Never on their Tools page[^\n]*Bash/);
+  assert.match(sys, /set these tools to Never on their Permissions page[^\n]*Bash/);
   assert.doesNotMatch(sys, /blocked by a permission rule/);
   const told = r.messages.filter((m) => m.role === "tool").map((m) => String(m.content));
-  assert.ok(told.some((t) => /set to Never on your Tools page/.test(t)), told.join(" | "));
+  assert.ok(told.some((t) => /set to Never on your Permissions page/.test(t)), told.join(" | "));
   assert.ok(!told.some((t) => /permission rule/.test(t)), told.join(" | "));
 });
 
@@ -96,6 +96,6 @@ test("PF3 an Ask card for a tool on Ask on the Tools page says the Tools page as
       ask: async (pid) => { const e = events.find((x) => x.type === "permission" && x.pid === pid); whys.push(e && e.why); return { choice: "no" }; },
     }, { text: "go", mode: "default", rules: applyToolChoices(EMPTY, { [row]: "ask" }) });
     assert.ok(whys.length >= 1, row + ": a card");
-    assert.match(String(whys[0]), /Tools page says to ask before Coder uses|requested permissions to use|make this edit/, row + ": " + whys[0]);
+    assert.match(String(whys[0]), /Permissions page says to ask before Coder uses|requested permissions to use|make this edit/, row + ": " + whys[0]);
   }
 });

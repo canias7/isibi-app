@@ -178,7 +178,7 @@ test("H4 in a local chat: /help opens the window with exactly the / list's comma
     assert.ok(skills.includes("/deploy-app"));
     assert.equal(skills.includes("/help"), false);
     const text = await p.textContent(".cd-help");
-    for (const k of ["Shift+Enter", "Ctrl+Shift+M", "Ctrl+B", "Esc Esc", "Tools page", "Skills page", "Settings"]) assert.ok(text.includes(k), k);
+    for (const k of ["Shift+Enter", "Ctrl+Shift+M", "Ctrl+B", "Esc Esc", "Permissions page", "Skills page", "Settings"]) assert.ok(text.includes(k), k);
     assert.equal(/Claude|Anthropic/.test(text), false);
     assert.equal(await p.evaluate(() => document.querySelector(".cd-help").getBoundingClientRect().width), 640);
     await shot(p, "05-help-az");

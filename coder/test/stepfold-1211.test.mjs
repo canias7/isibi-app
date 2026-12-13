@@ -373,7 +373,7 @@ test("SF15 owner bugs 2026-12-12: \"Thinking…\" with its timer until the first
 
 test("SF16 a turn's files card lists only that turn's files: a later turn with no message of yours (a background job ended) shows none", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  const src = js.slice(js.indexOf("  function turnFiles(events, doneIdx) {"), js.indexOf("  function filesBoxWords("));
+  const src = js.slice(js.indexOf("  function turnFiles(events, doneIdx) {"), js.indexOf("  // THE FILES A TURN CHANGED, one outlined card"));
   const turnFiles = new Function(src + "; return turnFiles;")();
   const ev = [
     { type: "user", text: "Add the launch file" },

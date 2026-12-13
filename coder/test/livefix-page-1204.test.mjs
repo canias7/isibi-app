@@ -354,11 +354,11 @@ test("LP3 the schedule form offers Manual or Plan (not five modes), says what a 
   await p.click("#cdLscNew");
   await p.waitForSelector("#cdLscMode");
   const opts = (sel) => p.$$eval(sel + " option", (els) => els.map((e) => e.textContent));
-  assert.deepEqual(await opts("#cdLscMode"), ["Manual", "Plan"], "a local chat's two modes, no Accept edits, Auto or Bypass permissions");
+  assert.deepEqual(await opts("#cdLscMode"), ["Auto", "Plan"], "a local chat's two modes (Manual is not a name any more, 2026-12-13), no Accept edits or Bypass permissions");
   assert.deepEqual(await opts("#cdLscEffort"), ["Low effort", "Medium effort", "High effort", "Extra high effort"], "the efforts a chat has under its box");
   const hint = await p.textContent("#cdLscModeHint");
   assert.match(hint, /A card not answered in 5 minutes stops the run, and History says “Needs your answer”/);
-  assert.match(hint, /set the tools it needs to Always allow on the Tools page/);
+  assert.match(hint, /set the tools it needs to Always allow on the Permissions page \(Settings, then Permissions\)/);
   await p.fill("#cdLscName", "morning-check"); await p.fill("#cdLscDesc", "Look at the build"); await p.fill("#cdLscPrompt", "Check the build and say what failed.");
   await p.selectOption("#cdLscFolder", FOLDER);
   await p.selectOption("#cdLscEffort", "high");
@@ -372,11 +372,11 @@ test("LP3 the schedule form offers Manual or Plan (not five modes), says what a 
   const made = sched.find((x) => x[0] === "create")[1];
   assert.deepEqual([made.name, made.mode, made.effort, made.model], ["morning-check", "default", "high", ""]);
   await p.waitForFunction(() => /High effort/.test((document.querySelector(".cd-sc-right") || {}).textContent || ""));
-  assert.match(await p.textContent(".cd-sc-right"), /Manual · Default · Grok 4\.7 · High effort/);
+  assert.match(await p.textContent(".cd-sc-right"), /Auto · Default · Grok 4\.7 · High effort/);
   // A task saved earlier in Accept edits: the form shows it as saved earlier, and saving keeps it.
   await p.click('[data-lsc-pick="nightly-tests"]'); await p.click("[data-lsc-edit]");
   await p.waitForSelector("#cdLscMode");
-  assert.deepEqual(await opts("#cdLscMode"), ["Manual", "Plan", "Accept edits (saved earlier)"]);
+  assert.deepEqual(await opts("#cdLscMode"), ["Auto", "Plan", "Accept edits (saved earlier)"]);
   assert.equal(await p.inputValue("#cdLscMode"), "acceptEdits");
   assert.match(await p.textContent("#cdLscModeHint"), /Accept edits was saved with this task earlier and its runs still use it/);
   await shot(p, "3b-schedule-form-old-task", ".cd-sc-form");

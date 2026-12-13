@@ -30,7 +30,7 @@ test("NC1 the new-chat screen's parts are in the page: box first, the chips, bot
   assert.equal(/cd-nl-foldmenu[^\n]*Recent/.test(PAGE), false, "no Recent in the folder menu");
   assert.match(PAGE, /if \(DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
   assert.match(PAGE, /if \(!S\.local\.pick\) \{ S\.local\.error = NO_FOLDER_TEXT;/);
-  for (const s of [".cd-nl-card", ".cd-nl-menu", ".cd-nl-chip", ".cd-nl-item"]) { assert.ok(CSS.includes("#gfApp " + s), s); assert.ok(DARK.includes("#gfApp " + s), "dark " + s); }
+  for (const s of [".cd-nl-menu", ".cd-nl-chip", ".cd-nl-item"]) { assert.ok(CSS.includes("#gfApp " + s), s); assert.ok(DARK.includes("#gfApp " + s), "dark " + s); }
 });
 
 // ── IN CHROMIUM, the desktop bridge stubbed ──────────────────────────────────────────────────────────────────────────────

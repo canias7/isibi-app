@@ -9,7 +9,7 @@ const BROWSER = new Set(["Browser", "Browser reading", "Browser plan", "Browser 
 
 test("Rename chat's card says Rename chat", () => {
   assert.equal(shownTool("rename_chat"), "Rename chat");
-  assert.equal(toolChoiceAskWhy("rename_chat"), "Your Tools page says to ask before Coder uses Rename chat.");
+  assert.equal(toolChoiceAskWhy("rename_chat"), "Your Permissions page says to ask before Coder uses Rename chat.");
   assert.equal("Use " + shownTool("rename_chat"), "Use Rename chat");
 });
 
