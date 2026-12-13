@@ -63,16 +63,14 @@ async function site(browser, st, { desktop = true, path = "/" } = {}) {
 const withBrowser = async (fn) => { const b = await chromium.launch(); try { await fn(b); } finally { await b.close(); } };
 const noConnect = (p, sel) => p.evaluate((s) => { window.__sawConnect = false; const o = new MutationObserver(() => { if (document.querySelector(s)) window.__sawConnect = true; }); o.observe(document.body, { childList: true, subtree: true }); }, sel);
 
-test("RR4 browser: Settings' GitHub row waits for the status (no Not connected), then shows Connected as ana", skip, () => withBrowser(async (browser) => {
-  const st = { connected: true, started: 0, asks: 0, delay: 30000, fail: true };
+// (GitHub left Settings on 2026-12-13: its old route opens Plugins > Connectors, whose GitHub row waits for the status too.)
+test("RR4 browser: the GitHub route opens Connectors; its GitHub row waits for the status (no Connect), then shows Connected as ana", skip, () => withBrowser(async (browser) => {
+  const st = { connected: true, started: 0, asks: 0, delay: 3000 };
   const { p } = await site(browser, st);
+  await noConnect(p, "#cxGhConnect");
   await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" })));
-  await p.waitForSelector("#cdSetGhFail", { timeout: 10000 });
-  assert.equal(await p.$("#cdSetGhOn"), null);
-  st.fail = false;
-  await p.click("#cdSetGhRetry");
-  // (Connected: Settings shows only Code review and Auto-fix per repository, 2026-12-11.)
-  await p.waitForSelector("#cdSetRv", { timeout: 10000 });
-  assert.equal(await p.$("#cdSetGh"), null);
-  assert.equal(await p.$("#cdSetGhOn"), null);
+  await p.waitForSelector("#cxGhRow .cx-conn", { timeout: 15000 });
+  assert.match(await p.textContent("#cxGhRow"), /Connected[\s\S]*as ana/);
+  assert.equal(await p.evaluate(() => window.__sawConnect), false);
+  assert.equal(await p.$(".cd-set-page"), null);
 }));

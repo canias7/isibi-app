@@ -72,15 +72,15 @@ async function site(browser, st) {
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
   return { p, errors };
 }
-const openSettings = async (p) => { await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" }))); await p.waitForSelector(".cd-settings #cdSetGh", { timeout: 10000 }); };
-
-test("GC3 browser: Settings has no Connect or Disconnect GitHub (owner, 2026-12-11): it points to the Connectors page", skip, async () => {
+// (GitHub left Settings on 2026-12-13: its old route opens Plugins > Connectors, where GitHub is connected.)
+test("GC3 browser: Settings has no GitHub; its old route opens the Connectors page with Connect (2026-12-13)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const st = { connected: false, started: 0 };
     const { p, errors } = await site(browser, st);
-    await openSettings(p);
-    assert.match(await p.textContent("#cdSetGh"), /Connect it on the Connectors page/);
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" })));
+    await p.waitForSelector("#cxGhConnect", { timeout: 10000 });
+    assert.equal(await p.$(".cd-set-page"), null);
     assert.equal(await p.$("#cdSetGhOn"), null);
     assert.equal(await p.$("#cdSetGhOff"), null);
     assert.equal(st.started, 0);

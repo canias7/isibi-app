@@ -146,7 +146,7 @@ test("PR3 More is gone; Settings has one Permissions item; every old address and
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.doesNotMatch(js, /cdSideMore|gf-sidemore|gf-more-sub|gf-more-item|moreOpen|setMoreOpen|gf_side_more/);
   assert.doesNotMatch(css, /gf-more-chev|gf-more-item/);
-  assert.match(js, /\['App', \[\['settings', 'General', 'general'\], \['permissions', 'Permissions', 'permissions'\], \['memory', 'Memory', 'memory'\]\]\]/);
+  assert.match(js, /\['App', \[\['settings', 'General', 'general'\], \['permissions', 'Permissions', 'permissions'\]\]\],/); // (Memory left Settings for the sidebar, 2026-12-13)
   assert.doesNotMatch(js, /'Tools & permissions'/);
   assert.match(js, /const OLD = \{ '\/tools': 'permissions', '\/permissions': 'permissions', '\/permission-rules': 'permissions', '\/settings\/tools': 'permissions',/);
   assert.match(js, /tools: showSetTools, permissions: showSetTools,/);

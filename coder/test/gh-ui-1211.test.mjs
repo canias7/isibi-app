@@ -188,10 +188,12 @@ test("GU7 browser: connected, Connectors shows GitHub Connected; its page has it
   assert.deepEqual(errors, []);
 }));
 
-test("GU8 browser: Settings > GitHub has only per-repository Code review and Auto-fix; each saves on its own", skip, () => withBrowser(async (browser) => {
+// (Since 2026-12-13 on Plugins > Connectors > GitHub: GitHub left Settings, and its old route opens Connectors.)
+test("GU8 browser: Connectors > GitHub has per-repository Code review and Auto-fix; each saves on its own", skip, () => withBrowser(async (browser) => {
   const st = fresh({ connected: true, review: { "ana/shop": { on: true } } });
   const { p, errors } = await site(browser, st);
   await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "github" })));
+  await p.click("#cxGhRow", { timeout: 10000 });
   await p.waitForSelector('[data-gh-repo-row="ana/shop"]', { timeout: 10000 });
   assert.equal(await p.$("#cdSetGhOn"), null); assert.equal(await p.$("#cdSetGhOff"), null);
   assert.equal(await p.$eval('[data-rv-repo="ana/shop"]', (s) => s.value), "on");

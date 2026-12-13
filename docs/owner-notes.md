@@ -8,6 +8,17 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Memory moved to the sidebar; GitHub left Settings
+
+- You asked: "put memory in left side bar instead of settings". Memory is now an item in the left sidebar, right under
+  Plugins. It opens the Memory page on its own (same page as before), at gofarther.dev/memory.
+- Memory is gone from Settings, and so is the GitHub item (and its Connections heading). Settings now has only Profile,
+  General and Permissions.
+- Code review and Auto-fix, which only lived on Settings > GitHub, are now on Plugins > Connectors > GitHub, above its
+  tools. Disconnect is there too, as before.
+- Old addresses still work: /memory and /settings/memory open the Memory page; /settings/github opens Plugins > Connectors.
+- Tests: coder/test/memside-1213.test.mjs.
+
 ## 2026-12-13: Settings, General redesigned; Notifications and Appearance moved into it
 
 Your design "1". Settings → General now has small grey capital-letter section

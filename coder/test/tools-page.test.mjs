@@ -57,12 +57,12 @@ const openTools = async (page) => {
   await page.waitForSelector(".cd-tools .cd-tl-row");
 };
 
-// (THE SETTINGS SCREEN, 2026-12-11: More is gone; Tools, Memory and Permission rules are its sections, opened from the gear.)
+// (THE SETTINGS SCREEN, 2026-12-11: More is gone; Tools and Permission rules are its sections, opened from the gear. Memory is a sidebar item again since 2026-12-13.)
 test("tools page: More is closed at first (owner 2026-12-13); the gear opens settings, where Permissions and General (with Notifications) are", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, { choices: {}, posts: [] });
-    for (const id of ["cdSideMore", "cdSideTools", "cdSideRules", "cdSideMemory", "cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null, id);
+    for (const id of ["cdSideMore", "cdSideTools", "cdSideRules", "cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null, id);
     await page.click("#gfGear");
     await page.click('.cd-set-item[data-set="permissions"]');
     await page.waitForSelector(".cd-set-page .cd-tools .cd-tl-row");

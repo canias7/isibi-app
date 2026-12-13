@@ -23,7 +23,7 @@
   // Worker serves the app's page at these paths (src/coder-page.mjs APP_PATHS). The quick in-chat menus (mode, model, effort, this chat's connectors, environment) stay pop-ups.
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
-    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
+    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory' };
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
@@ -33,15 +33,16 @@
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
       ['Account', [['profile', 'Profile', 'profile']]],
-      ['App', [['settings', 'General', 'general'], ['permissions', 'Permissions', 'permissions'], ['memory', 'Memory', 'memory']]],
+      ['App', [['settings', 'General', 'general'], ['permissions', 'Permissions', 'permissions']]],
+      // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
-      ['Connections', [['github', 'GitHub', 'github']]],
+      // (GitHub left Settings on 2026-12-13, owner: Code review and Auto-fix are on Plugins > Connectors > GitHub; /settings/github opens Connectors.)
     ];
     const SET_KEYS = {};
     SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
     // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
     const OLD = { '/tools': 'permissions', '/permissions': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings': 'profile', '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
-      '/memory': 'memory', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
+      '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
     const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h === 'tools' ? 'permissions' : h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
@@ -2191,6 +2192,8 @@
       '<button type="button" class="cx-btn" data-act="ghoff">Disconnect</button></div></div>' +
       '<p class="cx-desc">Connected with your GitHub sign-in' + (S.github && S.github.login ? ' as <b>' + esc(S.github.login) + '</b>' : '') + '. Used in GitHub workspaces.</p>' +
       (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
+      // (CODE REVIEW AND AUTO-FIX, moved here from Settings > GitHub, owner 2026-12-13.)
+      '<div class="cx-ph">Code review and Auto-fix</div><div id="cdSetRvBox">' + rvSetHTML() + '</div>' +
       '<div class="cx-ph">Tools</div><p class="cx-desc">For each tool: ask you first, always allow it, or never use it. Your permission rules come first: they can name these tools as <code>mcp__github__push_branch</code>, or all of them as <code>mcp__github</code>.</p>' +
       '<div class="cd-tl-card cx-ghtools">' + gh.rows.map(ghToolRow).join('') + '</div></div>';
     const paint = () => {
@@ -2198,6 +2201,7 @@
         if (!ghOn()) st.open = '';
         else {
           page.innerHTML = '<div class="cx-in">' + ghView() + '</div>';
+          rvSetWire(page);
           page.querySelectorAll('[data-act]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); act(b.getAttribute('data-act'), b); }; });
           page.querySelectorAll('.cd-ti').forEach((i) => {
             i.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); page.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); if (on) i.classList.add('show'); else i.blur(); };
@@ -6372,6 +6376,8 @@
         // (PLUGINS, ONE ITEM, the owner's settings design of 2026-12-11: no drop-down; it opens the Skills page for now. Tools,
         // Memory, Permission rules and Connectors are sections of the settings screen, under the gear.)
         '<button type="button" class="gf-nav" id="cdSidePlugins"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins</button>' +
+        // (MEMORY, its own page from the sidebar, owner 2026-12-13: "put memory in left side bar instead of settings".)
+        '<button type="button" class="gf-nav" id="cdSideMemory"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.memory + 'Memory</button>' +
         '');
     // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
     // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
@@ -6433,6 +6439,7 @@
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
+    on(sd.tools, '#cdSideMemory', 'click', () => showMemory());
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'plugins') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
@@ -15039,7 +15046,7 @@
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
-      tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => showSettings('github'), connectors: () => showConnectors(), notifications: () => showSettings(),
+      tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: showProfile, appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule,
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
