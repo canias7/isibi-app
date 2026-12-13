@@ -7,7 +7,21 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 // (The main frame only: frames inside the page never get the bridge. Electron runs preload only there unless
 // nodeIntegrationInSubFrames is on, which this app never sets; this says so again. 2026-11-30.)
-if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDesktop", {
+// ONLY AT THE APP'S OWN ADDRESSES, BY NAME (the safety audit, 2026-12-13): gofarther.dev also serves pages the AI wrote
+// (/api/coder/artifact-page/..., /page/<link>/content...). A document at any address not on this list gets no bridge at all,
+// even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
+// a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+const MORE_PATHS = ["/remote", "/github", "/feedback", "/feedback-write", "/profile"];
+const appAddress = (loc) => {
+  try {
+    if (!loc || loc.protocol !== "https:" || !/^([a-z0-9-]+\.)?gofarther\.dev$/.test(String(loc.hostname)) || loc.port) return false;
+    const x = String(loc.pathname || "").replace(/\/+$/, "") || "/";
+    const all = [...APP_PATHS, ...MORE_PATHS];
+    return x === "/" || x === "/gloopy" || all.includes(x) || all.some((a) => x === "/gloopy" + a);
+  } catch { return false; }
+};
+if (process.isMainFrame !== false && appAddress(typeof location === "undefined" ? null : location)) contextBridge.exposeInMainWorld("gofartherDesktop", {
   route: {
     start: (o) => ipcRenderer.invoke("route:start", { url: String((o && o.url) || ""), ticket: String((o && o.ticket) || "") }),
     stop: () => ipcRenderer.invoke("route:stop"),
@@ -138,7 +152,7 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     needs: (o) => ipcRenderer.invoke("sched:needs", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
     ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
     ready: () => ipcRenderer.invoke("sched:ready"),
-    event: (o) => ipcRenderer.invoke("sched:event", { task: String((o && o.task) || ""), repo: String((o && o.repo) || ""), event: String((o && o.event) || ""), text: String((o && o.text) || "").slice(0, 4000) }),
+    event: (o) => ipcRenderer.invoke("sched:event", { task: String((o && o.task) || ""), repo: String((o && o.repo) || ""), event: String((o && o.event) || ""), text: String((o && o.text) || "").slice(0, 4000), trusted: !!(o && o.trusted === true) }),
     onRun: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, r) => fn(JSON.parse(JSON.stringify(r))); ipcRenderer.on("sched:due", h); return () => ipcRenderer.removeListener("sched:due", h); },
   },
 });

@@ -62,7 +62,7 @@ test("U4 wiring: menu item, bridge only for the app's page, GitHub releases, fil
   assert.match(main, /label: "Check for Updates…"/);
   assert.match(main, /ipcMain\.handle\("update:status", allowed\(/);
   assert.match(main, /ipcMain\.handle\("update:install", allowed\(/);
-  assert.match(main, /isAppPage\(win\.webContents\.getURL\(\)\)\) win\.webContents\.send\("update:status"/);
+  assert.match(main, /isAppRoute\(win\.webContents\.getURL\(\)\)\) win\.webContents\.send\("update:status"/);
   assert.match(pre, /update: \{\s*status: .*"update:status"/);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(pkg.build.publish, [{ provider: "github", owner: "canias7", repo: "isibi-app", releaseType: "release" }]);

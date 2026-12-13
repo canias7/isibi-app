@@ -17,15 +17,48 @@ const GITHUB_INSIDE = [/^\/login(\/|$|\?)/, /^\/session(s)?(\/|$|\?)/, /^\/apps\
 const RETURN_HOSTS = new Set(["coder.gofarther.dev"]);
 const RETURN_PATHS = /^\/api\/coder\/(github|connectors)\/callback\/?$/;
 
-/** Does this address open inside the app's window? */
+// THE APP'S OWN PAGES, BY NAME (the safety audit, 2026-12-13). gofarther.dev also serves pages the AI wrote, under
+// /api/coder/artifact-page/, /artifact-files/, /artifact/, /gloopy-page/ and /page/<link>/content. Being on gofarther.dev is
+// therefore not enough to be "the app": only these addresses are (the same list the Worker serves the app's page at,
+// src/coder-page.mjs APP_PATHS and isAppPath; a test keeps the two, and preload.js's copy, the same). Anything not on the
+// list is not the app: it gets no bridge and is never loaded in the app's window.
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+// (And the pages the app's page opens at an address of its own that the Worker serves without naming it: Remote Control,
+// GitHub, Feedback, Gloopy's profile. public/coder.js PAGE.mount: '/' + the page's key. The test lists them from the page.)
+const MORE_PATHS = ["/remote", "/github", "/feedback", "/feedback-write", "/profile"];
+const isAppPath = (p) => { const x = String(p || "").replace(/\/+$/, "") || "/"; const all = [...APP_PATHS, ...MORE_PATHS]; return x === "/" || x === "/gloopy" || all.includes(x) || all.some((a) => x === "/gloopy" + a); };
+// (An invite link's own small page, gofarther.dev/invite/<token>: the app's own HTML, so it may show in the window; it is
+// not on the list above, so it gets no bridge.)
+const INVITE_PATH = /^\/invite\/[A-Za-z0-9]{22}\/?$/;
+
+const parse = (raw) => { try { const u = new URL(String(raw)); return u.protocol === "https:" && !u.username && !u.password && !u.port ? u : null; } catch { return null; } };
+
+/** Does this address open inside the app's window? Only the app's own pages by name, an invite's page, the sign-in
+ *  returns and GitHub's sign-in pages. Never /api/... (but the two sign-in returns), never a page the AI wrote. */
 function isInsideApp(raw) {
-  let u;
-  try { u = new URL(String(raw)); } catch { return false; }
-  if (u.protocol !== "https:" || u.username || u.password || u.port) return false;
-  if (APP_HOSTS.has(u.hostname)) return true;
+  const u = parse(raw);
+  if (!u) return false;
+  if (APP_HOSTS.has(u.hostname)) return isAppPath(u.pathname) || INVITE_PATH.test(u.pathname) || RETURN_PATHS.test(u.pathname);
   if (RETURN_HOSTS.has(u.hostname)) return RETURN_PATHS.test(u.pathname);
   if (u.hostname === "github.com") return GITHUB_INSIDE.some((re) => re.test(u.pathname));
   return false;
+}
+
+/** A frame INSIDE the page (not the window itself) may be redirected anywhere on the app's hosts, as before: the page view's
+ *  frame is where the AI's pages are meant to run, sandboxed. This is never used for the window's own address. */
+function isInsideFrame(raw) {
+  const u = parse(raw);
+  if (!u) return false;
+  return APP_HOSTS.has(u.hostname) || isInsideApp(raw);
+}
+
+/** WHAT THE WINDOW DOES WITH AN ADDRESS (main.js): "inside" = load it in the app's window; "outside" = hand it to the
+ *  computer's browser (which has no bridge). how: "open" (window.open or a new-tab link), "navigate" (the window's own
+ *  address is about to change), "redirect" (a server redirect; mainFrame false = a frame inside the page). */
+function whereTo(raw, how, mainFrame) {
+  if (how === "redirect" && mainFrame === false) return isInsideFrame(raw) ? "inside" : "outside";
+  // (The sign-in start, /api/auth/oauth/start, and a page's own link, /page/<link>, are not on the list either: outside.)
+  return isInsideApp(raw) ? "inside" : "outside";
 }
 
 /** May this address be handed to the computer's browser? (web pages and email only) */
@@ -33,11 +66,16 @@ function isSafeOutside(raw) {
   try { const u = new URL(String(raw)); return u.protocol === "https:" || u.protocol === "http:" || u.protocol === "mailto:"; } catch { return false; }
 }
 
-/** Is this one of the app's own pages (gofarther.dev, never GitHub's), which may ask the app for things? */
+/** Is this address on one of the app's hosts (gofarther.dev, never GitHub's)? NOT enough to be trusted: see isAppRoute. */
 function isAppPage(raw) {
-  let u;
-  try { u = new URL(String(raw)); } catch { return false; }
-  return u.protocol === "https:" && !u.username && !u.password && !u.port && APP_HOSTS.has(u.hostname);
+  const u = parse(raw);
+  return !!u && APP_HOSTS.has(u.hostname);
+}
+
+/** Is this one of the app's own pages by name (gofarther.dev/, /settings/general, /gloopy…), which may ask the app for things? */
+function isAppRoute(raw) {
+  const u = parse(raw);
+  return !!u && APP_HOSTS.has(u.hostname) && isAppPath(u.pathname);
 }
 
 /** A page's own link (gofarther.dev/page/<id>, 2026-11-30): opened in a new tab on the web, so in the app it goes to
@@ -47,9 +85,10 @@ function isPageLink(raw) {
 }
 
 // THE BRIDGE ANSWERS ONLY THE WINDOW'S OWN TOP FRAME ON GOFARTHER.DEV (2026-11-30): an IPC call from a frame inside the page,
-// another window, or any other site is refused (main.js's allowed()).
+// another window, or any other site is refused (main.js's allowed()). And only at one of the app's own addresses by name
+// (2026-12-13, isAppRoute): never /api/..., /page/... or anything else the AI's pages are served from.
 function fromAppFrame(e, win) {
-  try { return !!e && !!e.senderFrame && !!e.sender && e.senderFrame === e.sender.mainFrame && !!win && e.sender === win.webContents && isAppPage(e.senderFrame.url) && !/^\/page\//.test(new URL(e.senderFrame.url).pathname); } catch { return false; }
+  try { return !!e && !!e.senderFrame && !!e.sender && e.senderFrame === e.sender.mainFrame && !!win && e.sender === win.webContents && isAppRoute(e.senderFrame.url); } catch { return false; }
 }
 
 /** THE MICROPHONE, FOR VOICE DICTATION ONLY (2026-12-01): a "media" request is allowed only for the microphone (never the
@@ -63,8 +102,7 @@ function mayAllow(permission, details, wc, frameUrl) {
   if (!types.length || types.some((t) => t !== "audio")) return false;
   if (d.isMainFrame === false) return false;
   const url = String(frameUrl || d.requestingUrl || "");
-  try { if (/^\/page\//.test(new URL(url).pathname)) return false; } catch { return false; }
-  return isAppPage(url) && (!wc || typeof wc.getURL !== "function" || isAppPage(wc.getURL()));
+  return isAppRoute(url) && (!wc || typeof wc.getURL !== "function" || isAppRoute(wc.getURL()));
 }
 
 /** The permission CHECK for the microphone (2026-12-12): Electron's check often says mediaType "unknown" or nothing at all for a
@@ -88,4 +126,4 @@ function signinIdOf(raw) {
   return m ? m[1] : "";
 }
 
-module.exports = { HOME, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, mayAllow, mayCheckMedia };
+module.exports = { HOME, APP_PATHS, MORE_PATHS, isAppPath, isAppRoute, isInsideFrame, whereTo, isSigninStart, signinIdOf, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, mayAllow, mayCheckMedia };
