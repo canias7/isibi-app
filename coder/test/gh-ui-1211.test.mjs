@@ -207,16 +207,18 @@ test("GU8 browser: Settings > GitHub has only per-repository Code review and Aut
   assert.deepEqual(errors, []);
 }));
 
-test("GU9 the new-chat picker: no separate Connect GitHub; without GitHub its repository option is greyed and starts the sign-in", () => {
+test("GU9 the new-chat picker: no separate Connect GitHub; without GitHub a Connect GitHub card starts the sign-in (2026-12-13)", () => {
   assert.equal(PAGE.includes('id="cdNlGhConnect"'), false);
   assert.equal(PAGE.includes("data-nl-ghc"), false);
-  assert.match(PAGE, /class="cd-nl-prow is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository"/);
+  assert.match(PAGE, /class="cd-nl-ghcard" id="cdNlGhCard" data-nl-ghoff>/);
+  assert.match(PAGE, /class="cd-nl-ghcard-btn" id="cdNlGhOff" data-nl-ghoff>Connect GitHub</);
   // (The + Repository menu's greyed item went with + Repository, 2026-12-11.)
   assert.match(PAGE, /on\('\[data-nl-ghoff\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
-  assert.match(CSS, /#gfApp \.cd-nl-prow\.is-off/);
+  assert.match(CSS, /#gfApp \.cd-nl-ghcard \{/);
   assert.match(PAGE, /id="cdNlOpenFolder"/);
 });
 
-test("GU10 the greyed picker option reads plainly: Connect GitHub to pick a repository", () => {
-  assert.equal(PAGE.split("<span>Connect GitHub to pick a repository</span>").length - 1, 1, "the picker's option (+ Repository's menu went 2026-12-11)");
+test("GU10 the Connect GitHub card reads plainly (2026-12-13)", () => {
+  assert.equal(PAGE.split("<b>Connect your GitHub account</b><span>Then pick any of your repositories to work on.</span>").length - 1, 1);
+  assert.equal(PAGE.includes("Connect GitHub to pick a repository"), false, "the old greyed row is gone");
 });

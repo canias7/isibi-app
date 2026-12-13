@@ -9,6 +9,12 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: a clearer Connect GitHub on the new-chat page
+
+When GitHub isn't connected and "GitHub repository" is chosen, the greyed row is gone. In its place is the card you
+picked: the GitHub mark, "Connect your GitHub account", a grey line "Then pick any of your repositories to work on.",
+and a black Connect GitHub button. The button or the card starts the GitHub sign-in, as before. Works in dark mode
+and on a phone (the words wrap, the button stays). Tests: `coder/test/gh-card-1213.test.mjs`, old tests updated.
 ## 2026-12-13: Connectors left the message box's + menu (your word: "remove connectors from here")
 
 - The + in Coder's message box now opens the file picker straight away, the way Gloopy's box already did. No menu: with only "Attach a file" left, a one-item menu made no sense.
