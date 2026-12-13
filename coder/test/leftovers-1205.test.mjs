@@ -21,7 +21,7 @@ test("LO1 the page's code: no bypass switch, mode, confirmation or flag; the run
   for (const bad of ["cdSetBypass", "Allow bypass permissions mode", "allowBypass", "coder.allowBypass", "localBypassOn", "setLocalBypass", "BYPASS_MODE", "'bypassPermissions'", "Use Bypass permissions"]) assert.equal(PAGE.includes(bad), false, bad);
   // No words a person reads name it (comments may say it left).
   assert.doesNotMatch(PAGE, /<b>[^<]*[Bb]ypass|only in Bypass permissions/);
-  assert.match(PAGE, /const LSC_MODES = \[\['default', 'Manual'\], \['acceptEdits', 'Accept edits'\], \['plan', 'Plan'\], \['auto', 'Auto'\]\];/);
+  assert.match(PAGE, /const LSC_MODES = \[\['default', 'Auto'\], \['acceptEdits', 'Accept edits'\], \['plan', 'Plan'\], \['auto', 'Auto \(old\)'\]\];/);
   assert.match(PAGE, /On, the files a command changed show under its step, in Auto and in Plan\. Off, they are not shown\./);
   // Left alone on purpose: the runner refuses the mode unless a turn carries the flag, and the page never sends it now.
   assert.match(RUNNER, /info\.bypass = bypassAllowed\(body\.allowBypass, now\);/);

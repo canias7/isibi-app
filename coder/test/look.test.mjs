@@ -17,7 +17,7 @@ test("LK1 /permissions opens the Permission rules page (the mode menu it opened 
 test("LK2 the quiet look is Coder's only (#gfApp): the mode menu's Mode title, plain words under the message box, one sidebar on wide screens", () => {
   const css = read("coder.css"), app = read("app.css");
   assert.match(css, /#gfApp \.cd-modes::before \{ content: "Mode";/);
-  assert.match(css, /#gfApp \.cd-mode-btn svg, #gfApp \.cd-connchip svg \{ display: none; \}/);
+  assert.match(css, /#gfApp \.cd-mode-btn svg \{ display: none; \}/);
   assert.match(app, /@media \(min-width: 801px\) \{\n  \.gf-sidewrap \{ flex-direction: column;/);
 });
 

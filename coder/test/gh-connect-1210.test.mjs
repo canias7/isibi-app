@@ -99,6 +99,9 @@ test("GC4 browser: the local repository picker, not connected, shows the Connect
     assert.equal(await p.$("#cdNlGhConnect"), null);
     assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub");
     await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdNlGhOff")]);
+    // (The address may already end in "/", so the wait above can return before the click's request is counted: a busy machine
+    // failed here, 2026-12-13. Wait for the count itself.)
+    for (let k = 0; k < 100 && st.started < 1; k++) await new Promise((r) => setTimeout(r, 100));
     assert.equal(st.started, 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

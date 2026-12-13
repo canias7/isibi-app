@@ -105,7 +105,7 @@ test("TC6 on Coder's loop: Bash's Ask asks before every command, one that only r
   assert.equal(t.cards.length, 2, "a card for ls too, and one for npm install");
   assert.match(JSON.stringify(t.cards[0]), /ls -la/);
   assert.match(JSON.stringify(t.cards[1]), /npm install left-pad/);
-  assert.match(JSON.stringify(t.cards[1]), /Tools page/);
+  assert.match(JSON.stringify(t.cards[1]), /Permissions page/);
   assert.deepEqual(t.ran, ["ls -la", "npm install left-pad"]);
   // Not chosen: no card (Auto's checker decides, as before).
   t = await job([say("", [call("bash", { command: "npm install left-pad" }, "b2")]), say("ok")], { rules: EMPTY });
