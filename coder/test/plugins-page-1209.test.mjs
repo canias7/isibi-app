@@ -10,6 +10,7 @@ import { readFileSync, existsSync, mkdtempSync, mkdirSync, rmSync, statSync } fr
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { screensDir } from "./shots.mjs";
 
 const PL = await import("../src/coder-plugins.mjs");
 const MK = await import("../src/coder-marketplace.mjs");
@@ -113,7 +114,7 @@ test("PP5 the page's words: no product names, .coder not .claude", () => {
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
-const SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 const DAY = 24 * 60 * 60 * 1000;
 
 async function openPanel(browser, { dark = false, state }) {

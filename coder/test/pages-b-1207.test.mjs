@@ -19,12 +19,13 @@ import path from "node:path";
 import { artifactNow, shortLabel as workerLabel, rawList } from "../src/coder-artifacts.mjs";
 import { PUBLISH_RATE, UNCHANGED_RESEND, rateLimitedText } from "../src/coder-artifact-guards.mjs";
 import { REWIND_REREAD } from "../src/coder-routes.mjs";
+import { screensDir } from "./shots.mjs";
 const R = await import("../container/coder-resources.mjs");
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { try { chromium = createRequire("/opt/node-tools/")("playwright").chromium; } catch { chromium = null; } }
 const PUB = new URL("../public/", import.meta.url).pathname;
-const SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 
 function fakeBucket() {
   const m = new Map();

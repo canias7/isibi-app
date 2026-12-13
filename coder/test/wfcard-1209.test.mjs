@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, statSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { screensDir } from "./shots.mjs";
 
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
@@ -15,7 +16,7 @@ const AGENTS = readFileSync(new URL("../container/coder-agents.mjs", import.meta
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const PUB = new URL("../public/", import.meta.url).pathname;
-const SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 
 const ag = (phase, status, i) => ({ n: i, label: phase + " " + i, phase, status, model: "grok", tokens: 100, ms: status === "running" ? 0 : 4000 + i * 10, at: Date.now() - 432000 });
 const many = (phase, spec) => { const out = []; let i = 0; for (const [st, n] of spec) for (let k = 0; k < n; k++) out.push(ag(phase, st, ++i)); return out; };

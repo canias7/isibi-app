@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, statSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { screensDir } from "./shots.mjs";
 
 const G = await import("../container/coder-agents.mjs");
 const A = await import("../container/coder-agent.mjs");
@@ -87,7 +88,7 @@ test("HC4 (Claude Code's docs) an agent the owner stopped is cancelled: send_mes
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const PUB = new URL("../public/", import.meta.url).pathname;
-const SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 async function openChat(browser, project, events) {
   const ORIGIN = "https://gofarther.test";
   const st = { posts: [] };

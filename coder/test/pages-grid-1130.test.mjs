@@ -8,11 +8,12 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { screensDir } from "./shots.mjs";
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { try { chromium = createRequire("/opt/node-tools/")("playwright").chromium; } catch { chromium = null; } }
 const PUB = new URL("../public/", import.meta.url).pathname;
-const SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 const L = (c) => "https://gofarther.test/page/" + c.repeat(22);

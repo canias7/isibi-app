@@ -151,11 +151,12 @@ test("CD135 the master key's jobs (step 4): sudo lets Coder's commands run one c
   assert.doesNotMatch(D, /usermod -aG docker|groupadd docker|gpasswd/, "dev is never in the docker group (that would be admin rights)");
 });
 
-test("CD136 the deploy builds no image of its own (2026-12-03: Cloudflare only; wrangler builds the small one); the full image is checked on GitHub when Coder's machine changes; Coder is told its tools there", () => {
+test("CD136 the deploy builds no image of its own (2026-12-03: Cloudflare only; wrangler builds the small one); the full image is checked on GitHub with its button (2026-12-13: no longer on every push); Coder is told its tools there", () => {
   const Y = read("../.github/workflows/deploy-coder.yml");
   assert.doesNotMatch(Y, /docker build|docker push/);
   const C = read("../.github/workflows/check-coder-image.yml");
-  assert.match(C, /branches-ignore: \[main\]\n\s+paths:\n\s+- "coder\/container\/\*\*"/);
+  // (2026-12-13: with its button only. The cloud machine is paused, and building its images on every push cost 12 to 15 minutes a time.)
+  assert.deepEqual(C.slice(C.indexOf("\non:\n"), C.indexOf("\npermissions:")).split("\n").filter((l) => l.trim() && !/^\s*#/.test(l)), ["on:", "  workflow_dispatch:"]);
   assert.match(C, /docker build -t coder:core coder\/container/);
   assert.match(C, /docker build --build-arg CODER_IMAGE=full -t coder:full coder\/container/);
   assert.match(C, /docker run --rm --privileged -v \/tmp\/dev-home:\/home\/dev -v "\$PWD\/coder\/test:\/coder-test:ro" coder:full bash \/coder-test\/machine-tools\.sh/, "dev's home on a plain disk");

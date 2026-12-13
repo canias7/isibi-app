@@ -10,6 +10,7 @@ import { parseSource } from "../src/coder-marketplace.mjs";
 import * as I from "../container/local-plugin-install.mjs";
 import * as MK from "../src/coder-marketplace.mjs";
 import { createRequire } from "node:module";
+import { screensDir } from "./shots.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OLD = ["anthropics", "claude-plugins-official"].join("/");
@@ -102,7 +103,7 @@ test("OM6 page: the Marketplaces tab lists ours, added from this copy's own addr
     assert.match(text, /\/plugins\/marketplace\.json/);
     // (The page's own words; the plugins' descriptions are their makers' data.)
     assert.doesNotMatch(ours.reduce((t, p) => t.split(p.description).join(""), text), /Claude|Anthropic/);
-    await page.screenshot({ path: path.join(ROOT, "..", "docs", "screens", "own-market-1209.png") });
+    await page.screenshot({ path: path.join(screensDir(), "own-market-1209.png") });
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await browser.close(); }

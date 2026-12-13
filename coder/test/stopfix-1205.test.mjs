@@ -14,7 +14,7 @@
 //      are the whole minute it really starts at, and the app's once-a-minute check is on the minute.
 //  SF3 a scheduled run's chat showed in the sidebar seconds after the Schedule page said "Running": its row is there at once.
 //  SF4 deleting a task asked to archive a chat that was removed earlier (a 404 in the console): only chats still there.
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, statSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -248,13 +248,19 @@ for (const [k, what, where] of WINDOWS) {
       const { p, errors, saved, chats } = await site(browser, { runner: D.runner, hold: srv });
       await first(p);
       // (AN OPENED CHAT STARTS ITS RUNNER BY ITSELF, for its changes card, a moment after it opens: lprRefresh. With the start
-      // held, that one is waited for first, so the message's own start is the second to wait. Before, the test counted on the
+      // held, that one is waited for first, so the message's own start comes after it. Before, the test counted on the
       // message getting there first; on a slow machine the chat's own start was already waiting, and "one waits" was two.)
-      const mine = where === "start" ? 2 : 1;
-      if (where === "start") assert.ok(await waitFor(() => g.waiting === 1, 20000), "the opened chat's own start waits (waiting: " + g.waiting + ")");
+      // (THE SAME RACE AT EVERY GATE, 2026-12-13. The test asked for exactly one request at the gate, but the page can reach
+      // each gate from more than one place: the setup is asked for by the send, by a background turn and by a wake
+      // (coder.js localSend, ltBgTurn, localWake), and a runner is started by the chat's changes card as well. A second one
+      // that got there while the gate was closed made the count 2 for good, and the 20 s wait failed. What the test needs
+      // is that THE SEND waits there: so what already waits is counted before the message is sent, and the send is there
+      // once one more waits, however many others come.)
+      if (where === "start") assert.ok(await waitFor(() => g.waiting >= 1, 20000), "the opened chat's own start waits (waiting: " + g.waiting + ")");
+      const before = g.waiting;
       await send(p, "Run the tests once and write the notes file");
       await p.waitForSelector("#cdStop", { timeout: 15000 });
-      assert.ok(await waitFor(() => g.waiting === mine, 20000), "the send waits where the test holds it (waiting: " + g.waiting + "; " + JSON.stringify(D.log.slice(-8)) + ")");
+      assert.ok(await waitFor(() => g.waiting > before, 20000), "the send waits where the test holds it (waiting: " + g.waiting + ", before the send: " + before + "; " + JSON.stringify(D.log.slice(-8)) + ")");
       if (where === "turn") assert.equal(D.alive.has("local-shop1"), true);
 
       // STOP, in the first moments.
@@ -390,18 +396,23 @@ test("SF2b the desktop app starts the run at that minute: its check is on the wh
     const at = []; let seeing = false;
     const s3 = makeScheduled({ dataFile: join(top, "tasks3.json"), home: top, isTrusted: () => true, deliver: () => true, notify: () => {}, now: () => { const v = Date.now(); if (seeing) at.push(v); return v; } });
     s3.create({ name: "any", prompt: "hi", folder: top, schedule: { kind: "daily", time: "09:00" } });
-    await sleep((500 - (Date.now() % 300)) % 300 || 300); // (opened 200 ms after a mark: checks a fixed time apart from here would all be off it)
-    s3.start(300);
-    await sleep(60); seeing = true;
-    await sleep(1300);
-    s3.stop(); seeing = false;
-    // (Each check reads the time a few times in a row; the first of each is when it ran.)
-    const checks = at.filter((v, k) => k === 0 || v - at[k - 1] > 100);
-    assert.ok(checks.length >= 3, "it checked several times: " + checks.length);
-    assert.ok(checks.filter((v) => v % 300 < 150).length >= checks.length - 1, "each check right after a whole mark of the clock: " + checks.map((v) => v % 300).join(","));
-    const n = at.length; seeing = true;
-    await sleep(450);
-    assert.equal(at.length, n, "stopped: no more checks");
+    // (THE TEST'S OWN CLOCK, 2026-12-13. This used the machine's clock: real 300 ms timers, each check to land within
+    // 150 ms of its mark. On a busy machine a timer is late by more than that and the test failed by chance. Now the
+    // clock and the timers are the test's (node:test's mock timers), moved on 5 ms at a time: the same checks, exact.)
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: new Date(2026, 11, 5, 10, 0, 0, 0).getTime() + 200 }); // (opened 200 ms after a mark: checks a fixed time apart from here would all be off it)
+    try {
+      s3.start(300);
+      seeing = true;
+      for (let k = 0; k < 260; k++) mock.timers.tick(5);
+      s3.stop(); seeing = false;
+      // (Each check reads the time a few times in a row; the first of each is when it ran.)
+      const checks = at.filter((v, k) => k === 0 || v - at[k - 1] > 100);
+      assert.equal(checks.length, 4, "it checked at every mark in 1.3 s: " + checks.length);
+      assert.deepEqual(checks.map((v) => v % 300), checks.map(() => TICK_PAD_MS), "each check right after a whole mark of the clock");
+      const n = at.length; seeing = true;
+      mock.timers.tick(450);
+      assert.equal(at.length, n, "stopped: no more checks");
+    } finally { mock.timers.reset(); }
   } finally { rmSync(top, { recursive: true, force: true }); }
 });
 

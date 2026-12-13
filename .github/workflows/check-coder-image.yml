@@ -4,21 +4,13 @@ name: Check Coder's machine
 # install all the tools we need?"). Builds the small image (Cloudflare's
 # containers) and the full one (with all of Claude Code's tools), starts Coder's service in each, and tries every tool as Coder's own
 # user (coder/test/machine-tools.sh). It deploys nothing and uses no secrets.
-# It runs when Coder's machine changes on a branch, or with its button.
+# It runs ONLY WITH ITS BUTTON (owner, 2026-12-13: "make deploys faster and less flaky"). Until then it also ran on every
+# branch push that touched coder/container: 12 to 15 minutes each, 47 runs in three days, 24 of them failed, for a cloud
+# machine that has been off since 2026-12-03 (chats run in the desktop app's Local mode). Nothing here is deleted: when
+# the cloud machine comes back, press the button, or put the push trigger back. The root-only safety tests this file also
+# runs are run by every deploy (deploy-coder.yml, "root-only safety tests").
 
 on:
-  push:
-    branches-ignore: [main]
-    paths:
-      - "coder/container/**"
-      - "coder/test/machine-tools.sh"
-      - "coder/test/room-check.mjs"
-      - "coder/test/sandbox-check.mjs"
-      - "coder/test/read-check.mjs"
-      - "coder/test/sandbox.test.mjs"
-      - "coder/test/room.test.mjs"
-      - "coder/test/root-safety.test.mjs"
-      - ".github/workflows/check-coder-image.yml"
   workflow_dispatch:
 
 permissions:

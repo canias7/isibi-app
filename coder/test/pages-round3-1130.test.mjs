@@ -18,6 +18,7 @@ import { commentsNow } from "../src/coder-artifact-live.mjs";
 import { dbChange } from "../src/gloopy-pages.mjs";
 import { ARTIFACT_COMMENTS_TOOL } from "../container/coder-artifact-comments.mjs";
 import { ARTIFACT_DATA_TOOL, DATA_ACTIONS, DATA_WRITES, dataInputProblem, artifactDataCall } from "../container/coder-artifact-data.mjs";
+import { screensDir } from "./shots.mjs";
 
 const KEY = "k".repeat(40);
 function fakeBucket() {
@@ -190,7 +191,7 @@ test("R3-10 the 60-an-hour cap is per page, and hitting it leaves one 'Comments 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { try { chromium = createRequire("/opt/node-tools/")("playwright").chromium; } catch { chromium = null; } }
 const PUB = new URL("../public/", import.meta.url).pathname;
-const SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 test("R3-7 browser: a page shared with someone (not public) shows Shared on its card, from the server's own list", { skip: !chromium && "playwright not installed" }, async () => {

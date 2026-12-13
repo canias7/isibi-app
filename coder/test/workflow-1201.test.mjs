@@ -8,6 +8,7 @@ import { readFileSync, mkdtempSync, rmSync, existsSync, statSync, mkdirSync, wri
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { createRequire } from "node:module";
+import { screensDir } from "./shots.mjs";
 import {
   savedWorkflowNames, workflowSlash, workflowSlashNote, saveWorkflowScript,
   WORKFLOW_FILTERS, workflowFilterNext, workflowFilterPass, pluginWorkflowNames, workflowRuleFor, isLargeWorkflow,
@@ -107,7 +108,7 @@ test("WF1201-7 the wiring: notes only for the owner's typed message; the / list;
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const PUB = new URL("../public/", import.meta.url).pathname;
-const SHOTS = process.env.WF_SHOTS || new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = process.env.WF_SHOTS || screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 
 test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter cycles, Save as command", { skip: !chromium && "playwright not installed" }, async () => {
   const ORIGIN = "https://gofarther.test", at = Date.now();

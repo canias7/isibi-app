@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { finishedMerge, finishedListOf } from "../src/coder-routes.mjs";
 import { sleepBlocked } from "../container/coder-bashcheck.mjs";
+import { screensDir } from "./shots.mjs";
 
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
@@ -55,7 +56,7 @@ let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { try { chromium = createRequire("/opt/node-tools/")("playwright").chromium; } catch { chromium = null; } }
 const skip = !chromium && "playwright not installed";
 const PUB = new URL("../public/", import.meta.url).pathname;
-const SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 const ORIGIN = "https://gofarther.test";
 const LINK = ORIGIN + "/page/" + "H".repeat(22);
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";

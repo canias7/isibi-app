@@ -17,6 +17,7 @@ import { skillEventList } from "../container/coder-skills.mjs";
 import * as L from "../src/coder-local.mjs";
 import * as R from "../src/coder-routes.mjs";
 import * as PL from "../src/coder-plugins.mjs";
+import { screensDir } from "./shots.mjs";
 const { handleLocalMcp } = L;
 
 let chromium = null;
@@ -285,14 +286,14 @@ test("page in Chromium: the Skills page shows the skill files that did not load;
     const notes = await page.$$eval(".sk .sk-issue", (r) => r.map((e) => e.textContent));
     assert.equal(notes.length, 2);
     assert.match(notes[1], /Two skills are named fmt/);
-    await page.screenshot({ path: new URL("../../docs/screens/skills-match-1209-skills-page.png", import.meta.url).pathname });
+    await page.screenshot({ path: screensDir() + "skills-match-1209-skills-page.png" });
     await page.click("[data-hub='close']");
     await page.waitForSelector(".sk", { state: "detached" });
     await page.fill("#cdIn", "/nosuchthing tidy the readme");
     await page.press("#cdIn", "Enter");
     await page.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn"));
     await page.waitForTimeout(300);
-    await page.screenshot({ path: new URL("../../docs/screens/skills-match-1209-unknown-name.png", import.meta.url).pathname });
+    await page.screenshot({ path: screensDir() + "skills-match-1209-unknown-name.png" });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

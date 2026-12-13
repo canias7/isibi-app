@@ -8,6 +8,38 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: Deploys made faster and less flaky
+
+You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than
+half of the last 30 deploys failed on a test that only sometimes fails.
+
+- **The tests now run on four machines at once.** The deploy button first checks, in a few seconds, that "live" is
+  pressed from `main` and every secret is there. Then four machines each run a quarter of the test files, and a fifth
+  runs the root-only safety tests, all at the same time. The deploy itself starts only when all five are green. "test"
+  and "jessica" work as before, and Chromium is still kept between deploys. Here each quarter took 4.5 to 5.5 minutes on
+  a 4-core machine like GitHub's, so a deploy should take about **6 to 7 minutes** instead of 17.
+- **A test file that fails gets one more try.** It is run again by itself at the end. The deploy goes on only if it
+  passes then. Every file that needed its second try is named at the end of the log, as a yellow warning on the run's
+  page and in the run's summary, so it still gets fixed. No test is skipped or switched off. If more than 10 files
+  fail, that is a real break and nothing is tried again. `npm test` uses the same runner (`coder/run-tests.mjs`).
+- **Three tests that failed by chance are fixed at the root.** "Stop in the first seconds" (SF1a, b, c) asked for exactly
+  one request waiting, but the page can ask from three places, so a second one made the test fail; it now checks that
+  the message's own request waits, however many others there are. The schedule's "checks on the whole minute" tests
+  (SF2, and DS3 in the desktop app) used the machine's real clock with a 150 ms allowance; they now use the test's own
+  clock and are exact.
+- **The tests no longer change pictures in `docs/screens`.** Eleven test files rewrote 28 pictures there on every run.
+  They now go to a throwaway folder. To refresh the kept pictures on purpose: `UPDATE_SCREENS=1`.
+- **"Check Coder's machine" runs only with its button now.** It built the paused cloud machine's images on most pushes
+  (12 to 15 minutes each, half of them failing). Nothing was deleted; the button still works.
+- **Not done: making the page's files smaller at deploy (minifying).** It would need a new build tool in the deploy,
+  and the shipped copy would be one that no test and no browser check had run. That is risk, not a cheap win, so it is
+  left for its own piece of work. Caching was not touched.
+- **Looked at, not changed:** the nine test files whose time swings with how busy the machine is. None has a wrong
+  check I could point to; they are slow under load, not failing. The second try covers them, and names them if it
+  ever has to.
+- Checked: all 568 test files pass through the new runner (4,370 tests, 0 failed), the four parts together are exactly
+  the whole suite (no file left out, none twice), and no picture changed.
+
 ## 2026-12-13: The Plugins page has no Plugins tab any more
 
 You asked for the Plugins page to show only Skills and Connectors. The Plugins

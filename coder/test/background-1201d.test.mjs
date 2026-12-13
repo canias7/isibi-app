@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { earlierOf, seedEarlier, earlierView, EARLIER_MAX } from "../container/coder-agents.mjs";
 import { earlierListOf } from "../src/coder-routes.mjs";
 import { readEarlier, saveEarlier, earlierFileOf } from "../container/server.mjs";
+import { screensDir } from "./shots.mjs";
 
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -123,7 +124,7 @@ test("BG1201d-h kept on disk with the chat: saved at a turn's end, read after a 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const PUB = new URL("../public/", import.meta.url).pathname;
-const SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
+const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 
 test("BG1201d-i the page: the count, the panel's Scheduled, Loop wake-up and Goal rows, Stop's question, Earlier in this session and Message", { skip: !chromium && "playwright not installed" }, async () => {
   const ORIGIN = "https://gofarther.test", at = Date.now();

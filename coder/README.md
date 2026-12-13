@@ -913,8 +913,9 @@ commands have a home of their own (`cleanEnv`: `/home/dev`, or
 and every download cache go, never in a project. On the full image Coder is
 told its tools (`MACHINE_TOOLS`). The deploy no longer builds the full image (it
 went with Fly.io, 2026-12-03). `.github/workflows/check-coder-image.yml`
-builds both images whenever the machine changes on a branch and tries every
-tool as dev (`test/machine-tools.sh`).
+builds both images and tries every tool as dev (`test/machine-tools.sh`), with
+its button only since 2026-12-13 (the cloud machine is paused; before, it ran on
+every branch push that touched the machine).
 
 **A job is "running" before the machine is handed it.** The machine sets up
 first (the clone, the setup script), and Cloudflare stops a request whose tab
@@ -3712,6 +3713,20 @@ The first six stop the deploy when missing. The token
 key is derived from the client secret during the deploy. It also signs the
 sign-in proofs, so a new client secret means everyone connects GitHub and signs
 in again.
+
+**The tests run on four machines at once** (2026-12-13). A deploy is four jobs
+in a row: "allowed to deploy" (live only from `main`, and every secret is
+there), then "tests, part 1 to 4 of 4" and "root-only safety tests" side by
+side, then "deploy", which runs only when all of those are green. Each part
+runs `node run-tests.mjs --shard=N/4`: `run-tests.mjs` deals the test files
+into even parts by how long they take (`test/slow-files.json` lists the slow
+ones; a new test file needs no entry), every file in exactly one part.
+`npm test` runs the same runner over every file. A test file that fails is run
+once more, alone; the run passes only when it passes then, and the file is
+named at the end of the log (on GitHub also as a warning and in the run's
+summary) so it gets fixed. More than 10 failed files is a real break: nothing
+is run again. The tests' screenshots go to a temp folder; only
+`UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
 
 ## Desktop downloads (2026-12-10)
 
