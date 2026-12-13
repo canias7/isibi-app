@@ -234,13 +234,13 @@ test("GF9 browser: what to work on: the repositories as rows with a search box, 
   } finally { await browser.close(); }
 });
 
-test("GF10 browser: not connected, a greyed repository option takes the list's place; folders still work", skip, async () => {
+test("GF10 browser: not connected, the Connect GitHub card takes the list's place; folders still work", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { connected: false });
-    await p.waitForSelector("#cdNlGhOff.is-off");
+    await p.waitForSelector("#cdNlGhCard #cdNlGhOff");
     assert.equal(await p.$("#cdNlGhConnect"), null);
-    assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub to pick a repository");
+    assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub");
     assert.equal(await p.$("[data-clone]"), null);
     assert.ok(await p.$("#cdNlOpenFolder"));
     await shot(p, "picker1-not-connected.png");

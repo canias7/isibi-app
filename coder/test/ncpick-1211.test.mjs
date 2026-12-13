@@ -17,12 +17,12 @@ test("NCP1 picker: a GitHub repository tab and a small folder box that opens the
   assert.match(JS, /on\('#cdNlOpenFolder', 'click', \(\) => \{.*chooseFolder\(\)/);
 });
 
-test("NCP2 picker: one card with Search repositories and thin rows; not connected stays greyed", () => {
+test("NCP2 picker: one card with Search repositories and thin rows; not connected shows the Connect GitHub card", () => {
   const h = fn("nlPickHTML");
   assert.match(h, /cd-nl-pcard/);
   assert.match(h, /placeholder="Search your repositories"/);
   assert.match(h, /data-clone=/);
-  assert.match(h, /Connect GitHub to pick a repository/);
+  assert.match(h, /Connect your GitHub account/);
   assert.match(CSS, /\.cd-nl-prow \{[^}]*height: 36px/);
   assert.match(CSS, /\.cd-nl-pcard \{[^}]*width: 520px[^}]*border: 1px solid[^}]*border-radius: 14px/);
   assert.match(CSS, /\.cd-nl-pfold \{[^}]*width: 96px/);

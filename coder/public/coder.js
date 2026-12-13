@@ -10351,7 +10351,8 @@
     const body = !clone ? ''
       : S.nlBr ? nlBranchStepHTML()
       : !ghKnown() ? (nlAskGh(), '<p class="cd-nl-note" id="cdNlGhWait">' + (S.ghFail ? 'GitHub’s status could not be checked. <button type="button" class="cd-btn-2" data-nl-ghretry>Try again</button>' : 'Loading…') + '</p>')
-      : !gh ? '<button type="button" class="cd-nl-prow is-off" id="cdNlGhOff" data-off="1" data-nl-ghoff title="Connect GitHub to pick a repository">' + ICON.gh + '<span>Connect GitHub to pick a repository</span></button>'
+      // (CONNECT GITHUB CARD, owner 2026-12-13: a clear card in place of the greyed row; the card or its button starts the sign-in.)
+      : !gh ? '<div class="cd-nl-ghcard" id="cdNlGhCard" data-nl-ghoff>' + ICON.gh + '<div class="cd-nl-ghcard-txt"><b>Connect your GitHub account</b><span>Then pick any of your repositories to work on.</span></div><button type="button" class="cd-nl-ghcard-btn" id="cdNlGhOff" data-nl-ghoff>Connect GitHub</button></div>'
       : S.repos == null ? '<p class="cd-nl-note">Loading your repositories…</p>'
       : !S.repos.length ? '<p class="cd-nl-note">No repositories yet.</p>'
       : '<input type="search" class="cd-nl-psearch" id="cdNlRepoQ" placeholder="Search your repositories" aria-label="Search your repositories" autocomplete="off" value="' + esc(S.nlRepoQ || '') + '">' +
@@ -10375,7 +10376,7 @@
         '<button type="button" class="cd-nl-pfold' + (folderOn ? ' is-on' : '') + '" aria-pressed="' + folderOn + '" id="cdNlOpenFolder" title="' + esc(folderOn ? L.pick : 'Open a folder on this computer') + '" aria-label="Open a folder on this computer"><span class="cd-nl-pplus" aria-hidden="true">+</span>' + FOLDER_IC + '</button>' +
       '</div>' +
       // (A FOLDER PICKED: the repository list closes; the tab opens it again. Owner, 2026-12-12, from a live test.)
-      (body && !closed ? '<div class="cd-nl-pcard"' + (S.nlBr && S.nlCardH > 0 ? ' style="min-height:' + Math.round(S.nlCardH) + 'px"' : '') + '>' + body + '</div>' : '') +
+      (body && !closed ? '<div class="cd-nl-pcard' + (clone && ghKnown() && !gh && !S.nlBr ? ' is-ghoff' : '') + '"' + (S.nlBr && S.nlCardH > 0 ? ' style="min-height:' + Math.round(S.nlCardH) + 'px"' : '') + '>' + body + '</div>' : '') +
     '</div>';
   }
   const nlCanClone = () => !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.clone === 'function');
