@@ -7963,11 +7963,12 @@ test("GL147 (2026-11-13) found live (test.gofarther.dev, while testing the order
   assert.equal(opens({ isConnected: false, getClientRects: () => [{}] }), false);
   assert.equal(opens(null), false, "a view not drawn yet");
   // Its words are the tab's.
-  const a = ui.indexOf("  async function showNotifications() {"), b = ui.indexOf("\n  }\n", a);
+  // Its words are the tab's (since 2026-12-13 a section of General: notifyLoad, notifyRowsHTML, notifyWire).
+  const a = ui.indexOf("  async function notifyLoad() {"), b = ui.indexOf("  // APPEARANCE, A SECTION OF GENERAL", a);
   const dialog = ui.slice(a, b);
-  assert.ok(dialog.includes("const who = GLOOPY ? 'Gloopy' : 'Coder';"));
-  for (const bit of ["'<div class=\"cd-sure-text\">' + who + ' tells you when", "<b>Push when ' + who + ' decides</b>", "' + who + ' asks you something", "note = 'On. ' + who + ' will notify this device.';", "title: who, body: 'Notifications are on in this app.'"]) assert.ok(dialog.includes(bit), bit);
-  assert.ok(!/Coder tells you|Push when Coder decides|On\. Coder will notify/.test(dialog), "no fixed Coder words left");
+  assert.ok(dialog.includes("who: GLOOPY ? 'Gloopy' : 'Coder'"));
+  for (const bit of ["who + ' tells you when", "<b>When ' + who + ' needs you</b>", "' + who + ' asks you something", "st.note = 'On. ' + who + ' will notify this device.';", "title: who, body: 'Notifications are on in this app.'"]) assert.ok(dialog.includes(bit), bit);
+  assert.ok(!/Coder tells you|Coder needs you|On\. Coder will notify/.test(dialog), "no fixed Coder words left");
 });
 
 test("GL148 (2026-11-13) handoff, after Grok Bot's and dots' docs (owner: \"yes do it on low\"): a CAPTCHA is always the owner's (the tool said \"a CAPTCHA you cannot get past\", as if Gloopy might try first; its rules say it's always theirs); and a step that signs the owner in (single sign-on) is listed in Settings → Browser, where they can sign Gloopy out, as the sign-in card's are", async () => {

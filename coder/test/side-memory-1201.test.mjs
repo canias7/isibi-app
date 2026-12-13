@@ -5,6 +5,6 @@ import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 test("SM1 Memory is a settings section and opens the /settings/memory screen", () => {
   assert.match(src, /\['memory', 'Memory', 'memory'\]/);
-  assert.match(src, /profile: showProfile, appearance: showAppearance, memory: showMemory,/);
+  assert.match(src, /profile: showProfile, appearance: \(\) => showSettings\(\), memory: showMemory,/);
   assert.doesNotMatch(src, /cdSideMemory/);
 });
