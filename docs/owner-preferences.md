@@ -50,11 +50,32 @@ deleted (the old file is in git history).
   Coder does more or less than Claude Code, say so plainly and ask before
   keeping it.
 
-## Coder (2026-11-05)
+## Coder (as it is on 2026-12-13)
+- **Local only (2026-12-03):** a chat runs on the person's own computer, in a folder they trust, inside the desktop
+  app for Mac and Windows. Nothing from the cloud or GitHub should block or shape local work. There is no container
+  and no cloud machine. Cloud chats and Gloopy are paused, not deleted ("stop, not delete"; 2026-12-13: "Dont delete
+  gooopy code tho").
+- A chat starts from a folder, a GitHub repository (cloned onto the computer) or nothing at all (a fresh scratch folder).
+- Free while testing; only the owner's accounts (`CODER_USERS`).
+- Model: Grok 4.7 with its effort levels (Low, Medium, High, Extra high). Anything Grok doesn't have is out, or needs
+  a Coder-side answer the owner approves.
+- The chat's mode menu has only Plan and Auto (2026-12-11). What Coder asks before using is set per tool in
+  Settings, Permissions (Ask, Always allow, Never).
+- Coder has the full tool set (files, commands, search, web, browser, helpers, pages, memory, schedule, connectors);
+  it finishes by answering in words. There is no tool that ends the conversation (removed on purpose, 2026-12-08).
+- Coder reads only its own names: `.coder/`, `~/.coder/`, `CODER.md` (2026-12-08: "switch to .coder"). `CLAUDE.md`
+  and `.claude/` are not read.
+- The sidebar: New chat, the chats, Pages, Schedule, Plugins (Skills and Connectors) and Memory. Settings (the gear,
+  the avatar or the name) has Profile, General and Permissions.
+- Remote Control (2026-12-10): a chat running in the desktop app can be watched and driven from the phone app.
+- Up to 50 chats per person.
+- Code changes are done by background helper agents, so the owner can keep chatting.
+- Changes are shown in the Changes pane only: no white "CHANGES +N" box under a turn in the chat.
+
+### How it started (2026-11-05), kept for the record
 - Same style as the old sites agent's chat, its own folder, Worker and container.
 - Code goes through each user's own GitHub, through a GitHub App (chosen: "A").
 - A Linux terminal; any code project; its own projects; run and show it.
-- Free while testing; only the owner's accounts (`CODER_USERS`).
 - The chat looks like the Claude app: light grey bubbles, "Ran …" lines, several commands grouped in one box, plain answers, model and effort under the box.
 - Model picker: Grok 4.7 with its effort levels (Low, Medium, High).
 - Coder's tools: `bash` only (the owner removed `ask` and `done`). It finishes by answering in words.

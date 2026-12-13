@@ -1,6 +1,7 @@
 # Future changes
 
-Ideas the owner wants kept for later, in plain English. Not built yet. Newest first.
+Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
+under "Built".
 
 ## Remote Control (2026-12-07)
 
@@ -11,6 +12,10 @@ and the rest work through it.
 
 **Status:** the owner said "remote control will come in the future" during the Artifact (Pages) tool review on
 2026-12-07 (different on purpose 2). A big separate feature.
+
+**Built (2026-12-10):** phase 1 is in. A chat running in the desktop app can be watched and driven from the phone
+app; the switch is in the chat's header and its settings are in Settings, General (`coder/desktop/remote.js`,
+`coder/src/coder-remote.mjs`). So "Coder today: none" above is no longer true.
 
 ## A Motion page type and /motion (2026-12-07)
 
@@ -24,6 +29,8 @@ page type, so a bigger job.
 
 **Update, same day:** the owner moved it to the Artifact fix list ("add it and also the motion thing too"), to be built
 with the Data page type.
+
+**Built:** the Motion page type and `/motion` are in the code now (`coder/src/coder-page-types/motion.mjs`, `coder/container/coder-page-skills.mjs`).
 
 ## Mods for Coder (2026-12-07)
 

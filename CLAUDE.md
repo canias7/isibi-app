@@ -9,23 +9,39 @@ repository on 2026-11-05. The full old tree is in git history (the commit before
 > **At the start of every session, read
 > [`docs/owner-preferences.md`](docs/owner-preferences.md).**
 > [`docs/owner-notes.md`](docs/owner-notes.md) is the owner's running log, newest
-> first. Search it; don't read it whole. Add a dated, plain-English entry for
-> each change.
+> first: the current month only; earlier months are in `docs/owner-notes/`, one
+> file per month. Search it; don't read it whole. Add a dated, plain-English
+> entry for each change.
+
+## What Coder is now
+
+Coder is **local only** (since 2026-12-03): a chat runs on the person's own
+computer, in a folder they trust, inside the desktop app for Mac and Windows.
+gofarther.dev is the same page, but a browser alone cannot run a chat. The
+Worker serves the page, signs people in, passes the AI calls on to Grok and
+keeps account data. Cloud chats and Gloopy are **paused, not deleted**: their
+code stays in the repository on purpose (owner, 2026-12-13: "Dont delete gooopy
+code tho").
 
 ## What is here
 
 | Path | What it is |
 |---|---|
 | `coder/worker.js` | Coder's Cloudflare Worker (`gofarther-coder`): the page and `/api/coder/*` |
-| `coder/public/` | The page: sign-in (`auth.js`, `app.js`), then two tabs, Coder's chat and Gloopy's, drawn by the same code (`coder.js`, `coder.css`) |
-| `coder/src/` | Routes, GitHub (App sign-in, encrypted tokens, pull requests), Supabase sign-in, connectors (MCP), Gloopy's Worker side (`gloopy-*.mjs`), the page's headers |
-| `coder/container/` | The agent's code, run by the desktop app's Local mode (no cloud machines since 2026-12-03: cloud chats and Gloopy are paused, the Worker has no container): the agent loop (Grok, with its tools; it finishes by answering in words), safety checks, git, the sealed room and the admin sandbox, and the optional sandbox for a local chat's commands (`/sandbox`, off by default; `coder-local-sandbox.mjs`, `coder-sandbox-config.mjs`; see "The sandbox" in `coder/README.md`); Gloopy runs on the same loop with its own instructions, tools, browser and checks (`gloopy-*.mjs`) |
+| `coder/public/` | The page: sign-in (`auth.js`, `app.js`), then Coder's chat (`coder.js`, `coder.css`; `coder-dark.css` is made from `coder.css` by `coder/make-dark-css.mjs`). The sidebar has Pages, Schedule, Plugins (Skills and Connectors, `coder-plugins.js`) and Memory; Settings has Profile, General and Permissions. Gloopy's tab is drawn by the same code but hidden while Gloopy is paused. `docs.html` is the users' guide at /docs |
+| `coder/src/` | Routes, local chats' records and the desktop app's credential (`coder-local.mjs`), Remote Control from the phone (`coder-remote.mjs`), GitHub (App sign-in, encrypted tokens, pull requests; automation for local chats in `coder-ghlocal.mjs`), Supabase sign-in, connectors (MCP), pages (`coder-artifact*.mjs`, `coder-page-*.mjs`), plugins and the marketplace, the desktop app's downloads (`coder-desktop-dl.mjs`), the Privacy and Terms pages (`coder-legal.mjs`), Gloopy's Worker side (`gloopy-*.mjs`, paused), the page's headers |
+| `coder/container/` | The agent's code, run by the desktop app's Local mode through `coder-local.mjs` (no cloud machines since 2026-12-03: cloud chats and Gloopy are paused, the Worker has no container; each deploy also sends this code to installed apps, `coder/make-agent-bundle.mjs`). It reads only Coder's own names (`.coder/`, `~/.coder/`, `CODER.md`): the agent loop (Grok, with its tools; it finishes by answering in words), safety checks, git, the sealed room and the admin sandbox, and the optional sandbox for a local chat's commands (`/sandbox`, off by default; `coder-local-sandbox.mjs`, `coder-sandbox-config.mjs`; see "The sandbox" in `coder/README.md`); Gloopy runs on the same loop with its own instructions, tools, browser and checks (`gloopy-*.mjs`) |
 | `coder/test/` | `npm test` from `coder/` |
-| `coder/desktop/` | The desktop app for Mac and Windows (Electron): gofarther.dev in its own window; `npm test` from `coder/desktop/` |
+| `coder/desktop/` | The desktop app for Mac and Windows (Electron): gofarther.dev in its own window, and where every chat runs (`local.js` starts the agent, `agent-ota.js` fetches its newest code, `remote.js` is Remote Control, `scheduled.js` the Schedule page's tasks, `updater.js` app updates); `npm test` from `coder/desktop/` |
 | `coder/mobile/` | The phone app for iPhone and Android (Capacitor): gofarther.dev in its own app; `npm test` from `coder/mobile/` |
+| `coder/make-*.mjs`, `coder/test-copy.mjs` | Helper scripts: the agent bundle for installed apps, the dark style sheet (run `node make-dark-css.mjs` from `coder/public` after changing `coder.css`), the guide as text for the agent, the tools' sizes, and the two test copies' settings |
+| `docs/` | `owner-preferences.md`, `owner-notes.md` (and `owner-notes/` by month), `future-changes.md`, `target/` (the owner-approved target video and frames, 2026-12-12), `screens/` (screenshots the notes point to), older plans and comparisons |
 | `.github/workflows/build-mobile.yml` | The phone build button: Android `.apk`; iPhone built for the simulator (TestFlight needs the owner's Apple certificates) |
 | `.github/workflows/build-desktop.yml` | The desktop build button: Mac `.dmg` and Windows `.exe`; tick "publish" for a public release |
 | `.github/workflows/deploy-coder.yml` | The deploy button (Claude may press it when the owner says deploy): "live" (gofarther.dev, from `main` only), "test" (the copy at test.gofarther.dev) or "jessica" (the copy at jessica.gofarther.dev) |
+| `.github/workflows/test-windows.yml` | The Windows test button: runs the local runner's real commands on a Windows machine (Git Bash, PowerShell 7, Windows PowerShell 5.1); deploys nothing, no AI call |
+| `.github/workflows/check-coder-image.yml` | Builds and tries the paused cloud machine's image when `coder/container/**` changes on a branch; deploys nothing |
+| `.github/workflows/test-grok-search.yml` | One paid test call to Grok's web search (`.github/scripts/grok-search-test.mjs`); the owner's press only |
 | `.github/workflows/list-old-stuff.yml` | Lists what is left of the old app (read-only) |
 | `.github/workflows/delete-cloud-chats.yml` | Lists (default) or, when the box says DELETE, deletes the cloud chats' records and Fly-only records in the bucket `gofarther-coder` (`coder/delete-cloud-chats.mjs`); never local chats or account settings |
 | `.github/workflows/delete-accounts.yml` | Lists (default) or, when the box says DELETE, deletes every Coder account's data in the bucket `gofarther-coder`: each `coder/<uid>/` folder, the per-person records in Coder's top-level folders, `coder-shared/` and `coder-feedback/` (`coder/delete-accounts.mjs`); keeps app-wide config and everything outside Coder's keys |
