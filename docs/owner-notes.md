@@ -23,6 +23,29 @@ Appearance (the theme). The old addresses (/notifications, /settings/notificatio
 /settings/appearance) open General. In Gloopy's tab (paused), the Notifications
 event opens Gloopy's settings. Tests updated and a new browser test added.
 
+
+## 2026-12-13: two old tests brought up to date
+
+The deploy stopped on two checks written before today's changes: one still said Connect GitHub must appear nowhere (the new card on the new-chat page now offers it, once), and one still expected the old + menu. Both now check the new behaviour.
+
+## 2026-12-13: a clearer Connect GitHub on the new-chat page
+
+When GitHub isn't connected and "GitHub repository" is chosen, the greyed row is gone. In its place is the card you
+picked: the GitHub mark, "Connect your GitHub account", a grey line "Then pick any of your repositories to work on.",
+and a black Connect GitHub button. The button or the card starts the GitHub sign-in, as before. Works in dark mode
+and on a phone (the words wrap, the button stays). Tests: `coder/test/gh-card-1213.test.mjs`, old tests updated.
+## 2026-12-13: Connectors left the message box's + menu (your word: "remove connectors from here")
+
+- The + in Coder's message box now opens the file picker straight away, the way Gloopy's box already did. No menu: with only "Attach a file" left, a one-item menu made no sense.
+- Connectors are still on the Plugins page, under its Connectors tab. The small "Connectors in this chat" window the menu opened is gone too, since nothing else opened it.
+- Tests: the old menu tests now check that the + opens the file picker and that no Connectors item shows.
+
+## 2026-12-13: all accounts deleted (your word: "Delete yes bro")
+
+- Coder's stored data for every account was deleted: 897 files (3.5 MB) in the bucket gofarther-coder, by the delete-accounts button. Only the push-notification key was kept.
+- All 15 sign-in accounts were deleted from the sign-in database. To use Coder again, sign up again with an email on the allowed list.
+- Local chat files on your own computer were not touched.
+
 ## 2026-12-12: one more timing test
 
 - When you press No on an ask and then Stop right away, the ask is saved either as No or as stopped, depending on which reaches Coder first. A test expected only one of them; it now accepts either. The app is unchanged.

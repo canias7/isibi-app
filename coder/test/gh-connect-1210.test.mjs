@@ -19,7 +19,7 @@ test("GC1 the page's code: one connectGithub (GET /github/start, then GitHub in 
   assert.match(PAGE, /data-act="ghon" id="cxGhConnect"/);
   // (The picker's Connect GitHub is gone, owner 2026-12-11: its greyed repository option starts the sign-in.)
   assert.equal(PAGE.includes('id="cdNlGhConnect"'), false);
-  assert.match(PAGE, /id="cdNlGhOff" data-off="1" data-nl-ghoff/);
+  assert.match(PAGE, /id="cdNlGhOff" data-nl-ghoff>Connect GitHub</);
   assert.equal(PAGE.includes("Connect GitHub in Settings"), false);
   assert.match(PAGE, /on\('\[data-nl-ghoff\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.nlMenu = ''; connectGithub\(\); \}\);/);
   // The server's start and return are the ones the old cloud picker used, unchanged.
@@ -88,16 +88,16 @@ test("GC3 browser: Settings has no Connect or Disconnect GitHub (owner, 2026-12-
   } finally { await browser.close(); }
 });
 
-test("GC4 browser: the local repository picker, not connected, greys its repository option; a click starts the sign-in (2026-12-11)", skip, async () => {
+test("GC4 browser: the local repository picker, not connected, shows the Connect GitHub card; a click starts the sign-in (2026-12-11)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const st = { connected: false, started: 0 };
     const { p, errors } = await site(browser, st);
     await p.click("#cdSideNew");
     await p.waitForSelector("#cdNlForm", { timeout: 10000 });
-    await p.waitForSelector("#cdNlGhOff.is-off");
+    await p.waitForSelector("#cdNlGhCard #cdNlGhOff");
     assert.equal(await p.$("#cdNlGhConnect"), null);
-    assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub to pick a repository");
+    assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub");
     await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cdNlGhOff")]);
     assert.equal(st.started, 1);
     assert.deepEqual(errors, []);

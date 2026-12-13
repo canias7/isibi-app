@@ -85,7 +85,7 @@ test("V9 the new-chat box takes attachments", () => {
   assert.match(nl, /id="cdFile"/);
   assert.match(PAGE, /on\('#cdNlIn', 'paste'/);
   assert.match(PAGE, /if \(!S\.project \|\| S\.project\.where === 'local'\) \{\n\s*const data = await readB64\(f\);/);
-  assert.match(PAGE, /if \(GLOOPY \|\| !S\.project \|\| !root\.querySelector\('#cdForm'\)\) return pickFile\(\);/);
+  assert.match(PAGE, /on\('#cdAttach', 'click', \(\) => pickFile\(\)\);/);
   const send = grab("  async function nlSend(", "  // TRUST THIS FOLDER?");
   assert.match(send, /boxText\(/);
   assert.match(send, /const carry = \{ pics: S\.pics \|\| \[\], attach: S\.attach \|\| \[\] \};/);

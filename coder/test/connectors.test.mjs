@@ -564,7 +564,8 @@ test("MC16 (2026-11-11, Claude.ai's connector pages) per-chat connectors and too
   assert.match(routes, /if \(cid === "settings" && request\.method === "POST"\)/);
   assert.ok(routes.indexOf('cid === "settings"') < routes.indexOf("if (cid && !/^c[a-z0-9]{6,20}$/.test(cid))"));
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const want of ["id=\"cdAttachConn\"", "Connectors in this chat", "Turn off all connectors", "data-act=\"toggle\"", "Its tools changed since you last looked", "Custom connector.</b> It isn’t one of the connectors Go Farther checked", "Sign in when needed", "data-group=\"all\""]) assert.ok(page.includes(want), want);
+  for (const want of ["Turn off all connectors", "data-act=\"toggle\"", "Its tools changed since you last looked", "Custom connector.</b> It isn’t one of the connectors Go Farther checked", "Sign in when needed", "data-group=\"all\""]) assert.ok(page.includes(want), want);
+  for (const gone of ["id=\"cdAttachConn\"", "Connectors in this chat", "showChatConnectors"]) assert.ok(!page.includes(gone), gone + " (left the + menu, owner, 2026-12-13)");
   void i;
 });
 

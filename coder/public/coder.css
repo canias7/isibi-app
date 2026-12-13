@@ -716,15 +716,6 @@
 .cx-ph-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .cx-when { display: flex; gap: 16px; margin-top: 12px; font-size: 14px; color: #1f1e1d; }
 .cx-when label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.cx-chat { max-width: 460px; max-height: 86vh; overflow-y: auto; }
-.cx-chatlist { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.cx-chatrow { border: 1px solid #e5e3dd; border-radius: 12px; padding: 8px 10px; }
-.cx-chathead { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.cx-chathead b { font-weight: 600; color: #1f1e1d; }
-.cx-chatwhy { font-size: 12px; color: #92400e; }
-.cx-chattools { margin-left: auto; font: inherit; font-size: 12px; border: 0; background: none; color: #6b6a68; cursor: pointer; text-decoration: underline; }
-.cx-chathead .cx-switch { margin-left: auto; }
-.cx-chattools + .cx-switch { margin-left: 8px; }
 .cx-switch { position: relative; width: 36px; height: 20px; flex: none; }
 .cx-switch input { opacity: 0; width: 0; height: 0; }
 .cx-switch span { position: absolute; inset: 0; background: #d9d6cf; border-radius: 999px; cursor: pointer; transition: background .15s; }
@@ -732,8 +723,6 @@
 .cx-switch input:checked + span { background: #1f1e1d; }
 .cx-switch input:checked + span::after { transform: translateX(16px); }
 .cx-switch input:disabled + span { opacity: .5; cursor: default; }
-.cx-chattoollist { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 2px 40px; font-size: 13px; color: #1f1e1d; }
-.cx-chattoollist label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .cd-connchip { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; border-radius: 8px; padding: 4px 8px; font: 500 12.5px Inter, system-ui, sans-serif; color: #4b5563; cursor: pointer; }
 .cd-connchip:hover { background: #f3f1ed; color: #0d1b2a; }
 .cx-adv { margin-top: 12px; font-size: 13px; color: #4b5563; }
@@ -2849,7 +2838,15 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl-plist > .cd-nl-note { margin: 8px 10px 4px; }
 #gfApp .cd-nl-pfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-top: 1px solid #e5e3dd; font: 13px Inter, system-ui, sans-serif; color: #8a8f98; }
 #gfApp .cd-nl-pfoot a { color: #0d1b2a; text-decoration: underline; }
-#gfApp .cd-nl-prow.is-off { opacity: .5; height: 44px; }
+/* The Connect GitHub card on the new-chat page, when GitHub is not connected (owner, 2026-12-13). */
+#gfApp .cd-nl-pcard.is-ghoff { border: 0; background: transparent; overflow: visible; }
+#gfApp .cd-nl-ghcard { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 14px; background: #fff; border: 1px solid #e6e3de; border-radius: 12px; cursor: pointer; text-align: left; }
+#gfApp .cd-nl-ghcard > svg { flex: none; width: 22px; height: 22px; color: #0d1b2a; }
+#gfApp .cd-nl-ghcard-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+#gfApp .cd-nl-ghcard-txt b { font: 700 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-nl-ghcard-txt span { font: 13px Inter, system-ui, sans-serif; color: #6b6b6b; }
+#gfApp .cd-nl-ghcard-btn { flex: none; padding: 8px 14px; border: 0; border-radius: 8px; background: #0d1b2a; color: #fff; font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+#gfApp .cd-nl-ghcard-btn:hover { background: #1f2d3d; }
 #gfApp .cd-set-err, body .cd-set-err{margin:4px 0 8px;color:#b91c1c;font-size:12px}
 /* THE REPOSITORIES PAGE, BACK (owner, 2026-12-10): a page like Pages, its list the width of the page, left aligned. No code review. */
 #gfApp .cd-repos-page { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; text-align: left; }

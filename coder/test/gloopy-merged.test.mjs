@@ -110,7 +110,7 @@ test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors ch
   const ui = read("public/coder.js");
   assert.match(ui, /window\.CoderView = makeView\('coder'\);\n\s+window\.GloopyView = makeView\('gloopy'\);/);
   assert.match(ui, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\) \+/);
-  assert.match(ui, /\(S\.attachMenu && S\.project && !GLOOPY \? '<div class="cd-attach-menu" id="cdAttachMenu"/);
+  assert.ok(!ui.includes('id="cdAttachMenu"'), "no + menu: the + opens the file picker (owner, 2026-12-13)");
   assert.match(ui, /if \(!S\.modeKeys && !GLOOPY\) \{/);
   const shown = "if \\(S\\.root && S\\.root\\.isConnected && S\\.root\\.getClientRects\\(\\)\\.length\\)";
   for (const [ev, fn] of [["gf:notify", "showNotifications"], ["gf:connectors", "showConnectors"]]) {
@@ -173,7 +173,7 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
     await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfApp #cdPlanSw"), 1, "Coder's Plan switch");
     assert.equal(await shown("#gfApp #cdConnChip"), 0, "no connectors chip under the box (in the 📎 menu since 2026-11-29)");
-    await page.click("#gfApp #cdAttach"); assert.equal(await shown("#gfApp #cdAttachConn"), 1, "Coder's 📎 menu: Connectors"); await page.click("#gfApp #cdIn");
+    { const fc = page.waitForEvent("filechooser", { timeout: 5000 }); await page.click("#gfApp #cdAttach"); await fc; } assert.equal(await page.$("#gfApp #cdAttachConn, #gfApp #cdAttachMenu"), null, "the + opens the file picker, no Connectors (owner, 2026-12-13)"); await page.click("#gfApp #cdIn");
     await page.evaluate(() => { document.querySelector('.gf-tab[data-agent="gloopy"]').hidden = false; }); /* the tab is hidden while cloud is off (2026-12-03) */ await page.click('.gf-tab[data-agent="gloopy"]');
     await page.waitForSelector("#gfGloopyApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfGloopyApp #cdPlanSw"), 0, "no mode chip in Gloopy's chat");
