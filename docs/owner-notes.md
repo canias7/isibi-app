@@ -9,6 +9,14 @@ log (81,000 lines) is in git history.
 
 
 
+## 2026-12-13: More in the sidebar, with Tools under it
+
+The sidebar has a new item, More, right under Plugins (the option you picked).
+Click it and it folds open where it is, showing Tools, indented under it; its
+little arrow points right when closed and down when open. Tools opens the Tools
+page. The sidebar remembers whether More was open, even after a reload. It is
+not shown on a shared chat's page. Tests: `coder/test/more-1213.test.mjs`.
+
 ## 2026-12-13: a clearer Connect GitHub on the new-chat page
 
 When GitHub isn't connected and "GitHub repository" is chosen, the greyed row is gone. In its place is the card you
