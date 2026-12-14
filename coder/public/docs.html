@@ -253,6 +253,9 @@
             </ul>
           </li>
           <li>A question is a card under the step: <b>Yes</b>, <b>Yes, and don't ask again</b> for commands like it, <b>Yes, and switch to auto mode</b>, or <b>No</b> (you can add a note).</li>
+          <li>A web page: Coder asks the first time it wants to open a site, once for each new site, and the card shows the whole address. <b>Allow</b> opens it that once; <b>Always</b> remembers the site for this folder (it becomes a rule like <code>WebFetch(domain:docs.example.com)</code>). Well-known documentation sites, and sites a rule of yours allows, open without asking; a site a rule denies is never opened; <b>Deny</b> on the card stops that step. In <b>Settings</b>, <b>Permissions</b>, the WebFetch row can be set to <b>Always allow</b> (any site, no question) or <b>Never</b>.</li>
+          <li>A web search: Coder asks before it searches. <b>Allow</b> searches that once; <b>Always in this folder</b> stops the question in this folder (it becomes a <code>WebSearch</code> rule in your Permission rules); <b>Deny</b> stops that step. In <b>Settings</b>, <b>Permissions</b>, the WebSearch row can be set to <b>Always allow</b> (no question) or <b>Never</b>.</li>
+          <li>A file outside your folders asks first: reading, searching or listing anywhere outside the chat's folder and the folders you added, such as <code>~/.ssh</code> (Settings, General, "Ask before reading files outside this chat’s folders"; on unless you turn it off). Files inside the folder are read without asking, a <code>.env</code> too; to keep one from Coder, add a rule like <code>Read(.env)</code> set to Deny.</li>
           <li>In every mode, Coder asks before a command writes to a protected file (such as one in <code>.git</code> or <code>.husky</code>), and before a very long command. A dangerous delete asks too. In Auto, it is refused at once.</li>
         </ul>
 

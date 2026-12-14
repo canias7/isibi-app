@@ -1624,6 +1624,10 @@
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         '<div class="cd-set-genpart">' +
+        // FILES OUTSIDE YOUR FOLDERS (the owner's design, 2026-12-14: "doing it without letting the user know is not nice"):
+        // at the top of General, on unless turned off. On, reading a file outside the chat's folders asks first.
+        '<div class="cd-set-head" id="cdSetOutsideHead">Files outside your folders</div>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetOutsideReads"' + (prefs.outsideReadsAsk !== false ? ' checked' : '') + '><span><b>Ask before reading files outside this chat’s folders</b><br>Coder asks you first when it wants to read a file anywhere else on this computer, like your Desktop or your keys in ~/.ssh.</span></label>' +
         (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
@@ -1719,6 +1723,7 @@
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
+      $('cdSetOutsideReads').onchange = (e) => save('outsideReadsAsk', e.currentTarget.checked);
       $('cdSetNetReads').onchange = (e) => save('netReads', e.currentTarget.value);
       if ($('cdSetPlugSync')) $('cdSetPlugSync').onchange = (e) => plugSyncSet({ all: e.currentTarget.checked });
       box.querySelectorAll('[data-plug-sync]').forEach((b) => { b.onchange = () => plugSyncSet({ name: b.dataset.plugSync, on: b.checked }); });
@@ -9089,7 +9094,7 @@
     if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
-      const words = BROWSER_CARDS.includes(e.tool) || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
+      const words = BROWSER_CARDS.includes(e.tool) || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
       const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
       const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';
@@ -9670,7 +9675,7 @@
         '<div class="cd-sure-title">Tools</div>' +
         // (One short line under the title, the owner, 2026-12-06: "in tool page only put tools, and on skills only skills".)
         '<div class="cd-sure-text cd-tl-lede">Actions Coder can take. Choose what it asks before using each.</div>' +
-        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. Each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
+        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks (for web pages, once for each new site). Always allow: it runs with no card. Never: Coder can\'t use it. Each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +

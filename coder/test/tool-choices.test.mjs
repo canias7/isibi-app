@@ -54,9 +54,16 @@ test("TC4 the owner's own rules and the repository's come first: a tool they nam
   assert.deepEqual([m.deny, m.toolChoices.aside], [["Write"], ["bash"]]);
   assert.equal(bashDecision("npm test", { mode: "acceptEdits", rules: m, cwd: "/w", workdirs: ["/w"] }).verdict, "allow");
   // The owner's ask rule beats Always allow.
+  // (Since 2026-12-14 a rule on one site no longer sets WebFetch's row aside, as a site rule is what its own card saves:
+  // Always allow still opens every other site, and the owner's ask rule still asks for its site, ask before allow. Before,
+  // the row was set aside and every other site asked. A rule on the whole tool sets the row aside as before.)
   m = applyToolChoices({ allow: [], ask: ["WebFetch(domain:example.com)"], deny: [] }, { "webfetch": "allow" });
-  assert.deepEqual(m.allow, []);
+  assert.deepEqual([m.allow, m.toolChoices.aside], [["WebFetch"], []]);
   assert.equal(fetchDecision("https://example.com/x", { mode: "acceptEdits", rules: m }).verdict, "ask");
+  assert.equal(fetchDecision("https://other.example/x", { mode: "acceptEdits", rules: m }).verdict, "allow");
+  m = applyToolChoices({ allow: [], ask: ["WebFetch"], deny: [] }, { "webfetch": "allow" });
+  assert.deepEqual([m.allow, m.toolChoices.aside], [[], ["webfetch"]]);
+  assert.equal(fetchDecision("https://other.example/x", { mode: "acceptEdits", rules: m }).verdict, "ask");
   // A wildcard names it too.
   assert.deepEqual(applyToolChoices({ allow: [], ask: [], deny: ["Web*"] }, { "websearch": "allow" }).toolChoices.aside, ["websearch"]);
   // The repository's .claude/settings.json rules, merged on the machine (withRepoRules), come first too.

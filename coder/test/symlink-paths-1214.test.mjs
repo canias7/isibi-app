@@ -78,12 +78,14 @@ async function computer({ viaLink = false, git = false, worktree = false, worktr
    * One turn that makes the tool calls in `calls` ([name, args]), one a round: the cards it showed (their words), what the
    * chat showed for each call, and how often Auto's checker was asked. `answer`: what each card is answered, in turn.
    */
-  const step = async (mode, page, calls, { answer = "no", rules = {} } = {}) => {
+  // (`readsOff`: Settings, General, "Ask before reading files outside this chat's folders" turned off, sent as the account's
+  // page sends it, 2026-12-14; on by default, so a read outside asks first.)
+  const step = async (mode, page, calls, { answer = "no", rules = {}, readsOff = false } = {}) => {
     const project = "local-sl" + (++n);
     const list = typeof calls[0] === "string" ? [calls] : calls;
     box.queue = [...list.map(([name, args], i) => callTool(name, args, "c" + (i + 1))), say("Done.")];
     box.checker = 0;
-    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, allowBypass: true, rules: { allow: [], ...rules, toolsPage: { ...startingChoices(), search: "on", ...page } } });
+    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, allowBypass: true, rules: { allow: [], ...rules, toolsPage: { ...startingChoices(), search: "on", ...page } }, ...(readsOff ? { account: { prefs: { outsideReadsOff: true } } } : {}) });
     assert.equal(t.status, 200, JSON.stringify(t.body));
     let st = null;
     const answered = [];
@@ -113,7 +115,8 @@ test("SL1 write and edit on a path that is itself a link are refused, its target
       assert.equal(out.told, "error: Refusing to write link-out.txt: it is a symbolic link. Write to the link's target path instead: " + join(c.outside, "secret.txt") + ".", mode);
       const ins = await c.step(mode, ALLOW, ["write", { path: "link-in.txt", content: "NEW\n" }]);
       assert.deepEqual(ins, { cards: [], told: "error: Refusing to write link-in.txt: it is a symbolic link. Write to the link's target path instead: sub/in.txt.", last: ins.last, checker: 0 }, mode);
-      const ed = await c.step(mode, ALLOW, [["read", { path: join(c.outside, "secret.txt") }], ["edit", { path: "link-out.txt", old_string: "secret", new_string: "CHANGED" }]]);
+      // (The read first is outside: with Settings, General's switch off it shows no card, so only the edit is judged here.)
+      const ed = await c.step(mode, ALLOW, [["read", { path: join(c.outside, "secret.txt") }], ["edit", { path: "link-out.txt", old_string: "secret", new_string: "CHANGED" }]], { readsOff: true });
       assert.deepEqual(ed.cards, [], mode);
       assert.equal(ed.last, "error: Refusing to write link-out.txt: it is a symbolic link. Write to the link's target path instead: " + join(c.outside, "secret.txt") + ".", mode);
       // (A link that leads nowhere, and links in a loop on the way.)
@@ -164,21 +167,23 @@ test("SL3 edit and notebook_edit under a linked folder that lands outside ask th
     const nb = join(c.outside, "dir", "n.ipynb");
     const cell = { cell_type: "code", id: "c1", metadata: {}, source: ["x = 1"], outputs: [], execution_count: null };
     const nbText = JSON.stringify({ cells: [cell], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    // (Each edit reads its file first, through the link: with Settings, General's switch off that read shows no card, so the
+    // cards here are the edits' own. With it on the read asks first: SL7.)
     for (const mode of ASKING) {
       const typed = join(c.proj, "linkdir-out", "f.txt"), lands = join(c.outside, "dir", "f.txt");
-      const no = await c.step(mode, ALLOW, [["read", { path: "linkdir-out/f.txt" }], ["edit", { path: "linkdir-out/f.txt", old_string: "outfile", new_string: "CHANGED" }]], { answer: "no" });
+      const no = await c.step(mode, ALLOW, [["read", { path: "linkdir-out/f.txt" }], ["edit", { path: "linkdir-out/f.txt", old_string: "outfile", new_string: "CHANGED" }]], { answer: "no", readsOff: true });
       assert.deepEqual(no.cards, [linkOutWhy(typed, lands)], mode);
       assert.equal(text(lands), "outfile\n", mode);
-      const yes = await c.step(mode, ALLOW, [["read", { path: "linkdir-out/f.txt" }], ["edit", { path: "linkdir-out/f.txt", old_string: "outfile", new_string: "CHANGED" }]], { answer: "yes" });
+      const yes = await c.step(mode, ALLOW, [["read", { path: "linkdir-out/f.txt" }], ["edit", { path: "linkdir-out/f.txt", old_string: "outfile", new_string: "CHANGED" }]], { answer: "yes", readsOff: true });
       assert.deepEqual(yes.cards, [linkOutWhy(typed, lands)], mode);
       assert.equal(text(lands), "CHANGED\n", mode + ": " + yes.told);
       writeFileSync(lands, "outfile\n");
       writeFileSync(nb, nbText);
-      const n = await c.step(mode, ALLOW, [["read", { path: "linkdir-out/n.ipynb" }], ["notebook_edit", { path: "linkdir-out/n.ipynb", cell_id: "c1", new_source: "x = 2" }]], { answer: "no" });
+      const n = await c.step(mode, ALLOW, [["read", { path: "linkdir-out/n.ipynb" }], ["notebook_edit", { path: "linkdir-out/n.ipynb", cell_id: "c1", new_source: "x = 2" }]], { answer: "no", readsOff: true });
       assert.deepEqual(n.cards, [linkOutWhy(join(c.proj, "linkdir-out", "n.ipynb"), nb)], mode + ": " + n.told);
       assert.equal(text(nb), nbText, mode);
       // (And the notebook by its own path: its outside-folder card, which the check before the card had cut off.)
-      const d = await c.step(mode, ALLOW, [["read", { path: nb }], ["notebook_edit", { path: nb, cell_id: "c1", new_source: "x = 2" }]], { answer: "no" });
+      const d = await c.step(mode, ALLOW, [["read", { path: nb }], ["notebook_edit", { path: nb, cell_id: "c1", new_source: "x = 2" }]], { answer: "no", readsOff: true });
       assert.deepEqual(d.cards, [outsideWhy("notebook_edit", nb)], mode + ": " + d.told);
     }
   } finally { await c.done(); }
@@ -244,7 +249,7 @@ test("SL6 bypass permissions writes through the link with no card, as it writes 
 test("SL7 the audit's case: read, grep and glob through a link that leaves the folder do what the outside path itself does", async () => {
   const c = await computer();
   try {
-    for (const [mode, page] of [["default", {}], ["acceptEdits", ALLOW], ["plan", ALLOW], ["auto", ALLOW]]) {
+    for (const readsOff of [false, true]) for (const [mode, page] of [["default", {}], ["acceptEdits", ALLOW], ["plan", ALLOW], ["auto", ALLOW]]) {
       const pairs = [
         [["read", { path: "link-out.txt" }], ["read", { path: join(c.outside, "secret.txt") }], /^\s*1\s+secret$/],
         [["read", { path: "linkdir-out/f.txt" }], ["read", { path: join(c.outside, "dir", "f.txt") }], /^\s*1\s+outfile$/],
@@ -253,9 +258,14 @@ test("SL7 the audit's case: read, grep and glob through a link that leaves the f
         [["glob", { pattern: "*.txt", path: "linkdir-out" }], ["glob", { pattern: "*.txt", path: join(c.outside, "dir") }], /f\.txt$/],
       ];
       for (const [link, direct, want] of pairs) {
-        const a = await c.step(mode, page, link), b = await c.step(mode, page, direct);
+        const a = await c.step(mode, page, link, { answer: "yes", readsOff }), b = await c.step(mode, page, direct, { answer: "yes", readsOff });
         assert.deepEqual(a.cards, b.cards, `${mode}: ${JSON.stringify(link)} shows the cards the outside path shows`);
-        assert.deepEqual(a.cards, [], `${mode}: a read outside asks no card (owner, 2026-12-09)`);
+        // (Settings, General, "Ask before reading files outside this chat's folders", the owner, 2026-12-14: on, a read outside
+        // asks first, by its own path or through the link, naming where it lands; auto mode reads with no card, as Claude
+        // Code's does. Off: no card, the owner's 2026-12-09 behaviour.)
+        const asks = !readsOff && mode !== "auto";
+        assert.deepEqual(a.cards, asks ? [b.cards[0]] : [], `${mode}, switch ${readsOff ? "off" : "on"}: ${JSON.stringify(a.cards)}`);
+        if (asks) assert.match(a.cards[0], /^Coder wants to (read|search) .*outside.*, which is outside the working folders\.$/);
         assert.match(a.told, want, `${mode}: ${JSON.stringify(link)} -> ${a.told}`);
         assert.match(b.told, want, `${mode}: ${JSON.stringify(direct)} -> ${b.told}`);
         assert.doesNotMatch(a.told, /leads outside the project/);
