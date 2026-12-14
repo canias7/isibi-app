@@ -9,6 +9,56 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A link that leaves the folder is judged by where it lands
+
+You approved matching Claude Code on files reached through a link (a symlink). This was the tool audit's third yellow finding.
+
+**What was wrong.** A link inside the folder that points to a place outside it was refused by read, grep, glob, write and
+edit ("that path leads outside the project"), while the very same outside file, named by its own path, was read with no
+fuss, or written after its card. A link into a second folder you had added to the chat was refused too. And one hole: with
+Edit on "Always allow", a shell command that wrote through such a link went to Auto's checker instead of a card.
+
+**What Claude Code does** (its permissions docs, "Symlinks"): it checks two paths, "the one Claude requested and the file
+it resolves to". A write to a path that is itself a link is refused and points to the link's target. A write through a
+linked folder that lands outside "isn't auto-approved", and "the prompt names the path the write resolves to".
+
+**What Coder does now.**
+
+| Case | Before | Now |
+|---|---|---|
+| Read, grep or glob through a link that lands outside | Refused | Goes ahead, like the outside file itself (reads outside ask no card, your decision of 2026-12-09). A Read "Never" rule on the place it lands still refuses it |
+| Write or edit under a linked folder that lands outside | Refused, no card | One card that names where it really lands. Yes writes it, No does not |
+| The same, with Write or Edit on "Always allow", or in Accept edits or Auto | Refused | Still asks. Only an Edit rule you wrote that covers both the path and the place it lands skips the card |
+| Write or edit on a path that is itself a link | Outside target: "leads outside the project". Inside target: refused, target named | Refused in both cases, with the target named ("Write to the link's target path instead: …") |
+| A link into another folder of the chat (one you added) | Refused | Works with no card, as any file there |
+| A shell command writing through a link that lands outside, with Edit on "Always allow", in Auto or Plan | Went to the checker, no card | Card that names where it lands |
+| Editing a notebook outside the folder (its own path, or through a link) | Refused before any card | Asks on its card, like write and edit |
+| Reading links that go round in a loop | "no such file" | "Refusing to read …: where it leads on disk could not be determined" |
+
+The card's words are the ones Bash's link card already used, so there is no new wording on the page:
+"`<path>` resolves through a symlink to `<where it lands>`, which is outside the allowed working directories".
+
+**No new cards for normal projects.** Tested with real links: `node_modules/.bin`, pnpm's linked packages, a linked
+folder inside the project, a link into a folder you added, a project that sits behind a linked folder (as `/tmp` and
+`/var` are on a Mac), and a chat in its own worktree (in the project and under `~/.coder`). None of them asks anything new.
+
+**When nobody is there to answer** (a scheduled task, a helper): the same as the outside-folder question already did.
+Nothing is written and Coder is told the permission was not granted. It does not wait.
+
+**Left as it was, on purpose.**
+- `rm` of a link itself still asks. Claude Code judges that by the link, not its target; changing it touches the Bash
+  checks other fixes are in right now, so it is listed, not done.
+- A path typed through a linked folder's own spelling (`/tmp/proj/x` when the folder really is `/private/tmp/proj`) still
+  shows the outside-folder card for a write, as before. Coder is told the real spelling, so it does not normally type that.
+- The outside-folder card for a file named by its own path still asks even when an Edit rule covers it (unchanged).
+- Claude Code shows a card for a read outside the folder in its Manual mode; Coder does not (your decision of 2026-12-09),
+  and a read through a link follows that.
+
+**Not checked here.** This machine is Linux. Mac and Windows link behaviour, and Windows junctions, were not run.
+
+**Tests.** `coder/test/symlink-paths-1214.test.mjs`: 16 tests on the real local runner with real links and a scripted
+model (no AI call). On the code before the change 14 of them fail; now all 16 pass. No live browser test was done.
+
 ## 2026-12-14: `mv` now asks each time, as Claude Code does
 
 You decided this one from the tool audit (its `mv` finding): match Claude Code.
