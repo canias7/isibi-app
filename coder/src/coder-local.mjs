@@ -279,7 +279,9 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
 export function localTurnMeta(meta, body, now = Date.now()) {
   if (body.partial === true && body.replace !== true) {
     const t = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
-    return { ...meta, title: t, convoEnded: undefined, at: now };
+    // (A TURN WITH STEPS SAVED AND NO END YET, `turnOpen`, 2026-12-13: set by the steps saved as the turn goes, dropped by the
+    // turn's last save. A chat opened with it still set, and no turn running on its computer, was cut off: the page says so.)
+    return { ...meta, title: t, convoEnded: undefined, turnOpen: Number(meta.turnOpen) > 0 ? meta.turnOpen : now, at: now };
   }
   // (A save sent again whose first copy did reach the record, by its `saveId`: the record stays as it is.)
   const saveId = typeof body.saveId === "string" && /^[\w-]{6,64}$/.test(body.saveId) ? body.saveId : "";
@@ -306,5 +308,6 @@ export function localTurnMeta(meta, body, now = Date.now()) {
   const out = { ...meta, title, ...named, ...ctx, ...goal, ...turnAt, ...cwdNow, ...(saveId ? { lastSave: saveId } : {}), turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
   // (Coder has no end_conversation since 2026-12-08: an old chat's convoEnded mark is dropped, and never locks it.)
   delete out.convoEnded;
+  delete out.turnOpen;
   return out;
 }

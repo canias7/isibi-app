@@ -9,6 +9,87 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Messages, answers and files that could get lost: fixed (your tests in the real app, and the reliability audit)
+
+You drove the real desktop app with the network cut and the app killed, and a read-only audit listed where things could be
+lost. This is the fix for both. Not deployed, not merged: it is on the branch `helper-reliab-1213`.
+
+**What you saw in the real app**
+
+- **A message that cannot be sent comes back to the box.** With the network down, your message vanished and the box was
+  empty. Now nothing is shown as sent: the text, its "Pasted text" chips, its pictures and its files go back in the box,
+  under a red line that says why and ends with "Your message is back in the box." The same in a new chat: the new-chat
+  screen comes back with your message and your folder still picked. A message that waited in line and then could not go
+  out comes back to the box too.
+- **The old cloud welcome is gone from local chats.** A chat that could not be opened showed "Coder reads the code, runs
+  commands in its own Linux machine..." with three suggestions. Now it says "This chat could not be opened." with a
+  Try again button. The cloud words only show for a cloud chat that is really open (those are paused, not deleted).
+- **App closed in the middle of a turn.** Your question and the steps so far were gone after opening the app again. Two
+  causes, both fixed: the first save waited 3 seconds (now your message is saved as soon as Coder takes the turn), and
+  nothing marked a turn that never ended. Now the chat shows the question, the steps that were saved, and one grey line:
+  "This turn was cut off: the app was closed or Coder stopped before it finished..." Coder is told too, so "continue" means
+  something. The last 3 seconds of steps before the app closed can still be missing.
+- **"The last answer in this chat is not saved yet" shows much sooner.** It only came after all four tries (12 seconds and
+  more), which is why you did not see it in 14 seconds offline. Now it shows after the first failed try, and Save now
+  works at once.
+
+**From the audit (the five red ones)**
+
+- **R1** A message you send while Coder works is no longer lost when you open another chat before the turn ends. If its
+  turn cannot start then, it waits and goes out when you open the chat.
+- **R2** A message sent for you (one that waited, one from the phone, a scheduled one) no longer empties the box you are
+  typing in, and the phone's message no longer takes the computer's pictures and files with it.
+- **R3** A file or a "Pasted text" chip stays with the chat it was attached in. Before, it followed you into the next chat
+  and was sent there.
+- **R4** After Stop, Coder still knows what you asked and what it did: the page waits a few seconds for the conversation
+  so far before it ends the runner. (For an app quit or a crash: the cut-off line above.)
+- **R5** If Coder's server does not answer when you send, the message is not sent. Before, it ran without your permission
+  rules, your Permissions page and your hooks, with no word. Now it is asked three times, then: "Coder's server ... nothing
+  was sent", and the text is back in the box.
+
+**The three holes in this morning's storage fix**
+
+- The safe write no longer falls back to an unsafe one on a network error (only when storage truly has no safe write).
+- The 3-second saves are now protected against being stored twice, like the last save.
+- Rename, Archive, /goal and /autocompact change one field on the chat's record as it is now, so they cannot undo a
+  turn's last save.
+
+**Smaller ones**
+
+- A chat list that could not be loaded says "Your chats could not be loaded. Try again" (not "No chats yet"), and asks
+  again by itself.
+- A reload in the middle of a turn no longer doubles a message that had a paste or a file.
+- A save refused as too large now says so in a line.
+- Two saves of one chat never run at the same time any more, and a finished turn whose save is still being tried is not
+  saved a second time when you open the chat again.
+
+**Changed on purpose:** a message that failed to send used to stay in the chat with a red line under it and was saved
+that way. It now goes back to the box and nothing is saved. A message sent for you with no box to go back to (a
+scheduled turn, one from the phone) still stays in the chat with its error.
+
+**Not done, and why**
+
+- The runner does not write the conversation to a file as it goes. So after an app quit, Coder knows your question and
+  that the turn was cut off, but not the details of what it did. That needs changes in the runner and the desktop app.
+- A message that waits in line is still not shown anywhere while it waits, and is lost on a reload (audit Y3). Unsent
+  text in the box is still lost on a reload (Y4). The "no answer" case (Y2), the size caps (Y8), Remote Control's delivery
+  (Y10) and a closed Mac window (Y11) are untouched.
+- Stop still ends the background commands the chat started.
+
+- Also fixed on the way: a message typed on the new-chat screen was left behind as the draft of the chat that was open
+  before; a message that waited was dropped when its send was stopped with another chat on screen; a phone message whose
+  turn could not start was dropped (it now waits).
+
+**Tests:** 21 new ones in `coder/test/reliab-1213.test.mjs`. 18 of them fail on the code before this change; the other
+3 are controls. Older tests that checked the old behaviour were updated, none skipped or switched off: a failed message
+no longer stays in the chat (DL14, LF2, LE1b), and a turn's first steps are saved at once, so a turn has more than one
+save (AX3, AX4, AX4b, LA7, LE2d, LE4, PV3, the first local-chat test, DL17). The full suite: 572 files, 4,419 tests,
+4,404 passed, 0 failed, 15 skipped (the same 15 as before this change).
+
+**To try in the real app:** cut the network and send (new chat and old chat); kill the app 5 seconds into a turn and
+open it again; go offline as an answer ends; send while Coder works and switch chats; attach a file and switch chats;
+press Stop and then type "continue".
+
 ## 2026-12-13: Deploys made faster and less flaky
 
 You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than

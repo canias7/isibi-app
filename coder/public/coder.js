@@ -428,6 +428,28 @@
   // THE SIDEBAR'S CHATS, ASKED FOR AGAIN (the frontend audit of 2026-11-24: a chat's new title, and the end of a job in a chat
   // that was not open, showed only after a reload): their titles and states are taken in, without reordering or redrawing
   // the open chat. While any listed chat works, again every 20 s.
+  const PROJECTS_RETRY_MS = [3000, 8000, 20000];
+  function projectsRetrySoon(n) {
+    clearTimeout(S.projectsRetryTimer);
+    if (n >= PROJECTS_RETRY_MS.length) return;
+    S.projectsRetryTimer = setTimeout(() => projectsRetry(n + 1), PROJECTS_RETRY_MS[n]);
+  }
+  /** The chat list asked again after it failed -> whether it came. */
+  async function projectsRetry(n) {
+    if (!S.projectsFailed || S.projectsRetrying) return false;
+    S.projectsRetrying = true; drawSide();
+    let p = null;
+    try { p = await call('/projects'); } catch (er) { p = null; } finally { S.projectsRetrying = false; }
+    if (!(p && p.status === 200 && p.data && Array.isArray(p.data.projects))) { drawSide(); projectsRetrySoon(typeof n === 'number' ? n : PROJECTS_RETRY_MS.length); return false; }
+    clearTimeout(S.projectsRetryTimer);
+    S.projectsFailed = false;
+    // (Chats made on this page meanwhile stay, in front.)
+    const got = new Set(p.data.projects.map((x) => x.id));
+    S.projects = [...(S.projects || []).filter((x) => !got.has(x.id)), ...p.data.projects];
+    S.cloudPaused = !!p.data.cloudPaused;
+    drawSide();
+    return true;
+  }
   async function refreshProjects() {
     if (GLOOPY || S.refreshingProjects) return;
     S.refreshingProjects = true;
@@ -492,6 +514,11 @@
     S.cloudPaused = !!(p.data && p.data.cloudPaused);
     if (S.projects.some((x) => x.status === 'running')) { if (S.projectsTimer) clearTimeout(S.projectsTimer); S.projectsTimer = setTimeout(refreshProjects, 20000); }
     if (DESKTOP_APP) startDesktopWatch();
+    // (A LIST THAT COULD NOT BE LOADED SAYS SO, the reliability audit 2026-12-13: one failed answer at the start and the
+    // sidebar said "No chats yet. Start one with New chat." for good. Now: "Your chats could not be loaded", Try again, and
+    // it is asked again by itself after 3, 8 and 20 seconds.)
+    S.projectsFailed = !(p.status === 200 && p.data && Array.isArray(p.data.projects));
+    if (S.projectsFailed) projectsRetrySoon(0);
     // A NOTIFICATION'S CHAT (owner item 8): /?chat=<id> opens it.
     const want = new URLSearchParams(location.search).get('chat');
     if (want) { try { history.replaceState(history.state, '', location.pathname); } catch (e) {} }
@@ -3097,7 +3124,7 @@
     if (ghOwn) await Promise.resolve().then(() => DESKTOP_LOCAL.removeWorktree(id)).catch(() => null);
     if (rcIsOn(id)) rcToggle(id, false); // (Remote Control: a removed chat leaves the phone too.)
     S.projects = S.projects.filter((p) => p.id !== id);
-    if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.draftOf = null; return S.projects.length ? openProject(S.projects[0].id) : showPicker('new'); }
+    if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.attach = []; S.pastes = []; S.draftOf = null; return S.projects.length ? openProject(S.projects[0].id) : showPicker('new'); }
     delete S.drafts[id]; if (S.draftOf === id) S.draftOf = null;
     draw();
   }
@@ -3111,9 +3138,11 @@
     const was = st.draftOf || null;
     if (was === id) return;
     st.draftOf = id;
-    if (was) st.drafts[was] = { draft: st.draft, pics: st.pics, comments: st.comments };
+    // (ITS FILES AND "Pasted text" CHIPS TOO, the reliability audit 2026-12-13, R3: a file attached in one chat sat in the
+    // next chat's box and was sent there, to another folder's Coder.)
+    if (was) st.drafts[was] = { draft: st.draft, pics: st.pics, comments: st.comments, attach: st.attach || [], pastes: st.pastes || [] };
     const kept = st.drafts[id]; delete st.drafts[id];
-    if (was || kept) { st.draft = kept ? kept.draft : ''; st.pics = kept ? kept.pics : []; st.comments = kept ? kept.comments : []; st.mention = null; }
+    if (was || kept) { st.draft = kept ? kept.draft : ''; st.pics = kept ? kept.pics : []; st.comments = kept ? kept.comments : []; st.attach = kept && Array.isArray(kept.attach) ? kept.attach : []; st.pastes = kept && Array.isArray(kept.pastes) ? kept.pastes : []; st.mention = null; }
     // (Schedule's "Create with Coder": its start waits in the box of the next chat opened.)
     if (st.askNext && !kept) { st.draft = st.askNext; st.askNext = ''; }
   }
@@ -3135,7 +3164,10 @@
   // time it was made, so the same step sent again is the same object: it is drawn once. `uniqEvents`: a saved chat's list,
   // for chats saved with a step twice; `mergeEvents`: what a look brings that the page does not have yet. The message's
   // own bubble shown when it was sent (`local`) is replaced by the machine's copy of it, once.
-  const evKey = (e) => (e && typeof e === 'object' && Number(e.at) > 0 && !e.local ? JSON.stringify(e, (k, v) => (k === 'thumbs' ? undefined : v)) : '');
+  // (YOUR MESSAGE IS THE SAME MESSAGE WITH OR WITHOUT ITS CHIPS, the reliability audit 2026-12-13: the page adds the message's
+  // pasted-text lengths and file names to the copy it saves; after a reload the runner's copy has neither, so the saved
+  // message was not known again and showed, and was saved, twice.)
+  const evKey = (e) => (e && typeof e === 'object' && Number(e.at) > 0 && !e.local ? JSON.stringify(e, e.type === 'user' ? (k, v) => (k === 'thumbs' || k === 'pastes' || k === 'files' ? undefined : v) : (k, v) => (k === 'thumbs' ? undefined : v)) : '');
   function uniqEvents(list) {
     const seen = new Set();
     return (Array.isArray(list) ? list : []).filter((e) => { const k = evKey(e); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -3188,7 +3220,8 @@
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
-    if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    if (r.status !== 200) { S.sendAfterOpen = null; S.openFailed = id; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    S.openFailed = '';
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
     if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh();
@@ -6355,7 +6388,7 @@
     const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = S.projects.filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
-    const recNew = sideSet(sd.recents, rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+    const recNew = sideSet(sd.recents, rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : ''));
     // PINNED (owner, 2026-12-11): its own group above Recents, made once before the Recents heading.
     const pinBox = sidePinned(sd);
@@ -6368,6 +6401,7 @@
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'plugins') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
+    on(sd.recents, '#cdSideListRetry', 'click', () => { projectsRetry(); });
     for (const box of [sd.recents, pinBox].filter(Boolean)) {
       on(box, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-item-in') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
       on(box, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('.gf-item-in')) openProject(e.currentTarget.dataset.chat); });
@@ -6578,13 +6612,17 @@
       if ((S.attach || []).length >= 20) { note('At most 20 files with one message.'); break; }
       if (f.size > 25 * 1048576) { note(f.name + ' is over 25 MB.'); continue; }
       const chip = { name: f.name, size: f.size, up: true };
+      // (THE CHAT THE FILE WAS ATTACHED IN, R3: a file still being read when another chat is opened lands in its own chat's
+      // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft.)
+      const owner = S.draftOf || null;
+      const box = (fn) => { if ((S.draftOf || null) === owner) S.attach = fn(S.attach || []); else if (owner && S.drafts && S.drafts[owner]) S.drafts[owner].attach = fn(S.drafts[owner].attach || []); };
       S.attach = [...(S.attach || []), chip]; draw();
       // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
       // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
       if (!S.project || S.project.where === 'local') {
         const data = await readB64(f);
-        S.attach = (S.attach || []).filter((x) => x !== chip);
-        if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); S.attach = [...S.attach, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]; }
+        box((a) => a.filter((x) => x !== chip));
+        if (data === null) note(f.name + ' could not be read.'); else { const pages = peekRemember(f, data, f.type); box((a) => [...a, { name: f.name, size: f.size, data, type: f.type, ...(pages ? { pages } : {}) }]); }
         draw(); continue;
       }
       const peekData = f.size <= 10 * 1048576 ? await readB64(f) : null;
@@ -10421,9 +10459,26 @@
     const pend2 = S.nlPending;
     // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
     const carry = { pics: S.pics || [], attach: S.attach || [] };
+    const pick0 = { pick: S.local.pick, pickRepo: S.local.pickRepo, pickBranch: S.local.pickBranch }, draftOf0 = S.draftOf || null;
     await startLocalChat({ env: env ? env.id : '' });
     if (S.project && S.project.where === 'local') { S.pics = carry.pics; S.attach = carry.attach; }
-    if (!S.project || S.project.where !== 'local') { S.nlPending = null; return draw(); }
+    // (The message was typed on the new-chat screen: opening the new chat filed it as the draft of the chat that was open
+    // before, where it then waited in the box. It is this new chat's first message, and nobody's draft.)
+    if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0]) delete S.drafts[draftOf0];
+    // THE CHAT COULD NOT BE MADE OR OPENED (owner, 2026-12-13, from the real app with the network cut right after Enter: the
+    // message vanished, the box was empty, and the old cloud welcome showed under "Coder could not be reached"). The new-chat
+    // screen comes back as it was: your message in the box with its pasted texts, pictures and files, the folder still
+    // picked, and the reason in a line under it. Nothing is shown as sent.
+    if (!S.project || S.project.where !== 'local') {
+      const pnd = S.nlPending; S.nlPending = null;
+      if (pend2.stopped) return draw();
+      const why = S.local.error || S.error || 'The chat could not be started.';
+      S.draft = userPastes(text).text; S.pastes = ((pnd && pnd.pastes) || pend2.pastes || []).slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
+      if (!S.local.pick) { S.local.pick = pick0.pick; if (pick0.pickRepo) { S.local.pickRepo = pick0.pickRepo; S.local.pickBranch = pick0.pickBranch; } }
+      S.error = ''; S.opening = ''; S.openFailed = ''; stopPoll(); S.pickMode = 'new'; S.phase = 'pick';
+      S.local.error = String(why).replace(/\s+$/, '') + ' Your message is back in the box.';
+      return draw();
+    }
     // (IN RECENTS FROM THE SEND ON, live test 2026-12-12: it showed for a moment, then left until the turn ended.)
     joinRecents(S.project, text);
     // (ONE BRANCH NAME, live test 2026-12-12: the chip said the picked branch, then the chat's own coder/<chat> once the runner
@@ -10759,7 +10814,12 @@
     if (String(arg || '').trim()) return feedbackForm(arg);
     return feedbackQueue();
   }
+  // (EVERY SEND FROM HERE CAME FROM THE MESSAGE BOX, 2026-12-13: inside this function `localSend` is localSendBox, which marks
+  // the send `box`. Only such a send empties the box and takes its pictures and files; a message sent for you, a queued one,
+  // the phone's, a scheduled one, leaves the box alone.)
+  function localSendBox(text, opts) { return localSend(text, { ...(opts || {}), box: true }); }
   async function localSlash(text) {
+    const localSend = localSendBox;
     let t = String(text || '').trim();
     // (Pictures and files go with a message that starts a turn, not with one that waits in line: said, as in a cloud chat.)
     if (!/^\//.test(t)) {
@@ -10889,15 +10949,40 @@
     // the message sat in the queue until some later turn ended. It goes out now.)
     if (!LT.has(p.id) && !LT_ENDING.has(p.id) && !LT_SENDING.has(p.id) && S.project && S.project.id === p.id && !S.running) { const left = localQueueLeft(p.id); if (left) localSend(left, { auto: true, typed: true }); }
   }
-  function localQueueLeft(id) {
-    const read = new Set(S.events.filter((e) => e && e.type === 'user' && e.qid).map((e) => e.qid));
+  function localQueueLeft(id) { return localQueueTake(id).text; }
+  /** The chat's waiting messages that go out next, taken out of the list -> `{ text, items }` (the items, to put back). */
+  function localQueueTake(id) {
+    // (Read by Coder during the turn: only the chat on screen has its steps here; a turn off screen drops its own, localQueueRead.)
+    const read = new Set(S.project && S.project.id === id ? S.events.filter((e) => e && e.type === 'user' && e.qid).map((e) => e.qid) : []);
     const left = (S.localQ || []).filter((q) => q.id === id && !(q.qid && read.has(q.qid)));
     // (What goes out next: a "!" command alone, or the messages up to the next command; the rest wait for the turn after.
     // As a cloud chat's queue did, nextQueued in src/coder-routes.mjs.)
     const cut = left.findIndex((q) => q.shell);
     const now = cut === 0 ? left.slice(0, 1) : cut < 0 ? left : left.slice(0, cut);
     S.localQ = (S.localQ || []).filter((q) => q.id !== id).concat(left.slice(now.length));
-    return now.map((q) => q.text).join('\n\n');
+    return { text: now.map((q) => q.text).join('\n\n'), items: now };
+  }
+  /** The waiting messages Coder read during a turn (its steps `evs` carry their ids) are no longer waiting. */
+  function localQueueRead(id, evs) {
+    const read = new Set((evs || []).filter((e) => e && e.type === 'user' && e.qid).map((e) => e.qid));
+    if (read.size) S.localQ = (S.localQ || []).filter((q) => !(q.id === id && q.qid && read.has(q.qid)));
+  }
+  // A WAITING MESSAGE IS NEVER DROPPED (the reliability audit, 2026-12-13, R1). You press Enter while Coder works, open
+  // another chat, and the turn ends: the message was taken out of the waiting list and handed to the "turn in a chat that
+  // is not on screen" start, which refused it because that same chat was still ending. It was gone, with no word. Now the
+  // message goes out once the ending is over, and one whose turn could not start goes back to the front of the list: it
+  // is sent when the chat is opened (localAttach) or when its next turn ends.
+  async function localQueueGo(id) {
+    if (LT_ENDING.has(id)) { try { await LT_ENDING.get(id); } catch (er) { /* ended */ } }
+    if (LT.has(id) || LT_SENDING.has(id) || LT_ENDING.has(id)) return;
+    if (ltOn(id)) { if (S.running) return; const left = localQueueLeft(id); if (left) localSend(left, { auto: true, typed: true }); return; }
+    const got = localQueueTake(id);
+    if (!got.text) return;
+    const ok = await ltBgTurn(id, { text: got.text, typed: true }).catch(() => false);
+    if (ok) return;
+    S.localQ = [...got.items, ...(S.localQ || [])];
+    // (Opened meanwhile: it goes out there.)
+    if (ltOn(id) && !S.running && !LT.has(id) && !LT_SENDING.has(id)) { const left = localQueueLeft(id); if (left) localSend(left, { auto: true, typed: true }); }
   }
   // (A queued "!" command still waiting: its grey line at the end of the chat, with ✕ to drop it.)
   const localBangsWaiting = () => (S.project && S.project.where === 'local' ? (S.localQ || []).filter((q) => q.id === S.project.id && q.shell) : []);
@@ -11335,10 +11420,18 @@
     // and was never sent): the pictures as Coder sees them, the files for its runner to save on this computer. Not with a
     // slash command's turn, a summary, or a message sent for you (a queued one, a scheduled one).
     const own = !(opts && (opts.slash || typeof opts.compact === 'string' || opts.auto));
+    // THE BOX IS THE PERSON'S (the reliability audit, 2026-12-13, R2): only a message that came from the box (`box`, set by
+    // localSlash) empties it and takes the pictures and files sitting in it. Before, every send emptied it: a queued message
+    // going out by itself, a scheduled turn, a message from the phone, each wiped what was being typed, and the phone's
+    // message took the computer's pictures and files with it.
+    const fromBox = !!(opts && opts.box);
+    // (A message that failed to go out is given back to the box: one typed here, or one that waited in line. localSendFailed.)
+    const giveBack = fromBox || !!(opts && opts.auto && opts.typed);
+    const typed0 = String((opts && typeof opts.shown === 'string' && opts.shown) || text || '');
     // (The person wrote: Auto-fix's tries in a row start again. 2026-12-10.)
     if (own && p) ghaHuman(p.id);
-    const pics = own ? (S.pics || []).slice(0, 4) : [], att = own ? (S.attach || []).filter((f) => typeof f.data === 'string') : [];
-    if (own && (S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
+    const pics = own && fromBox ? (S.pics || []).slice(0, 4) : [], att = own && fromBox ? (S.attach || []).filter((f) => typeof f.data === 'string') : [];
+    if (own && fromBox && (S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     if (!text && (pics.length || att.length)) text = att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : '(see the picture' + (pics.length > 1 ? 's' : '') + ')';
     // (A MESSAGE THAT WAITED, FOUND THE CHAT BUSY AGAIN, audit 2026-12-12: it was taken out of the queue and then dropped. It
     // goes back to wait for the turn that runs now.)
@@ -11356,7 +11449,7 @@
     // command, and shows that.)
     const bang = opts && opts.typed === true && !pics.length && !att.length ? localBang(text) || '' : '';
     if (bang) { text = String(text).trim(); rememberShell(bang); }
-    boxEmpty();
+    if (fromBox) boxEmpty();
     if (pics.length || att.length) { S.pics = []; S.attach = []; }
     S.localThumbs = pics.length ? { id: p.id, urls: pics.map((x) => x.url) } : null;
     S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
@@ -11408,9 +11501,13 @@
       await localRunner(p);
       if (me.stop) return localSendStopped(me);
       const mq = !bang && !(opts && opts.slash) ? mentionQuery(text) : '';
-      const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup' + (opts && opts.slash ? '?slash=' + encodeURIComponent(text) : mq ? '?mention=' + encodeURIComponent(mq) : ''));
+      const setup = await localSetup(p.id, opts && opts.slash ? '?slash=' + encodeURIComponent(text) : mq ? '?mention=' + encodeURIComponent(mq) : '', () => me.stop);
       if (me.stop) return localSendStopped(me);
-      const st = setup.status === 200 && setup.data ? setup.data : {};
+      // NO SETUP, NO TURN (the reliability audit, 2026-12-13, R5): the setup carries your permission rules, the Permissions
+      // page's choices, your hooks and your instructions. Before, a failed call counted as "none of them" and the turn ran
+      // without them, with no word. Now the call is tried three times, and a turn is never sent without its answer.
+      if (!setup || setup.status !== 200 || !setup.data) throw new Error(localSetupWhy(setup));
+      const st = setup.data;
       if (mq && st.mention && st.mention.error) throw new Error(st.mention.error);
       if (mq && st.mention && typeof st.mention.text === 'string' && st.mention.text.length > mq.length) { if (!(opts && typeof opts.shown === 'string' && opts.shown)) opts = { ...(opts || {}), shown: text }; text = withMentions(text, mq, st.mention.text); }
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
@@ -11455,6 +11552,12 @@
       // (Only on this chat's own screen: with another chat shown by now, its steps, its error line and the box are left
       // alone, and this chat's message and error are saved all the same, to show when it is opened. 2026-12-13.)
       const why = ipcWhy(er), on = here();
+      // NEVER SHOWN AS DELIVERED, AND GIVEN BACK (owner, 2026-12-13, from the real app with the network cut: the message
+      // vanished, the box was empty, and only "Coder could not be reached" showed): a message you typed, or one that waited in
+      // line, that could not be handed to Coder is taken out of the chat and put back in the box with its pasted texts,
+      // pictures and files, under a line saying why. Nothing of it is saved as sent. (A message sent for you, a scheduled
+      // turn or one from the phone, has no box to go back to: it stays in the chat with its error, as before.)
+      if (giveBack) return localSendFailed(p, why, on, { text: typed0, pics, att, settled });
       if (on) { S.running = false; S.error = why; }
       if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
       const evs = [...settled, { at: Date.now(), type: 'user', text, ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }, { at: Date.now(), type: 'error', text: why }];
@@ -11469,6 +11572,45 @@
       if (r && r.status === 200 && r.data && r.data.project) lsApplied(p.id, r.data.project, !here());
     } finally { if (LT_SENDING.get(p.id) === me) LT_SENDING.delete(p.id); }
   }
+  /** A message that could not be handed to Coder goes back to its chat's box: on screen now, or kept for when it is opened. */
+  function localSendFailed(p, why, on, m) {
+    const say = String(why || 'The message was not sent.').replace(/\s+$/, '') + ' Your message is back in the box.';
+    if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
+    if (S.localThumbs && S.localThumbs.id === p.id) S.localThumbs = null;
+    // (As it was in the box: the words typed, and each long paste as its "Pasted text" chip again.)
+    { const up = userPastes(m.text); m = { ...m, text: up.text, pastes: up.pastes.map((t) => ({ text: t, lines: t.replace(/\n$/, '').split('\n').length })) }; }
+    if (on) {
+      S.running = false; S.error = say;
+      S.events = S.events.slice(0, S.localTurnFrom).concat(m.settled || []);
+      // (Something typed since: it stays, under the message that came back.)
+      const now = String(S.draft || '');
+      S.draft = now.trim() && now.trim() !== String(m.text).trim() ? m.text + '\n\n' + now : m.text;
+      S.pastes = [...(m.pastes || []), ...(S.pastes || [])];
+      if (m.pics.length) S.pics = [...m.pics, ...(S.pics || [])].slice(0, 4);
+      if (m.att.length) S.attach = [...m.att, ...(S.attach || [])];
+      return draw(true);
+    }
+    // (Another chat is on screen: its steps, its box and its error line are left alone. This chat's box gets the message back
+    // and says why when it is opened: S.drafts, S.sendFailed.)
+    const had = (S.drafts && S.drafts[p.id]) || {};
+    S.drafts = S.drafts || {};
+    S.drafts[p.id] = { draft: had.draft && String(had.draft).trim() ? m.text + '\n\n' + had.draft : m.text, pics: [...m.pics, ...(had.pics || [])].slice(0, 4), comments: had.comments || [], attach: [...m.att, ...(had.attach || [])], pastes: [...(m.pastes || []), ...(had.pastes || [])] };
+    S.sendFailed = S.sendFailed || {}; S.sendFailed[p.id] = say;
+  }
+  // THE CHAT'S SETUP FROM CODER'S SERVER, TRIED AGAIN (R5, 2026-12-13): a moment offline, a storage error (5xx), "too many"
+  // (429) or a timeout is asked twice more, after 0.4 and 1.2 seconds. Any other refusal is the answer. `stopped()`: Stop was pressed.
+  const LSETUP_WAITS = [400, 1200];
+  async function localSetup(id, query, stopped) {
+    let r = null;
+    for (let i = 0; ; i++) {
+      r = await call('/projects/' + encodeURIComponent(id) + '/local-setup' + (query || '')).catch(() => null);
+      if (r && r.status === 200 && r.data) return r;
+      const again = !r || !r.status || r.status >= 500 || r.status === 429 || r.status === 408;
+      if (!again || i >= LSETUP_WAITS.length || (stopped && stopped())) return r;
+      await new Promise((ok) => setTimeout(ok, LSETUP_WAITS[i]));
+    }
+  }
+  const localSetupWhy = (r) => (!r || !r.status ? 'Coder’s server could not be reached, so nothing was sent. Check your connection, then send your message again.' : r.status >= 500 || r.status === 429 || r.status === 408 ? 'Coder’s server is having trouble, so nothing was sent. Send your message again in a moment.' : ((r.data && typeof r.data.error === 'string' && r.data.error) || 'This chat could not be set up (' + r.status + ').') + ' Nothing was sent.');
   // A MESSAGE STOPPED BEFORE THE RUNNER HAD ITS TURN (2026-12-05): nothing of it ran. The message stays in the chat with
   // "Stopped." under it, both are saved (so the chat is listed and reads the same after leaving and coming back), and the
   // box is free for the next message at once. A message typed meanwhile goes out next, as after any stopped turn.
@@ -11489,7 +11631,9 @@
       if (r && r.status === 200 && r.data && r.data.project) lsApplied(me.id, r.data.project, !on);
     });
     LT_STOPSAVE.set(me.id, save);
-    { const left = localQueueLeft(me.id); if (left && on) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); }
+    // (A message that waited goes out next, on screen or not, and is never dropped: localQueueGo. 2026-12-13; before, with
+    // another chat on screen it was taken out of the list and not sent.)
+    setTimeout(() => { localQueueGo(me.id); }, 0);
   }
   // A LOCAL TURN IS FOLLOWED BY THE APP, NOT BY THE CHAT ON SCREEN (2026-12-04; before, the open chat's page followed it, and
   // leaving the chat, reloading or closing the window mid-turn lost its steps). Each running turn has a record here by chat
@@ -11534,31 +11678,63 @@
     if (lsMap().get(id) !== u) return false;
     const ok = !!(r && r.status === 200);
     if (ok || lsGaveUp(r)) lsMap().delete(id);
+    if (!ok) lsRefused(id, r);
     if (ok && r.data && r.data.project) lsApplied(id, r.data.project);
     if (ltOn(id)) draw();
     return ok;
   }
   /** Save a local turn's end (never a partial or a Restore chat's save): tried again, then kept to try later. -> the answer. */
-  async function localSave(id, body) {
+  // (ONE AT A TIME FOR A CHAT, 2026-12-13: a second save of the same chat waits for the first to be over, then carries what
+  // that one could not save in front of its own. Two at once could land out of order.)
+  const LS_CHAIN = new Map();
+  function localSave(id, body) {
+    const mine = (LS_CHAIN.get(id) || Promise.resolve()).then(() => localSave0(id, body));
+    const tail = mine.catch(() => null).finally(() => { if (LS_CHAIN.get(id) === tail) LS_CHAIN.delete(id); });
+    LS_CHAIN.set(id, tail);
+    return mine;
+  }
+  /** Whether the chat's last answer is still on its way to Coder's server: being tried now, or kept to try again. */
+  const lsPending = (id) => lsMap().has(id) || LS_CHAIN.has(id);
+  async function localSave0(id, body) {
     const old = lsMap().get(id);
     if (old) { lsMap().delete(id); body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; }
     body = { ...body, saveId: lsNewId() };
+    // (The line stays while what was not saved yet goes again with this save.)
+    if (old) (S.lsTrying = S.lsTrying || new Set()).add(id);
     let r = null;
-    for (let i = 0; ; i++) {
-      r = await lsPost(id, i || old ? { ...body, again: true } : body);
-      if (r && r.status === 200) { if (old && ltOn(id)) draw(); return r; }
-      if (lsGaveUp(r) || i >= LS_WAITS.length) break;
-      await new Promise((ok) => setTimeout(ok, LS_WAITS[i]));
-    }
+    // THE NOTICE SHOWS FROM THE FIRST FAILED TRY (owner, 2026-12-13, from the real app: about 14 seconds offline after an
+    // answer and no notice was seen; it only came after all four tries, 12 seconds and more). While the tries go on the
+    // line already says the last answer is not saved yet (`lsTrying`), and "Save now" makes the next try at once (`lsKicks`).
+    const trying = (S.lsTrying = S.lsTrying || new Set()), kicks = (S.lsKicks = S.lsKicks || new Map());
+    try {
+      for (let i = 0; ; i++) {
+        r = await lsPost(id, i || old ? { ...body, again: true } : body);
+        if (r && r.status === 200) { trying.delete(id); if (ltOn(id)) draw(); return r; }
+        if (lsGaveUp(r) || i >= LS_WAITS.length) break;
+        if (!trying.has(id)) { trying.add(id); if (ltOn(id)) draw(); }
+        await new Promise((ok) => { const t = setTimeout(ok, LS_WAITS[i]); kicks.set(id, () => { clearTimeout(t); ok(); }); });
+        kicks.delete(id);
+      }
+    } finally { trying.delete(id); kicks.delete(id); }
     if (!lsGaveUp(r)) { lsMap().set(id, { body, busy: false }); lsLater(); }
+    else lsRefused(id, r);
     if (ltOn(id)) draw();
     return r;
+  }
+  // A SAVE THE SERVER REFUSES FOR ITS SIZE SAYS SO (the reliability audit, 2026-12-13: a 413 "too large" was dropped like "the
+  // chat was deleted", and the answer was then quietly not saved). One line, on the chat's screen now or when it is opened.
+  const LS_TOO_BIG = 'The last answer in this chat is too large to save. It stays on screen now, but it will be missing after a reload or when the app is closed.';
+  function lsRefused(id, r) {
+    if (!r || r.status !== 413) return;
+    if (ltOn(id)) S.error = LS_TOO_BIG; else { S.sendFailed = S.sendFailed || {}; S.sendFailed[id] = LS_TOO_BIG; }
   }
   window.addEventListener('online', () => { lsRetryAll(); });
   window.addEventListener('focus', () => { if (lsMap().size) lsRetryAll(); });
   /** The line above the box while the chat's last answer is not saved. */
   function lsNoticeHTML() {
     const u = S.project && S.project.where === 'local' ? lsMap().get(S.project.id) : null;
+    // (Still being tried by itself: the same line; Save now makes the next try at once.)
+    if (!u && S.project && S.project.where === 'local' && S.lsTrying && S.lsTrying.has(S.project.id)) return '<div class="cd-errbar cd-unsaved is-trying" role="status"><span>The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.</span><button type="button" id="cdSaveRetry">Save now</button></div>';
     if (!u) return '';
     return '<div class="cd-errbar cd-unsaved" role="status"><span>' + (u.busy ? 'Saving the last answer…' : 'The last answer in this chat is not saved yet. It could be missing if you reload or close the app now.') + '</span><button type="button" id="cdSaveRetry"' + (u.busy ? ' disabled' : '') + '>Save now</button></div>';
   }
@@ -11645,7 +11821,10 @@
   const localGoneText = (why) => { const w = String(why || '').trim(); return (w && w !== 'not running' ? w.replace(/[.\s]+$/, '') + '. ' : 'Coder stopped on this computer. ') + 'It was in the middle of this turn: the steps so far are kept. Send your message again to go on.'; };
   function ltStart(p, text, o) {
     o = o || {};
-    const run = { id: p.id, p, text: text || '', evs: Array.isArray(o.head) ? o.head.slice() : [], done: new Set(), keys: o.keys || null, next: 0, started: 0, sum: o.sum || null, msgs0: o.msgs || [], loop: o.loop || null, renamed: null, stopping: false, saving: false, savedAt: Date.now(), timer: 0 };
+    const run = { id: p.id, p, text: text || '', evs: Array.isArray(o.head) ? o.head.slice() : [], done: new Set(), keys: o.keys || null, next: 0, started: 0, sum: o.sum || null, msgs0: o.msgs || [], loop: o.loop || null, renamed: null, stopping: false, saving: false, savedAt: 0, tried: new Set(), timer: 0 };
+    // (THE FIRST STEPS ARE SAVED AT ONCE, your message among them, `savedAt: 0`, 2026-12-13: the first save waited 3 seconds
+    // from the turn's start, so an app closed in a turn's first seconds kept neither the question nor anything after it.
+    // What is saved is the runner's own copy of the message, as always, so the turn's end does not save it twice.)
     LT.set(p.id, run); ltPoll(run);
     return run;
   }
@@ -11716,6 +11895,9 @@
         if (on && !onlyDraft && (fresh.length || !!dWas !== !!dNow)) draw();
         ltSave(run);
       }
+      // (STOP WAS PRESSED: the turn's end is Stop's to make, with its "Stopped." line and the conversation so far, which it
+      // waits a moment for. This look ends here and does not end the turn itself. localStop, 2026-12-13.)
+      if (run.stopping) return;
       if (st && st.result) return ltEnd(run, st.result);
       if (st && st.running === false && !st.result) return ltEnd(run, null);
       // THE RUNNER IS GONE IN THE MIDDLE OF THE TURN (2026-12-04: a crash, out of memory, killed): the desktop app answers "not
@@ -11740,13 +11922,58 @@
     const part = run.evs.filter((e) => e && !e.local && !run.done.has(e));
     if (!part.length) return;
     run.saving = true; run.savedAt = Date.now();
-    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ partial: true, events: localEvsKept(part), title: firstTitle(run.text) }) }).catch(() => null);
-    if (r && r.status === 200) for (const e of part) run.done.add(e);
+    // (STEPS SENT BEFORE WITH NO ANSWER SEEN go again marked `again`, `run.tried`, the reliability audit 2026-12-13: a save that
+    // was stored but whose answer was lost was sent again unmarked, and its steps were stored twice. The server leaves out
+    // the ones at the front that it already has: src/coder-local.mjs notYetStored. The turn's last save does the same.)
+    const again = part.some((e) => run.tried.has(e));
+    for (const e of part) run.tried.add(e);
+    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ partial: true, events: localEvsKept(part), title: firstTitle(run.text), ...(again ? { again: true } : {}) }) }).catch(() => null);
+    if (r && r.status === 200) for (const e of part) { run.done.add(e); run.tried.delete(e); }
     run.saving = false;
   }
   // A CHAT OPENED WHILE ITS TURN RUNS: the turn this page follows is shown from where it is; else the runner is asked (it
   // is not started for this) and a turn it still runs, or one that ended and was never saved, is taken up.
   async function localAttach(id) {
+    const found = await localAttach0(id);
+    if (!ltOn(id) || S.running || LT.has(id) || LT_SENDING.has(id) || LT_ENDING.has(id)) return;
+    // (THE RUNNER HAS NO TURN OF THIS CHAT, and its record says steps were saved for a turn that never got its end: cut off.)
+    // (Not while a turn's own end is still waiting to be saved: that save is its end. lsMap.)
+    if (found === 'none' && S.project.turnOpen && localHere(S.project) && !lsPending(id) && !LT_STOPSAVE.has(id)) await localCutOff(id);
+    // (A message that waited while this chat was not on screen and could not start its turn then: now. localQueueGo.)
+    if (ltOn(id) && !S.running && !LT.has(id) && !LT_SENDING.has(id) && !LT_ENDING.has(id) && (S.localQ || []).some((q) => q.id === id)) { const left = localQueueLeft(id); if (left) localSend(left, { auto: true, typed: true }); }
+  }
+  // "THIS TURN WAS CUT OFF" (owner, 2026-12-13, from the real app killed 6 seconds into a turn: after it was opened again the
+  // question and the partial answer were both gone, with no word; the reliability audit's R4). The steps of a running turn
+  // are saved as they come (the first ones at once, your message among them: ltStart), and the chat's record keeps a mark
+  // while a turn has steps and no end (`turnOpen`, src/coder-local.mjs). A chat opened with that mark, on its own computer,
+  // whose runner holds no turn, was cut off: by the app closing, a crash or the computer going off. The chat says so in one
+  // line, the cards that still waited are closed, and what Coder reads next time gets your message and a note that the turn
+  // was cut off, so "continue" means something. Saved as the turn's end, so it is said once.
+  const CUT_OFF_TEXT = 'This turn was cut off: the app was closed or Coder stopped before it finished. The steps above are what was saved. Send a message to go on.';
+  const CUT_OFF_MSG = '[This turn was cut off before it finished: the app was closed or stopped. What was done before that is not in this conversation. Check the files and the steps so far before going on.]';
+  async function localCutOff(id) {
+    S.cutBusy = S.cutBusy || new Set();
+    if (S.cutBusy.has(id)) return;
+    S.cutBusy.add(id);
+    try {
+      const evs = S.events, at = Date.now();
+      let ui = -1; for (let i = evs.length - 1; i >= 0; i--) if (evs[i] && evs[i].type === 'user' && !evs[i].local) { ui = i; break; }
+      const turn = ui >= 0 ? evs.slice(ui) : [];
+      const closed = turn.filter((e) => e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !e.agent && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)).map((e) => ({ at, type: 'permanswer', pid: e.pid, choice: 'stop' }));
+      const add = [...closed, { at, type: 'note', text: CUT_OFF_TEXT, cut: true }];
+      S.events = S.events.concat(add);
+      const u = ui >= 0 ? evs[ui] : null, base = S.localMsgs || [];
+      const asked = u && typeof u.text === 'string' && u.text.trim() ? String(u.shell ? '! ' + u.text.replace(/^!\s*/, '') : u.text) : '';
+      const msgs = asked ? [...base, { role: 'user', content: asked }, { role: 'assistant', content: CUT_OFF_MSG }] : base;
+      S.localMsgs = msgs;
+      draw(true);
+      const r = await localSave(id, { events: add, messages: localMsgsKept(msgs) });
+      if (r && r.status === 200 && r.data && r.data.project) lsApplied(id, r.data.project);
+      else if (ltOn(id)) S.project = { ...S.project, turnOpen: undefined };
+    } finally { S.cutBusy.delete(id); }
+  }
+  /** -> 'none' when the chat's runner was asked and holds no turn of it; else nothing (a turn is shown, or it is not known). */
+  async function localAttach0(id) {
     if (!DESKTOP_LOCAL) return;
     if (LT_ENDING.has(id)) { await LT_ENDING.get(id).catch(() => {}); if (ltOn(id) && !S.running) openProject(id); return; }
     const have = () => new Set(S.events.map(evKey).filter(Boolean));
@@ -11774,10 +12001,14 @@
     if (!ltOn(id) || !localHere(S.project) || LT.has(id) || S.running) return;
     const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=0').catch(() => null);
     const st = r && r.status === 200 ? r.body : null;
-    if (!st || !Array.isArray(st.events) || !(Number(st.started) > 0)) return;
+    // (The desktop app answered and there is no runner for this chat, or its runner has no turn: 'none'. No answer: not known.)
+    if (!st || !Array.isArray(st.events) || !(Number(st.started) > 0)) return (r && r.body && (r.body.notRunning === true || (r.status === 200 && r.body.running !== true && !r.body.result))) ? 'none' : undefined;
     if (!ltOn(id) || S.running) return;
     if (LT.has(id)) return show(LT.get(id));
-    if (st.running !== true && !(st.result && Number(S.project.localTurnAt) !== Number(st.started))) return;
+    if (st.running !== true && !(st.result && Number(S.project.localTurnAt) !== Number(st.started))) return st.running !== true ? 'none' : undefined;
+    // (A FINISHED TURN WHOSE END THIS PAGE IS STILL SAVING is not taken up a second time: that save holds its steps and its
+    // conversation, and is tried until it goes through. Before, the chat opened again in that time saved the turn's end twice.)
+    if (st.running !== true && lsPending(id)) return;
     const run = ltStart(S.project, '', { keys: have(), msgs: S.localMsgs || [] });
     show(run);
   }
@@ -11803,8 +12034,10 @@
       if (!p || p.where !== 'local' || !localHere(p) || ltOn(id) || LT.has(id)) return false;
       const a = await authPair();
       await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a });
-      const setup = await call('/projects/' + encodeURIComponent(id) + '/local-setup');
-      const st = setup.status === 200 && setup.data ? setup.data : {};
+      // (No setup, no turn: localSetup. The caller keeps what it wanted to send. 2026-12-13.)
+      const setup = await localSetup(id, '');
+      if (!setup || setup.status !== 200 || !setup.data) return false;
+      const st = setup.data;
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && o.typed === true ? localBang(o.text) || '' : '';
       const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
@@ -11836,7 +12069,8 @@
     const sum = run.sum, base = on ? S.localMsgs || [] : run.msgs0 || [];
     if (on) S.localSum = null;
     const compacted = !!(result && result.compact && result.compact.done === true);
-    const msgs = result && Array.isArray(result.messages) ? (sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? base : result.messages) : null;
+    // (A stopped turn: the conversation as far as it got, read from the runner before it was ended. localStop, `stopMsgs`.)
+    const msgs = result && Array.isArray(result.messages) ? (sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? base : result.messages) : !result && !sum && Array.isArray(run.stopMsgs) && run.stopMsgs.length ? run.stopMsgs : null;
     if (on && msgs) S.localMsgs = msgs;
     if (compacted) ltCall(run.id, 'POST', '/rewind', { compacted: true }).catch(() => null);
     // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
@@ -11868,6 +12102,8 @@
     // point the turn is counted from on screen, and was never saved if the turn ended within the next few seconds.)
     { const inAll = new Set(all); for (const e of run.evs) if (e && !inAll.has(e) && !run.done.has(e) && !e.local && !all.some((x) => evKey(x) && evKey(x) === evKey(e))) all.push(e); }
     const evs = all.filter((e) => !run.done.has(e));
+    // (Steps a 3-second save already sent with no answer seen go again marked: ltSave, `run.tried`. 2026-12-13.)
+    if (run.tried && evs.some((e) => run.tried.has(e))) names.again = true;
     // (Tried again when it fails, and kept with a notice if it still does: localSave. 2026-12-13.)
     const r = await localSave(run.id, { events: localEvsKept(evs), ...(msgs || on ? { messages: localMsgsKept(msgs || base) } : {}), title: firstTitle(run.text), ...(run.started ? { turnAt: run.started } : {}), ...names });
     const saved = r && r.status === 200 && r.data && r.data.project ? r.data.project : null;
@@ -11889,7 +12125,9 @@
       return lcApply(run.id, result, run.text);
     }
     if (S.planClear && S.planClear.id === run.id) S.planClear = null;
-    { const left = localQueueLeft(run.id); if (left) { if (ltOn(run.id)) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); else ltBgTurn(run.id, { text: left, typed: true }); } }
+    // (Once this ending is over, on screen or not; a message whose turn cannot start stays in the list: localQueueGo. 2026-12-13.)
+    localQueueRead(run.id, run.evs);
+    setTimeout(() => { localQueueGo(run.id); }, 0);
     // (What the turn scheduled or cancelled: kept by this page for as long as the app is open. LOCAL CRONS.)
     lcApply(run.id, result, run.text);
   }
@@ -11943,8 +12181,10 @@
     S.localWaking = true;
     try {
       await localRunner(p);
-      const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup');
-      const st = setup.status === 200 && setup.data ? setup.data : {};
+      // (No setup, no turn: localSetup. The news waits for the next look at the background list. 2026-12-13.)
+      const setup = await localSetup(p.id, '');
+      if (!setup || setup.status !== 200 || !setup.data) return;
+      const st = setup.data;
       if (S.running || !S.project || S.project.id !== p.id) return;
       const settled = settleLateCards();
       S.running = true; S.turnStartAt = Date.now(); S.error = ''; S.localTurnFrom = S.events.length; S.events = S.events.concat(settled); stopBgWatch(); draw(true);
@@ -12376,7 +12616,10 @@
         S.localQ = [...(S.localQ || []), { id, qid: r && r.body && r.body.ok ? qid : '', text }]; return draw();
       }
       if (LT.has(id)) { const qid = 'q' + Date.now().toString(36); return ltCall(id, 'POST', '/queue', { qid, text }).catch(() => null); }
-      return ltBgTurn(id, { text, typed: true });
+      // (A turn that could not start now, the chat still ending its last one or Coder's server not answering: the phone's
+      // message waits in the chat's list and goes out with the next chance, never dropped. 2026-12-13, localQueueGo.)
+      if (!(await ltBgTurn(id, { text, typed: true }).catch(() => false)) && text.trim()) { S.localQ = [...(S.localQ || []), { id, qid: '', text }]; setTimeout(() => { localQueueGo(id); }, 3000); }
+      return;
     }
     if (c.kind === 'stop') { if (open) return S.running ? localStop() : undefined; return LT.has(id) ? ltCall(id, 'POST', '/stop', {}).catch(() => null) : undefined; }
     if (c.kind === 'answer') {
@@ -12645,6 +12888,7 @@
     return ltEnd(run, null);
   }
   const skillBgPrompt = (name) => '/subtask Finish the /' + name + ' skill that was running in the conversation, from where it stopped, following its instructions. Then report what you did.';
+  const LSTOP_TRIES = 20, LSTOP_WAIT_MS = 200;
   async function localStop(quiet) {
     const p = S.project; if (!p) return;
     // (A look in flight sees the stopped runner as "not running": it is not one that died, `stopping`. And the rules its
@@ -12682,8 +12926,26 @@
         S.events = S.events.concat(shown);
       }
     }
-    await localCall('POST', '/stop', {}, p.id).catch(() => null);
+    const stopped = await localCall('POST', '/stop', {}, p.id).catch(() => null);
+    // WHAT CODER DID BEFORE STOP IS REMEMBERED (the reliability audit, 2026-12-13, R4). Stop ended the runner at once and the
+    // chat's saved conversation stayed as it was before the turn: "continue" then met a Coder that knew neither your message
+    // nor what it had just done, with the steps still on screen. The runner hands back the conversation so far once its
+    // turn has stopped; it is waited for here, a few seconds at most, before the runner is ended, and saved with the turn.
+    let convo = null;
+    // (Not for a stop made for you, a scheduled run that waited too long for an answer: that one ends at once.)
+    if (run && !quiet && !run.sum && stopped && stopped.status === 200) {
+      for (let i = 0; i < LSTOP_TRIES && !convo; i++) {
+        const st = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + run.next, null, p.id).catch(() => null);
+        const b = st && st.status === 200 ? st.body : null;
+        if (!b) break;
+        if (b.result && Array.isArray(b.result.messages) && b.result.messages.length) { convo = b.result.messages; break; }
+        // (Not running and nothing handed back: there is nothing to wait for.)
+        if (b.result || b.notRunning || b.running === false) break;
+        await new Promise((ok) => setTimeout(ok, LSTOP_WAIT_MS));
+      }
+    }
     await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
+    if (run && convo) run.stopMsgs = convo;
     const shownStill = ltOn(p.id);
     if (!quiet) { const ev = { at: Date.now(), type: 'note', text: 'Stopped.' }; if (shownStill) S.events = S.events.concat([ev]); else if (run && LT.get(p.id) === run) run.evs.push(ev); }
     if (run) return ltEnd(run, null);
@@ -13778,7 +14040,9 @@
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
     // it asks "What should we work on?" (the owner, 2026-11-15: "fix"; it said "What should we work on in ?").
     const pend = !GLOOPY && S.nlPending && !S.events.some((e) => e && e.type === 'user') ? nlPendingHTML() : '';
-    const empty = !S.events.length && !S.running && !pend;
+    // (A CHAT THAT COULD NOT BE OPENED, `openFail`, 2026-12-13: no chat is open, so the empty chat's welcome is not drawn.)
+    const openFail = !GLOOPY && !S.project && !S.events.length && !S.running && !pend && !(!!S.opening && !S.error && !S.nlPending);
+    const empty = !S.events.length && !S.running && !pend && !openFail;
     // A CHAT STILL LOADING (the frontend audit of 2026-11-24: opening Coder showed an empty "What should we work on?" for a
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
     const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error && !S.nlPending;
@@ -13786,6 +14050,11 @@
       '<div class="cd-log" id="cdLog">' +
         (loadingChat ? '<div class="cd-loading-chat" role="status" aria-live="polite"><span class="cd-spin" aria-hidden="true"></span> Loading chat…</div>' : '') +
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
+        // A CHAT THAT COULD NOT BE OPENED SAYS SO (owner, 2026-12-13, from the real app with the network cut: it showed the old
+        // cloud welcome, "Coder reads the code, runs commands in its own Linux machine ...", with its three starts). No chat is
+        // open here, so nothing is offered to send to: one plain line and Try again. The cloud words are only for a cloud
+        // chat that is really open (they are paused, not deleted).
+        (openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>Check your connection, then try again. Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
@@ -14110,7 +14379,9 @@
     });
     on('#cdRetry', 'click', load);
     // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
-    on('#cdSaveRetry', 'click', () => { if (S.project) lsRetry(S.project.id); });
+    on('#cdSaveRetry', 'click', () => { if (!S.project) return; const kick = S.lsKicks && S.lsKicks.get(S.project.id); if (kick) kick(); else lsRetry(S.project.id); });
+    // (A chat that could not be opened: Try again. 2026-12-13.)
+    on('#cdOpenRetry', 'click', () => { if (S.openFailed) openProject(S.openFailed); });
     // (↓ Jump to latest, and the chat's scroll deciding whether it shows: jumpSee. 2026-12-12.)
     on('#cdJump', 'click', () => { const log = S.root && S.root.querySelector('#cdLog'); if (log) log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' }); S.jumpShown = false; const b = S.root && S.root.querySelector('#cdJump'); if (b) b.hidden = true; });
     on('#cdLog', 'scroll', () => jumpSee());
