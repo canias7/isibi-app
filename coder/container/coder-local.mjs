@@ -169,7 +169,7 @@ export function callIn(handle, { method = "GET", path = "/", body = null } = {})
 }
 
 /** Names never given to a local chat's commands: Coder's own secrets, and how the desktop app started this runner. */
-export const LOCAL_ENV_DROP = Object.freeze(["CODER_CONTROL_KEY", "XAI_API_KEY", "ELECTRON_RUN_AS_NODE", "CODER_LOCAL_RUNNER", "CODER_LOCAL_TEST"]);
+export const LOCAL_ENV_DROP = Object.freeze(["CODER_CONTROL_KEY", "XAI_API_KEY", "ELECTRON_RUN_AS_NODE", "CODER_LOCAL_RUNNER", "CODER_LOCAL_TEST", "CODER_GIT_BUNDLED", "CODER_BUNDLED_NODE_BIN", "CODER_BUNDLED_UV_BIN"]);
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
@@ -329,7 +329,9 @@ export function withUserRules(rules, settings) {
  *   - choices (prefs): the page's, with what this computer set for the folder (auto memory off) over them.
  * `account`: { personal, personalRules, hooks: { hooks, disableAllHooks }, prefs }. -> { personal, personalRules, hooks, prefs }.
  */
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode"]);
+// (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
+// unless the account's page sends that, so a missing or older answer still asks.)
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -774,7 +776,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (list_plugins in this chat: this computer's plugins, on and off, and its switches for the account's.)
   setLocalPluginList(() => ({ local: localPluginRows(realHome, real), sync: pluginSyncFor(realHome), loaded: synced.names }));
   const { connectorCaller, connectorHookCaller } = await import("./coder-agent.mjs");
-  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null });
+  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null, bundled: { node: String(env.CODER_BUNDLED_NODE_BIN || ""), uv: String(env.CODER_BUNDLED_UV_BIN || "") } });
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
   const acctSkills = via ? accountSkills(via, fetchFn) : null;

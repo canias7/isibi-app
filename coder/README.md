@@ -25,6 +25,8 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-remote.mjs` | Remote Control (2026-12-10): a chat running in the desktop app, watched and driven from the phone app; the desktop calls out, nothing listens |
 | `src/coder-ghlocal.mjs` | GitHub automation for local GitHub chats (2026-12-10): Auto-fix, `@coder` on a pull request, code review and tasks started by a GitHub event; GitHub is written to from the Worker, the AI work happens on the computer |
 | `src/coder-desktop-dl.mjs`, `src/coder-downloads.mjs` | The desktop app's downloads from gofarther.dev (`/download`) |
+| `src/coder-git-source.mjs` | The source of the Git the Windows app carries (`/download/git-source`, list and written offer; files from the release `mingit-source-<version>`; see `docs/licenses.md`) |
+| `make-notices.mjs` | Writes the third-party notices for the desktop apps, the phone apps and the page from the lockfiles (`--check` only checks) |
 | `src/coder-legal.mjs` | The public Privacy Policy and Terms pages (`/privacy`, `/terms`) |
 | `src/coder-artifact*.mjs`, `src/coder-page-*.mjs`, `src/coder-page-types/` | Pages (artifacts): stored, shared, their data, comments and types |
 | `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Plugins, saved skills and plugin marketplaces |
@@ -692,8 +694,9 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    read-only lists (each command's safe options) and its rules (`Bash(npm test *)`,
    `WebFetch(domain:…)`; deny, then ask, then allow; kept per repository on the
    owner's account, `rulesOf`). Auto runs everything with Coder's own checks; Accept
-   edits runs reads, file edits and `mkdir`/`touch`/`rm`/`rmdir`/`mv`/`cp`/`sed -i`
-   inside the project and asks for any other command, and for a web page that is not
+   edits runs reads, file edits and `mkdir`/`touch`/`rm`/`rmdir`/`cp`/`sed -i`
+   inside the project and asks for any other command (`mv` too, each time, since
+   2026-12-14, as Claude Code 2.1.340; a rule such as `Bash(mv *)` still runs it), and for a web page that is not
    one of Claude Code's pre-approved documentation sites; Plan asks for anything that
    changes something and ends with `exit_plan_mode`. A question is a card the step
    waits on, inside the job (`deps.ask` on the machine, the owner's answer through
@@ -1154,6 +1157,11 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `pagesWriteApps`: "Pages can change things in your connected apps" (Settings): `marked` (default) lets only a page whose connector entry says `write: true` call a connector tool that is not read-only; `any` lets any page (2026-12-07).
 - `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CODER.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 - `skillListingMaxDescChars`: Skill description length (Settings; Claude Code's key of that name, default 1536): how many characters of each skill's description Coder sees in its skill listing and in list_skills. A `skillListingMaxDescChars` in the project's `.coder/settings.json` or `.coder/settings.local.json`, then in `~/.coder/settings.json`, counts over this (2026-12-09).
+- `outsideReadsAsk`: "Ask before reading files outside this chat's folders" (Settings, General, the owner 2026-12-14): on
+  for every account unless saved false; on, read, grep and glob outside the chat's working folders (also through a link
+  that lands outside) show the outside card unless a rule the person wrote opens the path; off, they run with no card
+  (the 2026-12-09 behaviour). The machine gets `outsideReadsOff: true` only when it is off (local-setup's `account.prefs`,
+  coder-local.mjs ACCOUNT_PREFS, server.mjs prefsIn, runCoder's `outsideReadsAsk`). Tests: `test/outsideread-1214.test.mjs`.
 - `netReads`: Reading from network drives (Settings, 2026-12-09): `ask` (default) shows the outside card before a read, grep or glob on a network path (\\server\share, //server/share, /net/...), as the reference app asks; `allow` reads them with no card.
 - `mcpOutputTokens`: the largest connector answer, in tokens (Settings; the reference app's MAX_MCP_OUTPUT_TOKENS, default 25000, 1,000 to 1,000,000): a longer answer from a connector tool is cut to that.
 Each message takes them to the machine (`machinePrefs`, then `prefsIn` and
@@ -2742,7 +2750,11 @@ of shown as cards; `subagent_handback` ends it with its report; `send_message` r
 it with its whole history. A workflow's script runs in the sandbox as `dev`
 (`coder-tools.mjs workflow_step`), pass after pass, its `agent()` calls run as
 subagents in between; `resumeFromRunId` reuses the calls already done. At most 20
-subagents run at once, more wait their turn (`CODER_MAX_CONCURRENT_SUBAGENTS`); there
+subagents run at once (`CODER_MAX_CONCURRENT_SUBAGENTS`); at that limit one more agent
+call is refused with "Concurrent subagent limit reached", not queued, and Coder is told
+not to retry it until a running one has finished (the owner, 2026-12-14; a resumed
+agent and the owner's `/subtask` fork take a slot without being refused; a workflow's
+`agent()` calls keep their own limit and queue; `test/agent-limit-1214.test.mjs`); there
 is no cap on how many in all, as in the reference (2026-12-07; `CODER_MAX_SUBAGENTS_TOTAL`
 now changes only a workflow's lifetime cap of 1000). Not offered from GitHub.
 The owner's review of 2026-12-07 (`test/agent-owner-1207.test.mjs`):
@@ -3817,6 +3829,18 @@ to `/download/files/<version>/GoFarther-windows.exe` or `GoFarther-mac.dmg`, whi
 `gofarther-coder` bucket under `desktop/<version>/`; `desktop/latest.json` names the newest version
 (`src/coder-desktop-dl.mjs`). The desktop build's "publish" uploads them and keeps the newest 2. Before the first such
 publish the links fall back to the GitHub release. The in-app updater still reads GitHub's `latest.yml`.
+
+**Git in the Windows app (2026-12-14).** The Windows installer carries MinGit 2.56.1.2 (pinned and SHA-256-checked by
+`desktop/fetch-mingit.js`, in `resources/git/`), used only when the computer has no git of its own
+(`desktop/git-path.js`; details in `desktop/README.md`, "Git, shipped with the Windows app"). Git for Windows is GPLv2:
+the app ships `desktop/THIRD-PARTY-NOTICES.txt` with the release, its licence and links to its exact source, and MinGit's
+own `LICENSE.txt`.
+
+
+**The source of the Git in the Windows app (2026-12-14).** `/download/git-source` lists the complete corresponding source of
+the MinGit the Windows app carries (one file per source package, from `coder/desktop/mingit-sources.json`) and the
+written offer; `/download/git-source/<file>` redirects to that file in the release `mingit-source-<version>`, which the
+publish job fills once per MinGit version. Licences and the inventory: `docs/licenses.md`.
 
 ## Setting up Google / GitHub / Apple sign-in (2026-12-11)
 

@@ -2,6 +2,7 @@
 // (owner: "just dont use cloudfare for the vm … live the worker there"): chats run in the desktop app's Local mode.
 import { DOWNLOADS } from "./src/coder-downloads.mjs";
 import { handleDesktopDownload, isDesktopDownload } from "./src/coder-desktop-dl.mjs";
+import { handleGitSource, isGitSource } from "./src/coder-git-source.mjs";
 import { handleLegal, isLegalPath } from "./src/coder-legal.mjs";
 import { serveMarketplace, MARKETPLACE_PATH } from "./src/gofarther-marketplace.mjs";
 import { handleCoder } from "./src/coder-routes.mjs";
@@ -138,6 +139,10 @@ export default {
     } else if (isLegalPath(url.pathname)) {
       // THE PRIVACY POLICY AND TERMS (2026-12-13, src/coder-legal.mjs): public, for Google's sign-in consent screen.
       res = handleLegal(request, url.pathname);
+    } else if (isGitSource(url.pathname)) {
+      // THE SOURCE OF THE GIT THE WINDOWS APP CARRIES (owner, 2026-12-14, src/coder-git-source.mjs): the list and the written
+      // offer at /download/git-source, each file a redirect to our own release; GPLv2 needs it from us once Coder is sold.
+      res = handleGitSource(request);
     } else if (isDesktopDownload(url.pathname)) {
       // THE DESKTOP APP FROM OUR OWN ADDRESS (owner, 2026-12-10, src/coder-desktop-dl.mjs): /download, the latest-redirects
       // and the installers streamed from storage, so GitHub never shows in the link or the download bar.

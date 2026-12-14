@@ -163,7 +163,8 @@ test("settings: General holds Notifications then Appearance, as cards of rows wi
     const { page, errors } = await openApp(browser, "/settings/general");
     await page.waitForSelector(".cd-set-page .cd-settings #cdSetNotifyHead");
     const heads = await page.$$eval(".cd-set-genpart > .cd-set-head", (x) => x.map((y) => y.textContent));
-    assert.deepEqual(heads.slice(0, 3), ["Notifications", "Appearance", "Commands"]);
+    // (Since 2026-12-14 General starts with "Files outside your folders", the owner's design: outsideread-page-1214.test.mjs.)
+    assert.deepEqual(heads.slice(0, 4), ["Files outside your folders", "Notifications", "Appearance", "Commands"]);
     const head = await page.$eval("#cdSetNotifyHead", (h) => { const c = getComputedStyle(h); return [c.textTransform, c.fontSize, c.letterSpacing]; });
     assert.deepEqual(head, ["uppercase", "12px", "0.6px"]);
     const rows = await page.$$eval("#cdSetNotifyHead + .cd-set-gcard > *", (x) => x.map((y) => y.querySelector("b").textContent));

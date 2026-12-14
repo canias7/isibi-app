@@ -5,6 +5,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { chooseGit, coderGitEnv, missingError, isMissing, gitReason, isRefused, GIT_MISSING } = require("./git-path");
 
 // (50 since 2026-12-02: enough for a month of folders, so the environments made for you see them all.)
 const MAX = 50;
@@ -117,12 +118,12 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       if (fs.existsSync(p)) {
         let link = true; try { link = fs.lstatSync(p).isSymbolicLink(); } catch { /* gone */ }
         if (link || folderProblem(real(p), { home, paths }) || !isDir(paths.join(p, ".git"))) return { error: "~/.coder/repos/" + paths.basename(p) + " is already there and isn't a copy of this repository. Move it away and try again." };
-        try { await g(["fetch", "--prune", "origin"], p); } catch { note = OFFLINE; }
+        try { await g(["fetch", "--prune", "origin"], p); } catch (e) { if (isMissing(e, p)) return { error: GIT_MISSING, gitMissing: true }; note = OFFLINE; }
       } else {
         try { await g(["clone", "--", remote(name), p], top); }
         catch (e) {
           try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* nothing made */ }
-          return { error: "The repository could not be cloned." + (env.env ? "" : env.why ? " " + env.why : " " + CONNECT_GITHUB) };
+          return cloneError(e, env, top);
         }
       }
       // (The default branch as GitHub says it, when it can be asked: origin/HEAD is set only by the clone.)
@@ -155,7 +156,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       const env = await authEnv(name, auth);
       let out = "";
       try { out = String(await git(["ls-remote", "--symref", "--", remote(name), "HEAD", "refs/heads/*"], home || undefined, env.env) || ""); }
-      catch { return { error: "Couldn't reach GitHub to list the branches." }; }
+      catch (e) { return isMissing(e, home || "") ? { error: GIT_MISSING, gitMissing: true } : { error: "Couldn't reach GitHub to list the branches." }; }
       let def = "";
       const list = [];
       for (const line of out.split("\n")) {
@@ -257,6 +258,20 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const OFFLINE = "Couldn't reach GitHub; starting from the copy already on this computer.";
 // Said when a clone fails with no GitHub connection in the app.
 const CONNECT_GITHUB = "Connect GitHub in Repositories to open private repositories.";
+/**
+ * WHAT A FAILED CLONE SAYS (2026-12-14: a Windows computer with no git at all was told "Connect GitHub", though GitHub was
+ * connected). No git to run: that, plainly. Git ran and GitHub said no: with no GitHub connection in the app, connect it
+ * (or the server's reason the app has no token); with the connection, GitHub's refusal. Anything else: git's own reason.
+ */
+function cloneError(e, env, cwd) {
+  if (isMissing(e, cwd)) return { error: GIT_MISSING, gitMissing: true };
+  const why = gitReason(e);
+  if (isRefused(e)) {
+    if (!env.env) return { error: "The repository could not be cloned. " + (env.why || CONNECT_GITHUB) };
+    return { error: "The repository could not be cloned: GitHub refused access" + (why ? " (" + why + ")" : "") + "." };
+  }
+  return { error: "The repository could not be cloned" + (why ? ": " + why.replace(/\.$/, "") + "." : ".") };
+}
 /** The environment that gives one git command the app's GitHub token (container/local-git.mjs githubAuthEnv, the same keys):
  * the computer's own credential helpers off, the token as an https header for github.com, ssh addresses over https. */
 function githubAuthEnv(token) {
@@ -271,10 +286,16 @@ function githubAuthEnv(token) {
 }
 
 // git with no prompt (a private repository without a sign-in fails instead of waiting), 10 minutes at most. `extra`: the
-// app's GitHub token for this one command (githubAuthEnv), or null.
-function runGit(args, cwd, extra = null) {
+// app's GitHub token for this one command (githubAuthEnv), or null. WHICH git (2026-12-14, git-path.js): the person's own,
+// else the copy the Windows app carries, chosen afresh each time; none at all: an ENOGIT error (said as GIT_MISSING).
+// git's own words (stderr) stay on the error, for the message a failed clone gives.
+function runGit(args, cwd, extra = null, { choose = chooseGit, exec = (...a) => require("node:child_process").execFile(...a) } = {}) {
   return new Promise((resolve, reject) => {
-    require("node:child_process").execFile("git", args, { cwd, timeout: 10 * 60 * 1000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...(extra || {}) } }, (err, out) => (err ? reject(err) : resolve(String(out || ""))));
+    const g = choose();
+    if (!g || !g.path) { reject(missingError()); return; }
+    exec(g.path, args, { cwd, timeout: 10 * 60 * 1000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...coderGitEnv(extra) } }, (err, out, errOut) => {
+      if (err) { if (err.stderr == null) err.stderr = String(errOut || ""); reject(err); } else resolve(String(out || ""));
+    });
   });
 }
 
@@ -314,4 +335,4 @@ function folderGrants(p, { paths = path } = {}) {
   return out;
 }
 
-module.exports = { makeFolders, repoName, branchName, OFFLINE, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB };
+module.exports = { makeFolders, repoName, branchName, OFFLINE, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB, GIT_MISSING, cloneError, runGit };

@@ -14,10 +14,12 @@ export const GIT_PATHS = ["/git/changes", "/git/diff", "/git/push", "/git/pull"]
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const MAX_PATCH = 400 * 1024;
 
-/** Runs a program in the folder: { code, out, err } (never throws). */
+/** Runs a program in the folder: { code, out, err } (never throws). (GCM_INTERACTIVE=never, 2026-12-14: Git for Windows'
+ * Credential Manager never opens a sign-in window for Coder's own git commands, such as the background fetch; a token call
+ * turns the helpers off altogether, githubAuthEnv.) */
 export function runIn(cwd, env) {
   return (cmd, args, { timeout = 60000, env: extra = null } = {}) => new Promise((ok) => {
-    execFile(cmd, args, { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0", NO_COLOR: "1", ...(extra || {}) }, timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (e, out, err) => {
+    execFile(cmd, args, { cwd, env: { ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", NO_COLOR: "1", ...(extra || {}) }, timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (e, out, err) => {
       ok({ code: e ? (typeof e.code === "number" ? e.code : 127) : 0, out: String(out || ""), err: String(err || (e && e.code === "ENOENT" ? "not found" : "")) });
     });
   });

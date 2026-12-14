@@ -209,9 +209,12 @@ test("CD274 bash in the agent: Claude Code's inputs (description shown in place 
 test("CD275 bash on the page: a command's description is its step's title and the command is shown when the step is opened; grep's exit 1 is no failure; a command's card (a protected file, or a command over 10,000 characters) with Allow sending the words Coder's app gave it; the Worker and notifications know the card", () => {
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(ui, /const desc = !e\.tool && typeof e\.desc === 'string' && e\.desc\.trim\(\) \? e\.desc\.trim\(\) : '';/);
+  // (Since the denied rows, 2026-12-14: only a step refused at its ask (rej, which is null unless the step failed) leaves its
+  // description out, so it reads "Run <command> · Not run · rejected" (denyrow-1214 DR2); every other step is titled as before.)
+  assert.match(ui, /const rej = state === 'bad' \? rejectedStep\(e, r\) : null;/);
+  assert.match(ui, /const desc = !rej && !e\.tool && typeof e\.desc === 'string' && e\.desc\.trim\(\) \? e\.desc\.trim\(\) : '';/);
   assert.match(ui, /\(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">'/);
-  assert.match(ui, /\(open && r \? \(desc \|\| [^?]*\? '<pre class="cd-cmd-in">\$ ' \+ seeAll\(e\.command\) \+ '<\/pre>' : ''\)/);
+  assert.match(ui, /\(open && r && !\(rej && REJ_FILE\.test\(String\(e\.tool \|\| ''\)\)\) \? \(desc \|\| [^?]*\? '<pre class="cd-cmd-in">\$ ' \+ seeAll\(e\.command\) \+ '<\/pre>' : ''\)/);
   assert.match(ui, /r\.code === 0 \|\| r\.ok === true \? 'ok' : 'bad'/);
   assert.match(ui, /else if \(e\.type === 'runask'\) \{/);
   assert.match(ui, /send\(x\.allow\)/);

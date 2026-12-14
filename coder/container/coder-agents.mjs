@@ -15,7 +15,11 @@ import { chatRows } from "./coder-chatmsg.mjs";
 // effort and phase in workflows; send_message's summary. What can't exist in Coder (agent teams, remote agents, other
 // sessions) is said in the descriptions and refused.
 //
-// CONCURRENCY: a job runs at most CODER_MAX_CONCURRENT_SUBAGENTS (20) subagents at the same time; more wait their turn.
+// CONCURRENCY: a job runs at most CODER_MAX_CONCURRENT_SUBAGENTS (20) subagents at the same time; at that limit one more
+// agent call is REFUSED, not queued (the owner 2026-12-14, "No, refuse it. It's better."; Claude Code's sub-agents docs: "At
+// the limit, spawning another with the Agent tool fails with `Concurrent subagent limit reached`, and the error tells Claude
+// not to retry. Spawning succeeds again when the running count drops below the limit."). A workflow's agent() calls keep their
+// own limit and their own queue (the same docs: workflow agents "follow their own limits instead").
 // (NO CAP IN ALL, the owner 2026-12-07: "switch to no limit". Claude Code removed CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION, so a
 // job no longer stops at 10 helpers, nor a /batch run at 30. A workflow keeps its own lifetime cap of 1000, as Claude Code's.)
 //
@@ -76,8 +80,37 @@ export function budgetTargetOf(text) {
   const n = Math.round(Number(m[1]) * (m[2].toLowerCase() === "m" ? 1_000_000 : 1000));
   return n > 0 ? n : null;
 }
-/** A job's budget of subagents: `take()` counts one run against the total (false past it); `run(fn)` waits for a free slot. */
+/**
+ * A job's budget of subagents: `take()` counts one run against the total (false past it); `full()` says whether as many run
+ * as may run at once; `hold()` takes a slot now and returns what gives it back (once); `run(fn)` holds a slot for fn. NOTHING
+ * WAITS HERE: who may not start at the limit is refused by its caller (startAgent), and what the limit does not block (a
+ * resumed agent, the owner's /subtask fork) takes its slot at once, so the count can pass the limit, as Claude Code's
+ * ("Resuming a subagent that already finished takes a fresh slot without checking the limit, so resumes can push the running
+ * count past it"). 2026-12-14.
+ */
 export function subagentBudget(caps) {
+  let used = 0, running = 0, peak = 0;
+  const hold = () => { running++; peak = Math.max(peak, running); let held = true; return () => { if (held) { held = false; running--; } }; };
+  return {
+    caps,
+    get used() { return used; },
+    get peak() { return peak; },
+    get running() { return running; },
+    left: () => Math.max(0, caps.total - used),
+    take: () => (used < caps.total ? (used++, true) : false),
+    full: () => running >= caps.atOnce,
+    hold,
+    run: async (fn) => { const free = hold(); try { return await fn(); } finally { free(); } },
+  };
+}
+/** What an agent call gets at the limit (Claude Code's error, in Coder's words): not started, not queued, not to be retried. */
+export const CONCURRENT_LIMIT_ERROR = "Concurrent subagent limit reached";
+export const concurrentLimitNote = (n) => "error: " + CONCURRENT_LIMIT_ERROR + ": " + (n === 1 ? "1 subagent is" : n + " subagents are") + " already running in this job, the most that can run at once. This agent was not started and is not queued: nothing will start it later. Do not retry this call. A new agent call can start again once a running agent has finished (list_agents shows which are still running).";
+const slotsFull = (k) => !!(k && k.budget && typeof k.budget.full === "function" && k.budget.full());
+const holdSlot = (k) => (k && k.budget && typeof k.budget.hold === "function" ? k.budget.hold() : () => {});
+/** A WORKFLOW'S budget of agents: the same counts, but `run(fn)` WAITS for a free slot (Claude Code's workflow-authoring
+ * reference: "excess calls queue and run as slots free up"). Only workflows use it. */
+export function workflowBudget(caps) {
   let used = 0, running = 0, peak = 0;
   const waiting = [];
   const next = () => { if (running < caps.atOnce && waiting.length) { running++; peak = Math.max(peak, running); waiting.shift()(); } };
@@ -155,7 +188,7 @@ export const AGENT_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "m
 /** A custom agent's folder in the repository (Claude Code's project subagents). */
 export const AGENTS_DIR = ".coder/agents";
 
-const capsWords = "at most 20 subagents run at the same time and more wait their turn, with no limit on how many in all (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, any positive whole number, changes it); a resumed agent counts too";
+const capsWords = "at most 20 subagents run at the same time: at that limit one more agent call fails with \"" + CONCURRENT_LIMIT_ERROR + "\", that agent is not started and not queued, and the call is not to be retried until a running agent has finished; there is no limit on how many in all (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, any positive whole number, changes it); a resumed agent takes a slot too, and is not refused";
 const wfCapsWords = "concurrent agent() calls are capped at min(16, available CPUs - 2) per workflow (CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS, 1 to 256, changes it), and excess calls queue and run as slots free up; total agent count across a workflow's lifetime is capped at 1000, and an agent() call past it gives null; a single parallel()/pipeline() call accepts at most 4096 items, and passing more is an explicit error";
 
 /** Claude Code's Agent tool, its inputs (AgentInput) and its description, in Coder's words. */
@@ -1409,7 +1442,14 @@ export async function folderBusy(folder, entry, k) {
   }
   return false;
 }
+/** One run of an agent, holding one of the job's slots from its first moment to its end (the slot startAgent took for it, or
+ * one taken here: a resumed agent, a fork). */
 async function runAgent(entry, prompt, past, k) {
+  const free = typeof entry.slot === "function" ? entry.slot : holdSlot(k);
+  entry.slot = null;
+  try { return await runAgentHeld(entry, prompt, past, k); } finally { free(); }
+}
+async function runAgentHeld(entry, prompt, past, k) {
   const emit = typeof k.emit === "function" ? k.emit : () => {};
   const t0 = nowOf(k);
   let wt = entry.wt || null;
@@ -1472,7 +1512,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     if (typeof tick.unref === "function") tick.unref();
     return {
       fired,
-      // (Its clock starts when it gets a slot: a helper queued behind the 20 at once is not stalled.)
+      // (Its clock starts when its run starts.)
       begin: () => { begun = true; last = Date.now(); },
       emit: (e) => {
         last = Date.now();
@@ -1484,7 +1524,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
       stop: () => clearInterval(tick),
     };
   };
-  const once = (text, messages) => { const sw = stallWatch(taggedEmit(emit, tag, label, { background: () => entry.background === true, steps: entry.steps || (entry.steps = []), ...(card ? { callId: card.callId, on: card.on } : {}) })); return k.budget.run(() => Promise.race([sw.fired, Promise.resolve().then(() => { sw.begin(); return k.startSub({
+  const once = (text, messages) => { const sw = stallWatch(taggedEmit(emit, tag, label, { background: () => entry.background === true, steps: entry.steps || (entry.steps = []), ...(card ? { callId: card.callId, on: card.on } : {}) })); return Promise.race([sw.fired, Promise.resolve().then(() => { sw.begin(); return k.startSub({
     type: entry.type, prompt: text, messages, label, emit: sw.emit,
     model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => withOwnGit(subagentContext(c, entry.type, entry.def), entry.wtGit), def: entry.def,
     // (A fork: the parent's own system prompt and tools, as they are.)
@@ -1496,7 +1536,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     // checkpoints, as Claude Code's; checkpointing docs, 2026-12-07.)
     ...(/-fork$/.test(String(entry.callId || "")) ? { skillFork: true } : {}), ...(fm.own.length ? { hooks: fm.own } : {}),
     ...(entry.def && entry.def.autoCompactWindow ? { compactWindow: entry.def.autoCompactWindow } : {}),
-  }); }).then((r) => { lasting(r); return r; }).catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))])).finally(() => sw.stop()); };
+  }); }).then((r) => { lasting(r); return r; }).catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))]).finally(() => sw.stop()); };
   // (THE ROSTER IN ITS FIRST TURN, as a system reminder ahead of its task, not in its system prompt (sub-agents docs, "Subagent
   // starting context"); once, on a new agent's first run. 2026-12-09.)
   const firstText = entry.roster && !(Array.isArray(past) && past.length) && !entry.rosterSent ? entry.roster + "\n\n" + prompt : prompt;
@@ -1775,10 +1815,30 @@ export function backgroundOf(asked, def, isSub, noBg = false) {
 }
 
 /**
+ * A HELPER'S ID (2026-12-14, the owner: as Claude Code): an opaque random string, its own for every helper of the chat, a
+ * helper's own helper too, in every message of the chat and after a restart. Claude Code's docs show "a5c2e8f41b09d7a36"
+ * (the SDK's task_id, which "equals" agent_id) and "a4d2c8f1e0b3a297" (hooks' agentId): lowercase hex with no prefix; its
+ * transcripts are "agent-{agentId}.jsonl". Coder's: "a" and 16 hex digits from the system's random source (64 random bits).
+ * Before, ids were "agent-" + a count kept by each parent, so a helper and its own helper were both agent-1, and so were two
+ * helpers started in two messages. Chats saved before keep their agent-N ids: nothing reads an id's shape but AGENT_ID.
+ * `k.newId` (tests only): a source of ids in place of the random one. `k.agents`: an id already in it is never given again.
+ */
+export const AGENT_ID = /^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40})$/;
+export function newAgentId(k = null) {
+  const taken = k && k.agents instanceof Map ? k.agents : new Map();
+  for (let i = 0; i < 100; i++) {
+    const id = k && typeof k.newId === "function" ? String(k.newId()) : "a" + [...globalThis.crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (id && !taken.has(id)) return id;
+  }
+  throw new Error("no free id for a new agent");
+}
+
+/**
  * AN AGENT CALL, STARTED (its checks, the cap, then its run under way): { entry } | { error }. coder-agent.mjs starts each
  * agent call of one message this way at once (Claude Code runs a message's agent calls side by side), and each call's turn
  * takes its result (agentToolCall, k.early).
  */
+const skillForkCall = (c) => /-fork$/.test(String((c && c.id) || ""));
 export async function startAgent(c, k) {
   let args = c && c.args && typeof c.args === "object" ? c.args : {};
   const description = oneLine(args.description, 80), prompt = String(args.prompt ?? "").trim();
@@ -1815,8 +1875,13 @@ export async function startAgent(c, k) {
   if (mdl.error) return { error: "error: " + mdl.error };
   const name = oneLine(args.name, 40);
   if (name && (name === "main" || [...k.agents.values()].some((a) => a.name === name))) return { error: "error: an agent named “" + name + "” already exists: send_message continues it" };
+  // (THE LIMIT AT ONCE: REFUSED, NOT QUEUED, 2026-12-14. Checked and the slot taken in one go, with nothing awaited between,
+  // so the agent calls of one message, started side by side, can't all pass the check. A skill's own fork (context: fork) is
+  // not an agent call of Coder's, so it is not refused; it takes a slot.)
+  if (!skillForkCall(c) && slotsFull(k)) return { error: concurrentLimitNote(k.budget.caps.atOnce) };
+  const slot = holdSlot(k);
   k.budget.take();
-  const id = "agent-" + (k.agents.size + 1);
+  const id = newAgentId(k);
   // (THE DEPTH LIMIT, Claude Code's CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "up to three layers below the main conversation. At
   // the depth limit, Claude Code withholds the Agent tool". A memory scope turns on read, write and edit. 2026-11-28.)
   const depth = (Number(k.depth) || 0) + 1;
@@ -1832,6 +1897,7 @@ export async function startAgent(c, k) {
   const entry = { id, name, type, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: mdl.model, effort: mdl.effort, toolNames, def, depth, mode, isolation: args.isolation === "worktree" || (def && def.isolation === "worktree") ? "worktree" : "", background: backgroundOf(args.run_in_background, def, k.isSub, k.noBg === true) };
   entry.prompt = String(prompt || "").slice(0, 20_000);
   entry.roster = siblingRoster(entry, k.agents, k.isSub && k.parent && k.parent.id !== "main" ? String(k.parent.name || k.parent.id || "") : "");
+  entry.slot = slot;
   entry.callId = String((c && c.id) || "");
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, prompt, [], k);
@@ -1846,7 +1912,7 @@ export async function startAgent(c, k) {
  * its final result comes back". "Claude can start a fork on its own while fork mode is on, as it is by default"; off with
  * CLAUDE_CODE_FORK_SUBAGENT=0 (settings' env), or "Agent(fork)" in the deny rules stops forks only. "A fork can't spawn
  * further forks"; it can pass isolation "worktree"; it gets no SubagentHandback ("other than forks"); forks run in the
- * background with their full tool set. Coder's caps (3 at once, 10 a job) count forks too.
+ * background with their full tool set. A fork takes one of the job's slots (20 at once).
  */
 /**
  * THE HELPER DESCRIPTIONS' BUDGET (2026-12-03; the sub-agents docs: "When the combined descriptions of your subagents, except the
@@ -1897,8 +1963,12 @@ async function startFork(c, k, args, prompt, description) {
   let snap = null;
   try { snap = k.forkOf(c && c.id); } catch { snap = null; }
   if (!snap || typeof snap.system !== "string" || !Array.isArray(snap.tools)) return { error: "error: this conversation can't be forked here" };
+  // (A fork Coder starts with the agent tool is refused at the limit like any agent; the owner's /subtask never is: "An
+  // in-session fork you start with /subtask takes a slot while it runs and is never blocked by the limit".)
+  if (k.ownerFork !== true && slotsFull(k)) return { error: concurrentLimitNote(k.budget.caps.atOnce) };
+  const slot = holdSlot(k);
   k.budget.take();
-  const id = "agent-" + (k.agents.size + 1);
+  const id = newAgentId(k);
   const chat = k.chat || {};
   // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
   // (Each tool once, by name: a request with two of the same name is refused. Live test 1203b.)
@@ -1906,6 +1976,7 @@ async function startFork(c, k, args, prompt, description) {
   const tools = snap.tools.filter((t, i, all) => t && t.function && t.function.name !== "subagent_handback" && t.function.name !== "exit_plan_mode" && all.findIndex((x) => x && x.function && x.function.name === t.function.name) === i);
   const entry = { id, name, type: FORK_TYPE, fork: { system: snap.system, tools }, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: chat.model || CODER_MODELS[0].id, effort: chat.effort || "", toolNames: tools.map((t) => t.function.name), def: null, depth: (Number(k.depth) || 0) + 1, mode: k.mode || "auto", isolation: args.isolation === "worktree" ? "worktree" : "", background: backgroundOf(args.run_in_background, null, k.isSub, k.noBg === true), startup: "" };
   entry.prompt = String(prompt || "").slice(0, 20_000);
+  entry.slot = slot;
   entry.callId = String((c && c.id) || "");
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, FORK_DIRECTIVE + "\n\n" + prompt, forkMessages(snap.messages, c && c.id), k);
@@ -2001,7 +2072,7 @@ export async function agentToolCall(c, k) {
       try { ps = (await k.chats.list()) || []; } catch { ps = []; }
       chatPart = "\n\nThe owner's other open chats on this computer (send_message to a name, or to chat:<ref> where names collide):\n" + (ps.length ? chatRows(ps).join("\n") : "(none open now)");
     }
-    say(0, lines.join("\n") + more + chatPart + "\n\nSubagents in this job: " + k.budget.used + " started, no limit in all (at most " + k.budget.caps.atOnce + " at once; more wait their turn).\n\nAgent types you can start:\n" + types.join("\n"));
+    say(0, lines.join("\n") + more + chatPart + "\n\nSubagents in this job: " + k.budget.used + " started, no limit in all (at most " + k.budget.caps.atOnce + " running at once" + (typeof k.budget.running === "number" ? ", " + k.budget.running + " running now" : "") + "; one more than that is refused, not queued).\n\nAgent types you can start:\n" + types.join("\n"));
     return { usage };
   }
 
@@ -2068,7 +2139,10 @@ export async function agentToolCall(c, k) {
     const par = k.isSub && k.parent && typeof k.parent === "object" ? k.parent : null;
     const upward = to === "main" || !!(par && par.id !== "main" && (to === par.id || (par.name && to === par.name)));
     if (to === "main" && !k.isSub) return no("error: main is you");
-    const a = upward ? null : k.agents.get(to) || [...k.agents.values()].find((x) => x.name === to);
+    // (ITS OWN ID IN A LATER MESSAGE TOO, 2026-12-14: Claude Code's id "is unchanged when the subagent is resumed". A kept
+    // helper is earlier-N in the map; the random id it ran under (its agentId) reaches it as well. Old agent-N ids, which
+    // several kept helpers can share, are not looked up this way: they answer as before.)
+    const a = upward ? null : k.agents.get(to) || [...k.agents.values()].find((x) => x.name === to) || (/^a[0-9a-f]{16}$/.test(to) ? [...k.agents.values()].find((x) => x.earlier && x.agentId === to) : null);
     // (notify_when_idle is for the owner's chats only: to anything else the whole call is refused, the message too.)
     if (notifyIdle && (upward || a || !k.chats)) return no("error: notify_when_idle works only for the owner's other chats on this computer, from the main chat; nothing was sent");
     if (!upward && !a && k.chats && typeof k.chats.send === "function") return sendToChat(c, k, { to, message, summary, notifyIdle, say, no, usage });
@@ -2201,7 +2275,7 @@ export async function agentToolCall(c, k) {
       return { usage };
     }
     const own = [];
-    const wcaps = workflowCaps(k.env, typeof k.cpus === "number" ? k.cpus : cpuCount()), wb = subagentBudget(wcaps);
+    const wcaps = workflowCaps(k.env, typeof k.cpus === "number" ? k.cpus : cpuCount()), wb = workflowBudget(wcaps);
     const bTotal = budgetTargetOf(k.ownerText);
     const outOf = (list) => (Array.isArray(list) ? list : []).reduce((n, u) => n + (Number(u && u.out) || 0), 0);
     const spent = () => (typeof k.turnSpent === "function" ? Number(k.turnSpent()) || 0 : 0) + outOf(own);
@@ -2568,7 +2642,7 @@ export const EARLIER_BYTES = 300_000;
 const EARLIER_ID = /^earlier-\d{1,6}$/;
 /** A finished agent as it is kept: plain data, nothing running. */
 function earlierRow(a, id) {
-  // (agentId: the id it ran under, agent-N, which its line in the chat names: the page hangs its nested helpers under it. 1203b.)
+  // (agentId: the id it ran under (random since 2026-12-14; agent-N before), which its line in the chat names: the page hangs its nested helpers under it. 1203b.)
   const row = { id, ...(a.agentId ? { agentId: String(a.agentId).slice(0, 60) } : {}), name: String(a.name || "").slice(0, 40), type: String(a.type || "general-purpose").slice(0, 80), description: String(a.description || "").slice(0, 200), prompt: String(a.prompt || "").slice(0, 20_000), status: a.status === "running" ? "done" : String(a.status || "done").slice(0, 20), messages: Array.isArray(a.messages) ? a.messages : [], sends: Number(a.sends) || 0, model: String(a.model || ""), effort: String(a.effort || ""), toolNames: Array.isArray(a.toolNames) ? a.toolNames.map(String).slice(0, 200) : [], def: a.def && typeof a.def === "object" ? a.def : null, depth: 1, mode: String(a.mode || "auto"), endedAt: Number(a.endedAt) || 0, ...(a.wt && a.wt.path ? { wt: { path: String(a.wt.path), ...(a.wt.branch ? { branch: String(a.wt.branch) } : {}) } } : {}) };
   if (JSON.stringify(row).length > EARLIER_BYTES) row.messages = [];
   return row;

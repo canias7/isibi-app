@@ -31,6 +31,7 @@ import { connectInline } from "./coder-agentmcp.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN, importableServers, importServers } from "./local-mcp-manage.mjs";
 import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
+import { chooseTools, connectorEnv, missingCommand, missingMessage, notFound } from "./local-tools.mjs";
 
 /** Built-in servers' names, which a configuration may not use ("Claude Code skips it at load time"). */
 export const RESERVED_NAMES = Object.freeze(["workspace", "claude-in-chrome", "computer-use", "Claude Preview", "Claude Browser"]);
@@ -258,7 +259,10 @@ export function idleMsFor(row, env = {}) {
  * A command connector's failure in plain words for the page (the owner, 2026-12-09): "This computer's connector failed to
  * start: <reason>", without the transport's name or the cloud machine's sandbox.
  */
-export function startError(e) {
+// (`command`, 2026-12-14: when the program itself isn't there, local-tools.mjs notFound, the connector says which program it
+// needs, with a link, instead: missingMessage.)
+export function startError(e, command = "") {
+  if (command && notFound(e)) return missingMessage(command);
   let why = String(e || "").replace(/^the stdio server \S+ /, "").replace(/^could not be reached: /, "");
   if (/admin sandbox is not running|machine can't start it|was not started/.test(why)) why = "the command could not be started (check that it is installed and the path is right)";
   why = why.replace(/\bstdio\b/gi, "command");
@@ -289,7 +293,7 @@ export function helperEnv(env, row) {
 }
 
 export const PLUGIN_FAIL_SKIP_MS = 15 * 60 * 1000;
-export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS } = {}) {
+export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
   // (Sign-ins to web servers, ~/.coder/mcp-auth.json, local-mcp-oauth.mjs; the tools' choices from the Connectors page. 2026-12-09.)
@@ -301,7 +305,11 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   const startMs = () => { const n = Number(env.MCP_TIMEOUT); return Number.isFinite(n) && n > 0 ? n : START_MS; };
   const toolMs = (row) => { if (row.timeout) return row.timeout; const n = Number(env.MCP_TOOL_TIMEOUT); return Number.isFinite(n) && n > 0 ? n : TOOL_MS_DEFAULT; };
   // (In the runner's own process group, so the desktop app's Stop, which ends that group, ends them too.)
-  const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...env, ...(extra || {}), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  // (THE PROGRAMS IT NEEDS, 2026-12-14, local-tools.mjs: the person's own npx and uvx, else the app's own copies, their folder
+  // added at the END of the connector's PATH; looked at afresh for each start. `bundled`: the desktop app's folders.)
+  const toolOpts = { platform, home, bundled, ...(exists ? { exists } : {}) };
+  const connectorEnvNow = () => connectorEnv(env, chooseTools({ env, ...toolOpts }), platform);
+  const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...connectorEnvNow(), ...(extra || {}), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   const choices = () => readChoices(choicesFile);
   let trust = trusted === true;
   const helperKept = new Map(); // server key -> { at, cmd, headers }
@@ -361,7 +369,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     rec.connecting = (async () => {
       let s;
       const remote = row.type === "http" || row.type === "sse";
-      for (let i = 0; ; i++) {
+      // (A command that is on none of the folders it would be looked for in: said at once, which program it needs. 2026-12-14.)
+      const missing = row.type === "stdio" ? missingCommand(row.config.command, { env: connectorEnvNow(), platform, cwd: folder, ...(exists ? { exists } : {}) }) : "";
+      if (missing) s = { error: missing, missing: true };
+      for (let i = 0; !missing; i++) {
         try { s = await connectInline(row.name, row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key }); }
         catch (e) { s = { error: String((e && e.message) || e) }; }
         // (A 401 or 403 with a headersHelper: run it again and try once more.)
@@ -374,7 +385,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         await wait(BACKOFF_MS * 2 ** i);
       }
       if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
-      if (s.error && row.type === "stdio") s.error = startError(s.error);
+      if (s.error && row.type === "stdio" && !s.missing) s.error = startError(s.error, String(row.config.command || ""));
       if (s.error && row.scope === "plugin") setFail(row.key, now());
       else if (!s.error && row.scope === "plugin" && fails()[row.key]) setFail(row.key, 0);
       if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers); return; }

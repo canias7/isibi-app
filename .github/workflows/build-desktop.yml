@@ -116,6 +116,19 @@ jobs:
             # Never look for a certificate.
             echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
           fi
+      # GIT IN THE WINDOWS APP (owner, 2026-12-14): MinGit 2.56.1.2 (Git for Windows' small copy made for apps to ship),
+      # pinned in coder/desktop/git-path.js with its SHA-256; fetch-mingit.js stops the build on any other bytes. The app
+      # uses it only when the computer has no git of its own. Windows only: the Mac app carries no git.
+      - name: Fetch MinGit, pinned and checksum-checked (Windows only)
+        if: matrix.name == 'windows'
+        run: node fetch-mingit.js
+      # NPM AND UV IN BOTH APPS (owner, 2026-12-14): so computer connectors started as `npx …` or `uvx …` work on a computer
+      # with neither. npm 11.21.3 from the npm registry (checked against the registry's SHA-512) with its node/npm/npx
+      # launchers (run by the app's own Node), and uv 0.13.12 from astral-sh/uv's releases (SHA-256 per file; the Mac app
+      # carries the Apple-chip and the Intel copy), pinned in coder/desktop/tool-path.js; fetch-tools.js stops the build on
+      # any other bytes. The app uses them only when the person has no npx / uvx of their own (coder/container/local-tools.mjs).
+      - name: Fetch npm and uv, pinned and checksum-checked
+        run: node fetch-tools.js ${{ matrix.name == 'windows' && 'win' || 'mac' }}
       - name: Build the ${{ matrix.name }} app
         run: npm run ${{ matrix.script }}
       - uses: actions/upload-artifact@v4
@@ -136,6 +149,35 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      # MINGIT'S COMPLETE SOURCE, FROM US (owner, 2026-12-14; docs/licenses.md). The Windows app carries MinGit (GPLv2 with
+      # GPL/LGPL parts), so we host the complete corresponding source ourselves: one source package for every package in
+      # MinGit's etc/package-versions.txt, each pinned in coder/desktop/mingit-sources.json with its SHA-256
+      # (fetch-mingit-source.js stops on any other bytes). They go to their own release (the manifest's "release",
+      # e.g. mingit-source-2.56.1.2), made once per MinGit version and never deleted, not marked latest so the updater and
+      # the download links never see it; a later build finds it complete and skips this. gofarther.dev/download/git-source
+      # lists them. A failure here stops the publish: no installer goes out without its source.
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          sparse-checkout: coder/desktop
+      - name: Attach MinGit's source, pinned and checksum-checked (once per MinGit version)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          M=repo/coder/desktop/mingit-sources.json
+          TAG=$(node -p "require('./$M').release")
+          WANT=$(node -p "require('./$M').sources.length + 2")
+          HAVE=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets | length' 2>/dev/null || echo 0)
+          if [ "$HAVE" -ge "$WANT" ]; then echo "$TAG already has all $WANT files."; exit 0; fi
+          node repo/coder/desktop/fetch-mingit-source.js mingit-source
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$REPO" --target "${{ github.sha }}" --prerelease --latest=false \
+              --title "Source code for MinGit in Go Farther for Windows ($TAG)" \
+              --notes "The complete corresponding source of the MinGit the Windows app carries. Listed at https://gofarther.dev/download/git-source"
+          fi
+          gh release upload "$TAG" mingit-source/* --repo "$REPO" --clobber
+          du -sh mingit-source
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -144,7 +186,7 @@ jobs:
           gh release create "desktop-${{ github.run_number }}" out/GoFarther-mac.dmg out/GoFarther-mac.dmg.blockmap out/GoFarther-mac.zip out/GoFarther-mac.zip.blockmap out/latest-mac.yml out/GoFarther-windows.exe out/GoFarther-windows.exe.blockmap out/latest.yml \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest \
             --title "Go Farther for Mac and Windows (build ${{ github.run_number }})" \
-            --notes "Go Farther (Coder) desktop app. Not signed yet: on a Mac, allow it once in System Settings → Privacy & Security → Open Anyway; on Windows, More info → Run anyway."
+            --notes "Go Farther (Coder) desktop app. Not signed yet: on a Mac, allow it once in System Settings → Privacy & Security → Open Anyway; on Windows, More info → Run anyway. Third-party notices are in the app; the source of the Git the Windows app carries is at https://gofarther.dev/download/git-source"
       # OUR OWN DOWNLOAD LINKS (owner, 2026-12-10): the same installers are copied to Coder's storage (bucket
       # gofarther-coder, desktop/<version>/), and desktop/latest.json says which is newest, so gofarther.dev/download
       # serves them from our own address (coder/src/coder-desktop-dl.mjs). Older versions are deleted, keeping the

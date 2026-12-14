@@ -131,7 +131,8 @@ test("FP2 page: the Permissions page's WebFetch row starts at Ask and says it is
     assert.equal(await txt(row.locator(".cd-tl-note")), "Ask is once for each new site.");
     assert.match(await row.locator(".cd-ti-tip").textContent(), /asks the first time it wants to open each new site/);
     const read = p.locator('.cd-tools .cd-tl-row[data-tool="read"]');
-    assert.equal(await txt(read.locator(".cd-tl-note")), "A file outside your folders asks first.");
+    // (Whether it asks is the switch at the top of Settings, General, 2026-12-14: outsideread-1214.test.mjs.)
+    assert.equal(await txt(read.locator(".cd-tl-note")), "A file outside your folders asks first (Settings, General).");
     assert.match(await p.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /Coder asks you before every use, even one that only looks \(for web pages, once for each new site\)\./);
     assert.doesNotMatch(await p.textContent(".cd-tools"), /claude|anthropic/i);
     await row.scrollIntoViewIfNeeded();

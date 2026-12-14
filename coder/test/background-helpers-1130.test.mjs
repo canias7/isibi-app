@@ -35,7 +35,7 @@ test("BH1 the turn ends while a background helper runs; the machine keeps it; it
   const r = await A.runCoder(base(send, { helpersAfter: (list) => { handed = list; } }), opts("find the config"));
   assert.equal(r.status, "done");
   assert.equal(mainN, 2, "the reply did not wait for the helper");
-  assert.ok(Array.isArray(handed) && handed.length === 1 && handed[0].id === "agent-1");
+  assert.ok(Array.isArray(handed) && handed.length === 1 && /^a[0-9a-f]{16}$/.test(handed[0].id));
   // The machine keeps it as a row of the chat's background list.
   const rows = S.helpersAdd("p-bh1", handed);
   assert.equal(S.helpersRunning("p-bh1"), 1);
@@ -49,7 +49,7 @@ test("BH1 the turn ends while a background helper runs; the machine keeps it; it
   assert.equal(S.helperNewsOf("p-bh1").length, 1);
   const news = S.takeHelperNews("p-bh1");
   assert.equal(news.length, 1);
-  assert.match(news[0].text, /<task-id>agent-1<\/task-id>/);
+  assert.ok(news[0].text.includes("<task-id>" + handed[0].id + "</task-id>"));
   assert.match(news[0].text, /<status>completed<\/status>/);
   assert.equal(S.takeHelperNews("p-bh1").length, 0, "told once");
   assert.equal(rows[0].key.startsWith("h"), true);

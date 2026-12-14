@@ -56,6 +56,75 @@ copies are listed in `x64ArchFiles`). The app passes the right one to the runner
 Windows; about +4 MB and +2 MB in the downloads. An app from before has no copy: the
 runner uses the `rg` on PATH, as before. `USE_BUILTIN_RIPGREP=0` uses the one on PATH.
 
+## Git, shipped with the Windows app (2026-12-14)
+
+A Windows PC often has no git, and picking a GitHub repository then failed with a wrong "Connect GitHub" message. The
+Windows app now carries **MinGit 2.56.1.2** (Git for Windows' minimal copy made for apps to ship). The build's Windows
+step runs `fetch-mingit.js`, which downloads `MinGit-2.56.1.2-64-bit.zip` from Git for Windows' release
+`v2.56.1.windows.2`, checks it against the SHA-256 pinned in `git-path.js` (a mismatch stops the build) and unpacks it
+into `mingit/x64/` (not committed); electron-builder copies that into the Windows app as `resources/git/`
+(`build.win.extraResources`). The Mac app carries no git. Size: about +124 MB installed, about +35 MB in the installer.
+
+Which git runs (`git-path.js`, looked at afresh every time, so installing git while the app is open works at once):
+the person's own git first (a `git.exe` on PATH, then `%ProgramFiles%\Git\cmd` and `%LocalAppData%\Programs\Git\cmd`,
+which PATH can miss right after an install), else the carried copy, else none. Clones, fetches, worktrees, the Changes
+pane and environment clean-up all use the chosen one. Only when the carried copy is chosen does its `cmd` folder go first
+on the runner's PATH (and `CODER_GIT_BUNDLED=1` tells the runner), so the agent's own git commands find it; it is never put
+on the system PATH and writes no system-wide settings (its settings file is inside the app). MinGit has no bash, so with
+only the carried copy the AI's commands run in PowerShell, and Coder is told so. None of Coder's own git commands can open
+Git Credential Manager's sign-in window (`GCM_INTERACTIVE=never`, no terminal prompt; commands with the app's GitHub token
+also set `credential.helper` to nothing). A failed clone now says what happened: git missing, GitHub refused, or git's
+own reason.
+
+Licence: Git and Git for Windows are GPLv2 (with GPL-3.0 and LGPL parts inside MinGit). Since 2026-12-14 we host the
+complete corresponding source ourselves: `mingit-sources.json` pins one source package per package in MinGit's
+`etc/package-versions.txt`, the publish job uploads them once per MinGit version to the release `mingit-source-<version>`
+(`fetch-mingit-source.js`, SHA-256 checked), and gofarther.dev/download/git-source lists them with the written offer
+(support@gofarther.dev). Both desktop apps ship `THIRD-PARTY-NOTICES.txt` (every package and program the app carries;
+made by `node make-notices.mjs` in `coder/`) next to MinGit's own licence files. The inventory: `docs/licenses.md`.
+
+## npm and uv, shipped with both apps (2026-12-14)
+
+Most "On this computer" connectors start as `npx -y <package>` or `uvx <package>`, and a new Mac or Windows PC has
+neither. Both apps now carry:
+
+- **npm 11.21.3**, run by the app's own Node (Electron 44.10.2 carries **Node 24.22.2**). `fetch-tools.js` downloads
+  `npm-11.21.3.tgz` from the npm registry, checks it against the registry's SHA-512 (pinned in `tool-path.js`; a mismatch
+  stops the build) and unpacks it into `node-dist/<os>/lib/node_modules/npm`, then writes three launchers into
+  `node-dist/<os>/bin`: `node`, `npm` and `npx` (Mac: small sh scripts; Windows: `.cmd` files). Each starts the app's own
+  program (`Go Farther.app/Contents/MacOS/Go Farther`, `Go Farther.exe`), found from the launcher's own place, with
+  `ELECTRON_RUN_AS_NODE=1`, the same way VS Code's `code` command does. The app carries it as `resources/node`.
+- **uv 0.13.12 with uvx**, from astral-sh/uv's releases, each file checked against its SHA-256 (pinned in `tool-path.js`).
+  The Mac app carries the Apple-chip and the Intel copy (`resources/uv/mac/arm64`, `…/x64`) and uses the one for its Mac;
+  Windows carries `uv.exe` and `uvx.exe` (`resources/uv/win/x64`). uv fetches Python into its own usual folders the first
+  time a connector needs it.
+
+Which one a connector gets is chosen each time a connector starts (`coder/container/local-tools.mjs`): the person's own
+`npx` / `uvx` on the connector's PATH (on a Mac that PATH already holds the login shell's, so Homebrew, nvm, volta and
+the like set up in the shell profile are seen), else one in the usual install folders PATH can miss (Homebrew,
+`/usr/local/bin`, volta, nvm's newest, `~/.local/bin` and `~/.cargo/bin`; on Windows `%ProgramFiles%\nodejs`,
+`%AppData%\npm`, Volta, `%USERPROFILE%\.local\bin`, WinGet's links), else the app's own copy. Any folder added goes at the
+**end** of that connector's PATH, so a person's own tools always win. Coder's own agent and the AI's commands are
+unchanged: `local.js` tells the runner where the copies are (`CODER_BUNDLED_NODE_BIN`, `CODER_BUNDLED_UV_BIN`), and the
+runner never passes those names on.
+
+npm keeps its cache and global installs in the person's usual places, never inside the app (read-only on a Mac): the cache
+is npm's default (`~/.npm`, Windows `%LocalAppData%\npm-cache`); the launchers set `npm_config_prefix` (unless the person
+set one) to `~/.npm-global` on a Mac and `%AppData%\npm` on Windows. A connector package that needs a newer Node than
+24.22.2 will say so; the person's own Node is used whenever they have one.
+
+When a connector's program isn't installed at all (Docker, say), the connector's status, `/mcp` and the Connectors page
+say "This connector needs Docker, which isn't installed on this computer. Get it from https://www.docker.com/get-started,
+then use Reconnect." (Node.js: nodejs.org; Python: python.org/downloads; any other program by its name.) A bare command is
+looked up before it is started; a failure afterwards is read from Node's ENOENT, cmd.exe's "not recognized", or exit code
+127 / 9009.
+
+Size: about +35 MB in the Mac `.dmg` and `.zip` (+81 MB installed: npm 12 MB, the two uv copies 69 MB) and about +13 MB in
+the Windows installer (+46 MB installed). Licences: npm is Artistic-2.0 (its 143 bundled packages are MIT, ISC, BlueOak,
+Apache-2.0, BSD and others, each licence file shipped with it); uv is MIT or Apache-2.0. Both are in
+`THIRD-PARTY-NOTICES.txt` (`node fetch-tools.js licenses` writes `licenses/npm-*` for `make-notices.mjs` after a version
+change).
+
 ## Automatic updates (2026-12-03)
 
 Like Claude's desktop app: the app checks for a new version when it starts, every

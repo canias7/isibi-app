@@ -9,6 +9,48 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A switch for reading files outside the chat's folders, and web search asks too
+
+Your decisions: reading files outside a chat's folders should ask by default, "because doing it without letting the user
+know is not nice", with its own switch; and web search should ask like web pages do, as in Claude Code ("Web search | Yes |
+Permanently per repository"). On the branch `helper-outsideread-1214` (built on `helper-fetchask-1214` with the newest
+work merged in). Not merged to `main`, not deployed.
+
+**The switch.** Settings, General now starts with a section "Files outside your folders": one switch, **Ask before reading
+files outside this chat's folders** ("Coder asks you first when it wants to read a file anywhere else on this computer,
+like your Desktop or your keys in ~/.ssh."), exactly as in your mockup. It is **on for every account**, old ones too.
+
+- On: reading, searching or listing a file outside the chat's folder and the folders you added shows the "outside the
+  working folders" card first, also when the path inside the folder is a link that lands outside (the card names where it
+  lands). Inside the folders nothing changed. A rule you wrote yourself for that place, like `Read(~/notes/**)`, still
+  opens it with no card. Where nobody can answer (a scheduled turn), it is refused at once, as every other card is.
+- Off: reads outside run with no card, as from 2026-12-09.
+- Writing outside the folders still asks either way. Terminal commands like `cat ~/.ssh/id_rsa` already asked before
+  today and still do, on or off.
+- Saved on your account like the other General switches, and sent with each message to the desktop app's runner.
+- The Permissions page's Read row is unchanged (always allowed); its note now says "A file outside your folders asks first
+  (Settings, General)."
+- One thing to know: a helper's own file tools still refuse a file outside the folders outright (they never had the card).
+  That is stricter than the switch and was so before; I left it.
+
+**Web search.** The WebSearch row now starts at **Ask** for accounts that never set it; a saved Always allow or Never is
+kept. Ask shows a card before each search: **Allow** (that once), **Always in this folder** (saved as a WebSearch rule for
+that folder, so its later chats don't ask) and **Deny**. Always allow: no card. Never: refused. Nobody there to answer:
+refused at once. Plan asks too. Nothing special is done for saved environments, so their own network settings can sit on
+top later.
+
+**Screenshots:** Settings, General with the switch (light and dark), the outside-read card (light and dark), the web search
+card (light and dark) and the WebSearch row. In the repository: `docs/screens/outsideread-general-1214.png`, `docs/screens/websearch-card-1214.png`.
+
+**Tests:** `coder/test/outsideread-1214.test.mjs` (9), `coder/test/websearchask-1214.test.mjs` (5),
+`coder/test/outsideread-page-1214.test.mjs` (4, the real page). Older tests updated where they pinned the old behaviour:
+symlink-paths-1214 (SL1, SL3 and SL7 now run with the switch both ways), glob-1208, fetchask-1214 and fetchask-page-1214
+(the Read row's note), and the ones that said WebSearch starts at Always allow (permissions-1128, fetchask-1214 FA1), settings and settings-screen-1211
+(the new key and section), and the README lists the new key. 122 related test files were run together: 1,376 tests, 1,366
+passed, 4 skipped, 6 failed; 5 of those were older tests pinning the old behaviour and now pass. The sixth, cards-park CP8,
+fails the same way on the newest work without this change (it is not about reads or search). No AI call was made. Not yet
+tried live in the desktop app with Grok.
+
 ## 2026-12-14: Web pages ask once for each new site, and reading a file outside the folder asks again
 
 You said: "match Claude Code on that thing, on the whole thing, the env and the sites thing". This is the tool audit's
@@ -77,6 +119,333 @@ before the change. Six older tests that pinned the old behaviour were updated an
 related test files were run together after merging the newest work: 391 tests, 391 passed, none skipped. The whole
 suite was not finished here (the machine was overloaded); it runs on GitHub before a deploy. No AI call was made and
 nothing was fetched from the internet. Not yet tried live in the desktop app with Grok.
+
+## 2026-12-14: npm and uv: the Windows build fixed
+
+- The Windows build stopped on one test: the code that finds the app's own npm and uv joined a Mac path with Windows backslashes when the test ran on Windows. Mac paths are now always joined with forward slashes. On a real Mac or Windows computer nothing changes.
+- Tests: coder/desktop `npm test` 157/157.
+
+## 2026-12-14: Connectors that use npx or uvx now work on a computer with nothing installed
+
+Your decision, built: both desktop apps now carry **npm** (run by the app's own Node, so `npx` works) and **uv** (so
+`uvx` works). A connector "On this computer" started as `npx -y …` or `uvx …` now starts on a brand-new Mac or Windows PC.
+
+- **Their own tools win.** If the computer already has Node/npx or uv/uvx (on PATH, or in the usual places such as
+  Homebrew, nvm, volta, `C:\Program Files\nodejs`), the connector uses theirs. The app's copies are only a fallback, and
+  are put last on the connector's list of places to look. Checked again every time a connector starts.
+- **Coder itself is unchanged**: only connectors see the app's copies, not the AI's commands.
+- **Anything else missing** (Docker, Python, …): the connector now says "This connector needs Docker, which isn't
+  installed on this computer. Get it from https://www.docker.com/get-started, then use Reconnect." in /mcp and on the
+  Connectors page, instead of a technical error.
+- **Versions, checked**: npm 11.21.3 (checked against the npm registry's fingerprint) and uv 0.13.12 (checked against
+  uv's own published fingerprints). The build stops if a download doesn't match. The app's Node is 24.22.2; a rare
+  connector that needs a newer Node will say so (their own Node is used whenever they have one).
+- **Size**: about +35 MB for the Mac download, about +13 MB for the Windows installer.
+- **Licences**: npm (Artistic-2.0, plus its 143 small packages) and uv (MIT / Apache-2.0) are added to the notices file
+  in both apps and to `docs/licenses.md`.
+- Tested here: the real app program (Electron 44) in a folder with spaces started a real connector with `npx -y`, with no
+  other Node on the computer. Still to try on a real Mac and Windows PC (steps in the helper's report). Nothing was built,
+  published or deployed; no workflow was pressed.
+
+## 2026-12-14: Licences: we now host Git's source ourselves, and every app lists what it includes
+
+You plan to charge for Coder. The git in the Windows app is under the GPL, and for a paid product a link to someone else's
+copy of its source isn't enough. Your decision, built:
+
+- **Git's source, from us.** gofarther.dev/download/git-source lists the complete source of the git the Windows app
+  carries: 50 files (703 MB), one for each of the 61 parts inside it, exactly the versions we ship, each checked against
+  its fingerprint. The files go up to our own GitHub page the next time you press "build desktop apps" with "publish"
+  ticked (only once per git version; later builds skip it). Until then the page lists them and links to where they come from.
+- **Written offer as a backup**: anyone can ask for the source for three years, by writing to support@gofarther.dev.
+  **That mailbox needs to exist.**
+- **Every app now lists what it includes**: both desktop apps (before, only Windows, and only git), both phone apps
+  (before, nothing), and the page (gofarther.dev/third-party-notices.txt). The test suite fails if a new package is added
+  without updating the list.
+- **The full inventory** is in `docs/licenses.md` (plain English, a table per app, and what to do before charging).
+  Almost everything is permissive (MIT and similar). The only strong copyleft is the git in the Windows app, now handled.
+  It is not legal advice: a lawyer should look at it before you charge.
+- Nothing was uploaded or deployed; no workflow was pressed.
+
+## 2026-12-14: Bundled git: one old check fixed so the deploy passes
+
+- An old test (LB1) checks that the desktop app starts Coder's runner as its own program; a new comment had pushed that line out of the test's reach. The comment now sits above the line. Nothing works differently.
+
+## 2026-12-14: Git comes with the Windows app
+
+A new Windows user had no git on her computer, and picking a GitHub repository said "Connect GitHub in Repositories",
+although she had connected GitHub. The real problem was that git wasn't installed.
+
+- **Your decision, built.** The Windows app now brings its own small copy of git (MinGit 2.56.1.2, the copy Git for
+  Windows makes for apps to include). If the person already has git, Coder uses theirs. The app's copy is used only when
+  they have none. Nothing is added to the computer's PATH or its settings. The Mac app is unchanged.
+- **Installing git while the app is open** works at once: Coder looks again each time it needs git.
+- **Clear messages.** No git at all: "Git isn't installed on this computer, so Coder can't get the repository. Install
+  Git from https://git-scm.com/downloads, then try again." "Connect GitHub" now shows only when git ran and GitHub said no
+  with no GitHub connection in the app. Any other failure shows git's own short reason. (Plain text for now: no install
+  box, as you're still choosing its look.)
+- **No sign-in windows.** None of Coder's own git commands can open Git's login window; commands that use the app's
+  GitHub connection turn git's own sign-in helpers off entirely.
+- **Commands on Windows.** The app's copy of git has no bash, so on a computer with only that copy Coder runs every command
+  in PowerShell and is told so (it is also told that git works). With full Git for Windows, nothing changes.
+- **Safety.** The build downloads exactly that MinGit file and checks its fingerprint (SHA-256); any other file stops the
+  build. Its licence notice and source links ship with the app (`THIRD-PARTY-NOTICES.txt`).
+- **Size.** The Windows installer grows by about 35 MB; installed, about 124 MB more.
+- **Not tried on Windows yet.** It needs a new Windows build (the build desktop apps button) and a try on a Windows
+  computer with no git, then one with git.
+- Tests: bundled-git-1214 (15) in the desktop app, bundled-git-shell-1214 (5); desktop `npm test` and the GitHub, clone,
+  PowerShell and shell tests pass.
+
+## 2026-12-14: A friend can use Coder
+
+- Added jessicabalan14@gmail.com to the accounts allowed to use Coder (`CODER_USERS` in `coder/wrangler.jsonc`), at the owner's word. Her account already existed (email sign-in). Her AI use counts toward the same Grok bill, with the usual per-account daily cap.
+- Tests: none needed beyond the deploy's full run; no code changed.
+
+## 2026-12-14: The new chat-message look's styles fixed so the deploy passes
+
+- The purple bubble for a message from another chat had style rules without the `#gfApp` start every Coder style needs, so three old checks stopped the deploy. Each rule now starts with `#gfApp`; the dark sheet is made again. Nothing looks different.
+- Tests: conn-suggest, files-box, pages-round2-1130, peer-bubble-1214, chat-msg-1211 all pass.
+
+## 2026-12-14: A message from another of your chats now looks like the mockup you approved
+
+You approved the look today: a message one of your chats sends to another sits on the right, like your own message, but
+it is clearly not you.
+
+- **What it looks like now.** A light purple bubble on the right; above it, small and grey, the sending chat's name and
+  "chat" (a chat named "Website" shows "Website chat"; a notice shows "Website chat · notice"); under it the time only (no
+  tick, no copy button); and where your "A" circle sits, Coder's own round logo, the same one beside Coder's answers.
+- **Long names** are cut with "..." on one line, and " chat" or " chat · notice" always stays readable.
+- **Dark mode:** a darker purple bubble with light words, and a light grey name.
+- **Phone width:** the same, with the smaller 24px logo, as your own picture there.
+- **The shared view and the phone's Remote Control** never showed these messages at all. They now show the name line and
+  the purple bubble too (those views have no pictures beside any message, so no logo there).
+- Nothing else changed: how messages are delivered, what Coder reads, and the sending side are the same.
+- Tests: a new browser test (peer-bubble-1214) checks it is on the right, has the logo and not your letter, the name line,
+  the purple colour, dark mode, phone width and that it is still there after a reload.
+
+## 2026-12-14: Every helper now has its own id (random, like the reference app)
+
+You decided this from the tool audit (its YELLOW-11): match the reference app, where a helper's id is a random string.
+
+- **What was wrong.** A helper's id was a count kept by whoever started it: `agent-1`, `agent-2`, ... So the chat's first
+  helper was `agent-1`, and that helper's own first helper was `agent-1` too. The count also started again with every
+  message, so a background helper from one message and a new one from the next were both `agent-1`.
+- **What that broke (run for real, with a scripted model, no paid call).**
+  - A helper that started a helper saw two lines called `agent-1` in its list: itself and its helper.
+  - Two background helpers running at once, started in two messages: both `agent-1`. They shared one output file
+    (`agent-1.output`), so the second one's report was overwritten by the first one's. "View transcript" by id showed the
+    first helper's steps for both. The page's list treats rows with the same id as one helper.
+  - Read in the code, not run: the transcript a hook is given for a helper is one file for each id, so a helper and its
+    own helper would have shared that file too.
+- **Now.** Each helper gets a random id: the letter `a` and 16 characters (0-9, a-f), for example `a5c2e8f41b09d7a36`,
+  from the computer's secure random source. This is the form the reference app's documents show (`a5c2e8f41b09d7a36`,
+  `a4d2c8f1e0b3a297`: random letters and digits, no word in front, one transcript file a helper named
+  `agent-<id>.jsonl`). A helper's own helper gets its own id, and so does every helper in every later message and after a
+  restart. Everything that uses the id uses the new one: the answer Coder gets when it starts a helper, `send_message`,
+  `list_agents`, `stop_job`, the "finished" notice of a background helper, its output file, its worktree's name
+  (`agent-<id>-…`), its transcript, hooks (`agent_id`), and the page's rows and "View transcript".
+- **One small thing that comes with it.** After a message ends, a finished helper is kept as `earlier-1`, `earlier-2`, ...
+  (that has not changed). Coder can now also reach it by the random id it had while it ran, because that id can no longer
+  mean two helpers. The reference app keeps one id for a helper's whole life; Coder still shows the `earlier-N` name in
+  later messages. That difference is still there and is not changed here.
+- **Old chats.** Nothing stored is changed. A chat saved before today keeps its `agent-1` style ids and still opens with
+  its helpers in place; its kept helpers still resume by `earlier-N` or by name; an old `agent-1` as an address answers
+  "no agent is called agent-1", as it did before.
+- **Names are not changed.** Seen while here, for you to decide later: a name can be used again in a later message once
+  its first helper is no longer kept (only names in the current list are refused); the reference app notices a reused
+  name and asks Coder to pick again. Also seen, not changed: `stop_job` with a helper's id works only in the message that
+  started it (in a later message the Stop button on the page is the way), and a background helper that finishes after the
+  next message has started is not added to "Earlier in this session".
+- **Tests.** New file `coder/test/agentid-1214.test.mjs`, 11 tests: the id's form; 50 helpers in 50 messages give 50
+  different ids (all were `agent-1`); a helper and its own helper on Coder's real loop get different ids, and
+  `list_agents` and `send_message` tell them apart; two background helpers in two messages on the real local runner keep
+  their own ids, output files, transcripts and rows; `stop_job` in a nested setup stops the one named; worktrees are named
+  after the ids; an old chat's helpers still resume and still show on the page. 9 of the 11 fail on the old code (the 2
+  that pass on both are the page showing an old chat, which was not broken). 20 older tests in 11 files expected
+  `agent-1`; each now reads the id from the run and checks the same things with it (none was weakened or skipped; one that
+  would have passed without checking anything now checks the helper's real id).
+- Not tried live in the desktop app yet (no paid call was made for this); the deploy's full test run is still to come.
+
+## 2026-12-14: The deploy of the "after a No" change was stopped by two old tests; fixed
+
+The live deploy of today's "after a No" change failed on GitHub because two older checks still looked for the exact
+wording of the page's code from before it. Nothing you see was broken: a normal step still shows its description as
+its title and opens to its command and output, exactly as before, and an old cloud chat's environment steps still show
+as one plain grey line. Only a step you said No to differs, as you approved today ("Run rm notes.txt · Not run ·
+rejected", with no output to open). I updated the two checks to look for the new code, and they now also check that
+only a refused step is treated differently. No change to the app itself.
+
+## 2026-12-14: After you say No to an ask, the chat now shows what Claude Code shows (all three pieces)
+
+Your decision today: match Claude Code on what stays in the chat after a No. I matched it from the wording of Claude
+Code's changelog, not from seeing its screen, so the words are theirs and the exact look is my closest reading.
+
+- **The look is the one you approved from the mockups today:** grey lines in the steps' style.
+- **The refused thing stays, marked as not run.** A command you said No to reads "Run rm notes.txt **· Not run ·
+  rejected**" (the command itself, so you see what was refused). A file write or edit reads "Write new.txt **·
+  Rejected**". A plan you did not approve leaves one line, "Plan **· Rejected**". A question you skipped reads
+  **"Declined"** (it said "Skipped"). All in faint grey, not the red ✕ of an error. Before: a red "✕ not run" with "you
+  said no." beside it, and nothing at all for a plan.
+- **A rejected write or edit has a short preview** of what it was going to write, folded shut until you click its row
+  and labelled "not written": the first 8 lines, with "Show N more lines" for the rest. An edit shows the lines taken
+  out and added.
+- **"Interrupted · What should Coder do instead?"** shows under the turn a No ended. Clicking the hint puts the cursor
+  in the normal message box. It is saved with the chat, so it is there after a reload. Once you send the next message
+  the hint goes and "Interrupted" stays (my reading of their fix "the hint showing on the Interrupted row after sending
+  queued messages").
+- **Still no closing words from Grok after a plain No.** Your 2026-11-14 decision stands: the runner only adds one small
+  mark to the chat's record, and asks Grok nothing more (checked: one request to the model, not two).
+- **"No, and tell Coder…" with words** goes on as before: the step reads "Rejected" (or "Not run · rejected") with your
+  words beside it, Coder answers, and there is no Interrupted row, because the turn was not interrupted.
+- **An ask with no step of its own** (Use Pages, a connector): one line in the same style, "Use Pages · Not run ·
+  rejected". It replaces yesterday's three-line "Coder asks Use Pages … Denied". One mark per No, never two.
+- **Not shown** for a turn cut off by a reload or by quitting, for Stop (it keeps "Stopped."), for a hook's No, or for
+  an ask nobody answered.
+- **Left alone, because they are not you saying No:** a hook's No ("denied by hook"), a tool set to Never, Plan mode's
+  refusals, Coder's own safety checks, auto mode's blocks, a site the sandbox asked about, and a connector's own
+  question (it already says "Declined"). Gloopy is untouched.
+- **Where Coder still differs, kept as it was:** a plan you reject with no note does not end the turn (your 2026-12-04
+  decision: Coder keeps planning), and a skipped question does not end it either. Chats from before today have the new
+  words on their steps but no "Interrupted" row, because that mark was not in their record.
+- The phone's Remote Control view shows the same Interrupted row. Its simple step lines ("Ran …") are as before.
+- Tests: `coder/test/denyrow-1214.test.mjs` (11; all 11 fail on the code before this change). Older tests that pinned the old
+  words were updated to the new ones (askdeny-1213, askuser, qline-1211, frontend-audit).
+- Screenshot: `docs/screens/2026-12-14-rejected-write.png`. Not deployed, not merged: on the branch
+  `helper-denyrow-1214`, waiting for your look at the screenshots.
+
+## 2026-12-14: A link that leaves the folder is judged by where it lands
+
+You approved matching Claude Code on files reached through a link (a symlink). This was the tool audit's third yellow finding.
+
+**What was wrong.** A link inside the folder that points to a place outside it was refused by read, grep, glob, write and
+edit ("that path leads outside the project"), while the very same outside file, named by its own path, was read with no
+fuss, or written after its card. A link into a second folder you had added to the chat was refused too. And one hole: with
+Edit on "Always allow", a shell command that wrote through such a link went to Auto's checker instead of a card.
+
+**What Claude Code does** (its permissions docs, "Symlinks"): it checks two paths, "the one Claude requested and the file
+it resolves to". A write to a path that is itself a link is refused and points to the link's target. A write through a
+linked folder that lands outside "isn't auto-approved", and "the prompt names the path the write resolves to".
+
+**What Coder does now.**
+
+| Case | Before | Now |
+|---|---|---|
+| Read, grep or glob through a link that lands outside | Refused | Goes ahead, like the outside file itself (reads outside ask no card, your decision of 2026-12-09). A Read "Never" rule on the place it lands still refuses it |
+| Write or edit under a linked folder that lands outside | Refused, no card | One card that names where it really lands. Yes writes it, No does not |
+| The same, with Write or Edit on "Always allow", or in Accept edits or Auto | Refused | Still asks. Only an Edit rule you wrote that covers both the path and the place it lands skips the card |
+| Write or edit on a path that is itself a link | Outside target: "leads outside the project". Inside target: refused, target named | Refused in both cases, with the target named ("Write to the link's target path instead: …") |
+| A link into another folder of the chat (one you added) | Refused | Works with no card, as any file there |
+| A shell command writing through a link that lands outside, with Edit on "Always allow", in Auto or Plan | Went to the checker, no card | Card that names where it lands |
+| Editing a notebook outside the folder (its own path, or through a link) | Refused before any card | Asks on its card, like write and edit |
+| Reading links that go round in a loop | "no such file" | "Refusing to read …: where it leads on disk could not be determined" |
+
+The card's words are the ones Bash's link card already used, so there is no new wording on the page:
+"`<path>` resolves through a symlink to `<where it lands>`, which is outside the allowed working directories".
+
+**No new cards for normal projects.** Tested with real links: `node_modules/.bin`, pnpm's linked packages, a linked
+folder inside the project, a link into a folder you added, a project that sits behind a linked folder (as `/tmp` and
+`/var` are on a Mac), and a chat in its own worktree (in the project and under `~/.coder`). None of them asks anything new.
+
+**When nobody is there to answer** (a scheduled task, a helper): the same as the outside-folder question already did.
+Nothing is written and Coder is told the permission was not granted. It does not wait.
+
+**Left as it was, on purpose.**
+- `rm` of a link itself still asks. Claude Code judges that by the link, not its target; changing it touches the Bash
+  checks other fixes are in right now, so it is listed, not done.
+- A path typed through a linked folder's own spelling (`/tmp/proj/x` when the folder really is `/private/tmp/proj`) still
+  shows the outside-folder card for a write, as before. Coder is told the real spelling, so it does not normally type that.
+- The outside-folder card for a file named by its own path still asks even when an Edit rule covers it (unchanged).
+- Claude Code shows a card for a read outside the folder in its Manual mode; Coder does not (your decision of 2026-12-09),
+  and a read through a link follows that.
+
+**Not checked here.** This machine is Linux. Mac and Windows link behaviour, and Windows junctions, were not run.
+
+**Tests.** `coder/test/symlink-paths-1214.test.mjs`: 16 tests on the real local runner with real links and a scripted
+model (no AI call). On the code before the change 14 of them fail; now all 16 pass. No live browser test was done.
+
+## 2026-12-14: Too many helpers at once: the extra one is now refused, not queued
+
+Your decision ("No, refuse it. It's better."), to match Claude Code.
+
+- **Before.** Up to 20 helpers could run at once in a chat's job. A 21st was told "launched successfully" and shown on the
+  page as running, but it was really waiting in a hidden line for a free place. Coder did not know it was waiting.
+- **Now.** The limit is still 20 (Claude Code's number; `CODER_MAX_CONCURRENT_SUBAGENTS` still changes it). At the limit
+  the extra call is refused on the spot. Coder gets this as the call's result: "error: Concurrent subagent limit reached:
+  20 subagents are already running in this job, the most that can run at once. This agent was not started and is not
+  queued: nothing will start it later. Do not retry this call. A new agent call can start again once a running agent has
+  finished (list_agents shows which are still running)." Nothing waits, and the refused helper never starts by itself.
+  As soon as a helper finishes, its place is free and a new request works.
+- **What counts.** Every helper of the job: ones Coder waits for, background ones, and a helper's own helpers (the helper
+  that asked gets the refusal). As in Claude Code's docs, a finished helper that Coder messages again takes a place
+  without being refused, and so does your own `/subtask`; a fork Coder starts itself is refused like any helper.
+- **Workflows are unchanged.** A workflow's agents keep their own limit (16) and still wait their turn; Claude Code's
+  docs say workflow agents "follow their own limits instead".
+- **My reading, where the docs say nothing:** a skill that runs as its own helper is not refused (it is not an agent
+  call), but takes a place. The docs give only the error's first words and "tells Claude not to retry", so the rest of
+  the sentence is Coder's. The page shows a refused call as a failed step with that text; no helper row.
+- **Words fixed.** The agent and send_message tools' descriptions, `list_agents`' count line and the README said "more
+  wait their turn"; they now say refused, not queued. The users' guide never mentioned it.
+- **Tests.** `coder/test/agent-limit-1214.test.mjs`, 7 new tests, 4 of them through the real runner with a made-up model:
+  all 7 fail on the old code and pass now. 3 old tests that pinned the queue were updated. Not tried live in the browser
+  yet, and no AI call was made.
+
+## 2026-12-14: `mv` now asks each time, as Claude Code does
+
+You decided this one from the tool audit (its `mv` finding): match Claude Code.
+
+**What Claude Code does now.** Its changelog, version 2.1.340: "Changed accept edits mode to ask before every `mv`;
+headless, background and scheduled runs in that mode now need an allow rule such as `Bash(mv *)`". Its docs pages still
+list `mv` with the file commands Accept edits runs (`mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp`, `sed`); the changelog is
+newer than those pages, so the changelog is what I followed.
+
+**What Coder did.** With Bash on "Always allow" (Settings, Permissions), `mv a b` inside the chat's folder ran with no
+card.
+
+**What it does now.**
+
+| Command, inside the folder | Bash on Ask | Bash on Always allow, before | Bash on Always allow, now | With your own rule `Bash(mv *)` |
+|---|---|---|---|---|
+| `mv a b`, `mv -f a b`, `mv a dir/`, `mv a b && ls` | asks (same as before) | ran, no card | asks: the normal command card | runs, no card (same as before) |
+| `/bin/mv a b`, `LANG=C mv a b`, `timeout 5 mv a b` | asks | ran, no card | asks | as your rules were |
+| `cp`, `mkdir`, `touch`, `rm`, `rmdir`, `sed -i` | asks | run, no card | run, no card (unchanged) | unchanged |
+| `git mv a b` | asks | runs, no card | runs, no card (unchanged) | unchanged |
+
+- The card says, for example: "mv in '/Users/you/proj/a' needs approval. The path is inside the working directories
+  for this session …". Yes moves the file; No moves nothing. "Yes, and don't ask again" saves a rule as for any command.
+- `mv` to a place outside the folder, or onto a protected file, asked before and still asks, whatever rule you have.
+- **Plan.** With Bash on Ask, Plan shows the page's own card for every command (unchanged). With Bash on Always allow,
+  `mv` used to just run in Plan; now it goes to Plan's check of commands, the same check a command your rules don't
+  cover goes to. With your own rule `Bash(mv *)` it runs, in Plan too (a rule approves in every mode, as in Claude Code).
+
+**The change itself** is five lines in `coder/container/coder-perms.mjs` (the command check): `mv` is no longer one of
+the file commands that run by themselves, and the page's "Always allow" for Bash no longer approves it. A rule you wrote
+still does.
+
+**Seen next to this, not changed (yours to decide):**
+- **"Always allow" for Bash runs every other command inside the folder with no card**, not only the file commands:
+  `git mv a b`, `npm install`, `python3 -c "os.rename(…)"`, `chmod`. So `mv` is now the one in-folder command that
+  asks there. In Claude Code, a rule that allows all of Bash would run `mv` too; Coder's row is now stricter than that
+  for `mv` only. Tell me if you meant `git mv` or the others to ask as well.
+- **`touch` with an option, a wildcard or something in front** (`touch -c f`, `LANG=C touch f`): Claude Code's Accept
+  edits asks ("`touch` with anything beyond plain file paths, for example an option, a glob, or a prefix such as
+  `timeout 5` or `LANG=C`"). Coder's Accept edits asks too, but the page's Always allow runs them.
+- **PowerShell's `Move-Item`** (and its short name `mv` there): the changelog line names only `mv`. With PowerShell on
+  Always allow it runs with no card. Not changed.
+- **In Plan with Bash on Always allow**, `cp`, `mkdir` and any other command that changes files run with no card and
+  no check. Another helper is working on the Plan gate; I left it alone.
+- Claude Code 2.1.326 also says "Changed some `cp` and `mv` commands to ask first" without saying which. I could not
+  tell which ones, so `cp` is as it was.
+
+**Tests.** A new file, `coder/test/mv-asks-1214.test.mjs`, 11 tests: the real decision function and the real local
+runner with a pretend model (no AI call), for the commands in the table with Bash on Ask, on Always allow, with your
+own rule, and in Plan, plus `cp`, `mkdir` and `touch` staying as they were. 6 of the 11 failed before the change (the
+ones about what changed) and all 11 pass after. Four older tests said `mv` runs by itself; they now say it asks
+(`permissions.test.mjs` CD307, `pass8.test.mjs` CD411, `bash-final.test.mjs` CD337, `tilde-paths-1214.test.mjs` TP3).
+The 41 test files that use the command check (the new one and the four above among them): 388 tests, 388 passed,
+none failed, none skipped, on the first try. The whole `npm test` was not finished here: the machine was too busy with
+other helpers' runs, so it is left to the deploy's run on GitHub.
+
+Not tried live in the desktop app by me (a helper cannot open it): please try `mv a.txt b.txt` with Bash on Always
+allow. Not deployed, not merged to `main`: it is on the branch `helper-mvask-1214`.
 ## 2026-12-14: Worktrees now work on a Mac (the zsh fix), and a failed worktree says why
 
 You approved this fix from the tool audit (its RED-5 and YELLOW-10).
@@ -319,6 +688,32 @@ runner's built-in second try (157 of 157).
 
 Not tried live in the desktop app by me (a helper cannot open it): please try `touch ~/x` with Bash on Always allow.
 Not deployed, not merged to `main`: it is on the branch `helper-tilde-1214`.
+## 2026-12-13: "Yes was clicked and the turn ended with nothing": what really happened, and a Deny now leaves a line
+
+In today's test of the desktop app, a turn seemed to end by itself after Yes was clicked on an ask, and the next turn showed
+nothing at all under the message, even after a reload. It looked like lost work from today's three batches. It was not.
+
+- **What happened.** The app's own record of those two turns says: the file ask was answered Yes and the file was made.
+  Then a second ask came, "Use Pages" (your Permissions page asks before Pages), and it was answered **No**, both times.
+  The test script clicked "the first button with yes in its text". On a file ask that is the Yes button. On every other
+  ask the buttons say Allow and Deny, and "Deny" with its "esc" key reads "Denyesc", which has y-e-s in it. So the script
+  pressed Deny. Nothing was lost, and none of today's batches (data, safety, cleanup) caused it.
+- **Why the screen showed nothing.** A No ends the turn with no closing words (your decision of 2026-11-14, as Claude Code
+  does). Since 2026-12-12 an answered ask leaves nothing in the chat, because the tool's own step shows instead. But an ask
+  that comes before its tool has a step (Pages, a connector) has no step. So after a Deny there was nothing under your
+  message at all, then and after a reload. That part is real, and is what I changed.
+- **The change (small, and yours to keep or drop).** When you say No to an ask whose tool has no step in the chat, and
+  the turn ends there with nothing else to show for it, one
+  quiet line stays under your message: "Coder asks Use Pages", the reason ("Your Permissions page says to ask before Coder
+  uses Pages.") and "Denied". It is the same line the chat had before asks became a window. It is saved, so it is there after a reload.
+  Nothing else changes: an allowed ask still leaves nothing, a denied command or file edit still shows only its "not
+  run" step, a denied site still shows only what the command could not reach, the plan's card and Gloopy are untouched. Screenshot: `docs/screens/2026-12-13-denied-line.png`.
+- **Checked with the real runner, no AI call:** Yes on "Use Pages" goes on to the tool and the answer; No ends the turn
+  right there.
+- Tests: `coder/test/askdeny-1213.test.mjs` (6). Three of them fail on the code before this change. The plan card's
+  test (PM-A1) now loads the new helper with the card's code.
+- Not deployed, not merged: on the branch `helper-askfix-1213`.
+- For live tests from now on: press an ask's buttons by what they do (`data-perm-choice="yes"`), never by their words.
 
 ## 2026-12-13: Deploys made faster and less flaky
 
@@ -5108,6 +5503,7 @@ One more pass over scheduling, behind the scenes only, so the Schedule page can 
   3. Press Approve, then Continue with email with the test account's address, tick the human check and type Linear's code.
   4. Tell me, and I'll check it shows ✓ with its tools.
 - **Change the test account's password (added 2026-11-11):** it was in the chat.
+- **Before charging for Coder (added 2026-12-14, docs/licenses.md):** create the support@gofarther.dev mailbox (the written offer for git's source names it); press "build desktop apps" with publish once so git's source goes up; have a lawyer look at docs/licenses.md.
 - Only when you want the apps in the stores (added 2026-11-07): an Apple Developer account ($99 a year) and a Google Play Console account ($25 once).
 
 - **To go over later (your word, 2026-11-15: "this is something we are gonna go over later on, note it"): permission rules.** In Coder they're kept on our server, one list per repository, opened from the gear menu (or /permissions for the mode). In Claude Code they live in settings files (yours, and the project's .claude/settings.json). We'll decide together how ours should work.

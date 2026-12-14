@@ -211,7 +211,7 @@ export function copyPluginTree(src, dst) {
 
 // ── GIT ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const GIT_MS = 120_000;
-const defaultRun = (cmd, args, opts = {}) => new Promise((ok) => execFile(cmd, args, { timeout: GIT_MS, maxBuffer: 4 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, ...opts }, (err, stdout, stderr) => ok({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout || ""), stderr: String(stderr || (err && err.message) || "") })));
+const defaultRun = (cmd, args, opts = {}) => new Promise((ok) => execFile(cmd, args, { timeout: GIT_MS, maxBuffer: 4 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" }, ...opts }, (err, stdout, stderr) => ok({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout || ""), stderr: String(stderr || (err && err.message) || "") })));
 const ghUrl = (repo) => "https://github.com/" + repo + ".git";
 const SHA_RE = /^[0-9a-f]{40}$/;
 /** The submodules a plugin at `sub` (relative, "" for the root) needs: those it is inside, or that are inside it. */

@@ -239,7 +239,9 @@ test("LB7 a helper in a local chat is told it works on the owner's computer, and
   assert.match(helper.system, /<env>\nWorking directory: /);
   assert.doesNotMatch(r.reply(1), /Not run: changes to GitHub go through Coder's GitHub tools/);
   assert.match(r.reply(1), /FAKE-GH ran: pr create --title x --body y/);
-  const ran = r.events.find((e) => e.type === "result" && e.id === "agent-1-c2");
+  const hid = r.events.find((e) => e.type === "agent" && e.id === "c1").agentId;
+  assert.match(hid, /^a[0-9a-f]{16}$/);
+  const ran = r.events.find((e) => e.type === "result" && e.id === hid + "-c2");
   assert.ok(ran && ran.code === 0 && ran.parent === "c1", "the helper's own command");
   // How: handed down with the helper's deps, and a helper keeps its own time limit.
   const A = src("container/coder-agent.mjs");

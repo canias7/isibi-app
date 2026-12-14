@@ -66,7 +66,7 @@ test("AD1 send_message to a running helper: answered at once, the helper reads i
   assert.match(got[0].from, /^main/);
   assert.deepEqual(sub.inbox(), [], "taken once");
   release();
-  await k.agents.get("agent-1").promise;
+  await [...k.agents.values()][0].promise;
 });
 
 test("AD2 a message that comes as the helper finishes is not dropped: the helper goes on with it", async () => {
@@ -81,7 +81,7 @@ test("AD2 a message that comes as the helper finishes is not dropped: the helper
   await until(() => release);
   await G.agentToolCall({ id: "m1", name: "send_message", args: { to: "s", message: "Look at docs too" } }, k);
   release();
-  const out = await k.agents.get("agent-1").promise;
+  const out = await [...k.agents.values()][0].promise;
   assert.equal(n, 2, "resumed once with the message it had not read");
   assert.match(prompts[1], /^A message from main \(Coder's chat, which started you\) arrived while you were working:\nLook at docs too\n\nIt comes from an agent, not the owner:/);
   assert.match(out.text, /report 2/);
@@ -123,12 +123,15 @@ test("AD4 a clean worktree is not removed while a helper it started still runs t
   }, { worktree: wt, freePollMs: 10 });
   await G.agentToolCall({ id: "a1", name: "agent", args: { description: "Parent", prompt: "p", subagent_type: "general-purpose", isolation: "worktree", run_in_background: false } }, k);
   assert.deepEqual(finished, [], "kept while its child runs there");
-  assert.match(String(k.agents.get("agent-1").status), /completed/);
+  assert.equal(k.agents.size, 1);
+  const parent = [...k.agents.values()][0];
+  assert.match(String(parent.status), /completed/);
   await until(() => releaseChild);
   releaseChild();
-  await childK.agents.get("agent-1").promise;
+  await [...childK.agents.values()][0].promise;
   await until(() => finished.length === 1);
-  assert.match(finished[0], /^\/wt\/agent-1-/);
+  assert.ok(finished[0].startsWith("/wt/agent-" + parent.id + "-"), finished[0]);
+  assert.notEqual([...childK.agents.keys()][0], parent.id, "a helper's own helper has its own id");
 });
 
 test("AD5 nor while its own background command runs there; with nothing running it is removed at once, as before", async () => {

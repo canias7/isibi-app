@@ -97,9 +97,11 @@ test("TP2 with Bash on Always allow the card names where the write really lands,
 test("TP3 a folder that lives under home: a ~ path that lands inside it does not newly ask", () => {
   for (const [modeName, mode, rules] of [MODES[0], MODES[2]]) {
     const o = ctx(H + "/proj", mode, rules);
-    for (const [name, mk] of WRITES.filter(([n]) => ![">", ">>", "tee", "cp from"].includes(n))) for (const [form, at] of FORMS) {
+    for (const [name, mk] of WRITES.filter(([n]) => ![">", ">>", "tee", "cp from", "mv"].includes(n))) for (const [form, at] of FORMS) {
       assert.deepEqual(decide(mk(at("/proj/x")), o), { verdict: "allow", why: "" }, `${modeName}: ${mk(at("/proj/x"))} (${form}, ${name})`);
     }
+    // (mv asks each time since 2026-12-14, as Claude Code 2.1.340; every spelling gets the full path's card.)
+    for (const [form, at] of FORMS) assert.deepEqual(decide(`mv a.txt ${at("/proj/x")}`, o), { verdict: "ask", why: decide(`mv a.txt ${H}/proj/x`, o).why }, `${modeName}: mv (${form})`);
     // (One working folder more, added to the chat, under home too.)
     const two = ctx("/work/proj", mode, rules, { workdirs: ["/work/proj", H + "/other"] });
     for (const [form, at] of FORMS) assert.equal(decide(`touch ${at("/other/x")}`, two).verdict, "allow", `${modeName}: an added working folder, ${form}`);

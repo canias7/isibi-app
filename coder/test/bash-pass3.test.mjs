@@ -120,7 +120,8 @@ test("CD343 a write through a link to a protected file is asked about in every m
 test("CD344 the machine wires it in: both checks get the link resolver, the permission check the call's settings; the page's card for a write through a link", () => {
   const agent = src("coder-agent.mjs");
   // (Since Bash docs pass 9: an Edit allow rule matching the path and where it leads, never a Bash rule.)
-  assert.match(agent, /commandAsk\(command, deps, where0, \{ real: \(p\) => realPath\(p\), allowed: \(full\) => !github && !!fileRuleHit\(rulesB\.allow, "Edit", full, "allow", \{ root: deps\.root \|\| "\/", cwd: where0 \|\| deps\.root \|\| "\/", home: deps\.home \|\| "", real: \(p\) => realPath\(p\) \}\), planFile: planPath\(\) \}\)/);
+  // (Since 2026-12-14: an Edit rule on a path only, `pathOnly`; Always allow for Edit, a rule on the whole tool, no longer opens it.)
+  assert.match(agent, /commandAsk\(command, deps, where0, \{ real: \(p\) => realPath\(p\), allowed: \(full\) => !github && !!fileRuleHit\(rulesB\.allow, "Edit", full, "allow", \{ root: deps\.root \|\| "\/", cwd: where0 \|\| deps\.root \|\| "\/", home: deps\.home \|\| "", real: \(p\) => realPath\(p\), pathOnly: true \}\), planFile: planPath\(\) \}\)/);
   assert.match(agent, /const rulesB = c\.monitor \? monitorRules\(ownRules, modeB\) : ownRules;/, "a monitor's command: Bash's rules and Monitor's (CD385)");
   // (Since round 6 the call is made by decideIn, in a mode with that mode's rules, so a mode switch while auto mode checked can
   // ask Claude Code's own ask; the command's own decision is decideIn(modeB, …), with Bash's rules and Monitor's in modeB.)

@@ -236,7 +236,8 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
     }
     if (buf.length > 4_000_000) buf = "";
   });
-  p.on && p.on("exit", () => fail("the server exited"));
+  // (Its exit code said: 127 or 9009 is a shell's or cmd.exe's "no such program", local-tools.mjs notFound. 2026-12-14.)
+  p.on && p.on("exit", (code) => fail("the server exited" + (Number.isInteger(code) ? " with code " + code : "")));
   p.on && p.on("error", (e) => fail(String((e && e.message) || e)));
   p.stdin.on && p.stdin.on("error", () => {});
   const rpc = async (method, params, notify = false, ms = 0) => {

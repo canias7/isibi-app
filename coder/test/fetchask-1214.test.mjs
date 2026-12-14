@@ -93,8 +93,9 @@ test("FA1 WebFetch starts at Ask, and its Ask is once for each new site: no rule
   const start = pageRules();
   for (const kind of ["allow", "ask", "deny"]) assert.ok(!start[kind].some((r) => /^WebFetch\b/.test(r)), "no WebFetch rule in " + kind);
   assert.ok(!start.toolChoices.aside.includes("webfetch"));
-  // (WebSearch is not part of this change: it stays as it was.)
-  assert.equal(TC.startingChoices().websearch, "allow");
+  // (WebSearch was not part of this change; since a later decision the same day it starts at Ask too, once a folder:
+  // websearchask-1214.test.mjs.)
+  assert.equal(TC.startingChoices().websearch, "ask");
 });
 
 test("FA2 the gate, starting choices: a new site asks and offers its own rule; a documentation site does not; deny, ask and allow rules as documented", () => {
@@ -414,7 +415,8 @@ test("FA16 the same in a local chat for a key file outside the folder: the read 
 test("FA17 the Permissions page and the guide say what happens, and name no other product", () => {
   assert.match(PAGE, /Ask: Coder asks you before every use, even one that only looks \(for web pages, once for each new site\)\./);
   const read = TC.SHOWN_TOOL_ROWS.find((r) => r.id === "read");
-  assert.equal(read.note, "A file outside your folders asks first.");
+  // (Settings, General's switch decides whether it asks, 2026-12-14: outsideread-1214.test.mjs.)
+  assert.equal(read.note, "A file outside your folders asks first (Settings, General).");
   assert.match(DOCS, /once for each new site/);
   assert.match(DOCS, /outside (the chat's|your) folders? asks first/i);
   for (const r of TC.SHOWN_TOOL_ROWS) assert.ok(!/claude|anthropic/i.test(r.tip + " " + r.line + " " + (r.note || "")), r.id);

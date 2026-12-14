@@ -745,6 +745,20 @@
 .cd-notrun { margin: -2px 0 8px 30px; font: 13px/1.45 Inter, system-ui, sans-serif; color: #9ca3af; }
 .cd-st-notrun { color: #9ca3af; font-weight: 500; }
 .cd-st-gone { color: #9ca3af; font-weight: 500; }
+/* A step you said No to: "Not run · rejected" / "Rejected", faint grey secondary text, never the red of an error (2026-12-14). */
+.cd-st.cd-st-rej { margin-left: 0; padding-left: 0; font-size: inherit; color: #8a8884; font-weight: 400; flex: none; }
+.cd-st-rej i { font-style: normal; }
+.cd-cmd.is-rej .cd-cmd-verb { max-width: calc(100% - 190px); }
+.cd-rejline .cd-cmd-row { cursor: default; }
+.cd-rejline .cd-cmd-row:hover { color: #8a857d; }
+.cd-rejline-ic { display: inline-flex; flex: none; }
+.cd-rejline-ic svg { width: 15px; height: 15px; }
+.cd-wchg-cap { margin: 0; padding: 6px 12px 0; font: 12px/1.4 Inter, system-ui, sans-serif; color: #8a8884; }
+.cd-pl .cd-pl-ans .cd-perm-no.cd-perm-rej { color: #8a8884; font-weight: 500; }
+/* "Interrupted · What should Coder do instead?" after a No that ended the turn: the same faint grey, left with the steps. */
+.cd-intr { margin: 6px 0 2px; font: 13px/1.45 Inter, system-ui, sans-serif; color: #8a8884; }
+.cd-intr-hint { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: text; }
+button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-progress { margin: 0 0 8px 30px; padding: 6px 10px; background: #f7f5f1; border: 1px solid #eee9e1; border-radius: 8px; font: 12px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #374151; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8.5em; overflow: hidden; }
 
 /* MESSAGES WAITING FOR CODER (the reference app's queue): grey, at the end of the chat, each with ✕ to take it back. */
@@ -2758,11 +2772,27 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-rvcols { display: flex; gap: 8px; align-items: center; }
 #gfApp .cd-set-rvcols > span { width: 84px; font-size: 12px; color: #6b7280; }
 #gfApp .cd-set-rvcols select { width: 84px; }
-/* MESSAGES FROM THE OWNER'S OTHER CHATS (2026-12-11): a small "From chat" bubble. */
-#gfApp .cd-chatmsg { margin: 6px 0; padding: 8px 12px; border-left: 3px solid #8b7cf6; background: #f5f3ff; border-radius: 8px; font-size: 13px; color: #374151; }
-#gfApp .cd-chatmsg.is-notice { border-left-color: #9ca3af; background: #f3f4f6; }
-#gfApp .cd-chatmsg-from { font-weight: 600; font-size: 12px; color: #6b7280; margin-bottom: 2px; }
-#gfApp .cd-chatmsg-body { white-space: pre-wrap; word-break: break-word; }
+/* MESSAGES FROM THE OWNER'S OTHER CHATS (2026-12-11; the owner-approved look of 2026-12-14, coder.js chatMsgHTML): on the
+   right like your own message, a light purple bubble, the sending chat's name above it in grey, the time under it, and Coder's
+   own round </_ logo (30px, 24px on a phone) where your picture sits, level with the bubble's top. */
+#gfApp .cd-peer { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 8px; position: relative; }
+#gfApp .cd-peer .cd-peer-from { max-width: 78%; font-size: 12px; line-height: 16px; font-weight: 500; color: #6b6b6b; white-space: nowrap; display: flex; min-width: 0; }
+#gfApp .cd-peer .cd-peer-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .cd-peer .cd-peer-k { flex: none; white-space: pre; }
+#gfApp .cd-peer .cd-peer-bubble { background: #ece8fb; color: #1f1e1d; }
+#gfApp .cd-av-on > .cd-peer { margin-left: -42px; padding-right: 42px; }
+#gfApp .cd-peer-av { position: absolute; right: 0; top: 22px; width: 30px; height: 30px; line-height: 0; }
+#gfApp .cd-peer-av > svg { width: 30px; height: 30px; display: block; }
+#gfApp .cd-peer-av .cl-tile { rx: 50px; }
+@media (max-width: 640px) {
+  #gfApp .cd-peer .cd-peer-from { max-width: 88%; }
+  #gfApp .cd-av-on > .cd-peer { margin-left: -32px; padding-right: 32px; }
+  #gfApp .cd-peer-av, #gfApp .cd-peer-av > svg { width: 24px; height: 24px; }
+}
+@media (--gf-dark) {
+  #gfApp .cd-peer .cd-peer-from { color: #a3a19c; }
+  #gfApp .cd-peer .cd-peer-bubble { background: #3a3452; color: #ecebf5; }
+}
 /* THE BRANCH STEP (2026-12-11, the owner's design "brD"): the repository card's second step, its own classes (cd-nl-br-*). */
 #gfApp .cd-nl-br { border: 1px solid #e6e1d8; border-radius: 14px; background: #fff; padding: 6px; text-align: left; }
 #gfApp .cd-nl-br-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 10px; border-bottom: 1px solid #efebe4; margin-bottom: 6px; font: 14px Inter, system-ui, sans-serif; color: #1f1d1a; min-width: 0; }

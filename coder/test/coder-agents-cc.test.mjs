@@ -95,7 +95,9 @@ test("a custom agent runs with its own instructions, tools, effort and step limi
   assert.match(toolAnswer(r, "a2"), /Agent type 'ghost' not found\. Available agents: general-purpose, Explore, Plan, coder, coder-guide, web-fetch, reviewer/);
 });
 
-test("a message's agent calls run side by side, at most 3 at once; with CODER_MAX_SUBAGENTS_AT_ONCE 1, one at a time", async () => {
+// (2026-12-14, the owner: "No, refuse it. It's better." This test used to pin the queue: all four ran, the extra ones waiting
+// their turn. Now the calls past the limit are refused, as Claude Code's "Concurrent subagent limit reached".)
+test("a message's agent calls run side by side, at most 3 at once; with CODER_MAX_SUBAGENTS_AT_ONCE 1, one; the calls past the limit are refused, not queued", async () => {
   for (const [env, want] of [[{ CODER_MAX_CONCURRENT_SUBAGENTS: "3" }, 3], [{ CODER_MAX_SUBAGENTS_AT_ONCE: "1" }, 1]]) {
     let live = 0, peak = 0;
     const next = mainLoop([say("", [1, 2, 3, 4].map((n) => call("agent", { subagent_type: "general-purpose", run_in_background: false, description: "job " + n, prompt: "do job " + n }, "a" + n))), say("ok")]);
@@ -105,7 +107,7 @@ test("a message's agent calls run side by side, at most 3 at once; with CODER_MA
     };
     const r = await A.runCoder(base(send, { subagentEnv: env }), opts("go"));
     assert.equal(peak, want, "peak with " + JSON.stringify(env));
-    for (const n of [1, 2, 3, 4]) assert.match(toolAnswer(r, "a" + n), new RegExp("^done job " + n));
+    for (const n of [1, 2, 3, 4]) assert.match(toolAnswer(r, "a" + n), n <= want ? new RegExp("done job " + n) : new RegExp("^error: Concurrent subagent limit reached: " + (want === 1 ? "1 subagent is" : want + " subagents are") + " already running in this job[^\\n]*not queued[^\\n]*Do not retry this call\\."));
   }
 });
 
@@ -126,7 +128,7 @@ test("run_in_background: the call answers at once; the agent's result arrives la
     return next();
   };
   const r = await A.runCoder(base(send, { emit: (e) => events.push(e) }), opts("go", { model: "grok-4.7", effort: "low" }));
-  assert.match(toolAnswer(r, "a1"), /^Async agent launched successfully\.\nagentId: agent-1 \(name: bg\)/);
+  assert.match(toolAnswer(r, "a1"), /^Async agent launched successfully\.\nagentId: a[0-9a-f]{16} \(name: bg\)/);
   const note = r.messages.find((m) => m.role === "user" && /<task-notification>/.test(String(m.content)));
   assert.ok(note, "the notification reached Grok");
   assert.match(note.content, /<status>completed<\/status>[\s\S]*Fixed a\.js\.[\s\S]*<usage>model: grok-4\.7 \(low\)/);
@@ -201,8 +203,9 @@ test("SubagentStart adds context to the agent; SubagentStop (matched on the agen
   assert.deepEqual(evs.filter((e) => e !== "Stop"), ["SubagentStart", "SubagentStop", "SubagentStop"]);
   assert.equal(evs.filter((e) => e === "Stop").length, 1, "the chat's own Stop hook ran once, for the chat");
   const start = ran.find((x) => x.hook_event_name === "SubagentStart");
-  assert.equal(start.agent_type, "Explore"); assert.equal(start.agent_id, "agent-1");
+  assert.equal(start.agent_type, "Explore"); assert.match(start.agent_id, /^a[0-9a-f]{16}$/); assert.ok(toolAnswer(r, "a1").includes("agentId: " + start.agent_id + " "));
   const stop = ran.find((x) => x.hook_event_name === "SubagentStop");
+  assert.equal(stop.agent_id, start.agent_id);
   assert.equal(stop.last_assistant_message, "a.js is fine"); assert.equal(stop.stop_hook_active, false);
   assert.match(subs[0].sys, /Follow security guidelines/);
   assert.match(subs[1].text, /Also check b\.js/);

@@ -59,8 +59,9 @@ export const TOOL_ROWS = Object.freeze([
   // An old saved Ask or Never is ignored. Typed per-file rules, Read(.env), and the built-in protections still apply.)
   // (OUTSIDE THE WORKING FOLDERS A READ ASKS, the owner, 2026-12-14, as Claude Code's Manual and acceptEdits modes do:
   // "File-access tools marked No, including Read, Grep, and Glob, still prompt for paths outside the working directory and
-  // additional directories". This row's allow rule is Coder's own default, so it never covers a path outside: coder-agent.mjs.)
-  {"id": "read", "fixed": "allow", "group": "Files", "name": "Read", "line": "Read a file, picture, PDF or notebook", "tip": "Lets Coder open and look at a file in your folder, including pictures, PDFs and notebooks. It never changes anything. Always allowed inside your folders: a file you keep from Coder goes in a rule, like Read(.env), on the Permission rules page. A file outside your folders asks first.", "rules": ["Read"], "def": "allow", "note": "A file outside your folders asks first."},
+  // additional directories". This row's allow rule is Coder's own default, so it never covers a path outside: coder-agent.mjs.
+  // Whether it asks is the switch at the top of Settings, General, on unless turned off: the owner, 2026-12-14.)
+  {"id": "read", "fixed": "allow", "group": "Files", "name": "Read", "line": "Read a file, picture, PDF or notebook", "tip": "Lets Coder open and look at a file in your folder, including pictures, PDFs and notebooks. It never changes anything. Always allowed inside your folders: a file you keep from Coder goes in a rule, like Read(.env), on the Permission rules page. A file outside your folders asks first, unless you turn that off in Settings, General.", "rules": ["Read"], "def": "allow", "note": "A file outside your folders asks first (Settings, General)."},
   {"id": "write", "group": "Files", "name": "Write", "line": "Create or replace a file", "tip": "Lets Coder create a new file, or replace a whole file with new content.", "rules": ["Write"], "def": "ask"},
   {"id": "edit", "group": "Files", "name": "Edit", "line": "Change part of a file", "tip": "Lets Coder change part of a file, like fixing one line, without rewriting the rest.", "rules": ["Edit"], "def": "ask"},
   {"id": "notebookedit", "group": "Files", "name": "NotebookEdit", "line": "Change a Jupyter notebook cell", "tip": "Lets Coder change a cell in a Jupyter notebook (.ipynb file).", "rules": ["NotebookEdit"], "def": "ask"},
@@ -80,7 +81,12 @@ export const TOOL_ROWS = Object.freeze([
   // to the folder's rules, the built-in documentation sites and sites a rule allows do not ask. It started at Always allow
   // before (2026-11-28), so a file's contents could leave in an address with no card: the tool audit's RED-4.)
   {"id": "webfetch", "perSite": true, "group": "Web", "name": "WebFetch", "line": "Read a web page", "tip": "Lets Coder read a web page, like documentation. With Ask, Coder asks the first time it wants to open each new site: Allow opens it once, Always remembers that site for this folder (your Permission rules list the sites), Deny stops it. Well-known documentation sites and sites your rules allow open without asking. Always allow opens any site without asking. A web address can carry information out, so Ask is the safe choice.", "rules": ["WebFetch"], "def": "ask", "note": "Ask is once for each new site."},
-  {"id": "websearch", "group": "Web", "name": "WebSearch", "line": "Search the web", "tip": "Lets Coder search the web. Each search uses a little Grok.", "rules": ["WebSearch"], "def": "allow"},
+  // (WEBSEARCH ASKS TOO, the owner, 2026-12-14: web search like web fetch and like Claude Code, whose permissions table says
+  // "Web search | Yes | Permanently per repository". So the row starts at Ask, and its Ask adds no rule (`perFolder`,
+  // applyToolChoices): a search with no rule asks on a card, Allow (that once), "Always in this folder" (saves WebSearch to
+  // the folder's rules, searchDecision then allows it there) or Deny. Always allow: no card; Never: refused. A saved choice
+  // is kept. It started at Always allow before.)
+  {"id": "websearch", "perFolder": true, "group": "Web", "name": "WebSearch", "line": "Search the web", "tip": "Lets Coder search the web. Each search uses a little Grok. With Ask, Coder asks before it searches: Allow searches once, Always in this folder stops asking in this folder (your Permission rules list it), Deny stops it. Always allow searches without asking.", "rules": ["WebSearch"], "def": "ask", "note": "Always in this folder stops asking there."},
   {"id": "browser", "group": "Web", "name": "Browser", "line": "Open pages, click, fill forms, run page scripts", "tip": "Lets Coder use a real browser: open pages, click, fill in forms, run page scripts and upload files.", "rules": ["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "computer", "form_input", "javascript_tool", "file_upload", "upload_image", "browser_batch", "preview_start"], "def": "ask", "note": "Only in chats where Coder's browser is on."},
   {"id": "browser-read", "group": "Web", "name": "Browser reading", "line": "Read a page's text, find things on it, see its console and network", "tip": "Lets Coder read what is on a page in its browser: its text, the parts that match some words, its console messages and its network requests. It never clicks or types.", "rules": ["find", "get_page_text", "read_console_messages", "read_network_requests"], "def": "allow"},
   {"id": "browser-plan", "group": "Web", "name": "Browser plan", "line": "Tell you the sites and steps before a browser task", "tip": "Lets Coder show you the sites it will visit and the steps it plans before a browser task. You approve the plan on its card.", "rules": ["update_plan", "request_access"], "def": "allow"},
@@ -193,6 +199,8 @@ export function changeToolChoice(now, id, value) {
 const arr = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string") : []);
 /** A rule on one site: WebFetch(domain:<host or pattern>). */
 const SITE_RULE = /^WebFetch\(\s*domain:[^()]+\)$/;
+/** A per-folder row's own rule (WebSearch), what its card's "Always in this folder" saves to the folder's rules. */
+const ownRuleOf = (row, x) => (row.perSite && SITE_RULE.test(String(x).trim())) || (row.perFolder && row.rules.includes(String(x).trim()));
 /** Whether one of the owner's or repository's rule texts names this tool (whole, with a pattern, or by a wildcard). */
 function names(rule, n) {
   const t = String(rule).trim();
@@ -229,9 +237,11 @@ export function applyToolChoices(rules, choices, { starting = false } = {}) {
     // (A PER-SITE ROW, WebFetch, 2026-12-14: a rule on one site, WebFetch(domain:example.com), is what its own card saves,
     // so it does not set the row aside: Never still refuses every site and Always allow still opens every site, with the
     // owner's site rules on top, deny first. A rule on the whole tool, or on one of its inputs, sets it aside as before.)
-    if (row.rules.some((n) => all.some((x) => names(x, n) && !(row.perSite && SITE_RULE.test(String(x).trim()))))) { tc.aside.push(row.id); continue; }
-    // (Its Ask adds no rule: Claude Code's default then decides, fetchDecision: a card for each new site.)
-    if (row.perSite && v === "ask") continue;
+    // (A PER-FOLDER ROW, WebSearch, 2026-12-14: the same for the plain WebSearch rule its card saves for a folder.)
+    if (row.rules.some((n) => all.some((x) => names(x, n) && !ownRuleOf(row, x)))) { tc.aside.push(row.id); continue; }
+    // (Its Ask adds no rule: Claude Code's default then decides, fetchDecision: a card for each new site; searchDecision: a
+    // card for each search until "Always in this folder".)
+    if ((row.perSite || row.perFolder) && v === "ask") continue;
     for (const n of row.rules) {
       const ruled = n !== "mcp__*" && !GH_NAMES.has(n) && !!parseRule(n) && !(v === "ask" && SHELL_ASK.has(n));
       if (ruled) { if (!add[v].includes(n)) add[v].push(n); } else if (!tc[v].includes(n)) tc[v].push(n);

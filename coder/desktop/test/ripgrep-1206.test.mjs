@@ -35,8 +35,8 @@ test("the packaging includes the binaries outside the asar, and both builds fetc
   const er = pkg.build.extraResources.find((x) => x.from === "ripgrep/${os}");
   assert.ok(er, "extraResources has ripgrep");
   assert.equal(er.to, "ripgrep/${os}");
-  assert.match(pkg.scripts["dist:mac"], /^node fetch-ripgrep\.js mac && electron-builder --mac/);
-  assert.match(pkg.scripts["dist:win"], /^node fetch-ripgrep\.js win && electron-builder --win/);
+  assert.match(pkg.scripts["dist:mac"], /^node fetch-ripgrep\.js mac && (node fetch-tools\.js mac && )?electron-builder --mac/);
+  assert.match(pkg.scripts["dist:win"], /^node fetch-ripgrep\.js win && (node fetch-mingit\.js && )?(node fetch-tools\.js win && )?electron-builder --win/);
   assert.ok(pkg.build.files.includes("ripgrep.js"));
   // The universal Mac app carries both Macs' copies, the same in both halves.
   assert.match(pkg.build.mac.x64ArchFiles, /\*\*\/ripgrep\/\*\*/);

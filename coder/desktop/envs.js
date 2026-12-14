@@ -13,6 +13,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
+const { chooseGit, coderGitEnv } = require("./git-path");
 
 const MAX_ENVS = 50;
 const AUTO_MAX = 8;
@@ -60,7 +61,7 @@ function safeOk(safe) {
     return true;
   } catch { return false; }
 }
-function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = spawnSync, safe = null }) {
+function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = spawnSync, safe = null, gitChoice = chooseGit }) {
   const canSeal = () => safeOk(safe);
   const seal = (text) => safe.encryptString(String(text)).toString("base64");
   /** An environment's variables as text: { text, ok } (ok false: kept encrypted, and this computer can't open them now). */
@@ -110,7 +111,8 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     return { name, folders: fs2, vars, worktree: o.worktree === true };
   }
 
-  const git = (args, cwd) => { try { return run("git", args, { cwd, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { return null; } };
+  // (The git chosen by git-path.js: the person's own, else the copy the Windows app carries; none: nothing is removed. 2026-12-14.)
+  const git = (args, cwd) => { try { const g = gitChoice(); if (!g || !g.path) return null; return run(g.path, args, { cwd, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ...coderGitEnv() } }); } catch { return null; } };
   // Changes: anything `git status` lists (gitignored files don't count).
   const dirty = (p) => { const r = git(["status", "--porcelain"], p); return !r || r.status !== 0 || String(r.stdout || "").trim() !== ""; };
   const removeWt = (wt) => {
