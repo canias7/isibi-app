@@ -9,6 +9,40 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Write now reads an existing file before replacing it, like edit
+
+You decided this from the tool audit (its YELLOW-5): match Claude Code, write must have read an existing file first.
+
+- **What was wrong.** Coder's `write` replaced a file that was already there even when Coder had never looked at it, and
+  then told Grok the file was "current in your context". `edit` refused the very same file. So one tool lost the person's
+  text without a word and the other protected it.
+- **What Claude Code does** (its tools page, Write): "Claude Opus 4.6, Claude Haiku 4.5, and older models always require
+  the read, so a Write to an unread existing file fails with an error … This constraint doesn't apply to new files."
+  Newer models may skip the read; Coder had copied that newer way in November. You chose the always-read way.
+- **Now.** A new file is written as before, no read needed. An existing file Coder has not read in this chat is refused:
+  `File has not been read yet. Read it first before writing to it.` (the same words edit uses), and nothing is written.
+  This holds inside the folder and outside it, and for files over 256 KB too.
+- **What counts as read**, the same as for edit: a read, a file you attached with `@`, a file a command showed (`cat`,
+  `head`, `grep` on one file), and a file Coder made or changed itself in this chat (so write, then write again, works).
+- **Kept as they were.** A file Coder saw only part of is still refused until it reads the rest. A file that changed on
+  disk after Coder read it is still refused ("File has been modified since read …") until Coder reads it again. A
+  notebook, the old-text-format refusal and its wording: not touched.
+- **One thing outside write, fixed with it, and why.** Every time a helper started, the whole chat's list of read files
+  was emptied. After any helper, Coder's own edit of a file it had already read was refused as "not read yet"; with the
+  new rule its write would be refused too. A helper starting no longer empties the list. A helper uses the chat's list
+  (Claude Code keeps one list per helper; doing that here means rebuilding the list, so it is left for you to decide).
+- **The write tool's instructions to Grok** now say to read an existing file first. The guide (/docs, Write, "When Coder
+  reads first") has one new line saying the same. No screenshot was taken of that line.
+- **Older tests that counted on the blind overwrite: 5** (three in `found-in-testing`, one in `fix6-flow`, one in
+  `local-cmds-1202`). Each now reads first, or expects the refusal.
+- **Tests.** `coder/test/write-read-first-1214.test.mjs`, 19 tests through the real runner and the real tools with a
+  scripted model (no AI call): new file, unread file, read then write, part read, write twice, changed on disk, `@`
+  file, `cat`, outside the folder, a big file, a helper.
+- **Not matched yet, for you to decide.** (1) Claude Code counts the instruction files it loads at the start (CODER.md
+  here) as read; Coder does not, for edit or write, so Coder reads CODER.md once before changing it. (2) `edit` still
+  lets through a never-read file over 256 KB, and a file read only in part. (3) Not tried live in the desktop app with
+  Grok yet.
+
 ## 2026-12-14: Worktrees now work on a Mac (the zsh fix), and a failed worktree says why
 
 You approved this fix from the tool audit (its RED-5 and YELLOW-10).
