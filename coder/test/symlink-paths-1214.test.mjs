@@ -136,16 +136,17 @@ test("SL2 write under a linked folder that lands outside: one card that names th
     for (const mode of ASKING) for (const [file, was] of [["new.txt", null], ["f.txt", "outfile\n"]]) {
       const typed = join(c.proj, "linkdir-out", file), lands = join(c.outside, "dir", file);
       // (The file that is already there is read first: since 2026-12-14 write does not replace an existing file the chat never
-      // read. The read shows no card here; the one card is the write's.)
+      // read. With "Ask before reading files outside this chat's folders" off, the read shows no card; the one card is the
+      // write's. Both together, with the switch on, are SL7's.)
       const write = ["write", { path: "linkdir-out/" + file, content: "NEW\n" }];
       const calls = was === null ? write : [["read", { path: "linkdir-out/" + file }], write];
-      const no = await c.step(mode, ALLOW, calls, { answer: "no" });
+      const no = await c.step(mode, ALLOW, calls, { answer: "no", readsOff: true });
       assert.deepEqual(no.cards, [linkOutWhy(typed, lands)], `${mode}, ${file}: the card names where the write lands`);
       assert.equal(no.cards[0], `${typed} resolves through a symlink to ${lands}, which is outside the allowed working directories`);
       assert.equal(no.last, "Not run: you said no.");
       assert.equal(no.checker, 0, "a person is asked, not Auto's checker");
       assert.equal(text(lands), was, `${mode}, ${file}: nothing written on No`);
-      const yes = await c.step(mode, ALLOW, calls, { answer: "yes" });
+      const yes = await c.step(mode, ALLOW, calls, { answer: "yes", readsOff: true });
       assert.deepEqual(yes.cards, [linkOutWhy(typed, lands)], `${mode}, ${file}`);
       assert.match(yes.last, was === null ? /^File created successfully at: linkdir-out\/new\.txt/ : /^The file linkdir-out\/f\.txt has been updated successfully/);
       assert.equal(text(lands), "NEW\n", `${mode}, ${file}: written where the card said, on Yes`);
