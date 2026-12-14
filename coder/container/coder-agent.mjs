@@ -76,7 +76,7 @@ import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -920,6 +920,19 @@ export const OUTSIDE_TOOLS = new Set(["read", "grep", "glob", "write", "edit", "
 const OUTSIDE_EDITS = new Set(["write", "edit", "notebook_edit"]);
 /** The card's line for a path outside the working folders. */
 export const outsideWhy = (tool, path) => "Coder wants to " + (OUTSIDE_EDITS.has(tool) ? "edit" : tool === "read" ? "read" : "search") + " " + path + ", which is outside the working folders.";
+/**
+ * WHETHER A RULE THE OWNER OR THE REPOSITORY WROTE OPENS A READ OUTSIDE THE WORKING FOLDERS (2026-12-14; Claude Code's
+ * permissions docs, "Allow a file tool outside the working directories": "To pre-approve paths outside them too, write the
+ * bare name of each tool you want, such as Edit or Read"; a path rule, Read(~/notes/**), opens its paths, and "An Edit(...)
+ * allow rule also grants read access to the same path"). `rules`: without the Permissions page's own (withoutPageRules).
+ */
+export function outsideReadAllowed(rules, tool, path, ctx = {}) {
+  if (!path || !rules || !Array.isArray(rules.allow) || !rules.allow.length) return false;
+  const name = tool === "grep" ? "Grep" : tool === "glob" ? "Glob" : "Read";
+  if (wholeRule(rules, "allow", "Read") || (name !== "Read" && wholeRule(rules, "allow", name))) return true;
+  const paths = rules.allow.filter((r) => { const x = parseRule(r); return !!x && x.spec !== null; });
+  return !!(fileRuleHit(paths, "Read", path, "allow", ctx) || fileRuleHit(paths, "Edit", path, "allow", ctx));
+}
 /** What Coder is told when no one can answer that card (Claude Code's words for an ask nobody granted). */
 export const outsideTold = (tool, path) => "Coder requested permissions to " + (OUTSIDE_EDITS.has(tool) ? "edit" : "read from") + " " + path + ", but you haven't granted it yet.";
 /**
@@ -9261,9 +9274,19 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Bypass permissions skips the card, as Claude Code's does. Never in Gloopy's runs nor a job from GitHub.
         if (r && r.code !== 0 && !offered && !github && OUTSIDE_TOOLS.has(c.name) && /^(error: )?that path is outside the project\b/.test(String(r.output || "").trim())) {
           const where = scrub(visibleChars(String(targetFor(c.name, args) || ""))).slice(0, 300);
-          // (READS RUN WITH NO CARD, owner 2026-12-09, as the reference desktop app does: read, grep and glob outside the working
-          // folders go ahead; the read block above and Read deny rules still refuse first. Writes and edits still ask.)
-          let ok = modeNow() === "bypassPermissions" || netOk || !OUTSIDE_EDITS.has(c.name);
+          // (A READ OUTSIDE ASKS AGAIN, the owner, 2026-12-14: "match Claude Code on that thing, on the whole thing, the env and
+          // the sites thing". Claude Code's tools reference: "File-access tools marked No, including Read, Grep, and Glob,
+          // still prompt for paths outside the working directory and additional directories"; its security page: "In Manual
+          // mode, Claude Code asks you before its file tools read or write outside the folder where it was started"; only
+          // auto mode "reads files outside your working directories without a prompt by default", and bypass permissions.
+          // An allow rule the owner or the repository wrote opens the path ("To pre-approve paths outside them too, write
+          // the bare name of each tool you want, such as Edit or Read"); the Permissions page's own Read row does not, as it
+          // stands for Claude Code's default. From 2026-12-09 to 2026-12-14 these reads ran with no card: the tool audit's
+          // RED-4, ~/.ssh/id_rsa read and sent out with no card. Writes and edits ask as before.)
+          const m1 = modeNow();
+          const isRead = !OUTSIDE_EDITS.has(c.name);
+          let ok = m1 === "bypassPermissions" || netOk || (isRead && (m1 === "auto" || outsideReadAllowed(withoutPageRules(ownRules), c.name, String(targetFor(c.name, args) || ""), { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) })));
+          if (!ok && isRead && m1 === "dontAsk") { const told = outsideTold(c.name, where); emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
           if (!ok) {
             const card = { tool: c.name, id: c.id, path: where, why: outsideWhy(c.name, where), told: outsideTold(c.name, where) };
             const a = canAsk() ? await askOwner(card) : await noOneHooks(card);

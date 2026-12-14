@@ -1,5 +1,5 @@
-// READ AND READMCPRESOURCE, 2026-12-09 (owner's decisions): reads outside the working folders run with no card (the reference
-// desktop app); /add-dir and "Add another folder…"; "Reading from network drives" (Ask or Always allow); a PDF pages list is
+// READ AND READMCPRESOURCE, 2026-12-09 (owner's decisions): reads outside the working folders ran with no card (the reference
+// desktop app) until 2026-12-14, when the owner had them ask again, as Claude Code's Manual mode does (RD1); /add-dir and "Add another folder…"; "Reading from network drives" (Ask or Always allow); a PDF pages list is
 // refused; the Tools page's Connector files row; a ui:// resource read by URI; long connector answers saved to a file, a
 // response over 16 MiB refused. No paid calls: Grok is faked.
 import { test } from "node:test";
@@ -55,10 +55,15 @@ async function tmpPair() {
   return { proj, out, join, writeFile };
 }
 
-test("RD1 a read, grep or glob outside the working folders runs with no card (the reference desktop app)", async () => {
+// (RD1 said "runs with no card (the reference desktop app)" from 2026-12-09 to 2026-12-14. The owner, 2026-12-14: "match
+// Claude Code on that thing, on the whole thing, the env and the sites thing"; its docs: "File-access tools marked No,
+// including Read, Grep, and Glob, still prompt for paths outside the working directory and additional directories". So the
+// outside card is back for reads; the Yes reads there. fetchask-1214.test.mjs has the rest.)
+test("RD1 a read, grep or glob outside the working folders asks on the outside card, and Yes runs it there", async () => {
   const { proj, out, join } = await tmpPair();
-  const t = await loop(proj, [say("", [call("read", { path: join(out, "b.txt") }, "r1"), call("grep", { pattern: "far", path: out }, "g1"), call("glob", { pattern: "*.txt", path: out }, "l1")]), say("Done.")], { ask: async () => { throw new Error("no card expected"); } });
-  assert.equal(t.cards.length, 0, "no card");
+  const t = await loop(proj, [say("", [call("read", { path: join(out, "b.txt") }, "r1"), call("grep", { pattern: "far", path: out }, "g1"), call("glob", { pattern: "*.txt", path: out }, "l1")]), say("Done.")]);
+  assert.deepEqual(t.cards.map((c) => c.tool).sort(), ["glob", "grep", "read"], "one card each");
+  for (const c of t.cards) assert.match(c.why, /, which is outside the working folders\.$/);
   assert.match(t.told("r1"), /far away/);
   assert.match(t.told("g1"), /b\.txt/);
   assert.match(t.told("l1"), /b\.txt/);

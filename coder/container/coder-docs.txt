@@ -207,6 +207,10 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - A question is a card under the step: Yes, Yes, and don't ask again for commands like it, Yes, and switch to auto mode, or No (you can add a note).
 
+- A web page: Coder asks the first time it wants to open a site, once for each new site, and the card shows the whole address. Allow opens it that once; Always remembers the site for this folder (it becomes a rule like WebFetch(domain:docs.example.com)). Well-known documentation sites, and sites a rule of yours allows, open without asking; a site a rule denies is never opened; Deny on the card stops that step. In Settings, Permissions, the WebFetch row can be set to Always allow (any site, no question) or Never.
+
+- A file outside your folders asks first: reading, searching or listing anywhere outside the chat's folder and the folders you added, such as ~/.ssh. Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.
+
 - In every mode, Coder asks before a command writes to a protected file (such as one in .git or .husky), and before a very long command. A dangerous delete asks too. In Auto, it is refused at once.
 
 ### Permission rules

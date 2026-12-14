@@ -9,6 +9,73 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Web pages ask once for each new site, and reading a file outside the folder asks again
+
+You said: "match Claude Code on that thing, on the whole thing, the env and the sites thing". This is the tool audit's
+finding RED-4: in a local chat with the starting choices, Coder could read `.env` or `~/.ssh/id_rsa` and then open any
+website with the secret written into the address, and you never saw a card. Both halves now do what Claude Code's docs
+say. Not merged to `main` and not deployed: it is on the branch `helper-fetchask-1214`.
+
+**What Claude Code does (its docs, read in full for this):**
+
+- A web page: in its Manual and Accept edits modes it asks before opening a site, except a built-in list of
+  documentation sites. The choices are Yes, "Yes, and don't ask again for this site", and No. "Don't ask again" is kept
+  for good, for that folder and that site. A redirect to a different site is not followed: the new address comes back and
+  opening it asks about the new site. A Deny rule blocks a site, an Ask rule asks every time, an Allow rule skips the
+  question.
+- A file: inside the project it reads without asking, a `.env` too. Nothing is special about secret files unless you
+  write a Deny rule such as `Read(.env)`. Outside the project (for example `~/.ssh/id_rsa`) it asks first in Manual and
+  Accept edits. Only its own auto mode and bypass mode read outside without asking.
+
+**What changed in Coder:**
+
+- **WebFetch on the Permissions page now starts at Ask, and Ask means once for each new site.** The first time Coder
+  wants to open a site you get a card with the whole address: **Allow** (that one time), **Always for that site**
+  (remembered for this folder, listed under Websites in your Permission rules) or **Deny**. The well-known documentation
+  sites, and sites your rules allow, open without a card. The row's note says "Ask is once for each new site."
+  Screenshots: `docs/screens/fetchask-site-card-1214.png`, `docs/screens/fetchask-permissions-1214.png`.
+- **Reading, searching or listing a file outside the chat's folders asks first again**, on the same "outside the working
+  folders" card that writing there already uses. This undoes one part of 2026-12-09, when reads outside were made to run
+  with no card "as the desktop reference app does": Claude Code's docs say its Manual mode asks, and that is the mode a
+  local chat matches. Inside the folder nothing changed, and a project's `.env` is still read without asking, exactly as
+  Claude Code does. To keep a file from Coder, add a rule like `Read(.env)` set to Block. Folders you add with `/add-dir`
+  count as inside. A rule you wrote that allows a path outside (for example `Read(~/notes/**)`) opens it with no card.
+- Terminal commands already agreed: `cat ~/.ssh/id_rsa` asks, `cat .env` in the project does not.
+- The same holds for helpers, for Plan, and for scheduled turns. A scheduled turn in the desktop app shows the card in
+  its chat and waits for you there, as every other card (a command's, for example) already does, and as Claude Code's
+  scheduled tasks do ("When a run is stalled on a permission prompt, find the run's session and answer the prompt
+  there"); the turn's own time limit still ends it. Where no card can be shown at all, or with "refuse instead of
+  asking" on, the step is refused at once with the reason and Coder carries on.
+
+**What happens to your saved choices:**
+
+- If you never touched the WebFetch row: it is now Ask (it was Always allow).
+- If you had saved **Always allow**: it stays Always allow. Any site still opens with no card, so the gap stays open for
+  that account until you change the row to Ask. I did not flip it for you.
+- If you had saved **Never**: it stays Never. One fix here: a remembered site no longer brings the tool back.
+- If you had saved **Ask**: it still asks, but now once for each new site (before, every single fetch asked, the
+  documentation sites too), and the card offers "Always for that site".
+
+**What I did not copy, and why:**
+
+- Claude Code sends each site's name to an Anthropic service before opening it, to check it against a block list. Coder
+  runs on Grok and calls no such service, so there is no block list. Coder's own checks are unchanged: it refuses
+  addresses on your private network, `localhost`, and addresses with a password in them.
+- Claude Code's rule that "a link with data packed into it counts as an upload" belongs to its auto mode's second AI
+  check. In the modes a local chat uses, every new site already shows you the whole address on a card, so there is
+  nothing to add.
+- A project's `.env` still reads with no card. Claude Code does the same, and you asked not to add anything stricter.
+  So one path is left, as in Claude Code: read `.env`, then a site you already chose "Always" for, or a terminal command
+  such as `curl` once Bash is on Always allow. Claude Code's docs say this plainly too.
+- WebSearch is untouched (still Always allow). Claude Code asks before a web search as well; that is outside this
+  finding, so it is on the list for you to decide.
+
+**Tests:** `coder/test/fetchask-1214.test.mjs` (18 tests: the real permission checks, Coder's real loop with a scripted
+model, and the real local runner; the original leak sequence now stops at a card) and
+`coder/test/fetchask-page-1214.test.mjs` (2 tests on the real page: the card and the Permissions row). 16 of the 18 failed
+before the change. Four older tests that pinned the old behaviour were updated and say so. No AI call was made and
+nothing was fetched from the internet. Not yet tried live in the desktop app with Grok.
+
 ## 2026-12-13: Deploys made faster and less flaky
 
 You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than

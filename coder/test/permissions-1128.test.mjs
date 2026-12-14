@@ -64,8 +64,10 @@ for (const [row, name, args] of CALLS) {
 
 test("PM starting values: tools that look start at Always allow, tools that change or run things at Ask", () => {
   const s = startingChoices();
-  for (const id of ["read", "grep", "glob", "lsp", "websearch", "webfetch", "taskstop", "askuserquestion", "task-list", "github:pr_read", "github:review", "agent"]) assert.equal(s[id], "allow", id); // (Agent: always allowed, 2026-12-11)
-  for (const id of ["write", "edit", "notebookedit", "bash", "powershell", "monitor", "browser", "workflow", "croncreate", "remotetrigger", "artifact", "enterworktree", "exitworktree", "connector-tools", "undo", "github:push_branch", "github:pull_request"]) assert.equal(s[id], "ask", id);
+  for (const id of ["read", "grep", "glob", "lsp", "websearch", "taskstop", "askuserquestion", "task-list", "github:pr_read", "github:review", "agent"]) assert.equal(s[id], "allow", id); // (Agent: always allowed, 2026-12-11)
+  // (WebFetch starts at Ask since 2026-12-14, once for each new site, as Claude Code's default asks: an address can carry
+  // data out. It started at Always allow. fetchask-1214.test.mjs.)
+  for (const id of ["webfetch", "write", "edit", "notebookedit", "bash", "powershell", "monitor", "browser", "workflow", "croncreate", "remotetrigger", "artifact", "enterworktree", "exitworktree", "connector-tools", "undo", "github:push_branch", "github:pull_request"]) assert.equal(s[id], "ask", id);
   // Every row shows plainly one of the three words: no "(default)" text.
   for (const r of ALL_ROWS) assert.ok(["Always allow", "Ask", "Never"].includes(r.defText), r.id);
 });

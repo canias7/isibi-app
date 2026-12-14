@@ -2971,9 +2971,37 @@ the tools we have done in the coder"); its numbers are checked against the code
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
+## Web pages ask once for each new site; a read outside the folders asks (2026-12-14)
+
+The owner, 2026-12-14: "match Claude Code on that thing, on the whole thing, the env and the sites thing" (the tool audit's
+RED-4: `read .env` or `read ~/.ssh/id_rsa`, then a `web_fetch` with the secret in the address, showed no card).
+
+- **WebFetch** starts at **Ask** on the Permissions page (it started at Always allow), and its Ask is once for each new
+  site, Claude Code's default in Manual and acceptEdits ("Web fetch | Yes, except a built-in set of preapproved
+  documentation domains | Permanently per repository and domain"): the row adds no rule (`perSite` in
+  `container/coder-toolchoices.mjs`), so `fetchDecision` asks for a host no allow rule covers. The card shows the whole
+  address: **Allow** (that fetch; the answer `yes`), **Always for <site>** (saves `WebFetch(domain:<site>)` to the folder's rules, the
+  Permission rules page's Websites) or **Deny**. The pre-approved documentation sites and allowed sites do not ask; deny
+  rules refuse; an ask rule asks each time; a redirect to another host is handed back, and fetching it asks about that
+  host. Always allow (any site, no card) and Never are the row's other choices; a saved choice is kept. A site rule no
+  longer sets the row aside, so Never still refuses every site after a card saved a site.
+- **A read, grep or glob outside the working folders asks** on the outside card again (it ran with no card from
+  2026-12-09), in Manual, Accept edits and Plan: "File-access tools marked No, including Read, Grep, and Glob, still
+  prompt for paths outside the working directory and additional directories". No card in auto mode, in bypass
+  permissions, or when a rule the owner or the repository wrote allows the path (`outsideReadAllowed` in
+  `container/coder-agent.mjs`: `Read`, `Read(//path/**)`, an Edit rule on it); the Permissions page's own locked Read row
+  is not such a rule. Inside the folders nothing changed: a project's `.env` reads with no card, as Claude Code's does,
+  and a `Read(.env)` deny rule is how to keep it from Coder. Commands already agreed (`cat` outside asks).
+- Not copied: Claude Code's domain safety check, which sends each host name to Anthropic's service before a fetch
+  (`skipWebFetchPreflight`). Coder calls no such service; it refuses private-network addresses, hosts without a dot and
+  addresses with a password itself. Claude Code's "data packed into a URL is an upload" (2.1.261) is its auto mode
+  classifier's rule; in the modes a local chat uses, every new site already asks.
+
+Tests: `test/fetchask-1214.test.mjs`.
+
 ## Reads outside the folder and /add-dir (2026-12-09)
 
-Read, grep and glob outside the working folders run with no card (writes still ask); the read block and Read deny rules still refuse. `/add-dir <path>` and "Add another folder…" (folder chip under the box) add a working folder for the chat after "Trust this folder?"; the side panel lists them with ✕. Settings: "Reading from network drives" (Ask or Always allow, `netReads`). Connector resource reads: no size cap; text over 50,000 characters or the token limit (`CODER_MAX_MCP_OUTPUT_TOKENS`, 25,000) is saved to a file; a response over 16 MiB is refused. Tests: `test/read-mcpres-1209.test.mjs`.
+(Since 2026-12-14 a read, grep or glob outside the working folders asks again: the section above.) From 2026-12-09 to 2026-12-14 read, grep and glob outside the working folders ran with no card (writes still ask); the read block and Read deny rules still refuse. `/add-dir <path>` and "Add another folder…" (folder chip under the box) add a working folder for the chat after "Trust this folder?"; the side panel lists them with ✕. Settings: "Reading from network drives" (Ask or Always allow, `netReads`). Connector resource reads: no size cap; text over 50,000 characters or the token limit (`CODER_MAX_MCP_OUTPUT_TOKENS`, 25,000) is saved to a file; a response over 16 MiB is refused. Tests: `test/read-mcpres-1209.test.mjs`.
 
 ## The mode dropdown: Plan or Auto (2026-12-11)
 
