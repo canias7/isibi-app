@@ -101,7 +101,8 @@ test("the git paths are allowed by the runner and the desktop app, and nothing e
   const { PATHS } = require("../desktop/local.js");
   for (const p of G.GIT_PATHS) assert.ok(PATHS.has(p), p);
   // (2026-12-05: the app's own list still names the three removed paths until its next build; the runner refuses them.)
-  for (const p of RUN.LOCAL_PATHS) if (p !== "/peerinfo" && p !== "/peerin") assert.ok(PATHS.has(p), p);
+  // (The peer paths are the runner's only, asked by the app itself, never the page: /peerinfo and /peerin 2026-12-11, /peerread, /peerrename and /peerstop 2026-12-14.)
+  for (const p of RUN.LOCAL_PATHS) if (!/^\/peer/.test(p)) assert.ok(PATHS.has(p), p);
   assert.deepEqual([...PATHS].filter((p) => !RUN.LOCAL_PATHS.has(p)).sort(), ["/git/merge", "/git/prstatus"]);
   const src = readFileSync(join(here, "../container/coder-local.mjs"), "utf8");
   assert.match(src, /if \(GIT_PATHS\.includes\(p\)\) return localGit\(p, body, \{ cwd: real, env: cmdEnv, auth: gitTokenFn \}\);/);

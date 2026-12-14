@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Deploy fix for messages between chats, round 2
+
+The deploy stopped at five tests that still checked the old wording of the @ list and the old count of the desktop app's
+private paths. Nothing behaves differently: the new chat paths are, as before, only for the desktop app itself, never the
+page, and the @ list's chats group is as approved. The tests now check the lists as they are. Branch
+`helper-chatmsg2fix-1214` (not merged, not deployed).
+
 ## 2026-12-14: Messages between your chats, round 2 (waiting for your OK on the screenshots)
 
 Your decisions, built on branch `helper-chatmsg2-1214` (not merged, not deployed):
