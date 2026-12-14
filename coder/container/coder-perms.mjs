@@ -283,6 +283,18 @@ export const runtimeTargetWhy = (cmd) => cmd + " target contains command-substit
 /** A word written ~name, ~+ or ~- (bash: another user's home, $PWD, $OLDPWD), not ~ or ~/…: Claude Code can't place it. */
 const tildeOther = (x) => !!x && !!x.tilde && x.text !== "~" && !String(x.text).startsWith("~/");
 /**
+ * A word written ~ or ~/… whose home folder is known (readCommand's `home`, put on the word as `home`; never in a command
+ * that sets HOME itself): the same path as that folder typed out. (Claude Code's hooks docs: it "expands ~ and relative
+ * paths before hooks run, so a hook that matches on paths can't be bypassed via ~"; its permissions docs: a rule "allows
+ * the command, not the target". The owner, 2026-12-14: with Bash on Always allow, `touch ~/x` ran with no card while the
+ * same file by its full path asked.)
+ */
+const homed = (x) => !!x && !!x.tilde && !x.expand && !x.subst && typeof x.home === "string" && x.home.startsWith("/") && (x.text === "~" || String(x.text).startsWith("~/"));
+/** A word that names a place whatever folder the command is in: a full path, or ~ with a known home. */
+const rooted = (x) => !!x && (String(x.text).startsWith("/") || homed(x));
+/** An output target written with ~ that lands inside the working folders (Claude Code's permissions docs, Redirections: "A target that starts with ~ or contains a glob character needs your approval"). */
+export const tildeTargetWhy = (what, path) => what + " '" + path + "' needs approval. A target written with ~ needs your approval, even inside the working directories.";
+/**
  * WHERE ONE cd GOES, as Claude Code's u8e works it out (Bash docs pass 9): a full path, or "" when it can't be known before it
  * runs: `cd -` with no earlier cd in the command (bash goes to $OLDPWD, which Coder read as a folder named "-"), `cd +1`, an
  * option other than -P, -L, -e or -@, ~user, a variable or a wildcard. `cd` alone goes home.
@@ -556,11 +568,15 @@ export function commandReadOnly(cmd) {
 }
 
 // ── PATHS ────────────────────────────────────────────────────────────────────
-/** A path a command names, as a full path from where it runs ("" when it cannot be known: an expansion, a ~). */
+/**
+ * A path a command names, as a full path from where it runs ("" when it cannot be known: an expansion, a ~user, a ~ whose
+ * home folder is not known). `~` and `~/…` are the home folder readCommand put on the word (`homed`).
+ */
 function fullPath(word, cwd) {
-  if (!word || word.expand || word.subst || word.tilde) return "";
+  if (!word || word.expand || word.subst) return "";
   const p = word.text;
   if (!p) return "";
+  if (word.tilde) return homed(word) ? normalPath(word.home + p.slice(1)) : "";
   // (A folder that can't be known before the command runs, `false`: a short path there has no known place.)
   if (cwd === false && !p.startsWith("/")) return "";
   return normalPath(p.startsWith("/") ? p : (cwd || "/") + "/" + p);
@@ -650,13 +666,13 @@ export function fileCommandTargets(cmd, cwd) {
     if (!scriptTaken) { scriptTaken = true; continue; } // sed's script
     if (x.glob) {
       // A wildcard stays where its folder is; one that could reach a dot-folder (.git, .husky) or climb out is not sure.
-      if (/(^|\/)\.[^/]*[*?[]|(^|\/)[*?[][^/]*\.\.|\.\./.test(t) || /(^|\/)\[/.test(t) || x.expand || x.tilde) { sure = false; continue; }
+      if (/(^|\/)\.[^/]*[*?[]|(^|\/)[*?[][^/]*\.\.|\.\./.test(t) || /(^|\/)\[/.test(t) || x.expand) { sure = false; continue; }
       const base = globBase(t), p = fullPath({ ...x, text: base }, cwd);
       if (p) { paths.push(p + "/*"); ops.push({ path: p + "/*", glob: true, name: "" }); } else sure = false;
       continue;
     }
     const p = fullPath(x, cwd);
-    if (p) { paths.push(p); ops.push({ path: p, glob: false, name: x.text.replace(/\/+$/, "").split("/").pop(), text: x.text }); } else sure = false;
+    if (p) { paths.push(p); ops.push({ path: p, glob: false, name: x.text.replace(/\/+$/, "").split("/").pop(), text: x.text, word: x }); } else sure = false;
   }
   // THE FILE A cp OR mv INTO A FOLDER WRITES (Claude Code 2.1.321: "Fixed deny rules and protected-file prompts not applying
   // to the file that a cp or mv into a directory writes"): the folder (-t, or the last name) and, in it, each source's
@@ -677,7 +693,7 @@ export function fileCommandTargets(cmd, cwd) {
       if (clear) { const di = paths.indexOf(dest); if (di >= 0) paths.splice(di, 1); }
       if (parents) for (const src of sources) {
         const typed = String(src.text || "");
-        if (src.glob || !typed || typed.startsWith("/") || /(^|\/)\.\.(\/|$)/.test(typed)) sure = false;
+        if (src.glob || !typed || typed.startsWith("/") || typed.startsWith("~") || /(^|\/)\.\.(\/|$)/.test(typed)) sure = false;
         const rel = typed.replace(/\/+/g, "/").replace(/^(\.\/)+/, "").replace(/\/(\.\/)+/g, "/").replace(/\/+$/, "");
         const q = src.glob || !rel || rel === "." || !sure ? dest.replace(/\/+$/, "") + "/*" : dest.replace(/\/+$/, "") + "/" + rel;
         if (!paths.includes(q)) paths.push(q);
@@ -701,7 +717,8 @@ export function fileCommandTargets(cmd, cwd) {
       for (const o of edited) {
         const typed = String(o.text || "");
         const backup = suffix.includes("*") ? (suffix.includes("/") ? suffix.replace(/\*/g, typed.split("/").pop()) : (typed.includes("/") ? typed.slice(0, typed.lastIndexOf("/") + 1) : "") + suffix.replace(/\*/g, typed.split("/").pop())) : typed + suffix;
-        const p = fullPath({ text: backup }, cwd);
+        // (Beside a file written from ~, the copy is in the home folder too.)
+        const p = fullPath(suffix.includes("*") && suffix.includes("/") ? { text: backup } : { ...(o.word || {}), text: backup, glob: false }, cwd);
         if (p) { if (!paths.includes(p)) paths.push(p); } else sure = false;
       }
     }
@@ -833,6 +850,8 @@ const SETS_PWD = /(^|[^A-Za-z0-9_])PWD\+?=|\b(?:export|declare|typeset|local|rea
 const HOME_WORD = /^(?:"(?:\$HOME|\$\{HOME\})(\/[^"$`\\\n]*)?"|(?:\$HOME|\$\{HOME\})(\/[^"'$`\\\s*?[{]*)?)$/;
 const SETS_HOME = /(^|[^A-Za-z0-9_])HOME\+?=|\b(?:export|declare|typeset|local|readonly|read|unset|mapfile|readarray|getopts|printf)\b[^;&|\n]*\bHOME\b/;
 const homeWord = (w, home) => { const m = w && home && !w.tilde ? HOME_WORD.exec(String(w.raw || "")) : null; return m ? { ...w, text: normalPath(home + (m[1] || m[2] || "")), expand: false, subst: false, quoted: true } : w; };
+// `~` and `~/…` with the home folder they stand for (`homed`), unless the command sets HOME itself.
+const tildeWord = (w, home) => (w && home && w.tilde && !w.expand && !w.subst && (w.text === "~" || String(w.text).startsWith("~/")) ? { ...w, home } : w);
 const pwdWord = (w, dir) => { const m = w && dir !== false && !w.tilde ? PWD_WORD.exec(String(w.raw || "")) : null; return m ? { ...w, text: normalPath(dir + m[1]), expand: false, subst: false, quoted: true } : w; };
 // A variable's value put into a word (readCommand's `vars`): every $NAME and ${NAME} in it known, none other, no single quote.
 const VAR_REF = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
@@ -903,7 +922,7 @@ export function readCommand(command, { cwd = "/", home = "" , vars = false } = {
   const setsPwd = SETS_PWD.test(String(command || ""));
   const homeAt = home && typeof home === "string" && home.startsWith("/") && !SETS_HOME.test(String(command || "")) ? home : "";
   for (const c of r.commands) {
-    if (homeAt) { c.words = c.words.map((x) => homeWord(x, homeAt)); for (const x of c.redirects) if (x.target) x.target = homeWord(x.target, homeAt); }
+    if (homeAt) { c.words = c.words.map((x) => tildeWord(homeWord(x, homeAt), homeAt)); for (const x of c.redirects) if (x.target) x.target = tildeWord(homeWord(x.target, homeAt), homeAt); }
     // THE FOLDER THIS PART RUNS IN (Claude Code 2.1.321: "Fixed a case where Bash permission checks judged a file write from
     // the wrong folder and didn't prompt"): where the cds before it at the top level left it, or unknown (`false`) once a cd
     // could have gone anywhere, or ran inside a subshell, a function or a $(…) (its folder is then not the one tracked here).
@@ -919,19 +938,19 @@ export function readCommand(command, { cwd = "/", home = "" , vars = false } = {
       if (NO_FILE.has(t.text)) continue;
       // (A here-string's word is text, not a file: Claude Code checks no "here-docs and here-strings".)
       if (x.op === "<<<") continue;
-      const path = c.dir === false && !t.text.startsWith("/") ? "" : fullPath(t, c.dir === false ? "/" : c.dir);
+      const path = c.dir === false && !rooted(t) ? "" : fullPath(t, c.dir === false ? "/" : c.dir);
       // `glob`: an unquoted * ? or [ (Claude Code: an output target that "contains a glob character needs your approval",
       // an input one too); `afterCd`: an input target given as a short path after a cd in the same command (Claude Code:
       // "a relative path that follows a cd in the same command, needs your approval even when an allow rule covers it").
       // (`cmd`: the part it belongs to, for Claude Code's "The following parts require approval: …".)
-      if (x.op === "<" || x.op === "<&") reads.push({ path, raw: t.raw, glob: !!t.glob, afterCd: cdSeen && !t.text.startsWith("/"), cmd: c, expand: !!(t.expand || t.subst), tildeUser: tildeOther(t) });
-      else writes.push({ path, raw: t.raw, glob: !!t.glob, cmd: c, expand: !!(t.expand || t.subst), tildeUser: tildeOther(t) });
+      if (x.op === "<" || x.op === "<&") reads.push({ path, raw: t.raw, glob: !!t.glob, afterCd: cdSeen && !rooted(t), cmd: c, expand: !!(t.expand || t.subst), tildeUser: tildeOther(t) });
+      else writes.push({ path, raw: t.raw, glob: !!t.glob, cmd: c, expand: !!(t.expand || t.subst), tildeUser: tildeOther(t), tilde: !!t.tilde });
     }
     // (A wrapper that runs the command in another folder, `env -C DIR`: its own words count from there; its redirections
     // above stay where the shell is. One that can't be placed leaves the folder unknown.)
     const moves = wrapperDirs(c.words);
     if (moves.length) { let d = c.dir === undefined ? cwd : c.dir; for (const m of moves) { if (d === false || m === false) { d = false; break; } d = fullPath(m, d) || false; } c.dir = d; }
-    if (prog === "tee") for (let k = 1; k < w.length; k++) { const t = w[k].text; if (t === "--" || (t.startsWith("-") && t.length > 1)) continue; writes.push({ via: "tee", cmd: c, tildeUser: tildeOther(w[k]), expand: !!(w[k].expand || w[k].subst), path: c.dir === false && !t.startsWith("/") ? "" : fullPath(w[k], c.dir === false ? "/" : c.dir), raw: w[k].raw, glob: !!w[k].glob }); }
+    if (prog === "tee") for (let k = 1; k < w.length; k++) { const t = w[k].text; if (t === "--" || (t.startsWith("-") && t.length > 1)) continue; writes.push({ via: "tee", cmd: c, tildeUser: tildeOther(w[k]), tilde: !!w[k].tilde, expand: !!(w[k].expand || w[k].subst), path: c.dir === false && !rooted(w[k]) ? "" : fullPath(w[k], c.dir === false ? "/" : c.dir), raw: w[k].raw, glob: !!w[k].glob }); }
     if (prog === "cd" || prog === "pushd" || prog === "popd" || prog === "chdir") cdSeen = true;
     const inGroup = !!(c.groups && c.groups.length);
     if ((prog === "cd" || prog === "pushd" || prog === "popd") && inGroup && vars) {
@@ -2156,10 +2175,11 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   const leadCdSafe = (() => {
     if (cdCmds.length !== 1 || read.cmds[0] !== cdCmds[0] || cdCmds[0].top !== 0 || cdCmds[0].redirects.length) return false;
     const w = cdCmds[0].words;
-    if (w.length !== 2 || w[0].text !== "cd" || w[1].expand || w[1].subst || w[1].glob || w[1].tilde) return false;
+    // (`cd ~/…` with a known home is `cd` to that full path.)
+    if (w.length !== 2 || w[0].text !== "cd" || w[1].expand || w[1].subst || w[1].glob || (w[1].tilde && !homed(w[1]))) return false;
     const x = w[1].text;
-    if (!(x.startsWith("/") || x === "." || x.startsWith("./"))) return false;
-    if (!x.startsWith("/") && x.split("/").includes("..")) return false;
+    if (!(rooted(w[1]) || x === "." || x.startsWith("./"))) return false;
+    if (!rooted(w[1]) && x.split("/").includes("..")) return false;
     if (!/^\s*cd\s+\S+\s*&&/.test(String(command ?? ""))) return false;
     // (Only when the rest is joined by && and pipes alone, as Claude Code's uve reads the raw text: no ||, ;, newline or a
     // lone &, quoted or not.)
@@ -2178,10 +2198,10 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     const [h, ...rest] = read.cmds;
     if (!h || !rest.length || cdCmds.length !== 1 || cdCmds[0] !== h || h.top !== 0 || h.redirects.length) return false;
     const w = h.words;
-    if (w.length !== 2 || w[0].text !== "cd" || w[1].expand || w[1].subst || w[1].glob || w[1].tilde) return false;
+    if (w.length !== 2 || w[0].text !== "cd" || w[1].expand || w[1].subst || w[1].glob || (w[1].tilde && !homed(w[1]))) return false;
     const x = w[1].text;
-    if (x.startsWith("-") || !(x.startsWith("/") || x === "." || x === ".." || x.startsWith("./") || x.startsWith("../"))) return false;
-    if (!x.startsWith("/") && x.split("/").includes("..")) return false;
+    if (x.startsWith("-") || !(rooted(w[1]) || x === "." || x === ".." || x.startsWith("./") || x.startsWith("../"))) return false;
+    if (!rooted(w[1]) && x.split("/").includes("..")) return false;
     const to = fullPath(w[1], cwd);
     if (!insideWork(to, workdirs) || typeof real !== "function") return false;
     const canon = (p) => { try { return real(p) === p; } catch { return false; } };
@@ -2253,13 +2273,16 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     if (x.glob) { needFor(x.cmd, SHELL_EXPANSION); continue; }
     if (x.tildeUser) { needFor(x.cmd, TILDE_WHY); continue; }
     if (x.expand || !x.path) { needFor(x.cmd, VAR_UNCHECKED); continue; }
-    if (inScratch(x.path) || isPlan(x.path)) continue;
+    // (A target written with ~: where it lands is checked as that full path; one that lands inside still asks, as before,
+    // now naming the place. 2026-12-14.)
+    if (!x.tilde && (inScratch(x.path) || isPlan(x.path))) continue;
     const pw = pathWhy(x.path);
     if (pw.why === "protected") needFor(x.cmd, sensitiveWhy(pw.to || x.path, pw.to ? x.path : ""), true);
     else if (pw.why === "outside" && !String(x.raw || "").startsWith("~") && editOk(x.path)) continue;
     else if (pw.why === "outside") needFor(x.cmd, pw.to ? linkOutWhy(x.path, pw.to) : needsWhy(x.via === "tee" ? "tee in" : "Output redirection to", x.path, workdirs));
     else if (pw.why === "lost") needFor(x.cmd, "This command writes " + x.raw + ", a link that can't be followed.");
     else if (pw.why) needFor(x.cmd, VAR_UNCHECKED);
+    else if (x.tilde) needFor(x.cmd, tildeTargetWhy(x.via === "tee" ? "tee in" : "Output redirection to", x.path));
     else if (cloudDefault && !editOk(x.path)) {
       if (x.via === "tee") { cloudWrites.push(x.cmd); if (!partWhy.has(x.cmd)) partWhy.set(x.cmd, inWhy("tee in", x.path, workdirs)); }
       else needFor(x.cmd, inWhy("Output redirection to", x.path, workdirs));
@@ -2321,6 +2344,8 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
       }
       const odd = pathArgs(c, { cwd, home }).find((a) => a.computed || a.tildeUser || a.dotdot);
       if (odd) { needFor(c, odd.tildeUser ? TILDE_WHY : odd.dotdot ? globDotDotWhy(odd.p, " against the working directories") : runtimeTargetWhy(uname || name)); continue; }
+      // (A ~ that can't be placed, the command setting HOME itself or no home known: never a rule's to approve. 2026-12-14.)
+      if (!fc.sure && (readWords(c.words, { wrappers: true }) || []).slice(1).some((x) => x.tilde && !x.expand && !x.subst && !tildeOther(x) && !homed(x))) { needFor(c, VAR_UNCHECKED); continue; }
       if (fc.sure) {
         const bare = fc.paths.map((p) => p.replace(/\/\*$/, "")).filter((p) => !inScratch(p) && !isPlan(p));
         // (Only the scratch folder: Accept edits' own, as inside the project; otherwise a part as any command is.)

@@ -583,6 +583,12 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   const ownPlan = (full) => !!planF && full === planF && (typeof real !== "function" || (() => { try { return real(full) === full; } catch { return false; } })());
   const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(p) : p);
   const seenRaw = new Set();
+  const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
+  // (With the home folder, so a file command's ~/… and $HOME/… are the files they name: `cp x ~/.zshrc` as its full path. 2026-12-14.)
+  const read = readCommand(command, { cwd: from, home: home0 });
+  // (A target written $HOME/… that the command's reading placed, HOME not being set in it: checked below by its full path,
+  // and the outside-folder card names where it lands, not "could not be determined".)
+  const placedHome = new Set(read.writes.filter((w) => w.path && !w.expand && !w.glob && /^"?\$(HOME|\{HOME\})(\/|"?$)/.test(String(w.raw || ""))).map((w) => w.raw));
   for (const x of writeTargets(command).targets) {
     // After a cd in the same command, or with a variable in it, the name as written is checked (its folder is not known);
     // a full path, or one from ~, doesn't depend on a cd before it.
@@ -593,15 +599,13 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
     if (name && protectedFile(name)) { add(name, sensitiveWhy(asWritten || !deps || typeof deps.where !== "function" ? x.path : deps.where(p))); seenRaw.add(x.raw); }
     // (A target with a variable or a $(…) in it, whose folder can't be known: asked about, as Claude Code asks when it can't
     // tell where a redirect lands. Audit I33.)
-    else if (x.unsure && /[$`]/.test(String(x.path))) add(x.path, "The target of this write (" + x.path + ") could not be determined.");
+    else if (x.unsure && /[$`]/.test(String(x.path)) && !placedHome.has(x.raw)) add(x.path, "The target of this write (" + x.path + ") could not be determined.");
   }
   // THE FILE COMMANDS TOO (mkdir, touch, rm, rmdir, mv, cp, sed -i; the permission modes, 2026-11-09): a protected file or
   // folder one changes is asked about in every mode (Claude Code: writes to protected paths "are never auto-approved").
   // Each part from the folder it runs in (live test prep, 2026-11-10: `cd .husky && rm pre-commit` counted pre-commit from the
   // folder the command started in, so in Auto it ran without asking); where that folder can't be known (after a cd in a
   // subshell, a function or a $(…)), its names as written are checked, as for a redirection after a cd.
-  const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
-  const read = readCommand(command, { cwd: from });
   const parts = read.cmds;
   // (A file command that, from its own folder, changes only the chat's plan file: Claude Code's check after such a cd finds
   // the plan file there, which is no protected path.)
