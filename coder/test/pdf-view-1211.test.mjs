@@ -175,7 +175,10 @@ test("PV3 browser: a PDF chip in the box and on a sent message shows the real pa
     await p.press("#cdIn", "Enter");
     await p.waitForSelector(".cd-user-att .cd-file-chip");
     // (The message shows at once since 2026-12-12, while the chat redraws for the turn: click its chip once the turn is done.)
+    // (And once its last save has come back: the chat is drawn again then, which closes a preview. 2026-12-13.)
+    const lastSave = p.waitForResponse((r) => /\/local-save$/.test(r.url()) && !JSON.parse(r.request().postData() || "{}").partial, { timeout: 15000 });
     await p.waitForFunction(() => document.body.textContent.includes("added once."));
+    await lastSave; await new Promise((r) => setTimeout(r, 300));
     await p.click(".cd-user-att .cd-file-chip");
     await turnPages(p);
     assert.deepEqual(errors, []);

@@ -409,7 +409,8 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
   assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,900}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
   // What is saved: as the steps come and at the end, both through the two "kept" helpers.
-  assert.match(PAGE, /JSON\.stringify\(\{ partial: true, events: localEvsKept\(part\), title: firstTitle\(run\.text\) \}\)/);
+  // (2026-12-13: steps sent before with no answer seen go again marked `again`, so they are never stored twice.)
+  assert.match(PAGE, /JSON\.stringify\(\{ partial: true, events: localEvsKept\(part\), title: firstTitle\(run\.text\), \.\.\.\(again \? \{ again: true \} : \{\}\) \}\)/);
   assert.match(PAGE, /events: localEvsKept\(evs\), \.\.\.\(msgs \|\| on \? \{ messages: localMsgsKept\(msgs \|\| base\) \} : \{\}\)/);
   // The picture's small copy is put on the turn's own record, and back on a step shown from the server.
   assert.match(PAGE, /S\.localThumbs\.id === run\.id\) \{ const u = fresh\.find\(/);
@@ -418,7 +419,8 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.match(PAGE, /const own = !\(opts && \(opts\.slash \|\| typeof opts\.compact === 'string' \|\| opts\.auto\)\);/);
   assert.match(PAGE, /localSend\(text, \{ auto: true, shown: shown\.slice\(0, 300\) \}\)/, "a scheduled task's run (local-cron-1207)");
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
-  assert.match(PAGE, /setTimeout\(\(\) => localSend\(left, \{ auto: true, typed: true \}\), 0\)/);
+  // (2026-12-13: a message that waited goes out through localQueueGo, on screen or not: reliab-1213.)
+  assert.match(PAGE, /const left = localQueueLeft\(id\); if \(left\) localSend\(left, \{ auto: true, typed: true \}\);/);
   // The code check's fixes live inside the turn the app follows: rules saved as their steps come, for the turn's own chat;
   // a runner that died says so (not when Stop was pressed); a chat that is not on screen is sent in its task's mode.
   assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(run\.id, 'allow', e\.rule\);/);

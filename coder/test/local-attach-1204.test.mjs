@@ -322,10 +322,12 @@ test("LA7 in the page: a pasted picture and an attached file go with a local mes
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "attach1.png") });
     // Saved on Coder's server: the steps and the conversation, never a picture's bytes.
     await p.waitForFunction(() => true); await new Promise((r) => setTimeout(r, 400));
+    // (2026-12-13: the message is saved at once with the turn's first steps; the conversation with the turn's last save.)
     const saved = api.filter((x) => x[1].endsWith("/local-save")).map((x) => x[2]);
-    assert.equal(saved.length, 1);
-    assert.equal(/data:image/.test(saved[0]), false, "no picture in what is saved");
-    const sv = JSON.parse(saved[0]);
+    assert.equal(saved.filter((x) => !JSON.parse(x).partial).length, 1);
+    assert.equal(saved.some((x) => /data:image/.test(x)), false, "no picture in what is saved");
+    const sv = { events: saved.flatMap((x) => JSON.parse(x).events || []), messages: JSON.parse(saved.find((x) => !JSON.parse(x).partial)).messages };
+    assert.equal(sv.events.filter((e) => e.type === "user").length, 1, "the message is saved once");
     assert.deepEqual(sv.events.find((e) => e.type === "user").files, [{ id: "", name: "cart-spec.md", size: 31 }]);
     assert.equal(sv.events.find((e) => e.type === "user").images, 1);
     assert.match(sv.messages[0].content, /\[No longer attached: read the file again to see it\.\]$/); assert.equal(sv.messages[0].images, undefined);
