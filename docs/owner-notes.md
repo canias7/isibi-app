@@ -61,7 +61,9 @@ runner with a pretend model (no AI call), for the commands in the table with Bas
 own rule, and in Plan, plus `cp`, `mkdir` and `touch` staying as they were. 6 of the 11 failed before the change (the
 ones about what changed) and all 11 pass after. Four older tests said `mv` runs by itself; they now say it asks
 (`permissions.test.mjs` CD307, `pass8.test.mjs` CD411, `bash-final.test.mjs` CD337, `tilde-paths-1214.test.mjs` TP3).
-TESTCOUNTS
+The 41 test files that use the command check (the new one and the four above among them): 388 tests, 388 passed,
+none failed, none skipped, on the first try. The whole `npm test` was not finished here: the machine was too busy with
+other helpers' runs, so it is left to the deploy's run on GitHub.
 
 Not tried live in the desktop app by me (a helper cannot open it): please try `mv a.txt b.txt` with Bash on Always
 allow. Not deployed, not merged to `main`: it is on the branch `helper-mvask-1214`.
