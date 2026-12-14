@@ -76,8 +76,12 @@ Git Credential Manager's sign-in window (`GCM_INTERACTIVE=never`, no terminal pr
 also set `credential.helper` to nothing). A failed clone now says what happened: git missing, GitHub refused, or git's
 own reason.
 
-Licence: Git and Git for Windows are GPLv2. The Windows app ships `THIRD-PARTY-NOTICES.txt` (the release, its licence,
-links to the exact source) next to MinGit's own `LICENSE.txt` (`resources/git/LICENSE.txt`).
+Licence: Git and Git for Windows are GPLv2 (with GPL-3.0 and LGPL parts inside MinGit). Since 2026-12-14 we host the
+complete corresponding source ourselves: `mingit-sources.json` pins one source package per package in MinGit's
+`etc/package-versions.txt`, the publish job uploads them once per MinGit version to the release `mingit-source-<version>`
+(`fetch-mingit-source.js`, SHA-256 checked), and gofarther.dev/download/git-source lists them with the written offer
+(support@gofarther.dev). Both desktop apps ship `THIRD-PARTY-NOTICES.txt` (every package and program the app carries;
+made by `node make-notices.mjs` in `coder/`) next to MinGit's own licence files. The inventory: `docs/licenses.md`.
 
 ## Automatic updates (2026-12-03)
 

@@ -202,7 +202,8 @@ test("BG14 the workflow fetches it on Windows only; the Windows app carries it a
   assert.match(pkg.scripts["dist:win"], /node fetch-mingit\.js && electron-builder --win/);
   assert.doesNotMatch(pkg.scripts["dist:mac"], /mingit/i);
   assert.deepEqual(pkg.build.win.extraResources.find((x) => x.from === "mingit/x64"), { from: "mingit/x64", to: "git", filter: ["**/*"] });
-  assert.ok(pkg.build.win.extraResources.some((x) => x.from === "THIRD-PARTY-NOTICES.txt"));
+  // (Since 2026-12-14 the notices file lists everything the app ships, so both apps carry it: the shared list.)
+  assert.ok(pkg.build.extraResources.some((x) => x.from === "THIRD-PARTY-NOTICES.txt"));
   assert.equal(pkg.build.extraResources.some((x) => /mingit/i.test(x.from)), false, "not in the shared list");
   assert.equal(JSON.stringify(pkg.build.mac).includes("mingit"), false);
   assert.ok(pkg.build.files.includes("git-path.js"));

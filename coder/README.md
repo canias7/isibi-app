@@ -25,6 +25,8 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-remote.mjs` | Remote Control (2026-12-10): a chat running in the desktop app, watched and driven from the phone app; the desktop calls out, nothing listens |
 | `src/coder-ghlocal.mjs` | GitHub automation for local GitHub chats (2026-12-10): Auto-fix, `@coder` on a pull request, code review and tasks started by a GitHub event; GitHub is written to from the Worker, the AI work happens on the computer |
 | `src/coder-desktop-dl.mjs`, `src/coder-downloads.mjs` | The desktop app's downloads from gofarther.dev (`/download`) |
+| `src/coder-git-source.mjs` | The source of the Git the Windows app carries (`/download/git-source`, list and written offer; files from the release `mingit-source-<version>`; see `docs/licenses.md`) |
+| `make-notices.mjs` | Writes the third-party notices for the desktop apps, the phone apps and the page from the lockfiles (`--check` only checks) |
 | `src/coder-legal.mjs` | The public Privacy Policy and Terms pages (`/privacy`, `/terms`) |
 | `src/coder-artifact*.mjs`, `src/coder-page-*.mjs`, `src/coder-page-types/` | Pages (artifacts): stored, shared, their data, comments and types |
 | `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Plugins, saved skills and plugin marketplaces |
@@ -3800,6 +3802,12 @@ publish the links fall back to the GitHub release. The in-app updater still read
 (`desktop/git-path.js`; details in `desktop/README.md`, "Git, shipped with the Windows app"). Git for Windows is GPLv2:
 the app ships `desktop/THIRD-PARTY-NOTICES.txt` with the release, its licence and links to its exact source, and MinGit's
 own `LICENSE.txt`.
+
+
+**The source of the Git in the Windows app (2026-12-14).** `/download/git-source` lists the complete corresponding source of
+the MinGit the Windows app carries (one file per source package, from `coder/desktop/mingit-sources.json`) and the
+written offer; `/download/git-source/<file>` redirects to that file in the release `mingit-source-<version>`, which the
+publish job fills once per MinGit version. Licences and the inventory: `docs/licenses.md`.
 
 ## Setting up Google / GitHub / Apple sign-in (2026-12-11)
 

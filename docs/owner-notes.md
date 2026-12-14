@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Licences: we now host Git's source ourselves, and every app lists what it includes
+
+You plan to charge for Coder. The git in the Windows app is under the GPL, and for a paid product a link to someone else's
+copy of its source isn't enough. Your decision, built:
+
+- **Git's source, from us.** gofarther.dev/download/git-source lists the complete source of the git the Windows app
+  carries: 50 files (703 MB), one for each of the 61 parts inside it, exactly the versions we ship, each checked against
+  its fingerprint. The files go up to our own GitHub page the next time you press "build desktop apps" with "publish"
+  ticked (only once per git version; later builds skip it). Until then the page lists them and links to where they come from.
+- **Written offer as a backup**: anyone can ask for the source for three years, by writing to support@gofarther.dev.
+  **That mailbox needs to exist.**
+- **Every app now lists what it includes**: both desktop apps (before, only Windows, and only git), both phone apps
+  (before, nothing), and the page (gofarther.dev/third-party-notices.txt). The test suite fails if a new package is added
+  without updating the list.
+- **The full inventory** is in `docs/licenses.md` (plain English, a table per app, and what to do before charging).
+  Almost everything is permissive (MIT and similar). The only strong copyleft is the git in the Windows app, now handled.
+  It is not legal advice: a lawyer should look at it before you charge.
+- Nothing was uploaded or deployed; no workflow was pressed.
+
 ## 2026-12-14: Bundled git: one old check fixed so the deploy passes
 
 - An old test (LB1) checks that the desktop app starts Coder's runner as its own program; a new comment had pushed that line out of the test's reach. The comment now sits above the line. Nothing works differently.
@@ -5346,6 +5365,7 @@ One more pass over scheduling, behind the scenes only, so the Schedule page can 
   3. Press Approve, then Continue with email with the test account's address, tick the human check and type Linear's code.
   4. Tell me, and I'll check it shows ✓ with its tools.
 - **Change the test account's password (added 2026-11-11):** it was in the chat.
+- **Before charging for Coder (added 2026-12-14, docs/licenses.md):** create the support@gofarther.dev mailbox (the written offer for git's source names it); press "build desktop apps" with publish once so git's source goes up; have a lawyer look at docs/licenses.md.
 - Only when you want the apps in the stores (added 2026-11-07): an Apple Developer account ($99 a year) and a Google Play Console account ($25 once).
 
 - **To go over later (your word, 2026-11-15: "this is something we are gonna go over later on, note it"): permission rules.** In Coder they're kept on our server, one list per repository, opened from the gear menu (or /permissions for the mode). In Claude Code they live in settings files (yours, and the project's .claude/settings.json). We'll decide together how ours should work.

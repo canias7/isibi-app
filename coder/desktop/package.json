@@ -59,6 +59,10 @@
         "filter": [
           "launcher.js"
         ]
+      },
+      {
+        "from": "THIRD-PARTY-NOTICES.txt",
+        "to": "THIRD-PARTY-NOTICES.txt"
       }
     ],
     "files": [
@@ -135,10 +139,6 @@
           "filter": [
             "**/*"
           ]
-        },
-        {
-          "from": "THIRD-PARTY-NOTICES.txt",
-          "to": "THIRD-PARTY-NOTICES.txt"
         }
       ]
     },

@@ -1,0 +1,636 @@
+{
+  "_about": "THE COMPLETE CORRESPONDING SOURCE OF THE MINGIT THE WINDOWS APP CARRIES (owner, 2026-12-14). One entry per source package: every package listed in MinGit's own etc/package-versions.txt is covered by exactly one entry. packageVersions is that list as MinGit has it (duplicates removed) (see docs/licenses.md); fetch-mingit-source.js downloads each file from 'from', refuses any other bytes than 'sha256', and the desktop build attaches them to the GitHub release named by 'release'; gofarther.dev/download/git-source lists them.",
+  "mingit": {
+    "version": "2.56.1.2",
+    "tag": "v2.56.1.windows.2",
+    "file": "MinGit-2.56.1.2-64-bit.zip",
+    "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28"
+  },
+  "release": "mingit-source-2.56.1.2",
+  "packageVersions": [
+    "gawk 5.4.2-1",
+    "coreutils 9.0-1",
+    "diffutils 3.12-1",
+    "findutils 4.11.0-2",
+    "gcc-libs 16.2.0-1",
+    "gmp 6.3.0-2",
+    "grep 1~3.12-1",
+    "heimdal-libs 7.8.0-9",
+    "libcbor 0.15.0-1",
+    "libfido2 1.17.0-3",
+    "libiconv 1.19.1-1",
+    "libintl 0.22.5-1",
+    "libopenssl 4.1.0-1",
+    "libpcre2_8 10.49-1",
+    "libreadline 8.3.006-2",
+    "libsqlite 3.54.1-1",
+    "libxcrypt 4.5.2-1",
+    "mingw-w64-ucrt-x86_64-brotli 1.2.1-1",
+    "mingw-w64-ucrt-x86_64-ca-certificates 20261123-1",
+    "mingw-w64-ucrt-x86_64-cc-libs 16.2.0-7",
+    "mingw-w64-ucrt-x86_64-curl-winssl 8.23.0-3",
+    "mingw-w64-ucrt-x86_64-curl-openssl-alternate 8.23.0-3",
+    "mingw-w64-ucrt-x86_64-docx2txt-rs 0.2.0-3",
+    "mingw-w64-ucrt-x86_64-expat 2.11.0-1",
+    "mingw-w64-ucrt-x86_64-gettext-runtime 1.0-1",
+    "mingw-w64-ucrt-x86_64-git 2.56.1.2-1",
+    "mingw-w64-ucrt-x86_64-git-credential-manager 3.1.0-1",
+    "mingw-w64-ucrt-x86_64-git-credential-wincred 2.56.1.2-1",
+    "mingw-w64-ucrt-x86_64-git-extra 1.1.729.489bfc71c-1",
+    "mingw-w64-ucrt-x86_64-git-for-windows-addons 2.56.1.2-1",
+    "mingw-w64-ucrt-x86_64-git-gui 2.56.1.2-1",
+    "mingw-w64-ucrt-x86_64-git-perl 2.56.1.2-1",
+    "mingw-w64-ucrt-x86_64-git-send-email 2.56.1.2-1",
+    "mingw-w64-ucrt-x86_64-git-subtree 2.56.1.2-1",
+    "mingw-w64-ucrt-x86_64-gitk 2.56.1.2-1",
+    "mingw-w64-ucrt-x86_64-libffi 3.8.2-1",
+    "mingw-w64-ucrt-x86_64-libgcc 16.2.0-7",
+    "mingw-w64-ucrt-x86_64-libiconv 1.19.1-1",
+    "mingw-w64-ucrt-x86_64-libidn2 2.3.8-5",
+    "mingw-w64-ucrt-x86_64-libpsl 0.21.5-3",
+    "mingw-w64-ucrt-x86_64-libssh2-wincng 1.11.1-4",
+    "mingw-w64-ucrt-x86_64-libstdc++ 16.2.0-7",
+    "mingw-w64-ucrt-x86_64-libtasn1 4.21.0-2",
+    "mingw-w64-ucrt-x86_64-libunistring 1.5-1",
+    "mingw-w64-ucrt-x86_64-libwinpthread 14.0.0.r757.g7dceb7d77-1",
+    "mingw-w64-ucrt-x86_64-nghttp2 1.71.0-1",
+    "mingw-w64-ucrt-x86_64-openssl 4.1.0-1",
+    "mingw-w64-ucrt-x86_64-pcre2 10.49-2",
+    "mingw-w64-ucrt-x86_64-zlib 1.4-2",
+    "mingw-w64-ucrt-x86_64-zstd 1.6.0-1",
+    "mpfr 4.2.2-1",
+    "msys2-runtime 3.6.12-1",
+    "ncurses 6.6-2",
+    "openssh 10.6p2-2",
+    "openssl 4.1.0-1",
+    "sed 4.10-1",
+    "bash 5.3.020-1",
+    "zlib 1.4-1",
+    "filesystem 2026.10.18-3",
+    "dash 0.5.13.6-1",
+    "rebase 4.6.6-1"
+  ],
+  "sources": [
+    {
+      "file": "bash-5.3.020-1.src.tar.gz",
+      "from": "https://github.com/git-for-windows/pacman-repo/releases/download/2026-10-27T20-52-36.106406400Z/bash-5.3.020-1.src.tar.gz",
+      "sha256": "ec6153ecd175f257985af2a621dc17147eb03ecccbe7ea1dfcffc5f9759dad48",
+      "size": 11378461,
+      "license": "GPL",
+      "builtBy": "Git for Windows",
+      "packages": [
+        "bash 5.3.020-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-curl-8.23.0-3.src.tar.gz",
+      "from": "https://github.com/git-for-windows/pacman-repo/releases/download/2026-11-23T22-06-41.807672500Z/mingw-w64-curl-8.23.0-3.src.tar.gz",
+      "sha256": "1e6bfae85f954d1507f21b51e4880a81c4b272fe166862f9f70ed3469b38ab64",
+      "size": 3461324,
+      "license": "MIT",
+      "builtBy": "Git for Windows",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-curl-openssl-alternate 8.23.0-3",
+        "mingw-w64-ucrt-x86_64-curl-winssl 8.23.0-3"
+      ]
+    },
+    {
+      "file": "mingw-w64-git-2.56.1.2-1.src.tar.gz",
+      "from": "https://github.com/git-for-windows/pacman-repo/releases/download/2026-11-30T18-15-02.211139000Z/mingw-w64-git-2.56.1.2-1.src.tar.gz",
+      "sha256": "df3090792975f59fe4ae8c1badb36c981c5716f265ff69ab618c27b07c62a507",
+      "size": 13109079,
+      "license": "GPL2",
+      "builtBy": "Git for Windows",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-git 2.56.1.2-1",
+        "mingw-w64-ucrt-x86_64-git-credential-wincred 2.56.1.2-1",
+        "mingw-w64-ucrt-x86_64-git-for-windows-addons 2.56.1.2-1",
+        "mingw-w64-ucrt-x86_64-git-gui 2.56.1.2-1",
+        "mingw-w64-ucrt-x86_64-git-perl 2.56.1.2-1",
+        "mingw-w64-ucrt-x86_64-git-send-email 2.56.1.2-1",
+        "mingw-w64-ucrt-x86_64-git-subtree 2.56.1.2-1",
+        "mingw-w64-ucrt-x86_64-gitk 2.56.1.2-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-git-credential-manager-3.1.0-1.src.tar.gz",
+      "from": "https://github.com/git-for-windows/pacman-repo/releases/download/2026-11-24T23-44-49.740708500Z/mingw-w64-git-credential-manager-3.1.0-1.src.tar.gz",
+      "sha256": "71010b332b0e1fd82752490d776fe03473cb29fea98fb40eb8317619e60a425b",
+      "size": 26053681,
+      "license": "MIT",
+      "builtBy": "Git for Windows",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-git-credential-manager 3.1.0-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-git-extra-1.1.729.489bfc71c-1.src.tar.gz",
+      "from": "https://github.com/git-for-windows/pacman-repo/releases/download/2026-11-30T14-08-43.494259200Z/mingw-w64-git-extra-1.1.729.489bfc71c-1.src.tar.gz",
+      "sha256": "4826ae4d1fec4ca3d4a6f19d2a1a6742eb4849c57c5bcf4f53ab7c335e5ea0a9",
+      "size": 55092,
+      "license": "GPL",
+      "builtBy": "Git for Windows",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-git-extra 1.1.729.489bfc71c-1"
+      ]
+    },
+    {
+      "file": "msys2-runtime-3.6.12-1.src.tar.gz",
+      "from": "https://github.com/git-for-windows/pacman-repo/releases/download/2026-11-13T16-04-19.968870900Z/msys2-runtime-3.6.12-1.src.tar.gz",
+      "sha256": "f17036958ad58045b41c8a001f6a069d32a8f79f940585093128f97e2ea1e195",
+      "size": 148274946,
+      "license": "GPL",
+      "builtBy": "Git for Windows",
+      "packages": [
+        "msys2-runtime 3.6.12-1"
+      ]
+    },
+    {
+      "file": "coreutils-9.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/coreutils-9.0-1.src.tar.zst",
+      "sha256": "bddbcc39a8f08539f0ae34e37136155e79e2f2301c59d21239cf448a19b96fa5",
+      "size": 5738440,
+      "license": "GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "coreutils 9.0-1"
+      ]
+    },
+    {
+      "file": "dash-0.5.13.6-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/dash-0.5.13.6-1.src.tar.zst",
+      "sha256": "d3f2340d954a7c321205eeecae7c05c8276eb97facbe9bf249418c180b305aed",
+      "size": 262820,
+      "license": "BSD-3-Clause AND GPL-2.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "dash 0.5.13.6-1"
+      ]
+    },
+    {
+      "file": "diffutils-3.12-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/diffutils-3.12-1.src.tar.zst",
+      "sha256": "474c4a3528a2afbb8d9608c65ad1bdbbd81ff42c143a438d7d56272a61b1bfac",
+      "size": 1941123,
+      "license": "GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "diffutils 3.12-1"
+      ]
+    },
+    {
+      "file": "filesystem-2026.10.18-3.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/filesystem-2026.10.18-3.src.tar.zst",
+      "sha256": "3f3978e59cebba639ff73db2ba288e74754fd0226388b2d22ecf673abec577ae",
+      "size": 93173,
+      "license": "BSD-3-Clause",
+      "builtBy": "MSYS2",
+      "packages": [
+        "filesystem 2026.10.18-3"
+      ]
+    },
+    {
+      "file": "findutils-4.11.0-2.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/findutils-4.11.0-2.src.tar.zst",
+      "sha256": "92edf442f61f8873318811a688ba327a0d2878a63a9ed21992b5cce12b0ae146",
+      "size": 2454027,
+      "license": "GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "findutils 4.11.0-2"
+      ]
+    },
+    {
+      "file": "gawk-5.4.2-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/gawk-5.4.2-1.src.tar.zst",
+      "sha256": "761c111374c9eb08c6e94174d69e0998947a5456afbd7c8c8769d6d0364bc0db",
+      "size": 6890663,
+      "license": "GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "gawk 5.4.2-1"
+      ]
+    },
+    {
+      "file": "gcc-16.2.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/gcc-16.2.0-1.src.tar.zst",
+      "sha256": "19c927f27da78aad25a449a4e6e3bfe8650541cc09ac2e701a4ec4d7e61137b9",
+      "size": 107239619,
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1 AND GFDL-1.3-or-later; LGPL-2.1-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1 AND GFDL-1.3-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "gcc-libs 16.2.0-1"
+      ]
+    },
+    {
+      "file": "gettext-0.22.5-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/gettext-0.22.5-1.src.tar.zst",
+      "sha256": "e07a0b3e6716aae86dc0edd2dcdc8864731d56051345592b53659a3840ccfbd8",
+      "size": 21732949,
+      "license": "GPL",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libintl 0.22.5-1"
+      ]
+    },
+    {
+      "file": "gmp-6.3.0-2.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/gmp-6.3.0-2.src.tar.zst",
+      "sha256": "02356ca25ce362edb883ce7c060050de2cec5f2b1227a1c56ef7c0a0f99ff667",
+      "size": 2096699,
+      "license": "LGPL3",
+      "builtBy": "MSYS2",
+      "packages": [
+        "gmp 6.3.0-2"
+      ]
+    },
+    {
+      "file": "grep-1~3.12-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/grep-1~3.12-1.src.tar.zst",
+      "sha256": "731926123f2e03d02f25cdc73a19aff6cef96e201b27ea1902fb361de00fec11",
+      "size": 1930441,
+      "license": "GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "grep 1~3.12-1"
+      ]
+    },
+    {
+      "file": "heimdal-7.8.0-9.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/heimdal-7.8.0-9.src.tar.zst",
+      "sha256": "6ec59cec9b584e8654bdd42335015e0cf8866bdf626d2d041815a10beaa26838",
+      "size": 9898510,
+      "license": "LicenseRef-Heimdal",
+      "builtBy": "MSYS2",
+      "packages": [
+        "heimdal-libs 7.8.0-9"
+      ]
+    },
+    {
+      "file": "libcbor-0.15.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/libcbor-0.15.0-1.src.tar.zst",
+      "sha256": "db93f7e3d454f7f893130243d814132dae279a55268611c6b9fb69b220c751ff",
+      "size": 394192,
+      "license": "MIT",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libcbor 0.15.0-1"
+      ]
+    },
+    {
+      "file": "libfido2-1.17.0-3.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/libfido2-1.17.0-3.src.tar.zst",
+      "sha256": "a38301f72ffce50c7e5cb604e174faf13bde7ad4fca82fb25de47dcd8326a412",
+      "size": 716827,
+      "license": "BSD-2-Clause",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libfido2 1.17.0-3"
+      ]
+    },
+    {
+      "file": "libiconv-1.19.1-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/libiconv-1.19.1-1.src.tar.zst",
+      "sha256": "215b4b911198803ca9488e46c286501d3f5f5bb84099a35d4a51f7a2847be0e0",
+      "size": 5110064,
+      "license": "GPL-3.0-only AND LGPL-2.1-only",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libiconv 1.19.1-1"
+      ]
+    },
+    {
+      "file": "libxcrypt-4.5.2-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/libxcrypt-4.5.2-1.src.tar.zst",
+      "sha256": "dc3e44cea067417ff61c25c981d7d58bb0f343b824ba10fd2a0a3b8badc55746",
+      "size": 672527,
+      "license": "LGPL-2.1-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libxcrypt 4.5.2-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-brotli-1.2.1-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-brotli-1.2.1-1.src.tar.zst",
+      "sha256": "3dfc69b88a111ef4809928e81d4cb650ea9c7ba5da4ebd1bf28d6effdeeb6bd6",
+      "size": 645162,
+      "license": "MIT",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-brotli 1.2.1-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-ca-certificates-20261123-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-ca-certificates-20261123-1.src.tar.zst",
+      "sha256": "f05f6e61d31c82b11ae549e9ef7507946412501e565e2a2ae509366fc62f0917",
+      "size": 281126,
+      "license": "MPL; GPL",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-ca-certificates 20261123-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-docx2txt-rs-0.2.0-3.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-docx2txt-rs-0.2.0-3.src.tar.zst",
+      "sha256": "9ce4c56ffa29b56269dc3c7df79baf80903183e02f8690e6be2c59abd67ec7a0",
+      "size": 53696,
+      "license": "GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-docx2txt-rs 0.2.0-3"
+      ]
+    },
+    {
+      "file": "mingw-w64-expat-2.11.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-expat-2.11.0-1.src.tar.zst",
+      "sha256": "afc302f73fc25cde665ba49ab43f266d7943a86f57016bb7ac52e42548aca8ec",
+      "size": 562497,
+      "license": "MIT",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-expat 2.11.0-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-gcc-16.2.0-7.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-gcc-16.2.0-7.src.tar.zst",
+      "sha256": "bdd1b2cd820cd67d38b42a174180bdd589b80b97af1a8b042d6c4da9176bac93",
+      "size": 107231432,
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1 AND GFDL-1.3-or-later; GPL-3.0-or-later; LGPL-2.1-or-later AND GFDL-1.2-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-cc-libs 16.2.0-7",
+        "mingw-w64-ucrt-x86_64-libgcc 16.2.0-7",
+        "mingw-w64-ucrt-x86_64-libstdc++ 16.2.0-7"
+      ]
+    },
+    {
+      "file": "mingw-w64-gettext-1.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-gettext-1.0-1.src.tar.zst",
+      "sha256": "cca0d0c8f60353faccc5ad40405240014e4a7ccc8b1c6ca9f4626aef3097d26e",
+      "size": 10267655,
+      "license": "GPL-3.0-or-later AND LGPL-2.1-or-later; GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-gettext-runtime 1.0-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-libffi-3.8.2-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-libffi-3.8.2-1.src.tar.zst",
+      "sha256": "50461fd8250699079f5a18ba8fb86a2bfd4f0e131c6f31a1d55269501e951700",
+      "size": 1677747,
+      "license": "MIT",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-libffi 3.8.2-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-libiconv-1.19.1-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-libiconv-1.19.1-1.src.tar.zst",
+      "sha256": "ed46bb1b524ad9bd9d843091bf7b18ab23e5cd21fef6de743c8c943bdc11dabe",
+      "size": 5104269,
+      "license": "GPL-3.0-or-later; LGPL-2.1-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-libiconv 1.19.1-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-libidn2-2.3.8-5.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-libidn2-2.3.8-5.src.tar.zst",
+      "sha256": "0d8c964fc0a203bd982070c736e0fad9ca53db409c95e215b907f8a384d2e3ec",
+      "size": 2147264,
+      "license": "GPL-2.0-or-later; LGPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-libidn2 2.3.8-5"
+      ]
+    },
+    {
+      "file": "mingw-w64-libpsl-0.21.5-3.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-libpsl-0.21.5-3.src.tar.zst",
+      "sha256": "102b4ab4c60322162e808c5c81f545438c346c659e8fb63e0851066f07a0e76b",
+      "size": 6829368,
+      "license": "MIT",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-libpsl 0.21.5-3"
+      ]
+    },
+    {
+      "file": "mingw-w64-libssh2-1.11.1-4.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-libssh2-1.11.1-4.src.tar.zst",
+      "sha256": "454e838ede47a28229f32ec41f0a95ad39c328b4a1ca4ddd9af418a2200652c7",
+      "size": 1094642,
+      "license": "BSD-3-Clause",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-libssh2-wincng 1.11.1-4"
+      ]
+    },
+    {
+      "file": "mingw-w64-libtasn1-4.21.0-2.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-libtasn1-4.21.0-2.src.tar.zst",
+      "sha256": "05f997ad59b7416a575be33e7cd5b1a1d0d46b4cb2872fc1eb4ce5eaf92ec324",
+      "size": 1732412,
+      "license": "GPL-3.0-or-later AND LGPL-2.1-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-libtasn1 4.21.0-2"
+      ]
+    },
+    {
+      "file": "mingw-w64-libunistring-1.5-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-libunistring-1.5-1.src.tar.zst",
+      "sha256": "fb3b29814966cc85ae2e44a4e66f59336d38fa597f3262de960d20e3984756ea",
+      "size": 4869845,
+      "license": "LGPL-3.0-or-later OR GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-libunistring 1.5-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-nghttp2-1.71.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-nghttp2-1.71.0-1.src.tar.zst",
+      "sha256": "6a68db57bd52eb46c5710af2edf25fef301a8a5a8ce808347cc9d916012ed47f",
+      "size": 1998079,
+      "license": "MIT",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-nghttp2 1.71.0-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-openssl-4.1.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-openssl-4.1.0-1.src.tar.zst",
+      "sha256": "bff1d415a5919720d844a28fabf04de182e802a6afae5aada4cf836ba84af9ce",
+      "size": 55635992,
+      "license": "Apache-2.0",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-openssl 4.1.0-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-pcre2-10.49-2.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-pcre2-10.49-2.src.tar.zst",
+      "sha256": "a0834cd8808867aaa3d0065eefcb12a2be09735a6c398c3da9301187e8517ead",
+      "size": 2184385,
+      "license": "BSD-3-Clause",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-pcre2 10.49-2"
+      ]
+    },
+    {
+      "file": "mingw-w64-winpthreads-14.0.0.r757.g7dceb7d77-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-winpthreads-14.0.0.r757.g7dceb7d77-1.src.tar.zst",
+      "sha256": "1391450dcf760664ff80cfcf648149634cf92dc36fab4a49fde97ee28cf64ae8",
+      "size": 62945586,
+      "license": "MIT AND BSD-3-Clause",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-libwinpthread 14.0.0.r757.g7dceb7d77-1"
+      ]
+    },
+    {
+      "file": "mingw-w64-zlib-1.4-2.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-zlib-1.4-2.src.tar.zst",
+      "sha256": "28415621a0f6c16bc20b0ce50cd1ae3632dd9f27bdc5776ab3ec18e8d2f00dcd",
+      "size": 1324155,
+      "license": "Zlib",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-zlib 1.4-2"
+      ]
+    },
+    {
+      "file": "mingw-w64-zstd-1.6.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/mingw/sources/mingw-w64-zstd-1.6.0-1.src.tar.zst",
+      "sha256": "cbb7c46ed61864321b58e272f7330d8c9926d19697d79398d24c91c05e8d459d",
+      "size": 2530643,
+      "license": "BSD-3-Clause OR GPL-2.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mingw-w64-ucrt-x86_64-zstd 1.6.0-1"
+      ]
+    },
+    {
+      "file": "mpfr-4.2.2-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/mpfr-4.2.2-1.src.tar.zst",
+      "sha256": "e0c56e3af3819471e74dd37e32660e4eb8f58761c4d214dabd2d62f57c548869",
+      "size": 1507563,
+      "license": "LGPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "mpfr 4.2.2-1"
+      ]
+    },
+    {
+      "file": "ncurses-6.6-2.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/ncurses-6.6-2.src.tar.zst",
+      "sha256": "f5df12bd297e6b6930e2aa68e8014347b2193592645d93acce6774e05cbf15e6",
+      "size": 3785750,
+      "license": "MIT",
+      "builtBy": "MSYS2",
+      "packages": [
+        "ncurses 6.6-2"
+      ]
+    },
+    {
+      "file": "openssh-10.6p2-2.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/openssh-10.6p2-2.src.tar.zst",
+      "sha256": "49275e735983e902724cdb9be7a21c7e77cf548fdb5a44326873eb0994eafa76",
+      "size": 2354719,
+      "license": "LicenseRef-OpenSSH",
+      "builtBy": "MSYS2",
+      "packages": [
+        "openssh 10.6p2-2"
+      ]
+    },
+    {
+      "file": "openssl-4.1.0-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/openssl-4.1.0-1.src.tar.zst",
+      "sha256": "1c8ef9b6efa27b2336059a18d4b8291c1224f30a0e9e6b4be69304061c2e1a65",
+      "size": 55630351,
+      "license": "Apache-2.0",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libopenssl 4.1.0-1",
+        "openssl 4.1.0-1"
+      ]
+    },
+    {
+      "file": "pcre2-10.49-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/pcre2-10.49-1.src.tar.zst",
+      "sha256": "2ea315e233443321a6581ddaefc057289f91fdd4b396c1d0dffae5320e064e4b",
+      "size": 2183626,
+      "license": "BSD-3-Clause WITH PCRE2-exception",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libpcre2_8 10.49-1"
+      ]
+    },
+    {
+      "file": "readline-8.3.006-2.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/readline-8.3.006-2.src.tar.zst",
+      "sha256": "baca6acfecb24eb630f593d5cd59dd14b37114b745a70ed9ff977980a416d716",
+      "size": 3358072,
+      "license": "GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libreadline 8.3.006-2"
+      ]
+    },
+    {
+      "file": "rebase-4.6.6-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/rebase-4.6.6-1.src.tar.zst",
+      "sha256": "07a2279dc13801718bf9371e089b70aad163f1b6eda2142309e2a9acc3faf26b",
+      "size": 347029,
+      "license": "LicenseRef-Cygwin-rebase",
+      "builtBy": "MSYS2",
+      "packages": [
+        "rebase 4.6.6-1"
+      ]
+    },
+    {
+      "file": "sed-4.10-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/sed-4.10-1.src.tar.zst",
+      "sha256": "e185f0f687e418979dda82cae8643b2998c1341628e7ce85b1a6f54d63186efc",
+      "size": 1735732,
+      "license": "GPL-3.0-or-later",
+      "builtBy": "MSYS2",
+      "packages": [
+        "sed 4.10-1"
+      ]
+    },
+    {
+      "file": "sqlite-3.54.1-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/sqlite-3.54.1-1.src.tar.zst",
+      "sha256": "386fa610bb4e4b1ea934fe25e2ab99c1059e5eb5f7cd0a08bd0428d930e3cf36",
+      "size": 25799983,
+      "license": "LicenseRef-Sqlite",
+      "builtBy": "MSYS2",
+      "packages": [
+        "libsqlite 3.54.1-1"
+      ]
+    },
+    {
+      "file": "zlib-1.4-1.src.tar.zst",
+      "from": "https://repo.msys2.org/msys/sources/zlib-1.4-1.src.tar.zst",
+      "sha256": "5c1d02fab7856be5df5e13c8397f215c19d80b6afa125a627f11993d2a84d730",
+      "size": 1322778,
+      "license": "Zlib",
+      "builtBy": "MSYS2",
+      "packages": [
+        "zlib 1.4-1"
+      ]
+    }
+  ]
+}
