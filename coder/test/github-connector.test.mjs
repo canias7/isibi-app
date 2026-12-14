@@ -1,5 +1,5 @@
 // THE BUILT-IN GITHUB CONNECTOR (the owner, 2026-11-24, approved mockup): Coder's GitHub tools left the Tools page and are
-// shown as a connector, GitHub, on the Connectors page: Built in, Connected as <login>, a panel with each tool's choice.
+// shown as a connector, GitHub, on the Connectors page: Web (Built in until 2026-12-14), Connected as <login>, a panel with each tool's choice.
 // Rules may name the tools as mcp__github__<tool>, mcp__github or mcp__github__*, and by their bare names as before. Their
 // names sent to Grok stay Coder's own. No model calls: the loop runs on a stub; the page's API is the Worker's own code.
 import { test } from "node:test";
@@ -141,7 +141,7 @@ const openConnectors = async (page) => {
 };
 const skip = !chromium && "playwright not installed";
 
-test("GH5 page: the GitHub row (Built in, Connected as ana), its panel, a choice saved and still there after a reload", { skip }, async () => {
+test("GH5 page: the GitHub row (Web, Connected as ana), its panel, a choice saved and still there after a reload", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const store = { choices: { "auto-fix": "deny" }, posts: [] };
@@ -150,7 +150,7 @@ test("GH5 page: the GitHub row (Built in, Connected as ana), its panel, a choice
     const row = page.locator('.cx-row[data-row="github"]');
     await row.waitFor();
     assert.match(await row.textContent(), /GitHub/);
-    assert.equal((await row.locator(".cx-tcol").textContent()).trim(), "Built in");
+    assert.equal((await row.locator(".cx-tcol").textContent()).trim(), "Web", "Web since 2026-12-14 (was Built in)");
     assert.equal((await row.locator(".cx-conn").textContent()).trim(), "Connected");
     assert.match(await row.locator(".cx-ghstat").textContent(), /as ana/);
     assert.equal(await row.locator("svg path").count(), 1, "the GitHub mark");

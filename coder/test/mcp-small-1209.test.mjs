@@ -215,10 +215,11 @@ test("MS5 the Connectors page: Import from another app's settings", skip, async 
         const { ctx, p, errors } = await site(browser, run.handler, { dark });
         await openChat(p);
         await p.evaluate(() => { history.pushState(null, '', '/plugins/connectors'); dispatchEvent(new PopStateEvent('popstate')); });
-        await p.waitForSelector('.cx-lm-head [data-act="limport"]', { timeout: 15000 });
-        await p.waitForSelector(".cx-lm .cx-row[data-lrow]", { timeout: 15000 });
-        if (!dark) await shot(p, "mcp-import-button-1209-light.png", ".cx-lm-head");
-        await p.click('[data-act="limport"]');
+        // (2026-12-14: Import is in + Add's menu, "Import from another app".)
+        await p.waitForSelector(".cx-one .cx-row[data-lrow]", { timeout: 15000 });
+        await p.click(".cx-add"); await p.waitForSelector('.cx-addmenu [data-act="limport"]:not([disabled])');
+        if (!dark) await shot(p, "mcp-import-button-1209-light.png", ".cx-addwrap");
+        await p.click('.cx-addmenu [data-act="limport"]');
         await p.waitForSelector(".cx-lmimp [data-imp]");
         const t = await p.textContent(".cx-lmimp");
         assert.match(t, /files/); assert.match(t, /docs/); assert.match(t, /my server/); assert.match(t, /letters, numbers/);
@@ -231,7 +232,7 @@ test("MS5 the Connectors page: Import from another app's settings", skip, async 
           await p.waitForSelector("text=Imported files.");
           const cj = JSON.parse(readFileSync(join(c.home, ".coder.json"), "utf8"));
           assert.deepEqual(Object.keys(cj.projects[c.folder].mcpServers), ["files"]);
-          await p.waitForSelector('.cx-lm .cx-row:has-text("files")');
+          await p.waitForSelector('.cx-one .cx-row[data-lrow]:has-text("files")');
         } else await p.click(".cx-lmimp .cd-sure-no");
         assert.deepEqual(errors, []);
         await ctx.close();

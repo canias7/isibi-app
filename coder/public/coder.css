@@ -2610,12 +2610,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-rp-dir{position:relative}
 #gfApp .cd-rp-rmdir{margin-left:auto;flex:none;border:0;background:transparent;color:#8a8780;cursor:pointer;font-size:12px;padding:0 4px;border-radius:4px}
 #gfApp .cd-rp-rmdir:hover{background:#efece6;color:#1f1e1d}
-/* THIS COMPUTER'S CONNECTORS (2026-12-09): the Connectors page's "On this computer", its Add form, the folder's question
-   and /mcp's Add, in the Connectors page's own look. */
-#gfApp .cx-lm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 28px 0 12px; }
-#gfApp .cx-lm-head .cx-ph { margin-top: 0; }
-#gfApp .cx-lm-sub { margin-top: 4px; }
-#gfApp .cx-lm .cx-scol .cx-about { margin-top: 0; }
+/* THIS COMPUTER'S CONNECTORS (2026-12-09): their Add form, the folder's question and /mcp's Add, in the Connectors page's own
+   look. Since 2026-12-14 they are rows of the page's one list (below). */
 #gfApp .cx-lmadd { max-width: 460px; width: 100%; }
 #gfApp .cx-lab { display: block; font-size: 13px; color: #6b6a68; margin: 12px 0 4px; }
 #gfApp .cx-lmadd .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
@@ -2628,10 +2624,44 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-lm-pend code { flex-basis: 100%; font-size: 12px; color: #6b6a68; word-break: break-all; }
 #gfApp .cx-lmask { max-width: 480px; }
 #gfApp .cd-mcp-head .cd-mcp-add { margin-left: auto; margin-right: 10px; }
-@media (max-width: 600px) { #gfApp .cx-lm-head { flex-direction: column; align-items: stretch; } }
-#gfApp .cx-lm-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 #gfApp .cx-lm-imp li label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 #gfApp .cx-lm-imp li .cd-mcp-warn { flex-basis: 100%; }
+/* THE CONNECTORS PAGE'S ONE LIST AND ITS + ADD (owner-approved mockup, 2026-12-14): Connector | Type | Status with fixed widths,
+   the headers over their values; + Add opens a small menu; the two Add pop-ups with one field, a grey trust line and Advanced. */
+#gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) 120px 250px; }
+#gfApp .cx-one .cx-head .cx-name { font-size: 13px; }
+#gfApp .cx-one .cx-head .cx-tcol, #gfApp .cx-one .cx-head .cx-scol { justify-content: flex-start; text-align: left; }
+#gfApp .cx-one .cx-scol, #gfApp .cx-one .cx-ghstat { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; }
+#gfApp .cx-one .cx-scol .cx-btn { margin-left: auto; flex: none; }
+#gfApp .cx-one .cx-tcol .cx-type { color: #6b6a68; }
+#gfApp .cx-one .cx-scol .cx-as { font-size: 14px; margin-top: 0; color: #8b8a86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .cx-one .cx-lmnote { padding: 12px 6px; }
+#gfApp .cx-addwrap { position: relative; display: inline-flex; flex: none; }
+#gfApp .cx-addwrap .cx-addmenu { top: calc(100% + 6px); bottom: auto; right: 0; width: 320px; }
+#gfApp .cx-addmenu .cd-mdd-row { padding: 9px 10px; }
+#gfApp .cx-addmenu .cd-mdd-row b { font-weight: 500; font-size: 13.5px; }
+#gfApp .cx-addmenu .cd-mdd-row:focus-visible { outline: none; background: #f1f0ec; }
+#gfApp .cx-addmenu .cd-mdd-row[disabled] { cursor: default; opacity: .55; }
+#gfApp .cx-addmenu .cd-mdd-row[disabled]:hover { background: transparent; }
+#gfApp .cx-addweb, #gfApp .cx-lmadd { max-width: 460px; width: 100%; padding: 22px 24px 18px; }
+#gfApp .cx-addweb .cd-sure-title, #gfApp .cx-lmadd .cd-sure-title { font-size: 17px; margin-bottom: 6px; }
+#gfApp .cx-addweb .cd-sure-text, #gfApp .cx-lmadd .cd-sure-text { margin-bottom: 4px; }
+#gfApp .cx-addweb .cx-lab, #gfApp .cx-lmadd .cx-lab { font-size: 13px; color: #1f1e1d; font-weight: 500; margin: 16px 0 6px; }
+#gfApp .cx-addweb .cd-sure-in, #gfApp .cx-lmadd .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
+#gfApp .cx-addweb .cx-adv2 .cd-sure-in + .cd-sure-in { margin-top: 8px; }
+#gfApp .cx-lmadd .cx-lmseg { display: inline-flex; margin-top: 14px; }
+#gfApp .cx-lmadd .cx-lmseg button { font-size: 13px; padding: 5px 12px; }
+#gfApp .cx-trust { margin-top: 12px; font-size: 12.5px; line-height: 1.45; color: #8b8a86; }
+#gfApp .cx-adv2 { margin-top: 14px; font-size: 13px; color: #6b6a68; }
+#gfApp .cx-adv2 summary { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; list-style: none; }
+#gfApp .cx-adv2 summary::-webkit-details-marker { display: none; }
+#gfApp .cx-adv2 summary svg { width: 12px; height: 12px; transition: transform .15s; }
+#gfApp .cx-adv2[open] summary svg { transform: rotate(90deg); }
+#gfApp .cx-adv2 p { margin: 6px 0; line-height: 1.45; }
+#gfApp .cx-adv2 .cx-when { margin-top: 12px; }
+#gfApp .cx-addweb .cd-sure-row, #gfApp .cx-lmadd .cd-sure-row { margin-top: 20px; }
+#gfApp .cx-addweb .cd-sure-row .cx-btn-dark, #gfApp .cx-lmadd .cd-sure-row .cx-btn-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
+@media (max-width: 600px) { #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) auto; } #gfApp .cx-one .cx-scol { justify-content: flex-end; } #gfApp .cx-one .cx-scol .cx-as { display: none; } }
 /* /usage and folded no-op loop wake-ups (2026-12-09) */
 #gfApp .cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }
 #gfApp .cd-usage-list b { font-weight: 600; margin-right: 8px; }

@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: The Connectors tab is one list, with one + Add
+
+Built to the mockups you approved today. Plugins, Connectors now shows every connector in one table: GitHub and your web
+connectors say **Web** (GitHub said "Built in" before), and the ones that run on this computer for the open local chat's
+folder say **Local**, with their status (Running, Needs sign-in, Not working…) and the same buttons as before (Manage opens
+Sign in, Reconnect, Remove and the tool choices). The separate "On this computer" section and its two buttons are gone.
+GitHub got a Manage button too, opening its existing panel. The columns now line up under their headings.
+
+The one **+ Add** opens a small menu: Custom connector, Local connector, and Import from another app. Without a local chat
+the last two are greyed out and say why. Both Add pop-ups have one field (the server's address, or the command), a plain grey
+"only use connectors you trust" line, and an Advanced section for the rest (the name, when to sign in and your own OAuth
+client; or the name, keys and where it is saved). Leave the name empty and it is taken from the address or the command's
+package (for example `npx -y @modelcontextprotocol/server-filesystem .` becomes "filesystem"). Escape and Cancel close both
+pop-ups (Escape did nothing on the custom one before). The users' guide says the same. Tests: `connlist-1214`, and the older
+connector tests now check the new layout.
 ## 2026-12-14: /help keeps the keyboard in its search box
 
 Now and then, opening /help left the keyboard in the message box instead of the window's search box (a redraw from the Enter that opened it took it back). It failed a deploy today. The window now takes the keyboard back once, a moment after it opens, unless you've already clicked inside it.
