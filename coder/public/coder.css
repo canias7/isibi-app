@@ -745,6 +745,20 @@
 .cd-notrun { margin: -2px 0 8px 30px; font: 13px/1.45 Inter, system-ui, sans-serif; color: #9ca3af; }
 .cd-st-notrun { color: #9ca3af; font-weight: 500; }
 .cd-st-gone { color: #9ca3af; font-weight: 500; }
+/* A step you said No to: "Not run · rejected" / "Rejected", faint grey secondary text, never the red of an error (2026-12-14). */
+.cd-st.cd-st-rej { margin-left: 0; padding-left: 0; font-size: inherit; color: #8a8884; font-weight: 400; flex: none; }
+.cd-st-rej i { font-style: normal; }
+.cd-cmd.is-rej .cd-cmd-verb { max-width: calc(100% - 190px); }
+.cd-rejline .cd-cmd-row { cursor: default; }
+.cd-rejline .cd-cmd-row:hover { color: #8a857d; }
+.cd-rejline-ic { display: inline-flex; flex: none; }
+.cd-rejline-ic svg { width: 15px; height: 15px; }
+.cd-wchg-cap { margin: 0; padding: 6px 12px 0; font: 12px/1.4 Inter, system-ui, sans-serif; color: #8a8884; }
+.cd-pl .cd-pl-ans .cd-perm-no.cd-perm-rej { color: #8a8884; font-weight: 500; }
+/* "Interrupted · What should Coder do instead?" after a No that ended the turn: the same faint grey, left with the steps. */
+.cd-intr { margin: 6px 0 2px; font: 13px/1.45 Inter, system-ui, sans-serif; color: #8a8884; }
+.cd-intr-hint { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: text; }
+button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-progress { margin: 0 0 8px 30px; padding: 6px 10px; background: #f7f5f1; border: 1px solid #eee9e1; border-radius: 8px; font: 12px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #374151; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8.5em; overflow: hidden; }
 
 /* MESSAGES WAITING FOR CODER (the reference app's queue): grey, at the end of the chat, each with ✕ to take it back. */

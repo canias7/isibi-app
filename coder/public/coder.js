@@ -320,7 +320,7 @@
   const askPreviewHTML = (q, picked) => { const pv = askPreview(q, picked); return '<pre class="cd-ask-pv"' + (pv === undefined ? ' hidden' : '') + '>' + (pv === null ? '<span class="cd-ask-pv-none">No preview available</span>' : pv && pv.line ? '<span class="cd-ask-pv-none">' + esc(pv.line) + '</span>' : esc(pv || '')) + '</pre>'; };
   /** How a waiting card ended, under it: answered (on the card, or by a message in the chat), skipped, stopped, or no answer. */
   // (Answered by one of your PermissionRequest hooks before you did: fix round 4, 2026-11-14.)
-  const askDone = (ans) => (ans.hook === true ? (ans.choice === 'yes' ? '<span class="cd-perm-ok">✓ Answered</span>' : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : '✕ Not answered') + '</span>') + ' · by your PermissionRequest hook' : ans.afk ? '<span class="cd-perm-no">Continued without you</span> · no answer for ' + (ans.afk >= 60000 ? ans.afk / 60000 + ' min' : ans.afk / 1000 + 's') + (ans.choice === 'answers' ? ', your picks were sent' : '') : ans.choice === 'answers' ? '<span class="cd-perm-ok">✓ Answered</span>' : ans.choice === 'chat' ? '<span class="cd-perm-ok">✓ Answered in the chat</span>' : ans.choice === 'skip' ? '<span class="cd-perm-no">Skipped</span>' : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : 'No answer') + '</span>');
+  const askDone = (ans) => (ans.hook === true ? (ans.choice === 'yes' ? '<span class="cd-perm-ok">✓ Answered</span>' : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : '✕ Not answered') + '</span>') + ' · by your PermissionRequest hook' : ans.afk ? '<span class="cd-perm-no">Continued without you</span> · no answer for ' + (ans.afk >= 60000 ? ans.afk / 60000 + ' min' : ans.afk / 1000 + 's') + (ans.choice === 'answers' ? ', your picks were sent' : '') : ans.choice === 'answers' ? '<span class="cd-perm-ok">✓ Answered</span>' : ans.choice === 'chat' ? '<span class="cd-perm-ok">✓ Answered in the chat</span>' : ans.choice === 'skip' ? '<span class="cd-perm-no">Declined</span>' : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : 'No answer') + '</span>');
 
   // THE SIGN-IN PROOF goes with the token on every call (the audit, 2026-11-06).
   // A call refused because the session is over (signed out here or on another
@@ -4216,7 +4216,13 @@
     // …" read as if its name was what it searched for).
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
     const what = who ? e.command.slice(who[0].length) : e.command;
+    // A STEP YOU SAID NO TO (the owner, 2026-12-14, as the reference app marks one): a command or other tool call reads "Not run ·
+    // rejected", a write or an edit "Rejected", in the faint grey of secondary text, with your words beside it when you gave
+    // some; and a rejected write or edit shows a short preview of what it was going to write (rejPreview), folded shut until
+    // its row is clicked and labelled "not written" (the owner's look, 2026-12-14). A rejected command shows the command.
+    const rej = state === 'bad' ? rejectedStep(e, r) : null;
     const tail = state === 'run' ? '<span class="cd-st"><span class="cd-spin" aria-label="working"></span></span>'
+      : rej ? rejMark(REJ_FILE.test(String(e.tool || '')), rej.ans && rej.ans.comment)
       // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
       // (A step not run says why, on hover and in a short line beside it: the frontend audit of 2026-11-24.)
       : state === 'bad' && r && typeof r.notRun === 'string' && r.notRun ? '<span class="cd-st cd-st-notrun" title="' + esc(notRunWhy(r)) + '">not run</span>' + notRunLine(r)
@@ -4230,8 +4236,8 @@
     const lost = state === 'gone' && !r && !GLOOPY;
     // A COMMAND'S DESCRIPTION (tool 4, like the reference app's app: "Run the test suite" in place of the command); the command
     // itself when the step is opened. A step with none (from before, or Grok gave none) shows its command as before.
-    const desc = !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
-    return '<div class="cd-cmd is-' + state + (open ? ' is-open' : '') + '">' +
+    const desc = !rej && !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
+    return '<div class="cd-cmd is-' + state + (rej ? ' is-rej' : '') + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
         (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" title="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
         sbxOutMark(e) +
@@ -4263,8 +4269,10 @@
       // WHAT THE SANDBOX STOPPED IT FROM DOING (2026-12-05), under its step.
       sbxViolations(r) +
       sbxNoteLine(r) +
+      // (What a rejected write or edit was going to write, once its row is opened.)
+      (rej && open ? rejPreview(e, rej, key) : '') +
       (open && lost ? '<pre class="cd-cmd-in">' + seeAll(e.command) + '</pre>' : '') +
-      (open && r ? (desc || (!e.tool && (/\n|[ \t]{16,}/.test(String(e.command || '')) || String(e.command || '').length > 80)) || (!e.tool && hiddenIn(e.command)) ? '<pre class="cd-cmd-in">$ ' + seeAll(e.command) + '</pre>' : '') + '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>' : '') +
+      (open && r && !(rej && REJ_FILE.test(String(e.tool || ''))) ? (desc || (!e.tool && (/\n|[ \t]{16,}/.test(String(e.command || '')) || String(e.command || '').length > 80)) || (!e.tool && hiddenIn(e.command)) ? '<pre class="cd-cmd-in">$ ' + seeAll(e.command) + '</pre>' : '') + (rej ? '' : '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>') : '') +
     '</div>';
   }
   /**
@@ -5024,7 +5032,8 @@
             }
             if (ans.choice === 'chat') return { t: 'Answered in the chat', ok: true };
             if (ans.afk) return { t: 'Continued without you', ok: false };
-            return { t: ans.choice === 'skip' ? 'Skipped' : ans.choice === 'stop' ? 'Stopped' : 'No answer', ok: false };
+            // (A question you skipped reads "Declined", 2026-12-14, the reference app's word for a question that was turned down.)
+            return { t: ans.choice === 'skip' ? 'Declined' : ans.choice === 'stop' ? 'Stopped' : 'No answer', ok: false };
           };
           out.push('<div class="cd-qlines" data-qline="' + i + '">' + qs.map((q, k) => { const a = lineAns(q, k); return '<div class="cd-qline">' + (q.header ? '<span class="cd-ask-h">' + esc(q.header) + '</span>' : '') + '<span class="cd-qline-q">' + esc(q.text) + '</span><span class="cd-qline-to" aria-hidden="true">→</span>' + (a.ok ? '<b class="cd-qline-a">' + esc(a.t) + '</b><span class="cd-qline-ok" aria-label="Answered">✓</span>' : '<span class="cd-qline-a is-none">' + esc(a.t) + '</span>') + (k === qs.length - 1 ? '<button type="button" class="cd-qline-show" data-qline-show="' + i + '">Show</button>' : '') + '</div>'; }).join('') +
             '<template class="cd-qline-full">' + full + '</template></div>');
@@ -5314,6 +5323,7 @@
       else if (e.type === 'todo') { if (S.events.slice(i + 1).some((x) => x.type === 'todo')) return; out.push(todoHTML(e)); }
       // STOPPED, AND GOING ON FROM THERE (the docs, 2026-11-10; dots' Pause stops the current task, Resume continues it):
       // on Gloopy's last stop, while nothing came after it, a Resume button.
+      else if (e.type === 'interrupted') { if (!GLOOPY) { closeTurn(); flush(); out.push(intrHTML(S.events, i)); } }
       else if (e.type === 'stopped') out.push('<div class="cd-note">Stopped.' + (GLOOPY && !S.running && !S.sending && i === S.events.length - 1 ? ' <button type="button" class="cd-card-no cd-resume" data-resume="1">Resume</button>' : '') + '</div>');
       // (A hook's line: its warning when it ended the turn, `warn`; its statusMessage while it ran, `hookStatus`.)
       // (CODE MODE: the code behind the tool calls, a collapsed Code row, as the reference app's transcript view shows it.)
@@ -9029,7 +9039,8 @@
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">Allowed</span> · Accept edits from now on';
     if (c === 'claudeDir') return '<span class="cd-perm-ok">Allowed</span> · Coder may edit its own settings for this session';
     if (c === 'auto') return '<span class="cd-perm-ok">Allowed</span> · switched to Auto';
-    if (c === 'no') return '<span class="cd-perm-no">Denied</span>' + said;
+    // (Your own No, 2026-12-14, in the reference app's words for it: a write or an edit "Rejected", any other call "Not run · rejected".)
+    if (c === 'no') return '<span class="cd-perm-no cd-perm-rej">' + (/^(write|edit|notebook_edit)$/.test(String(e.tool || '')) ? 'Rejected' : 'Not run · rejected') + '</span>' + said;
     if (c === 'none' && Number(e.blockAt) > 0) return '<span class="cd-perm-no">Blocked</span> · no answer within 2 minutes';
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   }
@@ -9056,9 +9067,9 @@
       (L.file && !(L.helper && open) ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
     const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(typeof chatRel === 'function' ? chatRel(d) : d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
     const fileCls = L.file ? ' cd-pl-file' + (L.wf ? ' cd-pl-wf' : '') + (L.br ? ' cd-pl-br' : '') : '';
-    // (A file ask you said No to: a red ✕ in the icon column and "Denied." with your words. It is the only record: the
-    // step's own "not run" row is not drawn after it, deniedByYou.)
-    const ansHTML = !ans ? '' : L.file && ans.choice === 'no' && ans.hook !== true ? '<div class="cd-perm-done cd-pl-ans cd-pl-denied"><span class="cd-pl-x" aria-hidden="true">✕</span><span class="cd-pl-dt' + (S.denyOpen && S.denyOpen[e.pid] ? ' is-open' : '') + '"><b>Denied.</b>' + (ans.comment ? ' \u201c' + esc(ans.comment) + '\u201d' : '') + '</span>' + (ans.comment ? '<button type="button" class="cd-pl-more" data-deny-more="' + esc(e.pid) + '" hidden>' + (S.denyOpen && S.denyOpen[e.pid] ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';
+    // (An ask you said No to, shown only when its tool has no step of its own, permNoTrace: one grey line, "Not run ·
+    // rejected" or, for a file, "Rejected", with your words. 2026-12-14; before, a file ask had a red ✕ and "Denied.".)
+    const ansHTML = !ans ? '' : '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>';
     // (A helper's opened command: the grey box first, then the question, then the buttons. Mockup 38, 2026-12-11.)
     const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '') + (L.file && L.helper && open ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
     // Allowed once leaves no card behind: the step below shows what ran (owner 2026-12-04: "it stays there").
@@ -9117,9 +9128,84 @@
   function permHTML(e) {
     const h = permCardHTML(e);
     if (GLOOPY || !h) return h;
+    // (A plan you rejected: its one line. 2026-12-14.)
+    if (e && e.tool === 'plan') { const pr = planRejHTML(e); if (pr) return pr; }
+    // A NO THAT WOULD LEAVE NOTHING AT ALL (2026-12-13, live: "Use Pages" was denied in the window and the turn ended with
+    // nothing under the message, then and after a reload, which read as a lost turn). A No ends the turn with no closing
+    // words, and an ask that came before its tool had a step in the chat (the Permissions page's Ask on Pages, a connector,
+    // a helper) has no "not run" step to show for it. That ask keeps its one quiet line, "Denied", in the chat.
+    if (permNoTrace(e) && /^<div class="cd-perm[^"]*\bis-done\b/.test(h)) return rejLineHTML(e, ownNo(e));
     if (!/^<div class="cd-perm[^"]*\bis-live\b/.test(h)) return '';
     if (e && e.pid && S.permSent && S.permSent[e.pid]) return '';
     return '<div class="cd-permmodal" data-permmodal="' + esc(e.pid || '') + '"><div class="cd-permmodal-box" role="dialog" aria-modal="true" aria-label="Coder needs your approval">' + h + '</div></div>';
+  }
+  /** Whether an ask was answered No by the person and nothing else in the chat shows it: its tool has no step of its own. */
+  // (2026-12-14: also when the turn went on after the No, so every refused thing stays in the chat, marked. A site the
+  // sandbox asked about is not a tool call: its command's own step says what it could not reach, as before.)
+  function permNoTrace(e) {
+    if (!e || !e.pid || e.tool === 'plan' || e.tool === 'sandbox_host') return false;
+    const k = S.events.findIndex((y) => y && y.type === 'permanswer' && y.pid === e.pid), ans = S.events[k];
+    if (!ans || ans.choice !== 'no' || ans.hook === true) return false;
+    if (e.id && S.events.some((x) => x && x.id === e.id && x.type !== 'permission' && x.type !== 'permanswer')) return false;
+    let n = k + 1;
+    for (; n < S.events.length && !(S.events[n] && S.events[n].type === 'user'); n++) if (S.events[n] && S.events[n].type === 'result' && S.events[n].ran === false && /^Not run: you said no/i.test(String(S.events[n].output || ''))) return false;
+    // (Its turn is still going: what comes next may show it.)
+    return !(S.running && n >= S.events.length);
+  }
+  /** The person's own No on the ask `card` (not a hook's, and not an answer that never came): that answer, else null. */
+  function ownNo(card) {
+    if (!card || !card.pid) return null;
+    const a = S.events.find((y) => y && y.type === 'permanswer' && y.pid === card.pid);
+    return a && a.choice === 'no' && a.hook !== true ? a : null;
+  }
+  const REJ_FILE = /^(write|edit|notebook_edit)$/;
+  /** A step that did not run because you said No to it: `{ card, ans }` (both null in a record that kept only the words). */
+  function rejectedStep(e, r) {
+    if (GLOOPY || !e || !e.id || !r || r.ran !== false || r.denied === true || r.hookDenied === true || !/^Not run: you said no/i.test(String(r.output || ''))) return null;
+    const cards = S.events.filter((x) => x && x.type === 'permission' && x.id === e.id);
+    if (!cards.length) return { card: null, ans: null };
+    for (let k = cards.length - 1; k >= 0; k--) { const a = ownNo(cards[k]); if (a) return { card: cards[k], ans: a }; }
+    return null;
+  }
+  /** What a rejected write or edit was going to write: the ask's own lines, drawn as a written file's change is (its first
+   *  CHANGE_FIRST lines, "Show N more lines" for the rest). */
+  function rejPreview(e, rej, key) {
+    const c = rej && rej.card && REJ_FILE.test(String(e.tool || '')) ? rej.card.change : null;
+    if (!c || typeof c !== 'object' || !Array.isArray(c.lines)) return '';
+    const h = stepChange({ change: { kind: c.kind === 'update' ? 'update' : 'create', lines: c.lines, more: c.more } }, key + ':rej');
+    return h ? h.replace('<div class="cd-wchg">', '<div class="cd-wchg cd-wchg-rej" data-rej-preview="1"><p class="cd-wchg-cap">not written</p>') : '';
+  }
+  /** The grey mark of a No on a step's line: " · Rejected" (a file) or " · Not run · rejected", then your words. */
+  function rejMark(file, comment) {
+    return '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>' + (file ? 'Rejected' : 'Not run · rejected') + '</span>' + (comment ? '<small class="cd-st-why" title="' + esc(comment) + '">\u201c' + esc(String(comment).split('\n')[0].slice(0, 200)) + '\u201d</small>' : '');
+  }
+  /** An ask you said No to whose tool has no step: one grey line in the steps' style, "Use Pages · Not run · rejected". */
+  function rejLineHTML(e, ans) {
+    const L = permLine(e), file = REJ_FILE.test(String(e.tool || ''));
+    const name = e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
+    return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + rejMark(file || e.tool === 'plan', ans && ans.comment) + '</div></div>';
+  }
+  /** A plan you did not approve: one grey line, "Plan · Rejected" with your words (the plan's ask leaves nothing else in the chat). */
+  function planRejHTML(e) {
+    const ans = e && e.tool === 'plan' && !e.agent ? ownNo(e) : null;
+    if (!ans) return '';
+    const k = S.events.indexOf(ans);
+    if (S.running && !S.events.slice(k + 1).some((x) => x && /^(user|bash|text|done|interrupted|stopped)$/.test(x.type))) return '';
+    return rejLineHTML(e, ans);
+  }
+  /** Whether the "Interrupted" row at `i` is shown: the turn it ends holds a No the person gave (not a hook's). */
+  function intrShown(evs, i) {
+    for (let k = i - 1; k >= 0 && evs[k] && evs[k].type !== 'user'; k--) if (evs[k].type === 'permanswer' && evs[k].choice === 'no' && evs[k].hook !== true) return true;
+    return false;
+  }
+  // "INTERRUPTED" AFTER A NO THAT ENDED THE TURN (the owner, 2026-12-14, as the reference app's Interrupted row and its hint):
+  // faint grey, saved with the chat (the runner's own event); the hint, "What should Coder do instead?", shows while nothing
+  // was sent after it and goes once the next message is; a click puts the cursor in the message box. Never for a Stop
+  // (its own "Stopped."), nor for a turn a reload or a quit cut off: those have no such event.
+  function intrHTML(evs, i) {
+    if (!intrShown(evs, i)) return '';
+    const hint = !evs.slice(i + 1).some((x) => x && x.type === 'user');
+    return '<div class="cd-intr" data-intr="1"><span class="cd-intr-w">Interrupted</span>' + (hint ? '<span class="cd-intr-dot" aria-hidden="true"> · </span><button type="button" class="cd-intr-hint" data-intr-focus="1">What should Coder do instead?</button>' : '') + '</div>';
   }
   /** After a draw: only the first waiting ask is shown (it stays where it was drawn, so a redraw keeps it); others wait. */
   function permModalSettle(root) {
@@ -12788,6 +12874,11 @@
     if (e.type === 'stopped') return '<p class="cd-note">Stopped.</p>';
     return '';
   }
+  // (The phone's view of a turn your No ended: the same row and hint as the computer's page; its message box is right below.)
+  function rcpIntrHTML(evs, i) {
+    if (!intrShown(evs, i)) return '';
+    return '<p class="cd-intr"><span class="cd-intr-w">Interrupted</span>' + (evs.slice(i + 1).some((x) => x && x.type === 'user') ? '' : '<span class="cd-intr-dot" aria-hidden="true"> · </span><span class="cd-intr-hint">What should Coder do instead?</span>') + '</p>';
+  }
   function rcpPaint(V) {
     if (RCP.view !== V || !V.wrap.isConnected) return;
     const d = V.data || {}, c = d.chat || null;
@@ -12796,7 +12887,7 @@
     const html = '<div class="cd-rcv-head"><b class="cd-rcv-title">' + esc(c ? c.title || c.name || 'Local chat' : 'Loading…') + '</b>' +
       (c ? '<small class="cd-rcv-where"><i class="gf-rc-dot' + (d.online ? ' is-on' : '') + '"></i>' + esc(d.computer || '') + ' · ' + esc(rcFolder(c.folder)) + (c.branch ? ' · ' + esc(c.branch) : '') + '</small>' : '') + '</div>' +
       (d.gone ? '<div class="cd-rc-error" role="alert"><b>This chat is no longer connected</b><p>Remote Control was turned off for it on the computer, or it was archived.</p></div>' : rcpErrHTML(V)) +
-      '<div class="cd-thread cd-rcv-log">' + (c ? c.events.map(rcpEvHTML).join('') + (c.cards || []).map((x) => rcpCardHTML(x, V)).join('') : '') +
+      '<div class="cd-thread cd-rcv-log">' + (c ? c.events.map((x, k) => (x && x.type === 'interrupted' ? rcpIntrHTML(c.events, k) : rcpEvHTML(x))).join('') + (c.cards || []).map((x) => rcpCardHTML(x, V)).join('') : '') +
         (d.queued && d.queued.length ? d.queued.map((q) => '<div class="cd-user is-queued"><div class="cd-bubble">' + esc(q.text) + '</div><small>Queued: sends when the computer is back</small></div>').join('') : '') + '</div>' +
       (c ? '<div class="cd-rcv-bar"><div class="cd-mode-wrap"><span class="cd-plan-sw" id="cdRcvMode" role="group" aria-label="Mode">' + [['default', 'Manual'], ['plan', 'Plan'], ['auto', 'Auto']].map(([m, l]) => '<button type="button" class="cd-seg' + (mode === m ? ' is-cur' : '') + '" data-rcv-mode="' + m + '">' + l + '</button>').join('') + '</span></div>' +
         (c.status === 'working' ? '<button type="button" class="cd-rcv-stop" id="cdRcvStop">Stop</button>' : '') + '</div>' +
@@ -15199,6 +15290,8 @@
     on('#cdSbxChip', 'click', () => sandboxCmd(''));
     on('[data-rules-open]', 'click', () => showRules());
     on('[data-perm-choice]', 'click', (e) => permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
+    // (The hint on an Interrupted row: the answer goes in the normal message box.)
+    on('[data-intr-focus]', 'click', () => { const box = S.root && S.root.querySelector('#cdIn'); if (box) box.focus(); });
     // (The No's field on a file edit's card: Enter sends No with the words, Esc sends a plain No.)
     // (LONG WORDS, owner-approved 2026-12-11, mockup 33c: the field grows with the words up to about 6 lines, then scrolls inside;
     // a long "Denied." shows 3 lines with "Show more".)
