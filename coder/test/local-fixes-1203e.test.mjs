@@ -172,9 +172,12 @@ test("LE1b a start that really fails shows its own error, without the bridge's w
     const { p, errors } = await site(browser);
     await p.evaluate(() => { window.__fails = "Only a trusted folder can be used."; });
     await firstMessage(p, "add line d");
-    await p.waitForSelector(".cd-err");
-    const t = await p.$$eval(".cd-err", (l) => l.map((x) => x.textContent));
-    assert.ok(t.every((x) => x === "Only a trusted folder can be used."), JSON.stringify(t));
+    // (2026-12-13: a message that could not be handed to Coder goes back to the box under a line that says why; it is no
+    // longer kept in the chat with a red line under it. test/reliab-1213.test.mjs.)
+    await p.waitForSelector(".cd-errbar");
+    const t = await p.$$eval(".cd-errbar", (l) => l.map((x) => x.textContent));
+    assert.ok(t.length === 1 && t[0] === "Only a trusted folder can be used. Your message is back in the box.", JSON.stringify(t));
+    assert.equal(await p.inputValue("#cdIn"), "add line d");
     assert.equal((await p.evaluate(() => window.__calls)).some((x) => x[1] === "/turn"), false, "nothing sent to a runner that never started");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -187,8 +190,9 @@ test("LE2d the plan's new name reaches the header and Recents during the turn, a
     await p.evaluate(() => { window.__rename = "Add line d to notes.txt"; });
     await firstMessage(p, "please add line d");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
-    for (let k = 0; k < 40 && !saves.length; k++) await p.waitForTimeout(50);
-    assert.equal(saves[0].planTitle, "Add line d to notes.txt");
+    // (The turn's last save: its first steps are saved at once since 2026-12-13.)
+    for (let k = 0; k < 40 && !saves.some((x) => !x.partial); k++) await p.waitForTimeout(50);
+    assert.equal(saves.find((x) => !x.partial).planTitle, "Add line d to notes.txt");
     assert.match(await p.textContent("#gfApp"), /This chat is now named “Add line d to notes\.txt”/);
     await p.waitForFunction(() => [...document.querySelectorAll('.gf-item[data-chat="local-new1"]')].some((x) => x.textContent.includes("Add line d to notes.txt")), null, { timeout: 5000 });
     const head = await p.evaluate(() => [...document.querySelectorAll(".cd-top, .cd-head, header")].map((x) => x.textContent).join(" | "));
@@ -216,7 +220,9 @@ test("LE4 a helper's card answered after the turn goes into the chat where it wa
     await p.waitForFunction(() => document.querySelectorAll(".cd-user").length === 2 && document.body.textContent.split("Done here.").length === 3);
     assert.equal(await p.evaluate(() => document.querySelectorAll('[data-perm="p1abc"]').length), 0, "allowed once leaves no card, not under later turns either");
     await p.waitForTimeout(300);
-    const last = saves[saves.length - 1].events;
+    // (Everything saved for that turn, its first steps at once and the rest with its end: 2026-12-13.)
+    const ends = saves.map((x, i) => (x.partial ? -1 : i)).filter((i) => i >= 0);
+    const last = saves.slice(ends[ends.length - 2] + 1).flatMap((x) => x.events);
     assert.deepEqual(last.slice(0, 2).map((e) => [e.type, e.pid]), [["permission", "p1abc"], ["permanswer", "p1abc"]], "saved with the chat, before that turn's steps");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

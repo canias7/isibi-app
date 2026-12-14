@@ -565,7 +565,7 @@ test("CD213 a command that changes a file Coder read says so in its result, as C
   const deps = { seen: true, exec, emit: () => {}, send: async (q) => { seen.push(q); k++; if (k === 5) await writeFile(join(dir, "b.js"), "const b = 9;\n"); return k <= plan.length ? say("", plan[k - 1]) : say("Done."); } };
   const out = await runCoder(deps, { text: "work" });
   const reply = (m, id) => m.find((x) => x.role === "tool" && x.tool_call_id === id).content;
-  assert.equal(reply(out.messages, "b4"), "(Bash completed with no output)\n[This command changed 1 file you read before: a.js. Read it again before editing.]");
+  assert.equal(reply(out.messages, "b4"), "(Bash completed with no output)\n[1 file you read before changed while this command ran (another program's change can be among them): a.js. Read it again before editing.]");
   assert.equal(reply(out.messages, "b5"), "nothing");
   assert.equal(reply(out.messages, "b7"), "hi", "b.js changed while Coder was thinking: no note, and not put down to echo");
   assert.equal(reply(out.messages, "m8"), JSON.stringify({ message: "Successfully stopped task: job1 (sleep 30)", task_id: "job1", task_type: "local_bash", command: "sleep 30" }), "Claude Code's TaskStop answer");
@@ -589,8 +589,8 @@ test("CD213 a command that changes a file Coder read says so in its result, as C
   await runCoder({ ...deps, seen: undefined, send: async () => say("Done.") }, { messages: out.messages, text: "again" });
   assert.deepEqual(tools, []);
   // The note's words.
-  assert.equal(commandChangedNote([{ path: "a.js" }, { path: "b.js", gone: true }]), "[This command changed 2 files you read before: a.js, b.js (deleted or moved). Read it again before editing.]");
-  assert.equal(commandChangedNote([{ path: "b.js", gone: true }]), "[This command changed 1 file you read before: b.js (deleted or moved).]");
+  assert.equal(commandChangedNote([{ path: "a.js" }, { path: "b.js", gone: true }]), "[2 files you read before changed while this command ran (another program's change can be among them): a.js, b.js (deleted or moved). Read it again before editing.]");
+  assert.equal(commandChangedNote([{ path: "b.js", gone: true }]), "[1 file you read before changed while this command ran (another program's change can be among them): b.js (deleted or moved).]");
 });
 
 test("CD215 right after a summary made between messages (/compact, a long chat summarized, Rewind's summaries), the next job reads again, once, the files that summary names, like Claude Code: up to five, the most recently changed first, a big one only named, none the kept messages show already; @-mentions name their files for it", async () => {
@@ -1241,7 +1241,7 @@ test("CD238 a command that shows one file (cat, head, sed -n …) counts as read
   const out = await runCoder({ seen: true, exec, emit: () => {}, afterFile: async () => "", send: async (q) => { seen.push(q); k++; return k <= plan.length ? say("", plan[k - 1]) : say("Done."); } }, { text: "work" });
   const reply = (id) => out.messages.find((x) => x.role === "tool" && x.tool_call_id === id).content;
   assert.equal(reply("b1"), "apple\nbanana\ncherry");
-  assert.equal(reply("b2"), "(Bash completed with no output)\n[This command changed 1 file you read before: notes.txt. Read it again before editing.]");
+  assert.equal(reply("b2"), "(Bash completed with no output)\n[1 file you read before changed while this command ran (another program's change can be among them): notes.txt. Read it again before editing.]");
   const notes = seen.at(-1).messages.filter((m) => m.appNote && !m.toolsAnnounced && !m.modeNote).map((m) => m.content);
   assert.deepEqual(notes, ["(Note from Coder's app, not the owner, about your last commands:\nNote: notes.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n     1\tapple\n     2\tkiwi\n     3\tcherry)"]);
   // The note comes after the round's results (never between a call and its answer), and only once.
@@ -2042,7 +2042,7 @@ test("CD260 a command that changes a file Coder read, and a write over it in the
   let k = 0;
   const out = await runCoder({ seen: true, exec, emit: () => {}, afterFile: async () => "", send: async () => { k++; return k <= plan.length ? say("", plan[k - 1]) : say("Done."); } }, { text: "work" });
   const told = (id) => out.messages.find((m) => m.role === "tool" && m.tool_call_id === id).content;
-  assert.match(told("b1"), /\[This command changed 1 file you read before: mod\.txt\. Read it again before editing\.\]/);
+  assert.match(told("b1"), /\[1 file you read before changed while this command ran \(another program's change can be among them\): mod\.txt\. Read it again before editing\.\]/);
   assert.equal(told("w1"), "error: File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.");
   assert.ok(out.messages.some((m) => m.appNote && /mod\.txt changed on disk since you last read it[\s\S]*Here are the relevant changes/.test(m.content)), "the note shows the change after the round");
   assert.match(told("w2"), /^The file mod\.txt has been updated successfully\./, "after the note: allowed, as in Claude Code");

@@ -276,8 +276,15 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    copy) in the chat's own folder beside its memory (`/srv/coder-memory/<chat>.seen`,
    made by root and handed to `dev`, kept between messages: `CODER_SEEN_DIR`). After
    each command, the `changed` tool says which of them changed (`changedFiles` in
-   `container/coder-agent.mjs`), and the command's result ends with "[This command
-   changed 1 file you read before: a.js. Read it again before editing.]". What
+   `container/coder-agent.mjs`), and the command's result ends with "[1 file you
+   read before changed while this command ran (another program's change can be
+   among them): a.js. Read it again before editing.]" (2026-12-14: no longer "This
+   command changed …", as Claude Code 2.1.293's note says "the listed files changed
+   while the command ran, which can include writes by other processes"). A file
+   outside the chat's folder is followed the same way: it is said to be "(deleted
+   or moved)" only when it is really no longer at its path, and its read is
+   remembered otherwise (before 2026-12-14 every outside file was reported deleted
+   after the next command, and the next edit said it had not been read). What
    changed any other way (a command in the background; between messages, an undo
    or a rewind) gets no note, and is taken in first so it is never put down to
    Coder's next command. Coder's own writes and edits are no news, and a file only
@@ -685,8 +692,9 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    read-only lists (each command's safe options) and its rules (`Bash(npm test *)`,
    `WebFetch(domain:…)`; deny, then ask, then allow; kept per repository on the
    owner's account, `rulesOf`). Auto runs everything with Coder's own checks; Accept
-   edits runs reads, file edits and `mkdir`/`touch`/`rm`/`rmdir`/`mv`/`cp`/`sed -i`
-   inside the project and asks for any other command, and for a web page that is not
+   edits runs reads, file edits and `mkdir`/`touch`/`rm`/`rmdir`/`cp`/`sed -i`
+   inside the project and asks for any other command (`mv` too, each time, since
+   2026-12-14, as Claude Code 2.1.340; a rule such as `Bash(mv *)` still runs it), and for a web page that is not
    one of Claude Code's pre-approved documentation sites; Plan asks for anything that
    changes something and ends with `exit_plan_mode`. A question is a card the step
    waits on, inside the job (`deps.ask` on the machine, the owner's answer through

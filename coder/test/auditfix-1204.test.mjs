@@ -261,7 +261,9 @@ test("AX3 browser: three \"Always allow\" clicks in one turn are saved as they s
   while (perms.list.length < 3 && Date.now() < end) await sleep(50);
   assert.deepEqual(perms.list, [["allow", "Bash(npm test *)", "local-shop1"], ["allow", "Bash(npm run build *)", "local-shop1"], ["allow", "Bash(git status *)", "local-shop1"]], "each saved as its step showed, in order");
   assert.equal(perms.most, 1, "never two requests at the same moment");
-  assert.equal(saved.length, 0, "the turn has not ended yet");
+  // (2026-12-13: a turn's first steps, your message among them, are saved at once, not after 3 seconds; so a turn has saves
+  // before its last one. What is checked: the turn's last save, and everything saved for it.)
+  assert.equal(saved.filter((s) => !s.partial).length, 0, "the turn has not ended yet");
   assert.ok(await p.$("#cdStop"), "it still runs");
   // Stop: the turn ends, and nothing is lost or sent again.
   await p.click("#cdStop");
@@ -299,9 +301,12 @@ test("AX4 browser: the runner ends in the middle of a turn: the turn ends, says 
   await sleep(1500);
   assert.equal(await T(p, () => window.__t.looks), looks, "the page stopped asking");
   // Saved on the server like any turn's steps.
-  assert.equal(saved.length, 1);
-  assert.deepEqual(saved[0].events.map((e) => e.type), ["user", "text", "error"]);
-  assert.match(saved[0].events[2].text, /JavaScript heap out of memory/);
+  // (2026-12-13: a turn's first steps, your message among them, are saved at once, not after 3 seconds; so a turn has saves
+  // before its last one. What is checked: the turn's last save, and everything saved for it.)
+  assert.equal(saved.filter((s) => !s.partial).length, 1);
+  const all4 = saved.flatMap((s) => s.events);
+  assert.deepEqual(all4.map((e) => e.type), ["user", "text", "error"]);
+  assert.match(all4[2].text, /JavaScript heap out of memory/);
   await shot(p, "runner-died");
   // The next message starts the runner again and goes through.
   await T(p, () => { window.__t.fixed = true; });
@@ -325,7 +330,7 @@ test("AX4b browser: a runner with no reason, and Stop: Stop never shows the 'sto
   await sleep(900);
   assert.equal(await p.$(".cd-err"), null, "Stop is not a crash");
   assert.match(await p.textContent("#cdLog"), /Stopped\./);
-  assert.equal(saved.length, 1);
+  assert.equal(saved.filter((s) => !s.partial).length, 1);
   // Gone with no reason at all.
   await T(p, () => { window.__t.stops.length = 0; });
   await send(p, "go");

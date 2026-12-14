@@ -396,7 +396,8 @@ test("CD-title session_title: SessionStart and UserPromptSubmit hooks get the ch
   const R = await import("../src/coder-routes.mjs");
   assert.deepEqual(R.customTitleOn({ title: "auto from message" }), {});
   assert.deepEqual(R.customTitleOn({ title: "Mine", titleCustom: true }), { customTitle: "Mine" });
-  assert.match(read("src/coder-routes.mjs"), /const next = \{ \.\.\.now, title, titleCustom: true \}/);
+  // (2026-12-13: Rename changes the record as it is now, with a conditional write: changeMeta.)
+  assert.match(read("src/coder-routes.mjs"), /changeMeta\(bucket, metaKey, \(cur\) => \(\{ \.\.\.cur, title, titleCustom: true \}\)\)/);
   assert.match(read("container/server.mjs"), /customTitle: !gloopy && typeof body\.customTitle === "string"/);
 });
 

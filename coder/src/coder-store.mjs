@@ -14,7 +14,7 @@
 const JSON_TYPE = { httpMetadata: { contentType: "application/json" } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A storage read or write that failed: `code` "read" (could not be read), "bad" (not JSON), "busy" (kept changing). */
+/** A storage read or write that failed: `code` "read" (could not be read), "bad" (not JSON), "busy" (kept changing), "write" (the write failed). */
 export class StoreError extends Error {
   constructor(code, key, cause) {
     super("storage " + code + ": " + key + (cause && cause.message ? " (" + cause.message + ")" : ""));
@@ -44,6 +44,9 @@ export async function getJson(bucket, key, fallback = null) {
   return (await readJson(bucket, key, fallback)).value;
 }
 
+/** Whether a write's error says the bucket itself has no conditional writes (not that this write failed). */
+export const condUnsupported = (e) => e instanceof TypeError || /\bonlyIf\b|conditional|precondition.*not (?:supported|implemented)|unsupported|not supported|not implemented/i.test(String((e && e.message) || e));
+
 /** Write the file whole. */
 export const putJson = (bucket, key, value) => bucket.put(key, JSON.stringify(value), JSON_TYPE);
 
@@ -52,7 +55,8 @@ export const putJson = (bucket, key, value) => bucket.put(key, JSON.stringify(va
  * answers the new value, or `undefined` to leave the file alone. It may run more than once, so it must only work from what
  * it is given. The write goes through only if the file is still the version that was read; when another writer got in
  * first, it is read and changed again (`tries` times in all). Answers `{ value, wrote }`.
- * Throws StoreError: "read"/"bad" when the file could not be read (nothing is written), "busy" when it kept changing.
+ * Throws StoreError: "read"/"bad" when the file could not be read (nothing is written), "busy" when it kept changing,
+ * "write" when the write itself failed (it is never made again without its condition).
  */
 export async function updateJson(bucket, key, fn, { fallback = null, tries = 5, pause = 15 } = {}) {
   for (let i = 0; i < tries; i++) {
@@ -66,10 +70,13 @@ export async function updateJson(bucket, key, fn, { fallback = null, tries = 5, 
     let wrote;
     try { wrote = await bucket.put(key, text, onlyIf ? { ...JSON_TYPE, onlyIf } : JSON_TYPE); }
     catch (e) {
-      // The bucket refused the condition itself (not the write): the read was good, so an ordinary write loses nothing that
-      // was read. A write that fails again fails the save.
-      if (!onlyIf) throw e;
-      await bucket.put(key, text, JSON_TYPE);
+      // ONLY A BUCKET THAT HAS NO CONDITIONAL WRITES gets the ordinary write (the read was good, so it loses nothing that was
+      // read). Any other error of the write (the network, a storage error) fails the save: before, every thrown error was
+      // taken for "no conditional writes", and the plain write that followed undid whatever another writer had just saved
+      // (the reliability audit, 2026-12-13).
+      if (!onlyIf) throw new StoreError("write", key, e);
+      if (!condUnsupported(e)) throw new StoreError("write", key, e);
+      try { await bucket.put(key, text, JSON_TYPE); } catch (e2) { throw new StoreError("write", key, e2); }
       return { value: next, wrote: true };
     }
     if (wrote !== null) return { value: next, wrote: true };
