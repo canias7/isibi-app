@@ -51,6 +51,7 @@ You decided this from the tool audit (its YELLOW-11): match the reference app, w
   `agent-1`; each now reads the id from the run and checks the same things with it (none was weakened or skipped; one that
   would have passed without checking anything now checks the helper's real id).
 - Not tried live in the desktop app yet (no paid call was made for this); the deploy's full test run is still to come.
+
 ## 2026-12-14: The deploy of the "after a No" change was stopped by two old tests; fixed
 
 The live deploy of today's "after a No" change failed on GitHub because two older checks still looked for the exact
