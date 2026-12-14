@@ -8964,6 +8964,8 @@
   // (GitHub's own tools, and a connector of GitHub's: its mark.)
   const plIsGitHub = (e) => /^GitHub · /.test(PERM_TITLE[e.tool] || '') || (e.tool === 'connector' && /github/i.test(String(e.what || '') + ' ' + String(e.hookTool || '')));
   // What the line says: its icon, its verb, its object (bold), its grey detail.
+  // (A path on a card with the home folder as ~, as the desktop's folder names: /Users/ana/Desktop/notes.txt → ~/Desktop/notes.txt.)
+  function permHome(f) { return String(f || '').replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~').replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/, '~'); }
   function permLine(e) {
     const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
     const why = typeof e.why === 'string' ? e.why : '';
@@ -8995,7 +8997,12 @@
       // short plain question under it in place of the long path (the whole path is the name's hover title); then the answer.)
       const path = String(e.path || ''), name = path.split(/[\\/]/).filter(Boolean).pop() || path;
       const n = add + del;
-      const ask = verb === 'Create' ? 'Make this file in this chat\'s folder?' : e.tool === 'notebook_edit' ? 'Change this notebook in this chat\'s folder?' : 'Change this file in this chat\'s folder?';
+      // (OUTSIDE THE CHAT'S FOLDER, owner-approved 2026-12-14: a write or an edit through a link that lands outside asked "… in
+      // this chat's folder?" over a reason saying it lands outside. Now the question says outside and names where it really
+      // goes (`lands`, home as ~), as the reference app treats a link as the file it points to. A link that lands inside: unchanged.)
+      const out = e.out === true, landsAt = typeof e.lands === 'string' && e.lands ? permHome(e.lands) : '';
+      const where = out ? 'outside this chat\'s folder' + (landsAt ? ' (' + landsAt + ')' : '') : 'in this chat\'s folder';
+      const ask = (verb === 'Create' ? 'Make this file ' : e.tool === 'notebook_edit' ? 'Change this notebook ' : 'Change this file ') + where + '?';
       return { icon: PL_ICON.pencil, verb, obj: name, objTitle: path, mono: true, file: true, ask, count: n ? '+' + add + (del ? ' −' + del : '') + (n === 1 ? ' line' : ' lines') : '', detail: [why].filter(Boolean), more: 'changes' };
     }
     if (e.tool === 'web_fetch') { let host = ''; try { host = new URL(String(e.url)).host; } catch (er) { host = String(e.url || ''); } return { icon: PL_ICON.globe, verb: 'Fetch', obj: host, detail: [e.url, why].filter(Boolean) }; }

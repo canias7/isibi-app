@@ -135,6 +135,7 @@ test("DB2 the sidebar: Recents scrolls down to the profile row at 1280x800 and 9
 test("DB3 the page: the file ask's question replaces the path; a denied step's not-run row is skipped", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.ok(js.includes("function deniedByYou(e, r)"));
-  assert.ok(js.includes("Make this file in this chat\\'s folder?"));
+  // (2026-12-14, link-title-1214: the question is built from its verb and where, "in" or "outside this chat's folder (…)".)
+  assert.ok(js.includes("'Make this file '") && js.includes("'in this chat\\'s folder'"));
   assert.ok(!/Claude|Anthropic/.test(js));
 });
