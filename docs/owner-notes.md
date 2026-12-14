@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A message from another chat shows just that chat's name
+
+- The grey name above the purple bubble used to add " chat" after the sending chat's title ("MANGO chat chat", "Fix the login bug chat"). It now shows just the title; a notice adds " · notice".
+- Tests: peer-bubble-1214 and chat-msg-1211, 14/14.
+
 ## 2026-12-14: Write now reads an existing file before replacing it, like edit
 
 You decided this from the tool audit (its YELLOW-5): match Claude Code, write must have read an existing file first.

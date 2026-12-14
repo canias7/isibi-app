@@ -104,10 +104,10 @@ test("PB1 a message from another chat sits on the right in a purple bubble with 
     const check = async () => {
       const f = await facts(p);
       assert.equal(f.length, 2, "both the message and the notice are drawn");
-      assert.equal(f[0].from, "Website chat");
-      assert.match(f[1].from, /^A chat with a very long name .* chat · notice$/);
+      assert.equal(f[0].from, "Website");
+      assert.match(f[1].from, /^A chat with a very long name .* · notice$/);
       assert.equal(f[1].ellipsis, "ellipsis"); assert.ok(f[1].clipped, "a long name is cut with an ellipsis on one line");
-      assert.ok(f[1].kindShown, "\" chat · notice\" stays whole after the cut name");
+      assert.ok(f[1].kindShown, "\" · notice\" stays whole after the cut name");
       for (const x of f) {
         assert.equal(x.bg, "rgb(236, 232, 251)", "light purple #ece8fb");
         assert.equal(x.fromColor, "rgb(107, 107, 107)", "grey name line");

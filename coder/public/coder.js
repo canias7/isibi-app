@@ -5656,7 +5656,8 @@
   // " chat · notice" whole.
   function chatMsgHTML(e, plain) {
     const who = String(e.from || '').trim() || 'Unnamed';
-    const name = who + ' chat' + (e.kind === 'notice' ? ' · notice' : '');
+    // (JUST THE CHAT'S TITLE, owner 2026-12-14: "MANGO chat chat" read oddly; the purple bubble and logo already say it came from a chat.)
+    const name = who + (e.kind === 'notice' ? ' · notice' : '');
     return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '"><span class="cd-peer-n">' + esc(who) + '</span><span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(String(e.text || '')) + '</div>' +
       (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
   }
