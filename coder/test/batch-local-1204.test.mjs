@@ -101,7 +101,7 @@ test("BL2 the number of helpers: no limit in all (the owner 2026-12-07, \"switch
   assert.equal(G.capNote, undefined);
   const b = G.subagentBudget(G.subagentCaps({}));
   for (let i = 0; i < 200; i++) assert.equal(b.take(), true);
-  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) { assert.match(t.function.description, /with no limit on how many in all/); assert.doesNotMatch(t.function.description, /10 in all|30 in all/); }
+  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) { assert.match(t.function.description, /there is no limit on how many in all/); assert.doesNotMatch(t.function.description, /10 in all|30 in all/); }
   const note = { role: "user", appNote: true, content: "<command-name>/batch</command-name>\nThis skill has no folder of its own.\n\n" + WS.BATCH_LOCAL_SKILL.body.replace("$ARGUMENTS", "x") };
   assert.ok(WS.batchRunIn([{ role: "user", content: "/batch x" }, note]));
   // (A later turn of the same run: the helpers' notifications and the app's notes don't end it; the owner's next message does.)

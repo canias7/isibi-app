@@ -47,6 +47,140 @@ Code's changelog, not from seeing its screen, so the words are theirs and the ex
 - Screenshot: `docs/screens/2026-12-14-rejected-write.png`. Not deployed, not merged: on the branch
   `helper-denyrow-1214`, waiting for your look at the screenshots.
 
+## 2026-12-14: A link that leaves the folder is judged by where it lands
+
+You approved matching Claude Code on files reached through a link (a symlink). This was the tool audit's third yellow finding.
+
+**What was wrong.** A link inside the folder that points to a place outside it was refused by read, grep, glob, write and
+edit ("that path leads outside the project"), while the very same outside file, named by its own path, was read with no
+fuss, or written after its card. A link into a second folder you had added to the chat was refused too. And one hole: with
+Edit on "Always allow", a shell command that wrote through such a link went to Auto's checker instead of a card.
+
+**What Claude Code does** (its permissions docs, "Symlinks"): it checks two paths, "the one Claude requested and the file
+it resolves to". A write to a path that is itself a link is refused and points to the link's target. A write through a
+linked folder that lands outside "isn't auto-approved", and "the prompt names the path the write resolves to".
+
+**What Coder does now.**
+
+| Case | Before | Now |
+|---|---|---|
+| Read, grep or glob through a link that lands outside | Refused | Goes ahead, like the outside file itself (reads outside ask no card, your decision of 2026-12-09). A Read "Never" rule on the place it lands still refuses it |
+| Write or edit under a linked folder that lands outside | Refused, no card | One card that names where it really lands. Yes writes it, No does not |
+| The same, with Write or Edit on "Always allow", or in Accept edits or Auto | Refused | Still asks. Only an Edit rule you wrote that covers both the path and the place it lands skips the card |
+| Write or edit on a path that is itself a link | Outside target: "leads outside the project". Inside target: refused, target named | Refused in both cases, with the target named ("Write to the link's target path instead: …") |
+| A link into another folder of the chat (one you added) | Refused | Works with no card, as any file there |
+| A shell command writing through a link that lands outside, with Edit on "Always allow", in Auto or Plan | Went to the checker, no card | Card that names where it lands |
+| Editing a notebook outside the folder (its own path, or through a link) | Refused before any card | Asks on its card, like write and edit |
+| Reading links that go round in a loop | "no such file" | "Refusing to read …: where it leads on disk could not be determined" |
+
+The card's words are the ones Bash's link card already used, so there is no new wording on the page:
+"`<path>` resolves through a symlink to `<where it lands>`, which is outside the allowed working directories".
+
+**No new cards for normal projects.** Tested with real links: `node_modules/.bin`, pnpm's linked packages, a linked
+folder inside the project, a link into a folder you added, a project that sits behind a linked folder (as `/tmp` and
+`/var` are on a Mac), and a chat in its own worktree (in the project and under `~/.coder`). None of them asks anything new.
+
+**When nobody is there to answer** (a scheduled task, a helper): the same as the outside-folder question already did.
+Nothing is written and Coder is told the permission was not granted. It does not wait.
+
+**Left as it was, on purpose.**
+- `rm` of a link itself still asks. Claude Code judges that by the link, not its target; changing it touches the Bash
+  checks other fixes are in right now, so it is listed, not done.
+- A path typed through a linked folder's own spelling (`/tmp/proj/x` when the folder really is `/private/tmp/proj`) still
+  shows the outside-folder card for a write, as before. Coder is told the real spelling, so it does not normally type that.
+- The outside-folder card for a file named by its own path still asks even when an Edit rule covers it (unchanged).
+- Claude Code shows a card for a read outside the folder in its Manual mode; Coder does not (your decision of 2026-12-09),
+  and a read through a link follows that.
+
+**Not checked here.** This machine is Linux. Mac and Windows link behaviour, and Windows junctions, were not run.
+
+**Tests.** `coder/test/symlink-paths-1214.test.mjs`: 16 tests on the real local runner with real links and a scripted
+model (no AI call). On the code before the change 14 of them fail; now all 16 pass. No live browser test was done.
+
+## 2026-12-14: Too many helpers at once: the extra one is now refused, not queued
+
+Your decision ("No, refuse it. It's better."), to match Claude Code.
+
+- **Before.** Up to 20 helpers could run at once in a chat's job. A 21st was told "launched successfully" and shown on the
+  page as running, but it was really waiting in a hidden line for a free place. Coder did not know it was waiting.
+- **Now.** The limit is still 20 (Claude Code's number; `CODER_MAX_CONCURRENT_SUBAGENTS` still changes it). At the limit
+  the extra call is refused on the spot. Coder gets this as the call's result: "error: Concurrent subagent limit reached:
+  20 subagents are already running in this job, the most that can run at once. This agent was not started and is not
+  queued: nothing will start it later. Do not retry this call. A new agent call can start again once a running agent has
+  finished (list_agents shows which are still running)." Nothing waits, and the refused helper never starts by itself.
+  As soon as a helper finishes, its place is free and a new request works.
+- **What counts.** Every helper of the job: ones Coder waits for, background ones, and a helper's own helpers (the helper
+  that asked gets the refusal). As in Claude Code's docs, a finished helper that Coder messages again takes a place
+  without being refused, and so does your own `/subtask`; a fork Coder starts itself is refused like any helper.
+- **Workflows are unchanged.** A workflow's agents keep their own limit (16) and still wait their turn; Claude Code's
+  docs say workflow agents "follow their own limits instead".
+- **My reading, where the docs say nothing:** a skill that runs as its own helper is not refused (it is not an agent
+  call), but takes a place. The docs give only the error's first words and "tells Claude not to retry", so the rest of
+  the sentence is Coder's. The page shows a refused call as a failed step with that text; no helper row.
+- **Words fixed.** The agent and send_message tools' descriptions, `list_agents`' count line and the README said "more
+  wait their turn"; they now say refused, not queued. The users' guide never mentioned it.
+- **Tests.** `coder/test/agent-limit-1214.test.mjs`, 7 new tests, 4 of them through the real runner with a made-up model:
+  all 7 fail on the old code and pass now. 3 old tests that pinned the queue were updated. Not tried live in the browser
+  yet, and no AI call was made.
+
+## 2026-12-14: `mv` now asks each time, as Claude Code does
+
+You decided this one from the tool audit (its `mv` finding): match Claude Code.
+
+**What Claude Code does now.** Its changelog, version 2.1.340: "Changed accept edits mode to ask before every `mv`;
+headless, background and scheduled runs in that mode now need an allow rule such as `Bash(mv *)`". Its docs pages still
+list `mv` with the file commands Accept edits runs (`mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp`, `sed`); the changelog is
+newer than those pages, so the changelog is what I followed.
+
+**What Coder did.** With Bash on "Always allow" (Settings, Permissions), `mv a b` inside the chat's folder ran with no
+card.
+
+**What it does now.**
+
+| Command, inside the folder | Bash on Ask | Bash on Always allow, before | Bash on Always allow, now | With your own rule `Bash(mv *)` |
+|---|---|---|---|---|
+| `mv a b`, `mv -f a b`, `mv a dir/`, `mv a b && ls` | asks (same as before) | ran, no card | asks: the normal command card | runs, no card (same as before) |
+| `/bin/mv a b`, `LANG=C mv a b`, `timeout 5 mv a b` | asks | ran, no card | asks | as your rules were |
+| `cp`, `mkdir`, `touch`, `rm`, `rmdir`, `sed -i` | asks | run, no card | run, no card (unchanged) | unchanged |
+| `git mv a b` | asks | runs, no card | runs, no card (unchanged) | unchanged |
+
+- The card says, for example: "mv in '/Users/you/proj/a' needs approval. The path is inside the working directories
+  for this session …". Yes moves the file; No moves nothing. "Yes, and don't ask again" saves a rule as for any command.
+- `mv` to a place outside the folder, or onto a protected file, asked before and still asks, whatever rule you have.
+- **Plan.** With Bash on Ask, Plan shows the page's own card for every command (unchanged). With Bash on Always allow,
+  `mv` used to just run in Plan; now it goes to Plan's check of commands, the same check a command your rules don't
+  cover goes to. With your own rule `Bash(mv *)` it runs, in Plan too (a rule approves in every mode, as in Claude Code).
+
+**The change itself** is five lines in `coder/container/coder-perms.mjs` (the command check): `mv` is no longer one of
+the file commands that run by themselves, and the page's "Always allow" for Bash no longer approves it. A rule you wrote
+still does.
+
+**Seen next to this, not changed (yours to decide):**
+- **"Always allow" for Bash runs every other command inside the folder with no card**, not only the file commands:
+  `git mv a b`, `npm install`, `python3 -c "os.rename(…)"`, `chmod`. So `mv` is now the one in-folder command that
+  asks there. In Claude Code, a rule that allows all of Bash would run `mv` too; Coder's row is now stricter than that
+  for `mv` only. Tell me if you meant `git mv` or the others to ask as well.
+- **`touch` with an option, a wildcard or something in front** (`touch -c f`, `LANG=C touch f`): Claude Code's Accept
+  edits asks ("`touch` with anything beyond plain file paths, for example an option, a glob, or a prefix such as
+  `timeout 5` or `LANG=C`"). Coder's Accept edits asks too, but the page's Always allow runs them.
+- **PowerShell's `Move-Item`** (and its short name `mv` there): the changelog line names only `mv`. With PowerShell on
+  Always allow it runs with no card. Not changed.
+- **In Plan with Bash on Always allow**, `cp`, `mkdir` and any other command that changes files run with no card and
+  no check. Another helper is working on the Plan gate; I left it alone.
+- Claude Code 2.1.326 also says "Changed some `cp` and `mv` commands to ask first" without saying which. I could not
+  tell which ones, so `cp` is as it was.
+
+**Tests.** A new file, `coder/test/mv-asks-1214.test.mjs`, 11 tests: the real decision function and the real local
+runner with a pretend model (no AI call), for the commands in the table with Bash on Ask, on Always allow, with your
+own rule, and in Plan, plus `cp`, `mkdir` and `touch` staying as they were. 6 of the 11 failed before the change (the
+ones about what changed) and all 11 pass after. Four older tests said `mv` runs by itself; they now say it asks
+(`permissions.test.mjs` CD307, `pass8.test.mjs` CD411, `bash-final.test.mjs` CD337, `tilde-paths-1214.test.mjs` TP3).
+The 41 test files that use the command check (the new one and the four above among them): 388 tests, 388 passed,
+none failed, none skipped, on the first try. The whole `npm test` was not finished here: the machine was too busy with
+other helpers' runs, so it is left to the deploy's run on GitHub.
+
+Not tried live in the desktop app by me (a helper cannot open it): please try `mv a.txt b.txt` with Bash on Always
+allow. Not deployed, not merged to `main`: it is on the branch `helper-mvask-1214`.
 ## 2026-12-14: Worktrees now work on a Mac (the zsh fix), and a failed worktree says why
 
 You approved this fix from the tool audit (its RED-5 and YELLOW-10).

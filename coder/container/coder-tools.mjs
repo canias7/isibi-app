@@ -223,12 +223,40 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
       const real = await realpath(probe);
       const rootReal = await realpath(home);
       const r2 = relative(rootReal, real);
-      if (climbsOut(r2) || isAbsolute(r2)) fail("that path leads outside the project");
+      if (climbsOut(r2) || isAbsolute(r2)) {
+        // A LINK THAT LEAVES ITS FOLDER IS JUDGED BY WHERE IT LANDS (owner, 2026-12-14; the tool audit's YELLOW-3: the link
+        // was refused, "that path leads outside the project", while the same outside file by its own path was read, or
+        // written after its card). Claude Code's permissions docs, "Symlinks": "the permission check covers two paths: the one
+        // Claude requested and the file it resolves to".
+        //  - It lands in another of the chat's working folders: inside, as any path there (no card: a linked folder the
+        //    person added, a monorepo's linked package).
+        //  - The path to write is itself the link: Write and Edit "refuse the write and direct Claude to the link's target",
+        //    wherever it points.
+        //  - It lands outside every working folder: an outside path. Coder's loop asks on a card that names the landing
+        //    place (a write; "the prompt names the path the write resolves to", and no whole-tool allow, Always allow or
+        //    Accept edits approves it), then sends the call again with `outside`; a read goes ahead as an outside read does.
+        const lands = probe === abs ? real : join(real, relative(probe, abs));
+        let within = false;
+        for (const d of [...roots, ...workDirs()]) {
+          const x = relative(await realpath(d).catch(() => d), lands);
+          if (climbsOut(x) || isAbsolute(x)) continue;
+          if (gitShut && x.split(sep)[0] === ".git") fail("the .git folder is off limits");
+          within = true;
+          break;
+        }
+        if (!within) {
+          if (["write", "edit", "notebook_edit"].includes(tool) && (await lstat(abs).then((s) => s.isSymbolicLink(), () => false))) fail("Refusing to write " + (abs === ROOT || abs.startsWith(ROOT + sep) ? shown : abs) + ": it is a symbolic link. Write to the link's target path instead: " + showPath(real) + ".");
+          if (!(OUTSIDE_OK && ["read", "search", "write", "edit", "notebook_edit"].includes(tool))) fail("that path leads outside the project");
+        }
+        break;
+      }
       // (Nor the .git folder reached through a link: where the path really lands counts. Audit I28.)
       if (gitShut && r2.split(sep)[0] === ".git") fail("the .git folder is off limits");
       break;
     } catch (e) {
       if (e instanceof ToolError) throw e;
+      // (Links in a loop: Claude Code's "Refusing to read <path>: where it leads on disk could not be determined".)
+      if (mustExist && tool === "read" && probe === abs && e && e.code === "ELOOP") fail("Refusing to read " + shown + ": where it leads on disk could not be determined (a link on the way could not be examined, or the links do not resolve).");
       // WHERE A SHORT PATH STARTS, said with it (the owner, 2026-11-08: "Ok do those fixes too"; Claude Code's Read,
       // tried side by side: "File does not exist. Note: your current working directory is /home/user/cc-test4."), so a
       // path given from the wrong folder is seen as such.
@@ -1030,7 +1058,9 @@ export function pathProblem(tool, p) {
 export async function toolFileCheck({ tool = "", args = {}, guard = false } = {}) {
   if (tool === "write") await writeFirst(args, { guard: guard === true });
   else if (tool === "edit") await editFirst(args, { guard: guard === true });
-  else if (tool === "notebook_edit") await notebookFirst(args);
+  // (A notebook outside the working folders, by its own path or through a link, is left for the run too, where Coder's loop
+  // asks on its card: this check had refused it before any card, so NotebookEdit alone could never be allowed. 2026-12-14.)
+  else if (tool === "notebook_edit") { try { await notebookFirst(args); } catch (e) { if (!(e instanceof ToolError && /^that path (is|leads) outside the project\b/.test(String(e.message)))) throw e; } }
   return "ok";
 }
 
