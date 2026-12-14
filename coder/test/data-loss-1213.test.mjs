@@ -357,22 +357,29 @@ run("DL13 switching chats while a message is being sent: it goes to the chat it 
   assert.deepEqual(H.errors, []);
 });
 
-run("DL14 a send that fails after the chat was left: the other chat's steps and box are untouched, no red line there; the message and its error are saved for the first chat", async (H) => {
+// (2026-12-13, later the same day: a message that could not be handed to Coder is no longer kept in the chat as if it was
+// sent, with a red line under it. It goes back to its own chat's box, to send again: test/reliab-1213.test.mjs RA1.)
+run("DL14 a send that fails after the chat was left: the other chat's steps and box are untouched, no red line there; the message is back in the first chat's own box with the reason, and nothing is saved as sent", async (H) => {
   await H.open(B); await H.open(A);
   H.knobs.setupDelay = 1200;
-  await H.p.evaluate(() => { const c = window.gofartherDesktop.local.call; window.gofartherDesktop.local.call = async (q) => { if (q.path === "/turn") { return { status: 500, body: { error: "The folder is gone." } }; } return c(q); }; });
+  await H.p.evaluate(() => { const c = window.gofartherDesktop.local.call; window.gofartherDesktop.local.call = async (q) => { if (q.path === "/turn") { window.__turnTried = true; return { status: 500, body: { error: "The folder is gone." } }; } return c(q); }; });
   await send(H, "Will fail in A");
   await wait(300);
   await H.open(B);
-  assert.ok(await until(() => H.saves.some((s) => s.id === A)), "chat A's message and error were saved");
-  const s = H.saves.find((x) => x.id === A);
-  assert.deepEqual(s.events.map((e) => e.type), ["user", "error"]);
-  assert.equal(s.events[1].text, "The folder is gone.");
+  assert.ok(await until(() => H.p.evaluate(() => window.__turnTried === true)), "the turn was tried for chat A");
+  await wait(500);
   const b = await drawn(H);
   assert.ok(b.includes("Hi from " + B), "chat B still shows its own steps (before: they were cut and replaced)");
   assert.equal(b.includes("Will fail in A"), false);
   assert.equal(await H.p.locator(".cd-errbar").count(), 0, "no red error on chat B");
+  assert.equal(await H.p.inputValue("#cdIn"), "", "chat B's box is untouched");
   assert.equal(H.saves.some((x) => x.id === B), false);
+  assert.equal(H.saves.some((x) => x.id === A), false, "nothing is saved for chat A as if the message was sent");
+  // (Chat A, opened again: its message is in its box, with why it was not sent; not in the chat.)
+  await H.open(A);
+  assert.equal(await H.p.inputValue("#cdIn"), "Will fail in A");
+  assert.equal((await H.p.locator(".cd-errbar").textContent()).trim(), "The folder is gone. Your message is back in the box.");
+  assert.equal((await drawn(H)).includes("Will fail in A"), false);
   assert.deepEqual(H.errors, []);
 });
 
@@ -443,7 +450,9 @@ run("DL17 the last save keeps failing: a plain notice says the last answer is no
   await H.p.waitForFunction(() => !document.querySelector(".cd-unsaved"), null, { timeout: 15000 });
   const ends = H.saves.filter((s) => s.id === A && !s.partial);
   assert.equal(ends.length, 1, "saved once");
-  assert.ok(ends[0].events.some((e) => e.type === "done" && e.text === "An answer worth keeping."));
+  // (The answer itself may have gone with the steps saved as the turn went, which are sent at once since 2026-12-13: what
+  // counts is that the chat keeps it exactly once.)
+  assert.equal(H.saved[A].filter((e) => e.type === "done" && e.text === "An answer worth keeping.").length, 1);
   assert.deepEqual(ends[0].messages.map((m) => m.role), ["user", "assistant"], "with the conversation, so Coder remembers it too");
   assert.deepEqual(H.errors, []);
 }, { scale: 2 });

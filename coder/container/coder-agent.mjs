@@ -583,6 +583,12 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   const ownPlan = (full) => !!planF && full === planF && (typeof real !== "function" || (() => { try { return real(full) === full; } catch { return false; } })());
   const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(p) : p);
   const seenRaw = new Set();
+  const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
+  // (With the home folder, so a file command's ~/… and $HOME/… are the files they name: `cp x ~/.zshrc` as its full path. 2026-12-14.)
+  const read = readCommand(command, { cwd: from, home: home0 });
+  // (A target written $HOME/… that the command's reading placed, HOME not being set in it: checked below by its full path,
+  // and the outside-folder card names where it lands, not "could not be determined".)
+  const placedHome = new Set(read.writes.filter((w) => w.path && !w.expand && !w.glob && /^"?\$(HOME|\{HOME\})(\/|"?$)/.test(String(w.raw || ""))).map((w) => w.raw));
   for (const x of writeTargets(command).targets) {
     // After a cd in the same command, or with a variable in it, the name as written is checked (its folder is not known);
     // a full path, or one from ~, doesn't depend on a cd before it.
@@ -593,15 +599,13 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
     if (name && protectedFile(name)) { add(name, sensitiveWhy(asWritten || !deps || typeof deps.where !== "function" ? x.path : deps.where(p))); seenRaw.add(x.raw); }
     // (A target with a variable or a $(…) in it, whose folder can't be known: asked about, as Claude Code asks when it can't
     // tell where a redirect lands. Audit I33.)
-    else if (x.unsure && /[$`]/.test(String(x.path))) add(x.path, "The target of this write (" + x.path + ") could not be determined.");
+    else if (x.unsure && /[$`]/.test(String(x.path)) && !placedHome.has(x.raw)) add(x.path, "The target of this write (" + x.path + ") could not be determined.");
   }
   // THE FILE COMMANDS TOO (mkdir, touch, rm, rmdir, mv, cp, sed -i; the permission modes, 2026-11-09): a protected file or
   // folder one changes is asked about in every mode (Claude Code: writes to protected paths "are never auto-approved").
   // Each part from the folder it runs in (live test prep, 2026-11-10: `cd .husky && rm pre-commit` counted pre-commit from the
   // folder the command started in, so in Auto it ran without asking); where that folder can't be known (after a cd in a
   // subshell, a function or a $(…)), its names as written are checked, as for a redirection after a cd.
-  const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
-  const read = readCommand(command, { cwd: from });
   const parts = read.cmds;
   // (A file command that, from its own folder, changes only the chat's plan file: Claude Code's check after such a cd finds
   // the plan file there, which is no protected path.)
@@ -1506,10 +1510,15 @@ export async function changedFiles(deps, args = {}) {
   } catch { return null; }
 }
 const fileNames = (list) => { const names = list.map((x) => scrub(x.path).slice(0, 200) + (x.gone ? " (deleted or moved)" : "")); return names.slice(0, 20).join(", ") + (names.length > 20 ? " and " + (names.length - 20) + " more" : ""); };
-/** What a command's result says when it changed files Coder had read. */
+/**
+ * What a command's result says when files Coder had read changed while it ran. NOT PUT DOWN TO THE COMMAND (2026-12-14,
+ * the tool audit's RED-3; Claude Code 2.1.293: "Improved the Bash edit diff note to say the listed files changed while the
+ * command ran, which can include writes by other processes"; its settings page: "A listed file isn't always one the
+ * command changed"): Coder's said "This command changed N files", which blamed the command for another program's write.
+ */
 export function commandChangedNote(list) {
   const n = list.length, left = list.filter((x) => !x.gone).length;
-  return "[This command changed " + n + " file" + (n === 1 ? "" : "s") + " you read before: " + fileNames(list) + "." + (left ? " Read " + (left === 1 ? "it" : "them") + " again before editing." : "") + "]";
+  return "[" + n + " file" + (n === 1 ? "" : "s") + " you read before changed while this command ran (another program's change can be among them): " + fileNames(list) + "." + (left ? " Read " + (left === 1 ? "it" : "them") + " again before editing." : "") + "]";
 }
 /**
  * AND, FOR GROK, THE LINES THE CHANGE TOUCHED (the owner, 2026-11-08: "Yea fix those 4"; Claude Code, tried side by

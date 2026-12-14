@@ -40,7 +40,7 @@ export const PAGELOG = `(() => { const P = window.__log = { removed: 0, added: 0
     if (log) { if (lastTop >= 0 && log.scrollHeight === lastH && Math.abs(log.scrollTop - lastTop) > 40) P.jumps.push(log.scrollTop - lastTop); lastTop = log.scrollTop; lastH = log.scrollHeight; }
     requestAnimationFrame(frame); }; requestAnimationFrame(frame); })();`;
 
-const project = (id) => ({ id, name: id, repo: "", title: "Chat " + id, base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: "/w/" + id, mode: "default", turn: 1, at: Date.now(), status: "idle" });
+const project0 = (id) => ({ id, name: id, repo: "", title: "Chat " + id, base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: "/w/" + id, mode: "default", turn: 1, at: Date.now(), status: "idle" });
 
 /** The fake runner, one per chat, kept in Node. */
 export function makeRunners() {
@@ -56,7 +56,14 @@ export async function site(chromium, { W = 1280, H = 800, video = "", scale = 1 
   const saved = Object.fromEntries(CHATS.map((id) => [id, []]));
   const saves = [];
   // (What a test may set: a chat's saved conversation, saves of a turn's end that fail, a slow answer to local-setup. 2026-12-13.)
-  const knobs = { saveFail: 0, saveTries: 0, setupDelay: 0, messages: {} };
+  // (2026-12-13, the reliability fixes: `offline`, every call to Coder's server fails as with no network, the fetch itself
+  // rejecting; `setupFail`, that many answers to local-setup are 503, `setupTries` counts them all; `open`, the chats whose
+  // record says a turn has steps saved and no end yet, as the Worker's `turnOpen`; a runner's `stopResult`, what its turn
+  // hands back once Stop reached it.)
+  const knobs = { saveFail: 0, saveTries: 0, setupDelay: 0, messages: {}, offline: false, setupFail: 0, setupTries: 0, open: {}, turnAt: {} };
+  // (The chat's record as the Worker keeps it: `turnOpen` while a turn has steps and no end, `localTurnAt` the runner's turn
+  // its last save was for, so a finished turn the runner still holds is known as saved. 2026-12-13.)
+  const project = (id) => ({ ...project0(id), ...(knobs.open[id] ? { turnOpen: knobs.open[id] } : {}), ...(knobs.turnAt[id] ? { localTurnAt: knobs.turnAt[id] } : {}) });
   let n = 0;
   const now = () => Date.now() + ++n / 1000; // (distinct times: two events never share one)
   const H0 = { ...Object.fromEntries(CHATS.map((id) => [id, [{ at: 1000, type: "user", text: "Hello " + id }, { at: 1001, type: "done", text: "Hi from " + id + "." }]])) };
@@ -78,7 +85,7 @@ export async function site(chromium, { W = 1280, H = 800, video = "", scale = 1 
       const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0;
       return ok({ running: r.running, started: r.started, events: r.ev.slice(since), next: r.ev.length, ...(r.running && r.drafting ? { drafting: r.drafting } : {}), ...(!r.running && r.result ? { result: r.result } : {}) });
     }
-    if (path === "/stop") { r.stops++; r.running = false; r.drafting = null; return ok({ ok: true }); }
+    if (path === "/stop") { r.stops++; r.running = false; r.drafting = null; if (r.stopResult) r.result = r.stopResult; return ok({ ok: true }); }
     if (path === "/answer") { r.answers.push(q.body); { const e = { at: now(), type: "permanswer", pid: q.body.pid, choice: q.body.choice }; r.ev.push(e); r.log.push(e); } return ok({ ok: true }); }
     if (path === "/queue") { r.queued.push(q.body); return ok({ ok: true }); }
     if (path === "/bgstate") return ok({ ok: true, background: [], finished: [], untold: 0, late: [], running: false });
@@ -91,6 +98,7 @@ export async function site(chromium, { W = 1280, H = 800, video = "", scale = 1 
     const req = route.request(), u = new URL(req.url()), m = req.method();
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
     if (u.pathname.startsWith("/api/")) {
+      if (knobs.offline) return route.abort("internetdisconnected");
       const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
       const mm = /^\/api\/coder\/projects\/(local-[a-z0-9]+)(\/[a-z-]+)?$/.exec(u.pathname);
       if (mm && R[mm[1]]) {
@@ -99,10 +107,12 @@ export async function site(chromium, { W = 1280, H = 800, video = "", scale = 1 
           const b = JSON.parse(req.postData() || "{}");
           // (`knobs.saveFail`, 2026-12-13: that many saves of a turn's end are refused first, as a storage error is; `saveTries` counts them all.)
           if (!b.partial) { knobs.saveTries++; if (knobs.saveFail > 0) { knobs.saveFail--; return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Coder's storage is having trouble. Try again in a minute.", retry: true }) }); } }
-          saves.push({ id, ...b }); saved[id].push(...(b.events || [])); return j({ ok: true, project: project(id) });
+          if (b.partial) knobs.open[id] = knobs.open[id] || Date.now(); else { delete knobs.open[id]; if (Number(b.turnAt) > 0) knobs.turnAt[id] = Number(b.turnAt); }
+          saves.push({ id, ...b }); saved[id].push(...(b.events || [])); if (Array.isArray(b.messages)) knobs.messages[id] = b.messages; return j({ ok: true, project: project(id) });
         }
         if (sub === "/local-setup") { if (knobs.setupDelay) await new Promise((res) => setTimeout(res, knobs.setupDelay)); }
-        if (sub === "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
+        if (sub === "/local-setup") { knobs.setupTries++; if (knobs.setupFail > 0) { knobs.setupFail--; return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Coder's storage is having trouble. Try again in a minute." }) }); } }
+        if (sub === "/local-setup") return j({ ok: true, toolsPage: { bash: "ask" }, rules: { allow: [], deny: ["Bash(rm -rf *)"] }, mode: "default" });
         if (!sub) return j({ project: project(id), events: [...H0[id], ...saved[id]], messages: knobs.messages[id] || [], queue: [] });
         return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
       }

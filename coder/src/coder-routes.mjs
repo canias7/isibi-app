@@ -942,6 +942,21 @@ async function saveMeta(bucket, uid, meta) {
   await putJson(bucket, keyOf(uid, meta.id, "meta.json"), meta);
 }
 /**
+ * ONE CHANGE TO THE CHAT'S RECORD, MADE ON THE RECORD AS IT IS NOW (the reliability audit, 2026-12-13: Rename, Archive, /goal
+ * and /autocompact read the record and wrote all of it back, so a turn's last save that landed in between was undone: its
+ * title, its turn count, its "this turn is saved" mark). `change(cur)` answers the new record; the write goes through only
+ * if the record is still as it was read, else it is read and changed again (updateJson). -> `{ next }`, or `{ res }` to answer.
+ */
+async function changeMeta(bucket, key, change) {
+  try {
+    const r = await updateJson(bucket, key, (cur) => (cur && typeof cur === "object" ? change(cur) : undefined));
+    return r.wrote ? { next: r.value } : { res: json({ error: "no such project" }, 404) };
+  } catch (e) {
+    if (e instanceof StoreError) return { res: json({ error: STORE_TROUBLE, retry: true }, 503) };
+    throw e;
+  }
+}
+/**
  * THE CHAT'S PERMISSION MODE CHANGED (the page's mode menu, /plan): only the mode is written, on the chat as it is now, so a
  * job's end saved meanwhile is never undone. `modeAt`: when the owner picked it (a card's switch older than that is not kept).
  */
@@ -3624,10 +3639,9 @@ export async function handleCoder(request, env, ctx, deps) {
   if (action === "archive" && request.method === "POST") {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     if (typeof body.archived !== "boolean") return json({ error: "say archived: true or false" }, 400);
-    const fresh = (await getJson(bucket, metaKey, null)) || meta;
-    const next = { ...fresh };
-    if (body.archived) next.archived = Date.now(); else delete next.archived;
-    await saveMeta(bucket, uid, next);
+    const at = Date.now();
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => { const n = { ...cur }; if (body.archived) n.archived = at; else delete n.archived; return n; });
+    if (res) return res;
     return json({ ok: true, project: next });
   }
 
@@ -3818,9 +3832,8 @@ export async function handleCoder(request, env, ctx, deps) {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const title = typeof body.title === "string" ? body.title.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim() : "";
     if (!title || title.length > 80) return json({ error: "a chat's name is 1 to 80 characters" }, 400);
-    const now = await getJson(bucket, metaKey, meta);
-    const next = { ...now, title, titleCustom: true };
-    await saveMeta(bucket, uid, next);
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, title, titleCustom: true }));
+    if (res) return res;
     return json({ ok: true, project: next });
   }
   if (action === "base" && request.method === "POST") {
@@ -3854,17 +3867,17 @@ export async function handleCoder(request, env, ctx, deps) {
   // its message, which starts the turn), or clears it. Each job is sent the active goal; its end updates it (goalAfter).
   if (action === "goal" && request.method === "POST") {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
-    const now = await getJson(bucket, metaKey, meta);
     if (body.clear === true) {
-      const was = now.goal && typeof now.goal.condition === "string" ? now.goal.condition : "";
-      const next = { ...now, goal: null };
-      await saveMeta(bucket, uid, next);
+      let was = "";
+      const { next, res } = await changeMeta(bucket, metaKey, (cur) => { was = cur.goal && typeof cur.goal.condition === "string" ? cur.goal.condition : ""; return { ...cur, goal: null }; });
+      if (res) return res;
       return json({ ok: true, cleared: was, project: next });
     }
     const g = parseGoalCmd("/goal " + String(body.condition || ""));
     if (!g || g.kind !== "set") return json({ error: g && g.error ? g.error : "Usage: /goal <condition>" }, 400);
-    const next = { ...now, goal: { condition: g.condition, at: Date.now(), turns: 0, tokens: 0, reason: "" } };
-    await saveMeta(bucket, uid, next);
+    const goalAt = Date.now();
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, goal: { condition: g.condition, at: goalAt, turns: 0, tokens: 0, reason: "" } }));
+    if (res) return res;
     return json({ ok: true, project: next });
   }
   // /autocompact (Claude Code's; applied to this chat from its next message on).
@@ -3872,10 +3885,8 @@ export async function handleCoder(request, env, ctx, deps) {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const got = parseAutoCompact(body.value);
     if (got.error) return json({ error: got.error }, 400);
-    const now = await getJson(bucket, metaKey, meta);
-    const next = { ...now };
-    if (got.window) next.autoCompactWindow = got.window; else delete next.autoCompactWindow;
-    await saveMeta(bucket, uid, next);
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => { const n = { ...cur }; if (got.window) n.autoCompactWindow = got.window; else delete n.autoCompactWindow; return n; });
+    if (res) return res;
     return json({ ok: true, window: got.window, project: next });
   }
   let chatEnvId = null;
