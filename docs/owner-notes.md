@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: The deploy of the "after a No" change was stopped by two old tests; fixed
+
+The live deploy of today's "after a No" change failed on GitHub because two older checks still looked for the exact
+wording of the page's code from before it. Nothing you see was broken: a normal step still shows its description as
+its title and opens to its command and output, exactly as before, and an old cloud chat's environment steps still show
+as one plain grey line. Only a step you said No to differs, as you approved today ("Run rm notes.txt · Not run ·
+rejected", with no output to open). I updated the two checks to look for the new code, and they now also check that
+only a refused step is treated differently. No change to the app itself.
+
 ## 2026-12-14: After you say No to an ask, the chat now shows what Claude Code shows (all three pieces)
 
 Your decision today: match Claude Code on what stays in the chat after a No. I matched it from the wording of Claude
