@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Stop now ends a command that was still starting
+
+Found in today's test with two real chats: pressing Stop (or another chat's stop_chat) in the first moment after a long
+command appeared did nothing; the command ran its full 40 seconds, and only then said it was stopped. The Stop came while the
+command was still being started, before there was a process to end, and nothing ended it once it did start. Now any command,
+hook or helper's command that a stopped turn starts is ended the moment it starts, with everything it started, and no
+further step runs. Tried with the real runner: Stop and stop_chat at 0, 50, 100 and 300 ms, and once the command runs, each
+ended in about a tenth of a second with its process gone (before the fix, the turn was still running 20 seconds later).
+Branch `helper-stoprace-1214`; test `coder/test/stoprace-1214.test.mjs`.
+
 ## 2026-12-14: /help keeps the keyboard in its search box
 
 Now and then, opening /help left the keyboard in the message box instead of the window's search box (a redraw from the Enter that opened it took it back). It failed a deploy today. The window now takes the keyboard back once, a moment after it opens, unless you've already clicked inside it.

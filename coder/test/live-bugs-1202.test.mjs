@@ -36,7 +36,7 @@ test("LB12-1 cutWatch ends a helper's command once its stop flag is on, and only
 });
 test("LB12-2 the service's exec watches a helper's stop flag while its command runs", () => {
   assert.match(server, /moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null, wtDir = "" \}\) => \{/);
-  assert.match(server, /const cutW = tool \|\| hook \? null : cutWatch\(cut, \(\) => leader, mark\);/);
+  assert.match(server, /cutW = tool \|\| hook \? null : cutWatch\(cut, \(\) => leader, mark\);/);
   assert.match(server, /if \(cutW\) cutW\.end\(\);/);
 });
 test("LB12-3 a helper's exec carries its stop flag, and a card it waits on is withdrawn as a stop", async () => {
