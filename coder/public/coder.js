@@ -7752,6 +7752,9 @@
     host.append(wrap);
     if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
     qi.focus();
+    // (A redraw still pending from the Enter that opened the window could hand the keyboard back to the message box a
+    // moment later; it did now and then, 2026-12-14. Take it back once, unless the person already moved into the window.)
+    setTimeout(() => { if (wrap.isConnected && !wrap.contains(document.activeElement)) qi.focus(); }, 60);
   }
   // ── THE SANDBOX (2026-12-05; the sandboxing docs: "/sandbox … opens the sandbox panel with three tabs": Mode "choose how
   // sandboxed commands are approved", Overrides "whether commands that fail under the sandbox can fall back to running

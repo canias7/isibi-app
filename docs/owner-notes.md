@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: /help keeps the keyboard in its search box
+
+Now and then, opening /help left the keyboard in the message box instead of the window's search box (a redraw from the Enter that opened it took it back). It failed a deploy today. The window now takes the keyboard back once, a moment after it opens, unless you've already clicked inside it.
+
 ## 2026-12-14: Deploy fix for messages between chats, round 2
 
 The deploy stopped at five tests that still checked the old wording of the @ list and the old count of the desktop app's

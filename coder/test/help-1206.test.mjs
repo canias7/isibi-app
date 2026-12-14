@@ -171,6 +171,7 @@ test("H4 in a local chat: /help opens the window with exactly the / list's comma
     assert.ok(menu.some(([c]) => c === "/deploy-app"), "the folder's skill is in the / list");
     await cmd(p, "/help");
     await p.waitForSelector(".cd-help[role=dialog]");
+    await p.waitForFunction(() => document.activeElement && document.activeElement.id === "cdHelpQ", null, { timeout: 2000 }).catch(() => {});
     assert.equal(await p.evaluate(() => document.activeElement.id), "cdHelpQ", "the search box has the keyboard");
     assert.deepEqual(sorted(await helpRows(p)), sorted(menu), "the same list as the / menu");
     await azOnly(p, true);
