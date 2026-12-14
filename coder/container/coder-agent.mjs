@@ -9181,10 +9181,76 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const manualAsk = editsFile && modeT === "default" && !toPlanFile && !(c.hook && c.hook.decision === "allow") && !manualFree(targetFor(c.name, args)) && !wholeRule(ownRules, "allow", ccTool(c.name));
         const fileAsk = !c.rerun && editsFile && !github && ((why && !ownerAllowed(convo, guarded)) || (modeT === "plan" && !toPlanFile) || manualAsk);
         let approval = null;
+        // THE OUTSIDE CARD (a path outside the working folders, by its own path or through a link that lands outside; below,
+        // after the tool's "that path is/leads outside the project"): whether it asks, and its card. `how`: "is" or "leads".
+        // (A READ OUTSIDE ASKS, the owner's switch, 2026-12-14: Settings, General, "Ask before reading files outside this
+        // chat's folders", on unless turned off, `outsideReadsAsk`: "doing it without letting the user know is not nice".
+        // On: read, grep and glob outside the working folders (by their own path or through a link that lands outside) show
+        // this card first, as Claude Code's Manual mode does ("File-access tools marked No, including Read, Grep, and Glob,
+        // still prompt for paths outside the working directory and additional directories"); only auto mode and bypass
+        // permissions read with no card. An allow rule the owner or the repository wrote opens the path ("To pre-approve
+        // paths outside them too, write the bare name of each tool you want, such as Edit or Read"; through a link, the
+        // place it lands); the Permissions page's own Read row does not, as it stands for Claude Code's default.
+        // Off: reads outside run with no card, the owner's 2026-12-09 choice. Writes and edits ask either way.)
+        // (THE CARD'S QUESTION SAYS OUTSIDE, owner-approved 2026-12-14: a write or an edit through a link that lands outside
+        // the chat's folders had "Make this file in this chat's folder?" over the reason that says it lands outside. `lands`
+        // is where it really goes, as Claude Code treats a symlink as the file it points to; the page says "… outside this
+        // chat's folder (<lands>)?". `out` alone: outside, but where the link leads could not be read.)
+        const outsidePlan = (how, netOk0 = false) => {
+          const fullAt = String(targetFor(c.name, args) || "");
+          const where = scrub(visibleChars(fullAt)).slice(0, 300);
+          const lands = how === "leads" ? leadsTo(fullAt, workdirs, (x) => realPath(x)) : "";
+          const landsAt = lands && lands !== fullAt ? scrub(visibleChars(lands)).slice(0, 300) : "";
+          const ruleOk = !!landsAt && !!fileRuleHit((ownRules && ownRules.allow) || [], "Edit", fullAt, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), roots: workdirs.slice(1), pathOnly: true });
+          const m1 = modeNow();
+          const isRead = !OUTSIDE_EDITS.has(c.name);
+          const readOpen = () => outsideReadAllowed(withoutPageRules(ownRules), c.name, lands || fullAt, { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) });
+          const ok = m1 === "bypassPermissions" || netOk0 || ruleOk || (isRead && (outsideReadsAsk === false || m1 === "auto" || readOpen()));
+          const outAt = isRead ? "" : landsAt || (how === "is" ? where : "");
+          // (A write's or an edit's card shows what it would change, as the normal file card does: one card, 2026-12-14.)
+          const card = { tool: c.name, id: c.id, path: isRead ? landsAt || where : where, ...(isRead ? {} : { change: changeShown() }), why: landsAt && !isRead ? linkOutWhy(where, landsAt) : outsideWhy(c.name, landsAt || where), told: outsideTold(c.name, landsAt || where), ...(isRead ? {} : { out: true, ...(outAt ? { lands: outAt } : {}) }) };
+          return { ok, card, refuse: !ok && isRead && m1 === "dontAsk" };
+        };
+        // (Its answer: `yes` (the call goes on, outside), `next` (told, the next call), or `end` (the turn ends with it).)
+        const outsideAnswer = async (card) => {
+          const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+          if (!a) { emit({ type: "result", id: c.id, code: -1, ran: false, output: card.told }); reply(card.told); return { next: true }; }
+          const o = answerOutcome(a);
+          if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return { end: stopNow(reply) }; }
+          if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(a), ...saidMarks(a) }); reply(saidReply(a)); return { next: true }; }
+          if (o === "no" || o === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return { end: noEnd(i, "stopped: the owner said no") }; }
+          return { yes: a };
+        };
+        // ONE CARD FOR A WRITE THAT LANDS OUTSIDE (owner, 2026-12-14: "make it one pop up"). A write, an edit or a notebook edit
+        // that would ask here (the Tools page's Ask, Manual's edit card, Plan's, an ask rule, a hook's ask) and whose path lands
+        // outside the chat's folders, by its own path or through a link, showed this card, then after Yes the outside card
+        // below. Claude Code resolves the link first and asks once, naming where the write lands. So where it lands is asked
+        // first (the tools script's own check, `where`, which writes nothing), and when the outside card would show, it is the
+        // only card: Yes writes, outside, with no second card; No writes nothing. Its Yes saves no rule and turns on no mode,
+        // so nothing remembered from it lets a later write outside through. Inside, or outside where nothing would ask (bypass
+        // permissions, an Edit rule that covers both paths), this card is today's. The PreToolUse hooks saw the call once,
+        // above; the outside card's PermissionRequest hooks are its own, as before.
+        let outsideFirst = false;
+        if ((fileAsk || ruleAsk) && editsFile && !offered && !github) {
+          let how = "";
+          try {
+            const w = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "where", args: { path: String(args.path ?? ""), tool: c.name } })).toString("base64"), timeoutS: 60, tool: true, here: true });
+            const t = String((w && w.output) || "").trim();
+            how = w && w.code === 0 && (t === "is" || t === "leads") ? t : "";
+          } catch { how = ""; }
+          const op = how ? outsidePlan(how) : null;
+          if (op && !op.ok) {
+            const ans = await outsideAnswer(op.card);
+            if (ans.next) continue;
+            if ("end" in ans) return ans.end;
+            approval = ans.yes;
+            outsideFirst = true;
+          }
+        }
         // (A hook's allow skips a page fetch's question, never a rule's.)
         // (Nor one Plan's checker approved: it is not asked about again.)
         const fetchAsk = !!(fetchDec && fetchDec.verdict === "ask") && !(c.hook && c.hook.decision === "allow" && !fetchDec.byRule) && !(c.rerun && !fetchDec.byRule) && !(fetchChecked && !fetchDec.byRule);
-        if (fileAsk || ruleAsk || fetchAsk || fetchLimit || fetchSwitched) {
+        if (!outsideFirst && (fileAsk || ruleAsk || fetchAsk || fetchLimit || fetchSwitched)) {
           const shownPath = guarded ? scrub(visibleChars(guarded)).slice(0, 300) : fileTarget ? scrub(visibleChars(projectPath(deps, fileTarget))).slice(0, 300) : "";
           // (A read card on a link names where it leads, as the write cards do: audit M-g-25.)
           const readLeads = !guarded && fileDec && fileDec.verdict === "ask" && fileDec.leadsTo ? " (which leads to " + scrub(visibleChars(projectPath(deps, fileDec.leadsTo) || fileDec.leadsTo)).slice(0, 300) + ")" : "";
@@ -9292,7 +9358,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         }
         // (Grep and Glob get the owner's Read deny rules and the search settings with it: searchCtx.)
         const search = c.name === "grep" || c.name === "glob";
-        const req = { tool: c.name, args: reqArgs, ...(search ? { ctx: { ...searchCtx(), ...(searchSaw ? { spellings: searchSaw } : {}) } } : {}) };
+        const req = { tool: c.name, args: reqArgs, ...(search ? { ctx: { ...searchCtx(), ...(searchSaw ? { spellings: searchSaw } : {}) } } : {}), ...(outsideFirst ? { outside: true } : {}) };
         let r;
         // (One call of the tools script, toolRun above: the chat's language servers' keeper started first when the call needs
         // one. One started at its group's start, coder-parallel.mjs: its result, for this same request.)
@@ -9318,38 +9384,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // tool. A read through such a link goes ahead as the outside read it is: it asks as one when that is on (below).
         const outErr = r && r.code !== 0 && !offered && !github && OUTSIDE_TOOLS.has(c.name) ? /^(?:error: )?that path (is|leads) outside the project\b/.exec(String(r.output || "").trim()) : null;
         if (outErr) {
-          const fullAt = String(targetFor(c.name, args) || "");
-          const where = scrub(visibleChars(fullAt)).slice(0, 300);
-          const lands = outErr[1] === "leads" ? leadsTo(fullAt, workdirs, (x) => realPath(x)) : "";
-          const landsAt = lands && lands !== fullAt ? scrub(visibleChars(lands)).slice(0, 300) : "";
-          const ruleOk = !!landsAt && !!fileRuleHit((ownRules && ownRules.allow) || [], "Edit", fullAt, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), roots: workdirs.slice(1), pathOnly: true });
-          // (A READ OUTSIDE ASKS, the owner's switch, 2026-12-14: Settings, General, "Ask before reading files outside this
-          // chat's folders", on unless turned off, `outsideReadsAsk`: "doing it without letting the user know is not nice".
-          // On: read, grep and glob outside the working folders (by their own path or through a link that lands outside) show
-          // this card first, as Claude Code's Manual mode does ("File-access tools marked No, including Read, Grep, and Glob,
-          // still prompt for paths outside the working directory and additional directories"); only auto mode and bypass
-          // permissions read with no card. An allow rule the owner or the repository wrote opens the path ("To pre-approve
-          // paths outside them too, write the bare name of each tool you want, such as Edit or Read"; through a link, the
-          // place it lands); the Permissions page's own Read row does not, as it stands for Claude Code's default.
-          // Off: reads outside run with no card, the owner's 2026-12-09 choice. Writes and edits ask either way.)
-          const m1 = modeNow();
-          const isRead = !OUTSIDE_EDITS.has(c.name);
-          const readOpen = () => outsideReadAllowed(withoutPageRules(ownRules), c.name, lands || fullAt, { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) });
-          let ok = m1 === "bypassPermissions" || netOk || ruleOk || (isRead && (outsideReadsAsk === false || m1 === "auto" || readOpen()));
-          if (!ok && isRead && m1 === "dontAsk") { const told = outsideTold(c.name, landsAt || where); emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
+          const op = outsidePlan(outErr[1], netOk);
+          let ok = op.ok;
+          if (op.refuse) { emit({ type: "result", id: c.id, code: -1, ran: false, output: op.card.told }); reply(op.card.told); continue; }
           if (!ok) {
-            // (THE CARD'S QUESTION SAYS OUTSIDE, owner-approved 2026-12-14: a write or an edit through a link that lands outside
-            // the chat's folders had "Make this file in this chat's folder?" over the reason that says it lands outside. `lands`
-            // is where it really goes, as Claude Code treats a symlink as the file it points to; the page says "… outside this
-            // chat's folder (<lands>)?". `out` alone: outside, but where the link leads could not be read.)
-            const outAt = isRead ? "" : landsAt || (outErr[1] === "is" ? where : "");
-            const card = { tool: c.name, id: c.id, path: isRead ? landsAt || where : where, why: landsAt && !isRead ? linkOutWhy(where, landsAt) : outsideWhy(c.name, landsAt || where), told: outsideTold(c.name, landsAt || where), ...(isRead ? {} : { out: true, ...(outAt ? { lands: outAt } : {}) }) };
-            const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
-            if (!a) { emit({ type: "result", id: c.id, code: -1, ran: false, output: card.told }); reply(card.told); continue; }
-            const o = answerOutcome(a);
-            if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
-            if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(a), ...saidMarks(a) }); reply(saidReply(a)); continue; }
-            if (o === "no" || o === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+            const ans = await outsideAnswer(op.card);
+            if (ans.next) continue;
+            if ("end" in ans) return ans.end;
             ok = true;
           }
           if (ok) {

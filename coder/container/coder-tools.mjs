@@ -2905,9 +2905,28 @@ export async function toolPageTitles({ urls = [] } = {}, { get = null } = {}) {
 }
 const WEBFETCH_UA_FOR_TITLES = "Coder-User (gofarther.dev; +https://gofarther.dev/)";
 
+// WHERE A WRITE WOULD LAND, ASKED BEFORE ITS CARD (owner, 2026-12-14: "make it one pop up"). A write, an edit or a notebook
+// edit whose path lands outside the chat's folders (by its own path, or through a link in the folder) showed two cards: the
+// normal one ("Make this file in this chat's folder?"), then, once the tool had refused it, the outside one. Claude Code
+// resolves the link before it asks, and asks once, naming where the write lands. Coder's loop asks this first, with the same
+// check the tool makes (`inside`, never with the owner's `outside`), and shows only the outside card when it lands outside.
+// Nothing is written here. "is" or "leads" (outside, by its own path or through a link), "inside", or "other" (the tool
+// would refuse it another way, and says so when it runs).
+async function toolWhere({ path, tool } = {}) {
+  const t = ["write", "edit", "notebook_edit"].includes(tool) ? tool : "write";
+  const was = OUTSIDE_OK;
+  OUTSIDE_OK = false;
+  try { await inside(String(path ?? ""), { tool: t }); return "inside"; }
+  catch (e) {
+    if (!(e instanceof ToolError)) throw e;
+    const m = /^that path (is|leads) outside the project\b/.exec(String(e.message || ""));
+    return m ? m[1] : "other";
+  } finally { OUTSIDE_OK = was; }
+}
+
 // A WORKFLOW SCRIPT, ONE PASS (Claude Code's Workflow, 2026-11-23; coder-agents.mjs): run here, as `dev`, never in Coder's service.
 async function toolWorkflowStep(args) { return JSON.stringify(await workflowStep(args)); }
-export const TOOLS = { page_file: toolPageFile, save_file: toolSaveFile, save_upload: toolSaveUpload, save_at: toolSaveAt, send_file: toolSendFile, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
+export const TOOLS = { where: toolWhere, page_file: toolPageFile, save_file: toolSaveFile, save_upload: toolSaveUpload, save_at: toolSaveAt, send_file: toolSendFile, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
 
 // Run as a command: node coder-tools.mjs <base64 of {"tool": ..., "args": {...}}>
 // (isMain: the old check, import.meta.url against "file://" + the path, never matched a path with a space, so in the

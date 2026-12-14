@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: One card, not two, for a write that lands outside the chat's folder
+
+Your decision ("make it one pop up"), built on branch `helper-onecard-1214` (not merged, not deployed). In the desktop app, a
+chat asked to write `linkdir/z.txt`, where `linkdir` is a shortcut (symlink) in the chat's folder that leads outside it,
+showed two cards for that one write: first "Make this file in this chat's folder?" (wrong, it lands outside), then, after
+Yes, the outside card. Claude Code works out where a shortcut leads before it asks, and asks once. Coder now does the same:
+
+- A write, an edit or a notebook edit that lands outside the chat's folders (through a shortcut, or by its own path) gets
+  one card: the outside one, naming where it lands, with the change shown. Yes writes it, with no second card. No writes
+  nothing.
+- This is the same in Auto, Manual and Plan, with Write on Ask or on Always allow: a write outside always asks.
+- A write that lands inside the folder keeps today's single normal card.
+- Nothing chosen on an earlier card (such as "allow all edits") lets a write outside through without asking.
+
+Tests: `coder/test/one-card-1214.test.mjs` (new), and SL5 in `coder/test/symlink-paths-1214.test.mjs` now expects one card
+instead of two.
 ## 2026-12-14: A write through a shortcut that lands outside now says "outside" on its card
 
 Your decision, built on branch `helper-linktitle-1214` (not merged, not deployed). When Coder writes or edits a file through

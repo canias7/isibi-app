@@ -216,19 +216,26 @@ test("SL4 no whole-tool allow, Always allow or mode approves it; only an Edit ru
   } finally { await c.done(); }
 });
 
-test("SL5 a card that comes first (the Permissions page on Ask, Plan mode) is followed by the link's card, and a No there writes nothing", async () => {
+// (ONE CARD, owner 2026-12-14: "make it one pop up". Until then the card that comes first (the Permissions page on Ask, Manual's
+// edit card, Plan's) was followed by the link's outside card. Now, as Claude Code resolves the link before it asks, the
+// outside card is the only one; one-card-1214.test.mjs has the rest.)
+test("SL5 where a card would come first (the Permissions page on Ask, Manual, Plan mode), the link's outside card is the only one; No writes nothing, Yes writes with no second card", async () => {
   const c = await computer();
   try {
     const typed = join(c.proj, "linkdir-out", "new.txt"), lands = join(c.outside, "dir", "new.txt");
     const write = ["write", { path: "linkdir-out/new.txt", content: "NEW\n" }];
-    for (const [mode, page, first] of [["default", {}, "Do you want to make this edit to " + typed + "?"], ["acceptEdits", {}, "Your Permissions page says to ask before Coder uses Write."], ["plan", ALLOW, "Cannot write to " + typed + " while in plan mode."]]) {
-      const g = await c.step(mode, page, write, { answer: ["yes", "no"] });
-      assert.deepEqual(g.cards, [first, linkOutWhy(typed, lands)], mode);
+    for (const [mode, page] of [["default", {}], ["acceptEdits", {}], ["plan", ALLOW]]) {
+      const g = await c.step(mode, page, write, { answer: ["no", "no"] });
+      assert.deepEqual(g.cards, [linkOutWhy(typed, lands)], mode);
       assert.equal(g.told, "Not run: you said no.");
       assert.ok(!existsSync(lands), mode);
-      // (The same file by its own path: the same two steps, the second card in the outside-folder words.)
-      const d = await c.step(mode, page, ["write", { path: lands, content: "NEW\n" }], { answer: ["yes", "no"] });
-      assert.deepEqual(d.cards, [first.split(typed).join(lands), outsideWhy("write", lands)], mode);
+      const y = await c.step(mode, page, write, { answer: ["yes", "no"] });
+      assert.deepEqual(y.cards, [linkOutWhy(typed, lands)], mode);
+      assert.equal(text(lands), "NEW\n", mode + ": " + y.told);
+      rmSync(lands);
+      // (The same file by its own path: the same one card, in the outside-folder words.)
+      const d = await c.step(mode, page, ["write", { path: lands, content: "NEW\n" }], { answer: ["no", "no"] });
+      assert.deepEqual(d.cards, [outsideWhy("write", lands)], mode);
       assert.ok(!existsSync(lands), mode);
     }
   } finally { await c.done(); }
