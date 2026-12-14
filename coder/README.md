@@ -3170,6 +3170,19 @@ read-only to it. The protected paths are worked out inside the worktree too
 `.mcp.json`, start-up files, `.vscode`, `.idea`) and, its `.git` being a
 file, the repository's own git `hooks` and `config`.
 
+### A saved environment's Network access (2026-12-14)
+
+A chat started from a saved local environment whose Network access is **Limited** or **None** has the sandbox on whatever
+the folder's settings say (`withEnvNet` in `container/coder-envnet.mjs`, applied by the engine's `net` option): its allowed
+sites are exactly the environment's (the folder's own lists and `WebFetch(domain:...)` rules don't add), excluded commands and
+retries outside are off, and where the sandbox should start but can't (Mac, Linux) commands are not started. **Limited**: a site
+off the list gets the "Allow this site?" card, unless the person's own settings set `strictAllowlist` or no one can answer;
+**None**: refused, no card. The web tools, outside the sandbox, are held by the agent (`coder-agent.mjs`): None refuses
+web_fetch and web_search; Limited turns a fetch the WebFetch row would let run (Always allow, Auto, a pre-approved site) into
+the site question for a site off the list (its "always" saves `WebFetch(domain:<site>)`), leaves the row's Ask and Never as
+they are, and asks before every web_search. `/sandbox` in such a chat refuses to turn it off, let commands outside or change
+the sites. On Windows commands are not fenced: the chat is told once (`notFencedNote`). Tests: `test/envnet-1214.test.mjs`.
+
 ### Turning it on
 
 Type **`/sandbox`** in a local chat. The panel has three tabs (`showSandbox`

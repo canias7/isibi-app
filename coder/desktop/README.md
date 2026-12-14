@@ -42,6 +42,16 @@ in the main process when a chat's runner starts. Only chats started from an envi
 already in the environment the runner starts with keeps its own value (`withEnvVars` in `container/coder-local.mjs`).
 None are made automatically. The choice is made before the first message and stays with the chat.
 
+**Description and Network access (2026-12-14).** An environment may also hold a one-line `description` (shown under its
+name in the menu, in its tooltip and in the chat's environment card) and `network`: `{ mode: "full" | "limited" | "none",
+sites }`. One saved before has neither and is Full. `envs.js` checks the sites (a host name or `*.domain`; no scheme, no
+path) and refuses the save with the reason. `local.js` sends a Limited or None setting to the runner in `init`, and ends a
+runner whose `ready` doesn't echo the mode (an older agent that can't limit the network). The runner enforces it
+(`container/coder-envnet.mjs`): the sandbox on with exactly the sites (another site asks; None: refused), web fetch asking
+for a site off the list, web search asking first (None: both refused), `/sandbox` unable to loosen it. On Windows the
+sandbox doesn't run, so only the web tools are limited; the form and the chat say so. `local:info` carries `envNet: true`
+so the page shows the two fields only to an app that keeps them.
+
 ## ripgrep, shipped with the app (2026-12-06)
 
 Grep and Glob run on ripgrep, which a normal Mac or Windows PC doesn't have, so the app

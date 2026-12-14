@@ -50,6 +50,7 @@ setRepoOf((d) => gitRepoTop(d, existsSync));
 import { webFetchSettings } from "./coder-webfetch.mjs";
 import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
+import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE } from "./gloopy-browser.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
@@ -2867,7 +2868,7 @@ async function sandboxHostAsk(q) {
   const runs = [...SBX_RUNNING];
   const blocked = (why, only = null) => { for (const r of runs) if (!only || r.project === only) r.blocked.set(host + (port ? ":" + port : ""), why); };
   const st = sbxCfg(LOCAL_SANDBOX), cfg = (st && st.cfg) || {};
-  if (cfg.strictAllowlist === true) { blocked("it is not on the allowed sites, and the owner's settings refuse other sites without asking"); return "deny"; }
+  if (cfg.strictAllowlist === true) { blocked(cfg.envNet && cfg.envNet.mode === "none" ? "this chat's environment sets Network access to None" : "it is not on the allowed sites, and the owner's settings refuse other sites without asking"); return "deny"; }
   const allowedIn = (chat) => { const s = SBX_CHAT_HOSTS.get(chat); return !!s && s.has(host); };
   if (runs.length && runs.every((r) => allowedIn(r.project))) return "allow";
   const run = [...runs].reverse().find((r) => !allowedIn(r.project)) || null;
@@ -6420,7 +6421,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // (WINDOWS WITHOUT GIT BASH, 2026-12-05: the runner looked once, at its start. Hooks are judged the reference app's way
   // there: coder-hooks.mjs NO_BASH_FAIL.)
   setHooksNoGitBash(!!(LOCAL && LOCAL.shells && LOCAL.shells.noBash === true));
-  let shellsSaid = false;
+  let shellsSaid = false, netSaid = false;
   // (A turn's mode: Coder's four, and in a local chat Bypass permissions too when the runner was told it may be offered (the
   // person's opt-in, and no disableBypassPermissionsMode in their settings). Claude Code: "Bypass permissions isn't available in
   // cloud sessions".)
@@ -6914,13 +6915,16 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     t.psDirect = !!(plan && LOCAL.platform === "win32" && t.psExe);
     t.plan = plan;
     if (plan) for (const n of plan.notes) t.events.push({ at: Date.now(), type: "note", text: n });
+    // (A SAVED ENVIRONMENT'S NETWORK ACCESS where commands can't be fenced (Windows), 2026-12-14: said once, grey, and never
+    // said to be fenced when it isn't; coder-envnet.mjs.)
+    if (LOCAL && LOCAL.platform === "win32" && envNet() && !netSaid) { netSaid = true; t.events.push({ at: Date.now(), type: "note", text: notFencedNote() }); }
     if (shells && !shellsSaid) {
       shellsSaid = true;
       if (shells.gitBashWarning) t.events.push({ at: Date.now(), type: "note", text: String(shells.gitBashWarning).slice(0, 600) });
       if (plan && plan.error) t.events.push({ at: Date.now(), type: "note", text: plan.error });
       // (sandboxing.md: "On native Windows, Claude Code runs commands unsandboxed"; tools-reference.md: "On Windows,
       // sandboxing is not supported".)
-      if (LOCAL.platform === "win32" && LOCAL_SANDBOX && typeof LOCAL_SANDBOX.status === "function") { try { if (LOCAL_SANDBOX.status().enabled) t.events.push({ at: Date.now(), type: "note", text: "The sandbox is switched on in your settings, but it does not run on Windows: PowerShell and bash commands run outside it here." }); } catch { /* no settings to read */ } }
+      if (LOCAL.platform === "win32" && !envNet() && LOCAL_SANDBOX && typeof LOCAL_SANDBOX.status === "function") { try { if (LOCAL_SANDBOX.status().enabled) t.events.push({ at: Date.now(), type: "note", text: "The sandbox is switched on in your settings, but it does not run on Windows: PowerShell and bash commands run outside it here." }); } catch { /* no settings to read */ } }
     }
     // THE SANDBOX, AS THE PAGE AND THE AI ARE TOLD (piece C of the sandbox job, 2026-12-05). The `sandbox` event, for the
     // chat's mark, with each message while it is on (and once more when it was turned off). When it is on but cannot start
@@ -6932,7 +6936,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const ev = await sandboxEvent(LOCAL_SANDBOX, { scrub: !!scrubOn }).catch(() => null);
       const was = SBX_SAID.get(project) || null;
       if (ev && (ev.on || (was && was.on))) t.events.push({ at: Date.now(), type: "sandbox", ...ev });
-      if (ev && ev.on && !ev.available && LOCAL.platform !== "win32" && !(was && was.said === ev.why)) t.events.push({ at: Date.now(), type: "note", text: "The sandbox is switched on in your settings, but it cannot start on this computer" + (ev.why ? ": " + String(ev.why).replace(/\.\s*$/, "") : "") + ". " + (ev.required ? "Your settings require it, so Coder's commands are not started until it can." : "Coder's commands run without it.") });
+      if (ev && ev.on && !ev.available && LOCAL.platform !== "win32" && !(was && was.said === ev.why)) t.events.push({ at: Date.now(), type: "note", text: envNet() ? "This chat's environment limits network access, but the sandbox that does it cannot start on this computer" + (ev.why ? ": " + String(ev.why).replace(/\.\s*$/, "") : "") + ". Coder's commands are not started until it can." : "The sandbox is switched on in your settings, but it cannot start on this computer" + (ev.why ? ": " + String(ev.why).replace(/\.\s*$/, "") : "") + ". " + (ev.required ? "Your settings require it, so Coder's commands are not started until it can." : "Coder's commands run without it.") });
       if (ev) SBX_SAID.set(project, { on: ev.on, said: ev.on && !ev.available ? ev.why : null });
       if (ev && ev.on && ev.available) { const st = sbxCfg(LOCAL_SANDBOX); t.sbxNote = sandboxNote(ev, st && st.cfg, { folder: LOCAL_DIR || "", ps: !!psOn }); }
     }

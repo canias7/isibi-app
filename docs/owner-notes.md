@@ -9,6 +9,36 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Saved environments get a Description and Network access (waiting for your OK on the screenshots)
+
+Your decision, built on branch `helper-envnet-1214` (not merged, not deployed). Only these two additions; no instructions,
+permissions, connectors or skills per environment. Environments stay optional, and one saved before today is unchanged (Full).
+
+- **Description**: one optional line under Name. It shows under the environment's name in the "This computer ▾" menu (and
+  in its tooltip), and in the chat's environment card.
+- **Network access**: Full / Limited / None. Full is today's behaviour.
+  - **Limited** (one site per line, like `api.stripe.com` or `*.example.com`; no `https://`, no path; a wrong line is named
+    under the box): sites on the list go through. Any other site **asks first**, as you decided: for commands, the sandbox's
+    "Allow this site?" card; for web fetches, the site question with its "always for this site". With nobody there to
+    answer (a scheduled or remote run) it is refused. Web search always asks first in such a chat (it can't be held to a list).
+    The Permissions page still counts too, and the stricter wins: WebFetch on **Never** fetches nothing; on **Ask** every
+    site asks, listed ones too; on **Always allow** listed sites run with no question.
+  - **None**: no network for commands, and web fetch and web search are refused, with no question.
+  - Package registries are not added for you: add `registry.npmjs.org` and the like yourself (the form says so).
+    Connectors are not affected.
+- **How it works**: Limited and None turn Coder's sandbox on for that chat with exactly the environment's sites. In such a
+  chat, `/sandbox` can't turn it off, let commands outside it or change its sites (it says why).
+- **Mac**: commands are fenced (the sandbox is built in). **Linux** (tests only): fenced with bubblewrap. If the sandbox can't
+  start, commands are not run at all rather than run with full network. **Windows**: the sandbox doesn't run there, so only
+  Coder's web tools are limited; commands are not. The form says so under the control on Windows, and the chat shows a grey
+  note once.
+- **Safety net**: an older copy of Coder's agent that can't limit the network is never used for a Limited or None chat: the
+  chat says to restart the app.
+- Screenshots (light and dark, New and Edit with Full and Limited, the menu): in the helper's scratch folder `envnet/`.
+- Tests: `coder/test/envnet-1214.test.mjs` 16/16; related sandbox, web fetch, web search and environment tests pass;
+  coder/desktop `npm test` 156/157 (the one failure, the terminal pane test, fails the same way without this change).
+- Not tried yet on a real Mac or Windows computer, and not live on gofarther.dev.
+
 ## 2026-12-14: A switch for reading files outside the chat's folders, and web search asks too
 
 Your decisions: reading files outside a chat's folders should ask by default, "because doing it without letting the user

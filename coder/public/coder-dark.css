@@ -1246,6 +1246,13 @@ body:has(#gfApp) .cd-brw-view { background: #252525 }
 #gfApp .cd-envdlg-row:hover { background: #2b2a28 }
 #gfApp .cd-envdlg-note { color: #aba69f }
 #gfApp .cd-envdlg-del { color: #d96e68 }
+#gfApp .cd-env-desc { color: #8d887f }
+#gfApp .cd-envc-desc { color: #a9a59f }
+#gfApp .cd-envnet-seg { background: #33322f }
+#gfApp .cd-envnet-opt { color: #aba69f }
+#gfApp .cd-envnet-opt:hover { color: #ebedef }
+#gfApp .cd-envnet-opt.is-cur { background: #252525; color: #ebedef; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12) }
+#gfApp .cd-envnet-win { color: #e4c393 }
 #gfApp .cd-mcp-wrap { background: rgba(0, 0, 0, 0.52) }
 #gfApp .cd-mcp { background: #252525; color: #ecebeb }
 #gfApp .cd-mcp-x { color: #a1a09e }

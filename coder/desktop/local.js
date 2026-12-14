@@ -107,6 +107,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const before = envs ? envs.chat(chat) : null;
     const envId = String(env || (before && before.env) || "");
     let extra = [], vars = {}, wt = typeof worktree === "boolean" ? worktree : before ? before.worktree : false;
+    // (ITS NETWORK ACCESS, 2026-12-14: Full, Limited with its sites, or None; the runner enforces it, coder-envnet.mjs.)
+    let network = null;
     if (envId && envs) {
       const e = envs.raw(envId);
       if (!e) throw new Error("That environment is gone. Start a new chat.");
@@ -114,6 +116,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       // (Kept encrypted and this computer can't open them now: said, never started without them. Their values are never logged.)
       if (e.locked) throw new Error("This environment's variables could not be unlocked on this computer. Edit the environment and enter them again.");
       vars = parseVars(e.vars).vars;
+      if (e.network && (e.network.mode === "limited" || e.network.mode === "none")) network = { mode: e.network.mode, sites: e.network.mode === "limited" ? [...(e.network.sites || [])] : [], name: String(e.name || "") };
       if (typeof worktree !== "boolean" && !before) wt = e.worktree === true;
     }
     if (!folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used.");
@@ -158,7 +161,9 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     child.stderr && child.stderr.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
     child.on("message", (m) => {
       if (!m || typeof m !== "object") return;
-      if (m.type === "ready") { started(); if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
+      // (A runner whose code can't limit the network (an older copy) never runs a Limited or None chat: said, and ended.)
+      if (m.type === "ready" && network && m.net !== network.mode) { started(); const why = "This copy of Coder can't limit network access, which this chat's environment asks for. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
+      else if (m.type === "ready") { started(); if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
       // (A start that failed ends its runner and is forgotten, so the next message starts a fresh one. 2026-12-03 e.)
       else if (m.type === "error") { started(); gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
       // (Coder's browser steps for this chat, answered by the Browser pane of its folder: browser-pane.js. 2026-12-03.)
@@ -190,7 +195,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (envs) envs.opened(chat);
     // (Settings > Worktree location and Branch prefix, for a new worktree.)
     const wset = envs ? envs.settings() : { worktreeLocation: "", branchPrefix: "" };
-    child.send({ type: "init", folder, extra, vars, worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
+    child.send({ type: "init", folder, extra, vars, ...(network ? { network } : {}), worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
     return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell, worktree: m.worktree || null }));
   }
 

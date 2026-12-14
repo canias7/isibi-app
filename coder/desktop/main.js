@@ -112,7 +112,8 @@ ipcMain.handle("key:get", allowed((o) => keys.get(o)));
 // runs in a folder yet (phase 2).
 let folders = null;
 const fold = () => folders || (folders = makeFolders({ file: path.join(app.getPath("userData"), "local-folders.json"), home: os.homedir() }));
-ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), home: os.homedir(), computerId: loc().install, platform: process.platform, version: app.getVersion(), signedIn: loc().hasCredential() })));
+// (`envNet`: this app keeps an environment's Description and Network access and sends Network access to the runner. 2026-12-14.)
+ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), home: os.homedir(), computerId: loc().install, platform: process.platform, version: app.getVersion(), signedIn: loc().hasCredential(), envNet: true })));
 ipcMain.handle("local:recent", allowed(() => fold().recent()));
 ipcMain.handle("local:choose", allowed(async () => {
   const r = await dialog.showOpenDialog(win, { title: "Choose a folder to work in", properties: ["openDirectory", "createDirectory"] });

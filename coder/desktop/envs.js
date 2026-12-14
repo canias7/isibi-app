@@ -30,6 +30,50 @@ const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 // (A branch prefix: letters, digits and / . _ - only, as git allows in a branch name.)
 const PREFIX = /^[A-Za-z0-9][A-Za-z0-9/._-]{0,59}$/;
 
+/**
+ * DESCRIPTION AND NETWORK ACCESS (the owner, 2026-12-14). `description`: one optional line, shown under the name in the
+ * environment menu and in the chat's environment card. `network`: { mode: "full" | "limited" | "none", sites } ("full" for an
+ * environment saved before, so nothing changes for it). With "limited", `sites` is the list typed one per line: a host name, or
+ * "*.example.com" for its subdomains; no https://, no path. The runner enforces it (container/coder-envnet.mjs).
+ */
+const DESC_MAX = 200;
+const SITES_MAX = 200;
+const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+const SITE_RE = new RegExp("^(?:\\*\\.(?=" + LABEL + "\\.))?" + LABEL + "(?:\\." + LABEL + ")*$");
+/** Why one line of the sites box is not a site ("" when it is one). The same words as the page and the runner. */
+function siteProblem(line) {
+  const s = String(line || "").trim().toLowerCase();
+  if (!s) return "";
+  if (/^[a-z][a-z0-9+.-]*:\/\//.test(s)) return "“" + s.slice(0, 80) + "”: leave out " + s.split("//")[0] + "//. Write only the site, like example.com.";
+  if (/[/?#]/.test(s)) return "“" + s.slice(0, 80) + "”: leave out the path. Write only the site, like example.com.";
+  if (s.length > 253 || !SITE_RE.test(s)) return "“" + s.slice(0, 80) + "” is not a site. Write a site like example.com, or *.example.com for its subdomains.";
+  return "";
+}
+/** The network setting from the form, checked: { mode, sites }; a bad site throws its reason. Missing or unknown: Full. */
+function cleanNetwork(n) {
+  const mode = n && typeof n === "object" && ["full", "limited", "none"].includes(String(n.mode)) ? String(n.mode) : "full";
+  if (mode !== "limited") return { mode, sites: [] };
+  const raw = Array.isArray(n.sites) ? n.sites.map(String) : String(n.sites || "").split(/\r?\n/);
+  const sites = [];
+  for (const line of raw) {
+    const t = line.trim().toLowerCase();
+    if (!t) continue;
+    const why = siteProblem(t);
+    if (why) throw new Error(why);
+    if (!sites.includes(t)) sites.push(t);
+  }
+  if (!sites.length) throw new Error("Add at least one site, or choose None.");
+  if (sites.length > SITES_MAX) throw new Error("That is more than " + SITES_MAX + " sites.");
+  return { mode, sites };
+}
+/** An environment's network setting as stored: an environment saved before 2026-12-14 has none, and is Full. */
+function networkOf(e) {
+  const n = e && e.network;
+  if (!n || typeof n !== "object" || (n.mode !== "limited" && n.mode !== "none")) return { mode: "full", sites: [] };
+  return { mode: n.mode, sites: n.mode === "limited" && Array.isArray(n.sites) ? n.sites.filter((x) => typeof x === "string" && !siteProblem(x)) : [] };
+}
+const cleanDesc = (d) => String(d || "").replace(/\s+/g, " ").trim().slice(0, DESC_MAX);
+
 /** "one KEY=value per line": { vars, skipped } (blank lines and # comments are skipped quietly). */
 function parseVars(text) {
   const vars = {}, skipped = [];
@@ -97,7 +141,7 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
   // (Written beside the file and moved over it, so a crash mid-write never leaves half a file.)
   const write = (s) => { try { fs.mkdirSync(paths.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); fs.renameSync(t, file); return true; } catch { return false; } };
   const newId = () => "env-" + crypto.randomBytes(6).toString("hex");
-  const view = (e) => ({ id: e.id, name: e.name, folders: e.folders.map((p) => ({ path: p, label: folders.show(p), name: paths.basename(p) || p, trusted: folders.isTrusted(p) })), varNames: namesOf(e), worktree: !!e.worktree, auto: !!e.auto });
+  const view = (e) => ({ id: e.id, name: e.name, folders: e.folders.map((p) => ({ path: p, label: folders.show(p), name: paths.basename(p) || p, trusted: folders.isTrusted(p) })), varNames: namesOf(e), worktree: !!e.worktree, auto: !!e.auto, description: cleanDesc(e.description), network: networkOf(e) });
 
   function clean(o) {
     const name = String((o && o.name) || "").trim().slice(0, 80);
@@ -108,7 +152,8 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     for (const p of fs2) if (!folders.isTrusted(p)) throw new Error("Only a trusted folder can be used.");
     // (`vars` not a string: the form never opened them, so an edit leaves them exactly as they are.)
     const vars = typeof o.vars === "string" ? o.vars.slice(0, 64_000) : null;
-    return { name, folders: fs2, vars, worktree: o.worktree === true };
+    // (`description` or `network` not given: an older page that doesn't know them, so an edit leaves them as they are.)
+    return { name, folders: fs2, vars, worktree: o.worktree === true, ...(typeof o.description === "string" ? { description: cleanDesc(o.description) } : {}), ...(o.network && typeof o.network === "object" ? { network: cleanNetwork(o.network) } : {}) };
   }
 
   // (The git chosen by git-path.js: the person's own, else the copy the Windows app carries; none: nothing is removed. 2026-12-14.)
@@ -201,7 +246,7 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     worktreeOf(chat) { const c = read().chats[String(chat || "")]; return c && c.wt && typeof c.wt.path === "string" && c.wt.path ? { path: c.wt.path, branch: String(c.wt.branch || "") } : null; },
     chat(chat) { const c = read().chats[String(chat || "")]; return c && typeof c === "object" ? { env: String(c.env || ""), worktree: c.worktree === true } : null; },
     // (For the runner's start, in the main process only: the variables decrypted. `locked`: they could not be opened.)
-    raw(id) { const e = read().envs.find((x) => x.id === id); if (!e) return null; const v = open(e); const { varsEnc, varNames, ...rest } = e; void varsEnc; void varNames; return { ...rest, folders: [...e.folders], vars: v.text, ...(v.ok ? {} : { locked: true }) }; },
+    raw(id) { const e = read().envs.find((x) => x.id === id); if (!e) return null; const v = open(e); const { varsEnc, varNames, ...rest } = e; void varsEnc; void varNames; return { ...rest, folders: [...e.folders], vars: v.text, network: networkOf(e), ...(v.ok ? {} : { locked: true }) }; },
     // THE FORM'S (the one place the page gets values, as it did before: the edit form's own box): the variables of one
     // environment as text, and how this computer keeps them. `id` "": a new environment, only how they will be kept.
     vars(id) {
@@ -212,4 +257,4 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
   };
 }
 
-module.exports = { makeEnvs, parseVars, AUTO_MAX, MONTH_MS, ENV_ID, KEEP_MS };
+module.exports = { makeEnvs, parseVars, siteProblem, cleanNetwork, networkOf, AUTO_MAX, MONTH_MS, ENV_ID, KEEP_MS };
