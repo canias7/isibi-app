@@ -206,7 +206,9 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
   } finally { await browser.close(); }
 });
 
-test("LF2 a first message that can't start stays in the chat with its error, and the chat is saved and listed", skip, async () => {
+// (2026-12-13: it no longer stays in the chat with a red line under it, saved that way. It goes back to the box to send
+// again, under a line that says why, and nothing is saved as sent: test/reliab-1213.test.mjs.)
+test("LF2 a first message that can't start comes back to the box with its error; it is not shown or saved as sent", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);
@@ -217,13 +219,11 @@ test("LF2 a first message that can't start stays in the chat with its error, and
     await p.fill("#cdNlIn", "make a readme");
     await p.press("#cdNlIn", "Enter");
     await p.waitForSelector(".cd-errbar");
-    assert.match(await p.textContent(".cd-errbar"), /folder is missing/);
-    assert.ok((await p.textContent(".cd-thread")).includes("make a readme"), "the message stays visible");
-    for (let i = 0; i < 50 && !api.some((x) => x[1].endsWith("/local-save")); i++) await new Promise((r) => setTimeout(r, 100));
-    const save = JSON.parse(api.find((x) => x[1].endsWith("/local-save"))[2]);
-    assert.deepEqual(save.events.map((e) => e.type), ["user", "error"]);
-    assert.equal(save.title, "make a readme");
-    await p.waitForSelector('.gf-item[data-chat="local-shop1"]');
+    assert.match(await p.textContent(".cd-errbar"), /folder is missing.*Your message is back in the box\.$/);
+    assert.equal(await p.inputValue("#cdIn"), "make a readme", "the message is back in the box");
+    assert.equal((await p.textContent(".cd-thread")).includes("make a readme"), false, "not shown as sent");
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal(api.some((x) => x[1].endsWith("/local-save")), false, "nothing is saved as sent");
     await shot(p, "5-failed-start");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
