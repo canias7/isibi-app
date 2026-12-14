@@ -1165,7 +1165,7 @@ test("CD229 the @ list puts a file whose name matches first, as Claude Code's do
   assert.deepEqual(rankMentions(list, "CART"), rankMentions(list, "cart"), "any case");
   assert.equal(rankMentions(Array.from({ length: 20 }, (_, i) => "f" + i + ".js"), "f").length, 8);
   // (2026-12-01: the helpers after the files, helpers-1201d; 2026-12-09: connector resources between them, mcpres-1209.)
-  assert.match(ui, /if \(S\.mention\.shell\) return S\.files \? shellPathMatches\(S\.files\.list, S\.mention\.q\) : \[\];\n    return \[\.\.\.\(S\.files \? rankMentions\(S\.files\.list, S\.mention\.q\) : \[\]\), \.\.\.resourceMentions\(S\.mention\.q\), \.\.\.agentMentions\(S\.mention\.q\)\];/);
+  assert.match(ui, /if \(S\.mention\.shell\) return S\.files \? shellPathMatches\(S\.files\.list, S\.mention\.q\) : \[\];\n    return \[\.\.\.\(S\.files \? rankMentions\(S\.files\.list, S\.mention\.q\) : \[\]\), \.\.\.resourceMentions\(S\.mention\.q\), \.\.\.agentMentions\(S\.mention\.q\), \.\.\.chatMentions\(S\.mention\.q\)\];/);
 });
 
 test("CD236 the line over a group of steps names each kind, as Claude Code's does (the owner: \"do it like this … 'Ran 1 command, read 4 files'\"), and what failed by its kind: a failed read said \"a command failed\" (live comparison, 2026-11-08)", async () => {
@@ -1481,7 +1481,8 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   // Then bash and connectors (both live-tested; the owner, 2026-11-13: "do the docs live now for the tools we have done in
   // the coder"). Then tool search (live since 2026-11-14; the owner, "yes pls all of that": the recheck's TS-9).
   const sections = [...page.matchAll(/<section id="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "tool-search"]);
+  // (And "Your other chats", the owner's decisions of 2026-12-14 on messages between chats: chatmsg2-1214.)
+  assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "tool-search", "other-chats"]);
   for (const other of ["Grep", "Glob", "Web fetch", "Testing", "Next"]) assert.ok(!new RegExp("<h[1-3][^>]*>" + other + "\\b").test(page) && !page.includes(">" + other + "</a>") && !page.includes(">" + other + "</span>"), other + " is not on the page yet");
   // Plain HTML and CSS, its links all go somewhere.
   assert.doesNotMatch(page, /<script|\son[a-z]+=|javascript:/i, "no script of any kind (script-src 'self' would refuse an inline one)");
@@ -1490,7 +1491,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   assert.match(page, /<a class="dc-open" href="\/">Open Coder<\/a>/);
   const ids = new Set([...page.matchAll(/ id="([a-z-]+)"/g)].map((m) => m[1]));
   const links = [...page.matchAll(/href="#([a-z-]+)"/g)].map((m) => m[1]);
-  assert.equal(links.length, 42);
+  assert.equal(links.length, 48); // (+6 for "Your other chats" and its five parts, 2026-12-14)
   for (const id of links) assert.ok(ids.has(id), "#" + id + " goes to a part that is there");
   assert.match(css, /@media \(max-width: 760px\)/, "a phone layout");
   // The numbers, from the code itself.

@@ -41,6 +41,8 @@ const ROW_TOOL = {
   // (Added 2026-12-07: a local chat's session-scoped scheduling tools, local-cron-1207.)
   croncreate: "cron_create", cronlist: "cron_list", crondelete: "cron_delete", schedulewakeup: "schedule_wakeup",
   suggestconnectors: "suggest_connectors", renamechat: "rename_chat",
+  // (Added 2026-12-14, the owner: read, rename and stop another chat, each with its own row.)
+  readchat: "read_chat", renamepeerchat: "rename_peer_chat", stopchat: "stop_chat",
   "connector-files": "list_mcp_resources",
   // (Added 2026-12-09: REPL, offered in a local chat only when Code Mode is on.)
   repl: "repl",
@@ -82,7 +84,7 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
   assert.equal(s.def, "allow");
   // A saved choice on a hidden or GitHub row is kept as it was (nothing dropped).
   assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask" });
-  assert.equal(TOOL_ROWS.length, 53);
+  assert.equal(TOOL_ROWS.length, 56);
   assert.equal(SHOWN_TOOL_ROWS.find((r) => r.id === "skill").group, "Loading skills");
   assert.ok(!SHOWN_TOOL_GROUPS.includes("Skills"));
 });
