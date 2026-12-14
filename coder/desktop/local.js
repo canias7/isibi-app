@@ -247,6 +247,14 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 120) });
       return got || { ok: false, status: "refused", why: "Not delivered: that chat did not answer." };
     }
+    // (READ, RENAME OR STOP ANOTHER OPEN CHAT, 2026-12-14: read_chat, rename_peer_chat, stop_chat. Read wakes nothing there.)
+    if (op === "read" || op === "rename" || op === "stop") {
+      const to = String(args.to || "");
+      if (!CHAT_ID.test(to) || to === from || !runners.has(to)) return { ok: false, status: "refused", why: "Not done: that chat is not open on this computer." };
+      const got = op === "read" ? await peerCall(to, "GET", "/peerread?project=" + encodeURIComponent(to))
+        : await peerCall(to, "POST", op === "rename" ? "/peerrename" : "/peerstop", { project: to, from, title: String(args.title || "").slice(0, 200), fromName: String(args.fromName || "").slice(0, 120) });
+      return got || { ok: false, status: "refused", why: "Not done: that chat did not answer." };
+    }
     return null;
   }
 

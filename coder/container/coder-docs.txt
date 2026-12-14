@@ -5,7 +5,7 @@ Open Coder
 
 # Coder docs
 
-How Coder's tools work: read, write, edit, bash and connectors so far, with more on the way.
+How Coder's tools work: read, write, edit, bash, connectors and your other chats so far, with more on the way.
 
 ## Read
 
@@ -310,3 +310,43 @@ Coder doesn't get every tool's full instructions at the start of a chat. Some to
 - A deny rule on ToolSearch, or ToolSearch(*), turns it off too. With it off, a request carries at most 350 tools, Grok's limit.
 
 - CODER_MAX_MCP_DESCRIPTION_LENGTH (also in a repository's settings) sets how much of a connector tool's description Coder gets. Without it: 4,096 characters at the start, 16,384 once loaded.
+
+## Your other chats
+
+Your chats open on this computer can talk to each other. One chat's Coder can list the others, send one a message, read what one has been doing, rename one, or stop one. Messages go from chat to chat inside the desktop app, never through the internet.
+
+### Messages between chats
+
+- Coder sends a message with send_message, to a chat's name as list_agents shows it. A message is plain text, never the chat's conversation or files.
+
+- An idle chat starts a turn with the message right away. A chat that is busy reads it when its current turn ends, as a new turn. If several messages are waiting then, it reads them together, in one turn.
+
+- A message from another chat is never your word: it can't answer a question waiting for you, and the receiving chat's own permissions still apply.
+
+- On the Permissions page, Send message asks you first unless you choose Always allow; Never stops your chats messaging each other.
+
+### What you see
+
+- In the receiving chat, the message is a purple bubble on the right, with the sending chat's name above it. Click the name to open that chat. If that chat was removed, the name is plain text.
+
+- In the sending chat, a step reads "Messaged a chat", with the chat's name. Open it to see the message that was sent.
+
+### Mentioning a chat with @
+
+- Type @ in the message box: after your files, your other chats on this computer show as their own group, each with busy or idle. Keep typing to narrow the list.
+
+- Use the arrow keys, then Enter or Tab to pick one, or Esc to close the list. The chat goes into your message as @"name (chat)", and Coder is told exactly which chat you mean.
+
+### Reading, renaming and stopping a chat
+
+- read_chat shows Coder another chat's name, whether it is busy or idle, and its recent messages. It changes nothing there, doesn't wake it and uses no Grok in that chat.
+
+- rename_peer_chat gives another chat a new name; the sidebar shows it at once.
+
+- stop_chat stops another chat's current turn, the same as pressing Stop there. That chat shows a line saying which chat stopped it. If the chat is idle, nothing happens and Coder is told.
+
+- Each has its own row on the Permissions page (Read another chat, Rename another chat, Stop another chat). They ask you first by default: the question reads, for example, "Stop Docs?". Only the chat itself can use them, never its helpers.
+
+### The limit on messages
+
+- When your chats keep answering each other, a chat stops sending after a number of messages, until you type in it. Set the number in Settings, General: "Messages a chat can send to other chats before waiting for you". The default is 100; it can be 1 to 100,000.

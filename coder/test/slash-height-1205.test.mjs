@@ -228,13 +228,14 @@ test("SH3 \"@\" in a folder with many files (its list is 8 files and 5 helper ty
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await typeFor(p, "look at @", 13);
+    // (2026-12-14: the other open chat on this computer, "A new one", is listed after them, as its own group.)
+    await typeFor(p, "look at @", 14);
     const s = await look(p);
-    assert.equal(s.rows, 13, "8 files and the 5 helper types");
+    assert.equal(s.rows, 14, "8 files, the 5 helper types and the 1 other chat");
     bounded(s, "a bare @");
     await walk(p, "@");
     // Enter picks the row the arrows are on: round to the first again, a file.
-    await arrow(p, "ArrowDown", 12); await arrow(p, "ArrowDown", 0);
+    await arrow(p, "ArrowDown", 13); await arrow(p, "ArrowDown", 0);
     const want = await p.evaluate(() => document.querySelector(".cd-mention-i.on").dataset.file);
     await p.keyboard.press("Enter");
     assert.equal(await p.waitForFunction(() => { const i = document.querySelector("#cdIn"); return i && !document.querySelector(".cd-mention") && /@src/.test(i.value) ? i.value : false; }).then((h) => h.jsonValue()), "look at @" + want + " ");
