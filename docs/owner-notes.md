@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A friend can use Coder
+
+- Added jessicabalan14@gmail.com to the accounts allowed to use Coder (`CODER_USERS` in `coder/wrangler.jsonc`), at the owner's word. Her account already existed (email sign-in). Her AI use counts toward the same Grok bill, with the usual per-account daily cap.
+- Tests: none needed beyond the deploy's full run; no code changed.
+
 ## 2026-12-14: The new chat-message look's styles fixed so the deploy passes
 
 - The purple bubble for a message from another chat had style rules without the `#gfApp` start every Coder style needs, so three old checks stopped the deploy. Each rule now starts with `#gfApp`; the dark sheet is made again. Nothing looks different.
