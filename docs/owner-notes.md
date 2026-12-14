@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A write through a shortcut that lands outside now says "outside" on its card
+
+Your decision, built on branch `helper-linktitle-1214` (not merged, not deployed). When Coder writes or edits a file through
+a shortcut (symlink) in the chat's folder that really lands somewhere else, the card's question said "Make this file in this
+chat's folder?" while the grey line under it said the file lands outside. Now the question says where it really goes, with
+your home folder shortened to ~:
+
+- Before: "Make this file in this chat's folder?"
+- After: "Make this file outside this chat's folder (~/Desktop/notes.txt)?" (an edit: "Change this file outside this chat's
+  folder (…)?"; a notebook: "Change this notebook outside …").
+
+Claude Code treats a shortcut as the file it points to, so the card names the real place. A shortcut that lands inside the
+folder keeps today's question. The same now goes for a write to a file outside the folder by its own path (that card said
+"in this chat's folder" too). Tests: `coder/test/link-title-1214.test.mjs`.
+
 ## 2026-12-14: Environment deploy fixed
 
 The first deploy of the environments' network access stopped at its tests: the new file the agent reads for it (`coder-envnet.mjs`) was missing from the paused cloud machine's list of files. Added it; the deploy runs again.

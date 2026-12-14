@@ -9338,7 +9338,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           let ok = m1 === "bypassPermissions" || netOk || ruleOk || (isRead && (outsideReadsAsk === false || m1 === "auto" || readOpen()));
           if (!ok && isRead && m1 === "dontAsk") { const told = outsideTold(c.name, landsAt || where); emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
           if (!ok) {
-            const card = { tool: c.name, id: c.id, path: isRead ? landsAt || where : where, why: landsAt && !isRead ? linkOutWhy(where, landsAt) : outsideWhy(c.name, landsAt || where), told: outsideTold(c.name, landsAt || where) };
+            // (THE CARD'S QUESTION SAYS OUTSIDE, owner-approved 2026-12-14: a write or an edit through a link that lands outside
+            // the chat's folders had "Make this file in this chat's folder?" over the reason that says it lands outside. `lands`
+            // is where it really goes, as Claude Code treats a symlink as the file it points to; the page says "… outside this
+            // chat's folder (<lands>)?". `out` alone: outside, but where the link leads could not be read.)
+            const outAt = isRead ? "" : landsAt || (outErr[1] === "is" ? where : "");
+            const card = { tool: c.name, id: c.id, path: isRead ? landsAt || where : where, why: landsAt && !isRead ? linkOutWhy(where, landsAt) : outsideWhy(c.name, landsAt || where), told: outsideTold(c.name, landsAt || where), ...(isRead ? {} : { out: true, ...(outAt ? { lands: outAt } : {}) }) };
             const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
             if (!a) { emit({ type: "result", id: c.id, code: -1, ran: false, output: card.told }); reply(card.told); continue; }
             const o = answerOutcome(a);
