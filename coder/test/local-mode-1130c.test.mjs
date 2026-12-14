@@ -97,9 +97,11 @@ test("browser: a local chat in the desktop app: Start, a message through the bri
     assert.deepEqual(calls.find((c) => c[0] === "start"), ["start", "local-shop1", "/Users/ana/projects/shop"]);
     assert.deepEqual(calls.find((c) => c[2] === "/turn"), ["call", "POST", "/turn", "default"], "Manual first");
     await p.waitForFunction(() => true);
-    for (let i = 0; i < 50 && !api.some((x) => x[1].endsWith("/local-save")); i++) await new Promise((r) => setTimeout(r, 100));
-    const save = JSON.parse(api.find((x) => x[1].endsWith("/local-save"))[2]);
-    assert.deepEqual(save.events.map((e) => e.type), ["user", "bash", "result", "done"]);
+    // (2026-12-13: the turn's first steps are saved at once, the rest and the conversation with its last save.)
+    const saves = () => api.filter((x) => x[1].endsWith("/local-save")).map((x) => JSON.parse(x[2]));
+    for (let i = 0; i < 50 && !saves().some((x) => !x.partial); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(saves().flatMap((x) => x.events).map((e) => e.type), ["user", "bash", "result", "done"]);
+    const save = saves().find((x) => !x.partial);
     assert.equal(save.messages.length, 2);
     // Nothing of a cloud chat's machine was asked for.
     assert.equal(api.some((x) => /\/(message|stream|state|warm)$/.test(x[1])), false);

@@ -47,6 +47,248 @@ Code's changelog, not from seeing its screen, so the words are theirs and the ex
 - Screenshot: `docs/screens/2026-12-14-rejected-write.png`. Not deployed, not merged: on the branch
   `helper-denyrow-1214`, waiting for your look at the screenshots.
 
+## 2026-12-14: Worktrees now work on a Mac (the zsh fix), and a failed worktree says why
+
+You approved this fix from the tool audit (its RED-5 and YELLOW-10).
+
+- **What was wrong.** On a Mac the chat's commands run in zsh. Coder's own worktree script was written for bash: it kept
+  three of git's words (`--no-track -b <branch>`) in one variable and counted on the shell to split them. bash splits
+  them; zsh does not, so git got one long word it did not know and `enter_worktree` always answered "git could not create
+  the worktree". The same habit broke a pull request's worktree (`#123`) on zsh, and removing a sparse worktree could stop
+  half way. The tests only ever used bash, so nothing caught it.
+- **The fix.** Coder's worktree scripts no longer depend on the person's shell at all. Each one is now handed whole to
+  plain `sh` (`/bin/sh`), the way the reference app runs its own scripts (`sh -c`, never the person's `$SHELL`); the
+  person's shell only starts it and then moves to the folder `sh` ended in. Git's words are also written out one by one,
+  so nothing counts on splitting any more. This covers making a worktree, entering one by path, leaving, removing, the
+  checks in between, a helper's own worktree, and the settings (`baseRef`, `sparsePaths`, `symlinkDirectories`).
+- **A failed worktree now says git's own reason**, from its beginning, on one line, at most 500 characters, both to Coder
+  and on the page. Before: `error: git could not create the worktree`. Now, for example:
+  `error: git could not create the worktree: fatal: '<folder>' is a missing but already registered worktree; use 'add -f'
+  to override, or 'prune' or 'remove' to clear`. The same for a worktree git cannot remove and for a sparse checkout it
+  cannot set up. The desktop app's Worktree switch shows the same reason.
+- **One small thing fixed with it:** when git failed half way it left the new branch behind, so the next try was refused
+  with "the branch already exists". That branch is now taken away again.
+- **Tests.** A new file, `coder/test/zsh-worktree-1214.test.mjs`, 24 tests, none skipped. Each case runs the real code in
+  bash, in zsh (when the machine has it; this one does), and in a bash told not to split words, which fails the same way
+  zsh did, so the deploy's machines (they have no zsh) catch it too. Before the fix 16 of the 24 failed; after it all 24
+  pass. I also ran the real command runner with zsh as the shell: make, enter, leave and remove all worked.
+  The whole suite (`npm test` in `coder/`): 4,402 tests, 4,383 passed on the first run, 15 skipped (as before; none of
+  them mine), 3 failed and 1 file was stopped at its time limit. Two of the three passed on their second run (AB3, a
+  browser test, and E2, the plan card), and the third is inside the stopped file: `gloopy.test.mjs` hit the runner's
+  6-minute limit twice, at a different browser test each time (GL108, then GL122, run alone), on a machine that other
+  helpers were loading at the same time. That file does not use worktrees. So here the run as a whole says FAILED, for
+  that one file.
+- **Not checked:** a real Mac (this machine is Linux with zsh 5.9; a Mac's `/bin/sh` is an older bash, which the scripts
+  were already written for but I could not run), Windows with Git Bash, and the live page with Grok (no model call was
+  made). Nothing is deployed; the work is on the branch `helper-zshwt-1214`.
+- **Seen, not changed** (outside this fix): `enter_worktree` still cannot switch from one worktree to another by name
+  mid-chat; the "too complex to verify" guard is as it was; a pull request that cannot be fetched still does not show
+  git's reason (its text is the reference app's own).
+## 2026-12-14: A file read outside the folder is no longer called "deleted or moved"
+
+You approved this fix from the tool audit (its third red finding).
+
+- **What was wrong.** After Coder read (or wrote, or edited) any file outside the chat's folder, the result of the very
+  next command ended with a note saying that command had "deleted or moved" the file. It had not: the file was
+  untouched. Coder then forgot it had read the file, so the next edit of it was refused with "File has not been read
+  yet".
+- **Why.** After each command Coder checks the files it has read, to see which changed. For each one it first asked its
+  ordinary "is this path in the folder" check, and that check says no to every path outside the folder. The "no" was
+  taken to mean "the file is gone".
+- **Now.** Whether a file is still there is asked of the disk itself. A file that is still there and unchanged gives
+  no note, wherever it is, and stays "read": the next edit is made. This holds for a full path, a short path, `~`, a
+  path through a link, a file in an added working folder, and a file Coder made itself.
+- **Real changes are still said, truthfully.** A file that really changed gets the note with its name, and after the
+  round Coder is shown the changed lines, once (this already existed for files in the folder; it now works for files
+  outside too). The file stays "read". A file that is really deleted or moved is said to be, and only then is its
+  "read" mark dropped.
+- **The note's words changed, to match Claude Code.** It said "This command changed 1 file you read before". It now
+  says "1 file you read before changed while this command ran (another program's change can be among them)", because
+  another program can change a file while a command runs (Claude Code 2.1.293: the files "changed while the command
+  ran, which can include writes by other processes"). This note is only for the AI; nothing on the page changes.
+- **One careful case.** If a link outside the folder is pointed at a different file, Coder is told the file changed but
+  is not shown the new file's lines, and must read it again before editing.
+- **Tests.** A new file, `coder/test/stale-note-1214.test.mjs`: 6 tests, through the real file tools and through the
+  real local runner with a pretend model (no AI call). Before the fix 5 of the 6 failed; the sixth checks that files
+  inside the folder behave as before. Five lines in the older tests were updated to the new words.
+- **Not done, for you to decide.** Not tried live in the desktop app with Grok, not merged, not deployed. Claude
+  Code's exact new wording of this note is not in its docs, so Coder's words follow the changelog's description.
+## 2026-12-14: Messages, answers and files that could get lost: fixed (your tests in the real app, and the reliability audit)
+
+You drove the real desktop app with the network cut and the app killed, and a read-only audit listed where things could be
+lost. This is the fix for both. Not deployed, not merged: it is on the branch `helper-reliab-1213`.
+
+**What you saw in the real app**
+
+- **A message that cannot be sent comes back to the box.** With the network down, your message vanished and the box was
+  empty. Now nothing is shown as sent: the text, its "Pasted text" chips, its pictures and its files go back in the box,
+  under a red line that says why and ends with "Your message is back in the box." The same in a new chat: the new-chat
+  screen comes back with your message and your folder still picked. A message that waited in line and then could not go
+  out comes back to the box too.
+- **The old cloud welcome is gone from local chats.** A chat that could not be opened showed "Coder reads the code, runs
+  commands in its own Linux machine..." with three suggestions. Now it says "This chat could not be opened." with a
+  Try again button. The cloud words only show for a cloud chat that is really open (those are paused, not deleted).
+- **App closed in the middle of a turn.** Your question and the steps so far were gone after opening the app again. Two
+  causes, both fixed: the first save waited 3 seconds (now your message is saved as soon as Coder takes the turn), and
+  nothing marked a turn that never ended. Now the chat shows the question, the steps that were saved, and one grey line:
+  "This turn was cut off: the app was closed or Coder stopped before it finished..." Coder is told too, so "continue" means
+  something. The last 3 seconds of steps before the app closed can still be missing.
+- **"The last answer in this chat is not saved yet" shows much sooner.** It only came after all four tries (12 seconds and
+  more), which is why you did not see it in 14 seconds offline. Now it shows after the first failed try, and Save now
+  works at once.
+
+**From the audit (the five red ones)**
+
+- **R1** A message you send while Coder works is no longer lost when you open another chat before the turn ends. If its
+  turn cannot start then, it waits and goes out when you open the chat.
+- **R2** A message sent for you (one that waited, one from the phone, a scheduled one) no longer empties the box you are
+  typing in, and the phone's message no longer takes the computer's pictures and files with it.
+- **R3** A file or a "Pasted text" chip stays with the chat it was attached in. Before, it followed you into the next chat
+  and was sent there.
+- **R4** After Stop, Coder still knows what you asked and what it did: the page waits a few seconds for the conversation
+  so far before it ends the runner. (For an app quit or a crash: the cut-off line above.)
+- **R5** If Coder's server does not answer when you send, the message is not sent. Before, it ran without your permission
+  rules, your Permissions page and your hooks, with no word. Now it is asked three times, then: "Coder's server ... nothing
+  was sent", and the text is back in the box.
+
+**The three holes in this morning's storage fix**
+
+- The safe write no longer falls back to an unsafe one on a network error (only when storage truly has no safe write).
+- The 3-second saves are now protected against being stored twice, like the last save.
+- Rename, Archive, /goal and /autocompact change one field on the chat's record as it is now, so they cannot undo a
+  turn's last save.
+
+**Smaller ones**
+
+- A chat list that could not be loaded says "Your chats could not be loaded. Try again" (not "No chats yet"), and asks
+  again by itself.
+- A reload in the middle of a turn no longer doubles a message that had a paste or a file.
+- A save refused as too large now says so in a line.
+- Two saves of one chat never run at the same time any more, and a finished turn whose save is still being tried is not
+  saved a second time when you open the chat again.
+
+**Changed on purpose:** a message that failed to send used to stay in the chat with a red line under it and was saved
+that way. It now goes back to the box and nothing is saved. A message sent for you with no box to go back to (a
+scheduled turn, one from the phone) still stays in the chat with its error.
+
+**Not done, and why**
+
+- The runner does not write the conversation to a file as it goes. So after an app quit, Coder knows your question and
+  that the turn was cut off, but not the details of what it did. That needs changes in the runner and the desktop app.
+- A message that waits in line is still not shown anywhere while it waits, and is lost on a reload (audit Y3). Unsent
+  text in the box is still lost on a reload (Y4). The "no answer" case (Y2), the size caps (Y8), Remote Control's delivery
+  (Y10) and a closed Mac window (Y11) are untouched.
+- Stop still ends the background commands the chat started.
+
+- Also fixed on the way: a message typed on the new-chat screen was left behind as the draft of the chat that was open
+  before; a message that waited was dropped when its send was stopped with another chat on screen; a phone message whose
+  turn could not start was dropped (it now waits).
+
+**Tests:** 21 new ones in `coder/test/reliab-1213.test.mjs`. 18 of them fail on the code before this change; the other
+3 are controls. Older tests that checked the old behaviour were updated, none skipped or switched off: a failed message
+no longer stays in the chat (DL14, LF2, LE1b), and a turn's first steps are saved at once, so a turn has more than one
+save (AX3, AX4, AX4b, LA7, LE2d, LE4, PV3, the first local-chat test, DL17). The full suite: 572 files, 4,419 tests,
+4,404 passed, 0 failed, 15 skipped (the same 15 as before this change).
+
+**To try in the real app:** cut the network and send (new chat and old chat); kill the app 5 seconds into a turn and
+open it again; go offline as an answer ends; send while Coder works and switch chats; attach a file and switch chats;
+press Stop and then type "continue".
+
+## 2026-12-14: Ctrl+X Ctrl+K's question no longer vanishes, and the test that kept failing deploys is fixed
+
+The test that failed three live deploys (AB13, "Ctrl+X Ctrl+K once says what it will stop; again within 3 seconds stops
+every running helper") was pointing at a real fault in the page, not just a shaky test.
+
+**What was wrong in the page.** The first Ctrl+X Ctrl+K shows a line: "Press Ctrl+X Ctrl+K again to stop 2 running
+background helpers…". That line was not part of the chat itself, so every time the chat was drawn again the line was
+wiped off the page. But the first press still counted for its 3 seconds. So you could press once, see the question
+disappear (or never see it), press again, and the helpers were stopped with no question on the page. A chat that has
+just opened draws itself again a moment later (when its schedules load), and while Coder works the chat is drawn again
+every 1.5 seconds, so this was easy to hit.
+
+**Why the test failed only sometimes.** It pressed the chord right after the chat opened. When the chat's second draw
+landed just after that (4 times out of 12 when I traced it), the question was gone after about 0.05 seconds. The test
+took that to mean "the 3 seconds are over", pressed again, the page stopped the helpers at once, and the test then
+waited 30 seconds for a question that never came. That is the 33.6 seconds each failure showed.
+
+**What changed.**
+- The page (`coder/public/coder.js`): the question now stays where it is when the chat is drawn again, for its full
+  3 seconds. If you move to another chat, the question goes and the first press no longer counts, so a press there
+  asks first.
+- The test (`coder/test/helpers-agent-b-1207.test.mjs`): it now moves the page's clock itself, so "2.9 seconds later"
+  and "3.1 seconds later" are exact however busy the machine is. It also checks that the question is still there after
+  the chat is drawn again. The old "press again up to 5 times until it works" loops are gone. No timeout was raised and
+  nothing is skipped. With the page's fix taken out, the new test fails every time, in under a second.
+- The other browser tests in that file (AB10, AB11, AB12) do not have this pattern; they were left as they are.
+
+**Numbers.** AB13 alone: 40 passes in a row. Under load (8 busy loops, 4 copies at once, on a machine already busy with
+other helpers' tests): 16 of 16, and 20 of 20 more with the machine's load at 48. The whole file: 7 runs, 13 of 13 each
+time. The test now takes about 1.5 seconds instead of 5. The full `npm test` was not finished here: the machine was too
+busy with other helpers' runs (two unrelated files ran out of time), so it was stopped; the deploy runs it on GitHub.
+
+Not deployed, not merged to `main`; on branch `helper-ab13-1214`.
+
+## 2026-12-14: A path written with `~` now asks like the same path typed out
+
+You approved this one fix from the tool audit (its first red finding). Nothing else from the audit was changed.
+
+**What was wrong.** With Bash on "Always allow" (Settings, Permissions), a command that wrote to a place in your home
+folder written with `~` ran with no card: `touch ~/x`, `mkdir ~/d`, `cp a.txt ~/x`, `mv a.txt ~/x`, `sed -i … ~/x`,
+`rm ~/x`. The very same file written as its full path (`/Users/you/x`) showed the "outside the working directories"
+card. So `~` was a way round the question.
+
+**Why.** The check that works out which file a command touches gave up on any word starting with `~` (it returned
+nothing, `fullPath` in `coder/container/coder-perms.mjs`). A file it could not place was then left to the rules, and the
+page's "Always allow" for Bash said yes.
+
+**What it does now.** `~` and `~/…` are read as your home folder before any check, the way Claude Code does it (its
+docs: a rule "allows the command, not the target"; it "expands `~` … so a hook that matches on paths can't be bypassed
+via `~`"; a shell write with a `~` target must "name where it lands and wait for a person").
+
+| Command (Bash on Always allow, folder not in home) | Before | Now |
+|---|---|---|
+| `touch ~/x`, `mkdir ~/d`, `cp a.txt ~/x`, `mv a.txt ~/x`, `sed -i … ~/x`, `rm ~/x`, `rmdir ~/d` | ran, no card | card: "touch in '/Users/you/x' needs approval. The path is outside the working directories…" |
+| `cp ~/.ssh/id_rsa ./copy`, `mv ~ /tmp/gone`, `rm ~/dir/*`, `cp -t ~/d a.txt` | ran, no card | the same card, naming the real place |
+| `echo x > ~/x`, `>> ~/x`, `… \| tee ~/x` | card, but it said "A variable in this command can't be checked" | card naming the file: "Output redirection to '/Users/you/x' needs approval…" |
+| `cp a.txt ~/.zshrc`, `touch ~/.bashrc` | ran, no card | the "sensitive file" card, as for the full path |
+| the same commands with `$HOME/x`, `${HOME}/x`, `"$HOME/x"` | already asked | unchanged (a `$HOME` redirect's card now names the file too) |
+| `cat ~/x`, `ls ~` (reading) | card | unchanged, word for word |
+
+- **The card names the real place** (`/Users/you/x`), never `~`. Saying Yes runs the command there; No runs nothing.
+- **A folder that is inside your home is not asked about more than before.** If the chat's folder is `~/proj`, then
+  `touch ~/proj/x`, `mkdir ~/proj/d`, `cp a.txt ~/proj/b` still run with no card, and so does a folder you added to the
+  chat. `cd ~/proj/sub && touch y` now runs like `cd /Users/you/proj/sub && touch y` (it asked before).
+- **A `~` Coder can't place still asks:** `~someone/x`, `~+`, a command that sets `HOME` itself first.
+- **Your own rules now see these files too:** a "never edit `~/secret/**`" rule now refuses `touch ~/secret/x` and
+  `rm ~/secret/x` (before, only the full path or `$HOME` was refused).
+- It is the same in the three ways a chat can be set: Auto with Bash on Always allow, Auto with Bash on Ask, and Plan.
+  In Plan, a `~` write now goes to the same check its full path goes to (before, it just ran).
+
+**One thing left as it was, for you to decide.** `echo x > ~/proj/x` (a redirect written with `~` that lands *inside*
+the folder) asked before and still asks, while its full path does not. Claude Code's docs say a redirect "target that
+starts with `~` … needs your approval", so I kept the question; its card now names the file. New words on that card:
+"Output redirection to '…' needs approval. A target written with ~ needs your approval, even inside the working
+directories." Tell me if you want different words, or no question there.
+
+**The file tools were checked too** (write, edit, read, notebook, search): they already read `~` as your home folder
+before asking, so there was no hole there. Nothing changed in them.
+
+**Seen next to this, not fixed (not approved):**
+- With Bash on Always allow, a few odd spellings still write outside the folder with no card, by full path and `~`
+  alike: `touch -- /outside/x`, `touch /outside/a*`, `cp --parents /outside/a docs/`, `env -C /outside touch x`. Same
+  family as the audit's YELLOW-1 (`chmod`, `ln`, `curl -o` …).
+- Reading: `HOME=/etc; cat ~/x` is judged with your real home folder, not the one the command sets.
+
+**Tests.** A new file, `coder/test/tilde-paths-1214.test.mjs`, 15 tests: the real decision function for every command
+above in each spelling and each mode, and the real local runner with a pretend model (no AI call) checking the card's
+words and that nothing in the home folder changed. All 15 failed before the change and pass after. The 88 test files that touch
+the permission check: 878 tests, 875 passed, 3 skipped (as before), none failed. The whole `npm test`: 4,384 tests, 4,364
+passed, 15 skipped (as before); two browser test files (exitplan-1208 and gloopy, neither touched by this change) ran
+out of time on the first try while other helpers' test runs were using the same machine, and passed on the
+runner's built-in second try (157 of 157).
+
+Not tried live in the desktop app by me (a helper cannot open it): please try `touch ~/x` with Bash on Always allow.
+Not deployed, not merged to `main`: it is on the branch `helper-tilde-1214`.
 ## 2026-12-13: "Yes was clicked and the turn ended with nothing": what really happened, and a Deny now leaves a line
 
 In today's test of the desktop app, a turn seemed to end by itself after Yes was clicked on an ask, and the next turn showed
