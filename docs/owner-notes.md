@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Environment deploy fixed
+
+The first deploy of the environments' network access stopped at its tests: the new file the agent reads for it (`coder-envnet.mjs`) was missing from the paused cloud machine's list of files. Added it; the deploy runs again.
+
 ## 2026-12-14: Saved environments get a Description and Network access (waiting for your OK on the screenshots)
 
 Your decision, built on branch `helper-envnet-1214` (not merged, not deployed). Only these two additions; no instructions,
