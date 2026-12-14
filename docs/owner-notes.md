@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14 (overnight): Full check of Claude Code's docs, and what else happened today
+
+While you slept, four checks read Claude Code's docs (plugins; skills, commands and helpers; permissions, hooks,
+settings and sandbox; and everything else) and compared them with Coder. Nothing was built or changed. What they
+found is written in `docs/future-changes.md` ("Full check of Claude Code's docs"), next to the 13 connector gaps.
+The biggest: five safety items in Auto, hooks and the sandbox; 261 of the 316 plugins in our own marketplace can't
+be installed; and the AI can't manage Schedule-page tasks from a chat. Output styles and agent teams are still waiting
+for your answer.
+
+Also today, all live on gofarther.dev:
+- **Command holes closed:** with Bash on Always allow, odd spellings (`touch -- /x`, `env -C`), other file-changing
+  commands (chmod, ln, install, dd, tar, curl -o …), HOME tricks and sensitive files in Auto all ask first now.
+  Tested live: `touch -- /tmp/…` and `HOME=/etc cat ~/hostname` both showed a card.
+- **Speed:** measured where an answer's time goes (5 small Grok turns on Low, about $0.39), then built the two fixes
+  Claude Code also has: the next-message suggestion no longer keeps the chat busy, and plugins, connectors and skills
+  are loaded once instead of before every message. Measured live: a follow-up went from about 9.7 s to about 5 s.
+- **Local connectors tested live:** a web address and a command (npx) were both added and used by a chat.
+- **Desktop app 0.1.51** published (connectors page, stop note, Stop fix).
+
 ## 2026-12-14: Local connectors tested, and 13 gaps noted for later
 
 Both kinds of local connector were tried in the desktop app: a web address on this computer and a command (npx). Both were added, showed on the list, and a chat used both after asking first. A full check of Claude Code's connector docs found 13 things local connectors are missing; you said "note it", so they are listed in `docs/future-changes.md` and nothing is built yet.

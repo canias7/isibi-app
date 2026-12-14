@@ -3,6 +3,73 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Full check of Claude Code's docs: what Coder is missing (2026-12-14, overnight)
+
+**Status:** the owner asked for a check of "the entire docs" (plugins, skills, all of it) before going to sleep on
+2026-12-14. Four read-only checks ran; nothing is built. Next step: go through them one at a time with the owner
+("Claude Code's way / our way"), safety items first. Connectors are in the entry below this one.
+
+### Safety (permissions, hooks, sandbox)
+1. **Auto and the sandbox.** Claude Code (2.1.345): in auto mode `sandbox.autoAllowBashIfSandboxed` no longer approves
+   commands, and an ask rule on Bash still asks. Coder: in Auto, the sandbox switch turns the Tools page's Ask for
+   Bash into an allow (`coder-perms.mjs` `sandboxAutoAllow`; `coder-agent.mjs` `sbxAuto`). This also goes against the
+   owner's rule "Auto follows your Tools page exactly".
+2. **Hook approvals in Auto.** Claude Code (2.1.345): an "allow" from a hook declared in a skill, command or agent's
+   frontmatter is ignored in auto mode; the checker still looks. Coder obeys any hook's allow.
+3. **Edits to permission-hook scripts.** Claude Code (2.1.346) sends them to the checker in auto mode. Coder: none.
+4. **Credential folders hidden in the sandbox by default** (`~/.ssh` except public files, `~/.aws`, `~/.config/gcloud`,
+   `~/.azure`, `~/.gnupg` and more; opt-out `sandbox.credentials.preset: "none"`). Coder: no default list. The sandbox
+   is off by default in Coder.
+5. **A hook with a broken pattern.** Claude Code (2.1.288) blocks the call. Coder treats it as "no match", so the
+   guard never runs, and nothing tells the person (`coder-hooks.mjs` around line 241). Related: a matcher written as a
+   list matches every tool.
+
+Smaller ones: the Interrupt hook event; `model` in hook input; InstructionsLoaded missing `include`,
+`parent_file_path`, `globs`, `User` and AGENTS.md; StopFailure never says `max_output_tokens`; a strict switch for
+inline `-c` scripts; model-made security reviews of the turn and of commits (paid Grok calls, owner's word first).
+
+### Plugins
+1. **Most of our own marketplace can't be installed.** 261 of its 316 plugins are `url` or `git-subdir` sources,
+   which the account installer doesn't take (`src/coder-marketplace.mjs` `entryDownload`), and `github` ones ignore
+   their pinned commit.
+2. **`defaultEnabled: false` is ignored** on the computer (the plugin is switched on anyway).
+3. **Manifest rules differ:** `commands`/`agents` keys should replace the default folders, subfolders should give
+   `plugin:folder:name`, inline commands in `plugin.json` should be read, and a folder for `agents` should be refused.
+4. **Dependencies aren't checked when plugins load:** a plugin whose dependency is missing or off still loads.
+5. **Bug:** a mod's `hooks.json` (`{"modules": [...]}`) is read as a hook event named "modules".
+Open question for the owner: should `/plugin install` in the desktop app use the computer's own installer (it already
+handles `url` and `git-subdir`, but nothing on the page calls it)?
+Smaller ones: cross-marketplace dependency allowlist, version tags, `engines` fallback, `/reload-plugins`, clearer
+error rows, cache clean-up and updates, npm sources.
+
+### Skills, commands and helpers
+Coder is very complete here. Missing: `/btw` can't hand its answer to a helper (`f`) or answer about a helper's
+transcript; a helper's name can't be reused after it finishes (Coder refuses the duplicate, which is safe). Smaller:
+built-in `/debug`, `/fewer-permission-prompts`, `/update-config`, `/dataviz`; a `/list-agents` command.
+**Two questions open since 2026-11-20:** output styles (`/output-style`) and agent teams.
+
+### Everything else
+1. The AI can't list, create, edit or pause Schedule-page tasks from a chat.
+2. Schedule tasks: no Worktree option, no "Keep computer awake", no panel of each task's saved approvals, no "Include
+   completed" view.
+3. "Chat finished" notifications fire only for jobs of 3 minutes or more; Claude Code notifies whenever you aren't
+   looking at that chat.
+4. Missing desktop shortcuts: Cmd+/, Cmd+W, Ctrl+Tab, Cmd+Shift+] and [, Cmd+;, Ctrl+O, Cmd+Shift+I, Cmd+Shift+E,
+   Cmd+Shift+S, Cmd+Ctrl+W.
+5. No Normal/Verbose view modes (Ctrl+O). A "Thinking" view would have nothing to show: Coder never gets Grok's
+   reasoning text.
+6. `/code-review` doesn't follow `REVIEW.md` files.
+7. Typing "ultrathink" in a message doesn't raise that turn's effort (it works only inside skills).
+8. `/clear` doesn't take a name for the old chat.
+Smaller: split view and chats in their own window; suggested tasks; computer use; deep links with a prompt; a
+"Draft for me" button when a folder has no instructions; refusing messages from other chats; Help > Show Logs; a
+Stable/Latest update channel; an on/off switch for Pages; /usage warnings; idle compaction (paid, owner's call).
+Noted for the owner: Claude Code lets a chat send 100,000 messages to other chats before asking; Coder's default is 100.
+
+**How much was read:** every area's main pages end to end (three checks were sent back once to finish pages they had
+skimmed). Not read one by one: about 3,000 older changelog bug-fix lines, and the enterprise, SSH and cloud pages,
+which don't apply to Coder.
+
 ## Local connectors: 13 gaps found against Claude Code's docs (2026-12-14)
 
 **Status:** found by a full check of Claude Code's connector docs and changelog on 2026-12-14. The owner said "note it"
