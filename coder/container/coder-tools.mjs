@@ -2149,6 +2149,12 @@ function showPath(abs) { const r = relative(ROOT, abs); return r && !climbsOut(r
 const lineMark = (l) => createHash("sha256").update(l).digest("hex").slice(0, 8);
 const marksOf = (buf) => fileText(buf).split("\n").map(lineMark).join("");
 const marksFile = (dir, abs) => join(dir, "lines-" + fingerprint(Buffer.from(abs)).slice(0, 24) + ".txt");
+/**
+ * WHERE A FOLLOWED PATH REALLY LANDS, kept only when that is not the path itself (a link, or a folder on the way that is
+ * one): what lets the change checker tell "the same file, outside the working folders" from "this path now leads to
+ * another file" (changedNow, 2026-12-14).
+ */
+const realOf = async (abs) => { try { const r = await realpath(abs); return r !== abs ? { real: r } : {}; } catch { return {}; } };
 /** Notes a text file as Coder now knows it, after a read, a write or an edit (not the memory file). */
 async function remember(...a) { return seenLocked(() => rememberNow(...a)); }
 async function rememberNow(abs, buf, { whole = true, cmd = false } = {}) {
@@ -2161,11 +2167,12 @@ async function rememberNow(abs, buf, { whole = true, cmd = false } = {}) {
     // Shown only in part (markStart), and not seen whole since: still so.
     const keepStart = !whole && all.some((x) => x.abs === abs && x.start === true);
     const list = all.filter((x) => x.abs !== abs);
+    const real = st.isFile() ? await realOf(abs) : {};
     if (st.isFile() && buf.length <= READ_WHOLE_MAX) { // a bigger one is not followed
       // `cmd`: shown by a command (its output may have been cut), not read whole by the read tool.
-      list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: fingerprint(buf), ...(keepStart ? { start: true } : {}), ...(cmd ? { cmd: true } : {}) });
+      list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: fingerprint(buf), ...real, ...(keepStart ? { start: true } : {}), ...(cmd ? { cmd: true } : {}) });
       await writeFile(marksFile(dir, abs), marksOf(buf));
-    } else if (st.isFile()) list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: "", ...(keepStart ? { start: true } : {}) }); // a bigger one: its time and size only (audit L-machine-10)
+    } else if (st.isFile()) list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: "", ...real, ...(keepStart ? { start: true } : {}) }); // a bigger one: its time and size only (audit L-machine-10)
     while (list.length > SEEN_FILES) { const old = list.shift(); await unlink(marksFile(dir, old.abs)).catch(() => {}); }
     await seenSave(dir, list);
   } catch { /* never costs the tool */ }
@@ -2201,7 +2208,7 @@ async function markStartNow(abs, st) {
     const x = list.find((e) => e.abs === abs);
     if (x && !x.partial && !x.start && !x.cmd) return;
     if (x) x.start = true;
-    else list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: "", start: true }); // no fingerprint: its lines were not all seen
+    else list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: "", ...(await realOf(abs)), start: true }); // no fingerprint: its lines were not all seen
     while (list.length > SEEN_FILES) { const old = list.shift(); await unlink(marksFile(dir, old.abs)).catch(() => {}); }
     await seenSave(dir, list);
   } catch { /* never costs the tool */ }
@@ -2265,7 +2272,8 @@ function changedLines(was, buf) {
 /**
  * WHICH FILES CHANGED since Coder last read or changed them, for Coder's app only (no tool Grok has):
  * { followed, changed: [{ path } | { path, gone: true }] }, and the files brought up to date. A file only touched (the
- * same bytes) is no change; one grown past 256 KB is a change, and is not followed after.
+ * same bytes) is no change; one grown past 256 KB is a change, and is not followed after. `gone` is said only of a file
+ * that is really no longer at its path, wherever that path is (in the working folders or outside them).
  */
 export async function toolChanged(o) { return seenLocked(() => changedNow(o)); }
 async function changedNow({ reset = false, shown = null } = {}) {
@@ -2290,11 +2298,28 @@ async function changedNow({ reset = false, shown = null } = {}) {
   const keep = [], changed = [];
   let dirty = false;
   for (const x of list) {
-    let st = null;
-    try { await inside(x.abs, { mustExist: true }); st = await stat(x.abs); } catch { st = null; }
+    // A FOLLOWED FILE THE PLAIN PATH CHECK REFUSES IS NOT A VANISHED FILE (the tool audit's RED-3, 2026-12-14, the owner's
+    // go-ahead): every file read, written or edited OUTSIDE the working folders (the owner's yes on a card, or a local
+    // chat's read) is in this record, and `inside` with no tool and no yes refuses each one. That refusal was taken for
+    // "no such file": after any command the file was reported "(deleted or moved)", its read mark was dropped, and the
+    // next edit said "File has not been read yet". Claude Code counts a read outside the project as a read (2.1.327:
+    // "Fixed Edit refusing with "File has not been read yet" … on unchanged files outside the project that Claude had
+    // already read in full") and goes by the file itself (its seedReadState: "If the file on disk changed after that
+    // time, Claude Code skips the mark"). So whether the file is there is asked of the disk alone; `inside` only says
+    // whether the path is still one the plain check takes.
+    let st = null, plain = true;
+    try { await inside(x.abs, { mustExist: true }); } catch { plain = false; }
+    try { st = await stat(x.abs); } catch { st = null; }
     const path = showPath(x.abs);
     const drop = () => unlink(marksFile(dir, x.abs)).catch(() => {});
     if (!st || !st.isFile()) { changed.push({ path, gone: true }); dirty = true; await drop(); continue; }
+    // (A path the plain check refuses that now LANDS ON ANOTHER FILE than the one Coder was let read, a link pointed
+    // elsewhere: changed, truthfully, but none of the new file's lines are shown, and it is read again, through read's own
+    // check, before it is edited.)
+    if (!plain) {
+      const now = await realpath(x.abs).catch(() => "");
+      if (now !== (typeof x.real === "string" && x.real ? x.real : x.abs)) { changed.push({ path }); dirty = true; await drop(); continue; }
+    }
     if (st.mtimeMs === x.mtime && st.size === x.size) { keep.push(x); continue; }
     dirty = true;
     if (st.size > READ_WHOLE_MAX) { changed.push({ path, big: true }); await drop(); continue; }

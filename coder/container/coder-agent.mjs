@@ -1523,10 +1523,15 @@ export async function changedFiles(deps, args = {}) {
   } catch { return null; }
 }
 const fileNames = (list) => { const names = list.map((x) => scrub(x.path).slice(0, 200) + (x.gone ? " (deleted or moved)" : "")); return names.slice(0, 20).join(", ") + (names.length > 20 ? " and " + (names.length - 20) + " more" : ""); };
-/** What a command's result says when it changed files Coder had read. */
+/**
+ * What a command's result says when files Coder had read changed while it ran. NOT PUT DOWN TO THE COMMAND (2026-12-14,
+ * the tool audit's RED-3; Claude Code 2.1.293: "Improved the Bash edit diff note to say the listed files changed while the
+ * command ran, which can include writes by other processes"; its settings page: "A listed file isn't always one the
+ * command changed"): Coder's said "This command changed N files", which blamed the command for another program's write.
+ */
 export function commandChangedNote(list) {
   const n = list.length, left = list.filter((x) => !x.gone).length;
-  return "[This command changed " + n + " file" + (n === 1 ? "" : "s") + " you read before: " + fileNames(list) + "." + (left ? " Read " + (left === 1 ? "it" : "them") + " again before editing." : "") + "]";
+  return "[" + n + " file" + (n === 1 ? "" : "s") + " you read before changed while this command ran (another program's change can be among them): " + fileNames(list) + "." + (left ? " Read " + (left === 1 ? "it" : "them") + " again before editing." : "") + "]";
 }
 /**
  * AND, FOR GROK, THE LINES THE CHANGE TOUCHED (the owner, 2026-11-08: "Yea fix those 4"; Claude Code, tried side by
