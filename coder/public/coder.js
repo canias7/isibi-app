@@ -1450,12 +1450,13 @@
   // A SHARED CHAT, READ ONLY: your messages, Coder's answers, and each step as one line; nothing in it can be answered or changed.
   function sharedHTML() {
     const d = S.shared || {}, c = d.shared || {}, out = [];
+    let planSaid = false; // (Plan's one-time note: the chat's first only, as in the chat itself.)
     for (const e of Array.isArray(d.events) ? d.events : []) {
       if (!e || typeof e !== 'object') continue;
       if (e.type === 'user' && typeof e.text === 'string') out.push('<div class="cd-user"><div class="cd-bubble">' + esc(e.text) + '</div></div>');
       else if ((e.type === 'text' || e.type === 'done') && typeof e.text === 'string' && e.text.trim() && e.quiet !== true) out.push('<div class="cd-ai">' + prose(e.text) + '</div>');
       else if (e.type === 'bash') out.push('<div class="cd-shared-step">' + esc(String((e.verb || 'Ran') + ' ' + String(e.command || e.tool || '').split('\n')[0]).slice(0, 200)) + '</div>');
-      else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>');
+      else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) { if (e.planNote === true) { if (planSaid) continue; planSaid = true; } out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>'); }
     }
     return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span><a class="cd-btn-2" href="/">Your chats</a></div>' +
       '<div class="cd-shared-log">' + (out.length ? out.join('') : '<p class="cd-sub">This chat has no messages yet.</p>') + '</div></div>';
@@ -5280,6 +5281,8 @@
       else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
       else if (e.type === 'sandbox' && !GLOOPY) out.push(sbxEventHTML(e));
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
+      // (PLAN'S ONE-TIME NOTE, 2026-12-14: said once in a chat; a later turn's copy is not drawn.)
+      else if (e.type === 'note' && e.planNote === true && S.events.slice(0, i).some((x) => x && x.type === 'note' && x.planNote === true)) return;
       else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.
@@ -8640,10 +8643,10 @@
   /** The Plan switch under Coder's message box. */
   // (Two named options, the owner, 2026-11-28: "Auto" is Plan off, each tool as the Tools page says, never the old AI
   // checker; "Plan" looks and plans only until the plan is approved.)
-  const PLAN_TIP = 'Auto: each tool does what your Permissions page says (Ask, Always allow or Never). Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  const PLAN_TIP = 'Auto: each tool does what your Permissions page says (Ask, Always allow or Never). Plan: Coder looks and makes a plan; file edits wait until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   /** The mode key's name, as the page shows it. */
   const MODE_KEY_LABEL = (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M';
-  const LOCAL_PLAN_TIP = 'Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: Coder works on its own, following your Permissions page (Ask, Always allow or Never). (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  const LOCAL_PLAN_TIP = 'Plan: Coder looks and makes a plan; file edits wait until you approve it. Auto: Coder works on its own, following your Permissions page (Ask, Always allow or Never). (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   function planSwitchHTML() {
     const on = chatMode() === 'plan';
     // (A LOCAL CHAT, 2026-12-03: its turns go in Manual, Local's default, "asks before editing files or running commands";
@@ -8661,7 +8664,7 @@
   function nextLocalMode(cur) { return cur === 'plan' ? 'default' : 'plan'; }
   // THE MODE DROPDOWN (owner, 2026-12-11): Manual is gone; a small "Auto ▾" button opens upward a menu with Plan and Auto.
   // Auto follows the Tools page exactly (Ask shows a card, Always allow runs, Never is refused): the mode sent is 'default'.
-  const LOCAL_MODE_ITEMS = [['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'], ['default', 'Auto', 'Works on its own, following your Permissions page']];
+  const LOCAL_MODE_ITEMS = [['plan', 'Plan', 'Looks and plans first, file edits wait until you say go'], ['default', 'Auto', 'Works on its own, following your Permissions page']];
   /** The mode dropdown of a local chat (and of the new-chat screen): Plan or Auto. */
   function localSwitchHTML(id, cur, offName, tip) {
     const isPlan = cur === 'plan', open = S.mddOpen === id;
@@ -9521,7 +9524,7 @@
         '<div class="cd-sure-title">Tools</div>' +
         // (One short line under the title, the owner, 2026-12-06: "in tool page only put tools, and on skills only skills".)
         '<div class="cd-sure-text cd-tl-lede">Actions Coder can take. Choose what it asks before using each.</div>' +
-        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. Each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
+        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. Each tool does what this page says. In Plan, Coder looks and plans, and file edits wait for your approval. A command set to Always allow still runs without asking in Plan, and it can change files. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +

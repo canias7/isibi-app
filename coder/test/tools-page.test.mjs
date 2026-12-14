@@ -103,7 +103,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.$('[data-tool="read"] select'), null);
     assert.match(await page.textContent('[data-tool="read"] .cd-tl-locked'), /Always allow/);
     assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
-    assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*Each tool does what this page says\. In Plan, Coder only looks and plans/);
+    assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*Each tool does what this page says\. In Plan, Coder looks and plans, and file edits wait for your approval\. A command set to Always allow still runs without asking in Plan/);
     assert.doesNotMatch(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /Auto mode/);
     // Off or not in every chat: still shown, with a note.
     assert.match(await page.textContent('[data-tool="powershell"]'), /Off unless/);

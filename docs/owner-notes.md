@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Plan tells you once when commands won't ask (audit "fix 2")
+
+The tool check found that in Plan, with Bash set to Always allow on the Permissions page, Coder runs commands that change
+files (touch, mkdir, cp, a script that writes) with no card, while the app said "nothing that changes things runs until
+you approve the plan". You said "fix 2", done Claude Code's way.
+
+- **What Claude Code does.** Plan mode there does not hold commands. Its docs say "a shell command that runs during
+  planning can change your files", and that only a shell command "that no allow rule approves" is reviewed or asked. So a
+  command you allowed still runs while planning; file edits are the part that waits. Where plan mode will not ask, it
+  says so once (version 2.1.299: "a one-time note when plan mode won't ask before most edits or commands"). The docs give
+  that note for its bypass setting; no sentence names a whole-tool allow rule, so this was the less changing of the two
+  readings: Coder's commands behave as before, and Coder now tells the truth about it.
+- **The note.** The first time a chat works in Plan while Bash (or PowerShell) is on Always allow, the chat shows one
+  grey line: "Bash is set to Always allow on your Permissions page, so in Plan Coder won't ask before running commands,
+  and a command can change files. File edits still wait for your approval. To be asked first, set Bash to Ask." Once per
+  chat. Nothing is shown when Bash is on Ask (its starting value): then every command that changes something asks.
+- **The words that promised too much are corrected.** The mode menu's Plan line now reads "Looks and plans first, file
+  edits wait until you say go". The Permissions page says "In Plan, Coder looks and plans, and file edits wait for your
+  approval. A command set to Always allow still runs without asking in Plan, and it can change files." The guide (/docs)
+  and the mode button's tooltip say the same.
+- **Unchanged.** File edits in Plan still wait for you, whatever their rows say. Commands with Bash on Ask still ask.
+- Tests: `coder/test/plannote-1214.test.mjs` (6). Pictures: the note, the menu and the Permissions page (light theme).
+- Not tried live in the desktop app yet, and not deployed.
+
 ## 2026-12-13: Deploys made faster and less flaky
 
 You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than

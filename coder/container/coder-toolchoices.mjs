@@ -15,8 +15,10 @@
  * - Ask: an ask rule on the tool: every call asks. For Bash and PowerShell the machine checks it itself (`toolChoices.ask`),
  *   so a command that only reads (ls) asks too.
  * - Never: a deny rule on the tool (the tool is taken out of the chat).
- * - Plan on: Coder only looks and plans; nothing that changes things runs before the owner approves the plan, whatever the
- *   row says. A looking tool set to Ask still asks, and Never still refuses.
+ * - Plan on: Coder looks and plans; a file edit waits for the owner (each one asked) whatever its row says. A command is not
+ *   held by Plan: one a row's Always allow approves runs with no card and can change files, as in Claude Code (a shell
+ *   command "that no allow rule approves" is the one reviewed or asked), and the chat says so once (coder-perms.mjs
+ *   planCommandsNote, 2026-12-14). A looking tool set to Ask still asks, and Never still refuses.
  * Tools Claude Code has no rule name for in Coder's rule reader (Agent, CronCreate, connector tools ...) and the GitHub
  * connector's tools (push_branch ..., GITHUB_ROWS) are
  * carried in `toolChoices` and checked by name where Coder decides whether a call asks or is refused.

@@ -32,7 +32,7 @@ test("NCP2 picker: one card with Search repositories and thin rows; not connecte
 test("NCP3 mode: a dropdown with only Plan and Auto, no Manual", () => {
   const h = fn("localSwitchHTML");
   assert.match(h, /aria-haspopup="menu"/);
-  assert.match(JS, /\['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'\]/);
+  assert.match(JS, /\['plan', 'Plan', 'Looks and plans first, file edits wait until you say go'\]/);
   assert.match(JS, /\['default', 'Auto', 'Works on its own, following your Permissions page'\]/);
   assert.match(CSS, /\.cd-mdd \{[^}]*bottom: calc\(100% \+ 6px\)/);
   assert.doesNotMatch(JS, /LOCAL_PLAN_TIP = 'Manual/);

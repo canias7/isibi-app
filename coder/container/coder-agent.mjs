@@ -76,7 +76,7 @@ import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, planCommandsNote, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -5397,7 +5397,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   let goalOn = goal && typeof goal.condition === "string" && goal.condition.trim() && !github && who === "Coder" ? { condition: goal.condition.slice(0, GOAL_MAX) } : null;
   let goalTurns = 0, goalIdle = 0, goalToolUse = false, goalState = null;
   // (This job's first step still to come, for plan mode's reminder: planReminderDue, before each step.)
-  let firstStep = true;
+  let firstStep = true, planNoteSaid = false;
   // The mode Grok was last told of (a change while Coder works is said in the chat; the notes of the modes, in the conversation
   // since fix round 3, say the rest).
   let toldMode = modeNow();
@@ -6453,6 +6453,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (Not at the first step after the owner's own command, "! …": Claude Code computes no notes for a shell-mode message, and
     // gives them after the turn's first tool step. Fix round 3, 2026-11-14.)
     const notesNow = !offered && !github && !(firstStep && typeof shell === "string" && shell.trim());
+    // PLAN'S ONE-TIME NOTE (2026-12-14; Claude Code 2.1.299's "one-time note when plan mode won't ask before most edits or
+    // commands"): the first step in Plan while a shell tool is on Always allow says so in the chat. Once a run here; the
+    // page shows only the chat's first (`planNote`). Not for a helper, a GitHub job or Gloopy.
+    if (modeRound === "plan" && !planNoteSaid && !github && !subagent && who === "Coder") {
+      planNoteSaid = true;
+      const pn = planCommandsNote({ allow: ownRules.allow, toolChoices: ownRules.toolChoices });
+      if (pn) emit({ type: "note", text: pn, planNote: true });
+    }
     if (modeRound === "plan" && notesNow) {
       const where = { file: planRound ? planRound.file : "", exitOffered }, kind = planKind(where);
       const due = planReminderDue(convo, { kind, skipFrom: firstStep && !takeUp ? jobStart : Infinity, owners: ownersMessage });

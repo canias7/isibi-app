@@ -2046,6 +2046,20 @@ export function onlyOwnPageRules(rules, keep) {
 }
 /** Whether the Tools page set this shell tool to Always allow (its whole-tool allow rule, added by the page). */
 const pageAllows = (rules, name) => !!(rules && rules.toolChoices && Array.isArray(rules.toolChoices.ruled) && rules.toolChoices.ruled.includes(name) && Array.isArray(rules.allow) && rules.allow.includes(name));
+/**
+ * PLAN'S ONE-TIME NOTE (owner, 2026-12-14, "fix 2"): in Plan a command an allow rule approves still runs with no card, as in
+ * Claude Code (agent-sdk/permissions, Plan mode: only a shell command "that no allow rule approves" is reviewed or asked;
+ * permission-modes: "a shell command that runs during planning can change your files"). Claude Code says so once where plan
+ * mode will not ask (2.1.299: "Added a one-time note when plan mode won't ask before most edits or commands because bypass
+ * permissions is available"); Coder's case of that is a shell tool set to Always allow on the Permissions page.
+ * planUnaskedShells: the page's shell rows set to Always allow; planCommandsNote: the note for them ("" for none).
+ */
+export function planUnaskedShells(rules) { return ["Bash", "PowerShell"].filter((n) => pageAllows(rules, n)); }
+export function planCommandsNote(rules) {
+  const on = planUnaskedShells(rules);
+  if (!on.length) return "";
+  return on.join(" and ") + (on.length > 1 ? " are" : " is") + " set to Always allow on your Permissions page, so in Plan Coder won't ask before running commands, and a command can change files. File edits still wait for your approval. To be asked first, set " + (on.length > 1 ? "them" : on[0]) + " to Ask.";
+}
 /** Claude Code's limit on the command text its analysis reads, and the card's line for a longer one (Manual). */
 export const LONG_COMMAND_MAX = 10_000;
 export const LONG_COMMAND_WHY = "Command is longer than 10,000 characters, more than the permission check reads, so it needs your approval";
