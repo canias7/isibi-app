@@ -37,6 +37,7 @@ import { tmpdir, homedir } from "node:os";
 import { join, resolve, isAbsolute, dirname, delimiter, sep } from "node:path";
 import { excludedCall } from "./coder-perms.mjs";
 import { sandboxConfig, sandboxPath, sandboxContext } from "./coder-sandbox-config.mjs";
+import { withEnvNet } from "./coder-envnet.mjs";
 
 const list = (x, n = 200) => (Array.isArray(x) ? x.filter((y) => typeof y === "string" && y && y.length < 1000).slice(0, n) : []);
 const jsonFile = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 1_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; } };
@@ -755,7 +756,7 @@ export const WSL1_SAID = "Sandboxing needs WSL2";
  * Settings are read again for each command, as Claude Code re-reads changed settings ("the next sandboxed command runs under
  * the new paths"). `extraDirs` (a list, or a function giving one) and `wrap`'s `dirs` are the chat's own added folders.
  */
-export function makeLocalSandbox({ folder, home = homedir(), platform = process.platform, env = process.env, cmdEnv = null, node = process.execPath, read = jsonFile, exists = existsSync, dataDir = "", extraDirs = null, rules = null, config = null, excludedCall = null, macProfile = "", probe = null, spawnFn = spawnChild, hostWaitMs = HOST_WAIT_MS, lookupFn = lookup, osRelease = () => { try { return readFileSync("/proc/sys/kernel/osrelease", "utf8"); } catch { return ""; } }, appArmor = () => { try { return readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim() === "1"; } catch { return false; } } } = {}) {
+export function makeLocalSandbox({ folder, home = homedir(), platform = process.platform, env = process.env, cmdEnv = null, node = process.execPath, read = jsonFile, exists = existsSync, dataDir = "", extraDirs = null, rules = null, config = null, net = null, excludedCall = null, macProfile = "", probe = null, spawnFn = spawnChild, hostWaitMs = HOST_WAIT_MS, lookupFn = lookup, osRelease = () => { try { return readFileSync("/proc/sys/kernel/osrelease", "utf8"); } catch { return ""; } }, appArmor = () => { try { return readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim() === "1"; } catch { return false; } } } = {}) {
   let proxy = null;
   const tmp = sandboxTmp();
   // (Credential masking: this session's sentinels and sentinel copies, in Coder's own data folder; the proxy's authority, made
@@ -796,7 +797,9 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
     const dirs = [...new Set([...dirsNow(more), ...plain(ctx && ctx.extraDirs)])];
     const own = r ? { rules: r } : {};
     const raw = typeof config === "function" ? config({ home, folder, extraDirs: dirs, rules: r, read, platform }) : sandboxSettings({ home, folder, read, extraDirs: dirs, ...own, platform });
-    return fullConfig(raw, dirs);
+    // (A SAVED ENVIRONMENT'S NETWORK ACCESS, Limited or None, 2026-12-14: on, with exactly its sites; another site asks
+    // (Limited) or is refused (None); coder-envnet.mjs.)
+    return withEnvNet(fullConfig(raw, dirs), typeof net === "function" ? net() : net, platform);
   };
   const kindNow = () => sandboxKind({ platform, env, exists });
   const status = () => { const cfg = cfgNow(); const k = kindNow(); return { enabled: cfg.enabled, kind: k.kind, why: k.why || "", cfg }; };
@@ -913,7 +916,9 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
       const ck = check();
       // ("Sandbox is required but failed to initialize: <reason>": the command "doesn't run unsandboxed", and an unsandboxed
       // retry is ignored: "Claude Code ignores the dangerouslyDisableSandbox parameter".)
+      if (!ck.ok && cfg.envNet && cfg.failIfUnavailable) return { refused: "This chat's environment limits network access, and the sandbox that does it could not start here: " + ck.why + ". The command was not started." };
       if (!ck.ok) return cfg.failIfUnavailable ? { refused: "Sandbox is required (sandbox.failIfUnavailable) but failed to initialize: " + ck.why + ". The command was not started." } : { sandboxed: false, why: "unavailable", detail: ck.why, unavailable: ck.why };
+      if (outside && cfg.envNet) return { refused: "This chat's environment limits network access, so no command may run outside the sandbox. The command was not started." };
       if (outside) return cfg.allowUnsandboxed ? { sandboxed: false, why: "outside", detail: "" } : { refused: "Strict sandbox mode is on (sandbox.allowUnsandboxedCommands is false), so no command may run outside the sandbox. The command was not started." };
       const kind = k.kind;
       // MASKING: the sentinels for this command, and the proxy's authority when TLS is terminated. A setting that cannot be

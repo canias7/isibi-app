@@ -46,6 +46,7 @@ import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote,
 import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
 import { LSP_DESCRIPTION, LSP_PROPERTIES, LSP_REQUIRED, LSP_RESULT_MAX, needsKeeper, noticeText } from "./coder-lsp.mjs";
 import { WEB_SEARCH_TOOL, WEB_SEARCH_MODE_TOOL, WEB_SEARCH_NAME, SEARCH_UNGRANTED, searchDecision, searchAskText, searchBudget, searchMaxOf, searchRefillsOf, usedUpText, searchText, searchShown, runWebSearch, checkInput as checkSearchInput, searchModeTools, SEARCH_MODE_NOTE, hookParamsFor } from "./coder-websearch.mjs";
+import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as envSearchAsk } from "./coder-envnet.mjs";
 // (Claude Code's task list: its TaskCreate, TaskGet, TaskList and TaskUpdate, in place of Coder's todo; the owner, 2026-11-14.)
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
@@ -4742,6 +4743,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   if (!offered) {
     chatTools.splice(0, chatTools.length, ...searchModeTools(chatTools));
     if (chatTools.some((t) => t && t.function && t.function.name === "web_search")) system += "\n\n" + SEARCH_MODE_NOTE;
+    // (A SAVED ENVIRONMENT'S NETWORK ACCESS, Limited or None, 2026-12-14: what this chat can reach; coder-envnet.mjs.)
+    if (envNet()) system += "\n\n" + envNetNote(envNet(), { fenced: process.platform !== "win32" });
   }
   // THE SYSTEM PROMPT A CHAT STARTED WITH (Claude Code: "builds the system prompt once, on a conversation's first request ...
   // and records it in the session. Until the conversation is compacted, every later request uses that recorded prompt"):
@@ -7103,6 +7106,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (x.name === "web_fetch") {
         if (typeof args.path !== "string" && typeof args.file_path === "string") args.path = args.file_path;
         if (emailMark && await emailRefused("WebFetch", args, emailMark)) return;
+        // (Refused (None) or asked about (Limited, a site not on its list) by the chat's environment: never fetched early.)
+        if (webRefusal("web_fetch", args) || envFetchAsk(args, ownRules)) return;
         const url = String(args.url || "");
         if (sites.length) { const never = siteFor(sites, (() => { try { return new URL(url).hostname; } catch { return ""; } })()); if (never && never.mode === "deny") return; }
         const d = github ? githubFetch(url) : fetchDecision(url, { mode: mode0, rules: ownRules, input: args });
@@ -7120,6 +7125,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (x.name === "web_search") {
         const chk = checkSearchInput(args, { searchModes: !offered });
         if (chk.error) return;
+        if (webRefusal("web_search", args) || envSearchAsk()) return;
         const sDec = github ? { verdict: checker ? "check" : "allow" } : searchDecision({ mode: mode0, rules: ownRules, planChecks, input: args });
         const key = "web_search\n" + JSON.stringify(chk.args);
         const run = () => (webBudget.tryConsume() ? runWebSearch(deps.send, { model, effort, args: chk.args, now, titles: searchTitles }) : null);
@@ -8008,6 +8014,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const sDec = ruled ? searchDecision({ mode: modeNow(), rules: ownRules, planChecks, input: c.args }) : { verdict: github && checker ? "check" : "allow" };
         const args0 = c.args || {};
         emit({ type: "bash", id: c.id, tool: "web_search", verb: RUN_TOOLS.web_search.verb, command: scrub(String(RUN_TOOLS.web_search.label(args0))).slice(0, 300) });
+        // A SAVED ENVIRONMENT'S NETWORK ACCESS (2026-12-14, coder-envnet.mjs): None, web search is off, before any rule, hook or
+        // card; Limited, it asks first (as an ask rule does: in every mode, past a hook's allow), never over a Never.
+        { const nr = webRefusal("web_search", args0); if (nr) { refuse(nr); continue; } }
+        { const na = envSearchAsk(); if (na && sDec.verdict !== "deny" && !(sDec.verdict === "ask" && sDec.byRule)) Object.assign(sDec, { verdict: "ask", byRule: true, why: na }); }
         // (Refused, it never ran: no PostToolUse hook, as Claude Code's "Permission denials fire PreToolUse but not this event".)
         if (sDec.verdict === "deny") { refuse(sDec.why); continue; }
         const modeS = modeNow();
@@ -9102,6 +9112,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (WebFetch's row on the Tools page in the page's words, as Bash's: the owner, 2026-11-28.)
         if (!github && fetchDec && fetchDec.rule === "WebFetch" && pageMadeRule(ownRules, "WebFetch") && (fetchDec.verdict === "ask" || fetchDec.verdict === "deny")) fetchDec.why = fetchDec.verdict === "ask" ? toolChoiceAskWhy("WebFetch") : toolChoiceDenied("WebFetch");
         if (fetchDec && fetchDec.verdict === "deny") { emit({ type: "result", id: c.id, code: -1, ran: false, output: fetchDec.why }); reply(fetchDec.why); continue; }
+        // A SAVED ENVIRONMENT'S NETWORK ACCESS (2026-12-14, coder-envnet.mjs; the owner: "the two layers stack; the stricter
+        // wins, and outside the list means ask"). After the WebFetch row's Never above. None: refused, no question. Limited: a
+        // site not on its list asks, where the row would have let it run (Always allow, Auto, a pre-approved site), as an ask
+        // rule asks (no checker, past a hook's allow), its "always" saving a WebFetch(domain:…) rule; the row's Ask asks anyway.
+        { const nr = c.name === "web_fetch" ? webRefusal("web_fetch", args) : ""; if (nr) { emit({ type: "result", id: c.id, code: -1, ran: false, output: scrub(nr).slice(0, 2000) }); reply(nr); continue; } }
+        { const na = c.name === "web_fetch" && !github && fetchDec && !(fetchDec.verdict === "ask" && fetchDec.byRule) ? envFetchAsk(args, ownRules) : null; if (na) Object.assign(fetchDec, { verdict: "ask", byRule: true, why: na.why, suggest: na.suggest || fetchDec.suggest || null, host: na.host }); }
         if (emailNo) { const m = accountEmailRefused(emailTool); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
         // THE AUTO MODE CHECKER FOR A PAGE FETCH (coder-checker.mjs): in Auto, or a job from GitHub, a fetch that no allow rule
         // and none of the pre-approved documentation sites cover is judged before it runs (an address can carry data out). In

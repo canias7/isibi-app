@@ -67,9 +67,10 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).
     signin: (o) => ipcRenderer.invoke("local:signin", { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     start: (o) => ipcRenderer.invoke("local:start", { chat: String((o && o.chat) || ""), folder: String((o && o.folder) || ""), token: String((o && o.token) || ""), proof: String((o && o.proof) || ""), env: String((o && o.env) || ""), ...(o && typeof o.worktree === "boolean" ? { worktree: o.worktree } : {}) }),
-    // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): the list, create or edit one ({ id?, name, folders, vars, worktree }), delete.
+    // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): the list, create or edit one ({ id?, name, folders, vars, worktree, description?,
+    // network? }; the last two 2026-12-14), delete.
     envs: () => ipcRenderer.invoke("local:envs"),
-    envSave: (o) => ipcRenderer.invoke("local:envSave", { id: String((o && o.id) || ""), name: String((o && o.name) || ""), folders: Array.isArray(o && o.folders) ? o.folders.map((x) => String(x)) : [], vars: o && typeof o.vars === "string" ? o.vars : null, worktree: !!(o && o.worktree) }),
+    envSave: (o) => ipcRenderer.invoke("local:envSave", { id: String((o && o.id) || ""), name: String((o && o.name) || ""), folders: Array.isArray(o && o.folders) ? o.folders.map((x) => String(x)) : [], vars: o && typeof o.vars === "string" ? o.vars : null, worktree: !!(o && o.worktree), ...(o && typeof o.description === "string" ? { description: o.description.slice(0, 1000) } : {}), ...(o && o.network && typeof o.network === "object" ? { network: { mode: String(o.network.mode || ""), sites: Array.isArray(o.network.sites) ? o.network.sites.slice(0, 500).map((x) => String(x).slice(0, 300)) : String(o.network.sites || "").slice(0, 100_000) } } : {}) }),
     // (One environment's variables for its edit form, and whether this computer keeps them encrypted: { vars, encrypted, locked? }.
     // The list itself carries only their names. 2026-12-05.)
     envVars: (id) => ipcRenderer.invoke("local:envVars", String(id || "")),

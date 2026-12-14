@@ -29,6 +29,7 @@ import { coderSend } from "./coder-model.mjs";
 import { envCaller } from "./coder-servercall.mjs";
 import { GIT_PATHS, localGit, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
+import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills } from "./local-mcp.mjs";
@@ -76,7 +77,7 @@ export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/git/pr", "/turn", 
  * `config`: the settings module (coder-sandbox-config.mjs), or a test's stand-in; looked up when not given.
  */
 const SANDBOX_CONFIG_FILE = "./coder-sandbox-config.mjs";
-export async function sandboxCall({ box = null, home = "", folder = "", platform = process.platform, config = undefined } = {}, method = "GET", p = "/sandbox", body = null) {
+export async function sandboxCall({ box = null, home = "", folder = "", platform = process.platform, config = undefined, net = null } = {}, method = "GET", p = "/sandbox", body = null) {
   const m = String(method || "GET").toUpperCase();
   const view = async () => {
     let st = null; try { st = box && typeof box.status === "function" ? box.status() : null; } catch { st = null; }
@@ -84,7 +85,7 @@ export async function sandboxCall({ box = null, home = "", folder = "", platform
     let check = { ok: !!(st && st.kind), kind: (st && st.kind) || "", why: (st && st.why) || "", deps: [] };
     if (box && typeof box.check === "function") { try { const c = await box.check(); if (c && typeof c === "object") check = { ok: c.ok === true, kind: c.kind || "", why: String(c.why || ""), deps: Array.isArray(c.deps) ? c.deps : [] }; } catch (e) { check = { ok: false, kind: "", why: String((e && e.message) || e).slice(0, 200), deps: [] }; } }
     let prot = []; try { prot = protectedPaths(folder, home); } catch { prot = []; }
-    return { status: { enabled: !!(st && st.enabled), kind: (st && st.kind) || "", why: (st && st.why) || "" }, check, cfg, sources: cfg.sources && typeof cfg.sources === "object" ? cfg.sources : {}, problems: Array.isArray(cfg.problems) ? cfg.problems : [], protected: prot, platform, folder: String(folder || "") };
+    return { status: { enabled: !!(st && st.enabled), kind: (st && st.kind) || "", why: (st && st.why) || "" }, check, cfg, sources: cfg.sources && typeof cfg.sources === "object" ? cfg.sources : {}, problems: Array.isArray(cfg.problems) ? cfg.problems : [], protected: prot, platform, folder: String(folder || ""), ...(net ? { envNet: { mode: net.mode, sites: [...net.sites], name: net.name, said: sandboxLockedSaid(net) } } : {}) };
   };
   if (p === "/sandbox/test") {
     if (m !== "POST") return { status: 405, body: { ok: false, said: "The self-test is started with POST." } };
@@ -101,6 +102,9 @@ export async function sandboxCall({ box = null, home = "", folder = "", platform
   for (const k of ["enabled", "autoAllow", "allowUnsandboxed"]) if (typeof b[k] === "boolean") choice[k] = b[k];
   if (Array.isArray(b.allowedDomains)) choice.allowedDomains = [...new Set(b.allowedDomains.filter((d) => typeof d === "string" && d.trim() && d.length <= 255).map((d) => d.trim().toLowerCase()))].slice(0, 200);
   if (!Object.keys(choice).length) return { status: 200, body: { ok: false, said: "Sandbox settings not changed: nothing to change was sent." } };
+  // (A SAVED ENVIRONMENT'S NETWORK ACCESS, Limited or None, 2026-12-14: the sandbox can't be turned off, nor its sites changed,
+  // nor commands let outside it, from inside such a chat; coder-envnet.mjs.)
+  if (net && (choice.enabled === false || choice.allowUnsandboxed === true || "allowedDomains" in choice)) return { status: 200, body: { ok: false, said: sandboxLockedSaid(net) } };
   // ("On native Windows, Claude Code runs commands unsandboxed": the switch cannot be turned on there.)
   if (platform === "win32" && choice.enabled === true) return { status: 200, body: { ok: false, said: "The sandbox is not available on Windows. Commands run without it." } };
   const mod = config === undefined ? await import(SANDBOX_CONFIG_FILE).catch(() => null) : config;
@@ -710,7 +714,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -788,7 +792,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   }
   // (The optional sandbox for the AI's shell commands, off unless the person's settings turn it on: coder-local-sandbox.mjs.)
   // (The chat's own added folders are writable inside it: "any directories you've added with `--add-dir`, `/add-dir`". 2026-12-05.)
-  const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv, extraDirs });
+  // (A SAVED ENVIRONMENT'S NETWORK ACCESS, 2026-12-14: Limited or None turns the sandbox on for this chat with only its sites,
+  // and limits the web tools; Full (or none given) is as before. coder-envnet.mjs.)
+  const net = setEnvNet(network);
+  const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv, extraDirs, net: () => envNet() });
   S.setLocalSandbox(box);
   // (Auto mode's checker is told it judges actions on the person's own computer: coder-checker.mjs.)
   setCheckerLocal(true);
@@ -816,7 +823,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   }
   const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}) });
   return {
-    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box,
+    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full",
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },
     // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
     // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
@@ -868,7 +875,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // (THE SANDBOX PANEL'S THREE ROUTES, 2026-12-05: sandboxCall. Also asked as /state?sandbox=1, =save and =test, which a
       // desktop app installed before that day passes on: its own list of allowed paths has no /sandbox.)
       { const sq = p === "/state" ? /[?&]sandbox=(1|save|test)(?:&|$)/.exec(String(path || "")) : null;
-        if (p === "/sandbox" || p === "/sandbox/test" || sq) return sandboxCall({ box, home: realHome, folder: real, platform }, sq && sq[1] !== "1" ? "POST" : method, sq ? (sq[1] === "test" ? "/sandbox/test" : "/sandbox") : p, body); }
+        if (p === "/sandbox" || p === "/sandbox/test" || sq) return sandboxCall({ box, home: realHome, folder: real, platform, net: envNet() }, sq && sq[1] !== "1" ? "POST" : method, sq ? (sq[1] === "test" ? "/sandbox/test" : "/sandbox") : p, body); }
       // (/mcp: GET the servers' status, read again first; POST { action, server } one of /mcp's choices. 2026-12-02.)
       if (p === "/mcp") {
         readPlugins();
@@ -1094,7 +1101,7 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, net: runner.net, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

@@ -6280,10 +6280,11 @@
     const e = chatEnv(p); if (!e) return '';
     const card = S.envCard ? '<div class="cd-envc" id="cdEnvCard" role="dialog" aria-label="Environment ' + esc(e.name) + '">' +
       '<b class="cd-envc-name">' + MONITOR_IC + '<span>' + esc(e.name) + '</span></b>' +
+      (e.description ? '<div class="cd-envc-desc">' + esc(e.description) + '</div>' : '') +
       '<div class="cd-envc-h">Folders</div>' + (e.folders || []).map((f, i) => '<div class="cd-envc-f" title="' + esc(f.path) + '"><span class="cd-ell">' + esc(f.label || f.path) + '</span>' + (i === 0 ? '<i>main</i>' : '') + '</div>').join('') +
       '<div class="cd-envc-h">Environment variables</div>' + ((e.varNames || []).length ? (e.varNames || []).map((n) => '<code class="cd-envc-v">' + esc(n) + '</code>').join('') : '<div class="cd-envc-none">None</div>') +
       '<hr class="cd-envc-hr"><div class="cd-envc-foot"><span>Changes apply to new chats</span><button type="button" class="cd-btn-2" id="cdEnvCardEdit">Edit environment</button></div></div>' : '';
-    return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" title="Environment: ' + esc(e.name) + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
+    return '<span class="cd-envp-wrap"><button type="button" class="cd-envpill" id="cdEnvPill" aria-haspopup="dialog" aria-expanded="' + !!S.envCard + '" title="Environment: ' + esc(e.name) + (e.description ? ' · ' + esc(e.description) : '') + '">' + MONITOR_IC + '<span class="cd-ell">' + esc(e.name) + '</span></button>' + card + '</span>';
   }
   const SHARE_IC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>';
   // (The bar shows at most 30 characters of the name, then "…"; the full name on hover and in the rename box. Owner, 2026-12-11.)
@@ -7953,6 +7954,8 @@
       wrap.innerHTML = '<div class="cd-mcp cd-sbx" role="dialog" aria-modal="true" aria-label="Sandbox"><div class="cd-mcp-head"><h2>Sandbox</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
         '<p class="cd-mcp-sub">A fence around the commands Coder runs on your computer. Inside it a command changes files only in the chat’s folder and a temp folder, and reaches only the sites you allow. Coder’s file tools, hooks and connectors are not inside it.</p>' +
         (cant ? '<p class="cd-rules-warn cd-sbx-cant">' + esc(cant) + '</p>' : '') + state +
+        // (A SAVED ENVIRONMENT'S NETWORK ACCESS, Limited or None, 2026-12-14: the sandbox stays on in this chat, and why.)
+        (d && d.envNet && d.envNet.said ? '<p class="cd-rules-warn" id="cdSbxEnvNet">' + esc(d.envNet.said) + '</p>' : '') +
         '<div class="cd-mem-tabs cd-sbx-tabs" role="tablist">' + tabs.map(([k, n]) => '<button type="button" role="tab" data-sbx-tab="' + k + '" aria-selected="' + (k === tab) + '">' + n + '</button>').join('') + '</div>' +
         '<div class="cd-sbx-body" role="tabpanel" data-sbx-pane="' + tab + '">' + body + '</div>' +
         (err ? '<p class="cd-secret-err cd-sbx-err">' + esc(err) + '</p>' : saved ? '<div class="cd-notify-note cd-sbx-saved" role="status">Saved: ' + esc(saved) + '</div>' : '') + '</div>';
@@ -10274,7 +10277,9 @@
     // how this computer keeps them. An app from before that sends them with the list, as it did. `vars` null: not opened, so a
     // save leaves them as they are.)
     const names = e && Array.isArray(e.varNames) ? e.varNames : null;
-    const d = S.envDlg = e ? { id: e.id, name: e.name, folders: e.folders.map((f) => ({ path: f.path, label: f.label || f.path })), vars: typeof e.vars === 'string' ? e.vars : null, nVars: names ? names.length : null, worktree: !!e.worktree } : { id: '', name: '', folders: [], vars: '', worktree: false };
+    // (DESCRIPTION AND NETWORK ACCESS, 2026-12-14: an environment saved before has neither, and is Full.)
+    const nw = e && e.network && typeof e.network === 'object' ? e.network : null;
+    const d = S.envDlg = e ? { id: e.id, name: e.name, folders: e.folders.map((f) => ({ path: f.path, label: f.label || f.path })), vars: typeof e.vars === 'string' ? e.vars : null, nVars: names ? names.length : null, worktree: !!e.worktree, desc: String(e.description || ''), net: nw && (nw.mode === 'limited' || nw.mode === 'none') ? nw.mode : 'full', sites: nw && Array.isArray(nw.sites) ? nw.sites.join('\n') : '' } : { id: '', name: '', folders: [], vars: '', worktree: false, desc: '', net: 'full', sites: '' };
     draw();
     const n = S.root && S.root.querySelector('#cdEnvName'); if (n) n.focus();
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.envVars === 'function') {
@@ -10296,9 +10301,12 @@
       '<div class="cd-sure-title" id="cdEnvT">' + (edit ? 'Edit environment' : 'New environment') + '</div>' +
       '<label class="cd-envdlg-lbl" for="cdEnvName">Name</label>' +
       '<input id="cdEnvName" class="cd-envdlg-in" type="text" maxlength="80" autocomplete="off" placeholder="My project" value="' + esc(d.name || '') + '">' +
+      (envNetOk() ? '<label class="cd-envdlg-lbl" for="cdEnvDesc">Description</label>' +
+        '<input id="cdEnvDesc" class="cd-envdlg-in" type="text" maxlength="200" autocomplete="off" placeholder="What this environment is for" value="' + esc(d.desc || '') + '">' : '') +
       '<div class="cd-envdlg-lbl">Folders</div>' +
       '<div class="cd-envdlg-folders cd-env-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder cd-env-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">✕</button></div>').join('') +
         '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder</button></div>' +
+      (envNetOk() ? envNetHTML(d) : '') +
       '<label class="cd-envdlg-lbl" for="cdEnvVars">Environment variables</label>' +
       '<textarea id="cdEnvVars" class="cd-envdlg-vars cd-env-vars" rows="5" spellcheck="false" autocomplete="off" placeholder="API_URL=http://localhost:3000"' + (varsOff ? ' disabled' : '') + '>' + esc(d.vars || '') + '</textarea>' +
       '<p class="cd-envdlg-note cd-env-help" id="cdEnvKept">' + (d.kept === 'plain' ? 'One KEY=value per line. This computer has no keychain the app can use, so they are kept as plain text on this computer.' : 'One KEY=value per line. Kept encrypted on this computer.') + '</p>' +
@@ -10311,6 +10319,41 @@
         '<button type="button" class="cd-trust-yes" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save changes' : 'Create environment') + '</button>' +
       '</div>' +
     '</div></div>';
+  }
+  // NETWORK ACCESS (the owner, 2026-12-14): Full, Limited (one site per line; other sites ask first) or None, for the chats
+  // started from this environment. The runner holds commands to the sites with the sandbox and the web tools to them itself
+  // (container/coder-envnet.mjs); where the sandbox can't run (Windows) only the web tools are limited, and the form says so.
+  const envNetOk = () => !!(S.local && S.local.info && S.local.info.envNet === true);
+  const ENV_NET_LABEL = { full: 'Full', limited: 'Limited', none: 'None' };
+  const ENV_SITE_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+  const ENV_SITE_RE = new RegExp('^(?:\\*\\.(?=' + ENV_SITE_LABEL + '\\.))?' + ENV_SITE_LABEL + '(?:\\.' + ENV_SITE_LABEL + ')*$');
+  // (The same words as desktop/envs.js and the runner's.)
+  function envSiteProblem(line) {
+    const s = String(line || '').trim().toLowerCase();
+    if (!s) return '';
+    if (/^[a-z][a-z0-9+.-]*:\/\//.test(s)) return '“' + s.slice(0, 80) + '”: leave out ' + s.split('//')[0] + '//. Write only the site, like example.com.';
+    if (/[/?#]/.test(s)) return '“' + s.slice(0, 80) + '”: leave out the path. Write only the site, like example.com.';
+    if (s.length > 253 || !ENV_SITE_RE.test(s)) return '“' + s.slice(0, 80) + '” is not a site. Write a site like example.com, or *.example.com for its subdomains.';
+    return '';
+  }
+  const envSiteLines = (t) => [...new Set(String(t || '').split(/\r?\n/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
+  function envSitesError(d) {
+    if (d.net !== 'limited') return '';
+    const xs = envSiteLines(d.sites);
+    for (const x of xs) { const why = envSiteProblem(x); if (why) return why; }
+    return xs.length ? '' : 'Add at least one site, or choose None.';
+  }
+  function envNetHTML(d) {
+    const win = !!(S.local && S.local.info && S.local.info.platform === 'win32');
+    const help = d.net === 'limited' ? 'One site per line. Coder’s commands and web fetches reach these without asking; other sites ask first, and so does web search. Add the package registries you need too, like registry.npmjs.org. Connectors are not affected.'
+      : d.net === 'none' ? 'Coder’s commands and web fetches can’t reach any site, and web search is off. Connectors are not affected.'
+      : 'Coder’s commands and web tools can reach any site.';
+    return '<div class="cd-envdlg-lbl" id="cdEnvNetL">Network access</div>' +
+      '<div class="cd-envnet-seg" role="radiogroup" aria-labelledby="cdEnvNetL" id="cdEnvNet">' + ['full', 'limited', 'none'].map((m) => '<button type="button" role="radio" aria-checked="' + (d.net === m) + '" class="cd-envnet-opt' + (d.net === m ? ' is-cur' : '') + '" data-env-net="' + m + '">' + ENV_NET_LABEL[m] + '</button>').join('') + '</div>' +
+      (d.net === 'limited' ? '<textarea id="cdEnvSites" class="cd-envdlg-vars cd-envnet-sites" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Sites, one per line" placeholder="api.example.com&#10;*.example.org">' + esc(d.sites || '') + '</textarea>' : '') +
+      (d.siteErr ? '<p class="cd-errline" role="alert" id="cdEnvSiteErr">' + esc(d.siteErr) + '</p>' : '') +
+      '<p class="cd-envdlg-note cd-env-help" id="cdEnvNetHelp">' + esc(help) + '</p>' +
+      (win && d.net !== 'full' ? '<p class="cd-envdlg-note cd-envnet-win" id="cdEnvNetWin">On this computer only Coder’s web tools are limited; commands are not.</p>' : '');
   }
   async function envAddFolder() {
     const d = S.envDlg; if (!d) return;
@@ -10328,9 +10371,12 @@
     const d = S.envDlg; if (!d || d.busy) return;
     if (!String(d.name || '').trim()) { d.error = 'Give the environment a name.'; return draw(); }
     if (!d.folders.length) { d.error = 'Add a folder for Coder to work in.'; return draw(); }
+    const netOk = envNetOk();
+    d.siteErr = netOk ? envSitesError(d) : '';
+    if (d.siteErr) { d.error = ''; draw(); const t = S.root && S.root.querySelector('#cdEnvSites'); if (t) t.focus(); return; }
     d.busy = true; d.error = ''; draw();
     try {
-      const e = await DESKTOP_LOCAL.envSave({ id: d.id, name: d.name.trim(), folders: d.folders.map((f) => f.path), ...(typeof d.vars === 'string' ? { vars: d.vars } : {}), worktree: !!d.worktree });
+      const e = await DESKTOP_LOCAL.envSave({ id: d.id, name: d.name.trim(), folders: d.folders.map((f) => f.path), ...(typeof d.vars === 'string' ? { vars: d.vars } : {}), worktree: !!d.worktree, ...(netOk ? { description: String(d.desc || '').trim(), network: { mode: d.net, sites: d.net === 'limited' ? envSiteLines(d.sites) : [] } } : {}) });
       S.envDlg = null;
       await loadLocal();
       if (e && e.id) S.nlEnvId = e.id;
@@ -10366,7 +10412,8 @@
       ((fit('This computer') || mine.length) ? '<div class="cd-nl-group">Local</div>' : '') +
       (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
       // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
-      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span><small class="cd-env-n">· ' + x.folders.length + (x.folders.length === 1 ? ' folder' : ' folders') + '</small>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
+      // (Its description under the name, and first in its tooltip. 2026-12-14.)
+      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + (x.description ? ' has-desc' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc((x.description ? x.description + '\n' : '') + x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + (x.description ? '<div class="cd-nl-envtxt"><span>' + esc(x.name) + '</span><small class="cd-env-desc">' + esc(x.description) + '</small></div>' : '<span>' + esc(x.name) + '</span>') + '<small class="cd-env-n">· ' + x.folders.length + (x.folders.length === 1 ? ' folder' : ' folders') + '</small>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
       '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
@@ -14510,6 +14557,10 @@
     on('[data-nl-envgear]', 'click', (e) => { e.stopPropagation(); openEnvDialog(e.currentTarget.dataset.nlEnvgear); });
     on('#cdNlNewEnv', 'click', () => openEnvDialog(''));
     on('#cdEnvName', 'input', (e) => { if (S.envDlg) S.envDlg.name = e.target.value; });
+    on('#cdEnvDesc', 'input', (e) => { if (S.envDlg) S.envDlg.desc = e.target.value; });
+    on('[data-env-net]', 'click', (e) => { const d = S.envDlg; if (!d) return; d.net = e.currentTarget.dataset.envNet; d.siteErr = ''; draw(); const t = d.net === 'limited' && S.root.querySelector('#cdEnvSites'); if (t) t.focus(); });
+    // (A wrong site is named on save, under the box; typing again clears it without a redraw, so the next click lands.)
+    on('#cdEnvSites', 'input', (e) => { const d = S.envDlg; if (!d) return; d.sites = e.target.value; if (d.siteErr) { d.siteErr = ''; const x = S.root.querySelector('#cdEnvSiteErr'); if (x) x.remove(); } });
     on('#cdEnvAddFolder', 'click', () => envAddFolder());
     on('[data-env-unfold]', 'click', (e) => { if (!S.envDlg) return; S.envDlg.folders.splice(Number(e.currentTarget.dataset.envUnfold), 1); draw(); });
     on('#cdEnvVars', 'input', (e) => { if (S.envDlg) S.envDlg.vars = e.target.value; });
