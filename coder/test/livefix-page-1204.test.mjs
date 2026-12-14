@@ -364,7 +364,7 @@ test("LP3 the schedule form offers Manual or Plan (not five modes), says what a 
   await p.selectOption("#cdLscEffort", "high");
   await shot(p, "3a-schedule-form", ".cd-sc-form");
   await p.selectOption("#cdLscMode", "plan");
-  assert.match(await p.textContent("#cdLscModeHint"), /Plan: Coder only looks and writes a plan, then waits for you to approve it/);
+  assert.match(await p.textContent("#cdLscModeHint"), /Plan: Coder looks and writes a plan, then waits for you to approve it/);
   assert.equal(await p.inputValue("#cdLscPrompt"), "Check the build and say what failed.", "what was typed stays when the mode changes");
   await p.selectOption("#cdLscMode", "default");
   await p.click("[data-lsc-fgo]");

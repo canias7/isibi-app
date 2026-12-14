@@ -937,7 +937,7 @@
   const LSC_FORM_MODES = [['default', 'Auto'], ['plan', 'Plan']];
   const lscModeOpts = (m) => (LSC_FORM_MODES.some((x) => x[0] === m) || !LSC_MODES.some((x) => x[0] === m) ? LSC_FORM_MODES : [...LSC_FORM_MODES, [m, LSC_MODES.find((x) => x[0] === m)[1] + ' (saved earlier)']]);
   const SCHED_CARD_MIN = 5;
-  const lscModeHint = (m) => (m === 'plan' ? 'Plan: Coder only looks and writes a plan, then waits for you to approve it. Not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
+  const lscModeHint = (m) => (m === 'plan' ? 'Plan: Coder looks and writes a plan, then waits for you to approve it. Not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
     : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Auto: Coder asks before each tool your Permissions page sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, set the tools it needs to Always allow on the Permissions page (Settings, then Permissions).'
     : LSC_MODES.find((x) => x[0] === m)[1] + ' was saved with this task earlier and its runs still use it. New tasks run in Plan or Auto; your Permissions page decides what Coder asks about.');
   const lscEfforts = (model) => ((MODELS.find((x) => x.id === model) || MODELS[0]).efforts || ['low']).map((e) => [e, EFFORT_NAME[e] || e]);
@@ -8656,8 +8656,8 @@
     const off = smName || (S.project && S.project.where === 'local' ? 'Manual' : 'Auto');
     // (A LOCAL CHAT'S THIRD OPTION, AUTO, 2026-12-07: shown unless Settings turn auto mode off, or a scheduled task's own mode
     // is Auto already.)
-    if (isLocalChat()) return localSwitchHTML('cdPlanSw', chatMode(), off, smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan. Auto: a safety check reviews each action and blocks risky ones.' : LOCAL_PLAN_TIP);
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
+    if (isLocalChat()) return localSwitchHTML('cdPlanSw', chatMode(), off, smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder looks and makes a plan. Auto: a safety check reviews each action and blocks risky ones.' : LOCAL_PLAN_TIP);
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   /** The next mode for Ctrl/Cmd+Shift+M in a local chat: Manual → Plan → Auto → Manual (no Auto when Settings turn it off). */

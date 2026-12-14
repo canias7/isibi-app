@@ -28,7 +28,9 @@ you approve the plan". You said "fix 2", done Claude Code's way.
 - **The words that promised too much are corrected.** The mode menu's Plan line now reads "Looks and plans first, file
   edits wait until you say go". The Permissions page says "In Plan, Coder looks and plans, and file edits wait for your
   approval. A command set to Always allow still runs without asking in Plan, and it can change files." The guide (/docs)
-  and the mode button's tooltip say the same.
+  and the mode button's tooltip say the same; the Schedule page's Plan hint lost its "only".
+- **Left as it was, for you to decide:** the connector page's line "In Plan mode nothing changes until you approve the
+  plan" (about connector tools; not checked in this work).
 - **Unchanged.** File edits in Plan still wait for you, whatever their rows say. Commands with Bash on Ask still ask.
 - Tests: `coder/test/plannote-1214.test.mjs` (6). Pictures: the note, the menu and the Permissions page (light theme).
 - Not tried live in the desktop app yet, and not deployed.

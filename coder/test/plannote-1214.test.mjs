@@ -65,6 +65,7 @@ test("PN5 the words no longer promise that nothing changes in Plan", () => {
   assert.doesNotMatch(JS, /nothing that changes things runs until you approve the plan/);
   assert.doesNotMatch(JS, /changes nothing until you say go/);
   assert.doesNotMatch(JS, /nothing changes until you approve it/);
+  assert.doesNotMatch(JS, /Plan: Coder only looks/);
   assert.match(JS, /\['plan', 'Plan', 'Looks and plans first, file edits wait until you say go'\]/);
   assert.match(JS, /In Plan, Coder looks and plans, and file edits wait for your approval\. A command set to Always allow still runs without asking in Plan, and it can change files\./);
   assert.doesNotMatch(DOCS, /Coder only looks around/);
