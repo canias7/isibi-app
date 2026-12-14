@@ -644,13 +644,26 @@
   // in this session ... Press twice within 3 seconds to confirm"): the background list's Stop all, helpers and workflows only.
   // The first chord says what it will stop; the second within 3 seconds stops them. Ctrl+X alone keeps its own use (cut).
   const KILL_CONFIRM_MS = 3000, CHORD_MS = 1500;
-  let chordXAt = 0, killAskedAt = 0, keyHintT = 0;
+  let chordXAt = 0, killAskedAt = 0, keyHintT = 0, keyHintChat = '';
   function keyHint(text) {
     if (!S.root) return;
     let h = S.root.querySelector('.cd-keyhint');
     if (!h) { h = document.createElement('div'); h.className = 'cd-keyhint'; h.setAttribute('role', 'status'); S.root.append(h); }
     h.textContent = text;
+    keyHintChat = S.project ? String(S.project.id || '') : '';
     clearTimeout(keyHintT); keyHintT = setTimeout(() => { if (h.isConnected) h.remove(); }, KILL_CONFIRM_MS);
+  }
+  // THE LINE STAYS THROUGH A REDRAW (2026-12-14): it is not part of the chat's markup, so every redraw took it off the page (the
+  // chat's schedules load and redraw right after it opens; while Coder works the page redraws every 1.5 seconds) while the
+  // first chord still counted for its 3 seconds: a second chord then stopped the helpers with no question left on the page.
+  // draw() now leaves the line where it is while the chat it was said in is the one drawn. In another chat, or off the chat,
+  // the line goes and the first chord no longer counts, so a chord there asks first.
+  function keyHintKept(root) {
+    const h = root.querySelector(':scope > .cd-keyhint');
+    if (!h) return null;
+    if (S.phase === 'chat' && S.project && String(S.project.id || '') === keyHintChat) return h;
+    killAskedAt = 0;
+    return null;
   }
   document.addEventListener('keydown', (e) => {
     if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
@@ -13988,7 +14001,7 @@
     // message never drawn twice. Nodes kept as they are through a redraw (the side pane, the Browser pane, an open page, a key
     // or question card being typed in) are left out of it.
     const lbKeep = document.getElementById('cdBrowser') || (S.deskBrEl || null);
-    const kept = [spKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept].filter(Boolean);
+    const kept = [spKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? null : keyHintKept(root)].filter(Boolean);
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
       (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
