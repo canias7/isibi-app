@@ -77,7 +77,7 @@ import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -650,6 +650,17 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   for (const c of parts) {
     const known = c.dir !== false;
     const fc = fileCommandTargets(c, known ? (typeof c.dir === "string" ? c.dir : from) : "/");
+    // (A command Coder can't fully read, `touch -- ~/.bashrc`, or one that changes files but is none of Accept edits' own,
+    // `ln -s x ~/.bashrc`, `chmod`, `install`, `dd of=` …: each path it names, from its own folder, against the protected
+    // paths too. The owner, 2026-12-14.)
+    if (known && (!fc || !fc.sure)) {
+      const ch = changePaths(c, { cwd: typeof c.dir === "string" ? c.dir : from, home: setsHome(command) ? "" : home0 });
+      for (const a of (ch && ch.paths) || []) {
+        if (!a.full || ownPlan(a.full)) continue;
+        const name = projectPath(deps, a.full);
+        if (name && (protectedFile(name) || protectedFile(name + "/x"))) add(name, sensitiveWhy(a.full));
+      }
+    }
     if (!fc || (known && !fc.sure)) continue;
     for (const p of fc.paths) {
       if (!p) continue;
@@ -7729,8 +7740,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // available during planning, and prompted when it isn't"): the checker judges one, told which paths it writes. One
         // reached only through a link still asks ("prompts you instead when the path Claude requested isn't itself
         // protected"), and so does one with no checker.
-        let protToChecker = null;
-        if (ask && ask.kind === "protected" && !ask.viaLink && !github && checker && (modeB === "auto" || (modeB === "plan" && planChecks))) { protToChecker = ask.paths; ask = null; }
+        // (Since 2026-12-14, the owner: a command that writes a protected file asks on its card in Auto too, as Write's and Edit's
+        // sensitive-file card does, `cp a.txt ~/.bashrc` and `echo x > .husky/pre-commit` among them; it no longer goes to the
+        // checker. A difference from Claude Code, whose auto mode hands such a write to its classifier, kept by the owner's word.)
+        const protToChecker = null;
         // WHERE NO ONE CAN ANSWER (fix round 4, D5; Claude Code "still runs these hooks, and if no hook returns a decision, it
         // denies the tool call"): the PermissionRequest hooks its card would have had decide first (noOneHooks); what one
         // decided is taken below as the card's answer would be (`hookAnswer`), and only when none does is it refused (or asked

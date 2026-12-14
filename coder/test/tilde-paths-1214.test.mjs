@@ -153,9 +153,11 @@ test("TP6 `cd ~/… &&` is `cd /full/path &&`", () => {
     for (const tail of ["touch y", "echo hi > y", "mkdir d"]) {
       assert.deepEqual(decide(`cd ~/proj/sub && ${tail}`, ins), decide(`cd ${H}/proj/sub && ${tail}`, ins), tail);
       assert.equal(decide(`cd ~/proj/sub && ${tail}`, ins).verdict, "allow", tail);
-      assert.deepEqual(decide(`cd ~ && ${tail}`, out), decide(`cd ${H} && ${tail}`, out), tail);
+      // (Since 2026-12-14 the cd out of the folder is one of the parts the card lists, as typed: read with the full path.)
+      const asFull = (d) => ({ ...d, why: typedOut(d.why, "cd ~,", "cd " + H + ",") });
+      assert.deepEqual(asFull(decide(`cd ~ && ${tail}`, out)), decide(`cd ${H} && ${tail}`, out), tail);
       assert.equal(decide(`cd ~ && ${tail}`, out).verdict, "ask", tail);
-      assert.deepEqual(decide(`cd ~ && ${tail}`, ins), decide(`cd ${H} && ${tail}`, ins), tail);
+      assert.deepEqual(asFull(decide(`cd ~ && ${tail}`, ins)), decide(`cd ${H} && ${tail}`, ins), tail);
       assert.equal(decide(`cd ~ && ${tail}`, ins).verdict, "ask", "out of the folder, into home: " + tail);
     }
   }

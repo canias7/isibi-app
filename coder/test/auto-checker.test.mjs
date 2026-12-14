@@ -80,12 +80,11 @@ test("CD370 Auto: narrow allow rules and Coder's own every-mode checks never rea
   for (const rule of ["Bash(npm test *)", "Bash(git status)", "Bash(npm run build)", "Bash(python3 manage.py test)", "WebFetch(domain:x.com)"]) assert.equal(C.droppedInAuto(rule), false, rule);
   const broad = await job([say("", [call("bash", { command: "npm run build" }, "b1")]), say("ok")], { rules: { allow: ["Bash(npm run *)"] } });
   assert.equal(broad.checks.length, 1, "a broad one is dropped in Auto");
-  // A protected file: in Auto the checker decides (Bash docs pass 8; Claude Code's protected paths, auto: "Routed to the
-  // classifier, which decides"), told which paths; with no checker the owner is asked, as before.
+  // A protected file: in Auto the owner is asked on its sensitive-file card, as Write and Edit ask (the owner, 2026-12-14;
+  // before, as Claude Code's auto mode, the checker decided); with no checker the same.
   const prot = await job([say("", [call("bash", { command: "echo x > .husky/pre-commit" }, "b1")]), say("ok")], { answers: [{ choice: "no" }] });
-  assert.equal(prot.checks.length, 1);
-  assert.equal(prot.cards.length, 0);
-  assert.match(String(prot.checks[0].messages[1].content), /IT WRITES PROTECTED PATHS \(repository state or Coder's own settings\): \.husky\/pre-commit/);
+  assert.equal(prot.checks.length, 0);
+  assert.equal(prot.cards.length, 1);
   const prot0 = await job([say("", [call("bash", { command: "echo x > .husky/pre-commit" }, "b1")]), say("ok")], { answers: [{ choice: "no" }], checker: false });
   assert.deepEqual([prot0.checks.length, prot0.cards.length], [0, 1]);
   // A dangerous removal is refused in Auto, as before: no check.

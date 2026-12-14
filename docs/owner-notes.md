@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Commands that reach outside the chat's folder ask, however they are written
+
+The four holes left after this morning's ~ fix, all closed as you approved. Branch `helper-holes-1214` (not merged, not
+deployed).
+
+- **Odd spellings ask.** With Commands on Always allow, `touch -- /somewhere/x`, `touch /somewhere/a*`,
+  `cp --parents /somewhere/a docs/`, `env -C /somewhere touch x` and their `~` forms ran with no card. Now any path such a
+  command names outside the chat's folders asks, and the card names where it lands. `cd /etc && cat passwd` and
+  `env -C /etc cat passwd` (reading outside after moving there) ask too; a `cd` out of the folders is no longer something
+  Always allow approves.
+- **More commands are checked.** chmod, chown, chgrp, ln, truncate, install, rsync, `dd of=`, `tar -C`, `unzip -d`,
+  `curl -o`, `wget -O`, unlink, shred and mkfifo on a path outside the folders now ask. Inside the folder they run as before.
+- **Setting HOME doesn't fool it.** `HOME=/etc; cat ~/passwd` (and `export HOME=…`) was judged with your real home. Now a
+  command that sets HOME has its `~` and `$HOME` paths treated as unknown, so it asks.
+- **Sensitive files ask in Auto.** A command that writes a sensitive file (`cp a.txt ~/.bashrc`, `echo … >> ~/.bashrc`,
+  `.husky/pre-commit`, `.gitconfig` …) now shows the same "sensitive file" card as Write and Edit, in Auto too; before, the
+  safety checker decided with no card. This differs from Claude Code, whose auto mode lets its checker decide; it is your
+  call to match Write and Edit.
+- **PowerShell:** `Copy-Item`/`Move-Item -Destination`, `Out-File`/`Tee-Object -FilePath` and `Invoke-WebRequest -OutFile`
+  to a place outside the folders now ask, as `New-Item` and `Set-Content` already did.
+- **Unchanged inside the folder:** `touch a.txt`, `cp a b`, `chmod +x ./run.sh`, `ln -s src dst`, `npm test` and the like
+  still run with no card on Always allow. One small change: a loop such as `for f in *.sh; do chmod +x $f; done` now asks,
+  because the file in `$f` can't be known before it runs (as `touch $f` already did).
+
 ## 2026-12-14: Deploy fix for messages between chats, round 2
 
 The deploy stopped at five tests that still checked the old wording of the @ list and the old count of the desktop app's

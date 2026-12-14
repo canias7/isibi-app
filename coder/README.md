@@ -1579,9 +1579,9 @@ first). Tests: `test/pass8.test.mjs` (CD408 on).
   allowlist"). Plan's checker runs only while Auto mode is available
   (`planChecks`), and a dangerous removal there is handled as in Auto
   (`rmAuto`); a job from GitHub with Auto mode off refuses what would need the
-  checker. A command's protected-path writes go to the checker in Auto and in
-  Plan with the checker, the paths named (`protToChecker`); one reached only
-  through a link still asks (`viaLink`). Before a command that can discard
+  checker. A command's protected-path writes ask on the sensitive-file card in every
+  mode, Auto and Plan with the checker too, as Write and Edit do (the owner,
+  2026-12-14; Claude Code's auto mode hands them to its classifier instead). Before a command that can discard
   uncommitted work (`discardsWork`), the checker is shown `git status`
   (`gitStatusLine`, untracked files always). A mode switched while a check ran
   drops its verdict and asks the owner (`MODE_SWITCHED`). No verdict
