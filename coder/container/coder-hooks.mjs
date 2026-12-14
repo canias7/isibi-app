@@ -154,7 +154,14 @@ const strList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string"
  * `httpUrls` and `httpEnvVars`: Claude Code's allowedHttpHookUrls and httpHookAllowedEnvVars, when set.
  */
 export function hooksFrom(settings, source = "settings") {
-  const out = { list: [], disabled: false, problems: [], httpUrls: null, httpEnvVars: null };
+  const out = { list: [], disabled: false, problems: [], matcherProblems: [], httpUrls: null, httpEnvVars: null };
+  // (A MATCHER THAT IS NOT ONE STRING, safety item 5 of 2026-12-15; Claude Code's debug-your-config.md, "Check hooks": "The
+  // matcher value is an array instead of a single string. Claude Code lists the entry as an invalid setting ... If the array
+  // is under PreToolUse, PermissionRequest, or PreSkillShellCommand, none of that file's other hooks load either." Before, a
+  // list was read as "" and ran on every tool. A regular expression that does not compile is said too (`matcherProblems`,
+  // which the owner's Settings box refuses and a chat shows once), and the hook still loads: on those three events it blocks
+  // the calls it would check, guardBlock below.)
+  let dropAll = false;
   if (!settings || typeof settings !== "object" || Array.isArray(settings)) return out;
   if (settings.disableAllHooks === true) out.disabled = true;
   if (settings.allowedHttpHookUrls !== undefined) out.httpUrls = strList(settings.allowedHttpHookUrls) || [];
@@ -167,7 +174,15 @@ export function hooksFrom(settings, source = "settings") {
     if (!Array.isArray(groups)) { out.problems.push(event + " must be a list of matcher groups"); continue; }
     for (const g of groups) {
       if (!g || typeof g !== "object" || !Array.isArray(g.hooks)) { out.problems.push(event + ": each group needs a hooks list"); continue; }
+      if (g.matcher !== undefined && g.matcher !== null && typeof g.matcher !== "string") {
+        const guard = GUARD_EVENTS.has(event);
+        const said = event + ": a matcher must be one string, such as \"Edit|Write\", not " + (Array.isArray(g.matcher) ? "a list" : typeof g.matcher) + (guard ? ", so none of this file's other hooks load either" : ", so this entry is left out");
+        out.problems.push(said); out.matcherProblems.push(said);
+        if (guard) dropAll = true;
+        continue;
+      }
       const matcher = typeof g.matcher === "string" ? g.matcher : "";
+      { const bad = matcherProblem(matcher, NARROW.has(event)); if (bad && !NO_MATCHER.has(event)) out.matcherProblems.push(event + ": the matcher " + JSON.stringify(matcher.slice(0, 200)) + " is not a valid regular expression (" + bad + ")" + (GUARD_EVENTS.has(event) ? ", so the calls it would check are blocked until it is fixed" : ", so it matches nothing")); }
       for (const h of g.hooks) {
         if (!h || typeof h !== "object") continue;
         const type = String(h.type || "");
@@ -204,6 +219,7 @@ export function hooksFrom(settings, source = "settings") {
       }
     }
   }
+  if (dropAll) out.list = [];
   return out;
 }
 
@@ -223,9 +239,15 @@ export function hooksSetting(text) {
   const settings = TOP_KEYS.some((k) => v[k] !== undefined) ? v : { hooks: v };
   const r = hooksFrom(settings, "settings");
   if (r.problems.length) return { ok: false, error: r.problems[0] + "." };
+  // (A matcher that is not a valid regular expression: said when the box is saved, `badMatcher` (the Worker refuses the save
+  // with it); one saved before this check still loads, and blocks what it would check. Safety item 5, 2026-12-15.)
+  if (r.matcherProblems.length) return { ok: true, value: valueOf(settings), badMatcher: r.matcherProblems[0] + "." };
+  return { ok: true, value: valueOf(settings) };
+}
+function valueOf(settings) {
   const value = {};
   for (const k of TOP_KEYS) if (settings[k] !== undefined && (k !== "disableAllHooks" || settings[k] === true)) value[k] = settings[k];
-  return { ok: true, value };
+  return value;
 }
 
 /**
@@ -233,6 +255,30 @@ export function hooksSetting(text) {
  * list; anything else: a JavaScript regular expression, unanchored. `narrow` (FileChanged, StopFailure): only letters, digits,
  * _ and | stay exact names.
  */
+/** Why a matcher on the regular-expression path does not compile ("" when it is fine, or is a name list, "", "*" or none). */
+export function matcherProblem(matcher, narrow = false) {
+  const m = matcher === undefined || matcher === null ? "" : String(matcher);
+  if (m === "" || m === "*" || (narrow ? /^[A-Za-z0-9_|]+$/.test(m) : /^[A-Za-z0-9_\- ,|]+$/.test(m))) return "";
+  try { new RegExp(m); return ""; } catch (e) { return String((e && e.message) || e).slice(0, 200); }
+}
+/**
+ * THE EVENTS WHOSE HOOKS GUARD A CALL (Claude Code 2.1.288: "Fixed PreToolUse and PermissionRequest hooks being skipped when
+ * matching them failed or the tool's input could not be serialized to JSON; the call is now blocked"; debug-your-config.md
+ * names PreSkillShellCommand with them). Safety item 5, 2026-12-15.
+ */
+export const GUARD_EVENTS = new Set(["PreToolUse", "PermissionRequest", "PreSkillShellCommand"]);
+/**
+ * A GUARD HOOK THAT CANNOT BE MATCHED OR GIVEN ITS INPUT: its result, a block (as a hook whose failure blocks), without running
+ * it; null when it runs as usual. `hook.badMatcher` (hooksFor): its matcher does not compile. `input`: what it would get, which
+ * must turn into JSON.
+ */
+export function guardBlock(event, hook, input) {
+  if (!GUARD_EVENTS.has(event)) return null;
+  const block = (why) => ({ kind: "block", json: null, text: "", reason: cap(why), notice: "", failBlock: true });
+  if (hook && hook.badMatcher) return block("its matcher " + JSON.stringify(String(hook.matcher ?? "").slice(0, 200)) + " is not a valid regular expression (" + hook.badMatcher + "); blocking the call rather than skipping this hook");
+  try { if (JSON.stringify(input) === undefined) throw new Error("nothing to send"); } catch (e) { return block("the tool's input could not be serialized to JSON (" + String((e && e.message) || e).slice(0, 200) + "); blocking the call rather than skipping this hook"); }
+  return null;
+}
 export function matcherMatches(matcher, value, narrow = false) {
   const m = matcher === undefined || matcher === null ? "" : String(matcher);
   if (m === "" || m === "*") return true;
@@ -261,6 +307,9 @@ export function hooksFor(all, event, value = "", call = null) {
     // with a Bash matcher also runs on shell commands Claude starts with the Monitor tool, but its allow and updatedInput
     // have no effect on them"; it "gets a Bash call"; it "doesn't run for a WebSocket watch", nor "if its if names Monitor").
     // (An environment tool or request_secret also by the claude-code-remote server's other two names: D2 of recheck 3.)
+    // (A guard hook whose matcher does not compile is not skipped: it is kept, marked, and blocks the call: guardBlock.)
+    const badMatcher = GUARD_EVENTS.has(event) && !NO_MATCHER.has(event) ? matcherProblem(h.matcher, NARROW.has(event)) : "";
+    if (badMatcher) { const key = handlerKey(h); if (!seen.has(key)) { seen.add(key); out.push({ ...h, badMatcher }); } continue; }
     const own = NO_MATCHER.has(event) || matcherMatches(h.matcher, value, NARROW.has(event)) || (TOOL_EVENTS.has(event) && remoteAliases(value).some((v) => matcherMatches(h.matcher, v)));
     const viaBash = !own && value === "Monitor" && (event === "PreToolUse" || event === "PermissionRequest") && matcherMatches(h.matcher, "Bash");
     if (!own && !viaBash) continue;
@@ -308,6 +357,86 @@ export function withoutGrant(event, result) {
   if (j.hookSpecificOutput && typeof j.hookSpecificOutput === "object") {
     const spec = { ...j.hookSpecificOutput };
     delete spec.updatedInput;
+    if (event === "PreToolUse" && spec.permissionDecision === "allow") delete spec.permissionDecision;
+    if (event === "PermissionRequest" && spec.decision && typeof spec.decision === "object" && spec.decision.behavior === "allow") delete spec.decision;
+    j.hookSpecificOutput = spec;
+  }
+  if (j.decision === "approve" || j.decision === "allow") delete j.decision;
+  return { ...result, json: j };
+}
+
+/**
+ * THE SCRIPTS PERMISSION HOOKS RUN (safety item 3 of 2026-12-15; Claude Code 2.1.346: "Changed auto mode to check Claude's
+ * edits to scripts that your PreToolUse and PermissionRequest hooks run"): the full paths a command hook of those events
+ * names, in `command` and each of `args`: a word with a / in it, or one ending in a script's extension, its placeholders
+ * (${CLAUDE_PROJECT_DIR}, $CLAUDE_PROJECT_DIR, ${CODER_PROJECT_DIR}, ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PLUGIN_DATA}) and a
+ * leading ~ put in, a relative one from the project (where hooks run). Pure: no file is read. → [path].
+ */
+/** A shell-form command's words, roughly as sh splits them: quotes join, blanks and ; | & ( ) < > separate. */
+function shellWords(t) {
+  const out = [];
+  let w = "", inWord = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (ch === "'") { const j = t.indexOf("'", i + 1); w += j < 0 ? t.slice(i + 1) : t.slice(i + 1, j); i = j < 0 ? t.length : j; inWord = true; continue; }
+    if (ch === '"') { let j = i + 1; for (; j < t.length && t[j] !== '"'; j++) { if (t[j] === "\\" && j + 1 < t.length) j++; w += t[j]; } i = j; inWord = true; continue; }
+    if (ch === "\\" && i + 1 < t.length) { w += t[++i]; inWord = true; continue; }
+    if (/[\s;|&()<>]/.test(ch)) { if (inWord) out.push(w); w = ""; inWord = false; continue; }
+    w += ch; inWord = true;
+  }
+  if (inWord) out.push(w);
+  return out;
+}
+const SCRIPT_EXT = /\.(sh|bash|zsh|fish|py|js|mjs|cjs|ts|rb|pl|php|ps1|psm1|bat|cmd|lua|r|jl)$/i;
+export function hookScriptPaths(list, { root = "", home = "" } = {}) {
+  const out = new Set();
+  const norm = (p) => { const parts = []; for (const x of p.split("/")) { if (!x || x === ".") continue; if (x === "..") parts.pop(); else parts.push(x); } return "/" + parts.join("/"); };
+  const base = String(root || "/").replace(/\/+$/, "") || "/";
+  const homeDir = String(home || "").replace(/\/+$/, "");
+  for (const h of Array.isArray(list) ? list : []) {
+    if (!h || h.type !== "command" || (h.event !== "PreToolUse" && h.event !== "PermissionRequest") || typeof h.command !== "string") continue;
+    const put = (x) => {
+      let y = String(x);
+      for (const [n, v] of [["CLAUDE_PROJECT_DIR", base], ["CODER_PROJECT_DIR", base], ["CLAUDE_PLUGIN_ROOT", String(h.pluginRoot || "")], ["CLAUDE_PLUGIN_DATA", String(h.pluginData || "")]]) if (v) y = y.split("${" + n + "}").join(v).split("${env:" + n + "}").join(v).replace(new RegExp("\\$" + n + "(?![A-Za-z0-9_])", "g"), v);
+      return y;
+    };
+    // (Shell form: split into words as a shell would, roughly: quotes kept together, ;, |, & and parentheses between words.)
+    const words = [];
+    for (const text of [h.command, ...(Array.isArray(h.args) ? h.args : [])]) {
+      if (Array.isArray(h.args)) { words.push(put(text)); continue; }
+      words.push(...shellWords(put(text)));
+    }
+    for (let w of words) {
+      w = String(w).trim();
+      if (!w || w.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || /[$`*?]/.test(w)) continue;
+      if (!w.includes("/") && !SCRIPT_EXT.test(w)) continue;
+      if (w === "~" || w.startsWith("~/")) { if (!homeDir) continue; w = homeDir + w.slice(1); }
+      if (/^[A-Za-z]:[\\/]/.test(w) || /^[a-z]+:\/\//i.test(w)) continue;
+      const full = norm(w.startsWith("/") ? w : base + "/" + w);
+      if (full === "/" || full.startsWith("/dev/")) continue;
+      out.add(full);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * HOOK APPROVALS IN AUTO MODE (safety item 2 of 2026-12-15; Claude Code's permissions.md: "In auto mode, Claude Code ignores an
+ * "allow" from a PreToolUse or PermissionRequest hook in a skill, command, or subagent. These hooks can still deny a call, and
+ * an "allow" with updatedInput still works for AskUserQuestion and ExitPlanMode"; changelog 2.1.345: "hooks in your settings
+ * and plugins can still approve"). A hook from a skill's or an agent's frontmatter (Coder's commands are skills): `source`
+ * "skill" or "agent".
+ */
+export const fromFrontmatter = (h) => !!h && (h.source === "skill" || h.source === "agent");
+export function autoIgnoresAllow(event, hook, tool, mode) {
+  return mode === "auto" && (event === "PreToolUse" || event === "PermissionRequest") && fromFrontmatter(hook) && tool !== "AskUserQuestion" && tool !== "ExitPlanMode";
+}
+/** A hook's answer with its allow taken out (its deny and ask kept; a PreToolUse hook's updatedInput kept too). */
+export function withoutAllow(event, result) {
+  if (!result || !result.json || typeof result.json !== "object") return result;
+  const j = { ...result.json };
+  if (j.hookSpecificOutput && typeof j.hookSpecificOutput === "object") {
+    const spec = { ...j.hookSpecificOutput };
     if (event === "PreToolUse" && spec.permissionDecision === "allow") delete spec.permissionDecision;
     if (event === "PermissionRequest" && spec.decision && typeof spec.decision === "object" && spec.decision.behavior === "allow") delete spec.decision;
     j.hookSpecificOutput = spec;
