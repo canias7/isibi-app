@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: npm and uv: the Windows build fixed
+
+- The Windows build stopped on one test: the code that finds the app's own npm and uv joined a Mac path with Windows backslashes when the test ran on Windows. Mac paths are now always joined with forward slashes. On a real Mac or Windows computer nothing changes.
+- Tests: coder/desktop `npm test` 157/157.
+
 ## 2026-12-14: Connectors that use npx or uvx now work on a computer with nothing installed
 
 Your decision, built: both desktop apps now carry **npm** (run by the app's own Node, so `npx` works) and **uv** (so

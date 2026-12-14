@@ -94,7 +94,7 @@ function launcherFiles({ platform, exeName = "Go Farther" }) {
 function bundledTools({ resourcesPath = process.resourcesPath, platform = process.platform, arch = process.arch, packaged = true, exists = fileThere } = {}) {
   const none = { node: "", uv: "" };
   if (!packaged || !resourcesPath) return none;
-  const J = platform === "win32" ? path.win32.join : path.join;
+  const J = platform === "win32" ? path.win32.join : path.posix.join;
   const safe = (p) => { try { return exists(p); } catch { return false; } };
   const nodeBin = J(resourcesPath, "node", "bin");
   const node = safe(J(nodeBin, platform === "win32" ? "npx.cmd" : "npx")) && safe(J(resourcesPath, "node", "lib", "node_modules", "npm", "bin", "npx-cli.js")) ? nodeBin : "";
