@@ -14,7 +14,7 @@
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
-import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
+import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
 import { docSite, pickDomainRule, webFetchRuleProblem } from "./coder-webfetch-sites.mjs";
@@ -955,11 +955,11 @@ export function readCommand(command, { cwd = "/", home = "" , vars = false } = {
     const inGroup = !!(c.groups && c.groups.length);
     if ((prog === "cd" || prog === "pushd" || prog === "popd") && inGroup && vars) {
       // (A cd in brackets: that group's folder only.)
-      const to = prog === "cd" && c.dir !== false ? cdTarget(w, c.dir, "", home) : "";
+      const to = prog === "cd" && c.dir !== false ? cdTarget(w, c.dir, "", homeAt) : "";
       groupDir.set(c.groups[c.groups.length - 1], !to ? false : to);
     } else if ((prog === "cd" || prog === "pushd" || prog === "popd") && c.top >= 0) {
       // (Claude Code's u8e: `cd -` goes back to where an earlier cd in this command left, or nowhere known.)
-      const to = prog === "cd" ? cdTarget(w, unsureDir ? false : dir, unsureDir ? "" : prevDir, home) : "";
+      const to = prog === "cd" ? cdTarget(w, unsureDir ? false : dir, unsureDir ? "" : prevDir, homeAt) : "";
       if (!to) unsureDir = true; else { if (to !== dir) { prevDir = dir; dir = to; cdAway = true; } }
     } else if (prog === "cd" || prog === "pushd" || prog === "popd" || prog === "chdir") unsureDir = true;
     if (vars && c.top >= 0 && !inGroup) noteVars(c, known, unknown);
@@ -2088,6 +2088,9 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   if (normMode(mode) === "default" && pageAllows(rules, "Bash")) { mode = "acceptEdits"; byCommand = true; }
   rules = onlyOwnPageRules(rules, "Bash");
   const read = readCommand(command, { cwd, home });
+  // (A command that sets HOME itself: its ~ and $HOME can't be placed, so the path checks below get no home folder and ask;
+  // the owner's rules on ~/… still read ~ as the real home. 2026-12-14.)
+  const cmdHome = setsHome(command) ? "" : home;
   // (For deny and ask rules, the command read a second time with the variables it sets put in: readCommand's `vars`.)
   const shadow = readCommand(command, { cwd, home, vars: true });
   if (shadow.tooLong) return { verdict: "deny", rule: "", why: BASH_TOO_LONG, suggest: null };
@@ -2209,7 +2212,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     const plain = (x2) => !x2.expand && !x2.subst && !x2.glob && !x2.tilde && !/[{}]/.test(x2.text) && basename(x2.text) !== "xargs";
     return rest.every((c) => c.top >= 0 && !(c.words[0] && ASSIGN_LEAD.test(c.words[0].text)) && c.words.every(plain) && commandReadOnly(c) && !semanticWhy(c)
       && c.redirects.every((r) => !r.heredoc && r.target && (r.op === ">&" ? /^\d+$/.test(r.target.text) : (r.op === ">" || r.op === ">>") && r.target.text === "/dev/null"))
-      && pathArgs({ ...c, dir: undefined }, { cwd, home }).every((a) => !/^[/~]/.test(a.p) ? [cwd, to].every((d) => insideWork(normalPath(d + "/" + a.p), workdirs)) : a.full && insideWork(a.full, workdirs)));
+      && pathArgs({ ...c, dir: undefined }, { cwd, home: cmdHome }).every((a) => !/^[/~]/.test(a.p) ? [cwd, to].every((d) => insideWork(normalPath(d + "/" + a.p), workdirs)) : a.full && insideWork(a.full, workdirs)));
   })();
   // WHERE EACH PATH REALLY LEADS (Bash docs pass 3; Claude Code's permissions docs, Symlinks: "the permission check covers
   // two paths: the one Claude requested and the file it resolves to"; a write that "resolves outside the working
@@ -2240,6 +2243,29 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // approves; a part in `parts` asks unless one of the owner's allow rules covers it (`partWhy`: its own reason).
   const needs = [], partWhy = new Map();
   const needFor = (c, why, safety = false) => needs.push({ c, why, safety });
+  // WHY A COMMAND'S CHANGE ASKS (changePaths; the owner, 2026-12-14): `{ why, safety }`, or null when every path it may change
+  // is inside the working folders (or the chat's scratch folder or plan file, or opened by one of the owner's Edit rules).
+  const changeWhy = (c, prog) => {
+    const ch = changePaths(c, { cwd, home: cmdHome });
+    if (!ch) return null;
+    const moved = wrapperDirs(c.words).length > 0;
+    for (const a of ch.paths) {
+      if (a.tildeUser) return { why: TILDE_WHY };
+      if (a.dotdot) return { why: globDotDotWhy(a.p, " against the working directories") };
+      // (A short path whose folder can't be known: after its own wrapper's folder that can't be placed, `env -C $D touch x`, or
+      // climbing with ..; after a cd in brackets, that cd asks.)
+      if (a.unknownDir) { if (moved || a.updir) return { why: VAR_UNCHECKED }; continue; }
+      if (a.computed || !a.full) return { why: a.computed && !/^[~$]/.test(String(a.p)) ? runtimeTargetWhy(prog) : VAR_UNCHECKED };
+      if (inScratch(a.full) || isPlan(a.full)) continue;
+      const pw = pathWhy(a.full);
+      if (pw.why === "protected") return { why: sensitiveWhy(pw.to || a.full, pw.to ? a.full : ""), safety: true };
+      if (pw.why === "outside" && !pw.to && editOk(a.full)) continue;
+      if (pw.why === "outside") return { why: pw.to ? linkOutWhy(a.full, pw.to) : needsWhy(prog + " in", a.full, workdirs) };
+      if (pw.why === "lost") return { why: "This command changes " + a.full + ", a link that can't be followed." };
+      if (pw.why) return { why: VAR_UNCHECKED };
+    }
+    return null;
+  };
   // (A read out of the working folders: that need carries its folder Read rules for "Yes, and don't ask again" (`outRead`;
   // Claude Code offers to allow reading from that folder, as a cd's Read rule); none when one of its paths can't have one.
   // 2026-11-28.)
@@ -2321,9 +2347,12 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
       // (`cd -` on its own: Claude Code checks a folder named "-", in the project; where it really lands is unknown, so what
       // asks is a later part's write or a short path going up: Bash docs pass 9.)
       if (cw.slice(1).some((x) => x.text === "-")) continue;
-      const to = cdTarget(cw, c.dir === undefined ? cwd : c.dir, "", home);
+      const to = cdTarget(cw, c.dir === undefined ? cwd : c.dir, "", cmdHome);
       if (to && !insideWork(to, workdirs) && readOk(to, true)) continue;
-      if (!to || !insideWork(to, workdirs)) { partWhy.set(c, to ? blockedWhy("cd", to, workdirs) : cw.slice(1).some(tildeOther) ? TILDE_WHY : VAR_UNCHECKED); parts.push(c); continue; }
+      // (Asked whatever Bash rule matches, the Permissions page's Always allow too: Claude Code's path check runs before its
+      // rules, and the folder's own Read rule is what "don't ask again" offers. The owner, 2026-12-14: with Bash on Always
+      // allow, `cd /etc && cat passwd` read outside with no card.)
+      if (!to || !insideWork(to, workdirs)) { needFor(c, to ? blockedWhy("cd", to, workdirs) : cw.slice(1).some(tildeOther) ? TILDE_WHY : VAR_UNCHECKED); if (to) needs[needs.length - 1].outRead = [readRuleFor(to)]; continue; }
       continue;
     }
     if (ro && name === "git" && (read.cdAway || c.dir !== cwd || foreignRepo(repoOf, c.dir === undefined ? cwd : c.dir, workdirs))) { gitAfterCd = true; partWhy.set(c, GIT_AFTER_CD); parts.push(c); continue; }
@@ -2347,10 +2376,13 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
         needFor(c, CD_WRITE_WHY);
         continue;
       }
-      const odd = pathArgs(c, { cwd, home }).find((a) => a.computed || a.tildeUser || a.dotdot);
+      const odd = pathArgs(c, { cwd, home: cmdHome }).find((a) => a.computed || a.tildeUser || a.dotdot);
       if (odd) { needFor(c, odd.tildeUser ? TILDE_WHY : odd.dotdot ? globDotDotWhy(odd.p, " against the working directories") : runtimeTargetWhy(uname || name)); continue; }
       // (A ~ that can't be placed, the command setting HOME itself or no home known: never a rule's to approve. 2026-12-14.)
       if (!fc.sure && (readWords(c.words, { wrappers: true }) || []).slice(1).some((x) => x.tilde && !x.expand && !x.subst && !tildeOther(x) && !homed(x))) { needFor(c, VAR_UNCHECKED); continue; }
+      // (One Coder can't fully read, `touch -- /x`, `touch /x/a*`, `cp --parents /x/a docs/`: each path it names is still
+      // checked, and one outside the working folders, or a protected one, asks. 2026-12-14.)
+      if (!fc.sure) { const cw = changeWhy(c, uname || name); if (cw) { needFor(c, cw.why, !!cw.safety); if (cw.safety) parts.push(c); continue; } }
       if (fc.sure) {
         const bare = fc.paths.map((p) => p.replace(/\/\*$/, "")).filter((p) => !inScratch(p) && !isPlan(p));
         // (Only the scratch folder: Accept edits' own, as inside the project; otherwise a part as any command is.)
@@ -2374,6 +2406,11 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
       parts.push(c);
       continue;
     }
+    // A COMMAND THAT CHANGES FILES BUT IS NONE OF ACCEPT EDITS' OWN (chmod, chown, ln, truncate, install, rsync, dd of=,
+    // tar -C, unzip -d, curl -o …; or one of them run by a wrapper in another folder, `env -C DIR touch x`): a path it
+    // changes outside the working folders, or a protected one, asks whatever rule matches, the Permissions page's Always
+    // allow too. Inside, it is as before: a part a rule may approve. (The owner, 2026-12-14.)
+    { const cw = changeWhy(c, uname || name); if (cw) { needFor(c, cw.why, !!cw.safety); if (cw.safety) parts.push(c); continue; } }
     // THE PATHS IT READS, whatever reads them (read-only or not, past its wrappers: Claude Code's path check runs before the
     // rules too; Bash docs pass 9: `nohup cat /etc/passwd` and `awk 1 /etc/passwd` ran under Bash(cat *) and Bash(awk *)).
     // A READ OF A PATH OUTSIDE THE PROJECT ASKS (the live side-by-side, 2026-11-10: Claude Code 2.1.322 asked for
@@ -2385,7 +2422,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     // (After a cd that a Read rule opens, its short paths are checked from there.)
     // (A relative read after a cd while a Read deny rule exists, cdReadSafe above: a deny rule is checked from the folder the
     // command starts in, as Claude Code's REe, then it asks.)
-    const relAfterCd = uname !== "tee" && (uname || name) !== "cd" && !cdReadSafe ? pathArgs(c, { cwd, home }).filter((a) => !/^[/~]/.test(a.p)) : [];
+    const relAfterCd = uname !== "tee" && (uname || name) !== "cd" && !cdReadSafe ? pathArgs(c, { cwd, home: cmdHome }).filter((a) => !/^[/~]/.test(a.p)) : [];
     for (const a of relAfterCd) {
       const at = normalPath(cwd + "/" + a.p);
       const r = fileRuleHit(rules.deny, "Read", at, "deny", fctx);
@@ -2393,8 +2430,10 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     }
     if (relAfterCd.length) needFor(c, cdReadWhy(uname || name));
     else if (uname !== "tee") {
-      const movedOut = c.dir !== undefined && c.dir !== false && c.dir !== cwd && !insideWork(c.dir, workdirs) && !readOk(c.dir, true);
-      for (const a of pathArgs(c, { cwd, home })) {
+      // (Moved by a cd before it: that cd asks. Moved by its own wrapper, `env -C /etc cat passwd`: its short paths count from
+      // there, as nothing else asks about that folder.)
+      const movedOut = c.dir !== undefined && c.dir !== false && c.dir !== cwd && !insideWork(c.dir, workdirs) && !readOk(c.dir, true) && !wrapperDirs(c.words).length;
+      for (const a of pathArgs(c, { cwd, home: cmdHome })) {
         if (movedOut && !/^[/~]/.test(a.p) && !/^\$\{?HOME\b/.test(a.p)) continue;
         if (a.tildeUser) { needFor(c, TILDE_WHY); break; }
         if (a.dotdot) { needFor(c, globDotDotWhy(a.p, " against the working directories")); break; }
@@ -2411,7 +2450,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
           // path of the part out of the working folders needs one too.)
           const recurses = ["rg", "ag"].includes(uname || name) || (["grep", "egrep", "fgrep"].includes(uname || name) && (c.words || []).some((w) => /^(-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)$/.test(String(w && w.text))));
           const dirOf = (p) => (DIR_READERS.has(uname || name) || recurses ? p : p.replace(/\/[^/]*$/, "") || "/");
-          const rest = pathArgs(c, { cwd, home }).filter((b) => !(b.full && (insideWork(b.full, workdirs) || isOwn(b.full) || isPlan(b.full) || isMem(b.full) || readOk(b.full, true))));
+          const rest = pathArgs(c, { cwd, home: cmdHome }).filter((b) => !(b.full && (insideWork(b.full, workdirs) || isOwn(b.full) || isPlan(b.full) || isMem(b.full) || readOk(b.full, true))));
           const rs = rest.map((b) => (b.tildeUser || b.dotdot || b.unknownDir || b.computed || !b.full ? "" : readRuleFor(dirOf(b.full))));
           if (rs.length && rs.every(Boolean)) needs[needs.length - 1].outRead = [...new Set(rs)];
         }
@@ -2672,12 +2711,17 @@ export function pathArgs(c, { cwd = "/", home = "" } = {}) {
   if (!words.length) return [];
   const rule = Object.hasOwn(READ_PATHS, basename(words[0].text)) ? READ_PATHS[basename(words[0].text)] : null;
   if (!rule) return [];
-  const args = words.slice(1), dir = c.dir === undefined ? cwd : c.dir, out = [];
+  const args = words.slice(1), dir = c.dir === undefined ? cwd : c.dir;
   // (A wildcard the shell expands is files wherever it stands, the pattern's place or an option's value too: Claude Code
   // 2.1.271, "Fixed Bash permission checks skipping files a wildcard expands to when the wildcard sits in a command's
   // pattern or option value (for example grep -v dir/* file)".)
   const listed = rule(args.map((x) => x.text));
   for (const x of args) if (x.glob && !x.text.startsWith("-") && !listed.includes(x.text)) listed.push(x.text);
+  return placeArgs(listed, args, dir, home);
+}
+/** Each path a command names, placed: `{ p, full, glob }`, or `{ p, computed }`, `{ p, tildeUser }`, `{ p, dotdot }`, `{ p, unknownDir }`. */
+function placeArgs(listed, args, dir, home) {
+  const out = [];
   for (const p of listed) {
     if (p === "-" || NOT_FILES.has(p)) continue;
     const word = args.find((x) => x.text === p) || args.find((x) => x.text.endsWith(p)) || {};
@@ -2688,7 +2732,10 @@ export function pathArgs(c, { cwd = "/", home = "" } = {}) {
     const homeVar = /^\$(HOME|\{HOME\})(?=\/|$)/;
     if ((word.expand || word.subst) && home && homeVar.test(text) && !/[$`]/.test(text.replace(homeVar, ""))) text = home + text.replace(homeVar, "");
     else if (word.expand || word.subst) { out.push({ p, computed: true }); continue; }
-    const g = word.glob ? text.search(/[*?[]/) : -1;
+    // (A value after `=` in a word, `of=~/x`: bash puts the home folder there too; with none known, it can't be placed.)
+    if (word.text !== p && /^~[^/]/.test(text)) { out.push({ p, tildeUser: true }); continue; }
+    if (word.text !== p && (text === "~" || text.startsWith("~/")) && !home) { out.push({ p, computed: true }); continue; }
+    const g = word.glob || (word.text !== p && /[*?[]/.test(text)) ? text.search(/[*?[]/) : -1;
     // (A `..` after a wildcard: where it leads is known only once the shell expands it.)
     if (g >= 0 && /(^|\/)\.\.(\/|$)/.test(text.slice(g))) { out.push({ p, dotdot: true }); continue; }
     // (A short path where the folder is not known, after a cd in ( … ), a function or $( … ): that cd is checked on its own;
@@ -2700,6 +2747,100 @@ export function pathArgs(c, { cwd = "/", home = "" } = {}) {
   }
   return out;
 }
+// ── WHAT A COMMAND CHANGES, FOR THE OUTSIDE-FOLDER CHECK (the owner, 2026-12-14: "fix them all") ─────────────────────────
+// With Bash on Always allow, a command that changes a file outside the working folders still asks, whatever way it is
+// spelled: an option or `--` before the path, a wildcard, cp --parents, a wrapper's folder (env -C DIR), and the programs
+// that change files but are none of Accept edits' own (chmod, chown, ln, truncate, install, rsync, dd of=, tar -C …).
+// Each program's rule gives the words that name what it changes (or may change); a word is never left out for being an
+// option Coder does not know, so a stray one costs at most a question.
+const URLISH = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+const REMOTE = /^[^/~.][^/]*:/;
+/** Every word that is no option, and the value of a `--name=value` that looks like a path. */
+const plainArgs = (e, { remote = false } = {}) => {
+  const out = [];
+  let dd = false;
+  for (const h of e) {
+    if (h === undefined || h === null || h === "") continue;
+    if (!dd && h === "--") { dd = true; continue; }
+    if (!dd && h.startsWith("-") && h !== "-") { const k = h.indexOf("="); if (h.startsWith("--") && k > 0 && /^[/~.]/.test(h.slice(k + 1))) out.push(h.slice(k + 1)); continue; }
+    if (URLISH.test(h) || (remote && REMOTE.test(h))) continue;
+    out.push(h);
+  }
+  return out;
+};
+/** The values given to the named options (`-o x`, `-ox`, `--output x`, `--output=x`, and a short one ending a group: `-sSLo x`). */
+const optionValues = (e, short, long) => {
+  const out = [];
+  for (let k = 0; k < e.length; k++) {
+    const h = e[k];
+    if (typeof h !== "string") continue;
+    if (h === "--") break;
+    if (h.startsWith("--")) { const q = h.indexOf("="), n = q > 0 ? h.slice(0, q) : h; if (long.includes(n)) { if (q > 0) out.push(h.slice(q + 1)); else if (e[k + 1] !== undefined) { out.push(e[k + 1]); k++; } } continue; }
+    if (h.startsWith("-") && h.length > 1) {
+      for (let j = 1; j < h.length; j++) {
+        if (!short.includes(h[j])) continue;
+        if (j < h.length - 1) out.push(h.slice(j + 1)); else if (e[k + 1] !== undefined) { out.push(e[k + 1]); k++; }
+        break;
+      }
+    }
+  }
+  return out;
+};
+const lnArgs = (e) => {
+  const symbolic = e.some((h) => h === "--symbolic" || (/^-[A-Za-z]+$/.test(h) && h.includes("s")));
+  if (!symbolic) return plainArgs(e);
+  // (A symbolic link's own place is what it changes; what it points to is only its text: `ln -s ../lib/x.js x.js`.)
+  const into = optionValues(e, "t", ["--target-directory"]);
+  if (into.length) return into;
+  const pos = [];
+  let dd = false;
+  for (let k = 0; k < e.length; k++) { const h = e[k]; if (!dd && h === "--") { dd = true; continue; } if (!dd && h.startsWith("-") && h !== "-") { if (h === "-S" || h === "--suffix") k++; continue; } pos.push(h); }
+  return pos.length >= 2 ? [pos[pos.length - 1]] : [];
+};
+const tarArgs = (e) => {
+  const out = [...optionValues(e, "Cf", ["--directory", "--file"])];
+  // (The old way, a first word with no dash: `tar xf a.tar -C out`.)
+  if (e[0] && /^[A-Za-z]+$/.test(e[0]) && e[0].includes("f") && e[1] !== undefined) out.push(e[1]);
+  return out;
+};
+/** chmod, chown, chgrp: the files, past the mode or owner (none with --reference; chmod's mode may look like an option, -x). */
+const modeArgs = (e) => {
+  const all = plainArgs(e);
+  if (e.some((h) => h.startsWith("--reference"))) return all;
+  return e.some((h) => /^-[rwxXst]+$/.test(h)) ? all : all.slice(1);
+};
+const CHANGE_ARGS = {
+  chmod: modeArgs, chown: modeArgs, chgrp: modeArgs, truncate: plainArgs, install: plainArgs, unlink: plainArgs, shred: plainArgs,
+  mkfifo: plainArgs, mknod: plainArgs, link: plainArgs, ln: lnArgs,
+  rsync: (e) => plainArgs(e, { remote: true }), scp: (e) => plainArgs(e, { remote: true }),
+  dd: (e) => e.filter((h) => h.startsWith("of=")).map((h) => h.slice(3)),
+  tar: tarArgs, bsdtar: tarArgs,
+  unzip: (e) => optionValues(e, "d", []),
+  curl: (e) => optionValues(e, "oDc", ["--output", "--output-dir", "--dump-header", "--cookie-jar", "--trace", "--trace-ascii", "--stderr"]),
+  wget: (e) => optionValues(e, "OPoa", ["--output-document", "--directory-prefix", "--output-file", "--append-output"]),
+};
+Object.setPrototypeOf(CHANGE_ARGS, null);
+/** Accept edits' own file commands, whose paths READ_PATHS names (posArgs, sed's own). */
+const FILE_PROGS = new Set(["mkdir", "touch", "rm", "rmdir", "mv", "cp", "sed"]);
+/**
+ * THE PATHS A COMMAND MAY CHANGE, placed as pathArgs places them (from the folder its wrappers move it to: `env -C DIR`),
+ * or null for a command that changes no file Coder knows of. For mkdir, touch, rm, rmdir, mv, cp and sed every path they
+ * name (their sources too: what cp reads out of the working folders asks, as before); for the others, CHANGE_ARGS.
+ */
+export function changePaths(c, { cwd = "/", home = "" } = {}) {
+  const words = unwrapped(c.words);
+  if (!words.length || words[0].quoted || words[0].expand) return null;
+  const prog = progName(words[0].text);
+  if (prog === "sed" && !words.slice(1).some((x) => /^-[a-zA-Z]*i/.test(x.text) && !x.text.startsWith("--") || /^--in-place(=|$)/.test(x.text))) return null;
+  const rule = FILE_PROGS.has(prog) ? READ_PATHS[prog] : CHANGE_ARGS[prog];
+  if (!rule) return null;
+  const args = words.slice(1), dir = c.dir === undefined ? cwd : c.dir;
+  const listed = rule(args.map((x) => x.text));
+  for (const x of args) if (x.glob && !x.text.startsWith("-") && FILE_PROGS.has(prog) && !listed.includes(x.text)) listed.push(x.text);
+  return { prog, paths: placeArgs(listed, args, dir, home) };
+}
+/** Whether a command sets HOME itself, so a ~ in it can't be placed (readCommand leaves such a ~ unplaced). */
+export const setsHome = (command) => SETS_HOME.test(String(command ?? ""));
 /** Claude Code's words for a command that changes folder more than once (see bashDecision). */
 export const MULTI_CD = "Multiple directory changes in one command require approval for clarity";
 
@@ -3270,7 +3411,10 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
   const need = [];
   for (const c of all) {
     // (Never a path outside the working folders, as Claude Code's path check runs before its rules: Bash docs pass 9.)
-    const outside = psPathArgs(c).find((x) => !inside(x));
+    // (Where a writing cmdlet puts things counts too, however it is named: Copy-Item's and Move-Item's -Destination, Out-File's
+    // and Tee-Object's -FilePath, Invoke-WebRequest's -OutFile, Rename-Item's new name. The owner, 2026-12-14: with PowerShell on
+    // Always allow, `Copy-Item a.txt -Destination C:\outside\x` ran with no card.)
+    const outside = [...psPathArgs(c), ...psWriteTargets(c)].find((x) => !inside(x));
     let byRule = !psDynamicArgs(c) && (c.nameType !== "application" ? !!hit(allow, [c.text, [c.name, ...c.args].join(" ")]) : psProgramRule(c, allow));
     if (byRule && outside !== undefined) { byRule = false; outsideWhy ||= (psCmdlet(c.name) || String(c.name)) + " targeting '" + (pathAbs(String(outside).replace(/^['"]|['"]$/g, "")) || outside) + "' was blocked. For security, Coder may only access files in the allowed working directories for this session" + (dirs && dirs.length ? ": " + dirsText(dirs) : "") + "."; }
     const reads = psCommandReadOnly(c, { nativeReadOnly }) && psPathArgs(c).every((x) => inside(x) && !psQuoted(x));
@@ -3403,7 +3547,7 @@ function psEditsOnly(p, all, { nativeReadOnly, inside }) {
     if (!EDITS.has(n)) return false;
     // (A file command whose target Coder cannot see asks: an empty list is not "all inside". Audit I68.)
     if (!psPathArgs(c).length) return false;
-    if (!psPathArgs(c).every((x) => inside(x) && !psQuoted(x))) return false;
+    if (![...psPathArgs(c), ...psWriteTargets(c)].every((x) => inside(x) && !psQuoted(x))) return false;
   }
   return true;
 }

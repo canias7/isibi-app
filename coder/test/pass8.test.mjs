@@ -478,10 +478,10 @@ test("CD416 Auto mode's details, as Claude Code's docs and program give them: ev
   assert.doesNotMatch(t.told("b1"), /classifier/);
   assert.deepEqual(t.results("b1").map((e) => [e.output, e.denied]), [["Not run: auto mode is off in your settings, and no one can approve a command that changes things in a job started from GitHub.", true]]);
   assert.deepEqual((await job(one("git status"), { github: true, autoOff: true })).ran, ["git status"]);
-  // PROTECTED-PATH WRITES: the checker in Auto and in Plan, told which paths; through a link, still asked.
-  t = await job(one("echo x > .git/hooks/pre-commit"), { mode: "plan" });
-  assert.deepEqual([t.checks.length, t.cards.length], [1, 0]);
-  assert.match(String(t.checks[0].messages[1].content), /IT WRITES PROTECTED PATHS \(repository state or Coder's own settings\): \.git\/hooks\/pre-commit/);
+  // PROTECTED-PATH WRITES: asked on their card in Plan with the checker too, as in Auto (the owner, 2026-12-14: as Write and
+  // Edit ask; no longer the checker's); through a link, still asked.
+  t = await job(one("echo x > .git/hooks/pre-commit"), { mode: "plan", answers: [{ choice: "no" }] });
+  assert.deepEqual([t.checks.length, t.cards.length], [0, 1]);
   t = await job(one("echo x > .git/hooks/pre-commit"), { mode: "plan", autoOff: true, answers: [{ choice: "no" }] });
   assert.deepEqual([t.checks.length, t.cards.length], [0, 1], "no checker in Plan: asked");
   const { mkdtempSync, mkdirSync, symlinkSync, realpathSync } = await import("node:fs");
