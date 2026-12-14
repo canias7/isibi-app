@@ -6304,7 +6304,27 @@ export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid
     if (mark) { try { endMark(mark); } catch { /* none left */ } }
   }, every);
   if (timer && typeof timer.unref === "function") timer.unref();
-  return { end: () => { done = true; clearInterval(timer); }, get fired() { return fired; } };
+  // (`started(pid)`: the command's process, just started. A stop seen while it was still being started had no process to end
+  // (pid 0), so it is ended now, as it starts: 2026-12-14, the stop race.)
+  const started = (pid) => { if (!fired || !(Number(pid) > 1)) return false; try { kill(pid); } catch { /* already gone */ } if (mark) { try { endMark(mark); } catch { /* none left */ } } return true; };
+  return { end: () => { done = true; clearInterval(timer); }, started, get fired() { return fired; } };
+}
+/**
+ * A COMMAND OF THE TURN'S, JUST STARTED (2026-12-14, the stop race: an end-to-end test with two real local runners found that
+ * the owner's Stop sent about 100 ms after a 40-second command began did not end it; it ran its 40 seconds. The Stop came
+ * while the command was still being started, between the step being shown and its process existing, so endForeground had
+ * nothing to end, and nothing ended it once it did start). Every process the turn starts in the foreground comes here as it
+ * starts: it goes on the turn's list for Stop, and when Stop (the owner's, or another chat's stop_chat) already came, it is
+ * ended at once, with everything in its process group (its whole tree on Windows: killGroup) and what it started under its
+ * mark. → true when it was ended here.
+ */
+export function fgStarted(t, pid, { mark = "", kill = (p) => killGroup(p, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
+  if (!t || !(Number(pid) > 1)) return false;
+  if (t.fg) t.fg.add(pid);
+  if (!t.stop) return false;
+  try { kill(pid); } catch { /* already gone */ }
+  if (typeof mark === "string" && mark) { try { endMark(mark); } catch { /* none left */ } }
+  return true;
 }
 /** THE TURN'S OWN COMMANDS still running (not its background ones), each with everything it started: ended (the owner's Stop). */
 function endForeground(t) {
@@ -7318,7 +7338,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const left = Math.max(10, SETUP_MAX_S - Math.round((Date.now() - t0) / 1000));
           // (The owner's Stop ends it: it is one of the turn's own commands.)
           const smark = newMark(); t.fgMarks.add(smark);
-          const u = await execIn(scriptInRepo ? dir : root, userPart, left, { bgDir, kill: true, home, room: t.room, box: t.box, extraEnv: { GOFARTHER_CODER: "1", ...(LOCAL ? {} : REMOTE_MARK), ...(net.limited ? proxyEnv : {}) }, taskMark: smark, onStart: (pid) => t.fg.add(pid) });
+          const u = await execIn(scriptInRepo ? dir : root, userPart, left, { bgDir, kill: true, home, room: t.room, box: t.box, extraEnv: { GOFARTHER_CODER: "1", ...(LOCAL ? {} : REMOTE_MARK), ...(net.limited ? proxyEnv : {}) }, taskMark: smark, onStart: (pid) => fgStarted(t, pid, { mark: smark }) });
           t.fgMarks.delete(smark);
           r = { code: u.code, timedOut: !!u.timedOut, output: (r.output ? r.output + "\n" : "") + String(u.output || "") };
         }
@@ -7379,7 +7399,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (A local chat's snapshot is taken by the very shell picked, by its full path: pickLocalShell. None picked, none taken.)
     const localShell = !!(LOCAL && LOCAL_ENV && LOCAL.platform !== "win32");
     if (home && !(localShell && !t.shell) && snapshotDue(SNAPSHOT_TAKEN, { home, shell: localShell ? t.shell : isZsh(t.shell) ? "zsh" : "bash", setupRan, exists: existsSync(join(home, isZsh(t.shell) ? SNAPSHOT_FILE.replace(/\.sh$/, ".zsh") : SNAPSHOT_FILE)), rc: rcNow, rcTaken: SNAPSHOT_RC })) {
-      try { await execIn(dir, localShell ? snapshotTakeFor(t.shell) : isZsh(t.shell) ? SNAPSHOT_TAKE_ZSH : SNAPSHOT_TAKE, 20, { bgDir, kill: true, home, room: t.room, box: t.box, onStart: (pid) => t.fg.add(pid), ...(localShell ? { shell: t.shell } : {}) }); SNAPSHOT_TAKEN.set(home, localShell ? t.shell : isZsh(t.shell) ? "zsh" : "bash"); SNAPSHOT_RC.set(home, rcNow); } catch { /* commands run without it */ }
+      try { await execIn(dir, localShell ? snapshotTakeFor(t.shell) : isZsh(t.shell) ? SNAPSHOT_TAKE_ZSH : SNAPSHOT_TAKE, 20, { bgDir, kill: true, home, room: t.room, box: t.box, onStart: (pid) => fgStarted(t, pid), ...(localShell ? { shell: t.shell } : {}) }); SNAPSHOT_TAKEN.set(home, localShell ? t.shell : isZsh(t.shell) ? "zsh" : "bash"); SNAPSHOT_RC.set(home, rcNow); } catch { /* commands run without it */ }
     }
     // ITS BACKGROUND COMMANDS THAT ENDED SINCE CODER'S LAST ANSWER (Claude Code tells Claude when one ends): told when the job
     // begins, once. And those this machine no longer knows (Claude Code's cloud docs: when the machine goes, "Claude Code tells
@@ -7869,8 +7889,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // (The gate's count of failed connections now, for the note a failed command gets: Claude Code's E0t() at its start.)
           const fails0 = !tool && px && typeof px.failCount === "function" ? px.failCount() : null;
           // The turn's own commands, while they run (the owner's Stop ends them; its background ones go on).
-          let leader = 0;
-          const onStart = (pid) => { leader = pid; t.fg.add(pid); };
+          // (A Stop that came while it was still being started ends it as it starts: fgStarted, and a stopped helper's cutW.started.)
+          let leader = 0, cutW = null;
+          const onStart = (pid) => { leader = pid; if (!fgStarted(t, pid, { mark }) && cutW) cutW.started(pid); };
           // The page's "Run in background" (Claude Code's Ctrl+B) moves this one, while it runs; so does the turn's end by the
           // auto mode check's denial, every one still running (t.movers, moveRunning: round 6).
           // (`mover`, from coder-agent.mjs subExec: a helper's own list, so a message sent to it moves this command, deliverMidRun.)
@@ -7880,7 +7901,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const mark = tool ? "" : newMark();
           // (A STOPPED HELPER'S COMMAND ENDS NOW, live test 2026-12-02: `cut`, a helper's stop flag, from coder-agent.mjs subExec; looked
           // at every CUT_POLL_MS while the command runs here, and once it is on, the command and what it started are ended.)
-          const cutW = tool || hook ? null : cutWatch(cut, () => leader, mark);
+          cutW = tool || hook ? null : cutWatch(cut, () => leader, mark);
           if (mark) t.fgMarks.add(mark);
           // A COMMAND'S OWN HOSTS (Bash docs pass 6; Claude Code's allowed_domains, approved: "An approved list opens those hosts
           // for that one command alone, for as long as it runs"): a pass of its own in its proxy address, which the gate knows.
