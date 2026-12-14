@@ -156,6 +156,40 @@ save (AX3, AX4, AX4b, LA7, LE2d, LE4, PV3, the first local-chat test, DL17). The
 open it again; go offline as an answer ends; send while Coder works and switch chats; attach a file and switch chats;
 press Stop and then type "continue".
 
+## 2026-12-14: Ctrl+X Ctrl+K's question no longer vanishes, and the test that kept failing deploys is fixed
+
+The test that failed three live deploys (AB13, "Ctrl+X Ctrl+K once says what it will stop; again within 3 seconds stops
+every running helper") was pointing at a real fault in the page, not just a shaky test.
+
+**What was wrong in the page.** The first Ctrl+X Ctrl+K shows a line: "Press Ctrl+X Ctrl+K again to stop 2 running
+background helpers…". That line was not part of the chat itself, so every time the chat was drawn again the line was
+wiped off the page. But the first press still counted for its 3 seconds. So you could press once, see the question
+disappear (or never see it), press again, and the helpers were stopped with no question on the page. A chat that has
+just opened draws itself again a moment later (when its schedules load), and while Coder works the chat is drawn again
+every 1.5 seconds, so this was easy to hit.
+
+**Why the test failed only sometimes.** It pressed the chord right after the chat opened. When the chat's second draw
+landed just after that (4 times out of 12 when I traced it), the question was gone after about 0.05 seconds. The test
+took that to mean "the 3 seconds are over", pressed again, the page stopped the helpers at once, and the test then
+waited 30 seconds for a question that never came. That is the 33.6 seconds each failure showed.
+
+**What changed.**
+- The page (`coder/public/coder.js`): the question now stays where it is when the chat is drawn again, for its full
+  3 seconds. If you move to another chat, the question goes and the first press no longer counts, so a press there
+  asks first.
+- The test (`coder/test/helpers-agent-b-1207.test.mjs`): it now moves the page's clock itself, so "2.9 seconds later"
+  and "3.1 seconds later" are exact however busy the machine is. It also checks that the question is still there after
+  the chat is drawn again. The old "press again up to 5 times until it works" loops are gone. No timeout was raised and
+  nothing is skipped. With the page's fix taken out, the new test fails every time, in under a second.
+- The other browser tests in that file (AB10, AB11, AB12) do not have this pattern; they were left as they are.
+
+**Numbers.** AB13 alone: 40 passes in a row. Under load (8 busy loops, 4 copies at once, on a machine already busy with
+other helpers' tests): 16 of 16, and 20 of 20 more with the machine's load at 48. The whole file: 7 runs, 13 of 13 each
+time. The test now takes about 1.5 seconds instead of 5. The full `npm test` was not finished here: the machine was too
+busy with other helpers' runs (two unrelated files ran out of time), so it was stopped; the deploy runs it on GitHub.
+
+Not deployed, not merged to `main`; on branch `helper-ab13-1214`.
+
 ## 2026-12-14: A path written with `~` now asks like the same path typed out
 
 You approved this one fix from the tool audit (its first red finding). Nothing else from the audit was changed.
