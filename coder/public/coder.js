@@ -1644,6 +1644,10 @@
         '<div class="cd-set-head">Helpers</div>' +
         '<label class="cd-set-row"><span><b>Check on running helpers every</b><br>While helpers work in the background, Coder gets a reminder this often to see how they are doing.</span>' +
           '<select id="cdSetCheckin" aria-label="Check on running helpers every">' + CHECKIN_MIN.map(([m, l]) => opt(m, l, Number(prefs.checkinMin) === m)).join('') + '</select></label>' +
+        // THE LOOP BRAKE BETWEEN CHATS (the owner, 2026-12-14: it was a fixed 20): how many messages a chat may send to your other
+        // chats in turns those chats started, before it waits for a message from you. Default 100, 1 to 100,000.
+        '<label class="cd-set-row" id="cdSetChatSendRow"><span><b>Messages a chat can send to other chats before waiting for you</b><br>When your chats answer each other, a chat stops sending after this many messages until you type in it. Default 100.</span>' +
+          '<input type="number" id="cdSetChatSend" min="1" max="100000" step="1" inputmode="numeric" aria-label="Messages a chat can send to other chats before waiting for you" value="' + (Number(prefs.chatSendMax) || 100) + '"></label>' +
         // PAGES (pages A, 2026-12-07): a watch with no new version, comment or reply for this long stops, and the chat says so.
         '<div class="cd-set-head">Pages</div>' +
         '<label class="cd-set-row" id="cdSetPageWatchRow"><span><b>Stop watching a quiet page after</b><br>A chat watches the pages it publishes for comments. With no new version, comment or reply for this long, the watch stops and the chat says so.</span>' +
@@ -1737,6 +1741,7 @@
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetPagesWrite').onchange = (e) => save('pagesWriteApps', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
+      $('cdSetChatSend').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); const v = n >= 1 ? Math.min(n, 100000) : 100; e.currentTarget.value = String(v); save('chatSendMax', v); };
       $('cdSetMcpTokens').onchange = (e) => { const n = Math.round(Number(e.currentTarget.value)); save('mcpOutputTokens', n >= 1000 ? Math.min(n, 1000000) : 25000); };
       $('cdSetSkillDesc').onchange =(e) => { const n = Math.round(Number(e.currentTarget.value)); save('skillListingMaxDescChars', n > 0 ? Math.min(n, 100000) : 1536); };
     };
@@ -4261,6 +4266,7 @@
       // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like the reference app's).
       stepAutoBlock(r) +
       (e.tool === 'agent' ? helperWtLine(e.id) : '') +
+      (open && r && typeof r.sent === 'string' && r.sent ? sentHTML(r) : '') +
       // A STEP NOT RUN BECAUSE AUTO MODE'S CHECK HAD NO USABLE ANSWER: the reference app's dim row ("Not run · auto mode's check had
       // no usable answer"), the full message when the step is opened.
       (r && typeof r.notRun === 'string' && r.notRun ? '<div class="cd-notrun">Not run · ' + esc(r.notRun) + '</div>' : '') +
@@ -4641,6 +4647,8 @@
     }
     return rows;
   }
+  // THE TEXT A CHAT SENT ANOTHER CHAT (send_message's result `sent`), under its opened step row: escaped, as plain text.
+  function sentHTML(r) { return '<div class="cd-sent"><div class="cd-sent-h">Message sent</div><div class="cd-sent-t">' + esc(String(r.sent)) + '</div></div>'; }
   function stepFoldRow(e, r, failed, rk) {
     const open = !!S.open[rk], c = changeOf(r), all = !!S.open[rk + ':all'];
     const counts = c && !c.big ? ' <span class="cd-add">+' + (Number(c.add) || 0) + '</span>' + (c.kind === 'update' && Number(c.del) > 0 ? ' <span class="cd-del">−' + Number(c.del) + '</span>' : '') : '';
@@ -4660,6 +4668,9 @@
           (Array.isArray(a.commands) ? a.commands.slice(0, 5).map((x) => '<div class="cd-sf-wc">$ ' + esc(String((x && x.command) || '')) + (x && x.output ? '\n' + esc(String(x.output).slice(0, 800)) : '') + '</div>').join('') : '') +
           (res ? '<div class="cd-sf-wr">' + esc(res) + '</div>' : '') + '</div>';
       }).join('') : '<div class="cd-sf-ws">No steps yet.</div>') + (wv.error ? '<div class="cd-sf-wr cd-sf-fail">' + esc(wv.error) + '</div>' : '') + '</div>';
+    } else if (open && r && typeof r.sent === 'string' && r.sent) {
+      // (A MESSAGE TO ANOTHER CHAT opens to the text that was sent, the owner, 2026-12-14; then what the tool answered.)
+      body = sentHTML(r) + '<div class="cd-sf-out"><div class="cd-sf-o">' + esc(noColor(String(r.output || '')).trim()) + '</div></div>';
     } else if (open && e.tool === 'skill') {
       // (A SKILL ROW opens to the skill's text: its first lines and "… N more lines", which shows the rest.)
       const lines = r && String(r.output || '').trim() ? noColor(String(r.output)).replace(/\s+$/, '').split('\n') : [], cut = !all && lines.length > 4;
@@ -5663,7 +5674,11 @@
     const who = String(e.from || '').trim() || 'Unnamed';
     // (JUST THE CHAT'S TITLE, owner 2026-12-14: "MANGO chat chat" read oddly; the purple bubble and logo already say it came from a chat.)
     const name = who + (e.kind === 'notice' ? ' · notice' : '');
-    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '"><span class="cd-peer-n">' + esc(who) + '</span><span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(String(e.text || '')) + '</div>' +
+    // (THE LINK BACK, the owner, 2026-12-14; the desktop reference: "a card labeled with the sending session's title and a link
+    // back"): the sender's name opens the sending chat, while that chat is still in the list; plain text once it is gone.)
+    const from = !plain && typeof e.chat === 'string' && e.chat && (S.projects || []).some((q) => q.id === e.chat && !q.removing) ? e.chat : '';
+    const nameHTML = from ? '<button type="button" class="cd-peer-n cd-peer-link" data-peer-chat="' + esc(from) + '" title="Open the chat “' + esc(who) + '”">' + esc(who) + '</button>' : '<span class="cd-peer-n">' + esc(who) + '</span>';
+    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(String(e.text || '')) + '</div>' +
       (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
   }
   function queueHTML() {
@@ -6846,7 +6861,18 @@
   function mentionMatches() {
     if (!S.mention) return [];
     if (S.mention.shell) return S.files ? shellPathMatches(S.files.list, S.mention.q) : [];
-    return [...(S.files ? rankMentions(S.files.list, S.mention.q) : []), ...resourceMentions(S.mention.q), ...agentMentions(S.mention.q)];
+    return [...(S.files ? rankMentions(S.files.list, S.mention.q) : []), ...resourceMentions(S.mention.q), ...agentMentions(S.mention.q), ...chatMentions(S.mention.q)];
+  }
+  // YOUR OTHER CHATS IN THE @ LIST (the owner, 2026-12-14; the reference: "type @ and the first letters of a session's name, then
+  // pick it from the list ... the AI is told which session you mean"): the other local chats on this computer, by title, busy
+  // or idle, after the files, at most 5, as their own group. Picked, it goes in as @"<title> (chat)"; the runner tells Coder
+  // which chat that is and its address (coder-chatmsg.mjs chatMentionNote).
+  function chatMentions(q) {
+    if (GLOOPY || !S.project) return [];
+    q = String(q || '').toLowerCase();
+    const cur = S.project.id;
+    return (S.projects || []).filter((p) => p && p.id !== cur && !p.archived && !p.removing && p.empty !== true && localHere(p) && String(p.title || '').trim() && String(p.title).toLowerCase().includes(q))
+      .slice(0, 5).map((p) => ({ chat: p.id, title: String(p.title).replace(/["\n]/g, ' ').trim().slice(0, 80), busy: p.status === 'running' || LT.has(p.id) }));
   }
   // CONNECTOR RESOURCES IN THE @ LIST (2026-12-09; the reference app: "resources appear alongside files", files ranked above
   // them, and a disconnected server's left out): the account's connectors that are connected and on, each resource as
@@ -7670,7 +7696,7 @@
     const M = IS_MAC ? '⌘' : 'Ctrl';
     const out = [
       ['Message box', [['Enter', 'Send the message (while Coder works, it waits in line)'], ['Shift+Enter', 'New line'], [M + '+Enter', 'While Coder works: send the waiting message right away'],
-        ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file, a connector resource or a helper: ↑ ↓, Tab or Enter, Esc'],
+        ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file, a connector resource, a helper or another chat: ↑ ↓, Tab or Enter, Esc'],
         ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
       ['In a chat', [[M + '+Shift+M', 'Switch the mode: Plan, Auto'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
@@ -8108,6 +8134,7 @@
     const sel = Math.min(S.mentionSel || 0, list.length - 1);
     return '<div class="cd-mention" role="listbox">' + list.map((p, i) => typeof p === 'string' ? '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-file="' + esc(p) + '" role="option">' + esc(p) + '</button>'
       : p.resource ? '<button type="button" class="cd-mention-i cd-mention-ag cd-mention-res' + (i === sel ? ' on' : '') + '" data-resource="' + esc(p.resource) + '" role="option"><b>' + esc(p.name || p.resource) + '</b><em>' + esc(p.server) + '</em><span>@' + esc(p.resource) + '</span></button>'
+      : p.chat ? (i === 0 || !list[i - 1].chat ? '<div class="cd-mention-h" role="presentation">Chats on this computer</div>' : '') + '<button type="button" class="cd-mention-i cd-mention-ag cd-mention-chat' + (i === sel ? ' on' : '') + '" data-mchat="' + esc(p.chat) + '" role="option"><b>' + esc(p.title) + '</b><em>' + (p.busy ? 'busy' : 'idle') + '</em></button>'
       : '<button type="button" class="cd-mention-i cd-mention-ag' + (i === sel ? ' on' : '') + '" data-agent="' + esc(p.agent) + '" role="option"><b>' + esc(p.agent) + ' (agent)</b>' + (p.status ? '<em>' + esc(p.status) + '</em>' : '') + (p.desc ? '<span>' + esc(p.desc) + '</span>' : '') + '</button>').join('') + '</div>';
   }
   function pickMention(path) {
@@ -8117,7 +8144,7 @@
     const v = S.draft;
     const end = at + 1 + S.mention.q.length;
     // (A helper goes in as the reference app's picker writes it: @"name (agent)".)
-    if (path && typeof path === 'object') path = path.resource ? path.resource : '"' + path.agent + ' (agent)"';
+    if (path && typeof path === 'object') path = path.resource ? path.resource : path.chat ? '"' + path.title + ' (chat)"' : '"' + path.agent + ' (agent)"';
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); const pos = at + path.length + 2; i.setSelectionRange(pos, pos); }
@@ -12058,6 +12085,8 @@
         for (const e of fresh) if (e && e.type === 'mode') ltModeSeen(run, e);
         // (THE CHAT'S SANDBOX, as its runner says it at the turn's start and when it changes: the "Sandboxed" mark. 2026-12-05.)
         for (const e of fresh) if (e && e.type === 'sandbox') sbxSee(run.id, e);
+        // (ANOTHER CHAT RENAMED BY THIS ONE, rename_peer_chat, 2026-12-14: its title saved, and the sidebar redrawn.)
+        for (const e of fresh) if (e && e.type === 'chatrenamed' && typeof e.chat === 'string' && e.chat && e.text) saveChatTitle(e.chat, String(e.text));
         for (const e of fresh) if (e && e.type === 'renamed' && e.text) {
           const title = String(e.text).slice(0, 80);
           run.renamed = { title, by: e.by === 'plan' ? 'plan' : 'name' };
@@ -15342,7 +15371,9 @@
     document.querySelectorAll('[data-agv-edit]').forEach((b) => { b.onclick = () => agentsAsk(agentsEditPrompt(b.dataset.agvEdit)); });
     document.querySelectorAll('[data-agv-del]').forEach((b) => { b.onclick = () => agentsAsk(agentsDeletePrompt(b.dataset.agvDel)); });
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
-    on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.resource) return pickMention({ resource: e.currentTarget.dataset.resource }); if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
+    // (A MESSAGE FROM ANOTHER CHAT: its sender's name opens that chat. 2026-12-14.)
+    on('[data-peer-chat]', 'click', (e) => { const id = e.currentTarget.dataset.peerChat; if (id && (S.projects || []).some((q) => q.id === id)) openProject(id); });
+    on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.resource) return pickMention({ resource: e.currentTarget.dataset.resource }); if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); if (e.currentTarget.dataset.mchat) { const c = chatMentions(S.mention ? S.mention.q : '').find((x) => x.chat === e.currentTarget.dataset.mchat); return c ? pickMention(c) : undefined; } const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
     on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); const u = e.currentTarget && e.currentTarget.dataset ? e.currentTarget.dataset.bwUrl : ''; if (u && S.desk) S.desk.br = Object.assign(S.desk.br || { open: false, title: '', menu: '' }, { url: (S.desk.br && S.desk.br.url) || u }); deskBrowser(true); deskBrowserPaint(); draw(); });
     on('#cdChanges', 'click', () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); });
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; S.compareAgainst = v === ((S.project && S.project.base) || 'main') ? '' : v; loadChanges(); });

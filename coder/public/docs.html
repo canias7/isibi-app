@@ -63,10 +63,16 @@
       <a class="dc-sub" href="#ts-which">Which tools wait</a>
       <a class="dc-sub" href="#ts-how">How it works</a>
       <a class="dc-sub" href="#ts-settings">Settings</a>
+      <a href="#other-chats">Your other chats</a>
+      <a class="dc-sub" href="#oc-message">Messages between chats</a>
+      <a class="dc-sub" href="#oc-see">What you see</a>
+      <a class="dc-sub" href="#oc-mention">Mentioning a chat with @</a>
+      <a class="dc-sub" href="#oc-tools">Reading, renaming and stopping a chat</a>
+      <a class="dc-sub" href="#oc-limit">The limit on messages</a>
     </nav>
     <main class="dc-main">
       <h1>Coder docs</h1>
-      <p class="dc-lead">How Coder's tools work: read, write, edit, bash and connectors so far, with more on the way.</p>
+      <p class="dc-lead">How Coder's tools work: read, write, edit, bash, connectors and your other chats so far, with more on the way.</p>
 
       <section id="read">
         <h2>Read</h2>
@@ -343,6 +349,44 @@
           <li><code>ENABLE_TOOL_SEARCH</code>, in the repository's <code>.coder/settings.json</code>: unset or <code>true</code> keeps it on; <code>false</code> gives Coder every tool at the start; <code>auto</code> turns it on once the waiting tools would take up 10% of what Grok can read at once (<code>auto:5</code> for 5%).</li>
           <li>A deny rule on <code>ToolSearch</code>, or <code>ToolSearch(*)</code>, turns it off too. With it off, a request carries at most 350 tools, Grok's limit.</li>
           <li><code>CODER_MAX_MCP_DESCRIPTION_LENGTH</code> (also in a repository's settings) sets how much of a connector tool's description Coder gets. Without it: 4,096 characters at the start, 16,384 once loaded.</li>
+        </ul>
+      </section>
+
+      <section id="other-chats">
+        <h2>Your other chats</h2>
+        <p class="dc-lead">Your chats open on this computer can talk to each other. One chat's Coder can list the others, send one a message, read what one has been doing, rename one, or stop one. Messages go from chat to chat inside the desktop app, never through the internet.</p>
+
+        <h3 id="oc-message">Messages between chats</h3>
+        <ul>
+          <li>Coder sends a message with <code>send_message</code>, to a chat's name as <code>list_agents</code> shows it. A message is plain text, never the chat's conversation or files.</li>
+          <li>An idle chat starts a turn with the message right away. A chat that is busy reads it when its current turn ends, as a new turn. If several messages are waiting then, it reads them together, in one turn.</li>
+          <li>A message from another chat is never your word: it can't answer a question waiting for you, and the receiving chat's own permissions still apply.</li>
+          <li>On the Permissions page, Send message asks you first unless you choose Always allow; Never stops your chats messaging each other.</li>
+        </ul>
+
+        <h3 id="oc-see">What you see</h3>
+        <ul>
+          <li>In the receiving chat, the message is a purple bubble on the right, with the sending chat's name above it. Click the name to open that chat. If that chat was removed, the name is plain text.</li>
+          <li>In the sending chat, a step reads "Messaged a chat", with the chat's name. Open it to see the message that was sent.</li>
+        </ul>
+
+        <h3 id="oc-mention">Mentioning a chat with @</h3>
+        <ul>
+          <li>Type <code>@</code> in the message box: after your files, your other chats on this computer show as their own group, each with busy or idle. Keep typing to narrow the list.</li>
+          <li>Use the arrow keys, then Enter or Tab to pick one, or Esc to close the list. The chat goes into your message as <code>@"name (chat)"</code>, and Coder is told exactly which chat you mean.</li>
+        </ul>
+
+        <h3 id="oc-tools">Reading, renaming and stopping a chat</h3>
+        <ul>
+          <li><code>read_chat</code> shows Coder another chat's name, whether it is busy or idle, and its recent messages. It changes nothing there, doesn't wake it and uses no Grok in that chat.</li>
+          <li><code>rename_peer_chat</code> gives another chat a new name; the sidebar shows it at once.</li>
+          <li><code>stop_chat</code> stops another chat's current turn, the same as pressing Stop there. That chat shows a line saying which chat stopped it. If the chat is idle, nothing happens and Coder is told.</li>
+          <li>Each has its own row on the Permissions page (Read another chat, Rename another chat, Stop another chat). They ask you first by default: the question reads, for example, "Stop Docs?". Only the chat itself can use them, never its helpers.</li>
+        </ul>
+
+        <h3 id="oc-limit">The limit on messages</h3>
+        <ul>
+          <li>When your chats keep answering each other, a chat stops sending after a number of messages, until you type in it. Set the number in Settings, General: "Messages a chat can send to other chats before waiting for you". The default is 100; it can be 1 to 100,000.</li>
         </ul>
       </section>
     </main>

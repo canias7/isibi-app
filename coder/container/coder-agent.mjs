@@ -98,6 +98,7 @@ import { connectAgentServers } from "./coder-agentmcp.mjs";
 import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
+import { READ_CHAT_TOOL, RENAME_PEER_CHAT_TOOL, STOP_CHAT_TOOL } from "./coder-agents.mjs";
 import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, stopWorkflowAgent, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote, HANDBACK_DENY_TELLS, handbackDeniedTell, handbackMessage } from "./coder-agents.mjs";
 import { REPL_TOOL, REPL_TOOL_NAME, CODE_MODE_SYSTEM, REPL_ID_PREFIX, startRepl, replAnswer, innerCall, refusedAnswer, scriptProblem } from "./coder-codemode.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
@@ -1811,6 +1812,10 @@ export const CODER_TOOLS = Object.freeze([
   SUBAGENT_HANDBACK_TOOL,
   LIST_AGENTS_TOOL,
   SEND_MESSAGE_TOOL,
+  // (Read, rename and stop another of the owner's chats, 2026-12-14: coder-agents.mjs. Held back: coder-toolsearch.mjs.)
+  READ_CHAT_TOOL,
+  RENAME_PEER_CHAT_TOOL,
+  STOP_CHAT_TOOL,
   WORKFLOW_TOOL,
   // CLAUDE CODE'S PLUGIN, SKILL AND ONBOARDING TOOLS (2026-11-23; coder-plugins.mjs).
   ...PLUGIN_TOOLS,
@@ -2050,6 +2055,10 @@ export const PLAN_ASKS = Object.freeze(Object.setPrototypeOf({
 export const RULE_ASK_WHAT = Object.freeze({
   send_message: (a) => "Send a message to " + String(a.to || "another chat or helper").slice(0, 120) + (a.summary || a.message ? ": " + String(a.summary || a.message).split("\n")[0].slice(0, 120) : a.notify_when_idle ? " (a notice when it is next idle)" : ""),
   list_agents: () => "See its helpers and your other open chats",
+  // (2026-12-14: the owner's words for the pop-up, "Stop <chat>?".)
+  read_chat: (a) => "Read chat " + String(a.to || "another chat").slice(0, 120) + "’s recent messages",
+  rename_peer_chat: (a) => "Rename chat " + String(a.to || "another chat").slice(0, 120) + " to “" + String(a.title || "").slice(0, 80) + "”",
+  stop_chat: (a) => "Stop " + String(a.to || "another chat").slice(0, 120) + "?",
 });
 export const MANUAL_ASKS = Object.freeze(Object.setPrototypeOf({
   ...PLAN_ASKS,
@@ -4596,7 +4605,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (A MESSAGE FROM AN AGENT to this helper while it works (send_message, coder-agents.mjs deliverMidRun): not the owner's,
       // so no owner bubble and no UserPromptSubmit hooks; read at this step, as Claude Code's 2.1.317.)
       // (A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS, coder-chatmsg.mjs: its "From chat" bubble, read as that chat's words.)
-      if (q.peer && typeof q.peer === "object") { emit({ type: "chatmsg", from: String(q.peer.fromName || ""), ref: String(q.peer.fromRef || ""), kind: q.peer.kind === "notice" ? "notice" : "message", text: scrub(q.text.trim()).slice(0, 4000) }); convo.push({ role: "user", appNote: true, agentNote: true, content: peerNote({ fromName: q.peer.fromName, fromRef: q.peer.fromRef, text: q.text.trim(), kind: q.peer.kind }) }); continue; }
+      if (q.peer && typeof q.peer === "object") { emit({ type: "chatmsg", from: String(q.peer.fromName || ""), ref: String(q.peer.fromRef || ""), chat: String(q.peer.fromChat || ""), kind: q.peer.kind === "notice" ? "notice" : "message", text: scrub(q.text.trim()).slice(0, 4000) }); convo.push({ role: "user", appNote: true, agentNote: true, content: peerNote({ fromName: q.peer.fromName, fromRef: q.peer.fromRef, text: q.text.trim(), kind: q.peer.kind }) }); continue; }
       if (typeof q.from === "string") { emit({ type: "note", text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", agentNote: true, content: midRunNote(q.from, q.text.trim()) }); continue; }
       emit({ type: "user", text: q.text.trim(), queued: true, ...(q.qid ? { qid: String(q.qid) } : {}) });
       // (Claude Code runs UserPromptSubmit hooks on a message sent while it works too, and one can block it: audit M-c-05.)
@@ -5261,8 +5270,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (got.length && !((typeof text === "string" && text.trim()) || (typeof shell === "string" && shell.trim()))) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the owner sent no message. This turn started because another of the owner's chats on this computer messaged this one. Handle it, reply to that chat with send_message if it helps, and end with a short answer for the owner.)" });
     for (const m of got.slice(0, 50)) {
       if (!m || typeof m.text !== "string" || !m.text.trim()) continue;
-      emit({ type: "chatmsg", from: String(m.fromName || ""), ref: String(m.fromRef || ""), kind: m.kind === "notice" ? "notice" : "message", text: scrub(m.text).slice(0, 4000) });
+      emit({ type: "chatmsg", from: String(m.fromName || ""), ref: String(m.fromRef || ""), chat: String(m.from || ""), kind: m.kind === "notice" ? "notice" : "message", text: scrub(m.text).slice(0, 4000) });
       convo.push({ role: "user", appNote: true, agentNote: true, content: peerNote({ fromName: m.fromName, fromRef: m.fromRef, text: m.text, kind: m.kind }) });
+    }
+    // (A MESSAGE THAT @-MENTIONS ANOTHER CHAT, 2026-12-14: Coder is told which chat, and its address. coder-chatmsg.mjs.)
+    if (deps.chats && typeof deps.chats.mentionNote === "function" && typeof text === "string" && text.trim()) {
+      let cn = "";
+      try { cn = await deps.chats.mentionNote(typeof shown === "string" && shown.trim() ? shown : text); } catch { cn = ""; }
+      if (cn) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + cn + ")" });
     }
   }
   // WHAT THE LANGUAGE SERVERS REPORTED AFTER CODER'S LAST STEP, with this message, as Claude Code delivers a late report with

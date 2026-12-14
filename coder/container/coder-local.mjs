@@ -62,7 +62,8 @@ export function withinMs(p, ms) {
   let t = null;
   return Promise.race([Promise.resolve(p).catch(() => undefined), new Promise((ok) => { t = setTimeout(() => ok(undefined), ms); })]).finally(() => clearTimeout(t));
 }
-export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
+// (/peerread, /peerrename and /peerstop, 2026-12-14: read_chat, rename_peer_chat and stop_chat, asked by the desktop app only.)
+export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/peerread", "/peerrename", "/peerstop", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
  *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform, folder }
@@ -335,7 +336,8 @@ export function withUserRules(rules, settings) {
  */
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff"]);
+// (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "chatSendMax"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -350,7 +352,7 @@ export function withAccount(account, { settings = {}, mine = { personal: "", rul
   const off = typeof settings.disableAllHooks === "boolean" ? settings.disableAllHooks : typeof ah.disableAllHooks === "boolean" ? ah.disableAllHooks : null;
   const hooks = { ...(Object.keys(merged).length ? { hooks: merged } : {}), ...(off === null ? {} : { disableAllHooks: off }) };
   const ap = obj(a.prefs) || {}, out = {};
-  for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60) || (k === "checkinMin" && [5, 10, 30, 60].includes(ap[k]))) out[k] = ap[k];
+  for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60) || (k === "checkinMin" && [5, 10, 30, 60].includes(ap[k])) || (k === "chatSendMax" && Number.isInteger(ap[k]) && ap[k] >= 1 && ap[k] <= 100_000)) out[k] = ap[k];
   return { personal, personalRules, hooks, prefs: { ...out, ...(obj(prefs) || {}) } };
 }
 /** A saved environment's other folders added to the turn's extra folders. */

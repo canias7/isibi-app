@@ -71,7 +71,7 @@ const peerOf = (from, turns) => async (op, args) => {
   return null;
 };
 
-test("between two chats: list, delivery to an idle chat (it wakes), to a busy one (its next step), and a reply via the from address", async () => {
+test("between two chats: list, delivery to an idle chat (it wakes), to a busy one (when its turn ends, 2026-12-14), and a reply via the from address", async () => {
   S.CHAT_META.clear(); S.CHAT_INBOXES.clear();
   S.CHAT_META.set("chat-alpha", { name: "Alpha", mode: "default", dir: home });
   S.CHAT_META.set("chat-beta", { name: "Beta", mode: "default", dir: home });
@@ -87,14 +87,15 @@ test("between two chats: list, delivery to an idle chat (it wakes), to a busy on
   const got = S.chatInboxOf("chat-beta").take();
   assert.equal(got[0].fromName, "Alpha");
   assert.equal(got[0].fromRef, M.chatRef("chat-alpha"));
-  // Busy: queued into the running turn, read at its next step as a peer message (not the owner's).
+  // Busy: it waits in the inbox until the turn ends (the owner, 2026-12-14: Claude Code's Desktop rule), never put into the
+  // running turn's queue to be read between steps.
   const tb = { running: true, queue: [], mode: "default" };
   turns.set("chat-beta", tb);
   const r2 = await alpha.send({ to: "Beta", message: "second" });
   assert.equal(r2.status, "queued");
-  assert.equal(tb.queue.length, 1);
-  assert.equal(tb.queue[0].peer.fromName, "Alpha");
-  // The turn ends with it unread: back to the inbox, so it wakes the chat.
+  assert.equal(tb.queue.length, 0);
+  assert.equal(S.chatInboxOf("chat-beta").count(), 1);
+  // The turn ends: still in the inbox, so it wakes the chat.
   S.chatTurnEnded("chat-beta", tb);
   assert.equal(S.chatInboxOf("chat-beta").count(), 1);
   S.chatInboxOf("chat-beta").take();
@@ -170,7 +171,7 @@ test("send_message to a chat: idle, busy, refused; notify_when_idle only for cha
   const say = async (args) => { const x = kit(chats); await A.agentToolCall({ id: "s", name: "send_message", args }, x.k); return x.said[0]; };
   assert.match(await say({ to: "Payments", message: "hi" }), /^Delivered to chat “Payments”: it was idle, so the message starts a turn there\. Delivered is not read/);
   answer.status = "queued";
-  assert.match(await say({ to: "Payments", message: "hi" }), /it is busy, so it reads the message at its next step/);
+  assert.match(await say({ to: "Payments", message: "hi" }), /it is busy, so it reads the message once its current turn ends/);
   Object.assign(answer, { status: "refused", why: "Not delivered: too many messages to that chat just now." });
   assert.match(await say({ to: "Payments", message: "hi" }), /too many messages/);
   Object.assign(answer, { status: "subscribed", subscribed: true });

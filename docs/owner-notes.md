@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Messages between your chats, round 2 (waiting for your OK on the screenshots)
+
+Your decisions, built on branch `helper-chatmsg2-1214` (not merged, not deployed):
+
+- **A busy chat reads a message when it finishes.** A message to a chat that is working now waits until its current turn
+  ends, then starts a new turn there; it is no longer read in the middle of the work. Several waiting messages are read
+  together in one turn. An idle chat still starts right away.
+- **The sender's name is a link.** On the purple bubble, the name of the chat that sent it opens that chat. If that chat is
+  gone, the name is plain text.
+- **What was sent.** In the sending chat, the step "Messaged a chat: …" opens to show the message itself.
+- **Three new abilities, each with its own row on the Permissions page (Ask unless you change it):** read another chat
+  (its name, busy or idle, its recent messages; it changes nothing there), rename another chat (the sidebar follows), and
+  stop another chat (as pressing Stop there; the card asks "Stop <chat>?", and the stopped chat shows "Stopped by another
+  chat: <name>."). Only your main chat can use them, never a helper. Stopping an idle chat does nothing and says so.
+- **@ a chat.** Typing @ in the message box now also lists your other chats on this computer (busy or idle), under "Chats
+  on this computer". Picking one tells Coder exactly which chat you mean.
+- **Coder knows its own name.** The list of chats Coder sees starts with "You are: <this chat's name>" (not on screen).
+- **The limit is a setting.** Settings, General, Helpers: "Messages a chat can send to other chats before waiting for
+  you", 100 by default (it was a fixed 20), from 1 to 100,000.
+
+Tests: `coder/test/chatmsg2-1214.test.mjs` (two real chats on one computer, and the page).
+
 ## 2026-12-14: One-pop-up deploy fixed
 
 The deploy of the one-pop-up change stopped at a test that checked the exact wording of a line the change had moved. Nothing behaves differently; the test now checks the line where it lives now.
@@ -29,6 +51,7 @@ Yes, the outside card. Claude Code works out where a shortcut leads before it as
 
 Tests: `coder/test/one-card-1214.test.mjs` (new), and SL5 in `coder/test/symlink-paths-1214.test.mjs` now expects one card
 instead of two.
+
 ## 2026-12-14: A write through a shortcut that lands outside now says "outside" on its card
 
 Your decision, built on branch `helper-linktitle-1214` (not merged, not deployed). When Coder writes or edits a file through
