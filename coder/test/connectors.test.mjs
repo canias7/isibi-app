@@ -591,5 +591,7 @@ test("MC17 (2026-11-11, Claude's \"Use your own OAuth client\") a custom connect
   assert.equal(c.tools.length, 2);
   await assert.rejects(addConnector(env, b, "u1", { url: "https://mcp.example.com/other", clientId: "bad id with spaces", fetchFn }), /doesn't look right/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.ok(page.includes("<summary>Use your own OAuth client</summary>"));
+  // (Since 2026-12-14 the custom connector's own client sits under one Advanced section with the name and the sign-in
+  // choice: connlist-1214.test.mjs.)
+  assert.ok(page.includes("<summary>Advanced: name, sign-in, your own OAuth client"));
 });

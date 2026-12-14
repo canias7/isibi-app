@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Connectors deploy fix
+
+The connectors redesign's deploy stopped at a test that still looked for the old label "Use your own OAuth client". It now sits under "Advanced" in the custom connector pop-up; the test checks the new label. Nothing behaves differently.
+
 ## 2026-12-14: Stop now ends a command that was still starting
 
 Found in today's test with two real chats: pressing Stop (or another chat's stop_chat) in the first moment after a long
