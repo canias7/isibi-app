@@ -301,7 +301,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   let perms = {};
   const signing = new Map();
   const permOf = (r, t) => (perms[r.row.name] || {})[t.tool] || "";
-  let acct = { connectors: [] };
+  let acct = { connectors: [] }, acctLoaded = false;
   const startMs = () => { const n = Number(env.MCP_TIMEOUT); return Number.isFinite(n) && n > 0 ? n : START_MS; };
   const toolMs = (row) => { if (row.timeout) return row.timeout; const n = Number(env.MCP_TOOL_TIMEOUT); return Number.isFinite(n) && n > 0 ? n : TOOL_MS_DEFAULT; };
   // (In the runner's own process group, so the desktop app's Stop, which ends that group, ends them too.)
@@ -437,7 +437,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   }
   async function closeKey(k) { const r = live.get(k); live.delete(k); if (r && r.session) { try { await r.session.close(); } catch { /* gone */ } } }
   return {
-    async sync() {
+    // (`{ account: false }`, a turn's own look, 2026-12-14: the account's connectors are the list already loaded, not fetched
+    // from the Worker again before the turn; loaded once, then refreshed with refreshAccount, as Claude Code loads its
+    // connectors at the session's start. The first look of a runner still fetches it.)
+    async sync({ account: withAccount = true } = {}) {
       const pl = typeof plugins === "function" ? plugins() : plugins;
       const ch = choices();
       perms = ch.tools || {};
@@ -447,10 +450,17 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       await Promise.all(rows.filter((r) => r.status === "ready").map((r) => connect(r)));
       // (ONE CONNECTOR, TWO PLACES, 2026-12-11: this computer's web servers that are on go with the ask, so a web connector at
       // the same URL is left out of the chat and named in connectorsHidden: the computer's wins, as in Claude Code.)
-      const hideUrls = rows.filter((r) => r.status === "ready" && (r.type === "http" || r.type === "sse" || r.type === "ws") && urlKey(r.config.url)).map((r) => String(r.config.url)).slice(0, 100);
-      if (account && typeof account.list === "function") { try { acct = (await account.list(hideUrls.length ? { hideUrls } : {})) || { connectors: [] }; } catch { acct = { connectors: [] }; } }
+      if (withAccount || !acctLoaded) await this.refreshAccount();
       return this.status();
     },
+    /** The account's connectors fetched from the Worker again; while it is on its way, the list already loaded stays in use. */
+    async refreshAccount() {
+      if (!account || typeof account.list !== "function") return;
+      const hideUrls = rows.filter((r) => r.status === "ready" && (r.type === "http" || r.type === "sse" || r.type === "ws") && urlKey(r.config.url)).map((r) => String(r.config.url)).slice(0, 100);
+      try { acct = (await account.list(hideUrls.length ? { hideUrls } : {})) || { connectors: [] }; } catch { acct = { connectors: [] }; }
+      acctLoaded = true;
+    },
+    accountLoaded() { return acctLoaded; },
     tools() {
       // (Never: left out. Always allow and Ask: the tool's own setting; unset follows the chat's mode.)
       const mine = [...live.values()].flatMap((r) => r.tools.map((t) => { const p = permOf(r, t); return p ? { ...t, perm: p } : t; }).filter((t) => t.perm !== "block"));

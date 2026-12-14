@@ -57,6 +57,8 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
 /** How long the Connectors page's ask of this computer's servers may take before it is answered with what is known (the app waits 60 s). */
 export const MCP_PAGE_MS = 25_000;
+/** How long a turn waits for a reload of the account's plugins, connectors and skills that the page asked for. 2026-12-14. */
+export const RELOAD_WAIT_MS = 3000;
 /** `p`'s value, or undefined once `ms` have passed (p goes on). */
 export function withinMs(p, ms) {
   let t = null;
@@ -767,10 +769,13 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   let synced = { pluginHooks: [], pluginAgents: [], pluginFiles: [], plugins: [], names: [] };
   const acctParts = via ? accountPluginParts(via, fetchFn) : null;
   const localNames = () => plugins.plugins.flatMap((x) => [x.plugin, String(x.id).split("@")[0]]);
-  const readSynced = async () => {
+  // (`fresh` false, a turn's own read, 2026-12-14: the parts already fetched, read again from this computer only; the Worker
+  // is asked once, then again only on a change or after a turn: loadAccount below.)
+  let partsKept = null;
+  const readSynced = async (fresh = true) => {
     if (!acctParts) return synced;
     try {
-      const parts = await acctParts.get(), opts = { home: realHome, sync: pluginSyncFor(realHome), localNames: localNames() };
+      const parts = fresh || !partsKept ? (partsKept = await acctParts.get()) : partsKept, opts = { home: realHome, sync: pluginSyncFor(realHome), localNames: localNames() };
       const pre = syncedParts(parts, opts);
       if (pre.unpack.length) await ensurePluginFiles(pre.unpack, zipFetcher(via, fetchFn), { home: syncedHome(realHome), map: (x) => toSyncedPaths(x, realHome), keep: parts && parts.keepData }).catch(() => []);
       synced = syncedParts(parts, { ...opts, readUnpacked: (root) => { try { return readPlugin(realHome, "synced", root).servers; } catch { return {}; } }, readMonitors: (root) => { try { const p = readPlugin(realHome, "synced", root); return { monitors: p.monitors, errors: p.monitorErrors }; } catch { return null; } } });
@@ -786,7 +791,36 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
   const acctSkills = via ? accountSkills(via, fetchFn) : null;
-  const ownerSkillsNow = async () => withLocalOwnerSkills(plugins.ownerSkills, syncedSkills(acctSkills ? await acctSkills.get() : [], pluginSyncFor(realHome), localNames()));
+  let skillsKept = null;
+  const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames()));
+  // THE ACCOUNT'S PLUGINS, CONNECTORS AND SKILLS, LOADED ONCE AND KEPT (2026-12-14; measured in the real app: the three Worker
+  // fetches before every turn took 1.2 to 2.6 s). Claude Code loads them at the session's start and loads them again only on
+  // a change (/reload-plugins once the plugin menu closes, its skill folders watched, an MCP server's list_changed). Here:
+  //  - the runner's first turn loads them (the skills and the plugins' parts at the same time, then the connectors);
+  //  - a turn after that uses the copy kept, and never waits for the Worker, except for a reload the page asked for when you
+  //    changed your plugins, connectors or skills (/state?reload=1), at most RELOAD_WAIT_MS;
+  //  - after each turn they are fetched again in the background, so a change made on another device is picked up;
+  //  - this computer's own plugins, skill files and MCP settings are still read from the disk before each turn, and a local
+  //    server's list_changed refreshes its tools (local-mcp.mjs watch).
+  let acctBusy = null, acctQueued = null, acctChange = null;
+  const loadAccountOnce = async () => {
+    await Promise.all([readSynced(true).catch(() => null), acctSkills ? ownerSkillsNow(true).catch(() => null) : null]);
+    // (The connectors once a turn's own look has read this computer's servers first, so a web one of this computer still hides
+    // the account's at the same address: the first turn's mcp.sync fetches them itself.)
+    if (mcp.accountLoaded()) await mcp.refreshAccount().catch(() => null);
+  };
+  // (One load at a time; a load asked for while one runs starts after it, so what it brings is newer than the ask.)
+  const loadAccount = () => {
+    if (!acctBusy) { acctBusy = loadAccountOnce().finally(() => { acctBusy = null; }); return acctBusy; }
+    if (!acctQueued) acctQueued = acctBusy.catch(() => null).then(() => { acctQueued = null; return loadAccount(); });
+    return acctQueued;
+  };
+  let acctLoaded = false;
+  const accountForTurn = async () => {
+    if (!acctLoaded) { await loadAccount(); acctLoaded = true; return; }
+    if (acctChange) await withinMs(acctChange, RELOAD_WAIT_MS);
+  };
+  const accountChanged = () => { const p = loadAccount().catch(() => null); acctChange = p; p.then(() => { if (acctChange === p) acctChange = null; }); acctLoaded = true; return p; };
   // (The wake's look, every wakeMs, for the chats this runner started a turn for: noteWake below.)
   let wakeTimer = null;
   if (typeof wake === "function") {
@@ -825,7 +859,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
     return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
   }
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}) });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full",
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },
@@ -857,6 +891,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       }
       if (p === "/plan") return planCall({ memRoot: roots.memRoot, env: cmdEnv, platform }, body);
       if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
+      // (YOUR PLUGINS, CONNECTORS OR SKILLS CHANGED on Coder's pages, 2026-12-14: the page says so, and the account's part is
+      // loaded again now, in the background; the next turn uses it. Asked as /state?reload=1, which every installed desktop
+      // app passes on.)
+      if (p === "/state" && /[?&]reload=1(?:&|$)/.test(String(path || ""))) { accountChanged(); return { status: 200, body: { ok: true, reloading: true } }; }
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
       if (p === "/files" || (p === "/state" && /[?&]files=1(?:&|$)/.test(String(path || "")))) return { status: 200, body: { ok: true, ...localFileList(real, { env: cmdEnv }) } };
@@ -906,13 +944,15 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       if (p === "/turn" && body && typeof body === "object") {
         const now = userSettings(realHome), mine = userInstructions(realHome);
         // (The person's plugins and MCP servers, as they are now: their tools, notes and failures go with the turn.)
+        // (The account's part as loaded and kept, not fetched again before the turn: accountForTurn.)
         readPlugins();
-        await readSynced();
+        await accountForTurn();
+        await readSynced(false);
         // (Folder trust for the folder's connector approvals and headersHelper: "Trust this folder's settings", 2026-12-09.)
         mcp.setTrusted(!!(body.rules && body.rules.trust === true));
-        await mcp.sync().catch(() => null);
+        await mcp.sync({ account: false }).catch(() => null);
         const acct = mcp.account() || {};
-        const ownSkills = await ownerSkillsNow();
+        const ownSkills = await ownerSkillsNow(false);
         info.bypass = bypassAllowed(body.allowBypass, now);
         // (The chat's own scratch folder, there before its first command: coder-tools.mjs SCRATCH. Cleared by a restart of the
         // computer or its own tidy-up, so made again each turn.)

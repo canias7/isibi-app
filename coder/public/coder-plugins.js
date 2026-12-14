@@ -10,7 +10,7 @@
  */
 (function () {
   'use strict';
-  let X = null; // { call, esc, project(), draw(), running(), events(), showConnectors() }
+  let X = null; // { call, accountChanged(), esc, project(), draw(), running(), events(), showConnectors() }
   // (The desktop app's bridge, for this computer's switch per account plugin; none in a browser.)
   const HERE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local && typeof window.gofartherDesktop.local.pluginSync === 'function' ? window.gofartherDesktop.local : null;
   const st = { installed: null, done: {}, said: {}, skills: {}, roleSent: {}, roleOther: {}, loading: false };
@@ -375,7 +375,7 @@
       }; });
       box.querySelectorAll('[data-pp-here]').forEach((b) => { b.onchange = async () => {
         const n = b.dataset.ppHere; b.disabled = true;
-        try { v.sync = await HERE.setPluginSync({ name: n, on: b.checked }); v.note = n + '@synced is ' + (b.checked ? 'on' : 'off') + ' in chats on this computer.'; }
+        try { v.sync = await HERE.setPluginSync({ name: n, on: b.checked }); v.note = n + '@synced is ' + (b.checked ? 'on' : 'off') + ' in chats on this computer.'; if (X.accountChanged) X.accountChanged(); }
         catch (e) { v.note = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'That did not work. Try again.'; }
         paint();
       }; });

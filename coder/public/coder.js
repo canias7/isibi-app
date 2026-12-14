@@ -327,7 +327,27 @@
   // device, or a session without the proof) ends the session on this page and
   // goes back to sign-in. A token refused as old gets one fresh token and one
   // more try, never more; other refusals (like "Connect GitHub again") stay as they are.
-  async function call(path, init, again) {
+  // YOUR PLUGINS, CONNECTORS OR SKILLS CHANGED (2026-12-14; the reference app loads them again once its plugin menu closes,
+  // /reload-plugins): a local chat's runner keeps them loaded rather than asking Coder's server before every message, so a
+  // change saved here is told to the runners on this computer (/state?reload=1), which load them again in the background.
+  // Each chat's runner is asked; one that is not running answers "not running" and starts nothing.
+  let acctTold = 0;
+  function localAccountChanged() {
+    if (!DESKTOP_LOCAL || GLOOPY) return;
+    clearTimeout(acctTold);
+    acctTold = setTimeout(() => {
+      const ids = (S.projects || []).filter((x) => x && x.where === 'local' && localHere(x)).map((x) => x.id);
+      if (S.project && S.project.where === 'local' && localHere(S.project) && !ids.includes(S.project.id)) ids.push(S.project.id);
+      for (const id of ids.slice(0, 60)) ltCall(id, 'GET', '/state?reload=1&project=' + encodeURIComponent(id)).catch(() => null);
+    }, 300);
+  }
+  async function call(path, init, again, told) {
+    // (A change saved to your plugins, connectors or skills: localAccountChanged, once it went through.)
+    if (!told && init && init.method && init.method !== 'GET' && /^\/(plugins|owner-skills|connectors)(?:[/?]|$)/.test(String(path || ''))) {
+      const r = await call(path, init, again, true);
+      if (r && r.status >= 200 && r.status < 300) localAccountChanged();
+      return r;
+    }
     // A LOCAL CHAT's cards, mode and queue go to its runner through the desktop app, never to Coder's server (2026-11-30).
     const lm = /^\/projects\/([^/?]+)\/(answer|mode|queue|unqueue|go)(?:\?|$)/.exec(path);
     if (lm && S.project && S.project.where === 'local' && S.project.id === decodeURIComponent(lm[1])) {
@@ -393,7 +413,7 @@
     if (r.status === 401 && (data.signin === true || data.error === 'sign in first')) {
       if (data.signin !== true && !again) {
         const fresh = await window.Auth.refresh(token);
-        if (fresh && fresh.access_token !== token) return call(path, init, true);
+        if (fresh && fresh.access_token !== token) return call(path, init, true, told);
         // THE RENEWAL ONLY FAILED FOR NOW (no network, Supabase busy or down): the
         // session is kept and this call says so. Only a session the Worker said has
         // ended (auth.js has then forgotten it) goes back to sign-in (the audit,
@@ -1593,7 +1613,7 @@
     // the desktop app only, saved in ~/.coder/settings.json. All of them, then one switch per plugin on the account.
     let psync = null, psyncList = null;
     const plugSyncSet = async (change) => {
-      try { psync = await DESKTOP_LOCAL.setPluginSync(change); note = 'Saved on this computer. New messages use it.'; err = ''; }
+      try { psync = await DESKTOP_LOCAL.setPluginSync(change); note = 'Saved on this computer. New messages use it.'; err = ''; localAccountChanged(); }
       catch (e) { err = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'Not saved. Try again.'; note = ''; }
       paint();
     };
@@ -12175,6 +12195,7 @@
         // (THE TURN ENDS ON SCREEN AS THE ANSWER COMES, live test 2026-12-12: Stop and the timer stayed 5 to 7 seconds after the
         // answer and its summary showed, while the runner saved and ran its end-of-turn work. Its `answered`, or the done step
         // itself, ends the turn's look now; the turn's record still ends with its result, ltEnd.)
+        run.suggesting = st.suggesting === true || !!(st.result && st.result.suggesting === true);
         const answeredNow = !!(st.answered || fresh.some((e) => e && e.type === 'done' && !e.agent));
         if (answeredNow && !run.answered) { run.answered = true; if (on && S.running) { S.running = false; S.drafting = null; draw(); } }
         if (on && !onlyDraft && (fresh.length || !!dWas !== !!dNow)) draw();
@@ -12340,8 +12361,28 @@
     if (LT.get(run.id) !== run) return Promise.resolve();
     LT.delete(run.id); clearTimeout(run.timer);
     const done = ltEnd0(run, result).catch(() => {}).finally(() => { if (LT_ENDING.get(run.id) === done) LT_ENDING.delete(run.id); });
+    // (Started once ltEnd0 has shown the chat idle, which it does before anything it waits for.)
+    if (result && run.suggesting) ltSuggestWatch(run.id, run.next);
     LT_ENDING.set(run.id, done);
     return done;
+  }
+  // THE NEXT-MESSAGE SUGGESTION, AFTER THE TURN (2026-12-14; the reference app's "a short background request" after it
+  // responds; "Start typing to dismiss it"): the runner ends the turn without waiting for it, so the chat is idle and a
+  // message can go out at once. It is looked for here once the turn ended, and shown in the box when it comes, only while this
+  // chat is on screen, idle, and the box is empty; a message sent meanwhile cuts it off on the runner. Never saved.
+  const LT_SUGGEST_MS = 20_000;
+  const ltSuggestWanted = (id) => !GLOOPY && !S.suggestOff && ltOn(id) && !S.running && !S.sending && !LT.has(id) && !LT_SENDING.has(id) && !(S.draft || '');
+  async function ltSuggestWatch(id, since) {
+    const until = Date.now() + LT_SUGGEST_MS;
+    while (Date.now() < until && ltSuggestWanted(id)) {
+      const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=' + since + '&wait=4000').catch(() => null);
+      const st = r && r.status === 200 ? r.body : null;
+      if (!st || !Array.isArray(st.events) || st.running) return;
+      const e = st.events.find((x) => x && x.type === 'suggest' && typeof x.text === 'string' && x.text.trim());
+      if (e) { if (ltSuggestWanted(id)) { S.events = S.events.concat([{ ...e, local: true }]); draw(); } return; }
+      if (!st.suggesting) return;
+      since = Math.max(since, Number(st.next) || since);
+    }
   }
   async function ltEnd0(run, result) {
     const on = ltOn(run.id), p = on ? S.project : run.p;
@@ -15730,7 +15771,7 @@
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
-  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, draw: () => draw(), project: () => S.project, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage() });
+  if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, accountChanged: () => localAccountChanged(), draw: () => draw(), project: () => S.project, events: () => S.events || [], connectors: (o) => showConnectors(o.note || '', o), chat: () => skillsPage() });
   return view;
   }
   window.CoderView = makeView('coder');

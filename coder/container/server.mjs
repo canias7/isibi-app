@@ -5869,6 +5869,13 @@ export function modelTarget(x) {
   return { url: u.href, headers: { "x-coder-chat": chat, "x-coder-turn": String(turn), "x-coder-until": until, "x-coder-model": pass } };
 }
 
+/** A finished turn's next-message suggestion still on its way, dropped: its request aborted, and nothing shown. */
+export function suggestDrop(t) {
+  if (!t || !t.suggesting) return;
+  try { t.suggesting.ac.abort(); } catch { /* gone */ }
+  t.suggesting = null;
+}
+
 /** Where this job's steps go, when the Worker sent a valid one: an https address, the chat, the turn and the pass. */
 export function liveTarget(x) {
   if (!x || typeof x !== "object") return null;
@@ -6471,7 +6478,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -6652,6 +6659,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // first answer was lost on the way (it is then sent once more); the turn already running is that start's own.
     const start = typeof body.start === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.start) ? body.start : "";
     if (cur && cur.running) return start && cur.start === start ? [200, { ok: true, again: true }] : [409, { error: "busy" }];
+    // (The last turn's suggestion still on its way: dropped, its request cut, so it never delays this turn or shows after it.)
+    suggestDrop(cur);
     // (A paused turn taken up again: its record and the owner's answer must be one Coder can take up. coder-park.mjs.)
     const takeUp = body.resume === undefined ? null : resumeFrom(body.resume);
     if (body.resume !== undefined && !takeUp) return [400, { error: "bad resume" }];
@@ -8283,6 +8292,18 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // ~12 s more while the next-message suggestion was asked for; Claude Code makes it "a short background request"):
         // once Coder's answer is out, the page is told the job has answered, and the suggestion comes after it.
         emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (e && e.type === "done" && !gloopy) t.answerDone = true; },
+        // THE NEXT-MESSAGE SUGGESTION IN THE BACKGROUND (2026-12-14; Claude Code's "a short background request" after it responds):
+        // in a local chat the turn ends without waiting for it. It is made here and, when it comes, added to the ended turn's
+        // steps, where the page looks for it (/state `suggesting`). A new turn of this chat cuts it off (its request aborted)
+        // and it is never shown then: suggestDrop.
+        ...(LOCAL && !gloopy ? { suggestLater: (make) => {
+          const job = { ac: new AbortController() };
+          t.suggesting = job;
+          Promise.resolve().then(() => make(job.ac.signal)).catch(() => "").then((text) => {
+            if (t.suggesting === job) t.suggesting = null;
+            if (!job.ac.signal.aborted && typeof text === "string" && text && turns.get(project) === t) t.events.push({ at: Date.now(), type: "suggest", text });
+          });
+        } } : {}),
         // Gloopy's browser, through this service (its own user); the sign-in's filling is never the AI's.
         ...(files ? { files } : {}),
         ...(gloopy ? { writes: t.writes } : {}),
@@ -8363,7 +8384,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             if (t.writes) t.writes.check = null;
             t.ended = Date.now();
             t.running = false; t.drafting = null;
+            // (The suggestion still coming says so with the result, so the page goes on looking for it after the turn.)
+            if (t.suggesting && t.result) t.result.suggesting = true;
             if (!gloopy) idleSoon(project, t);
+            // (Told to whoever made this app, after the turn: a local runner refreshes the account's plugins, connectors and
+            // skills in the background then, never before a turn. coder-local.mjs. 2026-12-14.)
+            if (typeof onTurnEnd === "function") { try { onTurnEnd(project); } catch { /* theirs */ } }
           }
         });
     };
@@ -8587,13 +8613,18 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // A LOOK THAT WAITS FOR NEWS (2026-11-17, the live stream like Claude Code's): with `wait` (ms, at most 25 s), a running
         // job with nothing new is answered as soon as it has a new step, its end or its answer, not at once.
         const waitMs = Math.min(25_000, Math.max(0, Number(url.searchParams.get("wait")) || 0));
+        // (A finished turn whose suggestion is still coming, `suggesting`: the look waits for it the same way.)
+        if (waitMs && !t.running && t.suggesting && t.events.length <= since) {
+          const until = Date.now() + waitMs;
+          while (Date.now() < until && t.suggesting && t.events.length <= since) await new Promise((ok) => setTimeout(ok, 100));
+        }
         if (waitMs && t.running && !t.result && !t.answerDone && t.events.length <= since) {
           const until = Date.now() + waitMs, prog = t.progress && t.progress.at, draft = t.drafting && t.drafting.at;
           while (Date.now() < until && t.running && !t.result && !t.answerDone && t.events.length <= since && (t.progress && t.progress.at) === prog && (t.drafting && t.drafting.at) === draft && !(t.asking)) await new Promise((ok) => setTimeout(ok, 100));
         }
         // (`asking`: the card a step waits on now, for Coder's Worker before it makes an environment card's change: A5.)
         // (`answered`: the answer's last steps are all sent; the turn is only being tidied up. 2026-11-16.)
-        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
+        return send(200, { running: t.running, started: t.started, ...phaseOf(t), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.suggesting ? { suggesting: true } : {}), ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").

@@ -2452,6 +2452,19 @@ export async function commitTitleFor(ask, usage = null) {
 /** What the suggestion's own request asks (Claude Code's: "suggest your next prompt based on your conversation history"). */
 export const SUGGEST_ASK = "(Note from Coder's app, not the owner: do not answer or use any tool. Write only the message the owner would most likely send you next, in their voice, under 12 words: a next step of their request or the natural follow-up. If there is no clear next step, write NONE.)";
 export const SUGGEST_WAIT_MS = 15_000;
+/**
+ * SKIPPED WHEN THE PROMPT CACHE IS COLD (Claude Code's interactive-mode docs, "Prompt suggestions": the suggestion "reuses the
+ * conversation's prompt cache" and is skipped when that cache is cold). Measured 2026-12-14 in the real app: twice the
+ * suggestion was a full cache miss, right after a main call that itself missed the cache. The turn's last main call tells:
+ * when less than SUGGEST_CACHE_MIN of its input came from Grok's cache, no suggestion is asked for. A call whose usage does not
+ * say what was cached (`cached` missing) is not taken as cold.
+ */
+export const SUGGEST_CACHE_MIN = 0.5;
+export function suggestCacheCold(u) {
+  if (!u || typeof u !== "object" || typeof u.cached !== "number") return false;
+  const n = Number(u.in) || 0;
+  return n > 0 && u.cached / n < SUGGEST_CACHE_MIN;
+}
 /** One suggestion from its request (`ask`), cleaned: '' when none, too slow, or unusable. */
 export async function nextPromptFor(ask, usage = null) {
   let r = null;
@@ -3104,6 +3117,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const todosNow = async () => { if (!todoState) { try { todoState = readTodos({ todos: ownTodos && deps.todos && typeof deps.todos.load === "function" ? await deps.todos.load() : [] }); } catch { todoState = []; } } return todoState; };
   // (What each model call used: Coder's answers, the checker's, and prompt and agent hooks'.)
   const usage = [];
+  // (The turn's last main model call's usage: whether the prompt cache was warm, for the next-message suggestion. suggestCacheCold.)
+  let lastMainUse = null;
   // THE TURN'S OUTPUT TOKENS, RUNNING (2026-12-11, as Claude Code's "↓ 1.1k tokens"): each model call's usage adds its output
   // tokens (Grok's usage.out, after each call: no streamed counts), and the page is sent the total as a `tokens` event.
   let outTokens = 0;
@@ -6595,7 +6610,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (hookList.length) { const why = scrub(String((e && e.message) || e)).slice(0, 2000); try { await runHooks("StopFailure", stopFailureKind(e), { error: stopFailureKind(e), error_details: why, last_assistant_message: why }); } catch { /* ignored */ } }
       return end("send", { why: String((e && e.message) || e).slice(0, 200) });
     }
-    if (answer && answer !== STOP_SEEN && answer.usage) usage.push(answer.usage);
+    if (answer && answer !== STOP_SEEN && answer.usage) { usage.push(answer.usage); lastMainUse = answer.usage; }
     // (A HELPER'S TOKENS, live on its card in the chat: each answer's usage, as Claude Code's task row counts tokens. 2026-11-30.)
     if (subagent && answer && answer !== STOP_SEEN && answer.usage) emit({ type: "subusage", in: Number(answer.usage.in) || 0, out: Number(answer.usage.out) || 0 });
     reactiveTried = false;
@@ -6835,9 +6850,17 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // reuses the conversation's prompt cache"): after the answer is shown, one short request with the chat as it is (same
       // instructions, tools and messages, so the cache holds), asking only for the line. None in plan mode, from GitHub, or
       // for Gloopy; a slow or failed one just leaves no suggestion.
-      if (suggest && who === "Coder" && !github && mode !== "plan" && typeof deps.send === "function") {
-        const next = await nextPromptFor(() => deps.send({ model, ...(effort ? { effort } : {}), webSearch: false, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(convo), { role: "user", appNote: true, content: SUGGEST_ASK }], tools: lastTools || roundTools(modeNow(), null).sending.tools, tool_choice: "none" }), usage);
-        if (next) emit({ type: "suggest", text: scrub(next) });
+      // IN THE BACKGROUND, AFTER THE TURN (2026-12-14, measured in the real app: the turn stayed busy 3 to 11.5 s on it): with
+      // `deps.suggestLater` (a local chat's runner), the request is built now, from the chat as it is, and handed over; the
+      // turn ends at once and the suggestion is shown when it comes, unless a new message went first (the runner drops it).
+      // Not asked for when the cache is cold: suggestCacheCold.
+      if (suggest && who === "Coder" && !github && mode !== "plan" && typeof deps.send === "function" && !suggestCacheCold(lastMainUse)) {
+        const sugReq = { model, ...(effort ? { effort } : {}), webSearch: false, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(convo), { role: "user", appNote: true, content: SUGGEST_ASK }], tools: lastTools || roundTools(modeNow(), null).sending.tools, tool_choice: "none" };
+        if (typeof deps.suggestLater === "function") deps.suggestLater((signal) => nextPromptFor(() => deps.send({ ...sugReq, ...(signal ? { signal } : {}) })).then((next) => (next ? scrub(next) : "")));
+        else {
+          const next = await nextPromptFor(() => deps.send(sugReq), usage);
+          if (next) emit({ type: "suggest", text: scrub(next) });
+        }
       }
       return end("done", { summary: scrub(sg.text).slice(0, 4000), ...(commitTitle ? { commitTitle: scrub(commitTitle) } : {}) });
     }

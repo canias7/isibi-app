@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Two speed fixes: the suggestion no longer holds the chat, and plugins aren't fetched before every message
+
+Both as you approved, done the way Claude Code does them. Branch `helper-speed-1214` (not merged, not deployed).
+
+- **The grey next-message suggestion comes after the turn, not inside it.** Before, the chat stayed busy for 3 to 11.5
+  seconds after each answer while Coder asked Grok for the suggestion. Now the chat is idle as soon as the answer shows
+  and you can send right away. The suggestion appears in the box when it arrives, but only if you haven't started typing
+  or sent something; a message sent meanwhile cancels it, so it never slows the next turn.
+- **No suggestion when Grok's cache is cold.** If less than half of the last answer's input came from Grok's cache, no
+  suggestion is asked for (Claude Code skips it then too). This cuts the costly cache-miss suggestions.
+- **The switch you already had still works.** Settings, General, "Prompt suggestions": off means no suggestion request at
+  all. Nothing new was added to Settings.
+- **Plugins, connectors and skills are loaded once per chat, not before every message.** Before, each message waited
+  1.2 to 2.6 seconds while the computer fetched them from Coder's server. Now the first message loads them and later
+  messages use that copy. When you add or change a plugin, connector or skill on Coder's pages, the open chats on this
+  computer are told and load them again straight away. After each turn they are also refreshed quietly in the
+  background, so a change made on another device is picked up. Skill files and plugins on this computer are still read
+  fresh before each message, and a connector on this computer that says its tools changed is refreshed at once.
+- **Different from Claude Code:** an account connector (from Coder's Settings) has no way to tell this computer its tools
+  changed, so that one is picked up by the refresh after the next turn instead.
+- Tests: `coder/test/speed-1214.test.mjs` (the real local runner with a pretend Grok, and the page).
+
 ## 2026-12-14: Commands that reach outside the chat's folder ask, however they are written
 
 The four holes left after this morning's ~ fix, all closed as you approved. Branch `helper-holes-1214` (not merged, not
