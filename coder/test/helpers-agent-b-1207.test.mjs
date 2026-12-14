@@ -174,7 +174,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 const ORIGIN = "https://gofarther.test";
 
-async function openChat(browser, { project, events, background = [], state = null, settings = { prefs: {} } }) {
+async function openChat(browser, { project, events, background = [], state = null, settings = { prefs: {} }, clock = false }) {
   const posts = [];
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 820 }, deviceScaleFactor: 2, serviceWorkers: "block" });
   const page = await ctx.newPage();
@@ -205,6 +205,9 @@ async function openChat(browser, { project, events, background = [], state = nul
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
+  // (clock: the page's own clock and timers are the test's to move, so a wait of 3 seconds is exact and takes no time. It runs
+  // as usual until the test stops it.)
+  if (clock) await page.clock.install();
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
   return { page, posts, errors };
 }
@@ -280,45 +283,56 @@ test("AB12 browser: /context lists the custom helpers by source; /doctor's warni
 });
 
 test("AB13 browser: Ctrl+X Ctrl+K once says what it will stop; again within 3 seconds stops every running helper", skip, async () => {
+  // WHY THIS TEST USED TO FAIL NOW AND THEN (2026-12-14; it failed three live deploys, each time after about 33.6 seconds). The
+  // page had the fault, not the test: the "Press … again" line was not part of the chat's markup, so any redraw took it off the
+  // page, while the first chord still counted for its 3 seconds. A chat that has just opened loads its schedules and redraws,
+  // and when that landed just after the first chord, the line was gone: the test took that for the 3 seconds having run out,
+  // pressed again, the page stopped the helpers at once, and the test waited 30 seconds for a question that never came. The
+  // page now keeps the line through a redraw (keyHintKept). The test checks that, and moves the page's clock itself, so
+  // "within 3 seconds" and "after 3 seconds" are exact however slow the machine is. Nothing is pressed again "until it works".
   const at = Date.now();
   const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at };
   const background = [{ id: "h1", desc: "Check the payment tests", helper: "agent", at: at - 120000 }, { id: "h2", desc: "Review the TODOs", helper: "agent", at: at - 60000 }, { id: "job1", desc: "npm run dev", at }];
+  const ASK = "Press Ctrl+X Ctrl+K again to stop 2 running background helpers and Coder’s replies to page comments in this chat.";
   const browser = await chromium.launch();
   try {
-    const { page, posts, errors } = await openChat(browser, { project, events: [{ type: "user", text: "hi", at }, { type: "text", text: "Two helpers are working.", at }], background });
-    await page.waitForFunction(() => /3 running tasks/.test(document.body.textContent));
-    // (Under load the first chord can land before the page listens: press it again until the hint shows, up to 5 times.)
+    const { page, posts, errors } = await openChat(browser, { project, events: [{ type: "user", text: "hi", at }, { type: "text", text: "Two helpers are working.", at }], background, clock: true });
     const hint = page.locator(".cd-keyhint");
-    // (Never press again once a hint is showing: a late hint plus a second chord would stop the helpers.)
-    for (let k = 0; k < 5; k++) {
-      if (await hint.count()) break;
-      await page.keyboard.press("Control+x");
-      await page.keyboard.press("Control+k");
-      if (await hint.waitFor({ timeout: 4000 }).then(() => true, () => false)) break;
-    }
+    const hintText = () => page.evaluate(() => (document.querySelector(".cd-keyhint") || {}).textContent || "");
+    const stopsSent = () => posts.filter((p) => p.includes('"id":"h')).length;
+    const chord = async () => { await page.keyboard.press("Control+x"); await page.keyboard.press("Control+k"); };
+    // The chat is drawn with its background tasks, so the chord has something to stop and the page is listening.
+    await page.locator(".cd-bglink", { hasText: "3 running tasks" }).waitFor();
+    // From here the page's time moves only when the test moves it.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    // 1. The first chord asks, and stops nothing.
+    await chord();
     await hint.waitFor();
-    assert.equal(await hint.textContent(), "Press Ctrl+X Ctrl+K again to stop 2 running background helpers and Coder\u2019s replies to page comments in this chat.");
-    assert.equal(posts.filter((p) => p.includes('"id":"h')).length, 0, "nothing stopped on the first press");
+    assert.equal(await hintText(), ASK);
+    assert.equal(stopsSent(), 0, "nothing stopped on the first press");
     await shot(page, "ctrl-x-ctrl-k-confirm");
-    // (CI 47941441315: the screenshot alone can take past the 3-second window, so the next chord only asked again. Let the window
-    // run out on purpose, check that the chord then asks again and stops nothing, and press the second one straight after it.)
-    await hint.waitFor({ state: "detached", timeout: 10000 });
-    // (CI 48944584664: under load the second chord can still land past the 3-second window and only ask again. Each try presses
-    // a chord, waits for the ask, presses again at once, and reads what the line says: an ask means the window ran out, so try again.)
-    let stopped = false;
-    for (let k = 0; k < 5 && !stopped; k++) {
-      await page.keyboard.press("Control+x");
-      await page.keyboard.press("Control+k");
-      await page.waitForFunction(() => /^Press Ctrl\+X Ctrl\+K again to stop 2 running background helpers/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));
-      assert.equal(posts.filter((p) => p.includes('"id":"h')).length, 0, "an asking press stops nothing");
-      await page.keyboard.press("Control+x");
-      await page.keyboard.press("Control+k");
-      const said = await page.waitForFunction(() => { const t = (document.querySelector(".cd-keyhint") || {}).textContent || ""; return /^Stopp/.test(t); }, null, { timeout: 4000 }).then(() => true, () => false);
-      if (said) stopped = true;
-      else await page.locator(".cd-keyhint").waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
-    }
-    assert.ok(stopped, "the second chord stops");
-    await page.waitForFunction(() => /Stopped 2 running background helpers/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));
+    // 2. The line stays through redraws: opening the background tasks panel redraws the chat, and so does closing it.
+    await page.evaluate(() => { document.querySelector(".cd-keyhint").dataset.same = "1"; });
+    await page.locator(".cd-bglink").click();
+    await page.locator("[data-bg-stopall]").first().waitFor();
+    assert.equal(await hint.count(), 1, "the line is still there after a redraw");
+    assert.equal(await hint.getAttribute("data-same"), "1", "and it is the same line, not a new one");
+    assert.equal(await hintText(), ASK);
+    // 3. Just under 3 seconds later the line is still there; just past 3 seconds it is gone, and the first chord no longer counts:
+    //    the next chord asks again and stops nothing.
+    await page.clock.runFor(2900);
+    assert.equal(await hint.count(), 1, "still asking at 2.9 seconds");
+    await page.clock.runFor(200);
+    await hint.waitFor({ state: "detached" });
+    await chord();
+    await hint.waitFor();
+    assert.equal(await hintText(), ASK, "past 3 seconds the chord asks again");
+    assert.equal(stopsSent(), 0, "an asking press stops nothing");
+    // 4. The second chord 2.9 seconds after the question stops the two helpers, and only them.
+    await page.clock.runFor(2900);
+    assert.equal(await hintText(), ASK);
+    await chord();
+    await page.waitForFunction(() => /^Stopped 2 running background helpers/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));
     await page.waitForFunction(() => !/running task/.test(document.body.textContent) || /1 running task/.test(document.body.textContent));
     const stops = posts.filter((p) => p.startsWith("POST /api/coder/projects/c1/background"));
     assert.ok(stops.some((p) => p.includes('"id":"h1"')) && stops.some((p) => p.includes('"id":"h2"')), stops.join("\n"));

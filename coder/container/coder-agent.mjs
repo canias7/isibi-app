@@ -7651,8 +7651,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (emailMark && await emailRefused(c.monitor ? "Monitor" : c.ps ? "PowerShell" : "Bash", c.monitor ? c.monitorArgs : c.args, emailMark, { cwd: where0 || deps.root || "" })) { refuse(accountEmailRefused(c.monitor ? "Monitor" : c.ps ? "PowerShell" : "Bash")); continue; }
         // ASKED FIRST IN EVERY MODE: a command over 10,000 characters, one that writes a protected file (by its name or through
         // a link), or one that writes through a link out of the project.
+        // (Only an Edit rule on a path opens such a write, never Always allow or a rule on the whole of Edit: with Edit on Always
+        // allow, in Auto and Plan it had gone to the checker with no card. `pathOnly`, 2026-12-14.)
         // (A PowerShell command's protected writes: psProtectedAsk, fix 4 of "Yes all 7".)
-        let ask = c.ps ? (command.length > MAX_COMMAND_CHARS ? commandAsk(command, deps, where0) : psProtectedAsk(await psParse(command), deps, psAbs, psPlan, { named: psNamed, command, allowed: (full) => !github && !!fileRuleHit(rulesB.allow, "Edit", full, "allow", { root: deps.root || "/", cwd: where0 || deps.root || "/", home: deps.home || "", real: (p) => realPath(p) }) })) : commandAsk(command, deps, where0, { real: (p) => realPath(p), allowed: (full) => !github && !!fileRuleHit(rulesB.allow, "Edit", full, "allow", { root: deps.root || "/", cwd: where0 || deps.root || "/", home: deps.home || "", real: (p) => realPath(p) }), planFile: planPath() });
+        let ask = c.ps ? (command.length > MAX_COMMAND_CHARS ? commandAsk(command, deps, where0) : psProtectedAsk(await psParse(command), deps, psAbs, psPlan, { named: psNamed, command, allowed: (full) => !github && !!fileRuleHit(rulesB.allow, "Edit", full, "allow", { root: deps.root || "/", cwd: where0 || deps.root || "/", home: deps.home || "", real: (p) => realPath(p), pathOnly: true }) })) : commandAsk(command, deps, where0, { real: (p) => realPath(p), allowed: (full) => !github && !!fileRuleHit(rulesB.allow, "Edit", full, "allow", { root: deps.root || "/", cwd: where0 || deps.root || "/", home: deps.home || "", real: (p) => realPath(p), pathOnly: true }), planFile: planPath() });
         // THE READ BLOCK (Bash docs pass 4: the environment's CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES, Claude Code's
         // permissions.blockReadsOutsideWorkingDirectories): a command that reads outside the project, or can't be traced, is
         // asked about in every mode (Claude Code: they "prompt even in auto mode"; no rule approves one).
@@ -9268,13 +9270,25 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // directories, and then does it; Coder's tools had refused at once, "that path is outside the project", with no card:
         // the spreadsheet's rows 139, 256 and 408, 2026-11-24): the owner's card, then the same call once more with `outside`.
         // Bypass permissions skips the card, as Claude Code's does. Never in Gloopy's runs nor a job from GitHub.
-        if (r && r.code !== 0 && !offered && !github && OUTSIDE_TOOLS.has(c.name) && /^(error: )?that path is outside the project\b/.test(String(r.output || "").trim())) {
-          const where = scrub(visibleChars(String(targetFor(c.name, args) || ""))).slice(0, 300);
+        // A PATH INSIDE THEM THAT LEADS OUT THROUGH A LINK IS THE SAME ASK (owner, 2026-12-14; the tool audit's YELLOW-3: the
+        // tools refused it, "that path leads outside the project", while the same outside file by its own path went through
+        // this card). Claude Code's permissions docs, "Writes through a symlink": such a write "isn't auto-approved in
+        // acceptEdits mode", in auto mode "you're prompted for it instead of the classifier deciding", and "The prompt names
+        // the path the write resolves to"; "Allow rules: apply only when both the requested path and the file it resolves to
+        // match", so only an Edit rule on a path that covers both skips the card, never Always allow or a rule on the whole
+        // tool. A read through such a link goes ahead as the outside read it is.
+        const outErr = r && r.code !== 0 && !offered && !github && OUTSIDE_TOOLS.has(c.name) ? /^(?:error: )?that path (is|leads) outside the project\b/.exec(String(r.output || "").trim()) : null;
+        if (outErr) {
+          const fullAt = String(targetFor(c.name, args) || "");
+          const where = scrub(visibleChars(fullAt)).slice(0, 300);
+          const lands = outErr[1] === "leads" ? leadsTo(fullAt, workdirs, (x) => realPath(x)) : "";
+          const landsAt = lands && lands !== fullAt ? scrub(visibleChars(lands)).slice(0, 300) : "";
+          const ruleOk = !!landsAt && !!fileRuleHit((ownRules && ownRules.allow) || [], "Edit", fullAt, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), roots: workdirs.slice(1), pathOnly: true });
           // (READS RUN WITH NO CARD, owner 2026-12-09, as the reference desktop app does: read, grep and glob outside the working
           // folders go ahead; the read block above and Read deny rules still refuse first. Writes and edits still ask.)
-          let ok = modeNow() === "bypassPermissions" || netOk || !OUTSIDE_EDITS.has(c.name);
+          let ok = modeNow() === "bypassPermissions" || netOk || !OUTSIDE_EDITS.has(c.name) || ruleOk;
           if (!ok) {
-            const card = { tool: c.name, id: c.id, path: where, why: outsideWhy(c.name, where), told: outsideTold(c.name, where) };
+            const card = { tool: c.name, id: c.id, path: where, why: landsAt ? linkOutWhy(where, landsAt) : outsideWhy(c.name, where), told: outsideTold(c.name, where) };
             const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
             if (!a) { emit({ type: "result", id: c.id, code: -1, ran: false, output: card.told }); reply(card.told); continue; }
             const o = answerOutcome(a);

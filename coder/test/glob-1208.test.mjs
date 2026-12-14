@@ -73,7 +73,7 @@ test("G3b a network path asks the owner on the outside card before the search ru
   assert.match(src, /if \(networkPathOf\(x\.name, args\) \|\| networkPath\(targetFor\(x\.name, args\)\)\) return;/, "never started early");
   // (2026-12-09: reads outside the working folders no longer ask at all; writes and edits still do. A network path was
   // already asked above, so its read is not asked twice.)
-  assert.match(src, /let ok = modeNow\(\) === "bypassPermissions" \|\| netOk \|\| !OUTSIDE_EDITS\.has\(c\.name\);/, "one card, not two");
+  assert.match(src, /let ok = modeNow\(\) === "bypassPermissions" \|\| netOk \|\| !OUTSIDE_EDITS\.has\(c\.name\) \|\| ruleOk;/, "one card, not two");
 });
 
 test("G4 the allow-rule way back is gone (the Tools page switch replaced it, 2026-12-08); a helper agent keeps them when its tools list names them without Bash", () => {

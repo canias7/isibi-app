@@ -31,7 +31,7 @@ test("the tools: agent, list_agents, workflow and subagent_handback upfront; sen
   assert.ok(TS.DEFERRED_TOOLS.includes("send_message"));
   for (const n of ["agent", "subagent_handback", "list_agents", "workflow"]) assert.ok(!TS.DEFERRED_TOOLS.includes(n), n + " is upfront");
   assert.deepEqual(["agent", "subagent_handback", "list_agents", "send_message", "workflow"].map((n) => H.ccTool(n)), ["Agent", "SubagentHandback", "ListAgents", "SendMessage", "Workflow"]);
-  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) assert.match(t.function.description, /at most 20 subagents run at the same time and more wait their turn, with no limit on how many in all/);
+  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) assert.match(t.function.description, /at most 20 subagents run at the same time: at that limit one more agent call fails with "Concurrent subagent limit reached", that agent is not started and not queued, and the call is not to be retried until a running agent has finished; there is no limit on how many in all/);
   // (A workflow has its own caps, as Claude Code's: 2026-11-30.)
   assert.match(G.WORKFLOW_TOOL.function.description, /capped at min\(16, available CPUs - 2\) per workflow.*capped at 1000.*at most 4096 items/);
   assert.deepEqual(G.AGENT_TOOL.function.parameters.required, ["description", "prompt"]);
@@ -43,10 +43,16 @@ test("the tools: agent, list_agents, workflow and subagent_handback upfront; sen
 test("the caps: 20 at once by default and no limit in all (2026-12-07); CODER_MAX_SUBAGENTS_AT_ONCE changes the first", async () => {
   assert.deepEqual(G.subagentCaps({}), { atOnce: 20, total: Infinity });
   assert.deepEqual(G.subagentCaps({ CODER_MAX_SUBAGENTS_AT_ONCE: "2", CODER_MAX_SUBAGENTS_TOTAL: "4" }), { atOnce: 2, total: Infinity });
-  const b = G.subagentBudget({ atOnce: 3, total: Infinity });
+  // (2026-12-14: helpers past the limit are refused, not queued (test/agent-limit-1214.test.mjs), so the helpers' budget no
+  // longer holds a run back; the queue this test pinned is now only a workflow's.)
+  const b = G.workflowBudget({ atOnce: 3, total: Infinity });
   let running = 0, peak = 0;
   await Promise.all(Array.from({ length: 8 }, () => b.run(async () => { running++; peak = Math.max(peak, running); await new Promise((r) => setTimeout(r, 5)); running--; })));
-  assert.equal(peak, 3, "never more than 3 at once");
+  assert.equal(peak, 3, "a workflow: never more than 3 at once");
+  const h = G.subagentBudget({ atOnce: 3, total: Infinity });
+  const free = [h.hold(), h.hold(), h.hold()];
+  assert.equal(h.full(), true); free[0](); free[0]();
+  assert.equal(h.running, 2); assert.equal(h.full(), false);
 });
 
 test("agent runs a subagent on Coder's loop with the chat's model and effort and its own tools; its subagent_handback is the call's answer; send_message resumes it with its history; list_agents lists it", async () => {
@@ -70,7 +76,7 @@ test("agent runs a subagent on Coder's loop with the chat's model and effort and
   assert.match(aid, /^a[0-9a-f]{16}$/);
   assert.ok(toolAnswer(r, "a1").startsWith("It is loaded in src/config.js.\n\nagentId: " + aid + " (name: finder) · completed"));
   assert.ok(toolAnswer(r, "l1").includes("- " + aid + " (finder) · Explore · completed · Find the config"));
-  assert.match(toolAnswer(r, "l1"), /Subagents in this job: 1 started, no limit in all \(at most 20 at once/);
+  assert.match(toolAnswer(r, "l1"), /Subagents in this job: 1 started, no limit in all \(at most 20 running at once, 0 running now; one more than that is refused, not queued\)/);
   assert.match(toolAnswer(r, "s1"), /^It is saved in src\/save\.js\./);
   const subs = seen.filter((s) => s.sub);
   assert.equal(subs.length, 2);
