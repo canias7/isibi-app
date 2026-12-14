@@ -124,10 +124,14 @@ test("CD410 the gate refuses a local address in every network setting, Full too,
 
 test("CD411 Accept edits is Claude Code's cloud \"default\" for commands (its permission-modes docs: \"Accept edits corresponds to `default` mode: cloud sessions pre-approve file edits regardless of mode … Cloud sessions still honor `defaultMode: \\\"acceptEdits\\\"` from settings\"): a command that changes files asks, unless the repository's settings say acceptEdits; their defaultMode \"plan\" starts a new chat in Plan, \"auto\" is not taken from a project", async () => {
   const at = (c, extra = {}, rules = R("allow", [])) => P.bashDecision(c, { mode: "acceptEdits", rules, cwd: ROOT, workdirs: [ROOT], ...extra });
-  for (const c of ["mkdir build", "touch notes.md", "rm old.txt", "rmdir empty", "cp a.txt b.txt", "mv a.txt b.txt", "sed -i 's/a/b/' x.txt", "echo hi > notes.md"]) {
+  for (const c of ["mkdir build", "touch notes.md", "rm old.txt", "rmdir empty", "cp a.txt b.txt", "sed -i 's/a/b/' x.txt", "echo hi > notes.md"]) {
     assert.equal(at(c, { byCommand: false }).verdict, "ask", c + ": cloud default");
     assert.equal(at(c).verdict, "allow", c + ": the repository's acceptEdits");
   }
+  // (mv was in the list above; it asks either way since 2026-12-14, as Claude Code 2.1.340: "Changed accept edits mode to
+  // ask before every `mv`".)
+  assert.equal(at("mv a.txt b.txt", { byCommand: false }).verdict, "ask", "mv: cloud default");
+  assert.equal(at("mv a.txt b.txt").verdict, "ask", "mv: the repository's acceptEdits asks too");
   assert.equal(at("echo hi | tee notes.md", { byCommand: false }).verdict, "ask", "tee: asked either way (no file command of acceptEdits)");
   for (const c of ["ls", "git status", "cat README.md", "grep -r TODO ."]) assert.equal(at(c, { byCommand: false }).verdict, "allow", c + ": only reads");
   // (A redirection inside the project asks in Claude Code's "default" whatever rule matches, its RZt: "… needs approval. The

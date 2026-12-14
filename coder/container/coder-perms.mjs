@@ -2302,7 +2302,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   }
   // EACH COMMAND: read-only, one of Accept edits' file commands on the project's files, or allowed by a rule.
   let gitAfterCd = false;
-  const parts = [];
+  const parts = [], mvParts = new Set(), pageBash = pageAllows(rules, "Bash");
   for (const c of read.cmds) {
     if (c.ranBy === "xargs" && commandReadOnly({ words: c.words })) continue;
     const prog = c.words.length ? (readWords(c.words) || [])[0] : null;
@@ -2331,6 +2331,11 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     // JJo), so an allow rule for the command never approves a path outside the project, one worked out when it runs, a
     // ~user, or a write in a command that also changes folder (Bash docs pass 9: with Bash(touch *), `touch /etc/x` ran).
     const fc = fileCommandTargets(c, c.dir === undefined || c.dir === false ? cwd : c.dir);
+    // (mv ASKS EACH TIME, the owner, 2026-12-14, as Claude Code since 2.1.340: "Changed accept edits mode to ask before every
+    // mv; headless, background and scheduled runs in that mode now need an allow rule such as Bash(mv *)". Not one of Accept
+    // edits' own any more, nor the Permissions page's Always allow for Bash; a rule the owner wrote still approves it.)
+    const mv = !!fc && (uname || name) === "mv";
+    if (mv) mvParts.add(c);
     if (fc) {
       if (cdCompound) {
         // (rm and rmdir: Claude Code's removal check follows the cd and names a protected file first, as seen in 2.1.322
@@ -2349,7 +2354,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
       if (fc.sure) {
         const bare = fc.paths.map((p) => p.replace(/\/\*$/, "")).filter((p) => !inScratch(p) && !isPlan(p));
         // (Only the scratch folder: Accept edits' own, as inside the project; otherwise a part as any command is.)
-        if (!bare.length && fc.paths.length) { if (editsOk || (ro && !sem)) continue; parts.push(c); continue; }
+        if (!bare.length && fc.paths.length) { if ((editsOk && !mv) || (ro && !sem)) continue; parts.push(c); continue; }
         const ways = bare.map((p) => pathWhy(p));
         // A protected file, by name or through a link, is never approved by a rule (Claude Code: "permissions.allow rules
         // … do not pre-approve protected-path writes"): asked each time.
@@ -2362,7 +2367,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
         const k = ways.findIndex((pw, j) => pw.why && !(pw.why === "outside" && editOk(bare[j])));
         if (k >= 0) { const pw = ways[k]; needFor(c, pw.to ? linkOutWhy(bare[k], pw.to) : pw.why === "outside" ? needsWhy((uname || name) + " in", bare[k], workdirs) : pw.why === "lost" ? "This command changes " + bare[k] + ", a link that can't be followed." : VAR_UNCHECKED); continue; }
         // Inside: Accept edits' own (repository acceptEdits); in Claude Code's "default", asked unless a rule approves it.
-        if (editsOk) continue;
+        if (editsOk && !mv) continue;
         if (!partWhy.has(c) && bare.length && !bare.every((p) => editOk(p))) partWhy.set(c, inWhy((uname || name) + " in", bare.find((p) => !editOk(p)), workdirs));
         else if (bare.length && bare.every((p) => editOk(p))) continue;
       }
@@ -2419,7 +2424,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // (A file a command writes, in Accept edits as Claude Code's cloud "default": asked unless a rule covers the command.)
   for (const c of cloudWrites) if (!parts.includes(c)) parts.push(c);
   // THE PARTS LEFT: each allowed by one of the owner's rules (allowRuleCovers), or the command is asked about.
-  const left = parts.filter((c) => !allowTexts(c).some((t) => allow.some((x) => ruleApproves(c, x, t))));
+  const left = parts.filter((c) => !allowTexts(c).some((t) => allow.some((x) => !(pageBash && x.spec === null && mvParts.has(c)) && ruleApproves(c, x, t))));
   // (A wrapper or a find action that a prefix rule matched but can't approve: Claude Code's own reason.)
   for (const c of left) if (!partWhy.has(c) && exactOnly(c) && allowTexts(c).some((t) => allow.some((x) => x.spec !== null && x.spec.includes("*") && bashSpecMatches(x.spec, t)))) partWhy.set(c, exactWhy(c));
   // (A part asked about only because a word is a variable: Claude Code's "A variable in this command can't be checked before it runs".)

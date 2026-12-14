@@ -692,8 +692,9 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    read-only lists (each command's safe options) and its rules (`Bash(npm test *)`,
    `WebFetch(domain:…)`; deny, then ask, then allow; kept per repository on the
    owner's account, `rulesOf`). Auto runs everything with Coder's own checks; Accept
-   edits runs reads, file edits and `mkdir`/`touch`/`rm`/`rmdir`/`mv`/`cp`/`sed -i`
-   inside the project and asks for any other command, and for a web page that is not
+   edits runs reads, file edits and `mkdir`/`touch`/`rm`/`rmdir`/`cp`/`sed -i`
+   inside the project and asks for any other command (`mv` too, each time, since
+   2026-12-14, as Claude Code 2.1.340; a rule such as `Bash(mv *)` still runs it), and for a web page that is not
    one of Claude Code's pre-approved documentation sites; Plan asks for anything that
    changes something and ends with `exit_plan_mode`. A question is a card the step
    waits on, inside the job (`deps.ask` on the machine, the owner's answer through
@@ -2742,7 +2743,11 @@ of shown as cards; `subagent_handback` ends it with its report; `send_message` r
 it with its whole history. A workflow's script runs in the sandbox as `dev`
 (`coder-tools.mjs workflow_step`), pass after pass, its `agent()` calls run as
 subagents in between; `resumeFromRunId` reuses the calls already done. At most 20
-subagents run at once, more wait their turn (`CODER_MAX_CONCURRENT_SUBAGENTS`); there
+subagents run at once (`CODER_MAX_CONCURRENT_SUBAGENTS`); at that limit one more agent
+call is refused with "Concurrent subagent limit reached", not queued, and Coder is told
+not to retry it until a running one has finished (the owner, 2026-12-14; a resumed
+agent and the owner's `/subtask` fork take a slot without being refused; a workflow's
+`agent()` calls keep their own limit and queue; `test/agent-limit-1214.test.mjs`); there
 is no cap on how many in all, as in the reference (2026-12-07; `CODER_MAX_SUBAGENTS_TOTAL`
 now changes only a workflow's lifetime cap of 1000). Not offered from GitHub.
 The owner's review of 2026-12-07 (`test/agent-owner-1207.test.mjs`):
