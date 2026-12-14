@@ -9,6 +9,44 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: After you say No to an ask, the chat now shows what Claude Code shows (all three pieces)
+
+Your decision today: match Claude Code on what stays in the chat after a No. I matched it from the wording of Claude
+Code's changelog, not from seeing its screen, so the words are theirs and the exact look is my closest reading.
+
+- **The look is the one you approved from the mockups today:** grey lines in the steps' style.
+- **The refused thing stays, marked as not run.** A command you said No to reads "Run rm notes.txt **· Not run ·
+  rejected**" (the command itself, so you see what was refused). A file write or edit reads "Write new.txt **·
+  Rejected**". A plan you did not approve leaves one line, "Plan **· Rejected**". A question you skipped reads
+  **"Declined"** (it said "Skipped"). All in faint grey, not the red ✕ of an error. Before: a red "✕ not run" with "you
+  said no." beside it, and nothing at all for a plan.
+- **A rejected write or edit has a short preview** of what it was going to write, folded shut until you click its row
+  and labelled "not written": the first 8 lines, with "Show N more lines" for the rest. An edit shows the lines taken
+  out and added.
+- **"Interrupted · What should Coder do instead?"** shows under the turn a No ended. Clicking the hint puts the cursor
+  in the normal message box. It is saved with the chat, so it is there after a reload. Once you send the next message
+  the hint goes and "Interrupted" stays (my reading of their fix "the hint showing on the Interrupted row after sending
+  queued messages").
+- **Still no closing words from Grok after a plain No.** Your 2026-11-14 decision stands: the runner only adds one small
+  mark to the chat's record, and asks Grok nothing more (checked: one request to the model, not two).
+- **"No, and tell Coder…" with words** goes on as before: the step reads "Rejected" (or "Not run · rejected") with your
+  words beside it, Coder answers, and there is no Interrupted row, because the turn was not interrupted.
+- **An ask with no step of its own** (Use Pages, a connector): one line in the same style, "Use Pages · Not run ·
+  rejected". It replaces yesterday's three-line "Coder asks Use Pages … Denied". One mark per No, never two.
+- **Not shown** for a turn cut off by a reload or by quitting, for Stop (it keeps "Stopped."), for a hook's No, or for
+  an ask nobody answered.
+- **Left alone, because they are not you saying No:** a hook's No ("denied by hook"), a tool set to Never, Plan mode's
+  refusals, Coder's own safety checks, auto mode's blocks, a site the sandbox asked about, and a connector's own
+  question (it already says "Declined"). Gloopy is untouched.
+- **Where Coder still differs, kept as it was:** a plan you reject with no note does not end the turn (your 2026-12-04
+  decision: Coder keeps planning), and a skipped question does not end it either. Chats from before today have the new
+  words on their steps but no "Interrupted" row, because that mark was not in their record.
+- The phone's Remote Control view shows the same Interrupted row. Its simple step lines ("Ran …") are as before.
+- Tests: `coder/test/denyrow-1214.test.mjs` (11; all 11 fail on the code before this change). Older tests that pinned the old
+  words were updated to the new ones (askdeny-1213, askuser, qline-1211, frontend-audit).
+- Screenshot: `docs/screens/2026-12-14-rejected-write.png`. Not deployed, not merged: on the branch
+  `helper-denyrow-1214`, waiting for your look at the screenshots.
+
 ## 2026-12-13: "Yes was clicked and the turn ended with nothing": what really happened, and a Deny now leaves a line
 
 In today's test of the desktop app, a turn seemed to end by itself after Yes was clicked on an ask, and the next turn showed

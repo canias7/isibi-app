@@ -68,7 +68,8 @@ test("AD1 the real runner: Yes on \"Use Pages\" goes on to the tool and the answ
   const no = runner("no");
   assert.equal(no.error, "");
   const tail = no.events.slice(no.events.findIndex((e) => e.type === "user") + 1).map((e) => e.type);
-  assert.deepEqual(tail, ["permission", "permanswer"], "after No: no step, no result, no answer");
+  // (2026-12-14, denyrow-1214: and the runner's mark of the turn the No ended, which the page draws as "Interrupted".)
+  assert.deepEqual(tail, ["permission", "permanswer", "interrupted"], "after No: no step, no result, no answer");
   assert.equal(no.events.find((e) => e.type === "permanswer").choice, "no");
   assert.equal(no.result.status, "done", "the turn ends, it does not fail");
   assert.equal(no.result.messages[no.result.messages.length - 1].content, "[Request interrupted by the owner for tool use]");
@@ -166,7 +167,7 @@ test("AD2 Allow on \"Use Pages\" sends yes; the turn goes on, its step and its a
   } finally { await browser.close(); }
 });
 
-test("AD3 Deny on \"Use Pages\": the turn ends, and one quiet \"Denied\" line stays under the message, saved with the turn", skip, async () => {
+test("AD3 Deny on \"Use Pages\": the turn ends, and one quiet \"Not run · rejected\" line (\"Denied\" until 2026-12-14) stays under the message, saved with the turn", skip, async () => {
   const { p, browser, errors, saves } = await open([PAGES_ASK]);
   try {
     await sendText(p, "Publish link-test.html as the Page.");
@@ -176,12 +177,12 @@ test("AD3 Deny on \"Use Pages\": the turn ends, and one quiet \"Denied\" line st
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     assert.equal(await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2].choice), "no");
     await ended(p);
-    await p.waitForSelector('.cd-perm.is-done[data-perm="p1"]', { timeout: 10000 });
+    await p.waitForSelector('.cd-rejline[data-perm="p1"]', { timeout: 10000 });
     const g = await p.evaluate(() => {
-      const c = document.querySelector('.cd-perm.is-done[data-perm="p1"]'), msgs = [...document.querySelectorAll(".cd-log *")].filter((x) => x.children.length === 0 && /Publish link-test\.html as the Page\./.test(x.textContent));
+      const c = document.querySelector('.cd-rejline[data-perm="p1"]'), msgs = [...document.querySelectorAll(".cd-log *")].filter((x) => x.children.length === 0 && /Publish link-test\.html as the Page\./.test(x.textContent));
       return { text: c.innerText.replace(/\s+/g, " ").trim(), modal: document.querySelectorAll(".cd-permmodal").length, buttons: c.querySelectorAll("button").length, under: !!(msgs[0] && (msgs[0].compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)), stop: !!document.querySelector("#cdStop") };
     });
-    assert.match(g.text, /Use Pages/); assert.match(g.text, /Denied/);
+    assert.match(g.text, /Use Pages/); assert.match(g.text, /Not run · rejected/);
     assert.equal(g.modal, 0); assert.equal(g.buttons, 0, "a record, not a card to answer");
     assert.ok(g.under, "it stands under the message it belongs to");
     if (SHOT) await p.screenshot({ path: join(SHOT, "2-denied-line.png") });
@@ -200,10 +201,10 @@ test("AD4 after a reload the denied ask still shows its line; a denied ask whose
   const { p, browser, errors } = await open([], { saved });
   try {
     await p.waitForSelector("text=Published now.", { timeout: 10000 });
-    const g = await p.evaluate(() => ({ cards: [...document.querySelectorAll(".cd-perm[data-perm]")].map((c) => c.dataset.perm + ":" + c.innerText.replace(/\s+/g, " ").trim()), modal: document.querySelectorAll(".cd-permmodal").length }));
+    const g = await p.evaluate(() => ({ cards: [...document.querySelectorAll(".cd-perm[data-perm], .cd-rejline[data-perm]")].map((c) => c.dataset.perm + ":" + c.innerText.replace(/\s+/g, " ").trim()), modal: document.querySelectorAll(".cd-permmodal").length }));
     assert.equal(g.modal, 0, "an answered ask never opens the window again");
     assert.equal(g.cards.length, 1, JSON.stringify(g.cards));
-    assert.match(g.cards[0], /^p7:.*Use Pages.*Denied/);
+    assert.match(g.cards[0], /^p7:.*Use Pages.*Not run · rejected/);
     if (SHOT) await p.screenshot({ path: join(SHOT, "3-after-reload.png") });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -223,9 +224,9 @@ test("AD5 on an ask that is not a file edit the pills read Allow and Deny: told 
 
 test("AD6 the page's rule: only a person's No, only when the tool has no step; never Gloopy's cards, never the plan's", () => {
   const js = readFileSync(PUB + "coder.js", "utf8");
-  assert.match(js, /if \(GLOOPY \|\| !h\) return h;\n(?:\s*\/\/[^\n]*\n)+\s*if \(permNoTrace\(e\) && \/\^<div class="cd-perm\[\^"\]\*\\bis-done\\b\/\.test\(h\)\) return h;/);
+  assert.match(js, /if \(GLOOPY \|\| !h\) return h;\n(?:\s*(?:\/\/|if \(e && e\.tool === 'plan'\))[^\n]*\n)+\s*if \(permNoTrace\(e\) && \/\^<div class="cd-perm\[\^"\]\*\\bis-done\\b\/\.test\(h\)\) return rejLineHTML\(e, ownNo\(e\)\);/);
   assert.match(js, /if \(!ans \|\| ans\.choice !== 'no' \|\| ans\.hook === true\) return false;/);
   assert.match(js, /return !\(S\.running && n >= S\.events\.length\);/, "not while its turn is still going");
-  assert.match(js, /if \(!e \|\| !e\.pid \|\| e\.tool === 'plan'\) return false;/);
+  assert.match(js, /if \(!e \|\| !e\.pid \|\| e\.tool === 'plan' \|\| e\.tool === 'sandbox_host'\) return false;/);
   assert.doesNotMatch(js.slice(js.indexOf("A NO THAT WOULD LEAVE NOTHING"), js.indexOf("function permModalSettle")), /Claude|Anthropic/);
 });

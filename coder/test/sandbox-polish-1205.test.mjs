@@ -139,7 +139,7 @@ test("PO2 Deny on \"Run outside the sandbox?\" ends the turn exactly as Deny on 
     const retry = ending(a, x);
     x.r.close();
     assert.deepEqual(retry, plain, "the same ending");
-    assert.deepEqual(plain.steps, ["bash", "permission", "permanswer:no", "result:Not run: you said no."]);
+    assert.deepEqual(plain.steps, ["bash", "permission", "permanswer:no", "result:Not run: you said no.", "interrupted"]); // ("interrupted" since 2026-12-14, denyrow-1214: the chat's row for a turn a No ended)
     assert.equal(plain.asked, 1, "the owner's No without words ends the turn there, as the reference's deny interrupts its turn: the model is not asked again");
     assert.equal(plain.status, "done");
     assert.match(plain.lastTold, /^The owner doesn't want to proceed with this tool use/, "the refusal is the call's result, kept for the next message");

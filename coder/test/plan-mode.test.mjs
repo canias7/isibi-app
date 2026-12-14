@@ -1176,7 +1176,7 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   const grab = (name) => src.slice(src.indexOf("  function " + name + "("), src.indexOf("\n  }\n", src.indexOf("  function " + name + "(")) + 4);
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const prose = new Function("esc", grab("noColor") + grab("inline") + grab("blocks") + grab("prose") + "return prose;")(esc);
-  const make = (gloopy) => new Function("S", "esc", "prose", "ICON", "PERM_TITLE", "blockLeft", "ruleShown", "const GLOOPY = " + gloopy + "; const CARD_FIRST = 40; const planClearOn = () => false, planCtxPct = () => 0, MODE_KEY_LABEL = 'Ctrl+Shift+M', isLocalChat = () => true, planOffName = () => 'Manual';" + grab("cardShown") + grab("cardMore") + grab("planOptions") + grab("permOptions") + grab("permDone") + grab("permNoTrace") + grab("permHTML") + grab("permCardHTML") + "return permHTML;");
+  const make = (gloopy) => new Function("S", "esc", "prose", "ICON", "PERM_TITLE", "blockLeft", "ruleShown", "const GLOOPY = " + gloopy + "; const CARD_FIRST = 40; const planClearOn = () => false, planCtxPct = () => 0, MODE_KEY_LABEL = 'Ctrl+Shift+M', isLocalChat = () => true, planOffName = () => 'Manual';" + grab("cardShown") + grab("cardMore") + grab("planOptions") + grab("permOptions") + grab("permDone") + grab("permNoTrace") + grab("ownNo") + grab("planRejHTML") + grab("permHTML") + grab("permCardHTML") + "return permHTML;");
   const S = { events: [], running: true };
   const card = { type: "permission", pid: "p1", tool: "plan", plan: "# Fix the cart\n\n## Context\nUse `cartTotal()`.\n" };
   S.events = [card];

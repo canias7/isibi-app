@@ -333,9 +333,11 @@ test("FA13 See changes says it is loading; a step not run says why", { skip }, a
       events: [{ type: "user", text: "Delete the build folder", at: now - 9000 }, { type: "bash", id: "b1", command: "rm -rf build", at: now - 8000 }, { type: "result", id: "b1", code: -1, ran: false, output: "Not run: you said no." }, { type: "done", text: "Left it as it is.", at: now - 7000 }],
       api: (m, path) => (path === "/api/coder/projects/c1/changes" ? { files: [], add: 0, del: 0 } : undefined),
     });
-    await page.waitForSelector(".cd-st-why", { timeout: 15000 });
-    assert.equal(await page.textContent(".cd-st-why"), "you said no.");
-    assert.equal(await page.getAttribute(".cd-st-bad", "title"), "you said no.");
+    // (2026-12-14, denyrow-1214: a step you said No to says so in its own mark, "Not run · rejected", in grey; before, a red
+    // "✕ not run" with "you said no." beside it. Steps not run for another reason keep their reason line.)
+    await page.waitForSelector(".cd-st-rej", { timeout: 15000 });
+    assert.equal(await page.textContent(".cd-st-rej"), "·Not run · rejected");
+    assert.equal(await page.locator(".cd-st-bad").count(), 0);
     await shot(page, "M-after-not-run-reason.png", "#cdLog");
     await page.click("#cdChanges");
     await page.waitForSelector(".cd-changes-loading", { timeout: 1000 });
