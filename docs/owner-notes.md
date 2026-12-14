@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Bundled git: one old check fixed so the deploy passes
+
+- An old test (LB1) checks that the desktop app starts Coder's runner as its own program; a new comment had pushed that line out of the test's reach. The comment now sits above the line. Nothing works differently.
+
 ## 2026-12-14: Git comes with the Windows app
 
 A new Windows user had no git on her computer, and picking a GitHub repository said "Connect GitHub in Repositories",

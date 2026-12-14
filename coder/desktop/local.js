@@ -128,15 +128,15 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const letGo = () => { const f = release; release = null; if (typeof f === "function") { try { f(); } catch { /* kept until the app restarts */ } } };
     let gitNow = { kind: "", path: "", dir: "" };
     try { gitNow = (typeof gitChoice === "function" && gitChoice()) || gitNow; } catch { /* PATH as it is */ }
+    // (WHICH GIT, 2026-12-14, git-path.js, looked at again for each start: only when the app's own copy of git is the one
+    // chosen (Windows with no git of the person's own) does its cmd folder go first on the runner's PATH, so the agent's
+    // own git commands find it, and CODER_GIT_BUNDLED tells the runner; a person's own git leaves PATH as it is.)
     const child = spawn(execPath, [file], {
       cwd: folder,
       // Its own process group (Mac, Linux), so Stop ends every command it started too.
       detached: platform !== "win32",
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
-      // (WHICH GIT, 2026-12-14, git-path.js, looked at again for each start: only when the app's own copy of git is the one
-      // chosen (Windows with no git of the person's own) does its cmd folder go first on the runner's PATH, so the agent's
-      // own git commands find it, and CODER_GIT_BUNDLED tells the runner; a person's own git leaves PATH as it is.)
       env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}) }, gitNow),
     });
     const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo };
