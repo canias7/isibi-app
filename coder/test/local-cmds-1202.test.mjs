@@ -76,7 +76,8 @@ test("LC3 a real local turn: the write tool's file is snapshotted before it chan
   try {
     writeFileSync(join(d, "notes.txt"), "before\n");
     let n = 0;
-    const send = async () => (++n === 1 ? say("", [call("write", { path: "notes.txt", content: "after\n" }, "w1")]) : say("Done."));
+    // (Read first: since 2026-12-14 write does not replace an existing file the chat never read.)
+    const send = async () => (++n === 1 ? say("", [call("read", { path: "notes.txt" }, "r1")]) : n === 2 ? say("", [call("write", { path: "notes.txt", content: "after\n" }, "w1")]) : say("Done."));
     const r = await RUN.makeLocalRunner({ folder: d, send, memRoot: roots[0], gitRoot: roots[1], bgRoot: roots[2], login: {}, env: { ...process.env, CODER_ENABLE_PROMPT_SUGGESTION: "false" } });
     const t = await r.call("POST", "/turn", { project: "local-lc3", text: "change notes", messages: [], mode: "bypassPermissions", allowBypass: false, cpUsers: 0, rules: { allow: ["Write", "Edit"] } });
     assert.equal(t.status, 200, JSON.stringify(t.body));

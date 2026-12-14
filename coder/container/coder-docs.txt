@@ -81,6 +81,8 @@ Write makes a new file, or replaces a whole file with new content. For a change 
 
 ### When Coder reads first
 
+- A file that's already there, and that Coder hasn't read in this chat: Coder reads it before replacing it, so nothing it never saw is lost. A file you mentioned with @, one a command showed (such as cat), and one Coder made or changed itself in this chat all count as read. A new file needs no read.
+
 - A file it has seen only part of, or a notebook it hasn't read.
 
 - A file that changed since Coder read it, whether one of its own commands or something running in the background changed it. Coder looks at the change before writing over it.

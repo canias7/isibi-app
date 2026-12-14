@@ -135,6 +135,7 @@
 
         <h3 id="write-first">When Coder reads first</h3>
         <ul>
+          <li>A file that's already there, and that Coder hasn't read in this chat: Coder reads it before replacing it, so nothing it never saw is lost. A file you mentioned with <code>@</code>, one a command showed (such as <code>cat</code>), and one Coder made or changed itself in this chat all count as read. A new file needs no read.</li>
           <li>A file it has seen only part of, or a notebook it hasn't read.</li>
           <li>A file that changed since Coder read it, whether one of its own commands or something running in the background changed it. Coder looks at the change before writing over it.</li>
           <li>A big instruction file (<code>CODER.md</code>, <code>AGENTS.md</code> or a rules file) it was shown only the start of: Coder reads all of it, or changes part of it with edit.</li>

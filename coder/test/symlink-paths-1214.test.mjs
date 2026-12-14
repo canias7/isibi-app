@@ -132,16 +132,27 @@ test("SL2 write under a linked folder that lands outside: one card that names th
   try {
     for (const mode of ASKING) for (const [file, was] of [["new.txt", null], ["f.txt", "outfile\n"]]) {
       const typed = join(c.proj, "linkdir-out", file), lands = join(c.outside, "dir", file);
-      const no = await c.step(mode, ALLOW, ["write", { path: "linkdir-out/" + file, content: "NEW\n" }], { answer: "no" });
+      // (The file that is already there is read first: since 2026-12-14 write does not replace an existing file the chat never
+      // read. The read shows no card here; the one card is the write's.)
+      const write = ["write", { path: "linkdir-out/" + file, content: "NEW\n" }];
+      const calls = was === null ? write : [["read", { path: "linkdir-out/" + file }], write];
+      const no = await c.step(mode, ALLOW, calls, { answer: "no" });
       assert.deepEqual(no.cards, [linkOutWhy(typed, lands)], `${mode}, ${file}: the card names where the write lands`);
       assert.equal(no.cards[0], `${typed} resolves through a symlink to ${lands}, which is outside the allowed working directories`);
-      assert.equal(no.told, "Not run: you said no.");
+      assert.equal(no.last, "Not run: you said no.");
       assert.equal(no.checker, 0, "a person is asked, not Auto's checker");
       assert.equal(text(lands), was, `${mode}, ${file}: nothing written on No`);
-      const yes = await c.step(mode, ALLOW, ["write", { path: "linkdir-out/" + file, content: "NEW\n" }], { answer: "yes" });
+      const yes = await c.step(mode, ALLOW, calls, { answer: "yes" });
       assert.deepEqual(yes.cards, [linkOutWhy(typed, lands)], `${mode}, ${file}`);
-      assert.match(yes.told, was === null ? /^File created successfully at: linkdir-out\/new\.txt/ : /^The file linkdir-out\/f\.txt has been updated successfully/);
+      assert.match(yes.last, was === null ? /^File created successfully at: linkdir-out\/new\.txt/ : /^The file linkdir-out\/f\.txt has been updated successfully/);
       assert.equal(text(lands), "NEW\n", `${mode}, ${file}: written where the card said, on Yes`);
+      // And never read: refused after the card's Yes, nothing written.
+      if (was !== null) {
+        writeFileSync(lands, was);
+        const blind = await c.step(mode, ALLOW, write, { answer: "yes" });
+        assert.equal(blind.last, "error: File has not been read yet. Read it first before writing to it.", mode);
+        assert.equal(text(lands), was, `${mode}: an unread file is left as it was`);
+      }
       if (was === null) rmSync(lands); else writeFileSync(lands, was);
     }
   } finally { await c.done(); }
