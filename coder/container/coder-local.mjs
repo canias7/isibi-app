@@ -169,7 +169,7 @@ export function callIn(handle, { method = "GET", path = "/", body = null } = {})
 }
 
 /** Names never given to a local chat's commands: Coder's own secrets, and how the desktop app started this runner. */
-export const LOCAL_ENV_DROP = Object.freeze(["CODER_CONTROL_KEY", "XAI_API_KEY", "ELECTRON_RUN_AS_NODE", "CODER_LOCAL_RUNNER", "CODER_LOCAL_TEST"]);
+export const LOCAL_ENV_DROP = Object.freeze(["CODER_CONTROL_KEY", "XAI_API_KEY", "ELECTRON_RUN_AS_NODE", "CODER_LOCAL_RUNNER", "CODER_LOCAL_TEST", "CODER_GIT_BUNDLED"]);
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**

@@ -7,6 +7,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
+const { chooseGit, coderGitEnv, missingError } = require("./git-path");
 
 const SKIP = new Set([".git", "node_modules", ".next", "dist", "build", ".cache", ".venv", "__pycache__", ".DS_Store"]);
 const MAX_FILES = 5000;
@@ -140,8 +141,11 @@ function isBinary(buf) {
   for (let i = 0; i < n; i++) if (buf[i] === 0) return true;
   return false;
 }
-function gitRun(cwd, args) {
-  return new Promise((ok, no) => execFile("git", args, { cwd, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (e, out) => (e ? no(e) : ok(String(out)))));
+// (The git chosen by git-path.js: the person's own, else the copy the Windows app carries. 2026-12-14.)
+function gitRun(cwd, args, exec = execFile) {
+  const g = chooseGit();
+  if (!g.path) return Promise.reject(missingError());
+  return new Promise((ok, no) => exec(g.path, args, { cwd, maxBuffer: 16 * 1024 * 1024, windowsHide: true, env: { ...process.env, ...coderGitEnv() } }, (e, out) => (e ? no(e) : ok(String(out)))));
 }
 
-module.exports = { makeDeskFiles, repoOf, isBinary, isViewOnly, MAX_LINES };
+module.exports = { makeDeskFiles, repoOf, isBinary, isViewOnly, MAX_LINES, gitRun };

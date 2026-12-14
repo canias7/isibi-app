@@ -116,6 +116,12 @@ jobs:
             # Never look for a certificate.
             echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
           fi
+      # GIT IN THE WINDOWS APP (owner, 2026-12-14): MinGit 2.56.1.2 (Git for Windows' small copy made for apps to ship),
+      # pinned in coder/desktop/git-path.js with its SHA-256; fetch-mingit.js stops the build on any other bytes. The app
+      # uses it only when the computer has no git of its own. Windows only: the Mac app carries no git.
+      - name: Fetch MinGit, pinned and checksum-checked (Windows only)
+        if: matrix.name == 'windows'
+        run: node fetch-mingit.js
       - name: Build the ${{ matrix.name }} app
         run: npm run ${{ matrix.script }}
       - uses: actions/upload-artifact@v4

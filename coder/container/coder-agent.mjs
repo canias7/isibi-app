@@ -2287,6 +2287,8 @@ export function localGitRecipes(credit, model = "") {
  */
 export function localShellNote(l) {
   if (!l || l.platform !== "win32") return "";
+  // (Only the app's own small copy of git, 2026-12-14 (desktop/git-path.js): git works, from PowerShell; there is no bash.)
+  if (l.noBash === true && l.psPrimary === true && l.gitBundled === true) return "\n\nSHELL: this Windows computer has no bash (Git for Windows is not installed; only the app's own copy of git is, which has no bash), so there is no bash tool in this chat. The git command itself works. Every command runs in PowerShell, through the powershell tool, in PowerShell's own syntax; wherever these instructions say bash, use powershell. Paths are Windows paths (C:\\Users\\...).";
   if (l.noBash === true && l.psPrimary === true) return "\n\nSHELL: this Windows computer has no bash (Git for Windows is not installed), so there is no bash tool in this chat. Every command runs in PowerShell, through the powershell tool, in PowerShell's own syntax; wherever these instructions say bash, use powershell. Paths are Windows paths (C:\\Users\\...).";
   if (l.noBash === true) return "\n\nSHELL: " + String(l.shellError || "this Windows computer has no shell Coder can use, so no command can run.") + " You cannot run commands in this chat: tell the owner that, in plain words, when a task needs one.";
   if (l.psPrimary === true) return "\n\nSHELL: on this Windows computer PowerShell is the primary shell: run commands with the powershell tool, in PowerShell's own syntax. The bash tool (Git Bash) is there for POSIX scripts. Paths are Windows paths (C:\\Users\\...); in Git Bash the same folder is written /c/Users/....";

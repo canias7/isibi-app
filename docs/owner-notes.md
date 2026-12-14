@@ -9,6 +9,31 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Git comes with the Windows app
+
+A new Windows user had no git on her computer, and picking a GitHub repository said "Connect GitHub in Repositories",
+although she had connected GitHub. The real problem was that git wasn't installed.
+
+- **Your decision, built.** The Windows app now brings its own small copy of git (MinGit 2.56.1.2, the copy Git for
+  Windows makes for apps to include). If the person already has git, Coder uses theirs. The app's copy is used only when
+  they have none. Nothing is added to the computer's PATH or its settings. The Mac app is unchanged.
+- **Installing git while the app is open** works at once: Coder looks again each time it needs git.
+- **Clear messages.** No git at all: "Git isn't installed on this computer, so Coder can't get the repository. Install
+  Git from https://git-scm.com/downloads, then try again." "Connect GitHub" now shows only when git ran and GitHub said no
+  with no GitHub connection in the app. Any other failure shows git's own short reason. (Plain text for now: no install
+  box, as you're still choosing its look.)
+- **No sign-in windows.** None of Coder's own git commands can open Git's login window; commands that use the app's
+  GitHub connection turn git's own sign-in helpers off entirely.
+- **Commands on Windows.** The app's copy of git has no bash, so on a computer with only that copy Coder runs every command
+  in PowerShell and is told so (it is also told that git works). With full Git for Windows, nothing changes.
+- **Safety.** The build downloads exactly that MinGit file and checks its fingerprint (SHA-256); any other file stops the
+  build. Its licence notice and source links ship with the app (`THIRD-PARTY-NOTICES.txt`).
+- **Size.** The Windows installer grows by about 35 MB; installed, about 124 MB more.
+- **Not tried on Windows yet.** It needs a new Windows build (the build desktop apps button) and a try on a Windows
+  computer with no git, then one with git.
+- Tests: bundled-git-1214 (15) in the desktop app, bundled-git-shell-1214 (5); desktop `npm test` and the GitHub, clone,
+  PowerShell and shell tests pass.
+
 ## 2026-12-14: A friend can use Coder
 
 - Added jessicabalan14@gmail.com to the accounts allowed to use Coder (`CODER_USERS` in `coder/wrangler.jsonc`), at the owner's word. Her account already existed (email sign-in). Her AI use counts toward the same Grok bill, with the usual per-account daily cap.

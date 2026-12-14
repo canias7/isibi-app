@@ -56,6 +56,29 @@ copies are listed in `x64ArchFiles`). The app passes the right one to the runner
 Windows; about +4 MB and +2 MB in the downloads. An app from before has no copy: the
 runner uses the `rg` on PATH, as before. `USE_BUILTIN_RIPGREP=0` uses the one on PATH.
 
+## Git, shipped with the Windows app (2026-12-14)
+
+A Windows PC often has no git, and picking a GitHub repository then failed with a wrong "Connect GitHub" message. The
+Windows app now carries **MinGit 2.56.1.2** (Git for Windows' minimal copy made for apps to ship). The build's Windows
+step runs `fetch-mingit.js`, which downloads `MinGit-2.56.1.2-64-bit.zip` from Git for Windows' release
+`v2.56.1.windows.2`, checks it against the SHA-256 pinned in `git-path.js` (a mismatch stops the build) and unpacks it
+into `mingit/x64/` (not committed); electron-builder copies that into the Windows app as `resources/git/`
+(`build.win.extraResources`). The Mac app carries no git. Size: about +124 MB installed, about +35 MB in the installer.
+
+Which git runs (`git-path.js`, looked at afresh every time, so installing git while the app is open works at once):
+the person's own git first (a `git.exe` on PATH, then `%ProgramFiles%\Git\cmd` and `%LocalAppData%\Programs\Git\cmd`,
+which PATH can miss right after an install), else the carried copy, else none. Clones, fetches, worktrees, the Changes
+pane and environment clean-up all use the chosen one. Only when the carried copy is chosen does its `cmd` folder go first
+on the runner's PATH (and `CODER_GIT_BUNDLED=1` tells the runner), so the agent's own git commands find it; it is never put
+on the system PATH and writes no system-wide settings (its settings file is inside the app). MinGit has no bash, so with
+only the carried copy the AI's commands run in PowerShell, and Coder is told so. None of Coder's own git commands can open
+Git Credential Manager's sign-in window (`GCM_INTERACTIVE=never`, no terminal prompt; commands with the app's GitHub token
+also set `credential.helper` to nothing). A failed clone now says what happened: git missing, GitHub refused, or git's
+own reason.
+
+Licence: Git and Git for Windows are GPLv2. The Windows app ships `THIRD-PARTY-NOTICES.txt` (the release, its licence,
+links to the exact source) next to MinGit's own `LICENSE.txt` (`resources/git/LICENSE.txt`).
+
 ## Automatic updates (2026-12-03)
 
 Like Claude's desktop app: the app checks for a new version when it starts, every

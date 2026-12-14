@@ -1,0 +1,38 @@
+Go Farther for Windows: third-party software notices
+====================================================
+
+Git for Windows (MinGit 2.56.1.2, 64-bit)
+-----------------------------------------
+The Windows app includes an unmodified copy of MinGit, the minimal distribution of
+Git for Windows made for other applications to include. It is installed inside the
+app's own folder (resources\git) and is used only when this computer has no Git of
+its own. It is not added to the system PATH.
+
+Git and Git for Windows are free software, licensed under the GNU General Public
+License, version 2 (GPLv2). MinGit also contains other free software (the MSYS2
+runtime, curl, OpenSSL, and others), each under its own license. The full license
+texts are in resources\git\LICENSE.txt, as Git for Windows ships them, and the exact
+versions of every package in this copy are listed in
+resources\git\etc\package-versions.txt.
+
+Copyright (C) Linus Torvalds, Junio C Hamano and the Git contributors;
+Git for Windows is maintained by Johannes Schindelin and the Git for Windows
+contributors.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+Source code
+-----------
+The complete corresponding source code for this exact release is published by the
+Git for Windows project:
+
+  Release:     https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.2
+  Git source:  https://github.com/git-for-windows/git/tree/v2.56.1.windows.2
+  Packages:    https://github.com/git-for-windows/MINGW-packages
+               https://github.com/git-for-windows/MSYS2-packages
+               https://github.com/git-for-windows/build-extra
+
+The file included is MinGit-2.56.1.2-64-bit.zip from the release above, SHA-256
+e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28.

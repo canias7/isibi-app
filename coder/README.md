@@ -3795,6 +3795,12 @@ to `/download/files/<version>/GoFarther-windows.exe` or `GoFarther-mac.dmg`, whi
 (`src/coder-desktop-dl.mjs`). The desktop build's "publish" uploads them and keeps the newest 2. Before the first such
 publish the links fall back to the GitHub release. The in-app updater still reads GitHub's `latest.yml`.
 
+**Git in the Windows app (2026-12-14).** The Windows installer carries MinGit 2.56.1.2 (pinned and SHA-256-checked by
+`desktop/fetch-mingit.js`, in `resources/git/`), used only when the computer has no git of its own
+(`desktop/git-path.js`; details in `desktop/README.md`, "Git, shipped with the Windows app"). Git for Windows is GPLv2:
+the app ships `desktop/THIRD-PARTY-NOTICES.txt` with the release, its licence and links to its exact source, and MinGit's
+own `LICENSE.txt`.
+
 ## Setting up Google / GitHub / Apple sign-in (2026-12-11)
 
 The sign-in card shows "Continue with Google" and "Continue with GitHub" everywhere, and "Continue with Apple" on a Mac. Each one
