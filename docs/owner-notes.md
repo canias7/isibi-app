@@ -9,6 +9,63 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: `mv` now asks each time, as Claude Code does
+
+You decided this one from the tool audit (its `mv` finding): match Claude Code.
+
+**What Claude Code does now.** Its changelog, version 2.1.340: "Changed accept edits mode to ask before every `mv`;
+headless, background and scheduled runs in that mode now need an allow rule such as `Bash(mv *)`". Its docs pages still
+list `mv` with the file commands Accept edits runs (`mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp`, `sed`); the changelog is
+newer than those pages, so the changelog is what I followed.
+
+**What Coder did.** With Bash on "Always allow" (Settings, Permissions), `mv a b` inside the chat's folder ran with no
+card.
+
+**What it does now.**
+
+| Command, inside the folder | Bash on Ask | Bash on Always allow, before | Bash on Always allow, now | With your own rule `Bash(mv *)` |
+|---|---|---|---|---|
+| `mv a b`, `mv -f a b`, `mv a dir/`, `mv a b && ls` | asks (same as before) | ran, no card | asks: the normal command card | runs, no card (same as before) |
+| `/bin/mv a b`, `LANG=C mv a b`, `timeout 5 mv a b` | asks | ran, no card | asks | as your rules were |
+| `cp`, `mkdir`, `touch`, `rm`, `rmdir`, `sed -i` | asks | run, no card | run, no card (unchanged) | unchanged |
+| `git mv a b` | asks | runs, no card | runs, no card (unchanged) | unchanged |
+
+- The card says, for example: "mv in '/Users/you/proj/a' needs approval. The path is inside the working directories
+  for this session …". Yes moves the file; No moves nothing. "Yes, and don't ask again" saves a rule as for any command.
+- `mv` to a place outside the folder, or onto a protected file, asked before and still asks, whatever rule you have.
+- **Plan.** With Bash on Ask, Plan shows the page's own card for every command (unchanged). With Bash on Always allow,
+  `mv` used to just run in Plan; now it goes to Plan's check of commands, the same check a command your rules don't
+  cover goes to. With your own rule `Bash(mv *)` it runs, in Plan too (a rule approves in every mode, as in Claude Code).
+
+**The change itself** is five lines in `coder/container/coder-perms.mjs` (the command check): `mv` is no longer one of
+the file commands that run by themselves, and the page's "Always allow" for Bash no longer approves it. A rule you wrote
+still does.
+
+**Seen next to this, not changed (yours to decide):**
+- **"Always allow" for Bash runs every other command inside the folder with no card**, not only the file commands:
+  `git mv a b`, `npm install`, `python3 -c "os.rename(…)"`, `chmod`. So `mv` is now the one in-folder command that
+  asks there. In Claude Code, a rule that allows all of Bash would run `mv` too; Coder's row is now stricter than that
+  for `mv` only. Tell me if you meant `git mv` or the others to ask as well.
+- **`touch` with an option, a wildcard or something in front** (`touch -c f`, `LANG=C touch f`): Claude Code's Accept
+  edits asks ("`touch` with anything beyond plain file paths, for example an option, a glob, or a prefix such as
+  `timeout 5` or `LANG=C`"). Coder's Accept edits asks too, but the page's Always allow runs them.
+- **PowerShell's `Move-Item`** (and its short name `mv` there): the changelog line names only `mv`. With PowerShell on
+  Always allow it runs with no card. Not changed.
+- **In Plan with Bash on Always allow**, `cp`, `mkdir` and any other command that changes files run with no card and
+  no check. Another helper is working on the Plan gate; I left it alone.
+- Claude Code 2.1.326 also says "Changed some `cp` and `mv` commands to ask first" without saying which. I could not
+  tell which ones, so `cp` is as it was.
+
+**Tests.** A new file, `coder/test/mv-asks-1214.test.mjs`, 11 tests: the real decision function and the real local
+runner with a pretend model (no AI call), for the commands in the table with Bash on Ask, on Always allow, with your
+own rule, and in Plan, plus `cp`, `mkdir` and `touch` staying as they were. 6 of the 11 failed before the change (the
+ones about what changed) and all 11 pass after. Four older tests said `mv` runs by itself; they now say it asks
+(`permissions.test.mjs` CD307, `pass8.test.mjs` CD411, `bash-final.test.mjs` CD337, `tilde-paths-1214.test.mjs` TP3).
+TESTCOUNTS
+
+Not tried live in the desktop app by me (a helper cannot open it): please try `mv a.txt b.txt` with Bash on Always
+allow. Not deployed, not merged to `main`: it is on the branch `helper-mvask-1214`.
+
 ## 2026-12-14: A path written with `~` now asks like the same path typed out
 
 You approved this one fix from the tool audit (its first red finding). Nothing else from the audit was changed.

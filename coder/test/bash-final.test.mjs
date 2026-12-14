@@ -38,7 +38,10 @@ test("CD337 a file command's short paths count from the folder that part runs in
   assert.deepEqual([d("cd .husky; mv pre-commit x").verdict, d("cd .husky; mv pre-commit x").why], ["ask", P.CD_WRITE_WHY]);
   for (const c of ["(cd .husky; rm pre-commit)", "(cd src && npm test); rm a.txt", "echo $(cd .husky && pwd); rm pre-commit"]) assert.equal(d(c).verdict, "ask", c);
   // Inside the project, as before.
-  for (const c of ["cd ./src && rm a.txt", "cd ./src && mv a.js b.js", "rm a.txt"]) assert.equal(d(c).verdict, "allow", c);
+  for (const c of ["cd ./src && rm a.txt", "cd ./src && cp a.js b.js", "rm a.txt"]) assert.equal(d(c).verdict, "allow", c);
+  // (mv asks each time since 2026-12-14, Claude Code 2.1.340: "Changed accept edits mode to ask before every `mv`"; its
+  // paths are still read from the folder the part runs in. It was in the list above.)
+  assert.deepEqual([d("cd ./src && mv a.js b.js").verdict, d("cd ./src && mv a.js b.js").why.split(". ")[0]], ["ask", "mv in '" + W + "/src/a.js' needs approval"]);
   // (`cd src` with no ./ is a cd Claude Code doesn't place, its w8e: the write after it asks, Bash docs pass 9.)
   for (const c of ["cd src && rm a.txt", "cd src && mv a.js b.js"]) assert.deepEqual([d(c).verdict, d(c).why], ["ask", P.CD_WRITE_WHY], c);
   // (Two folder changes ask since the live side-by-side of 2026-11-10, as in Claude Code 2.1.322: CD361.)
