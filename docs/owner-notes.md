@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: The new chat-message look's styles fixed so the deploy passes
+
+- The purple bubble for a message from another chat had style rules without the `#gfApp` start every Coder style needs, so three old checks stopped the deploy. Each rule now starts with `#gfApp`; the dark sheet is made again. Nothing looks different.
+- Tests: conn-suggest, files-box, pages-round2-1130, peer-bubble-1214, chat-msg-1211 all pass.
+
 ## 2026-12-14: A message from another of your chats now looks like the mockup you approved
 
 You approved the look today: a message one of your chats sends to another sits on the right, like your own message, but

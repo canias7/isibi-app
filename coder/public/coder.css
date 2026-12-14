@@ -2775,23 +2775,23 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* MESSAGES FROM THE OWNER'S OTHER CHATS (2026-12-11; the owner-approved look of 2026-12-14, coder.js chatMsgHTML): on the
    right like your own message, a light purple bubble, the sending chat's name above it in grey, the time under it, and Coder's
    own round </_ logo (30px, 24px on a phone) where your picture sits, level with the bubble's top. */
-.cd-peer { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 8px; position: relative; }
-.cd-peer .cd-peer-from { max-width: 78%; font-size: 12px; line-height: 16px; font-weight: 500; color: #6b6b6b; white-space: nowrap; display: flex; min-width: 0; }
-.cd-peer .cd-peer-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cd-peer .cd-peer-k { flex: none; white-space: pre; }
-.cd-peer .cd-peer-bubble { background: #ece8fb; color: #1f1e1d; }
+#gfApp .cd-peer { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 8px; position: relative; }
+#gfApp .cd-peer .cd-peer-from { max-width: 78%; font-size: 12px; line-height: 16px; font-weight: 500; color: #6b6b6b; white-space: nowrap; display: flex; min-width: 0; }
+#gfApp .cd-peer .cd-peer-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .cd-peer .cd-peer-k { flex: none; white-space: pre; }
+#gfApp .cd-peer .cd-peer-bubble { background: #ece8fb; color: #1f1e1d; }
 #gfApp .cd-av-on > .cd-peer { margin-left: -42px; padding-right: 42px; }
-.cd-peer-av { position: absolute; right: 0; top: 22px; width: 30px; height: 30px; line-height: 0; }
-.cd-peer-av > svg { width: 30px; height: 30px; display: block; }
-.cd-peer-av .cl-tile { rx: 50px; }
+#gfApp .cd-peer-av { position: absolute; right: 0; top: 22px; width: 30px; height: 30px; line-height: 0; }
+#gfApp .cd-peer-av > svg { width: 30px; height: 30px; display: block; }
+#gfApp .cd-peer-av .cl-tile { rx: 50px; }
 @media (max-width: 640px) {
-  .cd-peer .cd-peer-from { max-width: 88%; }
+  #gfApp .cd-peer .cd-peer-from { max-width: 88%; }
   #gfApp .cd-av-on > .cd-peer { margin-left: -32px; padding-right: 32px; }
-  .cd-peer-av, .cd-peer-av > svg { width: 24px; height: 24px; }
+  #gfApp .cd-peer-av, #gfApp .cd-peer-av > svg { width: 24px; height: 24px; }
 }
 @media (--gf-dark) {
-  .cd-peer .cd-peer-from { color: #a3a19c; }
-  .cd-peer .cd-peer-bubble { background: #3a3452; color: #ecebf5; }
+  #gfApp .cd-peer .cd-peer-from { color: #a3a19c; }
+  #gfApp .cd-peer .cd-peer-bubble { background: #3a3452; color: #ecebf5; }
 }
 /* THE BRANCH STEP (2026-12-11, the owner's design "brD"): the repository card's second step, its own classes (cd-nl-br-*). */
 #gfApp .cd-nl-br { border: 1px solid #e6e1d8; border-radius: 14px; background: #fff; padding: 6px; text-align: left; }
