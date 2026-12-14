@@ -9,6 +9,68 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A path written with `~` now asks like the same path typed out
+
+You approved this one fix from the tool audit (its first red finding). Nothing else from the audit was changed.
+
+**What was wrong.** With Bash on "Always allow" (Settings, Permissions), a command that wrote to a place in your home
+folder written with `~` ran with no card: `touch ~/x`, `mkdir ~/d`, `cp a.txt ~/x`, `mv a.txt ~/x`, `sed -i … ~/x`,
+`rm ~/x`. The very same file written as its full path (`/Users/you/x`) showed the "outside the working directories"
+card. So `~` was a way round the question.
+
+**Why.** The check that works out which file a command touches gave up on any word starting with `~` (it returned
+nothing, `fullPath` in `coder/container/coder-perms.mjs`). A file it could not place was then left to the rules, and the
+page's "Always allow" for Bash said yes.
+
+**What it does now.** `~` and `~/…` are read as your home folder before any check, the way Claude Code does it (its
+docs: a rule "allows the command, not the target"; it "expands `~` … so a hook that matches on paths can't be bypassed
+via `~`"; a shell write with a `~` target must "name where it lands and wait for a person").
+
+| Command (Bash on Always allow, folder not in home) | Before | Now |
+|---|---|---|
+| `touch ~/x`, `mkdir ~/d`, `cp a.txt ~/x`, `mv a.txt ~/x`, `sed -i … ~/x`, `rm ~/x`, `rmdir ~/d` | ran, no card | card: "touch in '/Users/you/x' needs approval. The path is outside the working directories…" |
+| `cp ~/.ssh/id_rsa ./copy`, `mv ~ /tmp/gone`, `rm ~/dir/*`, `cp -t ~/d a.txt` | ran, no card | the same card, naming the real place |
+| `echo x > ~/x`, `>> ~/x`, `… \| tee ~/x` | card, but it said "A variable in this command can't be checked" | card naming the file: "Output redirection to '/Users/you/x' needs approval…" |
+| `cp a.txt ~/.zshrc`, `touch ~/.bashrc` | ran, no card | the "sensitive file" card, as for the full path |
+| the same commands with `$HOME/x`, `${HOME}/x`, `"$HOME/x"` | already asked | unchanged (a `$HOME` redirect's card now names the file too) |
+| `cat ~/x`, `ls ~` (reading) | card | unchanged, word for word |
+
+- **The card names the real place** (`/Users/you/x`), never `~`. Saying Yes runs the command there; No runs nothing.
+- **A folder that is inside your home is not asked about more than before.** If the chat's folder is `~/proj`, then
+  `touch ~/proj/x`, `mkdir ~/proj/d`, `cp a.txt ~/proj/b` still run with no card, and so does a folder you added to the
+  chat. `cd ~/proj/sub && touch y` now runs like `cd /Users/you/proj/sub && touch y` (it asked before).
+- **A `~` Coder can't place still asks:** `~someone/x`, `~+`, a command that sets `HOME` itself first.
+- **Your own rules now see these files too:** a "never edit `~/secret/**`" rule now refuses `touch ~/secret/x` and
+  `rm ~/secret/x` (before, only the full path or `$HOME` was refused).
+- It is the same in the three ways a chat can be set: Auto with Bash on Always allow, Auto with Bash on Ask, and Plan.
+  In Plan, a `~` write now goes to the same check its full path goes to (before, it just ran).
+
+**One thing left as it was, for you to decide.** `echo x > ~/proj/x` (a redirect written with `~` that lands *inside*
+the folder) asked before and still asks, while its full path does not. Claude Code's docs say a redirect "target that
+starts with `~` … needs your approval", so I kept the question; its card now names the file. New words on that card:
+"Output redirection to '…' needs approval. A target written with ~ needs your approval, even inside the working
+directories." Tell me if you want different words, or no question there.
+
+**The file tools were checked too** (write, edit, read, notebook, search): they already read `~` as your home folder
+before asking, so there was no hole there. Nothing changed in them.
+
+**Seen next to this, not fixed (not approved):**
+- With Bash on Always allow, a few odd spellings still write outside the folder with no card, by full path and `~`
+  alike: `touch -- /outside/x`, `touch /outside/a*`, `cp --parents /outside/a docs/`, `env -C /outside touch x`. Same
+  family as the audit's YELLOW-1 (`chmod`, `ln`, `curl -o` …).
+- Reading: `HOME=/etc; cat ~/x` is judged with your real home folder, not the one the command sets.
+
+**Tests.** A new file, `coder/test/tilde-paths-1214.test.mjs`, 15 tests: the real decision function for every command
+above in each spelling and each mode, and the real local runner with a pretend model (no AI call) checking the card's
+words and that nothing in the home folder changed. All 15 failed before the change and pass after. The 88 test files that touch
+the permission check: 878 tests, 875 passed, 3 skipped (as before), none failed. The whole `npm test`: 4,384 tests, 4,364
+passed, 15 skipped (as before); two browser test files (exitplan-1208 and gloopy, neither touched by this change) ran
+out of time on the first try while other helpers' test runs were using the same machine, and passed on the
+runner's built-in second try (157 of 157).
+
+Not tried live in the desktop app by me (a helper cannot open it): please try `touch ~/x` with Bash on Always allow.
+Not deployed, not merged to `main`: it is on the branch `helper-tilde-1214`.
+
 ## 2026-12-13: Deploys made faster and less flaky
 
 You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than
