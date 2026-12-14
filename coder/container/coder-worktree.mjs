@@ -189,11 +189,13 @@ export const prAmbiguousText = (n) => "Cannot use PR/MR #" + n + ": origin has b
 /** Shell (in enterNewScript) that fetches a PR/MR's head from origin with no prompt and sets $__from to its commit. */
 export function prFetchShell(pr) {
   const n = pr.number;
+  // (Each ref a quoted word of its own, never a list in a variable split by the shell: zsh does not split one. 2026-12-14.)
+  const each = (refs) => refs.map((r) => "__prf " + shq(r)).join("; ");
   return [
-    "__ou=$(git -C \"$__main\" remote get-url origin 2>/dev/null || true); __shas=''",
-    "case \"$__ou\" in *github.com[:/]*) __refs=" + shq(prFetchRefs(pr, "https://github.com/").join(" ")) + ";; *gitlab.com[:/]*) __refs=" + shq(prFetchRefs(pr, "https://gitlab.com/").join(" ")) + ";; *) __refs=" + shq(prFetchRefs(pr, "").join(" ")) + ";; esac",
-    "for __r in $__refs; do if __s=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -oBatchMode=yes' git -C \"$__main\" fetch -q origin \"$__r\" 2>/dev/null && git -C \"$__main\" rev-parse -q --verify 'FETCH_HEAD^{commit}' 2>/dev/null); then __shas=\"$__shas $__s\"; fi; done",
-    "__pf=''; for __s in $__shas; do if [ -z \"$__pf\" ]; then __pf=$__s; elif [ \"$__s\" != \"$__pf\" ]; then echo \"" + MARK + " ERR " + prAmbiguousText(n) + "\"; exit 3; fi; done",
+    "__ou=$(git -C \"$__main\" remote get-url origin 2>/dev/null || true); __pf=''; __amb=0",
+    "__prf() { if __s=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -oBatchMode=yes' git -C \"$__main\" fetch -q origin \"$1\" 2>/dev/null && git -C \"$__main\" rev-parse -q --verify 'FETCH_HEAD^{commit}' 2>/dev/null); then if [ -z \"$__pf\" ]; then __pf=$__s; elif [ \"$__s\" != \"$__pf\" ]; then __amb=1; fi; fi; }",
+    "case \"$__ou\" in *github.com[:/]*) " + each(prFetchRefs(pr, "https://github.com/")) + ";; *gitlab.com[:/]*) " + each(prFetchRefs(pr, "https://gitlab.com/")) + ";; *) " + each(prFetchRefs(pr, "")) + ";; esac",
+    "if [ \"$__amb\" = 1 ]; then echo \"" + MARK + " ERR " + prAmbiguousText(n) + "\"; exit 3; fi",
     "if [ -z \"$__pf\" ]; then echo \"" + MARK + " ERR " + prFetchFailedText(n) + "\"; exit 3; fi",
     "__from=$__pf",
   ].join("\n");
@@ -305,6 +307,40 @@ export const FEEDBACK_QUEUED = "Draft saved for the owner's review as a card in 
 // ── WORKTREES, ON THE CHAT'S MACHINE ───────────────────────────────────────────────────────────────────────────────────
 /** A shell word, single-quoted. */
 export const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+/**
+ * CODER'S OWN WORKTREE SCRIPTS RUN IN sh, NEVER IN THE PERSON'S SHELL (2026-12-14, the tool audit's RED-5). They are sent
+ * through the chat's shell, which on a Mac is zsh, and zsh reads a script differently from sh: it does not split an unquoted
+ * variable into words (git got `--no-track -b <branch>` as one argument, so enter_worktree could never make a worktree
+ * there), and a pattern that matches no file stops the command. Claude Code runs its own scripts with `sh -c` on macOS and
+ * Linux, whatever `$SHELL` is (hooks reference: "The command string is passed to a shell: sh -c on macOS and Linux"). So each
+ * script's text is one quoted argument to /bin/sh (plain `sh` where there is no /bin/sh), and the person's shell only starts
+ * it. `move`: the script may change the chat's folder (entering or leaving a worktree), so sh says where it ended
+ * (SH_PWD_MARK, by a trap, on any way out) and the person's shell goes there; that line is taken out of the output. The
+ * few words the person's shell reads itself are quoted and start with a backslash, so no alias of theirs stands in.
+ */
+export const SH_PWD_MARK = "@@CODER-WTPWD";
+export function viaSh(body, { move = false } = {}) {
+  const pick = "__cws=/bin/sh; [ -x \"$__cws\" ] || __cws=sh";
+  if (!move) return "{ " + pick + "; \"$__cws\" -c " + shq(body) + "; }";
+  const inner = "trap 'printf \"%s\\n\" \"" + SH_PWD_MARK + " $(pwd -P 2>/dev/null || pwd 2>/dev/null)\"' EXIT\n" + body;
+  return [
+    pick + "; __cwo=$(\"$__cws\" -c " + shq(inner) + "); __cwc=$?",
+    "__cwd=$(\\printf '%s\\n' \"$__cwo\" | \\sed -n 's/^" + SH_PWD_MARK + " //p')",
+    "\\printf '%s\\n' \"$__cwo\" | \\sed '/^" + SH_PWD_MARK + " /d'",
+    "if [ -n \"$__cwd\" ] && [ \"$__cwd\" != \"$(\\pwd -P 2>/dev/null)\" ]; then \\cd -- \"$__cwd\" || __cwc=3; fi",
+    "[ \"$__cwc\" = 0 ] || exit \"$__cwc\"",
+  ].join("\n");
+}
+/**
+ * GIT'S OWN REASON, FROM ITS BEGINNING (2026-12-14, the audit's YELLOW-10; Claude Code 2.1.321: a worktree that couldn't be
+ * set up "now shows the error from its beginning, not an internal tag or its last 200 characters"; the desktop app: "Fix the
+ * cause that the card shows in its details"). A shell function for the scripts: `__why "<what git printed>"` prints it on
+ * one line, at most WHY_MAX characters, or "git gave no reason" when it printed nothing. `__err "<what failed>" "<output>"`
+ * prints the ERR mark with it (printf, so a backslash in git's words stays as it is).
+ */
+export const WHY_MAX = 500;
+const WHY_FN = "__why() { __w=$(printf '%s' \"$1\" | tr '\\r\\n\\t' '   ' | sed 's/  */ /g; s/^ //; s/ $//' | cut -c1-" + WHY_MAX + "); printf '%s' \"${__w:-git gave no reason}\"; }\n"
+  + "__err() { printf '%s\\n' \"" + "@@CODER-WT" + " ERR $1: $(__why \"$2\")\"; }\n";
 /**
  * THE MAIN CHECKOUTS A WORKTREE SUBAGENT'S COMMANDS MUST STAY OUT OF (Claude Code: "This working-directory check covers the whole
  * repository containing the directory you launched Claude Code from. When your session runs in a linked worktree of its own,
@@ -546,7 +582,8 @@ export const isPartialCloneFailure = (out) => /promisor|partial clone|lazy fetch
  * SKIP no-remote, SKIP no-branch, or SKIP failed (offline, no access): the worktree then starts from what is there.
  */
 export const FRESH_FETCH_HOURS = 24;
-export function freshFetchScript(defaultBranch = "", { maxAgeH = FRESH_FETCH_HOURS } = {}) {
+export function freshFetchScript(defaultBranch = "", opts = {}) { return viaSh(freshFetchBody(defaultBranch, opts)); }
+function freshFetchBody(defaultBranch = "", { maxAgeH = FRESH_FETCH_HOURS } = {}) {
   const named = /^[A-Za-z0-9._/-]{1,200}$/.test(defaultBranch) && !defaultBranch.includes("..") && !defaultBranch.startsWith("-") ? defaultBranch : "";
   const mins = Math.max(1, Math.round((Number(maxAgeH) > 0 ? Number(maxAgeH) : FRESH_FETCH_HOURS) * 60));
   return "(\n" + FACTS + [
@@ -591,18 +628,19 @@ const SPARSE_MARK_BEFORE = "__wtc0=$(git config --file \"$__common/config\" --ge
 const SPARSE_MARK_AFTER = "if [ -z \"$__wtc0\" ] && [ -n \"$(git config --file \"$__common/config\" --get extensions.worktreeConfig 2>/dev/null || true)\" ]; then : > \"$__common/" + SPARSE_NOTE + "\" 2>/dev/null || true; fi";
 export const SPARSE_UNDO = "if [ -n \"$__common\" ] && [ -f \"$__common/" + SPARSE_NOTE + "\" ]; then __left=0; for __cw in \"$__common\"/worktrees/*/config.worktree \"$__common/config.worktree\"; do [ -f \"$__cw\" ] && __left=1; done; if [ \"$__left\" = 0 ]; then git config --file \"$__common/config\" --unset extensions.worktreeConfig >/dev/null 2>&1; rm -f \"$__common/" + SPARSE_NOTE + "\"; fi; fi";
 /** SPARSE_UNDO for the repository whose main checkout is `main`, in a subshell. */
-export const sparseUndoScript = (main) => "( __common=$(git -C " + shq(main) + " rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0\n" + SPARSE_UNDO + " )";
+export const sparseUndoScript = (main) => viaSh("( __common=$(git -C " + shq(main) + " rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0\n" + SPARSE_UNDO + " )");
 /**
  * `dir` / `branch` (the desktop Worktree switch, 2026-12-08): the worktree's folder and branch, when not the tool's
  * <main>/.coder/worktrees/<name> and worktree-<name>; `reuseBranch`: an existing branch of that name is checked out in it
  * rather than refused (the switch's worktree of an earlier run).
  */
-export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "", pr = null, dir = "", branch = "", reuseBranch = false } = {}) {
+export function enterNewScript(name, opts = {}) { return viaSh(enterNewBody(name, opts), { move: true }); }
+function enterNewBody(name, { fresh = false, cfg = null, defaultBranch = "", pr = null, dir = "", branch = "", reuseBranch = false } = {}) {
   const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];
   // (A PR/MR worktree: branch pr-<n>, never reset when reopened ("The name is a pull request or merge request reference"),
   // its start the change's head commit, fetched from origin with no prompt.)
   if (pr) { name = prWorktreeName(pr); fresh = false; }
-  return FACTS + [
+  return WHY_FN + FACTS + [
     "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " ERR Already in a worktree session: from inside a worktree only path works, under " + WORKTREE_DIR + "/\"; exit 3; fi",
     "__orig=$(pwd -P 2>/dev/null || pwd)",
     (dir ? "__wt=" + shq(dir) : "__wt=\"$__main/" + WORKTREE_DIR + "/\"" + shq(name)) + "; __br=" + shq(branch || (pr ? name : "worktree-" + name)),
@@ -629,12 +667,16 @@ export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch 
     "  if [ \"$__from\" != HEAD ] && [ \"$__hb\" = \"$__br\" ] && __st=$(git -C \"$__p\" status --porcelain 2>/dev/null) && [ -z \"$__st\" ] && git -C \"$__p\" merge-base --is-ancestor HEAD \"$__from\" 2>/dev/null; then GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__p\" reset -q --hard \"$__from\" >/dev/null 2>&1 && __hb=\"$__br\"; fi",
     "  __reo=1",
     "else",
-    "__nb=\"--no-track -b $__br\"; if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then " + (reuseBranch ? "__nb=''; __from=$__br" : "echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3") + "; fi",
+    // (`__new`: a new branch is made with the worktree. git's words for it are written out below, each its own argument:
+    // they had been one variable, `--no-track -b <branch>`, used unquoted, which zsh hands to git as ONE argument. 2026-12-14.)
+    "__new=1; if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then " + (reuseBranch ? "__new=0; __from=$__br" : "echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3") + "; fi",
     ...(pr ? [prFetchShell(pr)] : []),
     "git -C \"$__main\" rev-parse -q --verify \"$__from^{commit}\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR " + baseUnresolvedText("HEAD").replace(/"/g, "\\\"") + "\"; exit 3; }",
-    "mkdir -p \"$(dirname \"$__wt\")\" && __wo=$(GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 git \"$@\" -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "$__nb \"$__wt\" \"$__from\" 2>&1) || { if printf '%s' \"$__wo\" | grep -qiE 'promisor|partial clone|lazy.fetch|missing blob'; then echo \"" + MARK + " ERR " + PARTIAL_CLONE_TEXT + "\"; else echo \"" + MARK + " ERR git could not create the worktree\"; fi; exit 3; }",
+    // (When it fails, git's own words go back, from their beginning: `__err`. mkdir's too. And the branch git made just before
+    // it failed is taken away again, so the next try is not refused with "the branch already exists".)
+    "__wo=$(mkdir -p \"$(dirname \"$__wt\")\" 2>&1 && if [ \"$__new\" = 1 ]; then GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 git \"$@\" -C \"$__main\" worktree add -q" + (sparse.length ? " --no-checkout" : "") + " --no-track -b \"$__br\" \"$__wt\" \"$__from\" 2>&1; else GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 git \"$@\" -C \"$__main\" worktree add -q" + (sparse.length ? " --no-checkout" : "") + " \"$__wt\" \"$__from\" 2>&1; fi) || { if printf '%s' \"$__wo\" | grep -qiE 'promisor|partial clone|lazy.fetch|missing blob'; then echo \"" + MARK + " ERR " + PARTIAL_CLONE_TEXT + "\"; else __err 'git could not create the worktree' \"$__wo\"; fi; if [ \"$__new\" = 1 ]; then git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; fi; exit 3; }",
     // (worktree.sparsePaths: git sparse-checkout in cone mode, those folders plus the root's files.)
-    ...(sparse.length ? [SPARSE_MARK_BEFORE, "{ GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" checkout -q; } >/dev/null 2>&1 || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; echo \"" + MARK + " ERR git could not set up the sparse checkout\"; exit 3; }", SPARSE_MARK_AFTER] : []),
+    ...(sparse.length ? [SPARSE_MARK_BEFORE, "__so=$( { GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" checkout -q; } 2>&1 >/dev/null ) || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; __err 'git could not set up the sparse checkout' \"$__so\"; exit 3; }", SPARSE_MARK_AFTER] : []),
     "__p=$(cd -- \"$__wt\" && pwd -P)",
     IDENTITY_CHECK,
     EXCLUDE_WORKTREES,
@@ -654,15 +696,15 @@ export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch 
  * where it is (this), then copies the .worktreeinclude files and moves in (enterMadeScript).
  */
 export function whereScript() {
-  return FACTS + "echo \"" + MARK + " WHERE $__top|$__main|$__inwt\"";
+  return viaSh(FACTS + "echo \"" + MARK + " WHERE $__top|$__main|$__inwt\"");
 }
 /** WHERE's fields. */
 export function whereOf(rest) { const [top, main, inwt] = String(rest || "").split("|"); return { top, main, inwt: inwt === "1" }; }
 /** After Coder's service made the worktree: copy what .worktreeinclude names into it, and move the chat's shell there. */
 export function enterMadeScript({ path, branch, main, reopened = false }) {
   // (A reopened worktree (Claude Code's "Reuse a worktree name"): nothing copied again, "|reopened" on the end.)
-  if (reopened) return ["__main=" + shq(main) + "; __wt=" + shq(path), "cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|\"" + shq(branch || "") + "\"|$__main|0|reopened\""].join("\n");
-  return ["__main=" + shq(main) + "; __wt=" + shq(path), INCLUDE_COPY, "cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|\"" + shq(branch || "") + "\"|$__main|$__n\""].join("\n");
+  if (reopened) return viaSh(["__main=" + shq(main) + "; __wt=" + shq(path), "cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|\"" + shq(branch || "") + "\"|$__main|0|reopened\""].join("\n"), { move: true });
+  return viaSh(["__main=" + shq(main) + "; __wt=" + shq(path), INCLUDE_COPY, "cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|\"" + shq(branch || "") + "\"|$__main|$__n\""].join("\n"), { move: true });
 }
 /**
  * CLAUDE CODE'S .worktreeinclude (worktrees.md, "Copy gitignored files into worktrees"): .gitignore syntax at the repository's
@@ -696,7 +738,7 @@ const INCLUDE_COPY = [
 ].join("\n");
 /** The script that moves into an existing worktree (`approved`: the owner allowed one outside .claude/worktrees/). */
 export function enterPathScript(path, approved = false) {
-  return FACTS + [
+  return viaSh(FACTS + [
     "__orig=$(pwd -P 2>/dev/null || pwd)",
     "__p=$(cd -- " + shq(path) + " 2>/dev/null && pwd -P) || { echo \"" + MARK + " ERR no such folder: \"" + shq(path) + "; exit 3; }",
     "__ok=0; __br=''; __cur=''",
@@ -713,7 +755,7 @@ export function enterPathScript(path, approved = false) {
     "if [ \"$__inwt\" = 1 ] && [ \"$__under\" != 1 ]; then echo \"" + MARK + " ERR from inside a worktree, the path must be under " + WORKTREE_DIR + "/ of the repository\"; exit 3; fi",
     approved ? ":" : "if [ \"$__under\" != 1 ]; then echo \"" + MARK + " ASK $__p\"; exit 4; fi",
     "cd -- \"$__p\" && echo \"" + MARK + " OK $__p|$__br|$__main|0||$__orig\"",
-  ].join("\n");
+  ].join("\n"), { move: true });
 }
 /** The script that says what exit_worktree would leave behind (no move, nothing changed). */
 // (`base`: the branch the chat was on when it entered. Commits at risk are then those not on it, pushed or not ("commits not on
@@ -728,7 +770,8 @@ const commitsNotOn = (base, list) => {
   const byBase = list ? "git -C \"$__top\" log --format='%h %s' -n 50 HEAD --not " + shq(own) + " 2>/dev/null" : "__commits=$(git -C \"$__top\" rev-list --count HEAD --not " + shq(own) + " 2>/dev/null || echo '?')";
   return "if git -C \"$__top\" rev-parse -q --verify " + shq(own) + " >/dev/null 2>&1; then " + byBase + "; else " + fallback + "; fi";
 };
-export function exitFactsScript({ base = "" } = {}) {
+export function exitFactsScript(opts = {}) { return viaSh(exitFactsBody(opts)); }
+function exitFactsBody({ base = "" } = {}) {
   return FACTS + [
     "if [ \"$__inwt\" != 1 ]; then echo \"" + MARK + " NONE\"; exit 0; fi",
     "case \"$__top/\" in \"$__main/" + WORKTREE_DIR + "/\"*) ;; *) echo \"" + MARK + " NONE\"; exit 0;; esac",
@@ -757,7 +800,7 @@ export function exitFactsScript({ base = "" } = {}) {
 // parents with ps; with neither, "BUSY ?": it cannot tell, and exit_worktree then removes nothing unless told to discard.)
 export function busyScript(top, { proc = "/proc" } = {}) {
   // (In a subshell, so the chat's shell stays where it is; the shell running this and those above it are not counted.)
-  return "( cd / || exit 3\n" + [
+  return viaSh("( cd / || exit 3\n" + [
     "__t=" + shq(top) + "; __n=0; __up=\" \"; __q=$$; __P=" + shq(proc),
     // (The worktree's folder by its real path too: a Mac's /tmp is a link, and a process's folder is told by its real one.)
     "__r=$( (cd \"$__t\" 2>/dev/null && pwd -P) || true ); [ -n \"$__r\" ] || __r=$__t",
@@ -770,7 +813,7 @@ export function busyScript(top, { proc = "/proc" } = {}) {
     "while [ -n \"$__q\" ] && [ \"$__q\" -gt 1 ] 2>/dev/null; do __up=\"$__up$__q \"; __q=$(awk '/^PPid:/{print $2}' \"/proc/$__q/status\" 2>/dev/null); done",
     "for __p in /proc/[0-9]*; do __i=${__p#/proc/}; case \"$__up\" in *\" $__i \"*) continue;; esac; __c=$(readlink \"$__p/cwd\" 2>/dev/null) || continue; case \"$__c\" in \"$__t\"|\"$__t\"/*|\"$__r\"|\"$__r\"/*) __n=$((__n+1));; esac; done",
     "echo \"" + MARK + " BUSY $__n\" )",
-  ].join("\n");
+  ].join("\n"));
 }
 /** A job of the chat's that may run in the worktree: started there, or its command names the worktree's folder. */
 export const jobInWorktree = (j, top) => !!(j && !j.done && top && ((j.cwd && (j.cwd === top || j.cwd.startsWith(top + "/"))) || String(j.command || "").includes(top)));
@@ -779,7 +822,7 @@ export const jobInWorktree = (j, top) => !!(j && !j.done && top && ((j.cwd && (j
  * "<MARK> GONE" when its folder no longer exists. (In a subshell: the chat's shell stays where it is.)
  */
 export function worktreeAgainScript(top, { base = "" } = {}) {
-  return "( if [ ! -d " + shq(top) + " ]; then echo \"" + MARK + " GONE\"; exit 0; fi\ncd -- " + shq(top) + " || { echo \"" + MARK + " GONE\"; exit 0; }\n" + exitFactsScript({ base }) + "\n)";
+  return viaSh("( if [ ! -d " + shq(top) + " ]; then echo \"" + MARK + " GONE\"; exit 0; fi\ncd -- " + shq(top) + " || { echo \"" + MARK + " GONE\"; exit 0; }\n" + exitFactsBody({ base }) + "\n)");
 }
 /** The script that leaves: back to the main checkout, removing the worktree and its branch for "remove". */
 export function exitScript({ top, main, branch, remove, service = false, back = "" }) {
@@ -791,15 +834,15 @@ export function exitScript({ top, main, branch, remove, service = false, back = 
   // been deleted". 2026-12-08.)
   const t = String(top || "").replace(/\/+$/, "");
   const b = typeof back === "string" && back.startsWith("/") && back !== t && !back.startsWith(t + "/") ? back : "";
-  return [
+  return viaSh(WHY_FN + [
     "cd -- " + shq(main) + " || { echo \"" + MARK + " ERR the original folder is gone\"; exit 3; }",
     "__common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)",
-    remove ? "git worktree remove --force " + shq(top) + " >/dev/null 2>&1 || { echo \"" + MARK + " ERR git could not remove the worktree\"; exit 3; }" : ":",
+    remove ? "__ro=$(git worktree remove --force " + shq(top) + " 2>&1) || { __err 'git could not remove the worktree' \"$__ro\"; exit 3; }" : ":",
     remove && branch ? "git branch -D " + shq(branch) + " >/dev/null 2>&1 || true" : ":",
     remove ? SPARSE_UNDO : ":",
     b ? "if [ -d " + shq(b) + " ]; then cd -- " + shq(b) + " 2>/dev/null || true; fi" : ":",
     "echo \"" + MARK + " OK " + "$(pwd -P)\"",
-  ].join("\n");
+  ].join("\n"), { move: true });
 }
 /** The mark a script printed: { kind, rest } (kind OK, ERR, ASK, NONE or STATE), or null. */
 export function markOf(output) {
@@ -935,19 +978,19 @@ export const sweptText = (gone) => "Removed " + gone.length + " old helper " + (
 
 /** What removing the worktree would throw away, by name, for the owner's card: its uncommitted files and its commits (up to 50 each). */
 export function riskListScript({ base = "" } = {}) {
-  return FACTS + [
+  return viaSh(FACTS + [
     "git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null | " + dropLinked("$__top") + " | head -n 50 | while IFS= read -r __l; do echo \"" + MARK + "F ${__l#???}\"; done",
     "__base=$(git -C \"$__main\" rev-parse -q --verify HEAD 2>/dev/null || true)",
     "{ " + commitsNotOn(base, true) + "; } | while IFS= read -r __l; do echo \"" + MARK + "C $__l\"; done",
     "echo \"" + MARK + " LISTED\"",
-  ].join("\n");
+  ].join("\n"));
 }
 /** Where the chat's commands are, for the chat's top bar: "<MARK> HERE <top>|<branch>" in one of the repository's worktrees under .claude/worktrees/, else "<MARK> NONE". */
 export function hereScript() {
-  return FACTS + [
+  return viaSh(FACTS + [
     "if [ \"$__inwt\" = 1 ]; then case \"$__top/\" in \"$__main/" + WORKTREE_DIR + "/\"*) echo \"" + MARK + " HERE $__top|$(git -C \"$__top\" symbolic-ref --short -q HEAD 2>/dev/null || true)|$__main\"; exit 0;; esac; fi",
     "echo \"" + MARK + " NONE\"",
-  ].join("\n");
+  ].join("\n"));
 }
 /** The top bar's worktree event: { type: "worktree", name, branch, path } inside one, path "" outside. */
 // (originalCwd: the status line's worktree.original_cwd, "The directory Claude was in before entering the worktree". 2026-12-01.)
@@ -970,7 +1013,7 @@ export const worktreeGoneText = (wt, here) => "Your worktree " + wt + " no longe
 export const notReenteredText = (wt, why) => "Did not re-enter your worktree " + wt + ": " + why + " This chat continues in the project's folder without worktree isolation.";
 /** At a job's start, in the chat's shell: a folder under .claude/worktrees/ whose git identity resolves into the main checkout: "<MARK> REFUSED <worktree>|<main>|<why>", else "<MARK> FINE". */
 export function reenterCheckScript() {
-  return FACTS + [
+  return viaSh(FACTS + [
     "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " FINE\"; exit 0; fi",
     "__h=$(pwd -P); case \"$__h/\" in */" + WORKTREE_DIR + "/*) ;; *) echo \"" + MARK + " FINE\"; exit 0;; esac",
     "__m=${__h%%/" + WORKTREE_DIR + "/*}; __n=${__h#\"$__m/" + WORKTREE_DIR + "/\"}; __w=\"$__m/" + WORKTREE_DIR + "/${__n%%/*}\"",
@@ -978,7 +1021,7 @@ export function reenterCheckScript() {
     "__why=$( (\n" + IDENTITY_CHECK + "\n) | sed -n 's/^@@CODER-WT ERR //p' | head -n 1)",
     "if [ -n \"$__why\" ]; then echo \"" + MARK + " REFUSED $__w|$__m|${__why#*isolation worktree: }\"; exit 0; fi",
     "echo \"" + MARK + " FINE\"",
-  ].join("\n");
+  ].join("\n"));
 }
 export function riskListOf(output) {
   const files = [], commits = [];
@@ -1013,4 +1056,4 @@ export const notMadeHereText = (wt) => "Worktree kept at " + wt + ": this chat d
 export const otherChatText = (wt) => "Worktree kept at " + wt + ": another chat is using it.";
 export const changedSinceAskedText = (wt) => "Worktree kept at " + wt + ": new work kept appearing in it after the owner was asked, so nothing was removed.";
 /** The script that names the branch a folder is on ("<MARK> BR <branch>", empty when detached). In a subshell. */
-export const branchOfScript = (folder) => "( cd -- " + shq(folder) + " 2>/dev/null && echo \"" + MARK + " BR $(git symbolic-ref --short -q HEAD 2>/dev/null || true)\" )";
+export const branchOfScript = (folder) => viaSh("( cd -- " + shq(folder) + " 2>/dev/null && echo \"" + MARK + " BR $(git symbolic-ref --short -q HEAD 2>/dev/null || true)\" )");

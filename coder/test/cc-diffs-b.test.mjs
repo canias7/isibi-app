@@ -30,7 +30,8 @@ test("B1 the startup file is the shell's own, and a change to it takes the snaps
 test("B2 exit_worktree counts processes running in the worktree, and a job whose command names it", () => {
   const top = "/r/.coder/worktrees/x";
   const sc = W.busyScript(top);
-  assert.match(sc, /^\( cd \//);
+  // (Since 2026-12-14 the script runs in sh, as one quoted argument; still in a subshell, so the chat's shell does not move.)
+  assert.ok(sc.includes("-c '( cd /"), sc.slice(0, 80));
   assert.match(sc, /BUSY/);
   assert.ok(W.jobInWorktree({ done: false, cwd: "/r", command: "cd " + top + " && sleep 300" }, top));
   assert.ok(W.jobInWorktree({ done: false, cwd: top + "/a", command: "x" }, top));
