@@ -3195,6 +3195,17 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* The picked repository and branch, inside the GitHub tab. */
 #gfApp .cd-nl-ptab-pick { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; cursor: pointer; }
 #gfApp .cd-nl-ptab-pick .cd-nl-psum-dot { color: #8a8f98; font-weight: 400; }
+/* The small x on a picked repository or folder (owner, 2026-12-14): clears the pick; muted, darker on hover. */
+#gfApp .cd-nl-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0 -4px 0 2px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #a3a09a; cursor: pointer; }
+#gfApp .cd-nl-x:hover { color: #3d3a35; background: #ecebe6; }
+#gfApp .cd-nl-x:focus-visible { outline: 2px solid #8a8f98; outline-offset: 1px; color: #3d3a35; }
+#gfApp .cd-nl-x svg { width: 10px; height: 10px; }
+#gfApp .cd-nl-fwrap { display: inline-flex; align-items: center; min-width: 0; }
+#gfApp .cd-nl-fwrap .cd-nl-x { margin: 0 0 0 -6px; }
+@media (--gf-dark) {
+  #gfApp .cd-nl-x { color: #85827b; }
+  #gfApp .cd-nl-x:hover, #gfApp .cd-nl-x:focus-visible { color: #eeece6; background: #3a3936; }
+}
 /* The first message while its chat is made: the composer's box waits. */
 #gfApp .cd-nl-pendin { resize: none; }
 #gfApp .cd-sf-live.cd-nl-clonestep { margin: 2px 0 6px; gap: 4px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #8a8884; }

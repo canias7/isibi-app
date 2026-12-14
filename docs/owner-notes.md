@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A small x to un-pick a repository on the New chat screen (waiting for your OK on the screenshots)
+
+Your decision, built on branch `helper-repox-1214` (not merged, not deployed). Once a repository was picked on the New chat
+screen there was no way back to "no repository". Now the picked repository (in the GitHub tab, "owner/repo · branch") has a
+small grey x; the picked folder's chip under the box has one too. Clicking it clears the pick and does not open the picker;
+the tab goes back to "GitHub repository", and a chat started then runs in a fresh scratch folder, as one started with nothing
+picked always has. The x is muted and gets darker on hover, in light and dark, and can be reached with the keyboard
+("Remove repository" / "Remove folder" for screen readers). Nothing remembers a pick across a reload, so a cleared pick stays
+cleared. Tests: `coder/test/repo-chip-x-1214.test.mjs`.
+
 ## 2026-12-14: Environment deploy fixed
 
 The first deploy of the environments' network access stopped at its tests: the new file the agent reads for it (`coder-envnet.mjs`) was missing from the paused cloud machine's list of files. Added it; the deploy runs again.

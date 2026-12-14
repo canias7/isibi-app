@@ -10259,6 +10259,10 @@
     return m && (m[1] === 'repos' ? !m[4] : !!m[4]) ? m[2] + '/' + m[3] : '';
   }
   const NL_CARET = '<i class="cd-nl-caret" aria-hidden="true">▾</i>';
+  // (THE ✕ ON A PICKED REPOSITORY OR FOLDER, owner 2026-12-14, as the reference app: it clears the pick, so the chat starts in
+  //  a fresh scratch folder. Small and muted, darker on hover; its own button, so it never opens the picker.)
+  const NL_X_IC = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const nlXHTML = (id, label) => '<button type="button" class="cd-nl-x" id="' + id + '" aria-label="' + label + '" title="' + label + '">' + NL_X_IC + '</button>';
   const NO_FOLDER_TEXT = 'Coder can only work in a folder on this computer. Choose a folder with Open folder… to start this chat.';
   const nlFolderName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
   // ── SAVED LOCAL ENVIRONMENTS (2026-12-02; the desktop docs' "Environment configuration", "Create a saved environment",
@@ -10467,7 +10471,7 @@
     //  "owner/repo · branch", shows under the tabs; a click opens the list again. The clone starts on send.)
     const gp = L.pickGh;
     // (IN THE TAB ITSELF, live test 2026-12-12 against the approved flow: the tab reads "repo · branch", no row of its own.)
-    const sum = gp ? '<span class="cd-nl-ptab-pick" id="cdNlGhPicked" title="Change the repository or branch"><span class="cd-ell">' + esc(gp.repo) + '</span><span class="cd-nl-psum-dot">·</span><span class="cd-ell">' + esc(gp.branch || 'default branch') + '</span></span>' : '';
+    const sum = gp ? '<span class="cd-nl-ptab-pick" id="cdNlGhPicked" title="Change the repository or branch"><span class="cd-ell">' + esc(gp.repo) + '</span><span class="cd-nl-psum-dot">·</span><span class="cd-ell">' + esc(gp.branch || 'default branch') + '</span></span>' + nlXHTML('cdNlGhX', 'Remove repository') : '';
     const closed = (folderOn || gp) && !S.nlShowRepos;
     return '<div class="cd-nl-pick" id="cdNlPick">' +
       '<h2 class="cd-nl-ptitle">What do you want to work on?</h2>' +
@@ -10526,6 +10530,16 @@
     S.local.noFolder = false; S.local.error = '';
     draw();
   }
+  // (THE ✕, owner 2026-12-14: back to "no repository". Nothing remembers a pick across a reload, so clearing the screen's
+  //  own pick is all there is to clear; the send then makes the chat in a fresh scratch folder.)
+  function nlClearPick() {
+    S.local = S.local || {};
+    S.local.pickGh = null; S.local.pick = ''; S.local.pickRepo = ''; S.local.pickBranch = '';
+    S.local.noFolder = false; S.local.error = '';
+    S.nlBr = null; S.nlShowRepos = false; S.nlMenu = '';
+    draw();
+    const t = S.root && S.root.querySelector('#cdNlGhTab'); if (t) t.focus();
+  }
   // (+ REPOSITORY REMOVED, owner 2026-12-11: one chat, one repository, one branch. A chat that already has more keeps them.)
   function newLocalHTML() {
     const L = S.local || {};
@@ -10550,7 +10564,7 @@
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A FOLDER PICKED HERE SHOWS UNDER THE BOX, owner 2026-12-12 from a live test: its name with the folder icon, the full
           //  path on hover; a click opens the folder picker again. A repository's pick still shows only in the picker above.)
-          (L.pick && !L.pickRepo && !env ? '<button type="button" class="cd-nl-chip cd-nl-fchip" id="cdNlPickFolder" title="' + esc(L.pick) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(fold) + '</span></button>' : '') +
+          (L.pick && !L.pickRepo && !env ? '<span class="cd-nl-fwrap"><button type="button" class="cd-nl-chip cd-nl-fchip" id="cdNlPickFolder" title="' + esc(L.pick) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(fold) + '</span></button>' + nlXHTML('cdNlFolderX', 'Remove folder') + '</span>' : '') +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
           // (NO REPO / BRANCH / FOLDER CHIP UNDER THE BOX HERE, owner 2026-12-11: the pick shows only in the picker above, its row ticked;
           //  the ghLine or folder chip shows under the box once the chat is made.)
@@ -14593,6 +14607,10 @@
     if (S.root) S.root.querySelectorAll('[data-nl-br]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBrPick(b.getAttribute('data-nl-br')); }));
     if (S.root) S.root.querySelectorAll('[data-clone]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); nlBranchStep(b.getAttribute('data-clone')); }));
     on('#cdNlPickFolder', 'click', () => { S.nlMenu = ''; chooseFolder(); });
+    for (const x of ['#cdNlGhX', '#cdNlFolderX']) {
+      on(x, 'click', (e) => { e.preventDefault(); e.stopPropagation(); nlClearPick(); });
+      on(x, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    }
     on('#cdNlStop', 'click', nlStop);
     on('#cdNlGhTab', 'click', () => { if (S.local && ((S.local.pick && !S.local.pickRepo) || S.local.pickGh) && !S.nlShowRepos) { S.nlShowRepos = true; draw(); } });
     on('#cdNlGhPicked', 'click', (e) => { e.stopPropagation(); const g = S.local && S.local.pickGh; S.nlShowRepos = true; if (g) nlBranchStep(g.repo); else draw(); });
