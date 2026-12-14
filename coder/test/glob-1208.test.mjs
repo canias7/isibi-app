@@ -74,7 +74,10 @@ test("G3b a network path asks the owner on the outside card before the search ru
   // (A network path was already asked above, so its read is not asked twice: `netOk`. Since 2026-12-14 a read outside the
   // working folders asks again when Settings, General's switch is on (from 2026-12-09 it did not): fetchask-1214.test.mjs,
   // outsideread-1214.test.mjs.)
-  assert.match(src, /let ok = m1 === "bypassPermissions" \|\| netOk \|\| ruleOk \|\| \(isRead && \(outsideReadsAsk === false \|\| m1 === "auto" \|\| readOpen\(\)\)\);/, "one card, not two");
+  // (Since 2026-12-14 the outside card's choice lives in `outsidePlan`, shared by the before-the-run and after-the-run
+  // paths: one-card-1214.test.mjs. The network path's earlier Yes is handed to it as `netOk`.)
+  assert.match(src, /const ok = m1 === "bypassPermissions" \|\| netOk0 \|\| ruleOk \|\| \(isRead && \(outsideReadsAsk === false \|\| m1 === "auto" \|\| readOpen\(\)\)\);/, "one card, not two");
+  assert.match(src, /outsidePlan\(outErr\[1\], netOk\)/, "the network path's Yes reaches the outside card's choice");
 });
 
 test("G4 the allow-rule way back is gone (the Tools page switch replaced it, 2026-12-08); a helper agent keeps them when its tools list names them without Bash", () => {

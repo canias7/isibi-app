@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: One-pop-up deploy fixed
+
+The deploy of the one-pop-up change stopped at a test that checked the exact wording of a line the change had moved. Nothing behaves differently; the test now checks the line where it lives now.
+
 ## 2026-12-14: One card, not two, for a write that lands outside the chat's folder
 
 Your decision ("make it one pop up"), built on branch `helper-onecard-1214` (not merged, not deployed). In the desktop app, a
