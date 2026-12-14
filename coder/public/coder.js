@@ -2184,7 +2184,7 @@
       const x = await mcpAsk(st.lm.p, 'POST', body);
       if (x && x.body && Array.isArray(x.body.servers)) st.lm.servers = x.body.servers;
       if (!x || x.status !== 200) { st.note = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return null; }
-      if (x.body.signIn) { mcpOpenSignIn(x.body.signIn); st.note = 'Finish signing in to ' + body.server + ' in your browser, then come back here.'; lmPoll(body.server); return x; }
+      if (x.body.signIn) { mcpOpenSignIn(x.body.signIn); st.note = 'Finish signing in to ' + body.server + ' in your browser, then come back here.'; lmPoll(body.server); mcpSignInBox(st.lm.p, body.server, x.body.signIn, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; if (page.isConnected) paint(); }); return x; }
       if (said) st.note = said;
       return x;
     };
@@ -2202,7 +2202,7 @@
         (['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>' : '') +
         (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
         '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
-        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
+        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + (x.ownClient ? ' · your own OAuth client' : '') + (x.callbackPort ? ' · sign-in port ' + esc(String(x.callbackPort)) : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
         (x.why && x.status !== 'connected' ? '<div class="cx-warnbox">' + esc(x.why) + '</div>' : '') +
         (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox">' + esc(x.toolsFailed) + '</div>' : '') +
         mcpSkippedHTML(x, 'cx-warnbox') +
@@ -7563,6 +7563,74 @@
   }
   /** A web connector's sign-in page, in the browser (the desktop app opens it outside its window). */
   function mcpOpenSignIn(url) { try { window.open(url, '_blank', 'noopener'); } catch (e) { /* the note says where */ } }
+  /** A local connector's sign-in redirect URL for a port (the reference app's http://localhost:PORT/callback). */
+  const MCP_REDIRECT = (port) => 'http://localhost:' + (/^\d{1,5}$/.test(String(port || '')) ? port : 'PORT') + '/callback';
+  /**
+   * SIGNING IN TO A LOCAL CONNECTOR (2026-12-15; the reference app: "If the browser redirect fails with a connection error after
+   * authenticating, paste the full callback URL from your browser's address bar into the URL prompt"): a pop-up while the
+   * browser's sign-in runs, with the sign-in page again, and a box for the browser's address when its redirect to this
+   * computer fails. It closes by itself once the connector is signed in. `done(servers, said)` when it does.
+   */
+  function mcpSignInBox(p, name, url, done) {
+    if (!p) return;
+    const old = document.querySelector('.cx-lmsign'); if (old && old.parentNode) old.parentNode.remove();
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsign'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Sign in to ' + name);
+    box.innerHTML = '<div class="cd-sure-title">Sign in to ' + esc(name) + '</div><div class="cd-sure-text">Finish signing in in your browser. This closes by itself once you’re signed in. <button type="button" class="cx-linkb" data-again="1">Open the sign-in page again</button></div>' +
+      '<label class="cx-lab" for="lmPaste">Browser showed a connection error after you signed in?</label><p class="cx-lm-pastehelp">Copy the whole address from the browser’s address bar and paste it here.</p>' +
+      '<input class="cd-sure-in cx-mono" id="lmPaste" placeholder="http://localhost:…/callback?code=…" autocomplete="off" spellcheck="false" inputmode="url">' +
+      '<div class="cx-addnote" role="status"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Close</button><button type="submit" class="cx-btn cx-btn-dark">Finish sign-in</button></div>';
+    wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+    let open = true;
+    const end = () => { open = false; wrap.remove(); };
+    const finish = (servers, said) => { end(); if (typeof done === 'function') done(servers, said); };
+    box.querySelector('.cd-sure-no').onclick = end;
+    box.querySelector('[data-again]').onclick = () => mcpOpenSignIn(url);
+    wrap.onclick = (e) => { if (e.target === wrap) end(); };
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
+    // (Read again every few seconds while it is open, up to five minutes: signed in, it closes.)
+    let n = 0;
+    const tick = async () => {
+      if (!open || !wrap.isConnected || ++n > 100) return;
+      const g = await mcpAsk(p, 'GET');
+      const list = g && g.body && Array.isArray(g.body.servers) ? g.body.servers : null;
+      const s = list && list.find((y) => y.name === name);
+      if (open && s && s.signedIn && !s.signingIn) return finish(list, name + ' is signed in' + (s.status === 'connected' ? ' and connected' : '') + '.');
+      setTimeout(tick, 3000);
+    };
+    setTimeout(tick, 3000);
+    box.onsubmit = async (e) => {
+      e.preventDefault();
+      const note = box.querySelector('.cx-addnote'), field = box.querySelector('#lmPaste');
+      const v = field.value.trim();
+      if (!v) { note.textContent = 'Paste the address from the browser’s address bar first.'; field.focus(); return; }
+      const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Finishing…'; note.textContent = '';
+      const x = await mcpAsk(p, 'POST', { action: 'signin-paste', server: name, url: v });
+      if (!open) return;
+      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Finish sign-in'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; field.focus(); return; }
+      const list = Array.isArray(x.body.servers) ? x.body.servers : null;
+      const s = list && list.find((y) => y.name === name);
+      finish(list, name + ' is signed in' + (s && s.status === 'connected' ? ' and connected' : '') + '.');
+    };
+    box.querySelector('#lmPaste').focus();
+  }
+  /** `/mcp add … --client-secret`: the secret asked for in a masked box, never typed in the chat (the reference app's masked prompt). → the secret, or null when closed. */
+  function mcpAskSecret() {
+    return new Promise((ok) => {
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsecret'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Client secret');
+      box.innerHTML = '<div class="cd-sure-title">Client secret</div><div class="cd-sure-text">The secret of your own OAuth client. It is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</div>' +
+        '<input class="cd-sure-in" id="lmSecret" type="password" placeholder="Client secret" autocomplete="off" required>' +
+        '<div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
+      wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+      const end = (v) => { wrap.remove(); ok(v); };
+      box.querySelector('.cd-sure-no').onclick = () => end(null);
+      wrap.onclick = (e) => { if (e.target === wrap) end(null); };
+      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } });
+      box.onsubmit = (e) => { e.preventDefault(); const v = box.querySelector('#lmSecret').value; if (v) end(v); };
+      box.querySelector('#lmSecret').focus();
+    });
+  }
   // (The trust line and Advanced's arrow of the two Add pop-ups, owner-approved mockup 2026-12-14.)
   const CX_TRUST = '<div class="cx-trust">Only use connectors from developers you trust. Go Farther doesn’t check which tools they offer or whether they change.</div>';
   const CX_CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -7607,20 +7675,27 @@
       '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Server URL</label><input class="cd-sure-in" id="lmUrl" placeholder="http://localhost:3000/mcp" autocomplete="off" inputmode="url"></div>' +
       '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">Command</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem ." autocomplete="off" spellcheck="false"></div>' +
       CX_TRUST +
-      '<details class="cx-adv2"><summary>Advanced: name, keys, save for ' + CX_CHEV + '</summary>' +
+      '<details class="cx-adv2"><summary>Advanced: name, keys, sign-in, save for ' + CX_CHEV + '</summary>' +
       '<label class="cx-lab" for="lmName">Name</label><input class="cd-sure-in" id="lmName" maxlength="48" autocomplete="off">' +
       '<label class="cx-lab" for="lmKeys">Keys</label><p class="cx-lm-keyhelp"></p><textarea class="cd-sure-in cx-mono" id="lmKeys" rows="3" autocomplete="off" spellcheck="false"></textarea>' +
+      // YOUR OWN OAUTH CLIENT AND THE SIGN-IN PORT (2026-12-15; the reference app's --client-id, --client-secret and
+      // --callback-port, for web servers only): the ID and port saved with the connector, the secret kept apart on this computer.
+      '<div class="cx-lm-oauth"><label class="cx-lab" for="lmCid">Your own OAuth client</label><p>For servers that only let approved apps sign in (Slack, for example): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb" id="lmCb">' + esc(MCP_REDIRECT('')) + '</code>' +
+      '<input class="cd-sure-in" id="lmCid" placeholder="Client ID" autocomplete="off" spellcheck="false"><input class="cd-sure-in" id="lmCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off">' +
+      '<label class="cx-lab" for="lmPort">Sign-in port</label><input class="cd-sure-in" id="lmPort" inputmode="numeric" maxlength="5" placeholder="Any free port if left empty" autocomplete="off"><p class="cx-lm-porthelp">Set it when the server only accepts one redirect URL. The secret is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</p></div>' +
       '<label class="cx-lab" for="lmScope">Save for</label><select class="cd-sure-in" id="lmScope">' + MCP_SAVE_FOR.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select></details>' +
       '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
     wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
     let kind = 'web';
     const field = () => box.querySelector(kind === 'web' ? '#lmUrl' : '#lmCmd');
     const help = () => {
+      const oa = box.querySelector('.cx-lm-oauth'); if (oa) oa.hidden = kind !== 'web';
       const h = box.querySelector('.cx-lm-keyhelp'); if (h) h.innerHTML = kind === 'web' ? 'Headers sent with each request, one per line, as <code>Name: value</code> (e.g. <code>Authorization: Bearer …</code>). Saved in the file as typed.' : 'Environment variables for the command, one per line, as <code>NAME=value</code>. Saved in the file as typed.';
       const n = box.querySelector('#lmName'); if (n) n.placeholder = kind === 'web' ? 'From the address if left empty' : 'From the command if left empty';
     };
     box.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.getAttribute('data-kind'); box.querySelectorAll('[data-kind]').forEach((y) => { const on = y === b; y.classList.toggle('on', on); y.setAttribute('aria-checked', String(on)); }); box.querySelector('.cx-lm-web').hidden = kind !== 'web'; box.querySelector('.cx-lm-cmd').hidden = kind === 'web'; help(); field().focus(); }; });
     help();
+    box.querySelector('#lmPort').oninput = (e) => { box.querySelector('#lmCb').textContent = MCP_REDIRECT(e.target.value.trim()); };
     const end = () => wrap.remove();
     box.querySelector('.cd-sure-no').onclick = end;
     wrap.onclick = (e) => { if (e.target === wrap) end(); };
@@ -7635,7 +7710,10 @@
       const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Adding…';
       const keys = {};
       for (const line of box.querySelector('#lmKeys').value.split(/\r?\n/)) { const m = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/.exec(line) : /^\s*([^=\s]+)\s*=(.*)$/.exec(line); if (m) keys[m[1]] = m[2].trim(); }
-      const body = { action: 'add', name, kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: value } : mcpSplitCommand(value)) };
+      // (Only the ones typed are sent.)
+      const own = {};
+      if (kind === 'web') { const cid = box.querySelector('#lmCid').value.trim(), sec = box.querySelector('#lmCsec').value, port = box.querySelector('#lmPort').value.trim(); if (cid) own.clientId = cid; if (sec) own.clientSecret = sec; if (port) own.callbackPort = port; }
+      const body = { action: 'add', name, kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: value, ...own } : mcpSplitCommand(value)) };
       const x = await mcpAsk(p, 'POST', body);
       if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return; }
       end();
@@ -7682,7 +7760,10 @@
     const add = /^add(?:\s+([\s\S]*))?$/i.exec(arg.trim());
     if (add) {
       if (!add[1] || !add[1].trim()) return mcpAddForm(S.project, (servers, said) => note(said));
-      const r = await mcpAsk(S.project, 'POST', { action: 'add', line: add[1].trim() });
+      // (--client-secret takes no value: its secret asked for in a masked box, 2026-12-15.)
+      let secret = null;
+      if (/(^|\s)--client-secret(\s|$)/.test(add[1])) { secret = await mcpAskSecret(); if (secret === null) return note('Not added: no client secret was typed.'); }
+      const r = await mcpAsk(S.project, 'POST', { action: 'add', line: add[1].trim(), ...(secret !== null ? { clientSecret: secret } : {}) });
       if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
       const s = (r.body.servers || []).find((y) => y.name === r.body.added);
       return note('Added ' + r.body.added + ' (' + ((MCP_SAVE_FOR.find(([v]) => v === r.body.scope) || [, r.body.scope])[1]) + ')' + (s ? ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() : '') + '. Type /mcp to see it.');
@@ -7757,6 +7838,7 @@
       if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
       if (r && r.body && r.body.signIn) {
         mcpOpenSignIn(r.body.signIn);
+        mcpSignInBox(S.project, x.name, r.body.signIn, (servers) => { if (servers) { list = servers; paint(); } });
         // (Read again every few seconds until the browser's sign-in is done, up to five minutes.)
         let n = 0; const tick = async () => { if (!wrap.isConnected || ++n > 60) return; const g = await mcpAsk(S.project, 'GET'); if (g && g.body && Array.isArray(g.body.servers)) { list = g.body.servers; paint(); const s = list.find((y) => y.name === x.name); if (s && s.status === 'connected') return; } setTimeout(tick, 5000); }; setTimeout(tick, 4000);
       }

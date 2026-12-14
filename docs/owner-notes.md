@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Local connectors: signing in now works like Claude Code (gaps 5 to 9)
+
+Five of the 13 local connector gaps are built, all about signing in to a web connector on this computer:
+- **Your own OAuth client** (for servers like Slack that don't let apps register themselves): Add local connector, under
+  Advanced, now has Client ID and Client secret; `/mcp add --client-id … --client-secret …` does the same and asks for the
+  secret in a hidden box. The ID is saved with the connector; the secret is kept only in `~/.coder/mcp-auth.json` on the
+  computer, never in the settings file. Before, the sign-in just stopped with "does not let Go Farther register".
+- **Sign-in port**: a field under Advanced (and `--callback-port`) for servers that accept only one redirect URL. The
+  redirect is now `http://localhost:PORT/callback`, the same form Claude Code uses (it was 127.0.0.1).
+- **Staying signed in**: if the server rejects the token, Coder refreshes it and tries once more; it asks for
+  `offline_access` when the server offers it, so a refresh token comes back; if a tool needs more permissions, the chat
+  says which ("needs additional permissions (scope: …)") and the connector shows Sign in again.
+- **Finding the sign-in**: the server's own pointer in its 401 answer (`WWW-Authenticate`) is followed first.
+- **Paste the address**: signing in now opens a small pop-up. If the browser shows a connection error after you sign in,
+  paste the address from its address bar there and the sign-in finishes.
+- Not tested live yet (needs the desktop app with a real server). Tests: `coder/test/loauth-1215.test.mjs` (fake sign-in
+  server and MCP server, and the page in Chromium). Screenshots: `docs/screens/loauth-1215-add-advanced-light.png`,
+  `docs/screens/loauth-1215-paste-light.png`.
+
 ## 2026-12-14 (overnight): Full check of Claude Code's docs, and what else happened today
 
 While you slept, four checks read Claude Code's docs (plugins; skills, commands and helpers; permissions, hooks,

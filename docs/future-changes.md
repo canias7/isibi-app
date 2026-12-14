@@ -97,6 +97,13 @@ connectors (the ones on the person's computer: `coder/container/coder-agentmcp.m
 12. **Newer protocol (2026-07-28) and MCP tasks.** Claude Code has both. Coder's local side is fixed at 2025-06-18.
 13. **Tool names keep their case.** Coder lowercases local tool names.
 
+**Built (2026-12-15): items 5 to 9.** Own OAuth client (Client ID and secret under Advanced, `/mcp add --client-id
+--client-secret`; the secret in `~/.coder/mcp-auth.json` only), fixed sign-in port (`http://localhost:PORT/callback`,
+`--callback-port`), refresh-and-retry on a 401 plus `offline_access` plus the "needs additional permissions" message on a 403
+`insufficient_scope`, discovery from `WWW-Authenticate`'s `resource_metadata`, and the paste-the-address box on the new
+sign-in pop-up (`local-mcp-oauth.mjs`, `local-mcp.mjs`, `local-mcp-manage.mjs`, `coder.js`; tests
+`coder/test/loauth-1215.test.mjs`). Items 1 to 4 and 10 to 13 are a separate job.
+
 Smaller ones also seen: no GET notification stream, no `add-json` or `ws` in `/mcp add`, no timeout field in the local
 form, tokens revoked on removal (Claude Code only deletes them), no "needs sign-in" startup notice, no "Server message"
 row, no `.mcpb` bundles, no channels, no skills from local servers, pictures PNG/JPEG only, local prompts not in the

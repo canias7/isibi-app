@@ -40,7 +40,19 @@ export function fileFor(scope, { home = "", folder = "" } = {}) {
  * else streamable HTTP) or "computer" (a command and its args, run on this computer). `keys`: { NAME: value } for a command's
  * env, { Header-Name: value } for a web server's headers.
  */
-export function checkServer({ name, kind, url, command, args, keys, transport } = {}) {
+// (`clientId` and `callbackPort`, 2026-12-15; Claude Code's `--client-id` and `--callback-port`, "These flags only apply to
+// HTTP and SSE transports"): saved in the config's `oauth` object, as `claude mcp add-json` takes them. The client secret is
+// never in the config: local-mcp.mjs keeps it in ~/.coder/mcp-auth.json.)
+export const PORT_WHY = "The sign-in port is a number from 1 to 65535.";
+export function oauthOf({ clientId, callbackPort } = {}) {
+  const cid = String(clientId ?? "").trim();
+  if (cid && !/^[\x21-\x7e]{1,300}$/.test(cid)) return { error: "A Client ID is one word, with no spaces." };
+  const raw = String(callbackPort ?? "").trim();
+  const port = raw ? Number(raw) : 0;
+  if (raw && !(/^\d+$/.test(raw) && port >= 1 && port <= 65535)) return { error: PORT_WHY };
+  return { oauth: { ...(cid ? { clientId: cid } : {}), ...(port ? { callbackPort: port } : {}) } };
+}
+export function checkServer({ name, kind, url, command, args, keys, transport, clientId, callbackPort } = {}) {
   const n = String(name || "").trim();
   if (!NAME_RE.test(n)) return { error: "A name uses letters, digits, - and _ only (up to 48)." };
   if (RESERVED_NAMES.some((r) => r.toLowerCase() === n.toLowerCase())) return { error: "\"" + n + "\" is a reserved name: pick another." };
@@ -51,11 +63,14 @@ export function checkServer({ name, kind, url, command, args, keys, transport } 
     if (!ok) return { error: "The web address must start with https:// (or http:// for one on this computer)." };
     const headers = {};
     for (const [h, v] of Object.entries(k)) { if (!HEADER_RE.test(h)) return { error: "\"" + h + "\" is not a header name." }; headers[h] = String(v); }
-    return { config: { type: transport === "sse" ? "sse" : "http", url: u, ...(Object.keys(headers).length ? { headers } : {}) } };
+    const oa = oauthOf({ clientId, callbackPort });
+    if (oa.error) return oa;
+    return { config: { type: transport === "sse" ? "sse" : "http", url: u, ...(Object.keys(headers).length ? { headers } : {}), ...(Object.keys(oa.oauth).length ? { oauth: oa.oauth } : {}) } };
   }
   if (kind === "computer") {
     const c = String(command || "").trim();
     if (!c) return { error: "Type the command that starts the server." };
+    if (String(clientId ?? "").trim() || String(callbackPort ?? "").trim()) return { error: "Your own OAuth client and the sign-in port are for a web address only." };
     const a = Array.isArray(args) ? args.map(String) : [];
     const env = {};
     for (const [e, v] of Object.entries(k)) { if (!KEY_RE.test(e)) return { error: "\"" + e + "\" is not a variable name." }; env[e] = String(v); }
@@ -110,14 +125,16 @@ export function words(line) {
 
 /**
  * `/mcp add` as `claude mcp add` takes it: `[--scope local|project|user] [--transport http|sse|stdio] [-e KEY=value]...
- * [-H "Name: value"]... <name> <url | command [args...]>` (a "--" before the command keeps its own flags its own). A first
- * word that is a web address is a web server, anything else a command on this computer.
- * → { name, scope, kind, url?, command?, args?, keys, transport } | { error }
+ * [-H "Name: value"]... [--client-id ID] [--client-secret] [--callback-port PORT] <name> <url | command [args...]>` (a "--"
+ * before the command keeps its own flags its own). A first word that is a web address is a web server, anything else a command
+ * on this computer. `--client-secret` takes no value, as Claude Code's (which asks for it with masked input): the page asks
+ * for it in a box, or MCP_CLIENT_SECRET is read (Claude Code's "CI / env var" way).
+ * → { name, scope, kind, url?, command?, args?, keys, transport, clientId?, clientSecret?: true, callbackPort? } | { error }
  */
 export function parseMcpAdd(line) {
   const w = words(line);
   const usage = "Use /mcp add <name> <web address or command>, e.g. /mcp add docs https://example.com/mcp or /mcp add files npx -y some-server.";
-  let scope = "local", transport = "";
+  let scope = "local", transport = "", clientId = "", clientSecret = false, callbackPort = "";
   const env = {}, headers = {};
   const rest = [];
   let i = 0;
@@ -132,6 +149,9 @@ export function parseMcpAdd(line) {
     if (flag === "--scope" || flag === "-s") { scope = String(v ?? val() ?? ""); continue; }
     if (flag === "--transport" || flag === "-t") { transport = String(v ?? val() ?? "").toLowerCase(); continue; }
     if (flag === "--env" || flag === "-e") { const kv = String(v ?? val() ?? ""); const m = /^([^=]+)=(.*)$/.exec(kv); if (!m) return { error: "-e takes KEY=value." }; env[m[1]] = m[2]; continue; }
+    if (flag === "--client-id") { clientId = String(v ?? val() ?? ""); if (!clientId) return { error: "--client-id takes the Client ID." }; continue; }
+    if (flag === "--client-secret") { if (v !== null) return { error: "--client-secret takes no value: type it in the box that opens, not in the chat." }; clientSecret = true; continue; }
+    if (flag === "--callback-port") { callbackPort = String(v ?? val() ?? ""); if (!/^\d+$/.test(callbackPort)) return { error: PORT_WHY }; continue; }
     if (flag === "--header" || flag === "-H") { const kv = String(v ?? val() ?? ""); const m = /^([^:]+):\s*(.*)$/.exec(kv); if (!m) return { error: "-H takes \"Name: value\"." }; headers[m[1].trim()] = m[2]; continue; }
     if (a.startsWith("-") && rest.length === 0) return { error: "Unknown option " + a + ". " + usage };
     rest.push(a);
@@ -141,8 +161,10 @@ export function parseMcpAdd(line) {
   if (!SCOPES.includes(scope)) return { error: "--scope is local, project or user." };
   const [name, first, ...more] = tail;
   const isUrl = /^https?:\/\//i.test(first) && transport !== "stdio";
-  if (isUrl) return { name, scope, kind: "web", url: first, keys: headers, transport: transport === "sse" ? "sse" : "http" };
+  const own = { ...(clientId ? { clientId } : {}), ...(clientSecret ? { clientSecret: true } : {}), ...(callbackPort ? { callbackPort } : {}) };
+  if (isUrl) return { name, scope, kind: "web", url: first, keys: headers, transport: transport === "sse" ? "sse" : "http", ...own };
   if (transport === "http" || transport === "sse") return { error: "--transport " + transport + " needs a web address." };
+  if (Object.keys(own).length) return { error: "--client-id, --client-secret and --callback-port are for a web address only." };
   return { name, scope, kind: "computer", command: first, args: more, keys: env, transport: "stdio" };
 }
 
