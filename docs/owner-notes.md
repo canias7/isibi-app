@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Connectors that use npx or uvx now work on a computer with nothing installed
+
+Your decision, built: both desktop apps now carry **npm** (run by the app's own Node, so `npx` works) and **uv** (so
+`uvx` works). A connector "On this computer" started as `npx -y …` or `uvx …` now starts on a brand-new Mac or Windows PC.
+
+- **Their own tools win.** If the computer already has Node/npx or uv/uvx (on PATH, or in the usual places such as
+  Homebrew, nvm, volta, `C:\Program Files\nodejs`), the connector uses theirs. The app's copies are only a fallback, and
+  are put last on the connector's list of places to look. Checked again every time a connector starts.
+- **Coder itself is unchanged**: only connectors see the app's copies, not the AI's commands.
+- **Anything else missing** (Docker, Python, …): the connector now says "This connector needs Docker, which isn't
+  installed on this computer. Get it from https://www.docker.com/get-started, then use Reconnect." in /mcp and on the
+  Connectors page, instead of a technical error.
+- **Versions, checked**: npm 11.21.3 (checked against the npm registry's fingerprint) and uv 0.13.12 (checked against
+  uv's own published fingerprints). The build stops if a download doesn't match. The app's Node is 24.22.2; a rare
+  connector that needs a newer Node will say so (their own Node is used whenever they have one).
+- **Size**: about +35 MB for the Mac download, about +13 MB for the Windows installer.
+- **Licences**: npm (Artistic-2.0, plus its 143 small packages) and uv (MIT / Apache-2.0) are added to the notices file
+  in both apps and to `docs/licenses.md`.
+- Tested here: the real app program (Electron 44) in a folder with spaces started a real connector with `npx -y`, with no
+  other Node on the computer. Still to try on a real Mac and Windows PC (steps in the helper's report). Nothing was built,
+  published or deployed; no workflow was pressed.
+
 ## 2026-12-14: Licences: we now host Git's source ourselves, and every app lists what it includes
 
 You plan to charge for Coder. The git in the Windows app is under the GPL, and for a paid product a link to someone else's

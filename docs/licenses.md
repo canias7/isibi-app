@@ -94,6 +94,8 @@ must exist and be read.
 | node-pty, node-addon-api | 1.1.0, 7.1.1 | MIT | Notice | Yes (new) | — |
 | winpty, ConPTY/OpenConsole (inside node-pty, Windows) | node-pty's | MIT | Notice | Yes (new) | — |
 | ripgrep (`rg`) | 14.1.1 | MIT OR Unlicense (Rust crates MIT/Apache-2.0) | Notice | Yes (new) | — |
+| npm (`resources/node`, both systems, since 2026-12-14) | 11.21.3 | **Artistic-2.0**; its 143 bundled packages MIT, ISC, BlueOak-1.0.0, Apache-2.0, BSD-2/3-Clause, CC0-1.0, CC-BY-3.0 (spdx-exceptions, data only) | Notice; Artistic-2.0 allows unmodified redistribution with the licence | Yes | Shipped unmodified with its own `LICENSE` and every bundled package's licence file; listed package by package in our notices (`coder/desktop/licenses/npm-packages.json`) |
+| uv and uvx (`resources/uv`, both systems, since 2026-12-14) | 0.13.12 | MIT OR Apache-2.0 (Rust crates MIT/Apache-2.0 and other permissive) | Notice | Yes | In our notices; source https://github.com/astral-sh/uv/tree/0.13.12 |
 | xterm web-links addon (vendored) | not recorded | MIT | Notice | Yes (new) | Record its version |
 | pdf.js in the agent code (`coder/container/vendor/pdfjs`) | 6.5.438 | Apache-2.0; cmaps BSD-3-Clause | Licence text, keep notices | Yes (its LICENSE travels with it; also in our file) | — |
 | The agent code (`coder/container`, also downloaded by the app) | ours | ours | — | — | No third-party npm packages |
@@ -146,7 +148,9 @@ out; if cloud chats come back, nothing in it is AGPL, but recheck then.
 
 - `node make-notices.mjs` (from `coder/`, after `npm ci` in `desktop/` and `mobile/`) writes the three notices files
   from the lockfiles and each package's own licence file. Programs that are not npm packages (Electron, ripgrep, MinGit,
-  pdf.js, AndroidX…) are listed in that script; add one there when you add one to an app.
+  npm, uv, pdf.js, AndroidX…) are listed in that script; add one there when you add one to an app. npm's own bundled
+  packages come from `coder/desktop/licenses/npm-packages.json`, made by `node fetch-tools.js mac && node fetch-tools.js
+  licenses` in `coder/desktop/` (do it again whenever the pinned npm changes; a test checks the version matches).
 - `node make-notices.mjs --check` fails when a file no longer names every package in its lockfile. The same check runs in
   Coder's tests (`test/git-source-1214.test.mjs`), so a dependency added without regenerating the notices fails the tests.
   It is not added to the build commands themselves: the tests already run before every build.

@@ -60,6 +60,10 @@ export const BUNDLED = Object.freeze({
     { name: "pdf.js (pdfjs-dist)", version: "6.5.438", license: "Apache-2.0", where: "resources/coder-agent/vendor/pdfjs, and the agent code the app downloads", text: APACHE_NOTE,
       note: "The character maps in cmaps/ are Adobe's (BSD-3-Clause), licence in cmaps/LICENSE next to them." },
     { name: "xterm.js web-links addon", version: "not recorded in the file", license: "MIT", where: "vendor/xterm-addon-web-links.js", text: MIT("2017-2019, The xterm.js authors") },
+    { name: "npm", version: "11.21.3", license: "Artistic-2.0", where: "resources/node (both systems; run by the app's own Node for computer connectors)", text: { file: "desktop/licenses/npm-LICENSE.txt" }, packages: "desktop/licenses/npm-packages.json",
+      note: "npm includes the packages listed below, each under its own licence; each one's licence file ships with it inside resources/node/lib/node_modules/npm/node_modules. Source: https://github.com/npm/cli/tree/v11.21.3" },
+    { name: "uv (with uvx)", version: "0.13.12", license: "MIT OR Apache-2.0", where: "resources/uv (both systems)", text: MIT("2025 Astral Software Inc.") + "\n\n" + APACHE_NOTE,
+      note: "uv is built from Rust crates under MIT and/or Apache-2.0 and other permissive licences. Source: https://github.com/astral-sh/uv/tree/0.13.12" },
     { name: "MinGit (Git for Windows)", version: "2.56.1.2", license: "GPL-2.0 (Git) with GPL/LGPL/MIT/BSD/Apache parts", where: "resources/git (Windows app only)", text: "MINGIT" },
   ],
   mobile: [
@@ -152,15 +156,25 @@ export function buildNotices({ title, intro, packages = [], bundled = [], module
     let text = b.text;
     if (text === "MINGIT") text = mingitSection(manifest);
     else if (text && typeof text === "object" && text.module) text = licenseText(path.dirname(path.join(modulesRoot, "node_modules", text.module)), b.license) || `Licence: ${b.license}.`;
+    else if (text && typeof text === "object" && text.file) text = readFileSync(path.join(HERE, text.file), "utf8").trim();
+    // (A program's own bundled packages, by name, version and licence: npm's, 2026-12-14.)
+    if (b.packages) text += "\n\nPackages included in " + b.name + " " + b.version + " (name version, licence):\n" + bundledPackages(b).map((p) => "  " + p.name + " " + p.version + " (" + p.license + ")").join("\n");
     add(`${b.name} ${b.version} (${b.license})`, b.where, text, b.note);
   }
   if (apache) parts.push(RULE, "The Apache License, Version 2.0", "", apache.trim(), "");
   return { text: parts.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n") + "\n", missing };
 }
 
-/** Every name a notices file must contain: each runtime package "name version" and each bundled program's name. */
+/** The packages a bundled program carries inside it (its `packages` file under coder/), [] when it lists none. */
+export function bundledPackages(b) {
+  if (!b || !b.packages) return [];
+  const j = JSON.parse(readFileSync(path.join(HERE, b.packages), "utf8"));
+  return Array.isArray(j.packages) ? j.packages : [];
+}
+
+/** Every name a notices file must contain: each runtime package "name version", each bundled program's name and the packages it carries. */
 export function requiredNames(packages, bundled) {
-  return [...packages.map((p) => `${p.name} ${p.version}`), ...bundled.map((b) => b.name)];
+  return [...packages.map((p) => `${p.name} ${p.version}`), ...bundled.map((b) => b.name), ...bundled.flatMap((b) => bundledPackages(b).map((p) => `${p.name} ${p.version}`))];
 }
 
 export const TARGETS = Object.freeze({

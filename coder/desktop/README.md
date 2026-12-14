@@ -83,6 +83,48 @@ complete corresponding source ourselves: `mingit-sources.json` pins one source p
 (support@gofarther.dev). Both desktop apps ship `THIRD-PARTY-NOTICES.txt` (every package and program the app carries;
 made by `node make-notices.mjs` in `coder/`) next to MinGit's own licence files. The inventory: `docs/licenses.md`.
 
+## npm and uv, shipped with both apps (2026-12-14)
+
+Most "On this computer" connectors start as `npx -y <package>` or `uvx <package>`, and a new Mac or Windows PC has
+neither. Both apps now carry:
+
+- **npm 11.21.3**, run by the app's own Node (Electron 44.10.2 carries **Node 24.22.2**). `fetch-tools.js` downloads
+  `npm-11.21.3.tgz` from the npm registry, checks it against the registry's SHA-512 (pinned in `tool-path.js`; a mismatch
+  stops the build) and unpacks it into `node-dist/<os>/lib/node_modules/npm`, then writes three launchers into
+  `node-dist/<os>/bin`: `node`, `npm` and `npx` (Mac: small sh scripts; Windows: `.cmd` files). Each starts the app's own
+  program (`Go Farther.app/Contents/MacOS/Go Farther`, `Go Farther.exe`), found from the launcher's own place, with
+  `ELECTRON_RUN_AS_NODE=1`, the same way VS Code's `code` command does. The app carries it as `resources/node`.
+- **uv 0.13.12 with uvx**, from astral-sh/uv's releases, each file checked against its SHA-256 (pinned in `tool-path.js`).
+  The Mac app carries the Apple-chip and the Intel copy (`resources/uv/mac/arm64`, `…/x64`) and uses the one for its Mac;
+  Windows carries `uv.exe` and `uvx.exe` (`resources/uv/win/x64`). uv fetches Python into its own usual folders the first
+  time a connector needs it.
+
+Which one a connector gets is chosen each time a connector starts (`coder/container/local-tools.mjs`): the person's own
+`npx` / `uvx` on the connector's PATH (on a Mac that PATH already holds the login shell's, so Homebrew, nvm, volta and
+the like set up in the shell profile are seen), else one in the usual install folders PATH can miss (Homebrew,
+`/usr/local/bin`, volta, nvm's newest, `~/.local/bin` and `~/.cargo/bin`; on Windows `%ProgramFiles%\nodejs`,
+`%AppData%\npm`, Volta, `%USERPROFILE%\.local\bin`, WinGet's links), else the app's own copy. Any folder added goes at the
+**end** of that connector's PATH, so a person's own tools always win. Coder's own agent and the AI's commands are
+unchanged: `local.js` tells the runner where the copies are (`CODER_BUNDLED_NODE_BIN`, `CODER_BUNDLED_UV_BIN`), and the
+runner never passes those names on.
+
+npm keeps its cache and global installs in the person's usual places, never inside the app (read-only on a Mac): the cache
+is npm's default (`~/.npm`, Windows `%LocalAppData%\npm-cache`); the launchers set `npm_config_prefix` (unless the person
+set one) to `~/.npm-global` on a Mac and `%AppData%\npm` on Windows. A connector package that needs a newer Node than
+24.22.2 will say so; the person's own Node is used whenever they have one.
+
+When a connector's program isn't installed at all (Docker, say), the connector's status, `/mcp` and the Connectors page
+say "This connector needs Docker, which isn't installed on this computer. Get it from https://www.docker.com/get-started,
+then use Reconnect." (Node.js: nodejs.org; Python: python.org/downloads; any other program by its name.) A bare command is
+looked up before it is started; a failure afterwards is read from Node's ENOENT, cmd.exe's "not recognized", or exit code
+127 / 9009.
+
+Size: about +35 MB in the Mac `.dmg` and `.zip` (+81 MB installed: npm 12 MB, the two uv copies 69 MB) and about +13 MB in
+the Windows installer (+46 MB installed). Licences: npm is Artistic-2.0 (its 143 bundled packages are MIT, ISC, BlueOak,
+Apache-2.0, BSD and others, each licence file shipped with it); uv is MIT or Apache-2.0. Both are in
+`THIRD-PARTY-NOTICES.txt` (`node fetch-tools.js licenses` writes `licenses/npm-*` for `make-notices.mjs` after a version
+change).
+
 ## Automatic updates (2026-12-03)
 
 Like Claude's desktop app: the app checks for a new version when it starts, every

@@ -199,7 +199,7 @@ test("BG14 the workflow fetches it on Windows only; the Windows app carries it a
   const step = /- name: Fetch MinGit[^\n]*\n\s+if: matrix\.name == 'windows'\n\s+run: node fetch-mingit\.js\n/.exec(wf);
   assert.ok(step, "a Windows-only step runs fetch-mingit.js");
   assert.ok(wf.indexOf(step[0]) < wf.indexOf("- name: Build the ${{ matrix.name }} app"), "before the build");
-  assert.match(pkg.scripts["dist:win"], /node fetch-mingit\.js && electron-builder --win/);
+  assert.match(pkg.scripts["dist:win"], /node fetch-mingit\.js && (?:node fetch-tools\.js win && )?electron-builder --win/);
   assert.doesNotMatch(pkg.scripts["dist:mac"], /mingit/i);
   assert.deepEqual(pkg.build.win.extraResources.find((x) => x.from === "mingit/x64"), { from: "mingit/x64", to: "git", filter: ["**/*"] });
   // (Since 2026-12-14 the notices file lists everything the app ships, so both apps carry it: the shared list.)

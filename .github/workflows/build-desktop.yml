@@ -122,6 +122,13 @@ jobs:
       - name: Fetch MinGit, pinned and checksum-checked (Windows only)
         if: matrix.name == 'windows'
         run: node fetch-mingit.js
+      # NPM AND UV IN BOTH APPS (owner, 2026-12-14): so computer connectors started as `npx …` or `uvx …` work on a computer
+      # with neither. npm 11.21.3 from the npm registry (checked against the registry's SHA-512) with its node/npm/npx
+      # launchers (run by the app's own Node), and uv 0.13.12 from astral-sh/uv's releases (SHA-256 per file; the Mac app
+      # carries the Apple-chip and the Intel copy), pinned in coder/desktop/tool-path.js; fetch-tools.js stops the build on
+      # any other bytes. The app uses them only when the person has no npx / uvx of their own (coder/container/local-tools.mjs).
+      - name: Fetch npm and uv, pinned and checksum-checked
+        run: node fetch-tools.js ${{ matrix.name == 'windows' && 'win' || 'mac' }}
       - name: Build the ${{ matrix.name }} app
         run: npm run ${{ matrix.script }}
       - uses: actions/upload-artifact@v4

@@ -13,6 +13,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { parseVars } = require("./envs");
 const { chooseGit, runnerEnv } = require("./git-path");
+const { toolsEnv } = require("./tool-path");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const CALL_MS = 60_000;
@@ -60,7 +61,7 @@ const scratchFor = (chat, platform = process.platform) => (platform !== "win32" 
 // that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
 // `envs` (envs.js, 2026-12-02): the saved local environments; a chat started from one works in its folders with its variables
 // and its Worktree default.
-function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }) }) {
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
   // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
   const procEnv = env;
   const runners = new Map();
@@ -131,13 +132,15 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // (WHICH GIT, 2026-12-14, git-path.js, looked at again for each start: only when the app's own copy of git is the one
     // chosen (Windows with no git of the person's own) does its cmd folder go first on the runner's PATH, so the agent's
     // own git commands find it, and CODER_GIT_BUNDLED tells the runner; a person's own git leaves PATH as it is.)
+    // (THE APP'S OWN npm AND uv, 2026-12-14, tool-path.js: their folders told to the runner, which puts them only on a computer
+    // connector's PATH, and only when the person has no npx / uvx of their own: coder/container/local-tools.mjs.)
     const child = spawn(execPath, [file], {
       cwd: folder,
       // Its own process group (Mac, Linux), so Stop ends every command it started too.
       detached: platform !== "win32",
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
-      env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}) }, gitNow),
+      env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}), ...toolsEnv(typeof tools === "function" ? tools() : tools) }, gitNow),
     });
     const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
