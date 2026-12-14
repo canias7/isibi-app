@@ -174,7 +174,7 @@ test("CP4 No without a note ends the turn in Claude Code's words, the round's la
   // (Round 5: the later call, not started when the No came, gets Claude Code's rejection too, as its executor gives it.)
   assert.deepEqual(tools(no.r), [["b1", REJECTED], ["b2", REJECTED]]);
   assert.equal(no.r.summary, "stopped: the owner said no");
-  assert.deepEqual(no.events.map((e) => [e.type, e.id || e.pid, e.output || e.choice]), [["permanswer", first.r.parked.pid, "no"], ["result", "b1", "Not run: you said no."]]);
+  assert.deepEqual(no.events.map((e) => [e.type, e.id || e.pid, e.output || e.choice]), [["permanswer", first.r.parked.pid, "no"], ["result", "b1", "Not run: you said no."], ["interrupted", undefined, undefined]]); // (the last since 2026-12-14, denyrow-1214: the chat's "Interrupted" row)
   assert.deepEqual(no.ran, []);
   const said = await takeUp(first, { choice: "no", comment: "use pnpm" });
   assert.equal(said.r.status, "done");

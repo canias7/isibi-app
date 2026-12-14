@@ -6090,6 +6090,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (And Claude Code's mark of the turn its No interrupted, after the results: round 6, closedEnd.)
         convo.push(interruptedNote());
         convo.push(...held);
+        // (The chat's own row for it, "Interrupted": as closedEnd, 2026-12-14. A plan kept from a paused job ends here too.)
+        if (!offered) emit({ type: "interrupted" });
         return end("done", { summary: rec.site === "plan" ? "the plan was not approved" : "stopped: the owner said no" });
       }
       convo.push({ role: "tool", tool_call_id: c.id, content: saidReply(no) });
@@ -6135,6 +6137,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     convo.push(interruptedNote(!(closing.why === "stop" && closing.at < answeredAt)));
     flushHeld();
     if (closing.why === "stop") { emit({ type: "stopped" }); return end("stopped"); }
+    // THE CHAT'S ROW FOR A TURN A NO ENDED (the owner, 2026-12-14: as Claude Code's "Interrupted" row with its hint, "What should
+    // Claude do instead?"): one event, as a Stop has its own; the page draws it, and says the hint in Coder's name. No words of
+    // Grok's follow a No, as before (the owner, 2026-11-14): nothing more is asked of it.
+    if (closing.why === "no") emit({ type: "interrupted" });
     return end("done", { summary: lastSaid || closing.summary });
   };
   // CLAUDE CODE'S AUTO-COMPACT IN CODER'S CHATS (the owner, 2026-11-14: "yes copy claude code"; coder-compact.mjs). Before every

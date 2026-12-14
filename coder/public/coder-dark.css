@@ -427,6 +427,12 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cd-notrun { color: #737c8c }
 .cd-st-notrun { color: #737c8c }
 .cd-st-gone { color: #737c8c }
+.cd-st.cd-st-rej { color: #85837f }
+.cd-rejline .cd-cmd-row:hover { color: #8c877f }
+.cd-wchg-cap { color: #85837f }
+.cd-pl .cd-pl-ans .cd-perm-no.cd-perm-rej { color: #85837f }
+.cd-intr { color: #85837f }
+button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-progress { background: #2e2c2a; border: 1px solid #484541; color: #bfc4cb }
 .cd-queued .cd-bubble { background: #31302e; color: #8a919d; border: 1px dashed #5a5751 }
 .cd-queued-label { color: #8a919d }

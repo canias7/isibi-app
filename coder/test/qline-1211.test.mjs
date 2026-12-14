@@ -75,11 +75,11 @@ test("QL1 answered: one line per question with tag, question, answer, check and 
   } finally { await browser.close(); }
 });
 
-test("QL2 skipped: grey Skipped, no check", { skip: !chromium && "playwright not installed" }, async () => {
+test("QL2 skipped: grey Declined (the word since 2026-12-14, denyrow-1214; it read Skipped), no check", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page } = await openPage(browser, [Q, { type: "permanswer", pid: "pq1", choice: "skip", at }]);
-    assert.equal(await page.locator(".cd-qline-a.is-none").first().innerText(), "Skipped");
+    assert.equal(await page.locator(".cd-qline-a.is-none").first().innerText(), "Declined");
     assert.equal(await page.locator(".cd-qline-ok").count(), 0);
   } finally { await browser.close(); }
 });

@@ -42,6 +42,43 @@ You decided this from the tool audit (its YELLOW-5): match Claude Code, write mu
   here) as read; Coder does not, for edit or write, so Coder reads CODER.md once before changing it. (2) `edit` still
   lets through a never-read file over 256 KB, and a file read only in part. (3) Not tried live in the desktop app with
   Grok yet.
+## 2026-12-14: After you say No to an ask, the chat now shows what Claude Code shows (all three pieces)
+
+Your decision today: match Claude Code on what stays in the chat after a No. I matched it from the wording of Claude
+Code's changelog, not from seeing its screen, so the words are theirs and the exact look is my closest reading.
+
+- **The look is the one you approved from the mockups today:** grey lines in the steps' style.
+- **The refused thing stays, marked as not run.** A command you said No to reads "Run rm notes.txt **· Not run ·
+  rejected**" (the command itself, so you see what was refused). A file write or edit reads "Write new.txt **·
+  Rejected**". A plan you did not approve leaves one line, "Plan **· Rejected**". A question you skipped reads
+  **"Declined"** (it said "Skipped"). All in faint grey, not the red ✕ of an error. Before: a red "✕ not run" with "you
+  said no." beside it, and nothing at all for a plan.
+- **A rejected write or edit has a short preview** of what it was going to write, folded shut until you click its row
+  and labelled "not written": the first 8 lines, with "Show N more lines" for the rest. An edit shows the lines taken
+  out and added.
+- **"Interrupted · What should Coder do instead?"** shows under the turn a No ended. Clicking the hint puts the cursor
+  in the normal message box. It is saved with the chat, so it is there after a reload. Once you send the next message
+  the hint goes and "Interrupted" stays (my reading of their fix "the hint showing on the Interrupted row after sending
+  queued messages").
+- **Still no closing words from Grok after a plain No.** Your 2026-11-14 decision stands: the runner only adds one small
+  mark to the chat's record, and asks Grok nothing more (checked: one request to the model, not two).
+- **"No, and tell Coder…" with words** goes on as before: the step reads "Rejected" (or "Not run · rejected") with your
+  words beside it, Coder answers, and there is no Interrupted row, because the turn was not interrupted.
+- **An ask with no step of its own** (Use Pages, a connector): one line in the same style, "Use Pages · Not run ·
+  rejected". It replaces yesterday's three-line "Coder asks Use Pages … Denied". One mark per No, never two.
+- **Not shown** for a turn cut off by a reload or by quitting, for Stop (it keeps "Stopped."), for a hook's No, or for
+  an ask nobody answered.
+- **Left alone, because they are not you saying No:** a hook's No ("denied by hook"), a tool set to Never, Plan mode's
+  refusals, Coder's own safety checks, auto mode's blocks, a site the sandbox asked about, and a connector's own
+  question (it already says "Declined"). Gloopy is untouched.
+- **Where Coder still differs, kept as it was:** a plan you reject with no note does not end the turn (your 2026-12-04
+  decision: Coder keeps planning), and a skipped question does not end it either. Chats from before today have the new
+  words on their steps but no "Interrupted" row, because that mark was not in their record.
+- The phone's Remote Control view shows the same Interrupted row. Its simple step lines ("Ran …") are as before.
+- Tests: `coder/test/denyrow-1214.test.mjs` (11; all 11 fail on the code before this change). Older tests that pinned the old
+  words were updated to the new ones (askdeny-1213, askuser, qline-1211, frontend-audit).
+- Screenshot: `docs/screens/2026-12-14-rejected-write.png`. Not deployed, not merged: on the branch
+  `helper-denyrow-1214`, waiting for your look at the screenshots.
 
 ## 2026-12-14: A link that leaves the folder is judged by where it lands
 
@@ -419,6 +456,32 @@ runner's built-in second try (157 of 157).
 
 Not tried live in the desktop app by me (a helper cannot open it): please try `touch ~/x` with Bash on Always allow.
 Not deployed, not merged to `main`: it is on the branch `helper-tilde-1214`.
+## 2026-12-13: "Yes was clicked and the turn ended with nothing": what really happened, and a Deny now leaves a line
+
+In today's test of the desktop app, a turn seemed to end by itself after Yes was clicked on an ask, and the next turn showed
+nothing at all under the message, even after a reload. It looked like lost work from today's three batches. It was not.
+
+- **What happened.** The app's own record of those two turns says: the file ask was answered Yes and the file was made.
+  Then a second ask came, "Use Pages" (your Permissions page asks before Pages), and it was answered **No**, both times.
+  The test script clicked "the first button with yes in its text". On a file ask that is the Yes button. On every other
+  ask the buttons say Allow and Deny, and "Deny" with its "esc" key reads "Denyesc", which has y-e-s in it. So the script
+  pressed Deny. Nothing was lost, and none of today's batches (data, safety, cleanup) caused it.
+- **Why the screen showed nothing.** A No ends the turn with no closing words (your decision of 2026-11-14, as Claude Code
+  does). Since 2026-12-12 an answered ask leaves nothing in the chat, because the tool's own step shows instead. But an ask
+  that comes before its tool has a step (Pages, a connector) has no step. So after a Deny there was nothing under your
+  message at all, then and after a reload. That part is real, and is what I changed.
+- **The change (small, and yours to keep or drop).** When you say No to an ask whose tool has no step in the chat, and
+  the turn ends there with nothing else to show for it, one
+  quiet line stays under your message: "Coder asks Use Pages", the reason ("Your Permissions page says to ask before Coder
+  uses Pages.") and "Denied". It is the same line the chat had before asks became a window. It is saved, so it is there after a reload.
+  Nothing else changes: an allowed ask still leaves nothing, a denied command or file edit still shows only its "not
+  run" step, a denied site still shows only what the command could not reach, the plan's card and Gloopy are untouched. Screenshot: `docs/screens/2026-12-13-denied-line.png`.
+- **Checked with the real runner, no AI call:** Yes on "Use Pages" goes on to the tool and the answer; No ends the turn
+  right there.
+- Tests: `coder/test/askdeny-1213.test.mjs` (6). Three of them fail on the code before this change. The plan card's
+  test (PM-A1) now loads the new helper with the card's code.
+- Not deployed, not merged: on the branch `helper-askfix-1213`.
+- For live tests from now on: press an ask's buttons by what they do (`data-perm-choice="yes"`), never by their words.
 
 ## 2026-12-13: Deploys made faster and less flaky
 

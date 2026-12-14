@@ -357,7 +357,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   assert.deepEqual(askPicks({ qs, answers: [{ picked: ["__other"], other: "x" }, { picked: [], other: "y" }] }), [{ options: [], other: "x" }, { options: [], other: "" }], "Other's text only when Other is chosen");
   assert.deepEqual(askShown(qs[1], { options: [2, 0], other: "Apple" }), { picked: ["2", "0", "__other"], other: "Apple", notes: "" });
   assert.deepEqual(askShown(qs[0], undefined), { picked: [], other: "", notes: "" });
-  assert.deepEqual(["answers", "chat", "skip", "stop", "none"].map((choice) => askDone({ choice }).replace(/<[^>]+>/g, "")), ["✓ Answered", "✓ Answered in the chat", "Skipped", "Stopped", "No answer"]);
+  assert.deepEqual(["answers", "chat", "skip", "stop", "none"].map((choice) => askDone({ choice }).replace(/<[^>]+>/g, "")), ["✓ Answered", "✓ Answered in the chat", "Declined", "Stopped", "No answer"]); // ("Declined" since 2026-12-14, denyrow-1214; it read "Skipped")
   // (An option with an empty label, as Claude Code's schema allows one: kept in its place, so the picks after it stay right.)
   const blank = [{ options: [{ label: "" }, { label: "B" }, { label: "C" }] }];
   assert.deepEqual(askPicks({ qs: blank, answers: [{ picked: ["2"], other: "" }] }), [{ options: [2] }].map((x) => ({ ...x, other: "" })));
@@ -401,7 +401,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   h = html({ running: true, project: { id: "c1" } }, [card, { type: "permanswer", pid: "p1abcdef", choice: "chat" }]);
   assert.match(h, /<b class="cd-qline-a">Answered in the chat<\/b>/, "answered by a message, while the job goes on");
   h = html({ running: false, project: { id: "c1" } }, [card, { type: "permanswer", pid: "p1abcdef", choice: "skip" }]);
-  assert.match(h, /<span class="cd-qline-a is-none">Skipped<\/span>/); assert.doesNotMatch(h.slice(0, h.indexOf('<template')), /cd-qline-ok/, "no check when skipped");
+  assert.match(h, /<span class="cd-qline-a is-none">Declined<\/span>/); assert.doesNotMatch(h.slice(0, h.indexOf('<template')), /cd-qline-ok/, "no check when declined");
   const old = { type: "question", text: "Which name?", options: ["one.txt", "two.txt"] };
   assert.match(html({ running: false, project: { id: "c1" } }, [old]), /^<div class="cd-ask is-live" data-ask="0">[\s\S]*data-ask-go="0">Submit <kbd>/, "an older card, live once the job ended");
   assert.match(html({ running: false, project: { id: "c1" } }, [old, { type: "user", text: "two.txt" }]), /^<div class="cd-qlines"[\s\S]*<b class="cd-qline-a">two\.txt<\/b>/, "an old chat's answered card, one line too");
