@@ -35,8 +35,10 @@ test("CD306 Claude Code's read-only commands run in every mode: its lists of com
     assert.ok(!ro(c), "asks: " + c);
 });
 
-test("CD307 Accept edits: file edits and mkdir, touch, rm, rmdir, mv, cp, sed inside the project run; any other command asks, with Claude Code's 'don't ask again' rule", () => {
-  for (const c of ["mkdir -p src/utils && touch src/utils/a.js", "rm -rf node_modules", "cp -r src dist", "mv a.txt b.txt", "echo hi > notes.md", "sed -i 's/a/b/' src/cart.js", "rm *.log", "touch a b", "cd src && ls", "ls > out.txt", "rmdir empty"])
+test("CD307 Accept edits: file edits and mkdir, touch, rm, rmdir, cp, sed inside the project run; any other command asks (mv too, since 2026-12-14), with Claude Code's 'don't ask again' rule", () => {
+  // (mv was in this list until 2026-12-14; Claude Code 2.1.340: "Changed accept edits mode to ask before every `mv`".)
+  assert.equal(decide("acceptEdits", "mv a.txt b.txt").verdict, "ask");
+  for (const c of ["mkdir -p src/utils && touch src/utils/a.js", "rm -rf node_modules", "cp -r src dist", "echo hi > notes.md", "sed -i 's/a/b/' src/cart.js", "rm *.log", "touch a b", "cd src && ls", "ls > out.txt", "rmdir empty"])
     assert.equal(decide("acceptEdits", c).verdict, "allow", c);
   const ask = (c) => decide("acceptEdits", c);
   assert.deepEqual(ask("npm test").suggest, ["Bash(npm test *)"]);

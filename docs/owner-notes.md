@@ -35,6 +35,64 @@ Your decision ("No, refuse it. It's better."), to match Claude Code.
   all 7 fail on the old code and pass now. 3 old tests that pinned the queue were updated. Not tried live in the browser
   yet, and no AI call was made.
 
+## 2026-12-14: `mv` now asks each time, as Claude Code does
+
+You decided this one from the tool audit (its `mv` finding): match Claude Code.
+
+**What Claude Code does now.** Its changelog, version 2.1.340: "Changed accept edits mode to ask before every `mv`;
+headless, background and scheduled runs in that mode now need an allow rule such as `Bash(mv *)`". Its docs pages still
+list `mv` with the file commands Accept edits runs (`mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp`, `sed`); the changelog is
+newer than those pages, so the changelog is what I followed.
+
+**What Coder did.** With Bash on "Always allow" (Settings, Permissions), `mv a b` inside the chat's folder ran with no
+card.
+
+**What it does now.**
+
+| Command, inside the folder | Bash on Ask | Bash on Always allow, before | Bash on Always allow, now | With your own rule `Bash(mv *)` |
+|---|---|---|---|---|
+| `mv a b`, `mv -f a b`, `mv a dir/`, `mv a b && ls` | asks (same as before) | ran, no card | asks: the normal command card | runs, no card (same as before) |
+| `/bin/mv a b`, `LANG=C mv a b`, `timeout 5 mv a b` | asks | ran, no card | asks | as your rules were |
+| `cp`, `mkdir`, `touch`, `rm`, `rmdir`, `sed -i` | asks | run, no card | run, no card (unchanged) | unchanged |
+| `git mv a b` | asks | runs, no card | runs, no card (unchanged) | unchanged |
+
+- The card says, for example: "mv in '/Users/you/proj/a' needs approval. The path is inside the working directories
+  for this session …". Yes moves the file; No moves nothing. "Yes, and don't ask again" saves a rule as for any command.
+- `mv` to a place outside the folder, or onto a protected file, asked before and still asks, whatever rule you have.
+- **Plan.** With Bash on Ask, Plan shows the page's own card for every command (unchanged). With Bash on Always allow,
+  `mv` used to just run in Plan; now it goes to Plan's check of commands, the same check a command your rules don't
+  cover goes to. With your own rule `Bash(mv *)` it runs, in Plan too (a rule approves in every mode, as in Claude Code).
+
+**The change itself** is five lines in `coder/container/coder-perms.mjs` (the command check): `mv` is no longer one of
+the file commands that run by themselves, and the page's "Always allow" for Bash no longer approves it. A rule you wrote
+still does.
+
+**Seen next to this, not changed (yours to decide):**
+- **"Always allow" for Bash runs every other command inside the folder with no card**, not only the file commands:
+  `git mv a b`, `npm install`, `python3 -c "os.rename(…)"`, `chmod`. So `mv` is now the one in-folder command that
+  asks there. In Claude Code, a rule that allows all of Bash would run `mv` too; Coder's row is now stricter than that
+  for `mv` only. Tell me if you meant `git mv` or the others to ask as well.
+- **`touch` with an option, a wildcard or something in front** (`touch -c f`, `LANG=C touch f`): Claude Code's Accept
+  edits asks ("`touch` with anything beyond plain file paths, for example an option, a glob, or a prefix such as
+  `timeout 5` or `LANG=C`"). Coder's Accept edits asks too, but the page's Always allow runs them.
+- **PowerShell's `Move-Item`** (and its short name `mv` there): the changelog line names only `mv`. With PowerShell on
+  Always allow it runs with no card. Not changed.
+- **In Plan with Bash on Always allow**, `cp`, `mkdir` and any other command that changes files run with no card and
+  no check. Another helper is working on the Plan gate; I left it alone.
+- Claude Code 2.1.326 also says "Changed some `cp` and `mv` commands to ask first" without saying which. I could not
+  tell which ones, so `cp` is as it was.
+
+**Tests.** A new file, `coder/test/mv-asks-1214.test.mjs`, 11 tests: the real decision function and the real local
+runner with a pretend model (no AI call), for the commands in the table with Bash on Ask, on Always allow, with your
+own rule, and in Plan, plus `cp`, `mkdir` and `touch` staying as they were. 6 of the 11 failed before the change (the
+ones about what changed) and all 11 pass after. Four older tests said `mv` runs by itself; they now say it asks
+(`permissions.test.mjs` CD307, `pass8.test.mjs` CD411, `bash-final.test.mjs` CD337, `tilde-paths-1214.test.mjs` TP3).
+The 41 test files that use the command check (the new one and the four above among them): 388 tests, 388 passed,
+none failed, none skipped, on the first try. The whole `npm test` was not finished here: the machine was too busy with
+other helpers' runs, so it is left to the deploy's run on GitHub.
+
+Not tried live in the desktop app by me (a helper cannot open it): please try `mv a.txt b.txt` with Bash on Always
+allow. Not deployed, not merged to `main`: it is on the branch `helper-mvask-1214`.
 ## 2026-12-14: Worktrees now work on a Mac (the zsh fix), and a failed worktree says why
 
 You approved this fix from the tool audit (its RED-5 and YELLOW-10).
@@ -181,6 +239,40 @@ save (AX3, AX4, AX4b, LA7, LE2d, LE4, PV3, the first local-chat test, DL17). The
 **To try in the real app:** cut the network and send (new chat and old chat); kill the app 5 seconds into a turn and
 open it again; go offline as an answer ends; send while Coder works and switch chats; attach a file and switch chats;
 press Stop and then type "continue".
+
+## 2026-12-14: Ctrl+X Ctrl+K's question no longer vanishes, and the test that kept failing deploys is fixed
+
+The test that failed three live deploys (AB13, "Ctrl+X Ctrl+K once says what it will stop; again within 3 seconds stops
+every running helper") was pointing at a real fault in the page, not just a shaky test.
+
+**What was wrong in the page.** The first Ctrl+X Ctrl+K shows a line: "Press Ctrl+X Ctrl+K again to stop 2 running
+background helpers…". That line was not part of the chat itself, so every time the chat was drawn again the line was
+wiped off the page. But the first press still counted for its 3 seconds. So you could press once, see the question
+disappear (or never see it), press again, and the helpers were stopped with no question on the page. A chat that has
+just opened draws itself again a moment later (when its schedules load), and while Coder works the chat is drawn again
+every 1.5 seconds, so this was easy to hit.
+
+**Why the test failed only sometimes.** It pressed the chord right after the chat opened. When the chat's second draw
+landed just after that (4 times out of 12 when I traced it), the question was gone after about 0.05 seconds. The test
+took that to mean "the 3 seconds are over", pressed again, the page stopped the helpers at once, and the test then
+waited 30 seconds for a question that never came. That is the 33.6 seconds each failure showed.
+
+**What changed.**
+- The page (`coder/public/coder.js`): the question now stays where it is when the chat is drawn again, for its full
+  3 seconds. If you move to another chat, the question goes and the first press no longer counts, so a press there
+  asks first.
+- The test (`coder/test/helpers-agent-b-1207.test.mjs`): it now moves the page's clock itself, so "2.9 seconds later"
+  and "3.1 seconds later" are exact however busy the machine is. It also checks that the question is still there after
+  the chat is drawn again. The old "press again up to 5 times until it works" loops are gone. No timeout was raised and
+  nothing is skipped. With the page's fix taken out, the new test fails every time, in under a second.
+- The other browser tests in that file (AB10, AB11, AB12) do not have this pattern; they were left as they are.
+
+**Numbers.** AB13 alone: 40 passes in a row. Under load (8 busy loops, 4 copies at once, on a machine already busy with
+other helpers' tests): 16 of 16, and 20 of 20 more with the machine's load at 48. The whole file: 7 runs, 13 of 13 each
+time. The test now takes about 1.5 seconds instead of 5. The full `npm test` was not finished here: the machine was too
+busy with other helpers' runs (two unrelated files ran out of time), so it was stopped; the deploy runs it on GitHub.
+
+Not deployed, not merged to `main`; on branch `helper-ab13-1214`.
 
 ## 2026-12-14: A path written with `~` now asks like the same path typed out
 

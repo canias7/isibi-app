@@ -692,8 +692,9 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    read-only lists (each command's safe options) and its rules (`Bash(npm test *)`,
    `WebFetch(domain:…)`; deny, then ask, then allow; kept per repository on the
    owner's account, `rulesOf`). Auto runs everything with Coder's own checks; Accept
-   edits runs reads, file edits and `mkdir`/`touch`/`rm`/`rmdir`/`mv`/`cp`/`sed -i`
-   inside the project and asks for any other command, and for a web page that is not
+   edits runs reads, file edits and `mkdir`/`touch`/`rm`/`rmdir`/`cp`/`sed -i`
+   inside the project and asks for any other command (`mv` too, each time, since
+   2026-12-14, as Claude Code 2.1.340; a rule such as `Bash(mv *)` still runs it), and for a web page that is not
    one of Claude Code's pre-approved documentation sites; Plan asks for anything that
    changes something and ends with `exit_plan_mode`. A question is a card the step
    waits on, inside the job (`deps.ask` on the machine, the owner's answer through
