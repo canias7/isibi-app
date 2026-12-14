@@ -58,6 +58,7 @@ Nothing is written and Coder is told the permission was not granted. It does not
 
 **Tests.** `coder/test/symlink-paths-1214.test.mjs`: 16 tests on the real local runner with real links and a scripted
 model (no AI call). On the code before the change 14 of them fail; now all 16 pass. No live browser test was done.
+
 ## 2026-12-14: Too many helpers at once: the extra one is now refused, not queued
 
 Your decision ("No, refuse it. It's better."), to match Claude Code.
