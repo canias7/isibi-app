@@ -168,7 +168,9 @@ async function open({ ev = [], pid = "p1", after = "() => []", saved = SAVED0, d
 }
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const ended = (p) => p.waitForFunction(() => !document.querySelector(".cd-permmodal") && !document.querySelector("#cdStop, [data-stop]") && window.__calls.filter((c) => c[1] === "/state").length > 4, null, { timeout: 15000 });
-const lastSave = async (p, saves) => { for (let i = 0; i < 100 && !saves.some((s) => !s.partial); i++) await p.waitForTimeout(100); return saves.filter((s) => !s.partial).pop(); };
+// (The turn's steps are saved as they come, `partial`, and the rest with its end: the chat's record is all of them in order,
+// after what was saved before, as Coder's server keeps it.)
+const lastSave = async (p, saves) => { for (let i = 0; i < 100 && !saves.some((s) => !s.partial); i++) await p.waitForTimeout(100); const end = saves.filter((s) => !s.partial).pop(); return end ? { ...end, turn: saves.flatMap((s) => s.events || []), events: [...SAVED0, ...saves.flatMap((s) => s.events || [])] } : end; };
 const one = (s) => s.replace(/\s+/g, " ").trim();
 /** What the chat shows for the denial: each step row, answered line, preview and Interrupted row, as words. */
 const look = (p) => p.evaluate(() => {
@@ -242,7 +244,7 @@ test("DR2 a denied command: its step reads \"Not run · rejected\" in grey, then
     await shot(p, "1-command-light");
     const s = await lastSave(p, saves);
     assert.ok(s, "the turn's end is saved");
-    assert.deepEqual(s.events.slice(-5).map((e) => e.type), ["bash", "permission", "permanswer", "result", "interrupted"], "the row is saved with the chat");
+    assert.deepEqual(s.turn.map((e) => e.type), ["user", "bash", "permission", "permanswer", "result", "interrupted"], "the row is saved with the chat, once");
     same(g, await reloaded(s.events, "1-command-reload"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

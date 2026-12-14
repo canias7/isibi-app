@@ -4261,7 +4261,6 @@
       // THE PICTURE A READ OPENED, small, under its step (the owner, 2026-11-08: "Fix those 3"; like the reference app's).
       stepPics(r) +
       // WHAT A WRITE CHANGED, under its step (the owner, 2026-11-09: "Go ahead and do those"; like the reference app's).
-      (rej && open ? rejPreview(e, rej, key) : '') +
       stepChange(r, key) +
       // THE FILES A COMMAND CHANGED, under its step (the reference app's bashEditDiff, with CODER_BASH_EDIT_DIFF on).
       stepFiles(r, key) +
@@ -4270,6 +4269,8 @@
       // WHAT THE SANDBOX STOPPED IT FROM DOING (2026-12-05), under its step.
       sbxViolations(r) +
       sbxNoteLine(r) +
+      // (What a rejected write or edit was going to write, once its row is opened.)
+      (rej && open ? rejPreview(e, rej, key) : '') +
       (open && lost ? '<pre class="cd-cmd-in">' + seeAll(e.command) + '</pre>' : '') +
       (open && r && !(rej && REJ_FILE.test(String(e.tool || ''))) ? (desc || (!e.tool && (/\n|[ \t]{16,}/.test(String(e.command || '')) || String(e.command || '').length > 80)) || (!e.tool && hiddenIn(e.command)) ? '<pre class="cd-cmd-in">$ ' + seeAll(e.command) + '</pre>' : '') + (rej ? '' : '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>') : '') +
     '</div>';

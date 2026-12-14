@@ -188,7 +188,9 @@ test("AD3 Deny on \"Use Pages\": the turn ends, and one quiet \"Not run · rejec
     if (SHOT) await p.screenshot({ path: join(SHOT, "2-denied-line.png") });
     const s = await lastSave(p, saves);
     assert.ok(s, "the turn's end is saved");
-    assert.ok(s.events.some((e) => e.type === "permission" && e.pid === "p1") && s.events.some((e) => e.type === "permanswer" && e.pid === "p1" && e.choice === "no"), "the ask and its No are saved, so a reload shows the line");
+    // (2026-12-14: the steps are saved as they come, `partial`, and the rest with the turn's end: all the saves together.)
+    const kept = saves.flatMap((x) => x.events || []);
+    assert.ok(kept.some((e) => e.type === "permission" && e.pid === "p1") && kept.some((e) => e.type === "permanswer" && e.pid === "p1" && e.choice === "no"), "the ask and its No are saved, so a reload shows the line");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
