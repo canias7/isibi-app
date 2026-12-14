@@ -137,10 +137,10 @@ test("MC4 a stdio server runs on the computer from the folder: its tools in Code
     assert.equal(echo.tools, 1);
     assert.equal(st.find((x) => x.name === "teamecho").status, "pending");
     const tools = connectorTools(mcp.tools());
-    assert.deepEqual(tools.map((t) => t.name), ["mcp__my_echo__echo"], "server name characters as _, lower case");
+    assert.deepEqual(tools.map((t) => t.name), ["mcp__my_echo__Echo"], "server name characters as _, lower case; the tool keeps its case (2026-12-15)");
     assert.equal(tools[0].perm, "mode", "asks as Coder's other tools do");
     assert.equal(tools[0].label, "My.Echo: Echo");
-    const r = await mcp.call("mcp__my_echo__echo", { text: "hi" });
+    const r = await mcp.call("mcp__my_echo__Echo", { text: "hi" });
     assert.equal(r.text, "echo:hi dir=" + c.proj + " var=from-env");
     assert.deepEqual(mcp.notes(), [{ name: "My.Echo", instructions: "ECHO-SERVER-INSTRUCTIONS-551" }]);
     // /mcp: approve the project's server, disable and enable one, reconnect all.
@@ -150,7 +150,7 @@ test("MC4 a stdio server runs on the computer from the folder: its tools in Code
     assert.equal((await mcp.act({ action: "disable", server: "My.Echo" })).ok, true);
     assert.equal(mcp.status().find((x) => x.name === "My.Echo").status, "disabled");
     assert.equal(readFileSync(stop, "utf8"), "SIGINT", "stopped with SIGINT first");
-    assert.equal(mcp.tools().some((t) => t.name === "mcp__my_echo__echo"), false);
+    assert.equal(mcp.tools().some((t) => t.name === "mcp__my_echo__Echo"), false);
     await mcp.act({ action: "enable", server: "My.Echo" });
     assert.equal(mcp.status().find((x) => x.name === "My.Echo").status, "connected");
     assert.equal((await mcp.act({ action: "reconnect", server: "all" })).ok, true);
@@ -299,23 +299,23 @@ test("MC8 a local turn: the plugin's skills, the servers' tools and instructions
   try {
     plugin(c);
     writeFileSync(join(c.home, ".coder.json"), JSON.stringify({ mcpServers: { echo: { command: process.execPath, args: [c.server], env: { MY_VAR: "${MY_VAR}" } } } }));
-    const { r, sent } = await runner(c, [callTool("mcp__echo__echo", { text: "one" }), say("Done.")]);
+    const { r, sent } = await runner(c, [callTool("mcp__echo__Echo", { text: "one" }), say("Done.")]);
     try {
       const { st, cards } = await turn(r, { text: "use echo", mode: "default" });
       assert.ok(st.result, "the turn ended");
       const prompt = sent[0];
-      assert.match(prompt, /mcp__echo__echo/, "the user server's tool");
-      assert.match(prompt, /mcp__plugin_kit_echo__echo/, "the plugin's server's tool");
+      assert.match(prompt, /mcp__echo__Echo/, "the user server's tool");
+      assert.match(prompt, /mcp__plugin_kit_echo__Echo/, "the plugin's server's tool");
       assert.match(prompt, /ECHO-SERVER-INSTRUCTIONS-551/, "its instructions");
       assert.match(prompt, /kit:lint-it/, "the plugin's skill");
       assert.match(prompt, /PLUGIN-AGENT-8830|reviewer/, "the plugin's agent");
       assert.equal(cards.length, 1, "asked once, in Manual");
-      assert.match(String(cards[0].why || ""), /Coder wants to use mcp__echo__echo/);
+      assert.match(String(cards[0].why || ""), /Coder wants to use mcp__echo__Echo/);
       const out = st.events.filter((e) => e.type === "result").map((e) => String(e.output || "")).join("\n");
       assert.match(out, new RegExp("echo:one dir=" + c.proj.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " var=from-env"));
       assert.equal(readFileSync(join(c.home, "plugin-hook.txt"), "utf8").trim().length > 0, true, "the plugin's hook ran");
       // An allow rule on the server: no card.
-      const again = await (async () => { const rr = await runner(c, [callTool("mcp__echo__echo", { text: "two" }), say("Done.")]); try { return await turn(rr.r, { text: "again", mode: "default", rules: { allow: ["mcp__echo__*"] } }); } finally { await rr.r.close(); } })();
+      const again = await (async () => { const rr = await runner(c, [callTool("mcp__echo__Echo", { text: "two" }), say("Done.")]); try { return await turn(rr.r, { text: "again", mode: "default", rules: { allow: ["mcp__echo__*"] } }); } finally { await rr.r.close(); } })();
       assert.equal(again.cards.length, 0, "allowed by mcp__echo__*");
       // /mcp
       const m = await r.call("GET", "/mcp");

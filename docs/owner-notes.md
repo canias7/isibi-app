@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Local connectors catch up with Claude Code (8 of the 13 gaps)
+
+Connectors on your own computer (the ones under /mcp in a local chat) now do what Claude Code's do, on the branch
+`helper-lmcp-1215` (not merged, not live yet):
+- **"Always ask" tools ask every time,** even in Bypass permissions, when the server marks them so; and a server can
+  allow a bigger answer for one tool (up to 500,000 characters).
+- **Questions mid-task:** a server can ask you something while a tool runs (a form or a link). It shows on the same
+  card web connectors use, and your answer goes back to the server.
+- **Folders:** a server can ask which folders the chat works in, and is told when you add one. It can also check the
+  app is still there (ping).
+- **Resources:** a local server's files show in the @ list, the AI can list and read them, and an @ mention attaches it.
+- **Older servers:** a web-address server that only speaks the older connection style now connects.
+- **Plugin settings:** a plugin's own settings now reach its connectors.
+- **Newer protocol and long jobs:** servers that speak the 2026 version get it, and a long job the server runs on
+  its side goes to the background so the chat isn't stuck; you see "MCP task … completed." when it ends.
+- **Tool names keep their capitals,** and two tools that differ only in capitals stay two.
+
+Tests: `coder/test/lmcp-1215.test.mjs` (stand-in servers, no paid calls). Not tried in the browser yet: that needs a
+deploy, which is your call.
+
 ## 2026-12-14 (overnight): Full check of Claude Code's docs, and what else happened today
 
 While you slept, four checks read Claude Code's docs (plugins; skills, commands and helpers; permissions, hooks,

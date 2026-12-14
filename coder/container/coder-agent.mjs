@@ -59,6 +59,7 @@ import { withMcpServer } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
 import { PARK_MS, PARKED_SUMMARY, STEP_SITES, Parked, parkRecord, parkAnswer, parkedRound, closeParked, keptCall, siteOfCard, wordsAfterResults } from "./coder-park.mjs";
+import { taskEndLine } from "./coder-mcp-client.mjs";
 import { askedCall, untilBackground, serverOf, cardAnswer, cardEnding, elicitHookVerdict, elicitHookAnswer, afterResultHooks, elicitReply, responseNotice, completeNotice, toolDisplayName } from "./coder-elicit.mjs";
 import { HOOK_EVENTS, STOP_BLOCK_CAP, ENV_FILE_EVENTS, GATING_EVENTS, AGENT_HOOK_TURNS, HOOK_JUDGE, HOOK_JUDGE_AGENT, hooksFor, hookInput, hookResult, hookResultSafe, persistHookText, hooksOutcome, ccTool, hookToolInput, toolInputFromHook, givenPathKept, hookAnswers, answeredText, hookName, hookNoteText, hookPrompt, parseHookVerdict, httpUrlAllowed, asyncHookTexts, watchedNames, stopFailureKind, hookShell, splitHookOut, asBashInput, withoutGrant, ruleEntry, entryRule, runMcpToolHook } from "./coder-hooks.mjs";
 /** A word for the shell, in single quotes. */
@@ -1889,7 +1890,8 @@ export const FORK_NO_PLAN_EXIT = "error: a fork runs under its parent's permissi
  * search hint (`searchHint`, its server's `_meta["anthropic/searchHint"]`).
  */
 export function connectorTools(list) {
-  return (Array.isArray(list) ? list : []).filter((t) => t && typeof t.name === "string" && /^mcp__[a-z0-9_-]{1,59}$/.test(t.name))
+  // (A local chat's own server's tool keeps its case, mcp__<server>__<Tool>: local-mcp.mjs, 2026-12-15.)
+  return (Array.isArray(list) ? list : []).filter((t) => t && typeof t.name === "string" && /^mcp__[A-Za-z0-9_-]{1,59}$/.test(t.name))
     // (perm "mode": a local chat's own MCP server's tool, which asks as Coder's other tools do, by the chat's mode and its allow
     // rules: local-mcp.mjs, 2026-12-02.)
     .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: String(t.label || t.name).slice(0, 120), readOnly: t.readOnly === true, always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" || t.perm === "mode" ? t.perm : t.readOnly === true ? "allow" : "ask",
@@ -3567,7 +3569,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // What still waits for the owner, as "Why a task waits in Auto mode or Bypass permissions" says: a plan's approval and a
     // question (never through here), and, kept asking here, a card an explicit ask rule made, a card with a time limit (a
     // dangerous removal), and a choice that would lose work (exit_worktree's keep or remove). 2026-12-03.
-    if (!owed && isLocal && modeNow() === "bypassPermissions" && card && card.tool && card.tool !== "plan" && !card.byRule && !card.rule && !card.strict && !card.blockAt && !card.keepRemove) return { choice: "yes" };
+    // (Nor a connector tool its server marks "anthropic/requiresUserInteraction", `hooksMayAllow: false`: Claude Code shows its
+    // prompt "even in acceptEdits, auto, and bypassPermissions permission modes". A local chat's own servers' tools have the
+    // mark since 2026-12-15, so it now reaches this.)
+    if (!owed && isLocal && modeNow() === "bypassPermissions" && card && card.tool && card.tool !== "plan" && !card.byRule && !card.rule && !card.strict && !card.blockAt && !card.keepRemove && card.hooksMayAllow !== false) return { choice: "yes" };
     // (Its PermissionRequest hooks: cardHooks, beside the card, cardRace.)
     const hooked = !owed && hooks && hookList.length > 0 && !!card && !!card.tool;
     // REFUSED INSTEAD OF ASKED (Settings; Claude Code's permissions.denyInsteadOfPrompting): no card; the card's
@@ -4722,7 +4727,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const mcpByName = new Map(mcpTools.map((t) => [t.name, t]));
   // (A connector tool's server as its name has it, mcp__<server>__<tool>: for an allow rule on a server named with "__"
   // (coder-perms.mjs wholeRule). "" when it can't be told. 2026-11-29.)
-  const mcpServerOf = (n) => { const t = mcpByName.get(n); if (!t || typeof t.tool !== "string") return ""; const s = "__" + (t.tool.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64) || "x"); return n.endsWith(s) && n.length > 5 + s.length ? n.slice(5, n.length - s.length) : ""; };
+  const mcpServerOf = (n) => { const t = mcpByName.get(n); if (!t || typeof t.tool !== "string") return ""; const s = "__" + (t.tool.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64) || "x"); return n.toLowerCase().endsWith(s) && n.length > 5 + s.length ? n.slice(5, n.length - s.length) : ""; };
   const mcpBg = new Map();
   let mcpBgN = 0;
   /** The background connector calls that have ended: a note for Coder on each, and they leave the list. */
@@ -4732,7 +4737,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (!b.done) continue;
       mcpBg.delete(k);
       const text = scrub(String((b.r && b.r.text) || ""));
-      emit({ type: "note", text: "Background connector call " + k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed." : "finished.") });
+      emit({ type: "note", text: b.task ? taskEndLine(b.task.taskId, b.task.server, b.task.tool, b.r && b.r.isError ? "failed" : "completed") : "Background connector call " + k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed." : "finished.") });
       out.push(k + " (" + b.label + ") " + (b.r && b.r.isError ? "failed" : "finished") + ":\n" + CONNECTOR_DATA + (text.length > CONNECTOR_INLINE_MAX ? text.slice(0, CONNECTOR_INLINE_MAX) + "\n…(cut: the answer was " + text.length.toLocaleString("en-US") + " characters)" : text));
     }
     return out;
@@ -6924,7 +6929,20 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (Each connector call's questions for the owner, MCP elicitation: one set a call, its early start's or its own.)
     const mcpAsks = new Map();
     const asksOf = (c) => { if (!mcpAsks.has(c.id)) mcpAsks.set(c.id, connectorQuestions(c, mcpByName.get(c.name) || {})); return mcpAsks.get(c.id); };
-    const mcpCall = (c) => { const q = asksOf(c); return q ? deps.mcp(c.name, c.args || {}, { ask: q }) : deps.mcp(c.name, c.args || {}); };
+    // (MCP TASKS, a local chat's own server on the 2026-07-28 revision, 2026-12-15: Claude Code "can run a tool as a task
+    // so the call returns immediately and Claude keeps working while the server processes it in the background". The main
+    // conversation's call says it can take one, `onTask`; when the server makes it one, its call goes to the background at
+    // once, below, and its end is told as Claude Code's "MCP task <id> (<server>/<tool>) completed.")
+    const mcpTasks = new Map();
+    // (One signal a call, made by whichever comes first: the call, or its turn below, which may come before the call starts.)
+    const taskSig = (id) => { if (!mcpTasks.has(id)) { const s = { info: null }; s.p = new Promise((res) => { s.res = res; }); mcpTasks.set(id, s); } return mcpTasks.get(id); };
+    const taskOk = !offered && !subagent && asHelper !== true && noBg !== true && String(process.env.CODER_DISABLE_BACKGROUND_TASKS || "") !== "1";
+    const mcpCall = (c) => {
+      const q = asksOf(c);
+      const o = { ...(q ? { ask: q } : {}) };
+      if (taskOk) { const s = taskSig(c.id); o.onTask = (info) => { s.info = info; s.res(info); }; }
+      return Object.keys(o).length ? deps.mcp(c.name, c.args || {}, o) : deps.mcp(c.name, c.args || {});
+    };
     // (Gloopy, with its own tools, has no modes: only a tool set to Always allow that the owner has not said no to starts
     // early; one set to Needs approval waits for its card below. 2026-11-13.)
     // (`exact`: as runsAhead's, for Coder's groups below.)
@@ -10333,13 +10351,20 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // its server's question waits on its card: the move waits until the card closes, as Claude Code's. Stop on the card
         // stops the turn: coder-elicit.mjs.)
         const bgMs = connectorBgMsFor(process.env, { sub: !!subagent || asHelper === true, noBg: noBg === true, given: deps.connectorBgMs });
-        const later = bgMs > 0 ? await untilBackground(running, bgMs, asksOf(c)) : await running.then((x) => ({ x }));
+        const asTask = taskOk ? taskSig(c.id) : null;
+        const later0 = bgMs > 0 ? untilBackground(running, bgMs, asksOf(c)) : running.then((x) => ({ x }));
+        const later = asTask ? await Promise.race([later0, asTask.p.then(() => null)]) : await later0;
         if (later && later.stop) { if (!offered) emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); return stopNow(reply, offered ? "" : STOPPED_RUNNING); }
         if (!later) {
           const bgId = "connector-" + (++mcpBgN);
-          const b = { label: t.label, done: false, r: null };
+          const b = { label: t.label, done: false, r: null, task: asTask && asTask.info ? asTask.info : null };
           b.promise = running.then((x) => { b.done = true; b.r = x; });
           mcpBg.set(bgId, b);
+          if (b.task) {
+            emit({ type: "result", id: c.id, code: 0, output: "Running as MCP task " + b.task.taskId + " in the background (" + bgId + ")." });
+            reply("the server is running it as MCP task " + b.task.taskId + ", in the background as " + bgId + ". Go on with other work; you are told its answer when it comes (before your turn ends at the latest).");
+            continue;
+          }
           emit({ type: "result", id: c.id, code: 0, output: "Still running after 2 minutes: moved to the background (" + bgId + ")." });
           reply("still running after 2 minutes, so it was moved to the background as " + bgId + ". Go on with other work; you are told its answer when it comes (before your turn ends at the latest).");
           continue;

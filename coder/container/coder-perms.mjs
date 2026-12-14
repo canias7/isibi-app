@@ -1225,7 +1225,9 @@ export const MONITOR_BASH_DENIED = "Permission to use Monitor has been denied: i
  * `mcp__bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a…`, each exactly (D2 of recheck 3; coder-servercall.mjs remoteAliases).
  */
 const CODER_NAME_OF = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(Object.entries(REMOTE_TOOL_NAMES).map(([k, v]) => [v, k]))));
-const ruleNamesOf = (tool) => { const t = String(tool ?? ""); if (githubMcpName(t)) return [t, githubMcpName(t)]; { const bare = t.startsWith("mcp__" + GITHUB_CONNECTOR + "__") ? t.slice(("mcp__" + GITHUB_CONNECTOR + "__").length) : ""; if (bare && githubMcpName(bare)) return [bare, t]; } const cc = CODER_NAME_OF[t] ? t : Object.hasOwn(REMOTE_TOOL_NAMES, t) ? REMOTE_TOOL_NAMES[t] : ""; return cc ? [cc, ...remoteAliases(cc), CODER_NAME_OF[cc]] : [t]; };
+// (A connector tool whose name has capitals, a local server's since 2026-12-15: its rules, written in lower case as
+// parseRule's mcpCase reads every MCP rule, still name it.)
+const ruleNamesOf = (tool) => { const t = String(tool ?? ""); if (/^mcp__/.test(t) && t !== t.toLowerCase() && !githubMcpName(t)) return [t, t.toLowerCase()]; if (githubMcpName(t)) return [t, githubMcpName(t)]; { const bare = t.startsWith("mcp__" + GITHUB_CONNECTOR + "__") ? t.slice(("mcp__" + GITHUB_CONNECTOR + "__").length) : ""; if (bare && githubMcpName(bare)) return [bare, t]; } const cc = CODER_NAME_OF[t] ? t : Object.hasOwn(REMOTE_TOOL_NAMES, t) ? REMOTE_TOOL_NAMES[t] : ""; return cc ? [cc, ...remoteAliases(cc), CODER_NAME_OF[cc]] : [t]; };
 /** A rule of `kind` on all of a tool (`Bash`, `Bash(*)`, `Monitor`; a connector's `mcp__<server>__<tool>`, or `mcp__<server>` for all of
  * that connector's; an allow rule's wildcard only after a literal mcp__<server>__, as Claude Code's), or "". */
 // (`server`: a connector tool's server name, when known. AN ALLOW RULE ON A SERVER NAMED WITH "__" OR ENDING IN "_" (Claude

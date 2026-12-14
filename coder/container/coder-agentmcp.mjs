@@ -12,8 +12,20 @@
 // initialize, tools/list, tools/call), and stopped when the agent ends. Its tools are named mcp__<server>__<tool>, as Claude Code names them, and ask the owner before
 // each call unless the server marks the tool read-only, as the owner's connectors do.
 
+// (A LOCAL CHAT'S OWN SERVERS, 2026-12-15, coder-mcp-client.mjs: `client` declares roots and elicitation and serves the
+// server's requests (ping, roots/list, elicitation/create, on every transport); `negotiate` asks the server for MCP
+// 2026-07-28 first, with its tasks; an `http` server that only speaks the older HTTP+SSE transport is reached with it.)
+import { LEGACY_VERSION, LOCAL_CAPS, CLIENT_INFO, PROBE_MS_MAX, MODERN_VERSION, envelope, discoverVerdict, modernHeaders, modernRequest, makeTalk, taskable, followTask } from "./coder-mcp-client.mjs";
+
 export const INLINE_MCP_MAX = 5, INLINE_TOOLS_MAX = 100, INLINE_TIMEOUT_MS = 30_000;
-const VERSION = "2025-06-18";
+const VERSION = LEGACY_VERSION;
+/** `_meta["anthropic/maxResultSizeChars"]`: a tool's own threshold for keeping its answer inline, "a hard ceiling of 500,000". */
+export const RESULT_CHARS_CEILING = 500_000;
+/** An unset tool time limit for an MCP task followed to its end: about 28 hours, as local-mcp.mjs TOOL_MS_DEFAULT. */
+const TASK_MS_DEFAULT = 28 * 60 * 60 * 1000;
+/** A JSON-RPC error answer as an Error, its code and data kept (the probe reads -32022's). */
+const rpcError = (method, m) => { const x = new Error(String((m.error && m.error.message) || "error")); if (m.error && Number.isInteger(m.error.code)) x.rpcCode = m.error.code; if (m.error && m.error.data !== undefined) x.data = m.error.data; x.method = method; return x; };
+const NOT_FOUND = (id) => ({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "x";
 
 /** The frontmatter's entries split: { refs: [names], inline: [{ name, config }] }. */
@@ -28,17 +40,39 @@ export function splitMcpServers(list) {
 
 /** A JSON-RPC answer from a streamable HTTP response (JSON, or an event stream: the message with this id). */
 // (A server's own notices in the stream, list_changed among them, go to `onNote`. 2026-12-09.)
-async function answerOf(res, id, onNote = null) {
+// (READ AS IT COMES, 2026-12-15: a server's own request on the stream, an elicitation/create or a roots/list, goes to
+// `onRequest` at once, and the stream is read on for the answer, which the server sends only after Coder's reply.)
+async function answerOf(res, id, onNote = null, onRequest = null) {
   const type = String(res.headers.get("content-type") || "");
+  const take = (block) => {
+    const data = block.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
+    if (!data) return null;
+    let m; try { m = JSON.parse(data); } catch { return null; }
+    if (!m || typeof m !== "object") return null;
+    if (m.method && m.id === undefined) { if (onNote) onNote(m); return null; }
+    if (m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { if (onRequest) onRequest(m); return null; }
+    return m.id === id ? m : null;
+  };
+  if (type.includes("text/event-stream") && res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let cut;
+      while ((cut = buf.search(/\r?\n\r?\n/)) >= 0) {
+        const block = buf.slice(0, cut); buf = buf.slice(cut).replace(/^\r?\n\r?\n/, "");
+        const m = take(block);
+        if (m) { reader.cancel().catch(() => {}); return m; }
+      }
+      if (buf.length > 16 * 1024 * 1024) throw new Error("a message from the server passed 16 MiB");
+    }
+    return buf.trim() ? take(buf) : null;
+  }
   const text = await res.text();
   if (type.includes("text/event-stream")) {
-    for (const block of text.split(/\r?\n\r?\n/)) {
-      const data = block.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
-      if (!data) continue;
-      let m; try { m = JSON.parse(data); } catch { continue; }
-      if (m && m.method && m.id === undefined) { if (onNote) onNote(m); continue; }
-      if (m && m.id === id) return m;
-    }
+    for (const block of text.split(/\r?\n\r?\n/)) { const m = take(block); if (m) return m; }
     return null;
   }
   try { return JSON.parse(text); } catch { return null; }
@@ -48,34 +82,54 @@ async function answerOf(res, id, onNote = null) {
 // (A LOCAL CHAT'S SERVERS, local-mcp.mjs, 2026-12-02: `allowHttp`, an http:// address too, as a server on the person's own
 // computer is; `callMs`, a tool call's own time limit (the server's `timeout`, MCP_TOOL_TIMEOUT); `stop`, how a stdio
 // server is ended; `server`, the tools' server part as given; type "sse", MCP's older HTTP+SSE transport: connectSse.)
-export async function connectInline(name, config, { fetchFn = fetch, spawnFn = null, timeoutMs = INLINE_TIMEOUT_MS, allowHttp = false, callMs = 0, stop = null, server = "", wsCtor = null } = {}) {
+// (`client`, `roots`, `negotiate`, `probeMs`: a local chat's own server, 2026-12-15, above and coder-mcp-client.mjs.)
+export async function connectInline(name, config, { fetchFn = fetch, spawnFn = null, timeoutMs = INLINE_TIMEOUT_MS, allowHttp = false, callMs = 0, stop = null, server = "", wsCtor = null, client = false, roots = null, negotiate = false, probeMs = PROBE_MS_MAX } = {}) {
   const type = String(config.type || (config.command ? "stdio" : "http")).toLowerCase();
-  if (type === "stdio" || config.command) return connectStdio(name, config, { spawnFn, timeoutMs, callMs, stop, server });
-  if (type === "ws") return connectWs(name, config, { wsCtor, timeoutMs, callMs, server, allowWs: allowHttp });
+  const own = { client, roots };
+  if (type === "stdio" || config.command) return connectStdio(name, config, { spawnFn, timeoutMs, callMs, stop, server, ...own, negotiate, probeMs });
+  if (type === "ws") return connectWs(name, config, { wsCtor, timeoutMs, callMs, server, allowWs: allowHttp, ...own });
   const url = String(config.url || "");
   if (!(allowHttp ? /^https?:\/\//i : /^https:\/\//i).test(url)) return { error: "the server " + name + " has no " + (allowHttp ? "http or https" : "https") + " url" };
-  if (type === "sse") return connectSse(name, config, { fetchFn, timeoutMs, callMs, server });
+  if (type === "sse") return connectSse(name, config, { fetchFn, timeoutMs, callMs, server, ...own });
   const extra = config.headers && typeof config.headers === "object" ? Object.fromEntries(Object.entries(config.headers).filter(([k, v]) => /^[A-Za-z0-9-]{1,60}$/.test(k) && typeof v === "string")) : {};
   let session = "", n = 0;
-  const hub = { fn: null };
-  const rpc = async (method, params, notify = false, ms = 0) => {
+  const hub = { fn: null, req: null };
+  // (The connection's revision: on MCP 2026-07-28 no session, and each request's headers say its method and name. `probing`:
+  // the probe's own request, in that revision's headers; a legacy verdict forgets any session its answer gave.)
+  const st = { modern: false, probing: false, onLegacy: () => { session = ""; } };
+  const headersFor = (msg) => ({ "content-type": "application/json", accept: "application/json, text/event-stream", ...(msg.method && (st.modern || st.probing) ? modernHeaders(msg.method, msg.params) : { "mcp-protocol-version": VERSION, ...(session ? { "mcp-session-id": session } : {}) }), ...extra });
+  const post = (msg, signal) => fetchFn(url, { method: "POST", ...(signal ? { signal } : {}), headers: headersFor(msg), body: JSON.stringify(msg) });
+  // (Coder's answer to a request of the server's, on its own POST; the server answers it 202.)
+  const reply = (a) => { post(a).then((r) => { try { if (r && r.body && typeof r.body.cancel === "function") r.body.cancel().catch(() => {}); } catch { /* read */ } }, () => {}); };
+  const rpc = async (method, params, notify = false, ms = 0, ctx = null) => {
     const id = notify ? undefined : ++n;
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms || timeoutMs);
     try {
       let res;
-      try { res = await fetchFn(url, { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": VERSION, ...(session ? { "mcp-session-id": session } : {}), ...extra }, body: JSON.stringify({ jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id }) }) }); }
+      try { res = await post({ jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id }) }, ctl.signal); }
       catch (e) { const why = String((e && e.message) || e) + " " + String((e && e.cause && (e.cause.code || e.cause.message)) || ""); if (/ECONNREFUSED/.test(why)) { const x = new Error("fetch failed: ECONNREFUSED"); x.unsent = true; throw x; } throw e; }
-      const sid = res.headers.get("mcp-session-id"); if (sid) session = sid;
+      const sid = res.headers.get("mcp-session-id"); if (sid && !st.modern) session = sid;
       if (notify) return null;
-      if (!res.ok) { const x = new Error(method + " got HTTP " + res.status); if (res.status === 404) x.unsent = true; throw x; }
-      const m = await answerOf(res, id, (x) => hub.fn && hub.fn(x));
+      // (Its status and its WWW-Authenticate kept with the error, for the sign-in and the SSE fallback.)
+      if (!res.ok) { const x = new Error(method + " got HTTP " + res.status); x.status = res.status; x.method = method; const www = res.headers.get("www-authenticate"); if (www) x.www = String(www).slice(0, 2000); if (res.status === 404) x.unsent = true; throw x; }
+      // (A request of the server's on a 2026-07-28 connection's stream is dropped, as Claude Code's client drops one.)
+      const m = await answerOf(res, id, (x) => hub.fn && hub.fn(x), (q) => { if (st.modern) return; if (hub.req) hub.req(q, reply, ctx); else reply(NOT_FOUND(q.id)); });
       if (!m) throw new Error(method + " got no answer");
-      if (m.error) throw new Error(String(m.error.message || "error"));
+      if (m.error) throw rpcError(method, m);
       return m.result;
     } finally { clearTimeout(t); }
   };
-  try { return await sessionOf(name, rpc, async () => { if (!session) return; try { await fetchFn(url, { method: "DELETE", headers: { "mcp-session-id": session, ...extra } }); } catch { /* gone */ } }, { callMs, server, hub }); }
-  catch (e) { return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200) }; }
+  try { return await sessionOf(name, rpc, async () => { if (!session || st.modern) return; try { await fetchFn(url, { method: "DELETE", headers: { "mcp-session-id": session, ...extra } }); } catch { /* gone */ } }, { callMs, server, hub, st, ...own, negotiate, probeMs }); }
+  catch (e) {
+    // AN `http` SERVER THAT ONLY SPEAKS THE OLDER HTTP+SSE TRANSPORT (Claude Code's changelog: "Claude Code now falls back to
+    // SSE as the MCP spec describes", and "when they answer the first request with 422 or another 4xx error"; the spec: a 4xx
+    // to the initialize POST, then a GET that opens the event stream with its `endpoint` event). Not a 401 or 403: a sign-in.
+    if (e && e.method === "initialize" && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403) {
+      const s = await connectSse(name, { ...config, type: "sse" }, { fetchFn, timeoutMs, callMs, server, ...own });
+      if (!s.error) { s.transport = "sse"; return s; }
+    }
+    return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200), ...(e && e.www ? { www: e.www } : {}) };
+  }
 }
 
 const LOST = /has ended|stream ended|socket closed|fetch failed|ECONNREFUSED|ECONNRESET|got HTTP 404/i;
@@ -139,63 +193,162 @@ export function badToolSchema(t) {
   if (x.type !== undefined && x.type !== "object") return "its input schema's type is " + String(JSON.stringify(x.type)).slice(0, 40) + ", not \"object\"";
   return "";
 }
-async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub = null } = {}) {
-  const init = await rpc("initialize", { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: "gofarther-coder", version: "1" } });
-  await rpc("notifications/initialized", null, true).catch(() => null);
+/** A server's resources from resources/list: at most this many pages, and this many resources (the Worker's own limits). */
+export const RESOURCE_PAGES_MAX = 10, RESOURCES_MAX = 500;
+/** An MCP Apps page (a `ui://` uri or text/html;profile=mcp-app) is for a host to show, not a resource to read: left out. */
+const uiResource = (r) => /^ui:\/\//i.test(String(r.uri || "")) || /^text\/html\s*;\s*profile\s*=\s*"?mcp-app"?/i.test(String(r.mimeType || ""));
+/** Tool names made distinct: a name already given gets _2, _3 … (within 64 characters). Names differing only in case stay apart. */
+export function distinctNames(defs) {
+  const seen = new Set();
+  return defs.map((d) => {
+    let nm = d.name;
+    for (let k = 2; seen.has(nm); k++) { const suf = "_" + k; nm = d.name.slice(0, 64 - suf.length) + suf; }
+    seen.add(nm);
+    return nm === d.name ? d : { ...d, name: nm };
+  });
+}
+async function sessionOf(name, rpc, close, { callMs = 0, server: given = "", hub = null, st = null, client = false, roots = null, negotiate = false, probeMs = PROBE_MS_MAX } = {}) {
+  const S = st || { modern: false, probing: false };
+  const caps0 = client ? LOCAL_CAPS : {};
+  // (The server's own requests and its notices about them: coder-mcp-client.mjs makeTalk. A helper's inline server, `client`
+  // false, gets ping answered and the rest "Method not found", as before.)
+  const talk = makeTalk({ server: name, roots, client });
+  if (hub) hub.req = (m, reply, ctx) => { talk.request(m, reply, ctx).catch(() => null); };
+  let init = null;
+  // MCP 2026-07-28 FIRST (Claude Code's probe): server/discover; a server of the earlier revisions answers it with an error,
+  // or not at all within the probe's bound, and gets the 2025-06-18 handshake. A sign-in it asks for stops here.
+  if (negotiate) {
+    for (let k = 0; k < 2; k++) {
+      let got;
+      S.probing = true;
+      try { got = { result: await rpc("server/discover", { _meta: envelope(caps0) }, false, probeMs) }; }
+      catch (e) { if (e && (e.status === 401 || e.status === 403)) { S.probing = false; throw e; } got = { error: e }; }
+      finally { S.probing = false; }
+      const v = discoverVerdict(got);
+      if (v.kind === "again" && k === 0) continue;
+      if (v.kind === "again" || v.kind === "error") throw new Error(v.message || "the MCP server refused the protocol version twice");
+      if (v.kind === "modern") { S.modern = true; init = { capabilities: v.discover.capabilities, ...(typeof v.discover.instructions === "string" ? { instructions: v.discover.instructions } : {}) }; }
+      break;
+    }
+    if (!S.modern && typeof S.onLegacy === "function") S.onLegacy();
+  }
+  // (One request, its questions answered on a 2026-07-28 connection: modernRequest.)
+  const req = (method, params, ms = 0, ctx = null) => (S.modern ? modernRequest((m, p) => rpc(m, p, false, ms, ctx), method, params, { caps: caps0, talk, ctx }) : rpc(method, params, false, ms, ctx));
+  if (!S.modern) {
+    init = await rpc("initialize", { protocolVersion: VERSION, capabilities: caps0, clientInfo: CLIENT_INFO });
+    await rpc("notifications/initialized", null, true).catch(() => null);
+  }
   const caps = (init && init.capabilities && typeof init.capabilities === "object") ? init.capabilities : {};
   const server = given || slug(name);
-  const defOf = (t) => ({
-    name: ("mcp__" + server + "__" + String(t.name).replace(/[^A-Za-z0-9_-]+/g, "_")).slice(0, 64), tool: t.name, server, label: name + ": " + t.name,
-    description: String(t.description || t.name), readOnly: !!(t.annotations && t.annotations.readOnlyHint === true),
-    idempotent: !!(t.annotations && t.annotations.idempotentHint === true),
-    ...(t._meta && typeof t._meta === "object" && t._meta["anthropic/alwaysLoad"] === true ? { alwaysLoad: true } : {}),
-    parameters: t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} },
-  });
+  const defOf = (t) => {
+    const meta = t._meta && typeof t._meta === "object" ? t._meta : {};
+    const maxChars = Number(meta["anthropic/maxResultSizeChars"]);
+    const ts = t.execution && typeof t.execution === "object" ? t.execution.taskSupport : undefined;
+    return {
+      name: ("mcp__" + server + "__" + String(t.name).replace(/[^A-Za-z0-9_-]+/g, "_")).slice(0, 64), tool: t.name, server, label: name + ": " + t.name,
+      description: String(t.description || t.name), readOnly: !!(t.annotations && t.annotations.readOnlyHint === true),
+      idempotent: !!(t.annotations && t.annotations.idempotentHint === true),
+      ...(meta["anthropic/alwaysLoad"] === true ? { alwaysLoad: true } : {}),
+      // (THE SERVER'S OWN MARKS ON A LOCAL TOOL, 2026-12-15, as the Worker reads a connector's: "anthropic/requiresUserInteraction"
+      // true asks every time, whatever the tool's setting or the chat's mode; "anthropic/maxResultSizeChars" raises the size
+      // its answer may have inline, up to 500,000 characters.)
+      ...(meta["anthropic/requiresUserInteraction"] === true ? { always: true } : {}),
+      ...(Number.isFinite(maxChars) && maxChars > 0 ? { maxChars: Math.min(Math.floor(maxChars), RESULT_CHARS_CEILING) } : {}),
+      ...(ts === "optional" || ts === "required" ? { taskSupport: ts } : {}),
+      parameters: t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} },
+    };
+  };
+  const list = (method, key, max) => listAll((m, p) => req(m, p), method, key, max);
   // A TOOL WHOSE SCHEMA THE MODEL'S API WOULD REFUSE IS LEFT OUT, AND SAID WHY (batch 8 TS3, 2026-12-09; the reference app's
   // changelog: such a tool is left out and the model and /mcp are told why): an inputSchema that is there but is not a JSON
   // object schema (an array, a string, or a "type" other than "object"). A tool with no schema at all keeps the empty one.
   const skipped = [];
-  const keep = (list) => list.filter((t) => { const why = badToolSchema(t); if (why) { if (skipped.length < 50) skipped.push({ tool: String(t.name).slice(0, 100), why }); return false; } return true; });
+  const keep = (ls) => ls.filter((t) => { const why = badToolSchema(t); if (why) { if (skipped.length < 50) skipped.push({ tool: String(t.name).slice(0, 100), why }); return false; } return true; });
   const promptOf = (x) => ({ name: String(x.name).slice(0, 100), description: String(x.description || "").slice(0, 500), arguments: (Array.isArray(x.arguments) ? x.arguments : []).filter((a) => a && typeof a.name === "string").slice(0, 10).map((a) => ({ name: a.name.slice(0, 64), required: a.required === true })) });
+  // (Each tool's name as the server spells it, its case kept, and two names never the same: distinctNames. 2026-12-15.)
+  const defsOf = (ls) => distinctNames(ls.map(defOf).filter((d) => /^mcp__[a-z0-9_-]{1,59}$/i.test(d.name)));
   // A SERVER THAT CONNECTS BUT WHOSE tools/list FAILS (batch 8 M2, 2026-12-09; the reference app's "connected · tools fetch
   // failed"): it stays connected, with no tools, and `toolsFailed` says why.
   let toolsFailed = "", tools = [];
-  try { tools = keep(await listAll(rpc, "tools/list", "tools", INLINE_TOOLS_MAX)); } catch (e) { toolsFailed = String((e && e.message) || e).slice(0, 300) || "tools/list failed"; }
-  const defs = tools.map(defOf).filter((d) => /^mcp__[a-z0-9_-]{1,59}$/i.test(d.name));
-  const prompts = caps.prompts ? (await listAll(rpc, "prompts/list", "prompts", PROMPTS_MAX).catch(() => [])).map(promptOf) : [];
+  try { tools = keep(await list("tools/list", "tools", INLINE_TOOLS_MAX)); } catch (e) { toolsFailed = String((e && e.message) || e).slice(0, 300) || "tools/list failed"; }
+  const defs = defsOf(tools);
+  const prompts = caps.prompts ? (await list("prompts/list", "prompts", PROMPTS_MAX).catch(() => [])).map(promptOf) : [];
+  let closed = false;
+  // THE SERVER'S RESOURCES (2026-12-15; Claude Code: listed with ListMcpResourcesTool, read with ReadMcpResourceTool, and
+  // @-mentioned): asked for when wanted, each page of resources/list; `resources` the last list read (loadResources).
+  const listResources = async () => {
+    const out = [];
+    let cursor;
+    for (let p = 0; p < RESOURCE_PAGES_MAX && out.length < RESOURCES_MAX; p++) {
+      const r = await req("resources/list", cursor ? { cursor } : {});
+      for (const x of (r && Array.isArray(r.resources) ? r.resources : [])) {
+        if (!x || typeof x.uri !== "string" || uiResource(x) || out.length >= RESOURCES_MAX) continue;
+        out.push({ uri: x.uri.slice(0, 2000), name: String(x.name || "").slice(0, 200), ...(x.mimeType ? { mimeType: String(x.mimeType).slice(0, 100) } : {}), ...(x.description ? { description: String(x.description).slice(0, 1000) } : {}) });
+      }
+      cursor = r && typeof r.nextCursor === "string" && r.nextCursor ? r.nextCursor : null;
+      if (!cursor) break;
+    }
+    return out;
+  };
   const me = {
     tools: defs,
     prompts,
     onChange: null,
     changed: 0,
-    call: async (toolName, args) => {
+    protocol: S.modern ? MODERN_VERSION : VERSION,
+    hasResources: !!caps.resources,
+    resources: [],
+    /**
+     * One tool call. `opts.ask`: the chat's way to ask the owner a question the server asks meanwhile (coder-agent.mjs
+     * connectorQuestions); `opts.onTask({ taskId, server, tool })`: told when the server takes the call as an MCP task, which
+     * is then followed to its end (tasks/get, tasks/result) and its answer given as the call's.
+     */
+    call: async (toolName, args, opts = null) => {
       const d = defs.find((x) => x.name === toolName);
       if (!d) return { text: "error: no such tool", isError: true };
+      const ctx = { ask: opts && opts.ask ? opts.ask : null, tool: d.tool };
+      talk.begin(ctx);
       try {
-        const r = await rpc("tools/call", { name: d.tool, arguments: args || {} }, false, callMs);
+        const asTask = S.modern && taskable(caps, d) && !!opts && typeof opts.onTask === "function";
+        let r = await req("tools/call", { name: d.tool, arguments: args || {}, ...(asTask ? { task: {} } : {}) }, callMs, ctx);
+        if (S.modern && r && r.task && typeof r.task === "object" && !Array.isArray(r.content)) {
+          try { if (opts && typeof opts.onTask === "function") opts.onTask({ taskId: String(r.task.taskId), server: name, tool: d.tool }); } catch { /* the owner's */ }
+          r = await followTask((m, p) => req(m, p, 0, ctx), r.task, { until: Date.now() + (callMs || TASK_MS_DEFAULT), ended: () => closed });
+        }
         return contentOf(r);
       } catch (e) {
         const why = String((e && e.message) || e);
         // (`unsent`: the call never reached the server, so sending it again cannot run it twice. 2026-12-09.)
         return { text: "error: " + why.slice(0, 300), isError: true, ...(LOST.test(why) ? { lost: true } : {}), ...(e && e.unsent ? { unsent: true } : {}) };
-      }
+      } finally { talk.end(ctx); }
     },
-    prompt: async (pname, args) => promptText(await rpc("prompts/get", { name: pname, arguments: args || {} })),
+    prompt: async (pname, args) => promptText(await req("prompts/get", { name: pname, arguments: args || {} })),
+    listResources,
+    readResource: (uri) => req("resources/read", { uri }),
+    /** The resources read again into `resources` (quietly: a server that fails keeps the list it had). */
+    loadResources: async () => { if (!caps.resources) return me.resources; try { me.resources = await listResources(); } catch { /* as it was */ } return me.resources; },
+    /** The chat's folders changed: the server is told (notifications/roots/list_changed), on the earlier revisions. */
+    rootsChanged: () => { if (client && !S.modern && !closed) rpc("notifications/roots/list_changed", null, true).catch(() => null); },
     /** The list again ("tools" or "prompts"), the same arrays changed in place. */
     refresh: async (kind) => {
-      if (kind === "tools") { skipped.length = 0; const t = keep(await listAll(rpc, "tools/list", "tools", INLINE_TOOLS_MAX)).map(defOf).filter((d) => /^mcp__[a-z0-9_-]{1,59}$/i.test(d.name)); defs.splice(0, defs.length, ...t); me.count = t.length; }
-      else if (kind === "prompts") { const p = (await listAll(rpc, "prompts/list", "prompts", PROMPTS_MAX)).map(promptOf); prompts.splice(0, prompts.length, ...p); }
+      if (kind === "tools") { skipped.length = 0; const t = defsOf(keep(await list("tools/list", "tools", INLINE_TOOLS_MAX))); defs.splice(0, defs.length, ...t); me.count = t.length; }
+      else if (kind === "prompts") { const p = (await list("prompts/list", "prompts", PROMPTS_MAX)).map(promptOf); prompts.splice(0, prompts.length, ...p); }
       else return;
       me.changed++;
       if (typeof me.onChange === "function") { try { me.onChange(kind); } catch { /* the owner's */ } }
     },
-    close,
+    close: async () => { closed = true; await close(); },
     instructions: init && typeof init.instructions === "string" ? init.instructions : "",
     count: tools.length,
     toolsFailed,
     skipped,
   };
-  if (hub) hub.fn = (m) => { const kind = LIST_CHANGED[m && m.method]; if (kind && kind !== "resources") me.refresh(kind).catch(() => null); else if (kind === "resources") { me.changed++; if (typeof me.onChange === "function") { try { me.onChange(kind); } catch { /* the owner's */ } } } };
+  if (hub) hub.fn = (m) => {
+    talk.note(m);
+    const kind = LIST_CHANGED[m && m.method];
+    if (kind && kind !== "resources") me.refresh(kind).catch(() => null);
+    else if (kind === "resources") { me.loadResources().catch(() => null); me.changed++; if (typeof me.onChange === "function") { try { me.onChange(kind); } catch { /* the owner's */ } } }
+  };
   return me;
 }
 
@@ -208,7 +361,7 @@ export const stdioLine = (config) => [String(config.command || ""), ...(Array.is
  * newline-delimited JSON-RPC on its stdin and stdout; requests the server sends are answered "method not found"; its end
  * (close) ends its stdin and kills its process group.
  */
-export async function connectStdio(name, config, { spawnFn = null, timeoutMs = INLINE_TIMEOUT_MS, callMs = 0, stop = null, server = "" } = {}) {
+export async function connectStdio(name, config, { spawnFn = null, timeoutMs = INLINE_TIMEOUT_MS, callMs = 0, stop = null, server = "", client = false, roots = null, negotiate = false, probeMs = PROBE_MS_MAX } = {}) {
   if (!config.command || typeof config.command !== "string") return { error: "the stdio server " + name + " has no command" };
   if (typeof spawnFn !== "function") return { error: "the stdio server " + name + " was not started: this chat's machine can't start it" };
   const env = config.env && typeof config.env === "object" ? Object.fromEntries(Object.entries(config.env).filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]{0,60}$/.test(k) && typeof v === "string")) : {};
@@ -216,7 +369,7 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
   try { p = spawnFn({ command: stdioLine(config), env, config }); } catch { p = null; }
   if (!p || !p.stdin || !p.stdout) return { error: "the stdio server " + name + " was not started: Coder's admin sandbox is not running" };
   const waiting = new Map();
-  const hub = { fn: null };
+  const hub = { fn: null, req: null };
   let n = 0, buf = "", ended = false;
   const fail = (why) => { ended = true; for (const [, w] of waiting) w.reject(new Error(why)); waiting.clear(); };
   const send = (m) => { if (ended) { const x = new Error("the server has ended"); x.unsent = true; throw x; } p.stdin.write(JSON.stringify(m) + "\n"); };
@@ -229,7 +382,8 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
       if (!line) continue;
       let m; try { m = JSON.parse(line); } catch { continue; }
       if (!m || typeof m !== "object") continue;
-      if (m.method && m.id !== undefined) { try { send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } }); } catch { /* ended */ } continue; }
+      // (A request of the server's: ping, roots/list, elicitation/create served, coder-mcp-client.mjs makeTalk. 2026-12-15.)
+      if (m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { const answer = (a) => { try { send(a); } catch { /* ended */ } }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); continue; }
       if (m.method) { if (hub.fn) hub.fn(m); continue; }
       const w = m.id !== undefined ? waiting.get(m.id) : null;
       if (w) { waiting.delete(m.id); w.resolve(m); }
@@ -248,7 +402,7 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
       waiting.set(id, { resolve: (x) => { clearTimeout(t); resolve(x); }, reject: (e) => { clearTimeout(t); reject(e); } });
       try { send({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) }); } catch (e) { clearTimeout(t); waiting.delete(id); reject(e); }
     });
-    if (m.error) throw new Error(String(m.error.message || "error"));
+    if (m.error) throw rpcError(method, m);
     return m.result;
   };
   const close = async () => {
@@ -260,7 +414,7 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
     setTimeout(() => { if (p.exitCode === null && p.signalCode === null) kill("SIGKILL"); }, 2000).unref?.();
     fail("closed");
   };
-  try { return await sessionOf(name, rpc, close, { callMs, server, hub }); }
+  try { return await sessionOf(name, rpc, close, { callMs, server, hub, client, roots, negotiate, probeMs }); }
   catch (e) { await close(); return { error: "the stdio server " + name + " could not be started: " + String((e && e.message) || e).slice(0, 200) }; }
 }
 
@@ -269,12 +423,12 @@ export async function connectStdio(name, config, { spawnFn = null, timeoutMs = I
  * opens the server's event stream, whose `endpoint` event names where to POST each JSON-RPC message; the answers come back
  * on the stream as `message` events. Its end (close) aborts the stream.
  */
-export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = INLINE_TIMEOUT_MS, callMs = 0, server = "" } = {}) {
+export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = INLINE_TIMEOUT_MS, callMs = 0, server = "", client = false, roots = null } = {}) {
   const url = String(config.url || "");
   const extra = config.headers && typeof config.headers === "object" ? Object.fromEntries(Object.entries(config.headers).filter(([k, v]) => /^[A-Za-z0-9-]{1,60}$/.test(k) && typeof v === "string")) : {};
   const ctl = new AbortController();
   const waiting = new Map();
-  const hub = { fn: null };
+  const hub = { fn: null, req: null };
   let n = 0, post = "", gotEndpoint = null, ended = false;
   const endpoint = new Promise((ok, no) => { gotEndpoint = { ok, no }; });
   endpoint.catch(() => {});
@@ -297,6 +451,8 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
             if (ev === "endpoint") { try { post = new URL(data, url).href; gotEndpoint.ok(post); } catch { fail("a bad endpoint"); } continue; }
             let m; try { m = JSON.parse(data); } catch { continue; }
             if (m && m.method && m.id === undefined) { if (hub.fn) hub.fn(m); continue; }
+            // (A request of the server's, answered with a POST to its endpoint. 2026-12-15.)
+            if (m && m.method && !("result" in m) && !("error" in m)) { const answer = (a) => { fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(a) }).catch(() => null); }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); continue; }
             const w = m && m.id !== undefined ? waiting.get(m.id) : null;
             if (w) { waiting.delete(m.id); w.resolve(m); }
           }
@@ -317,11 +473,11 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
       waiting.set(id, { resolve: (x) => { clearTimeout(t); resolve(x); }, reject: (e) => { clearTimeout(t); reject(e); } });
       fetchFn(post, { method: "POST", headers: { "content-type": "application/json", ...extra }, body }).then((r) => { if (!r.ok) { waiting.delete(id); clearTimeout(t); reject(new Error(method + " got HTTP " + r.status)); } }, (e) => { waiting.delete(id); clearTimeout(t); reject(e); });
     });
-    if (m.error) throw new Error(String(m.error.message || "error"));
+    if (m.error) throw rpcError(method, m);
     return m.result;
   };
   const close = async () => { ended = true; ctl.abort(); };
-  try { return await sessionOf(name, rpc, close, { callMs, server, hub }); }
+  try { return await sessionOf(name, rpc, close, { callMs, server, hub, client, roots }); }
   catch (e) { await close(); return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200) }; }
 }
 
@@ -330,14 +486,14 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
  * header-only"; 2026-12-03): one JSON-RPC message per WebSocket text message. `wsCtor`: the WebSocket class (Node's own,
  * which takes { headers }). Its end (close) closes the socket.
  */
-export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLINE_TIMEOUT_MS, callMs = 0, server = "", allowWs = false } = {}) {
+export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLINE_TIMEOUT_MS, callMs = 0, server = "", allowWs = false, client = false, roots = null } = {}) {
   const url = String(config.url || "");
   if (!(allowWs ? /^wss?:\/\//i : /^wss:\/\//i).test(url)) return { error: "the server " + name + " has no " + (allowWs ? "ws or wss" : "wss") + " url" };
   const WS = wsCtor || globalThis.WebSocket;
   if (typeof WS !== "function") return { error: "the server " + name + " could not be reached: this computer has no WebSocket" };
   const extra = config.headers && typeof config.headers === "object" ? Object.fromEntries(Object.entries(config.headers).filter(([k, v]) => /^[A-Za-z0-9-]{1,60}$/.test(k) && typeof v === "string")) : {};
   const waiting = new Map();
-  const hub = { fn: null };
+  const hub = { fn: null, req: null };
   let n = 0, ended = false, sock;
   const fail = (why) => { ended = true; for (const [, w] of waiting) w.reject(new Error(why)); waiting.clear(); };
   try {
@@ -350,7 +506,7 @@ export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLIN
   } catch (e) { try { sock && sock.close(); } catch { /* gone */ } return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200) }; }
   sock.addEventListener("message", (ev) => {
     let m; try { m = JSON.parse(typeof ev.data === "string" ? ev.data : Buffer.from(ev.data).toString("utf8")); } catch { return; }
-    if (m && m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { try { sock.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } })); } catch { /* closed */ } return; }
+    if (m && m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { const answer = (a) => { try { sock.send(JSON.stringify(a)); } catch { /* closed */ } }; if (hub.req) hub.req(m, answer); else answer(NOT_FOUND(m.id)); return; }
     if (m && m.method && m.id === undefined) { if (hub.fn) hub.fn(m); return; }
     const w = m && m.id !== undefined ? waiting.get(m.id) : null;
     if (w) { waiting.delete(m.id); w.resolve(m); }
@@ -366,11 +522,11 @@ export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLIN
       waiting.set(id, { resolve: (x) => { clearTimeout(t); resolve(x); }, reject: (e) => { clearTimeout(t); reject(e); } });
       try { sock.send(body); } catch (e) { waiting.delete(id); clearTimeout(t); reject(e); }
     });
-    if (m.error) throw new Error(String(m.error.message || "error"));
+    if (m.error) throw rpcError(method, m);
     return m.result;
   };
   const close = async () => { ended = true; try { sock.close(); } catch { /* gone */ } };
-  try { return await sessionOf(name, rpc, close, { callMs, server, hub }); }
+  try { return await sessionOf(name, rpc, close, { callMs, server, hub, client, roots }); }
   catch (e) { await close(); return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200) }; }
 }
 

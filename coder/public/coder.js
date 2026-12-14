@@ -6928,8 +6928,13 @@
     const c = S.mentionConn;
     if (c && (c.busy || (!force && Date.now() - c.at < MENTION_CONN_FRESH_MS))) return;
     S.mentionConn = { list: (c && c.list) || [], at: Date.now(), busy: true };
-    call('/connectors').then((r) => {
-      const list = r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [];
+    // (A LOCAL CHAT'S OWN SERVERS' RESOURCES too, from the desktop app, 2026-12-15: the reference's @ list has every connected
+    // server's. Theirs first; the account's after.)
+    const own = DESKTOP_LOCAL && S.project && S.project.where === 'local' && localHere(S.project)
+      ? localCall('GET', '/mcp').then((r) => (r && r.status === 200 && r.body && Array.isArray(r.body.servers) ? r.body.servers : []).filter((x) => x && x.status === 'connected' && Array.isArray(x.resources) && x.resources.length).map((x) => ({ name: x.name, status: 'ok', resources: x.resources }))).catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([call('/connectors'), own]).then(([r, mine]) => {
+      const list = [...mine, ...(r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [])];
       S.mentionConn = { list, at: Date.now(), busy: false };
       // (Not drawn here: a redraw while keys are still coming scrambles them. The list is loaded when the box is focused, so it
       // is there by the time @ is typed; one that comes late shows with the next key.)
