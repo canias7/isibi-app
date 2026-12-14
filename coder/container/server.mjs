@@ -96,7 +96,7 @@ import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secre
 import { secretsIn } from "./coder-secretscan.mjs";
 import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
-import { makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote } from "./coder-chatmsg.mjs";
+import { makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote } from "./coder-chatmsg.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
 /** The owner's own command in Gloopy's terminal (2026-11-12) is ended after this many seconds. */
@@ -1273,6 +1273,8 @@ export function chatTools(project, t) {
     self: () => { const m = CHAT_META.get(project) || {}; return { name: m.name || "", ref: chatRef(project), line: selfLine({ name: m.name || "", ref: chatRef(project) }) }; },
     // (A message that @-mentions chats: which ones, and their addresses. 2026-12-14.)
     mentionNote: async (text) => { const names = chatMentionsOf(text); return names.length ? chatMentionNote(names, await peers()) : ""; },
+    // (ANOTHER CHAT STOPPED THIS ONE'S LAST TURN, 2026-12-14: the note for the next turn, then cleared; "" when none.)
+    stopNote: () => { const m = CHAT_META.get(project); if (!m || !m.stoppedBy) return ""; const s = m.stoppedBy; delete m.stoppedBy; return stoppedByChatNote(s); },
     // (READ, RENAME AND STOP ANOTHER CHAT, 2026-12-14: read_chat, rename_peer_chat, stop_chat. Each → { status, ..., peer }.)
     other: async (op, { to, title = "" }) => {
       const r = resolveChat(await peers(), to);
@@ -1302,6 +1304,8 @@ export function chatStoppedBy(project, t, body) {
   const busy = !!(t && t.running && !t.result && !t.answerDone);
   if (!busy) return { ok: true, status: "idle" };
   if (Array.isArray(t.events)) t.events.push({ at: Date.now(), type: "note", text: stoppedByNote(body && body.fromName), byChat: String((body && body.from) || "") });
+  // (Its AI is told on the next turn, once, that another chat stopped it, not the owner: stopNote below. 2026-12-14.)
+  { const from = String((body && body.from) || ""); const m = CHAT_META.get(project) || {}; CHAT_META.set(project, { ...m, stoppedBy: { name: String((body && body.fromName) || "").slice(0, 120), ref: from ? chatRef(from) : "" } }); }
   if (!t.stop) t.stopAt = Date.now();
   t.stop = true; t.stopBy = "chat"; endForeground(t); if (t.release) t.release();
   return { ok: true, status: "stopped" };
