@@ -129,7 +129,9 @@ test("sidebar Plugins opens the Skills tab; only Skills and Connectors tabs, wit
     assert.equal(await st('c4'), 'OffManage');
     assert.match(await p.textContent('#cxGhRow'), /Connected\s*as ana/);
     assert.ok(await p.$('#cxAllOff'));
-    assert.match(await p.textContent('.pgx-pane'), /On this computer/);
+    // (2026-12-14: one list; this computer's connectors are Local rows in it, no "On this computer" section.)
+    assert.doesNotMatch(await p.textContent('.pgx-pane'), /On this computer/);
+    assert.equal(await p.locator('.pgx-pane .cx-add').count(), 1);
     await p.click('.cx-row[data-row="c1"] [data-act="open"]');
     await p.waitForSelector('[data-act="back"]');
     assert.deepEqual(errors, []);

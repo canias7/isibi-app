@@ -247,7 +247,9 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### Adding one
 
-- In the sidebar, Plugins, then the Connectors tab. Discover lists ready ones (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more), and Add takes any MCP server's address.
+- In the sidebar, Plugins, then the Connectors tab. Yours is one list: GitHub and your web connectors (type Web), and in a local chat the ones that run on this computer for its folder (type Local). Discover lists ready ones (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more).
+
+- + Add opens a menu: Custom connector takes any MCP server's address on the internet; Local connector takes a web address or a command run on this computer; Import from another app copies connectors from another app's settings. The last two need a local chat. The name, keys and other choices are under Advanced; left empty, the name comes from the address or the command.
 
 - Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.
 

@@ -318,7 +318,9 @@ function pageComputer() {
   return { c, mcp };
 }
 
-test("LM6 the Connectors page: On this computer (Web / This computer), Add, tool permissions, Sign in, Remove", skip, async () => {
+// (2026-12-14: the page's one list. This computer's connectors are rows of type Local beside the web ones; + Add's menu opens
+// "Add local connector": one Command field, the name, keys and save for under Advanced.)
+test("LM6 the Connectors page: this computer's connectors in the one list (Local), Add local connector, tool permissions, Sign in, Remove", skip, async () => {
   const { c, mcp } = pageComputer();
   const run = runnerFor(mcp);
   try {
@@ -327,31 +329,32 @@ test("LM6 the Connectors page: On this computer (Web / This computer), Add, tool
         const { ctx, p, errors } = await site(browser, run.handler, { scale: 2, dark });
         await openChat(p);
         await p.evaluate(() => { history.pushState(null, '', '/plugins/connectors'); dispatchEvent(new PopStateEvent('popstate')); });
-        await p.waitForSelector(".cx-lm .cx-row[data-lrow]", { timeout: 15000 });
+        await p.waitForSelector(".cx-one .cx-row[data-lrow]", { timeout: 15000 });
         const text = await p.textContent(".cx-in");
-        assert.match(text, /On this computer/); assert.match(text, /Neon/);
+        assert.doesNotMatch(text, /On this computer/); assert.match(text, /Neon/);
         for (const n of dark ? ["notion", "my-script", "files"] : ["supabase-local", "notion", "my-script"]) assert.match(text, new RegExp(n));
-        const lm = await p.textContent(".cx-lm");
-        assert.match(lm, /Web/); assert.match(lm, /This computer/);
+        const lm = (await p.$$eval(".cx-one .cx-row[data-lrow]", (rs) => rs.map((r) => r.textContent))).join(" | ");
+        assert.deepEqual([...new Set(await p.$$eval(".cx-one .cx-row[data-lrow] .cx-tcol", (xs) => xs.map((x) => x.textContent)))], ["Local"]);
         assert.doesNotMatch(lm, /\bstdio\b|\bhttp\b|\bsse\b/i, "never the transport words");
-        if (!dark) assert.match(lm, /This project, just you/); assert.match(lm, /All your projects/); assert.match(lm, /This project, shared/);
+        if (!dark) assert.match(lm, /For chats in shop/); assert.match(lm, /All your projects/); assert.match(lm, /For chats in shop, shared/);
         assert.doesNotMatch(await p.textContent("body"), /Claude|Anthropic/);
-        assert.ok(await p.$('.cx-lm [data-act="lsignin"]'), "Sign in on the signed-out web connector");
-        assert.ok(await p.$('.cx-lm [data-act="lreconnect"]'), "Reconnect on the one that failed");
+        assert.ok(await p.$('.cx-one .cx-row[data-lrow] [data-act="lsignin"]'), "Sign in on the signed-out web connector");
+        assert.ok(await p.$('.cx-one .cx-row[data-lrow] [data-act="lreconnect"]'), "Reconnect on the one that failed");
         await shot(p, "local-connectors-1209-" + (dark ? "dark" : "light") + ".png");
         if (!dark) {
           // Sign in: the browser opened at the sign-in page.
-          await p.click('.cx-lm [data-act="lsignin"]');
+          await p.click('.cx-one .cx-row[data-lrow] [data-act="lsignin"]');
           await p.waitForFunction(() => window.__opened.length > 0);
           assert.match(await p.evaluate(() => window.__opened[0]), /^https:\/\/notion\.dev\/authorize/);
-          // Add a connector: This computer, shared.
-          await p.click('[data-act="ladd"]');
+          // Add local connector: a command, shared (name, save for and keys under Advanced).
+          await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]');
           await p.waitForSelector(".cx-lmadd");
-          await p.fill("#lmName", "files");
           await p.click('.cx-lmadd [data-kind="computer"]');
-          await p.fill("#lmCmd", "npx"); await p.fill("#lmArgs", "-y files-server \"/my dir\"");
+          await p.fill("#lmCmd", "npx -y files-server \"/my dir\"");
+          await p.click(".cx-lmadd .cx-adv2 summary");
+          await p.fill("#lmName", "files");
           await p.selectOption("#lmScope", "project");
-          await p.click(".cx-adv summary"); await p.fill("#lmKeys", "TOKEN=abc");
+          await p.fill("#lmKeys", "TOKEN=abc");
           await shot(p, "local-connectors-add-1209-light.png", ".cx-lmadd");
           await p.click('.cx-lmadd [type=submit]');
           await p.waitForFunction(() => !document.querySelector(".cx-lmadd"));
@@ -359,7 +362,7 @@ test("LM6 the Connectors page: On this computer (Web / This computer), Add, tool
           assert.deepEqual(mj.mcpServers.files, { type: "stdio", command: "npx", args: ["-y", "files-server", "/my dir"], env: { TOKEN: "abc" } });
           await p.waitForSelector("text=files was added");
           // A connector's tools: Never on one.
-          await p.click('.cx-lm .cx-row[data-lrow]:has-text("supabase-local")');
+          await p.click('.cx-one .cx-row[data-lrow]:has-text("supabase-local")');
           await p.waitForSelector('[data-perm="block"][data-tool="delete_branch"]');
           await p.click('[data-perm="block"][data-tool="delete_branch"]');
           await p.waitForSelector('[data-perm="block"][data-tool="delete_branch"].on');
@@ -372,7 +375,7 @@ test("LM6 the Connectors page: On this computer (Web / This computer), Add, tool
           await p.waitForSelector("text=supabase-local was removed.");
           assert.equal(JSON.parse(readFileSync(join(c.home, ".coder.json"), "utf8")).projects[c.folder].mcpServers["supabase-local"], undefined);
         } else {
-          await p.click('[data-act="ladd"]');
+          await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]');
           await p.waitForSelector(".cx-lmadd");
           await shot(p, "local-connectors-add-1209-dark.png", ".cx-lmadd");
           await p.keyboard.press("Escape");
@@ -406,7 +409,7 @@ test("LM7 /mcp: + Add a connector, Sign in, type labels; /mcp add typed in the c
         if (!dark) {
           await p.click(".cd-mcp [data-mcpadd]");
           await p.waitForSelector(".cx-lmadd");
-          await p.fill("#lmName", "api"); await p.fill("#lmUrl", "https://api.dev/mcp"); await p.selectOption("#lmScope", "user");
+          await p.fill("#lmUrl", "https://api.dev/mcp"); await p.click(".cx-lmadd .cx-adv2 summary"); await p.fill("#lmName", "api"); await p.selectOption("#lmScope", "user");
           await p.click('.cx-lmadd [type=submit]');
           await p.waitForSelector('.cd-mcp-row:has-text("api")');
           assert.ok(JSON.parse(readFileSync(join(c.home, ".coder.json"), "utf8")).mcpServers.api);

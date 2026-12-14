@@ -1348,6 +1348,13 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cx-lm-pend { border-top: 1px solid #4d4b46 }
 #gfApp .cx-lm-pend li { border-bottom: 1px solid #4d4b46 }
 #gfApp .cx-lm-pend code { color: #a1a09e }
+#gfApp .cx-one .cx-tcol .cx-type { color: #a1a09e }
+#gfApp .cx-one .cx-scol .cx-as { color: #83827e }
+#gfApp .cx-addmenu .cd-mdd-row:focus-visible { background: #31302d }
+#gfApp .cx-addweb .cx-lab, #gfApp .cx-lmadd .cx-lab { color: #ecebeb }
+#gfApp .cx-trust { color: #83827e }
+#gfApp .cx-adv2 { color: #a1a09e }
+#gfApp .cx-addweb .cd-sure-row .cx-btn-dark, #gfApp .cx-lmadd .cd-sure-row .cx-btn-dark { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
 #gfApp .cd-usage-list span, #gfApp .cd-usage-none { color: #8a919d }
 #gfApp .cd-wakefold { color: #8a919d }
 #gfApp .cd-fbcard-f { color: #b9b5ae }

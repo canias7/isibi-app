@@ -2074,8 +2074,8 @@
     const GH_NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     const page = hub ? hub.into : document.createElement('div');
     if (!hub) { page.className = 'cx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Connectors'); PAGE.mount(page, 'connectors', () => close()); }
-    const close = () => { document.removeEventListener('keydown', key); if (hub) hub.close(); else page.remove(); };
-    const key = (e) => { if (hub && !page.isConnected) return document.removeEventListener('keydown', key); if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (st.open) { st.open = ''; paint(); } else close(); } };
+    const close = () => { document.removeEventListener('keydown', key); document.removeEventListener('mousedown', outside, true); if (hub) hub.close(); else page.remove(); };
+    const key = (e) => { if (hub && !page.isConnected) return document.removeEventListener('keydown', key); if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (st.menu) menuShut(true); else if (st.open) { st.open = ''; paint(); } else close(); } };
     document.addEventListener('keydown', key);
     const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
     const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
@@ -2101,43 +2101,52 @@
     const listView = () => {
       const added = new Set(list.map((c) => c.url));
       const ghIn = !!(S.github && S.github.connected);
-      const ghRow = st.tab === 'yours' && ghKnown() && match({ name: 'GitHub', url: 'github built in' }) ? '<div class="cx-row' + (ghOn() ? ' cx-click' : '') + ' cx-gh" id="cxGhRow"' + (ghOn() ? ' data-row="github" tabindex="0"' : '') + '><div class="cx-name"><span class="cx-badge cx-ghmark">' + GH_MARK(26) + '</span><span><span>GitHub</span><span class="cx-about">Used in GitHub workspaces.</span></span></div><div class="cx-tcol"><span class="cx-type">Built in</span></div><div class="cx-scol cx-ghstat">' +
-        (ghIn ? '<span class="cx-conn">Connected</span><span class="cx-about">as ' + esc(S.github.login || '') + '</span>' : '<button type="button" class="cx-btn cx-btn-dark" data-act="ghon" id="cxGhConnect"' + (st.busy === 'github' ? ' disabled' : '') + '>' + (st.busy === 'github' ? 'Connecting…' : 'Connect') + '</button>') + '</div></div>' : '';
+      // ONE LIST (owner-approved mockup, 2026-12-14): GitHub, the account's web connectors and this computer's connectors for
+      // the open local chat, in one table: Connector | Type (Web or Local) | Status, each with its button.
+      const ghRow = st.tab === 'yours' && ghKnown() && match({ name: 'GitHub', url: 'github built in' }) ? '<div class="cx-row' + (ghOn() ? ' cx-click' : '') + ' cx-gh" id="cxGhRow"' + (ghOn() ? ' data-row="github" tabindex="0"' : '') + '><div class="cx-name"><span class="cx-badge cx-ghmark">' + GH_MARK(26) + '</span><span><span>GitHub</span><span class="cx-about">Used in GitHub workspaces.</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol cx-ghstat' + (hub ? ' pgx-scol' : '') + '">' +
+        (ghIn ? '<span class="cx-conn' + (hub ? ' pgx-st pgx-ok' : '') + '">Connected</span><span class="cx-about cx-as">as ' + esc(S.github.login || '') + '</span>' + (ghOn() ? '<button type="button" class="cx-btn" data-act="ghopen">Manage</button>' : '') : '<button type="button" class="cx-btn cx-btn-dark" data-act="ghon" id="cxGhConnect"' + (st.busy === 'github' ? ' disabled' : '') + '>' + (st.busy === 'github' ? 'Connecting…' : 'Connect') + '</button>') + '</div></div>' : '';
+      const lrows = st.tab === 'yours' ? lmRows().map((x, i) => [x, i]).filter(([x]) => match({ name: x.name, url: x.shown || '' })).map(([x, i]) => '<div class="cx-row cx-click cx-lrow" data-lrow="' + i + '" tabindex="0"><div class="cx-name">' + cxBadge(x.name) + '<span><span>' + esc(x.name) + '</span><span class="cx-about">' + esc(lmWhere(x)) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Local</span></div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + lmStatus(x, i) + '</div></div>').join('') : '';
+      const lnote = st.tab === 'yours' && st.lm.p ? (st.lm.err ? '<div class="cx-empty cx-lmnote">' + esc(st.lm.err) + '</div>' : !st.lm.servers ? '<div class="cx-empty cx-lmnote">Reading this computer’s connectors…</div>' : '') : '';
       const rows = ghRow + (st.tab === 'yours'
-        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('')
+        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
         : catalog.filter((k) => !added.has(k.url) && match(k)).map((k, i, all) => (i === 0 || all[i - 1].group !== k.group ? '<div class="cx-group-h">' + esc(k.group || '') + '</div>' : '') + '<div class="cx-row"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol"><button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(k.url) + '" data-name="' + esc(k.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === k.url ? 'Connecting…' : 'Connect') + '</button></div></div>').join(''));
       const soon = st.tab === 'discover' ? later.filter(match).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
-      const empty = st.tab === 'yours' ? (list.length || ghKnown() ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add for any MCP server.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
-      if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0));
+      const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
+      if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0) + lmRows().length);
       return (hub ? '' : '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
         '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>') +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
         (list.length ? '<label class="cx-alloff"><input type="checkbox" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
-        '<button type="button" class="cx-btn cx-add" data-act="add">+ Add</button></div>' +
+        '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
-        '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (soon ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + (soon ? '<div class="cx-group-h">Coming later</div>' + soon : '') + '</div>' + (st.tab === 'yours' ? localSection() : '');
+        '<div class="cx-table cx-one"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (soon || lnote ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + lnote + (soon ? '<div class="cx-group-h">Coming later</div>' + soon : '') + '</div>';
     };
-    // ── ON THIS COMPUTER: each connector with its type (Web or This computer), where it is saved and its status. ──
+    // THE + ADD MENU (2026-12-14): a custom (web) connector, one on this computer, or import from another app's settings. The
+    // last two need a local chat on this computer (its runner), so without one they are greyed with why.
+    const localWhy = () => !DESKTOP_LOCAL ? 'Only in the desktop app, in a local chat.' : !st.lm.p ? 'Start a chat on this computer first.' : '';
+    const addMenu = () => {
+      const why = localWhy();
+      const item = (act, b, small) => '<button type="button" role="menuitem" class="cd-mdd-row" data-act="' + act + '"' + (why && act !== 'addweb' ? ' disabled aria-disabled="true"' : '') + '><span><b>' + b + '</b><small>' + esc(why && act !== 'addweb' ? why : small) + '</small></span></button>';
+      return '<div class="cd-mdd cx-addmenu" role="menu" aria-label="Add a connector">' + item('addweb', 'Custom connector', 'A tool on the internet that isn’t in Discover') + item('addlocal', 'Local connector', 'A program or address on this computer') +
+        '<div class="cd-mdd-sep" role="separator"></div>' + item('limport', 'Import from another app', 'Copy connectors from another app’s settings') + '</div>';
+    };
+    const menuShut = (focusAdd) => { if (!st.menu) return; st.menu = false; paint(); if (focusAdd) { const a = page.querySelector('.cx-add'); if (a) a.focus(); } };
+    const outside = (e) => { if (!page.isConnected) return document.removeEventListener('mousedown', outside, true); if (st.menu && !e.target.closest('.cx-addwrap')) menuShut(false); };
+    document.addEventListener('mousedown', outside, true);
+    // ── THIS COMPUTER'S CONNECTORS in the one list: the status in words with its button, as the web ones (2026-12-14). ──
     const lmRows = () => (st.lm.servers || []).filter((x) => x.scope !== 'account');
-    const lmStatus = (x, i) => x.status === 'connected' ? '<span class="cx-ok" title="Connected">' + CX_ICON.ok + '</span><span class="cx-about">' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's') + '</span>'
-      : x.status === 'needs authentication' ? '<span class="cx-warn" title="Needs sign-in">' + CX_ICON.warn + '</span><button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>'
-      : x.status === 'pending' ? '<span class="cx-pill">Waiting for approval</span>'
-      : x.status === 'disabled' ? '<span class="cx-pill">Off</span>'
-      : x.status === 'connecting' ? '<span class="cx-pill">Connecting…</span>'
-      : x.status === 'connected' ? '' : '<span class="cx-warn" title="' + esc(x.why || 'Not working') + '">' + CX_ICON.warn + '</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
-    const localSection = () => {
-      if (!DESKTOP_LOCAL) return '';
-      const p = st.lm.p;
-      const head = '<div class="cx-lm-head"><div><div class="cx-ph">On this computer</div><div class="cx-sub cx-lm-sub">' + (p ? 'Connectors that run on ' + esc(p.computer || 'this computer') + ' for chats in <b>' + esc(String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '') + '</b>. Only local chats use them.' : 'Connectors that run on this computer, for chats here.') + '</div></div>' + (p ? '<div class="cx-lm-btns"><button type="button" class="cx-btn" data-act="limport">Import from another app’s settings</button><button type="button" class="cx-btn" data-act="ladd">+ Add a connector</button></div>' : '') + '</div>';
-      if (!p) return head + '<div class="cx-empty">Start a chat on this computer to add its connectors.</div>';
-      if (st.lm.err) return head + '<div class="cx-empty">' + esc(st.lm.err) + '</div>';
-      if (!st.lm.servers) return head + '<div class="cx-empty">Reading this computer’s connectors…</div>';
-      const rows = lmRows();
-      return head + '<div class="cx-table cx-lm"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' +
-        (rows.length ? rows.map((x, i) => '<div class="cx-row cx-click" data-lrow="' + i + '" tabindex="0"><div class="cx-name">' + cxBadge(x.name) + '<span><span>' + esc(x.name) + '</span><span class="cx-about">' + esc(x.saved || '') + '</span></span></div><div class="cx-tcol"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span></div><div class="cx-scol">' + lmStatus(x, i) + '</div></div>').join('')
-          : '<div class="cx-empty">No connectors on this computer yet. + Add a connector runs one here: a web address, or a command on this computer.</div>') + '</div>';
+    const lmFolder = () => { const p = st.lm.p; return p ? String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '' : ''; };
+    const lmWhere = (x) => x.scope === 'user' ? 'All your projects' : 'For chats in ' + lmFolder() + (x.scope === 'project' ? ', shared' : '');
+    const lmStatus = (x, i) => {
+      const man = '<button type="button" class="cx-btn" data-act="lopen" data-li="' + i + '">Manage</button>';
+      if (x.status === 'connected') return '<span class="pgx-st pgx-ok">' + (x.kind === 'web' ? 'Connected' : 'Running') + '</span>' + man;
+      if (x.status === 'needs authentication') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>';
+      if (x.status === 'pending') return '<span class="pgx-st pgx-off">Waiting for approval</span>' + man;
+      if (x.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + man;
+      if (x.status === 'connecting') return '<span class="pgx-st pgx-off">Connecting…</span>' + man;
+      return '<span class="pgx-st pgx-warn" title="' + esc(x.why || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
     };
     const lmLoad = async (tries = 0) => {
       // (The page opened at its own address reads the chats and this computer a moment later: looked for again.)
@@ -2276,6 +2285,14 @@
       page.querySelectorAll('[data-perm]').forEach((b) => { b.onclick = () => perm(c, { tool: b.getAttribute('data-tool'), perm: b.getAttribute('data-perm') }); });
       page.querySelectorAll('.cx-gsel').forEach((sel) => { sel.onchange = () => { if (sel.value) perm(c, { group: sel.getAttribute('data-group'), perm: sel.value }); }; });
       page.querySelectorAll('[data-act]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); act(b.getAttribute('data-act'), b); }; });
+      const menu = page.querySelector('.cx-addmenu');
+      if (menu) menu.onkeydown = (e) => {
+        const items = [...menu.querySelectorAll('[role=menuitem]:not([disabled])')], at = items.indexOf(document.activeElement);
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return menuShut(true); }
+        if (e.key === 'Tab') return menuShut(false);
+        const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at - 1 + items.length) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+        if (to >= 0 && items.length) { e.preventDefault(); items[to].focus(); }
+      };
       const ao = page.querySelector('#cxAllOff');
       if (ao) ao.onchange = async () => { const x = await call('/connectors/settings', { method: 'POST', body: JSON.stringify({ allOff: ao.checked }) }); if (x.status === 200) { st.allOff = ao.checked; st.note = ao.checked ? 'All connectors are off.' : 'Connectors are back on.'; } else st.note = (x.data && x.data.error) || 'Not saved.'; paint(); };
     };
@@ -2300,29 +2317,33 @@
       st.note = c.status === 'ok' ? c.name + ' is connected: ' + c.tools.length + ' tool' + (c.tools.length === 1 ? '' : 's') + '.' : c.name + ': ' + (c.error || 'not working');
       paint();
     };
+    // ADD CUSTOM CONNECTOR (owner-approved mockup, 2026-12-14): one Server URL; its name (from the address when left empty), when
+    // to sign in and your own OAuth client are under Advanced. Continue does what Add did. Escape and Cancel close it.
     const addForm = () => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-      const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
-      box.innerHTML = '<div class="cd-sure-title">Add a custom connector</div><div class="cd-sure-text">Any MCP server reachable over the internet.</div>' +
-        '<div class="cx-warnbox">Go Farther hasn’t checked custom connectors. Only add servers you trust: a bad server can hide instructions in its answers, and its tools can change at any time.</div>' +
-        '<input class="cd-sure-in" id="cxName" placeholder="Name (e.g. Linear)" maxlength="40" autocomplete="off">' +
-        '<input class="cd-sure-in" id="cxUrl" placeholder="MCP server address (https://…)" required autocomplete="off" inputmode="url">' +
+      const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-addweb'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add custom connector');
+      box.innerHTML = '<div class="cd-sure-title">Add custom connector</div><div class="cd-sure-text">Connect Coder to a tool that isn’t in the list, like your company’s own software or a server you’re building.</div>' +
+        '<label class="cx-lab" for="cxUrl">Server URL</label><input class="cd-sure-in" id="cxUrl" placeholder="https://mcp.example.com/mcp" required autocomplete="off" inputmode="url">' +
+        CX_TRUST +
+        '<details class="cx-adv2"><summary>Advanced: name, sign-in, your own OAuth client ' + CX_CHEV + '</summary>' +
+        '<label class="cx-lab" for="cxName">Name</label><input class="cd-sure-in" id="cxName" placeholder="From the address if left empty" maxlength="40" autocomplete="off">' +
         // (Sign-in only, no API keys: owner, 2026-11-11.) WHEN TO SIGN IN (the reference app's "Sign in now" or "Sign in when needed").
         '<div class="cx-when"><label><input type="radio" name="cxWhen" value="now" checked> Sign in now</label><label><input type="radio" name="cxWhen" value="later"> Sign in when needed</label></div>' +
         // YOUR OWN OAUTH CLIENT (the reference app's "Use your own OAuth client"), for apps that don't let Go Farther register itself.
-        '<details class="cx-adv"><summary>Use your own OAuth client</summary><p>For apps that only let approved apps sign in (Google, Microsoft, Slack, Zoom): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb">' + esc(cb) + '</code>' +
+        '<p>Your own OAuth client, for apps that only let approved apps sign in (Google, Microsoft, Slack, Zoom): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb">' + esc(cb) + '</code>' +
         '<input class="cd-sure-in" id="cxCid" placeholder="Client ID" autocomplete="off"><input class="cd-sure-in" id="cxCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off"></details>' +
-        '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
-      wrap.append(box); document.body.append(wrap);
+        '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Continue</button></div>';
+      wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
       const end = () => wrap.remove();
       box.querySelector('.cd-sure-no').onclick = end;
       wrap.onclick = (e) => { if (e.target === wrap) end(); };
+      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
       box.querySelector('#cxUrl').focus();
       box.onsubmit = async (e) => {
         e.preventDefault();
         const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Connecting…';
-        const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: box.querySelector('#cxName').value, url: box.querySelector('#cxUrl').value, later: (box.querySelector('input[name=cxWhen]:checked') || {}).value === 'later', clientId: box.querySelector('#cxCid').value, clientSecret: box.querySelector('#cxCsec').value }) });
-        if (x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; box.querySelector('.cx-addnote').textContent = (x.data && x.data.error) || 'It could not be connected.'; return; }
+        const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: box.querySelector('#cxName').value.trim(), url: box.querySelector('#cxUrl').value.trim(), later: (box.querySelector('input[name=cxWhen]:checked') || {}).value === 'later', clientId: box.querySelector('#cxCid').value, clientSecret: box.querySelector('#cxCsec').value }) });
+        if (x.status !== 200) { btn.disabled = false; btn.textContent = 'Continue'; box.querySelector('.cx-addnote').textContent = (x.data && x.data.error) || 'It could not be connected.'; return; }
         end(); done(x);
       };
     };
@@ -2349,11 +2370,15 @@
       if (what === 'close') return close();
       if (what === 'open') { st.open = b.getAttribute('data-id'); st.note = ''; paint(); page.scrollTop = 0; return; }
       if (what === 'back') { st.open = ''; st.note = ''; return paint(); }
-      if (what === 'add') return addForm();
+      if (what === 'add') { st.menu = !st.menu; paint(); if (st.menu) { const f = page.querySelector('.cx-addmenu [role=menuitem]:not([disabled])'); if (f) f.focus(); } return; }
+      if (what === 'addweb' || what === 'addlocal' || what === 'limport') { st.menu = false; paint(); if (what !== 'addweb' && localWhy()) return; }
+      if (what === 'addweb') return addForm();
+      if (what === 'ghopen') { st.open = 'github'; st.note = ''; paint(); page.scrollTop = 0; return; }
+      if (what === 'lopen') { const x = lmRows()[Number(b.getAttribute('data-li'))]; if (x) { st.open = 'local:' + x.name; st.note = ''; paint(); page.scrollTop = 0; } return; }
       // (This computer's connectors: Add, Sign in, Clear sign-in, Reconnect and Remove, through the chat's runner.)
       if (what === 'limport') return mcpImportForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); });
       // (An add answers before a slow connection ends, 2026-12-11: the list is read again until nothing is "connecting".)
-      if (what === 'ladd') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); lmSettle(); });
+      if (what === 'addlocal') return mcpAddForm(st.lm.p, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; paint(); lmSettle(); });
       if (what === 'lunhide') { b.disabled = true; await lmDo({ action: 'disable', server: b.getAttribute('data-name') }, b.getAttribute('data-name') + ' on this computer is off. Chats here use the web connector.'); return paint(); }
       if (/^l(signin|signout|reconnect|remove)$/.test(what)) {
         const x = lmRows()[Number(b.getAttribute('data-li'))];
@@ -7518,37 +7543,81 @@
   }
   /** A web connector's sign-in page, in the browser (the desktop app opens it outside its window). */
   function mcpOpenSignIn(url) { try { window.open(url, '_blank', 'noopener'); } catch (e) { /* the note says where */ } }
-  /** "Add a connector" for this computer: name, Web or This computer, save for, keys. `done(servers, said)` after it is saved. */
+  // (The trust line and Advanced's arrow of the two Add pop-ups, owner-approved mockup 2026-12-14.)
+  const CX_TRUST = '<div class="cx-trust">Only use connectors from developers you trust. Go Farther doesn’t check which tools they offer or whether they change.</div>';
+  const CX_CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  /** The first word of a command line (quotes kept together) and the rest, as typed: { command, argsLine }. */
+  function mcpSplitCommand(line) {
+    const m = /^\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))([\s\S]*)$/.exec(String(line || ''));
+    if (!m) return { command: '', argsLine: '' };
+    return { command: m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2] !== undefined ? m[2] : m[3], argsLine: m[4].trim() };
+  }
+  /** A local connector's name when none is typed: the address's host, or the command's package or program. Letters, digits, - and _. */
+  function mcpGuessName(kind, value) {
+    const clean = (n) => String(n || '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+    if (kind === 'web') {
+      let u; try { u = new URL(String(value || '').trim()); } catch (e) { return ''; }
+      const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0|::1)$/.test(h)) return clean('localhost' + (u.port ? '-' + u.port : ''));
+      if (/^[\d.]+$/.test(h)) return clean(h + (u.port ? '-' + u.port : ''));
+      return clean(h.replace(/^(www|mcp|api)\./, '').split('.')[0]);
+    }
+    const w = String(value || '').trim().split(/\s+/).map((x) => x.replace(/^["']|["']$/g, '')).filter(Boolean);
+    if (!w.length) return '';
+    const base = (x) => x.split(/[\\/]/).filter(Boolean).pop() || x;
+    const prog = base(w[0]).replace(/\.(exe|cmd|bat|js|mjs|cjs|py|sh)$/i, '');
+    let pick = '';
+    if (/^(npx|pnpx|bunx|uvx|pnpm|yarn|npm|bun|deno|uv|pipx|docker|podman|node|python3?|py)$/i.test(prog)) {
+      pick = w.slice(1).find((x) => !x.startsWith('-') && !x.includes('=') && x !== '.' && !/^(dlx|exec|run|x|tool|start)$/i.test(x)) || '';
+      if (pick) pick = pick.startsWith('@') ? (pick.split('/')[1] || pick) : base(pick);
+      pick = pick.replace(/@.*$/, '').replace(/\.(js|mjs|cjs|py|ts)$/i, '');
+    }
+    const n = (pick || prog).replace(/^(mcp-server-|server-|mcp-)/i, '').replace(/(-mcp-server|-mcp|-server)$/i, '');
+    return clean(n || pick || prog);
+  }
+  /** "Add local connector" (owner-approved mockup, 2026-12-14): Web address or Command, one field; name, keys and save for under
+   * Advanced. The name, left empty, comes from the address's host or the command's package. `done(servers, said)` once saved. */
   function mcpAddForm(p, done) {
     if (!p) return;
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmadd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add a connector');
+    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmadd'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Add local connector');
     const folder = String(p.folder || '').split(/[\\/]/).filter(Boolean).pop() || p.folder || '';
-    box.innerHTML = '<div class="cd-sure-title">Add a connector</div><div class="cd-sure-text">It runs on ' + esc(p.computer || 'this computer') + ', for chats in <b>' + esc(folder) + '</b>.</div>' +
-      '<label class="cx-lab" for="lmName">Name</label><input class="cd-sure-in" id="lmName" placeholder="e.g. files" maxlength="48" autocomplete="off" required>' +
-      '<div class="cx-lab">Type</div><div class="cx-seg cx-lmseg" role="radiogroup" aria-label="Type"><button type="button" data-kind="web" class="on" role="radio" aria-checked="true">Web</button><button type="button" data-kind="computer" role="radio" aria-checked="false">This computer</button></div>' +
-      '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Web address</label><input class="cd-sure-in" id="lmUrl" placeholder="https://…" autocomplete="off" inputmode="url"></div>' +
-      '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">Command</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="e.g. npx" autocomplete="off"><label class="cx-lab" for="lmArgs">Arguments</label><input class="cd-sure-in cx-mono" id="lmArgs" placeholder="e.g. -y some-mcp-server --flag" autocomplete="off"></div>' +
-      '<label class="cx-lab" for="lmScope">Save for</label><select class="cd-sure-in" id="lmScope">' + MCP_SAVE_FOR.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select>' +
-      '<details class="cx-adv"><summary>Keys (optional)</summary><p class="cx-lm-keyhelp">One per line, as <code>NAME=value</code>. They are saved in the file as typed.</p><textarea class="cd-sure-in cx-mono" id="lmKeys" rows="3" autocomplete="off" spellcheck="false"></textarea></details>' +
+    box.innerHTML = '<div class="cd-sure-title">Add local connector</div><div class="cd-sure-text">Runs on this computer, for chats in <b>' + esc(folder) + '</b>.</div>' +
+      '<div class="cx-seg cx-lmseg" role="radiogroup" aria-label="Kind"><button type="button" data-kind="web" class="on" role="radio" aria-checked="true">Web address</button><button type="button" data-kind="computer" role="radio" aria-checked="false">Command</button></div>' +
+      '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Server URL</label><input class="cd-sure-in" id="lmUrl" placeholder="http://localhost:3000/mcp" autocomplete="off" inputmode="url"></div>' +
+      '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">Command</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem ." autocomplete="off" spellcheck="false"></div>' +
+      CX_TRUST +
+      '<details class="cx-adv2"><summary>Advanced: name, keys, save for ' + CX_CHEV + '</summary>' +
+      '<label class="cx-lab" for="lmName">Name</label><input class="cd-sure-in" id="lmName" maxlength="48" autocomplete="off">' +
+      '<label class="cx-lab" for="lmKeys">Keys</label><p class="cx-lm-keyhelp"></p><textarea class="cd-sure-in cx-mono" id="lmKeys" rows="3" autocomplete="off" spellcheck="false"></textarea>' +
+      '<label class="cx-lab" for="lmScope">Save for</label><select class="cd-sure-in" id="lmScope">' + MCP_SAVE_FOR.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select></details>' +
       '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
     let kind = 'web';
-    const help = () => { const h = box.querySelector('.cx-lm-keyhelp'); if (h) h.innerHTML = kind === 'web' ? 'Headers sent with each request, one per line, as <code>Name: value</code> (e.g. <code>Authorization: Bearer …</code>). Saved in the file as typed.' : 'Environment variables for the command, one per line, as <code>NAME=value</code>. Saved in the file as typed.'; };
-    box.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.getAttribute('data-kind'); box.querySelectorAll('[data-kind]').forEach((y) => { const on = y === b; y.classList.toggle('on', on); y.setAttribute('aria-checked', String(on)); }); box.querySelector('.cx-lm-web').hidden = kind !== 'web'; box.querySelector('.cx-lm-cmd').hidden = kind === 'web'; help(); }; });
+    const field = () => box.querySelector(kind === 'web' ? '#lmUrl' : '#lmCmd');
+    const help = () => {
+      const h = box.querySelector('.cx-lm-keyhelp'); if (h) h.innerHTML = kind === 'web' ? 'Headers sent with each request, one per line, as <code>Name: value</code> (e.g. <code>Authorization: Bearer …</code>). Saved in the file as typed.' : 'Environment variables for the command, one per line, as <code>NAME=value</code>. Saved in the file as typed.';
+      const n = box.querySelector('#lmName'); if (n) n.placeholder = kind === 'web' ? 'From the address if left empty' : 'From the command if left empty';
+    };
+    box.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.getAttribute('data-kind'); box.querySelectorAll('[data-kind]').forEach((y) => { const on = y === b; y.classList.toggle('on', on); y.setAttribute('aria-checked', String(on)); }); box.querySelector('.cx-lm-web').hidden = kind !== 'web'; box.querySelector('.cx-lm-cmd').hidden = kind === 'web'; help(); field().focus(); }; });
     help();
     const end = () => wrap.remove();
     box.querySelector('.cd-sure-no').onclick = end;
     wrap.onclick = (e) => { if (e.target === wrap) end(); };
-    box.querySelector('#lmName').focus();
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
+    field().focus();
     box.onsubmit = async (e) => {
       e.preventDefault();
+      const note = box.querySelector('.cx-addnote');
+      const value = field().value.trim();
+      if (!value) { note.textContent = kind === 'web' ? 'Type the server’s address.' : 'Type the command that starts the server.'; field().focus(); return; }
+      const name = box.querySelector('#lmName').value.trim() || mcpGuessName(kind, value);
       const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Adding…';
       const keys = {};
       for (const line of box.querySelector('#lmKeys').value.split(/\r?\n/)) { const m = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/.exec(line) : /^\s*([^=\s]+)\s*=(.*)$/.exec(line); if (m) keys[m[1]] = m[2].trim(); }
-      const body = { action: 'add', name: box.querySelector('#lmName').value.trim(), kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: box.querySelector('#lmUrl').value.trim() } : { command: box.querySelector('#lmCmd').value.trim(), argsLine: box.querySelector('#lmArgs').value }) };
+      const body = { action: 'add', name, kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: value } : mcpSplitCommand(value)) };
       const x = await mcpAsk(p, 'POST', body);
-      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; box.querySelector('.cx-addnote').textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return; }
+      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return; }
       end();
       const s = (x.body.servers || []).find((y) => y.name === body.name);
       done(x.body.servers || null, body.name + ' was added' + (s ? ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() : '') + '.');
