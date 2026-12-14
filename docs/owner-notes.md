@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Deploy fix for the speed test
+
+The first deploy of the speed fixes stopped on the new speed test: on GitHub's test machine it could not find its browser, because the test moves the home folder first. It now remembers where the browser is before it does. Nothing in the app changed.
+
 ## 2026-12-14: Two speed fixes: the suggestion no longer holds the chat, and plugins aren't fetched before every message
 
 Both as you approved, done the way Claude Code does them. Branch `helper-speed-1214` (not merged, not deployed).

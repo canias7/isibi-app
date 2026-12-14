@@ -27,6 +27,8 @@ import * as SV from "../container/server.mjs";
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
+// Playwright finds its browser under the real home's cache; keep that before HOME moves (CI, 2026-12-14).
+if (!process.env.PLAYWRIGHT_BROWSERS_PATH && process.env.HOME && existsSync(join(process.env.HOME, ".cache", "ms-playwright"))) process.env.PLAYWRIGHT_BROWSERS_PATH = join(process.env.HOME, ".cache", "ms-playwright");
 process.env.HOME = mkdtempSync(join(tmpdir(), "speed1214-"));
 const src = (f) => readFileSync(join(here, "..", f), "utf8");
 
