@@ -73,7 +73,9 @@ say. Not merged to `main` and not deployed: it is on the branch `helper-fetchask
 **Tests:** `coder/test/fetchask-1214.test.mjs` (18 tests: the real permission checks, Coder's real loop with a scripted
 model, and the real local runner; the original leak sequence now stops at a card) and
 `coder/test/fetchask-page-1214.test.mjs` (2 tests on the real page: the card and the Permissions row). 16 of the 18 failed
-before the change. Four older tests that pinned the old behaviour were updated and say so. No AI call was made and
+before the change. Six older tests that pinned the old behaviour were updated and say so. These two files and the 38
+related test files were run together after merging the newest work: 391 tests, 391 passed, none skipped. The whole
+suite was not finished here (the machine was overloaded); it runs on GitHub before a deploy. No AI call was made and
 nothing was fetched from the internet. Not yet tried live in the desktop app with Grok.
 ## 2026-12-14: A path written with `~` now asks like the same path typed out
 
