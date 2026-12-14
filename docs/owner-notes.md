@@ -9,6 +9,43 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Worktrees now work on a Mac (the zsh fix), and a failed worktree says why
+
+You approved this fix from the tool audit (its RED-5 and YELLOW-10).
+
+- **What was wrong.** On a Mac the chat's commands run in zsh. Coder's own worktree script was written for bash: it kept
+  three of git's words (`--no-track -b <branch>`) in one variable and counted on the shell to split them. bash splits
+  them; zsh does not, so git got one long word it did not know and `enter_worktree` always answered "git could not create
+  the worktree". The same habit broke a pull request's worktree (`#123`) on zsh, and removing a sparse worktree could stop
+  half way. The tests only ever used bash, so nothing caught it.
+- **The fix.** Coder's worktree scripts no longer depend on the person's shell at all. Each one is now handed whole to
+  plain `sh` (`/bin/sh`), the way the reference app runs its own scripts (`sh -c`, never the person's `$SHELL`); the
+  person's shell only starts it and then moves to the folder `sh` ended in. Git's words are also written out one by one,
+  so nothing counts on splitting any more. This covers making a worktree, entering one by path, leaving, removing, the
+  checks in between, a helper's own worktree, and the settings (`baseRef`, `sparsePaths`, `symlinkDirectories`).
+- **A failed worktree now says git's own reason**, from its beginning, on one line, at most 500 characters, both to Coder
+  and on the page. Before: `error: git could not create the worktree`. Now, for example:
+  `error: git could not create the worktree: fatal: '<folder>' is a missing but already registered worktree; use 'add -f'
+  to override, or 'prune' or 'remove' to clear`. The same for a worktree git cannot remove and for a sparse checkout it
+  cannot set up. The desktop app's Worktree switch shows the same reason.
+- **One small thing fixed with it:** when git failed half way it left the new branch behind, so the next try was refused
+  with "the branch already exists". That branch is now taken away again.
+- **Tests.** A new file, `coder/test/zsh-worktree-1214.test.mjs`, 24 tests, none skipped. Each case runs the real code in
+  bash, in zsh (when the machine has it; this one does), and in a bash told not to split words, which fails the same way
+  zsh did, so the deploy's machines (they have no zsh) catch it too. Before the fix 16 of the 24 failed; after it all 24
+  pass. I also ran the real command runner with zsh as the shell: make, enter, leave and remove all worked.
+  The whole suite (`npm test` in `coder/`): 4,402 tests, 4,383 passed on the first run, 15 skipped (as before; none of
+  them mine), 3 failed and 1 file was stopped at its time limit. Two of the three passed on their second run (AB3, a
+  browser test, and E2, the plan card), and the third is inside the stopped file: `gloopy.test.mjs` hit the runner's
+  6-minute limit twice, at a different browser test each time (GL108, then GL122, run alone), on a machine that other
+  helpers were loading at the same time. That file does not use worktrees. So here the run as a whole says FAILED, for
+  that one file.
+- **Not checked:** a real Mac (this machine is Linux with zsh 5.9; a Mac's `/bin/sh` is an older bash, which the scripts
+  were already written for but I could not run), Windows with Git Bash, and the live page with Grok (no model call was
+  made). Nothing is deployed; the work is on the branch `helper-zshwt-1214`.
+- **Seen, not changed** (outside this fix): `enter_worktree` still cannot switch from one worktree to another by name
+  mid-chat; the "too complex to verify" guard is as it was; a pull request that cannot be fetched still does not show
+  git's reason (its text is the reference app's own).
 ## 2026-12-14: A file read outside the folder is no longer called "deleted or moved"
 
 You approved this fix from the tool audit (its third red finding).
