@@ -1494,6 +1494,7 @@
       if (!e || typeof e !== 'object') continue;
       if (e.type === 'user' && typeof e.text === 'string') out.push('<div class="cd-user"><div class="cd-bubble">' + esc(e.text) + '</div></div>');
       else if ((e.type === 'text' || e.type === 'done') && typeof e.text === 'string' && e.text.trim() && e.quiet !== true) out.push('<div class="cd-ai">' + prose(e.text) + '</div>');
+      else if (e.type === 'chatmsg') out.push(chatMsgHTML(e, true));
       else if (e.type === 'bash') out.push('<div class="cd-shared-step">' + esc(String((e.verb || 'Ran') + ' ' + String(e.command || e.tool || '').split('\n')[0]).slice(0, 200)) + '</div>');
       else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>');
     }
@@ -5342,7 +5343,7 @@
       else if (e.type === 'startup') return;
       // WHAT THE LANGUAGE SERVERS REPORTED, as the reference app's row (diagnosticsHTML).
       else if (e.type === 'diagnostics') out.push(diagnosticsHTML(e, i));
-      // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11): a small "From chat" bubble, never the owner's.
+      // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11): on the right in a purple bubble, never the owner's (chatMsgHTML).
       else if (e.type === 'chatmsg') out.push(chatMsgHTML(e));
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
       // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
@@ -5402,6 +5403,9 @@
     for (const h of out) {
       if (!h) continue;
       if (h.startsWith('<div class="cd-user')) { after = true; res.push(h.replace(/<\/div>$/, me + '</div>')); continue; }
+      // (A message from another of your chats: on the right with Coder's logo already in it, chatMsgHTML; Coder's answer after it
+      // starts a turn, with its logo on the left.)
+      if (h.startsWith('<div class="cd-peer')) { after = true; res.push(h); continue; }
       if (after) { lastAt = res.length; res.push(aiAvatarHTML(false)); after = false; }
       res.push(h);
     }
@@ -5644,10 +5648,17 @@
     const read = new Set(S.events.filter((e) => e.type === 'user' && e.qid).map((e) => e.qid));
     return (Array.isArray(S.queue) ? S.queue : []).filter((q) => q && q.qid && !read.has(q.qid));
   }
-  // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11): a small "From chat" bubble.
-  function chatMsgHTML(e) {
-    const who = String(e.from || '') || 'unnamed chat';
-    return '<div class="cd-chatmsg' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-chatmsg-from">' + (e.kind === 'notice' ? 'Notice from chat ' : 'From chat ') + esc(who) + '</div><div class="cd-chatmsg-body">' + esc(String(e.text || '')) + '</div></div>';
+  // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11; the owner-approved look of 2026-12-14): on the
+  // right like your own message, but a light purple bubble, the sending chat's name above it ("Website chat", or "Website chat ·
+  // notice" for a notice) and Coder's own round </_ logo where your picture sits; under it the time only. Nothing in it looks
+  // like you typed it (no letter, never your grey bubble). The shared view and the phone's Remote Control have no pictures beside
+  // messages: there (plain) it is the name line and the purple bubble only. A long name is cut with an ellipsis, keeping " chat" or
+  // " chat · notice" whole.
+  function chatMsgHTML(e, plain) {
+    const who = String(e.from || '').trim() || 'Unnamed';
+    const name = who + ' chat' + (e.kind === 'notice' ? ' · notice' : '');
+    return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '"><span class="cd-peer-n">' + esc(who) + '</span><span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(String(e.text || '')) + '</div>' +
+      (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
   }
   function queueHTML() {
     const list = queuedNow();
@@ -12868,6 +12879,7 @@
   function rcpEvHTML(e) {
     if (!e || typeof e !== 'object') return '';
     if (e.type === 'user') return '<div class="cd-user"><div class="cd-bubble">' + esc(e.shown || e.text || '') + '</div></div>';
+    if (e.type === 'chatmsg') return chatMsgHTML(e, true);
     if (e.type === 'done' || e.type === 'text') return e.text ? '<div class="cd-ai">' + prose(String(e.text)) + '</div>' : '';
     if (e.type === 'bash') return '<div class="cd-ran"><span>Ran</span> <code>' + esc(String(e.command || '').slice(0, 300)) + '</code></div>';
     if (e.type === 'note' || e.type === 'error') return '<p class="cd-note">' + esc(String(e.text || '')) + '</p>';

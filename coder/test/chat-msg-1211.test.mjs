@@ -232,4 +232,9 @@ test("live test fixes (2026-12-11): the name is the chat's title or first messag
   assert.match(page, /chatTitle: String\(p\.title \|\| ''\)/, "the page's title, never the folder's name");
   assert.match(page, /Number\(S\.turnStartAt\) \|\| 0\)/, "a wake turn's seconds from its own start");
   assert.match(page, /o && o\.wake && LT_ENDING\.has\(id\)\) \{ try \{ await LT_ENDING\.get\(id\)/, "a wake waits for the last turn's save");
+  // The owner-approved look (2026-12-14): a message from another chat is a purple bubble on the right (test/peer-bubble-1214),
+  // no longer the old "From chat" box; the shared view and the phone's Remote Control draw it too, without the picture.
+  assert.doesNotMatch(page, /cd-chatmsg|'From chat '/);
+  assert.match(page, /else if \(e\.type === 'chatmsg'\) out\.push\(chatMsgHTML\(e, true\)\);/, "the shared view");
+  assert.match(page, /if \(e\.type === 'chatmsg'\) return chatMsgHTML\(e, true\);/, "the phone's Remote Control");
 });

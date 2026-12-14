@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A message from another of your chats now looks like the mockup you approved
+
+You approved the look today: a message one of your chats sends to another sits on the right, like your own message, but
+it is clearly not you.
+
+- **What it looks like now.** A light purple bubble on the right; above it, small and grey, the sending chat's name and
+  "chat" (a chat named "Website" shows "Website chat"; a notice shows "Website chat · notice"); under it the time only (no
+  tick, no copy button); and where your "A" circle sits, Coder's own round logo, the same one beside Coder's answers.
+- **Long names** are cut with "..." on one line, and " chat" or " chat · notice" always stays readable.
+- **Dark mode:** a darker purple bubble with light words, and a light grey name.
+- **Phone width:** the same, with the smaller 24px logo, as your own picture there.
+- **The shared view and the phone's Remote Control** never showed these messages at all. They now show the name line and
+  the purple bubble too (those views have no pictures beside any message, so no logo there).
+- Nothing else changed: how messages are delivered, what Coder reads, and the sending side are the same.
+- Tests: a new browser test (peer-bubble-1214) checks it is on the right, has the logo and not your letter, the name line,
+  the purple colour, dark mode, phone width and that it is still there after a reload.
+
 ## 2026-12-14: Every helper now has its own id (random, like the reference app)
 
 You decided this from the tool audit (its YELLOW-11): match the reference app, where a helper's id is a random string.
