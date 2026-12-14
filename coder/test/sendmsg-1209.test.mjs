@@ -66,7 +66,7 @@ test("4 the roster: running agents only, in the helper's first turn, not its sys
   assert.doesNotMatch(runs[1].system, /system-reminder/);
   assert.match(runs[1].prompt, /^<system-reminder>\nOther agents in this session[\s\S]*- main: [\s\S]*- first \(general-purpose, running\)[\s\S]*<\/system-reminder>\n\np2$/);
   release();
-  await k.agents.get("agent-1").promise;
+  await [...k.agents.values()][0].promise;
   const done = { name: "old", status: "completed" };
   assert.equal(G.siblingRoster({ toolNames: ["send_message"] }, [done]), "", "a finished agent is not listed");
 });
@@ -84,7 +84,7 @@ test("6 a stopped helper keeps its partial results, which reach the chat", async
   await until(() => release);
   G.stopBgTask(k.bg, "s");
   release();
-  await k.agents.get("agent-1").promise;
+  await [...k.agents.values()][0].promise;
   const notes = G.takeBgAgents(k.bg);
   assert.equal(notes.length, 1);
   assert.match(notes[0].text, /<status>killed<\/status>/);
@@ -110,7 +110,7 @@ test("7 resume keeps the agent's own worktree, model and effort; a message it ne
   await until(() => release);
   await G.agentToolCall({ id: "m2", name: "send_message", args: { to: "late", message: "one more" } }, k2);
   release();
-  await k2.agents.get("agent-1").promise;
+  await [...k2.agents.values()][0].promise;
   assert.equal(told.length, 1);
   assert.match(told[0], /^Your message to agent late was not delivered: it ended \(failed\) before reading it/);
 });
@@ -146,5 +146,5 @@ test("11 a helper at its turn limit returns output marked partial, with how to c
   await G.agentToolCall({ id: "a1", name: "agent", args: { description: "big", prompt: "big", name: "big", run_in_background: false } }, k);
   assert.match(replies[0], /\[Partial result: the agent reached its limit of turns before finishing\. Continue it with send_message, to: \\?"big\\?"\.\]/);
   assert.match(replies[0], /got halfway/);
-  assert.equal(k.agents.get("agent-1").result.partial, true);
+  assert.equal([...k.agents.values()][0].result.partial, true);
 });

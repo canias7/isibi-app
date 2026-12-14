@@ -8480,7 +8480,7 @@
       if (loc) { Object.assign(o, loc, { error: '' }); } else o.error = 'Its transcript is not in this chat.';
       // A HELPER THAT FINISHED AFTER CODER'S TURN ENDED (live test 1202c, B4: "No prompt", "Tool calls (0)" beside "3 tool uses"):
       // its prompt and steps are on Coder's machine, asked for by its agent id.
-      if (loc && loc.helper === 'agent' && /^agent-[0-9a-z-]{1,40}$/.test(loc.agentId) && (!loc.prompt || loc.count < loc.toolUses)) {
+      if (loc && loc.helper === 'agent' && /^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40})$/.test(loc.agentId) && (!loc.prompt || loc.count < loc.toolUses)) {
         const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(loc.agentId)).catch(() => null);
         if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
         if (r && r.status === 200 && r.data && r.data.ok) { const st = Array.isArray(r.data.steps) ? r.data.steps : []; if (r.data.prompt) o.prompt = String(r.data.prompt); if (st.length >= o.steps.length) { o.steps = st; o.count = Number(r.data.count) || st.length; } }

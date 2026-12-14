@@ -46,7 +46,7 @@ test("O1 the type is matched without case, spaces, dashes or underscores; an exa
   assert.deepEqual(G.matchAgentType("nobody", ["code-reviewer"]), { type: "nobody" });
   // Live loop: "Code Reviewer" starts the code-reviewer agent; an ambiguous one is the tool's error.
   const { r, subs } = await oneTurn([call("agent", { description: "review", prompt: "review it", subagent_type: "Code Reviewer", run_in_background: false }, "a1")], { customAgents: async () => [reviewer()] });
-  assert.match(toolAnswer(r, "a1"), /finished[\s\S]*agentId: agent-1 · completed/);
+  assert.match(toolAnswer(r, "a1"), /finished[\s\S]*agentId: a[0-9a-f]{16} · completed/);
   assert.ok(subs.some((s) => s.includes("You review code.")), "the custom agent's own instructions");
   const two = { ...reviewer(), name: "code_reviewer" };
   const amb = await oneTurn([call("agent", { description: "review", prompt: "review it", subagent_type: "CodeReviewer", run_in_background: false }, "a1")], { customAgents: async () => [reviewer(), two] });
@@ -57,7 +57,7 @@ test("O1 the type is matched without case, spaces, dashes or underscores; an exa
 // ── 2 ── (row 5)
 test("O2 a missing subagent_type runs general-purpose, as in the reference; CODER_SUBAGENT_TYPE_STRICT=1 refuses it, naming the agents", async () => {
   const no = await oneTurn([call("agent", { description: "x", prompt: "do x", run_in_background: false }, "a1")]);
-  assert.match(toolAnswer(no.r, "a1"), /finished[\s\S]*agentId: agent-1 · completed/);
+  assert.match(toolAnswer(no.r, "a1"), /finished[\s\S]*agentId: a[0-9a-f]{16} · completed/);
   assert.equal(no.subs.length, 1, "general-purpose started");
   const empty = await oneTurn([call("agent", { description: "x", prompt: "do x", subagent_type: " ", run_in_background: false }, "a1")]);
   assert.equal(empty.subs.length, 1);

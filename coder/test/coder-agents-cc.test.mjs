@@ -126,7 +126,7 @@ test("run_in_background: the call answers at once; the agent's result arrives la
     return next();
   };
   const r = await A.runCoder(base(send, { emit: (e) => events.push(e) }), opts("go", { model: "grok-4.7", effort: "low" }));
-  assert.match(toolAnswer(r, "a1"), /^Async agent launched successfully\.\nagentId: agent-1 \(name: bg\)/);
+  assert.match(toolAnswer(r, "a1"), /^Async agent launched successfully\.\nagentId: a[0-9a-f]{16} \(name: bg\)/);
   const note = r.messages.find((m) => m.role === "user" && /<task-notification>/.test(String(m.content)));
   assert.ok(note, "the notification reached Grok");
   assert.match(note.content, /<status>completed<\/status>[\s\S]*Fixed a\.js\.[\s\S]*<usage>model: grok-4\.7 \(low\)/);
@@ -201,8 +201,9 @@ test("SubagentStart adds context to the agent; SubagentStop (matched on the agen
   assert.deepEqual(evs.filter((e) => e !== "Stop"), ["SubagentStart", "SubagentStop", "SubagentStop"]);
   assert.equal(evs.filter((e) => e === "Stop").length, 1, "the chat's own Stop hook ran once, for the chat");
   const start = ran.find((x) => x.hook_event_name === "SubagentStart");
-  assert.equal(start.agent_type, "Explore"); assert.equal(start.agent_id, "agent-1");
+  assert.equal(start.agent_type, "Explore"); assert.match(start.agent_id, /^a[0-9a-f]{16}$/); assert.ok(toolAnswer(r, "a1").includes("agentId: " + start.agent_id + " "));
   const stop = ran.find((x) => x.hook_event_name === "SubagentStop");
+  assert.equal(stop.agent_id, start.agent_id);
   assert.equal(stop.last_assistant_message, "a.js is fine"); assert.equal(stop.stop_hook_active, false);
   assert.match(subs[0].sys, /Follow security guidelines/);
   assert.match(subs[1].text, /Also check b\.js/);

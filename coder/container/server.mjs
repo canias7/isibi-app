@@ -85,7 +85,7 @@ import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
 import { worktreeBindStore } from "./coder-worktree.mjs";
 import { checkinMsOf } from "./coder-agents.mjs";
-import { pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
+import { AGENT_ID, pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { monitorsToStart, monitorCommand, pluginMonitorsAllowed } from "./coder-pluginmonitors.mjs";
@@ -1144,7 +1144,7 @@ export function helperTranscript(row) {
 export const HELPER_DONE = new Map(), HELPER_DONE_MAX = 50;
 export function keepHelperTranscript(row) {
   const agentId = String((row && row.b && row.b.entry && row.b.entry.id) || "");
-  if (!/^agent-[0-9a-z-]{1,40}$/.test(agentId)) return;
+  if (!AGENT_ID.test(agentId)) return;
   HELPER_DONE.delete(agentId);
   HELPER_DONE.set(agentId, { project: row.project, kind: row.kind, ...helperTranscript(row), ...(row.end ? { ended: { code: row.end.status === "completed" ? 0 : 1, why: row.end.status } } : {}) });
   while (HELPER_DONE.size > HELPER_DONE_MAX) HELPER_DONE.delete(HELPER_DONE.keys().next().value);
@@ -8527,7 +8527,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (url.pathname === "/bgout") {
         // (A helper's: its output file, Claude Code's "/tasks" detail; background-helpers-1130.)
         // (By its agent id too, after it finished and left the list: helperByAgent, live test 1202c B4.)
-        { const aid = String(url.searchParams.get("id") || ""); if (/^agent-[0-9a-z-]{1,40}$/.test(aid)) { const k = helperByAgent(project, aid); return send(200, k ? { ok: true, id: aid, file: "", lines: [], helper: k.kind, prompt: k.prompt, steps: k.steps, count: k.count, ...(k.ended ? { ended: k.ended } : {}) } : { ok: false, why: "that helper's transcript is no longer kept" }); } }
+        { const aid = String(url.searchParams.get("id") || ""); if (AGENT_ID.test(aid)) { const k = helperByAgent(project, aid); return send(200, k ? { ok: true, id: aid, file: "", lines: [], helper: k.kind, prompt: k.prompt, steps: k.steps, count: k.count, ...(k.ended ? { ended: k.ended } : {}) } : { ok: false, why: "that helper's transcript is no longer kept" }); } }
         { const h = HELPERS.get(String(url.searchParams.get("id") || "")); if (h && h.project === project) { const f = String(h.b.entry.outputFile || ""); return send(200, { ok: true, id: h.key, file: f, lines: f ? await logTail(f).catch(() => []) : [], helper: h.kind, ...helperTranscript(h), ...(h.end ? { ended: { code: h.end.status === "completed" ? 0 : 1, why: h.end.status } } : {}) }); } }
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(url.searchParams.get("id") || ""));
         if (!j) return send(200, { ok: false, why: "that background command is not running" });

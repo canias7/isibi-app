@@ -41,8 +41,10 @@ test("LF1 a background helper's blocked sleep stays in its transcript, not the m
   const rows = S.helpersAdd("p-lf1", handed, Date.now, events);
   await handed[0].b.promise;
   await new Promise((ok) => setTimeout(ok, 5));
-  // Not in the main chat: no step of the helper's ("agent-1-…"), nor its "Blocked: standalone sleep 60".
-  assert.equal(events.filter((e) => typeof e.id === "string" && e.id.startsWith("agent-1-")).length, 0, "no helper step in the chat");
+  // Not in the main chat: no step of the helper's ("<its id>-…"), nor its "Blocked: standalone sleep 60".
+  assert.match(handed[0].id, /^a[0-9a-f]{16}$/);
+  assert.ok(handed[0].b.entry.steps.every((e) => e.id.startsWith(handed[0].id + "-")), "its steps carry its id");
+  assert.equal(events.filter((e) => typeof e.id === "string" && e.id.startsWith(handed[0].id + "-")).length, 0, "no helper step in the chat");
   assert.ok(!JSON.stringify(events).includes("standalone sleep 60"));
   // In its transcript.
   const tr = S.helperTranscript(rows[0]);
@@ -52,7 +54,7 @@ test("LF1 a background helper's blocked sleep stays in its transcript, not the m
   // Its notification, though it wrote no final answer: what happened and its last step's result.
   const news = S.takeHelperNews("p-lf1");
   assert.equal(news.length, 1);
-  assert.match(news[0].text, /<task-id>agent-1<\/task-id>/);
+  assert.ok(news[0].text.includes("<task-id>" + handed[0].id + "</task-id>"));
   assert.match(news[0].text, /ended without a final answer/);
   assert.match(news[0].text, /standalone sleep 60/);
   assert.ok(!news[0].text.includes("(no report)"));

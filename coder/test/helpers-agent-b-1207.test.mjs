@@ -54,7 +54,7 @@ test("AB1 a helper the chat waits for is movable; the person's move frees the tu
   assert.equal(dropped, true, "the way to move it is taken back");
   const ans = r.messages.find((m) => m.role === "tool" && m.tool_call_id === "a1");
   assert.match(String(ans.content), /Async agent launched successfully/);
-  assert.ok(Array.isArray(handed) && handed.length === 1 && handed[0].id === "agent-1", "kept as a background helper");
+  assert.ok(Array.isArray(handed) && handed.length === 1 && /^a[0-9a-f]{16}$/.test(handed[0].id), "kept as a background helper");
   release();
   await handed[0].b.promise;
 });

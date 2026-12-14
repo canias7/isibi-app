@@ -46,13 +46,16 @@ test("a main-conversation agent with no run_in_background is launched in the bac
   const launched = events.find((e) => e.type === "result" && e.id === "a1").agentResult;
   assert.equal(launched.status, "async_launched");
   assert.equal(launched.isAsync, true);
-  assert.equal(launched.outputFile, "/tmp/coder-agents/agent-1.output");
+  // (Helper ids are random since 2026-12-14, agentid-1214: the id is read from the run, not assumed to be agent-1.)
+  const aid = /agentId: (\S+)/.exec(toolAnswer(r, "a1"))[1];
+  assert.match(aid, /^a[0-9a-f]{16}$/);
+  assert.equal(launched.outputFile, "/tmp/coder-agents/" + aid + ".output");
   assert.equal(launched.canReadOutputFile, true);
-  assert.match(toolAnswer(r, "a1"), /outputFile: \/tmp\/coder-agents\/agent-1\.output/);
-  const wrote = cmds.filter((c) => /base64 -d > '\/tmp\/coder-agents\/agent-1\.output'/.test(c));
+  assert.ok(toolAnswer(r, "a1").includes("outputFile: /tmp/coder-agents/" + aid + ".output"));
+  const wrote = cmds.filter((c) => c.includes("base64 -d > '/tmp/coder-agents/" + aid + ".output'"));
   assert.equal(wrote.length, 2, "made empty at launch, then the report");
   assert.equal(Buffer.from(/printf %s '([^']*)'/.exec(wrote[1])[1], "base64").toString(), "a.js is fine.\n");
-  assert.match(noteOf(r, "agent-1"), /<output-file>\/tmp\/coder-agents\/agent-1\.output<\/output-file>/);
+  assert.ok(noteOf(r, aid).includes("<output-file>/tmp/coder-agents/" + aid + ".output</output-file>"));
 });
 
 test("a general-purpose subagent can start an agent of its own, which it waits for; both count against the job's caps", async () => {
@@ -126,8 +129,11 @@ test("stop_job stops a background agent by its name (Claude Code's TaskStop from
     return next();
   };
   const r = await A.runCoder(base(send), opts("go"));
-  assert.match(toolAnswer(r, "s1"), /"message":"Successfully stopped task: agent-1 \(slow\)","task_id":"agent-1","task_type":"local_agent"/);
-  assert.match(noteOf(r, "agent-1"), /<status>killed<\/status>/);
+  // (Helper ids are random since 2026-12-14, agentid-1214: the id is read from the run, not assumed to be agent-1.)
+  const aid = /agentId: (\S+)/.exec(toolAnswer(r, "a1"))[1];
+  assert.match(aid, /^a[0-9a-f]{16}$/);
+  assert.ok(toolAnswer(r, "s1").includes('"message":"Successfully stopped task: ' + aid + ' (slow)","task_id":"' + aid + '","task_type":"local_agent"'), toolAnswer(r, "s1"));
+  assert.match(noteOf(r, aid), /<status>killed<\/status>/);
   const bg = new Map();
   assert.equal(G.stopBgTask(bg, "nope"), null);
 });

@@ -3439,7 +3439,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // lines from the machine, with no secrets, and its output file's path, as Coder was told it.
     const want = request.method === "GET" ? new URL(request.url).searchParams.get("output") : null;
     if (want !== null) {
-      if (!/^(job|h)\d{1,6}$/.test(want) && !/^agent-[0-9a-z-]{1,40}$/.test(want)) return json({ error: "no such background command" }, 400);
+      if (!/^(job|h)\d{1,6}$/.test(want) && !/^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40})$/.test(want)) return json({ error: "no such background command" }, 400);
       let o = null;
       try { const r = await call("/bgout?project=" + id + "&id=" + want, { method: "GET" }); o = r.ok ? await r.json() : null; } catch { o = null; }
       if (!o) return json({ error: "Coder's machine could not be reached" }, 502);

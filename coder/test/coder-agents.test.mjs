@@ -65,8 +65,11 @@ test("agent runs a subagent on Coder's loop with the chat's model and effort and
     return main[Math.min(mi++, main.length - 1)];
   };
   const r = await A.runCoder(base(send), { ...opts("find the config"), model: "grok-x", effort: "low" });
-  assert.match(toolAnswer(r, "a1"), /^It is loaded in src\/config\.js\.\n\nagentId: agent-1 \(name: finder\) · completed/);
-  assert.match(toolAnswer(r, "l1"), /- agent-1 \(finder\) · Explore · completed · Find the config/);
+  // (Helper ids are random since 2026-12-14, agentid-1214: the id is read from the run, not assumed to be agent-1.)
+  const aid = /agentId: (\S+)/.exec(toolAnswer(r, "a1"))[1];
+  assert.match(aid, /^a[0-9a-f]{16}$/);
+  assert.ok(toolAnswer(r, "a1").startsWith("It is loaded in src/config.js.\n\nagentId: " + aid + " (name: finder) · completed"));
+  assert.ok(toolAnswer(r, "l1").includes("- " + aid + " (finder) · Explore · completed · Find the config"));
   assert.match(toolAnswer(r, "l1"), /Subagents in this job: 1 started, no limit in all \(at most 20 at once/);
   assert.match(toolAnswer(r, "s1"), /^It is saved in src\/save\.js\./);
   const subs = seen.filter((s) => s.sub);
@@ -86,8 +89,8 @@ test("no cap in all: CODER_MAX_SUBAGENTS_TOTAL=1 no longer refuses a second agen
   let mi = 0;
   const send = async (req) => { if (isSub(req)) return say("finished"); return main[Math.min(mi++, main.length - 1)]; };
   const r = await A.runCoder(base(send, { subagentEnv: { CODER_MAX_SUBAGENTS_TOTAL: "1" } }), opts("go"));
-  assert.match(toolAnswer(r, "a1"), /^finished\n\nagentId: agent-1/);
-  assert.match(toolAnswer(r, "a2"), /^finished\n\nagentId: agent-2/);
+  const ids = ["a1", "a2"].map((c) => (/^finished\n\nagentId: (a[0-9a-f]{16}) /.exec(toolAnswer(r, c)) || [])[1]);
+  assert.ok(ids[0] && ids[1] && ids[0] !== ids[1], "two agents, two ids: " + ids);
   assert.doesNotMatch(toolAnswer(r, "a2"), /cap of subagents/);
   assert.match(toolAnswer(r, "h0"), /only a subagent hands back/);
 });

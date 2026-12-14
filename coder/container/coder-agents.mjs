@@ -1775,6 +1775,25 @@ export function backgroundOf(asked, def, isSub, noBg = false) {
 }
 
 /**
+ * A HELPER'S ID (2026-12-14, the owner: as Claude Code): an opaque random string, its own for every helper of the chat, a
+ * helper's own helper too, in every message of the chat and after a restart. Claude Code's docs show "a5c2e8f41b09d7a36"
+ * (the SDK's task_id, which "equals" agent_id) and "a4d2c8f1e0b3a297" (hooks' agentId): lowercase hex with no prefix; its
+ * transcripts are "agent-{agentId}.jsonl". Coder's: "a" and 16 hex digits from the system's random source (64 random bits).
+ * Before, ids were "agent-" + a count kept by each parent, so a helper and its own helper were both agent-1, and so were two
+ * helpers started in two messages. Chats saved before keep their agent-N ids: nothing reads an id's shape but AGENT_ID.
+ * `k.newId` (tests only): a source of ids in place of the random one. `k.agents`: an id already in it is never given again.
+ */
+export const AGENT_ID = /^(?:a[0-9a-f]{16}|agent-[0-9a-z-]{1,40})$/;
+export function newAgentId(k = null) {
+  const taken = k && k.agents instanceof Map ? k.agents : new Map();
+  for (let i = 0; i < 100; i++) {
+    const id = k && typeof k.newId === "function" ? String(k.newId()) : "a" + [...globalThis.crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (id && !taken.has(id)) return id;
+  }
+  throw new Error("no free id for a new agent");
+}
+
+/**
  * AN AGENT CALL, STARTED (its checks, the cap, then its run under way): { entry } | { error }. coder-agent.mjs starts each
  * agent call of one message this way at once (Claude Code runs a message's agent calls side by side), and each call's turn
  * takes its result (agentToolCall, k.early).
@@ -1816,7 +1835,7 @@ export async function startAgent(c, k) {
   const name = oneLine(args.name, 40);
   if (name && (name === "main" || [...k.agents.values()].some((a) => a.name === name))) return { error: "error: an agent named “" + name + "” already exists: send_message continues it" };
   k.budget.take();
-  const id = "agent-" + (k.agents.size + 1);
+  const id = newAgentId(k);
   // (THE DEPTH LIMIT, Claude Code's CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "up to three layers below the main conversation. At
   // the depth limit, Claude Code withholds the Agent tool". A memory scope turns on read, write and edit. 2026-11-28.)
   const depth = (Number(k.depth) || 0) + 1;
@@ -1898,7 +1917,7 @@ async function startFork(c, k, args, prompt, description) {
   try { snap = k.forkOf(c && c.id); } catch { snap = null; }
   if (!snap || typeof snap.system !== "string" || !Array.isArray(snap.tools)) return { error: "error: this conversation can't be forked here" };
   k.budget.take();
-  const id = "agent-" + (k.agents.size + 1);
+  const id = newAgentId(k);
   const chat = k.chat || {};
   // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
   // (Each tool once, by name: a request with two of the same name is refused. Live test 1203b.)
@@ -2068,7 +2087,10 @@ export async function agentToolCall(c, k) {
     const par = k.isSub && k.parent && typeof k.parent === "object" ? k.parent : null;
     const upward = to === "main" || !!(par && par.id !== "main" && (to === par.id || (par.name && to === par.name)));
     if (to === "main" && !k.isSub) return no("error: main is you");
-    const a = upward ? null : k.agents.get(to) || [...k.agents.values()].find((x) => x.name === to);
+    // (ITS OWN ID IN A LATER MESSAGE TOO, 2026-12-14: Claude Code's id "is unchanged when the subagent is resumed". A kept
+    // helper is earlier-N in the map; the random id it ran under (its agentId) reaches it as well. Old agent-N ids, which
+    // several kept helpers can share, are not looked up this way: they answer as before.)
+    const a = upward ? null : k.agents.get(to) || [...k.agents.values()].find((x) => x.name === to) || (/^a[0-9a-f]{16}$/.test(to) ? [...k.agents.values()].find((x) => x.earlier && x.agentId === to) : null);
     // (notify_when_idle is for the owner's chats only: to anything else the whole call is refused, the message too.)
     if (notifyIdle && (upward || a || !k.chats)) return no("error: notify_when_idle works only for the owner's other chats on this computer, from the main chat; nothing was sent");
     if (!upward && !a && k.chats && typeof k.chats.send === "function") return sendToChat(c, k, { to, message, summary, notifyIdle, say, no, usage });
@@ -2568,7 +2590,7 @@ export const EARLIER_BYTES = 300_000;
 const EARLIER_ID = /^earlier-\d{1,6}$/;
 /** A finished agent as it is kept: plain data, nothing running. */
 function earlierRow(a, id) {
-  // (agentId: the id it ran under, agent-N, which its line in the chat names: the page hangs its nested helpers under it. 1203b.)
+  // (agentId: the id it ran under (random since 2026-12-14; agent-N before), which its line in the chat names: the page hangs its nested helpers under it. 1203b.)
   const row = { id, ...(a.agentId ? { agentId: String(a.agentId).slice(0, 60) } : {}), name: String(a.name || "").slice(0, 40), type: String(a.type || "general-purpose").slice(0, 80), description: String(a.description || "").slice(0, 200), prompt: String(a.prompt || "").slice(0, 20_000), status: a.status === "running" ? "done" : String(a.status || "done").slice(0, 20), messages: Array.isArray(a.messages) ? a.messages : [], sends: Number(a.sends) || 0, model: String(a.model || ""), effort: String(a.effort || ""), toolNames: Array.isArray(a.toolNames) ? a.toolNames.map(String).slice(0, 200) : [], def: a.def && typeof a.def === "object" ? a.def : null, depth: 1, mode: String(a.mode || "auto"), endedAt: Number(a.endedAt) || 0, ...(a.wt && a.wt.path ? { wt: { path: String(a.wt.path), ...(a.wt.branch ? { branch: String(a.wt.branch) } : {}) } } : {}) };
   if (JSON.stringify(row).length > EARLIER_BYTES) row.messages = [];
   return row;

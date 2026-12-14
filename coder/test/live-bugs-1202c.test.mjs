@@ -185,7 +185,7 @@ test("LB2c-B3/B4 a helper's transcript carries its refused calls' reasons, and i
   assert.equal(S.helperByAgent("other-chat", "agent-77"), null);
   // The Worker passes an agent id's transcript through, with the refusals; the page asks for it when its own is short.
   const src = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(src, /!\/\^agent-\[0-9a-z-\]\{1,40\}\$\/\.test\(want\)\) return json\(\{ error: "no such background command" \}, 400\);/);
+  assert.match(src, /!\/\^\(\?:a\[0-9a-f\]\{16\}\|agent-\[0-9a-z-\]\{1,40\}\)\$\/\.test\(want\)\) return json\(\{ error: "no such background command" \}, 400\);/);
   assert.match(src, /\.\.\.\(x && x\.refused \? \{ refused: String\(x\.refused\)\.slice\(0, 300\) \} : \{\}\)/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /\(!loc\.prompt \|\| loc\.count < loc\.toolUses\)\) \{\n        const r = await call\('\/projects\/' \+ encodeURIComponent\(id\) \+ '\/background\?output=' \+ encodeURIComponent\(loc\.agentId\)\)/);

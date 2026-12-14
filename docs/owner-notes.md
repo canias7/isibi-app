@@ -9,6 +9,49 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Every helper now has its own id (random, like the reference app)
+
+You decided this from the tool audit (its YELLOW-11): match the reference app, where a helper's id is a random string.
+
+- **What was wrong.** A helper's id was a count kept by whoever started it: `agent-1`, `agent-2`, ... So the chat's first
+  helper was `agent-1`, and that helper's own first helper was `agent-1` too. The count also started again with every
+  message, so a background helper from one message and a new one from the next were both `agent-1`.
+- **What that broke (run for real, with a scripted model, no paid call).**
+  - A helper that started a helper saw two lines called `agent-1` in its list: itself and its helper.
+  - Two background helpers running at once, started in two messages: both `agent-1`. They shared one output file
+    (`agent-1.output`), so the second one's report was overwritten by the first one's. "View transcript" by id showed the
+    first helper's steps for both. The page's list treats rows with the same id as one helper.
+  - Read in the code, not run: the transcript a hook is given for a helper is one file for each id, so a helper and its
+    own helper would have shared that file too.
+- **Now.** Each helper gets a random id: the letter `a` and 16 characters (0-9, a-f), for example `a5c2e8f41b09d7a36`,
+  from the computer's secure random source. This is the form the reference app's documents show (`a5c2e8f41b09d7a36`,
+  `a4d2c8f1e0b3a297`: random letters and digits, no word in front, one transcript file a helper named
+  `agent-<id>.jsonl`). A helper's own helper gets its own id, and so does every helper in every later message and after a
+  restart. Everything that uses the id uses the new one: the answer Coder gets when it starts a helper, `send_message`,
+  `list_agents`, `stop_job`, the "finished" notice of a background helper, its output file, its worktree's name
+  (`agent-<id>-…`), its transcript, hooks (`agent_id`), and the page's rows and "View transcript".
+- **One small thing that comes with it.** After a message ends, a finished helper is kept as `earlier-1`, `earlier-2`, ...
+  (that has not changed). Coder can now also reach it by the random id it had while it ran, because that id can no longer
+  mean two helpers. The reference app keeps one id for a helper's whole life; Coder still shows the `earlier-N` name in
+  later messages. That difference is still there and is not changed here.
+- **Old chats.** Nothing stored is changed. A chat saved before today keeps its `agent-1` style ids and still opens with
+  its helpers in place; its kept helpers still resume by `earlier-N` or by name; an old `agent-1` as an address answers
+  "no agent is called agent-1", as it did before.
+- **Names are not changed.** Seen while here, for you to decide later: a name can be used again in a later message once
+  its first helper is no longer kept (only names in the current list are refused); the reference app notices a reused
+  name and asks Coder to pick again. Also seen, not changed: `stop_job` with a helper's id works only in the message that
+  started it (in a later message the Stop button on the page is the way), and a background helper that finishes after the
+  next message has started is not added to "Earlier in this session".
+- **Tests.** New file `coder/test/agentid-1214.test.mjs`, 11 tests: the id's form; 50 helpers in 50 messages give 50
+  different ids (all were `agent-1`); a helper and its own helper on Coder's real loop get different ids, and
+  `list_agents` and `send_message` tell them apart; two background helpers in two messages on the real local runner keep
+  their own ids, output files, transcripts and rows; `stop_job` in a nested setup stops the one named; worktrees are named
+  after the ids; an old chat's helpers still resume and still show on the page. 9 of the 11 fail on the old code (the 2
+  that pass on both are the page showing an old chat, which was not broken). 20 older tests in 11 files expected
+  `agent-1`; each now reads the id from the run and checks the same things with it (none was weakened or skipped; one that
+  would have passed without checking anything now checks the helper's real id).
+- Not tried live in the desktop app yet (no paid call was made for this); the deploy's full test run is still to come.
+
 ## 2026-12-14: Worktrees now work on a Mac (the zsh fix), and a failed worktree says why
 
 You approved this fix from the tool audit (its RED-5 and YELLOW-10).
