@@ -634,6 +634,14 @@ export const sparseUndoScript = (main) => viaSh("( __common=$(git -C " + shq(mai
  * <main>/.coder/worktrees/<name> and worktree-<name>; `reuseBranch`: an existing branch of that name is checked out in it
  * rather than refused (the switch's worktree of an earlier run).
  */
+/**
+ * A NEW WORKTREE FROM INSIDE ONE IS REFUSED; SWITCHING IS BY PATH (2026-12-14, "add switching work copy mid chat"; Claude Code's
+ * tools reference, "EnterWorktree tool behavior": "From inside a worktree: from within a worktree session, only the path form is
+ * available and the target must be under .claude/worktrees/ of the session's repository"; worktrees.md: "Once in a worktree,
+ * Claude can switch directly to another one under .claude/worktrees/ by calling EnterWorktree with the target path; the previous
+ * worktree stays on disk untouched"). The refusal names the folder a path must be under, so the next call can switch.
+ */
+export const ALREADY_IN_TEXT = (main) => "Already in a worktree session: a new worktree can't be created from inside one. To switch to another existing worktree, pass path instead of name: a worktree under " + main + "/" + WORKTREE_DIR + "/ (the one you are in stays on disk, untouched). To start a new one, exit_worktree first.";
 export function enterNewScript(name, opts = {}) { return viaSh(enterNewBody(name, opts), { move: true }); }
 function enterNewBody(name, { fresh = false, cfg = null, defaultBranch = "", pr = null, dir = "", branch = "", reuseBranch = false } = {}) {
   const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];
@@ -641,7 +649,7 @@ function enterNewBody(name, { fresh = false, cfg = null, defaultBranch = "", pr 
   // its start the change's head commit, fetched from origin with no prompt.)
   if (pr) { name = prWorktreeName(pr); fresh = false; }
   return WHY_FN + FACTS + [
-    "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " ERR Already in a worktree session: from inside a worktree only path works, under " + WORKTREE_DIR + "/\"; exit 3; fi",
+    "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " ERR " + ALREADY_IN_TEXT("$__main") + "\"; exit 3; fi",
     "__orig=$(pwd -P 2>/dev/null || pwd)",
     (dir ? "__wt=" + shq(dir) : "__wt=\"$__main/" + WORKTREE_DIR + "/\"" + shq(name)) + "; __br=" + shq(branch || (pr ? name : "worktree-" + name)),
     // (`fresh`: a subagent's, from the default branch, as Claude Code's isolation "worktree": origin/HEAD when cached, else HEAD.)
@@ -1047,7 +1055,7 @@ export function worktreeBindStore(file, { now = () => Date.now(), staleDays = 30
   const same = (a, b) => String(a).replace(/\/+$/, "") === String(b).replace(/\/+$/, "");
   return {
     get: (chat) => { const r = read()[String(chat)]; return fresh(r) ? r : null; },
-    put: (chat, rec) => { if (!chat) return; const all = read(); if (rec && rec.wt) all[String(chat)] = { wt: String(rec.wt), made: rec.made === true, base: String(rec.base || ""), at: now() }; else delete all[String(chat)]; write(all); },
+    put: (chat, rec) => { if (!chat) return; const all = read(); if (rec && rec.wt) all[String(chat)] = { wt: String(rec.wt), made: rec.made === true, base: String(rec.base || ""), ...(rec.orig ? { orig: String(rec.orig) } : {}), at: now() }; else delete all[String(chat)]; write(all); },
     others: (chat, wt) => Object.entries(read()).filter(([k, r]) => k !== String(chat) && fresh(r) && same(r.wt, wt)).map(([k]) => k),
   };
 }

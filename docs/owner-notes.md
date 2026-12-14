@@ -9,6 +9,40 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Switching work copies (worktrees) mid-chat
+
+Your go-ahead: "add switching work copy mid chat". Built on branch `helper-wtswitch-1214` (not merged, not deployed).
+
+Coder already had the two tools for this (`enter_worktree` and `exit_worktree`, the reference app's EnterWorktree and
+ExitWorktree), so no new tool was added and the Tools page is unchanged. What changed:
+
+- **Switching from one work copy to another now works properly.** While a chat is in a work copy under `.coder/worktrees/`,
+  Coder can move straight into another one there by giving its folder (the reference app's rule: from inside a work copy
+  only a folder works, and it must be under the repository's worktrees folder). The one it leaves stays on disk, untouched,
+  and the chat's answer says so. A step row reads "Switched to worktree <name>".
+- **Leaving after a switch goes back to where the chat started.** Before, leaving after a switch went back to the work copy
+  it had switched away from. Now it goes back to the folder the chat was in before the first move (for example the
+  project's `src` folder), as the reference app does.
+- **Asking for a brand-new work copy from inside one** is still refused, as in the reference app, but the message now says
+  how to switch instead (give the folder of an existing one) or to leave first.
+- **A real bug fixed on the way: a local chat forgot its work copy on the next message.** The check at the start of each
+  message ran in the project's folder instead of where the chat's commands were, so from the second message on the top bar
+  lost the work copy, the protection of the main folder was off, and leaving no longer knew where to go back to. It now
+  checks in the right place, and the folder to go back to is kept on disk with the chat, so it also survives a reload of
+  the page and a restart of the app.
+- **No more false "deleted or moved" note.** After Coder removed a work copy, the next command's answer said that command
+  had "deleted or moved" the files Coder had read there. It no longer blames the next command.
+- Already fixed earlier today (checked, nothing more to do): work copies on a Mac (zsh) and git's real reason when a work
+  copy can't be made.
+
+Not built: a menu item on the page to move the chat yourself (the coordinator asked to skip it; you can ask Coder in words,
+"work in a worktree" / "leave the worktree"). Not tried live in the desktop app or with Grok (a helper can't).
+
+Tests: new `coder/test/wtswitch-1214.test.mjs` (4 tests, the real local runner with real git, a scripted model, no AI
+calls: enter, write in the work copy and not the main folder, leave and keep, switch by folder, refusals, a runner restart,
+remove); `worktree-5-1208` updated for the new line. All 16 worktree test files pass (135 tests). Desktop `npm test`: 156
+of 157; the one failure (DK5, the terminal pane) fails the same without this change.
+
 ## 2026-12-14: One-pop-up deploy fixed
 
 The deploy of the one-pop-up change stopped at a test that checked the exact wording of a line the change had moved. Nothing behaves differently; the test now checks the line where it lives now.

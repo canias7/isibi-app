@@ -40,7 +40,7 @@ import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from 
 import { inputCheckFor } from "./coder-inputs.mjs";
 import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
 import { notMadeHereText, otherChatText, changedSinceAskedText, branchOfScript } from "./coder-worktree.mjs";
-import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree,checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, LEVELS as FINDING_LEVELS, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN } from "./coder-worktree.mjs";
+import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree,checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, LEVELS as FINDING_LEVELS, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN, ALREADY_IN_TEXT } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
 import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
@@ -2117,7 +2117,7 @@ export async function makeWorktreeByService(deps, run, name, { base = "", pr = n
   const f = markOf((await run(whereScript(), "Find the repository")).output);
   if (!f || f.kind !== "WHERE") return { error: f && f.kind === "ERR" ? f.rest : "could not find the repository" };
   const w = whereOf(f.rest);
-  if (w.inwt) return { error: "Already in a worktree session: from inside a worktree only path works, under .coder/worktrees/" };
+  if (w.inwt) return { error: ALREADY_IN_TEXT(w.main) };
   let made;
   try { made = await deps.worktree({ op: "add", main: w.main, name, ...(base ? { baseRef: base } : {}), ...(pr ? { pr } : {}) }); } catch (e) { made = { ok: false, why: String((e && e.message) || e) }; }
   if (!made || !made.ok) return { error: String((made && made.why) || "git could not create the worktree").slice(0, 300) };
@@ -2127,6 +2127,14 @@ export async function makeWorktreeByService(deps, run, name, { base = "", pr = n
 export const HANDBACK_NUDGE = "(Note from Coder's app, not the owner: your final report is delivered through subagent_handback. Only a subagent_handback call reaches Coder as your result; plain text you write at the end is not delivered. Call subagent_handback now with your full report as message. It ends your run.)";
 /** The worktree tools, left out while permissions.blockWritesOutsideWorkingDirectories is on (2026-11-29). */
 export const WORKTREE_TOOL_NAMES = new Set(["enter_worktree", "exit_worktree"]);
+/**
+ * THE TURN-START WORKTREE CHECKS RUN WHERE THE CHAT'S COMMANDS ARE (2026-12-14, found while building the mid-chat switch): the
+ * runner starts one of Coder's own steps (`tool: true`) in the project's folder, not where the last message's commands left
+ * off, and only says that folder in CODER_CWD. So in a local chat the check at the start of each later message never saw the
+ * worktree: the guard, the top bar and the machine's record of the chat's worktree were dropped from message 2 on. The checks
+ * now go to CODER_CWD first (a subshell, so nothing else moves).
+ */
+export const AT_CHAT_CWD = "if [ -n \"${CODER_CWD:-}\" ]; then cd -- \"$CODER_CWD\" 2>/dev/null || true; fi\n";
 /** The refusal for a worktree call made while that setting is on. */
 export const WORKTREE_BLOCKED = "Error: enter_worktree and exit_worktree are not available while permissions.blockWritesOutsideWorkingDirectories is on: a worktree would move your writes outside the working folders.";
 export const NOT_FROM_GITHUB = Object.freeze(["request_secret", "pull", "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "send_feedback", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", "page_data", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...CHROME_TOOL_NAMES]);
@@ -5639,14 +5647,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // kept across its messages in the machine's record (deps.wtBinds), so a later message knows too.)
     const was = chatIso && chatIso.wt === p ? chatIso : bindsOk && p ? (() => { const r = deps.wtBinds.get(bindChat); return r && String(r.wt).replace(/\/+$/, "") === p ? r : null; })() : null;
     chatIso = p && mains.length ? { wt: p, mains, ...(orig ? { orig: String(orig) } : was && was.orig ? { orig: was.orig } : {}), made: !!(was && was.made), base: (was && was.base) || "" } : null;
-    if (bindsOk) { try { deps.wtBinds.put(bindChat, chatIso ? { wt: chatIso.wt, made: chatIso.made, base: chatIso.base } : null); } catch { /* the record is best effort */ } }
+    // (`orig` too, 2026-12-14: exit_worktree goes back to the folder the chat was in before its FIRST enter, also after a switch,
+    // a reload or a restart of the runner; before, a later message forgot it and went to the project's top folder.)
+    if (bindsOk) { try { deps.wtBinds.put(bindChat, chatIso ? { wt: chatIso.wt, made: chatIso.made, base: chatIso.base, ...(chatIso.orig ? { orig: chatIso.orig } : {}) } : null); } catch { /* the record is best effort */ } }
     return worktreeEvent(path, branch, main);
   };
   /** The chat's worktree was just created by its own enter_worktree: it may remove it; `base` is the branch it came from. */
   const wtMadeHere = (base) => {
     if (!chatIso) return;
     chatIso.made = true; chatIso.base = String(base || "");
-    if (bindsOk) { try { deps.wtBinds.put(bindChat, { wt: chatIso.wt, made: true, base: chatIso.base }); } catch { /* best effort */ } }
+    if (bindsOk) { try { deps.wtBinds.put(bindChat, { wt: chatIso.wt, made: true, base: chatIso.base, ...(chatIso.orig ? { orig: chatIso.orig } : {}) }); } catch { /* best effort */ } }
   };
   // (A LOCAL CHAT TOO, 2026-12-08, the owner: "match Claude Code": "When you resume a session that ended isolated in its worktree
   // ... Claude Code returns the session to that worktree and keeps it isolated" (worktrees.md). A local chat's commands come back
@@ -5660,7 +5670,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A worktree the chat comes back to that fails Claude Code's identity check: "Did not re-enter your worktree <path>", the
     // binding cleared, the commands back in the main checkout. coder-worktree.mjs reenterCheckScript, 2026-12-01 parity.)
     try {
-      const rc = markOf((await deps.exec({ command: "(\n" + reenterCheckScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
+      const rc = markOf((await deps.exec({ command: "(\n" + AT_CHAT_CWD + reenterCheckScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
       if (rc && rc.kind === "REFUSED") {
         const [rw, rm, ...why] = rc.rest.split("|");
         await deps.exec({ command: "cd -- " + wtShq(rm), timeoutS: 20, here: true, follow: true, desc: "Leave the worktree" });
@@ -5668,7 +5678,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       }
     } catch { /* checked again next message */ }
     try {
-      const h = markOf((await deps.exec({ command: "(\n" + hereScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
+      const h = markOf((await deps.exec({ command: "(\n" + AT_CHAT_CWD + hereScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
       if (h && h.kind === "HERE") { const [p0, b0, m0] = h.rest.split("|"); emit(wtEvent(p0, b0, m0)); } else if (!isLocal) emit(wtEvent()); else wtEvent();
     } catch { /* no top-bar chip this turn */ }
   }
@@ -9788,6 +9798,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (v.error) { reply(v.error); continue; }
         const run = async (command, desc) => { try { return await deps.exec({ command, timeoutS: 120, here: true, follow: true, desc }); } catch (e) { return { code: -1, output: String((e && e.message) || e) }; } };
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
+        // (NOT PUT DOWN TO THE NEXT COMMAND, 2026-12-14, the tool audit's WHITE note on exit_worktree: files read in a worktree
+        // that exit_worktree removed (or that the move left behind) were reported by the NEXT command's result as "deleted or
+        // moved" by it. The record of read files is brought up to date here, quietly, right after the move.)
+        const quietSeen = async () => { if (watching()) { try { const ch = await changedFiles(deps); if (ch) followed = ch.followed > 0; } catch { /* checked again after the next command */ } } };
         const refusedBy = (a, what) => (a.choice === "stop" ? "stopped by the owner" : "The owner did not allow " + what + (a.comment ? ": " + a.comment : "."));
         if (enter) {
           const name = v.args.path ? "" : v.args.name || randomWorktreeName();
@@ -9797,7 +9811,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             // (A WorktreeCreate hook makes the worktree: its path, and the chat's shell moves there. No branch, and
             // .worktreeinclude "is not processed".)
             const here = markOf((await run(hookWorktreeHereScript(), "Check the worktree")).output);
-            if (here && here.kind === "HOOKWT") { no("error: Already in a worktree session: from inside a worktree only path works, under .coder/worktrees/"); continue; }
+            if (here && here.kind === "HOOKWT") { no("error: " + ALREADY_IN_TEXT((chatIso && chatIso.mains[0]) || "the repository")); continue; }
             const w = await worktreeByHook(name);
             if (w.error) { no("error: " + w.error); continue; }
             let e0; try { e0 = await deps.exec({ command: enterHookWorktreeScript(w.path), timeoutS: 120, here: true, follow: true, desc: "Enter worktree", addRoot: w.path }); } catch (er) { e0 = { code: -1, output: String((er && er.message) || er) }; }
@@ -9806,7 +9820,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             const wtp = e.rest.split("|")[0];
             const saidH = "Created worktree at " + wtp + " (made by the WorktreeCreate hook). Your commands now start in the worktree. Use exit_worktree to leave it.";
             emit({ type: "result", id: c.id, code: 0, output: saidH, label: "Created worktree " + plain(name).slice(0, 80) });
-            emit(wtEvent(wtp, ""));
+            emit(wtEvent(wtp, "")); await quietSeen();
             wtMadeHere("");
             reply(enterResult(wtp, "", saidH));
             continue;
@@ -9833,11 +9847,18 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             m = markOf(r && r.output);
           }
           if (!m || m.kind !== "OK") { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not enter the worktree")); continue; }
-          const [wt, br, wtMain, copied, reo, orig] = m.rest.split("|");
+          const [wt, br, wtMain, copied, reo, orig0] = m.rest.split("|");
+          // (SWITCHING BETWEEN WORKTREES MID-CHAT, 2026-12-14, the owner: "add switching work copy mid chat"; Claude Code's
+          // changelog: "EnterWorktree can now switch between Claude-managed worktrees mid-session"; worktrees.md: "the previous
+          // worktree stays on disk untouched"; ExitWorktree "returns to the original working directory". From inside a worktree
+          // the script's "orig" is that worktree, so the folder from before the first enter is kept instead: exit_worktree goes
+          // back there, not to the worktree switched away from.)
+          const prevWt = chatIso && chatIso.wt && chatIso.wt !== String(wt).replace(/\/+$/, "") ? chatIso : null;
+          const orig = prevWt ? prevWt.orig || prevWt.mains[0] || orig0 : orig0;
           const nCopied = Number(copied) || 0;
-          const said = (v.args.path ? "Switched to worktree at " + wt : reo === "reopened" ? "Opened the existing worktree at " + wt + (br ? " on branch " + br : "") : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
-          emit({ type: "result", id: c.id, code: 0, output: said, label: v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : reo === "reopened" ? "Opened worktree " + plain(name).slice(0, 80) : "Created worktree " + plain(name).slice(0, 80) });
-          emit(wtEvent(wt, br, wtMain, orig || ""));
+          const said = (v.args.path ? "Switched to worktree at " + wt + (prevWt ? "; the worktree you left, " + prevWt.wt + ", stays on disk untouched" : "") : reo === "reopened" ? "Opened the existing worktree at " + wt + (br ? " on branch " + br : "") : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
+          emit({ type: "result", id: c.id, code: 0, output: said, label: prevWt ? "Switched to worktree " + plain(String(wt).split("/").pop()).slice(0, 80) : v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : reo === "reopened" ? "Opened worktree " + plain(name).slice(0, 80) : "Created worktree " + plain(name).slice(0, 80) });
+          emit(wtEvent(wt, br, wtMain, orig || "")); await quietSeen();
           // (Created here, not entered by path nor reopened: this chat may remove it, and its commits at risk are those not on
           // the branch it came from. 2026-12-09.)
           if (!v.args.path && reo !== "reopened") {
@@ -9891,7 +9912,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             }
             saidW = withKept(saidW);
             emit({ type: "result", id: c.id, code: 0, output: saidW, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
-            emit(wtEvent());
+            emit(wtEvent()); await quietSeen();
             reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: back, worktreePath: hp, message: saidW }));
             continue;
           }
@@ -9909,7 +9930,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
               await run("cd -- " + wtShq(main0), "Leave the worktree");
               const saidG = keptWhy ? withKept("Exited the worktree; its folder " + wt0 + " is already gone. Your commands now start in " + main0 + ".") : remove ?"Exited the worktree; its folder " + wt0 + " was already gone, so its git registration and branch " + own0 + " were removed. Your commands now start in " + main0 + "." : "Exited the worktree; its folder " + wt0 + " is already gone. Your commands now start in " + main0 + ".";
               emit({ type: "result", id: c.id, code: 0, output: saidG, label: remove ? "Removed the worktree" : "Left the worktree" });
-              emit(wtEvent());
+              emit(wtEvent()); await quietSeen();
               reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: main0, worktreePath: wt0, message: saidG }));
               continue;
             }
@@ -9980,7 +10001,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           }
           const said = withKept(keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ?"Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + backTo + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + backTo + ".");
           emit({ type: "result", id: c.id, code: 0, output: said, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
-          emit(wtEvent());
+          emit(wtEvent()); await quietSeen();
           reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: backTo, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? Math.max(0, st.commits) : 0, message: said }));
         }
       } else if (c.name === "send_user_file") {
