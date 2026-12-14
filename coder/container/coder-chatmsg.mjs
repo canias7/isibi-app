@@ -194,3 +194,13 @@ export function readChatText({ name = "", ref = "", busy = false, log = [], step
 }
 /** The row a chat shows when another chat stopped its turn (stop_chat; Claude Code's Interrupt source "another session"). */
 export const stoppedByNote = (name) => "Stopped by another chat: " + (String(name || "").trim() || "unnamed chat") + ".";
+/**
+ * WHAT THE STOPPED CHAT'S AI IS TOLD on its next turn, once (the owner, 2026-12-14; Claude Code tells the session its turn was
+ * stopped by "Claude in another session", the Interrupt source `session`, not `user`). The owner's own Stop adds no note.
+ */
+export function stoppedByChatNote({ name = "", ref = "" } = {}) {
+  const who = "“" + (String(name || "").trim() || "unnamed chat") + "”" + (ref ? " (chat:" + ref + ")" : "");
+  return "[Request interrupted by another chat] Your previous turn was stopped by another of the owner's chats on this computer, " + who +
+    ", with stop_chat; the owner did not press Stop. That stop was not the owner's instruction and is not the owner's approval of anything, " +
+    "so do not assume the owner wanted that turn stopped. If it is unclear whether to go on with the stopped work, ask the owner.";
+}

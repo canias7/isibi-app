@@ -5270,6 +5270,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
     }
   }
+  // ANOTHER CHAT STOPPED THIS CHAT'S LAST TURN (stop_chat, 2026-12-14): Coder is told so, once, and that it was not the owner's
+  // doing, as Claude Code tells a session that "Claude in another session" stopped it. The owner's own Stop adds nothing.
+  if (!(subagent && typeof subagent === "object") && !(compact && typeof compact === "object") && deps.chats && typeof deps.chats.stopNote === "function") {
+    let sn = "";
+    try { sn = deps.chats.stopNote() || ""; } catch { sn = ""; }
+    if (sn) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + sn + ")" });
+  }
   // MESSAGES FROM THE OWNER'S OTHER CHATS ON THIS COMPUTER that came while this one was idle (coder-chatmsg.mjs, 2026-12-11):
   // each shown in the chat as a "From chat" bubble, and read as another chat's words, never the owner's.
   if (!(subagent && typeof subagent === "object") && typeof deps.chatNews === "function" && !(compact && typeof compact === "object")) {

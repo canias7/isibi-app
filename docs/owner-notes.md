@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A chat stopped by another chat is told who stopped it
+
+When one chat stops another chat's work (stop_chat), the stopped chat already showed the row "Stopped by another chat:
+<name>." on screen, but its AI saw the same thing as when you press Stop. Now, as you approved (Claude Code does the same,
+telling a session that another session stopped it), on that chat's next turn its AI gets one short note: its previous turn
+was stopped by another of your chats, named with its title and its address (chat:<ref>); you did not press Stop, and the stop
+is not your instruction or your approval of anything, so it should not assume you wanted it stopped, and should ask you if
+unsure whether to go on. The note comes once, then is gone. Your own Stop button works as before, with no such note. Tests
+run the real runner twice with a pretend model. Branch `helper-stopnote-1214` (not merged, not deployed).
+
 ## 2026-12-14: Deploy fix for messages between chats, round 2
 
 The deploy stopped at five tests that still checked the old wording of the @ list and the old count of the desktop app's
