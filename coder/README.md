@@ -2743,7 +2743,11 @@ of shown as cards; `subagent_handback` ends it with its report; `send_message` r
 it with its whole history. A workflow's script runs in the sandbox as `dev`
 (`coder-tools.mjs workflow_step`), pass after pass, its `agent()` calls run as
 subagents in between; `resumeFromRunId` reuses the calls already done. At most 20
-subagents run at once, more wait their turn (`CODER_MAX_CONCURRENT_SUBAGENTS`); there
+subagents run at once (`CODER_MAX_CONCURRENT_SUBAGENTS`); at that limit one more agent
+call is refused with "Concurrent subagent limit reached", not queued, and Coder is told
+not to retry it until a running one has finished (the owner, 2026-12-14; a resumed
+agent and the owner's `/subtask` fork take a slot without being refused; a workflow's
+`agent()` calls keep their own limit and queue; `test/agent-limit-1214.test.mjs`); there
 is no cap on how many in all, as in the reference (2026-12-07; `CODER_MAX_SUBAGENTS_TOTAL`
 now changes only a workflow's lifetime cap of 1000). Not offered from GitHub.
 The owner's review of 2026-12-07 (`test/agent-owner-1207.test.mjs`):

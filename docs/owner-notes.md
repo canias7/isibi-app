@@ -58,6 +58,31 @@ Nothing is written and Coder is told the permission was not granted. It does not
 
 **Tests.** `coder/test/symlink-paths-1214.test.mjs`: 16 tests on the real local runner with real links and a scripted
 model (no AI call). On the code before the change 14 of them fail; now all 16 pass. No live browser test was done.
+## 2026-12-14: Too many helpers at once: the extra one is now refused, not queued
+
+Your decision ("No, refuse it. It's better."), to match Claude Code.
+
+- **Before.** Up to 20 helpers could run at once in a chat's job. A 21st was told "launched successfully" and shown on the
+  page as running, but it was really waiting in a hidden line for a free place. Coder did not know it was waiting.
+- **Now.** The limit is still 20 (Claude Code's number; `CODER_MAX_CONCURRENT_SUBAGENTS` still changes it). At the limit
+  the extra call is refused on the spot. Coder gets this as the call's result: "error: Concurrent subagent limit reached:
+  20 subagents are already running in this job, the most that can run at once. This agent was not started and is not
+  queued: nothing will start it later. Do not retry this call. A new agent call can start again once a running agent has
+  finished (list_agents shows which are still running)." Nothing waits, and the refused helper never starts by itself.
+  As soon as a helper finishes, its place is free and a new request works.
+- **What counts.** Every helper of the job: ones Coder waits for, background ones, and a helper's own helpers (the helper
+  that asked gets the refusal). As in Claude Code's docs, a finished helper that Coder messages again takes a place
+  without being refused, and so does your own `/subtask`; a fork Coder starts itself is refused like any helper.
+- **Workflows are unchanged.** A workflow's agents keep their own limit (16) and still wait their turn; Claude Code's
+  docs say workflow agents "follow their own limits instead".
+- **My reading, where the docs say nothing:** a skill that runs as its own helper is not refused (it is not an agent
+  call), but takes a place. The docs give only the error's first words and "tells Claude not to retry", so the rest of
+  the sentence is Coder's. The page shows a refused call as a failed step with that text; no helper row.
+- **Words fixed.** The agent and send_message tools' descriptions, `list_agents`' count line and the README said "more
+  wait their turn"; they now say refused, not queued. The users' guide never mentioned it.
+- **Tests.** `coder/test/agent-limit-1214.test.mjs`, 7 new tests, 4 of them through the real runner with a made-up model:
+  all 7 fail on the old code and pass now. 3 old tests that pinned the queue were updated. Not tried live in the browser
+  yet, and no AI call was made.
 
 ## 2026-12-14: `mv` now asks each time, as Claude Code does
 
