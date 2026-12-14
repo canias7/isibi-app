@@ -3,6 +3,41 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Local connectors: 13 gaps found against Claude Code's docs (2026-12-14)
+
+**Status:** found by a full check of Claude Code's connector docs and changelog on 2026-12-14. The owner said "note it"
+before going to sleep; nothing is built yet. Web (account) connectors already match closely; these are all about local
+connectors (the ones on the person's computer: `coder/container/coder-agentmcp.mjs`, `local-mcp.mjs`,
+`local-mcp-oauth.mjs`, `local-mcp-manage.mjs`). Suggested order: 4 first (safety).
+
+1. **Questions mid-task (elicitation).** Claude Code: a server can show a form or a sign-in link mid-task. Coder: local
+   servers get "Method not found" (`coder-agentmcp.mjs` sends empty capabilities).
+2. **Folders and ping.** Claude Code answers `roots/list` and `ping`. Coder: an error to both.
+3. **Resources.** Claude Code: @-mention them; list and read tools. Coder: web connectors' resources only.
+4. **"Always ask" flag and result size.** Claude Code honours `_meta["anthropic/requiresUserInteraction"]` and
+   `_meta["anthropic/maxResultSizeChars"]`. Coder drops both for local tools, so a tool meant to always ask can be
+   allowed without asking. Safety.
+5. **Own OAuth client** (servers without registration, e.g. Slack). Claude Code: `--client-id`/`--client-secret`.
+   Coder: web connectors only; local sign-in stops.
+6. **Fixed callback port.** Claude Code: `--callback-port`, `http://localhost:PORT/callback`. Coder: random port on
+   127.0.0.1.
+7. **Staying signed in.** Claude Code: refresh and retry on 401, adds `offline_access`, re-sign-in prompt on
+   `insufficient_scope`. Coder: refresh only on expiry.
+8. **Sign-in discovery from `WWW-Authenticate`.** Claude Code follows it. Coder only tries the well-known addresses.
+9. **Paste the callback address** when the browser redirect fails. Claude Code has it; Coder doesn't.
+10. **Old SSE-only servers set as `http`.** Claude Code falls back to SSE. Coder never connects.
+11. **Plugin servers' `${user_config.*}`.** Claude Code fills them in. Coder starts the server without them.
+12. **Newer protocol (2026-07-28) and MCP tasks.** Claude Code has both. Coder's local side is fixed at 2025-06-18.
+13. **Tool names keep their case.** Coder lowercases local tool names.
+
+Smaller ones also seen: no GET notification stream, no `add-json` or `ws` in `/mcp add`, no timeout field in the local
+form, tokens revoked on removal (Claude Code only deletes them), no "needs sign-in" startup notice, no "Server message"
+row, no `.mcpb` bundles, no channels, no skills from local servers, pictures PNG/JPEG only, local prompts not in the
+command list (waiting on the owner's design call).
+
+Also seen while testing on 2026-12-14: a web-address local connector shows "Connected" and a command one "Running";
+and adding a local connector from the Connectors page picks the most recent chat's folder without asking.
+
 ## Remote Control (2026-12-07)
 
 **What it is (Claude Code):** control a session running on one computer from another device, such as your phone; pages

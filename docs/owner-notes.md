@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: Local connectors tested, and 13 gaps noted for later
+
+Both kinds of local connector were tried in the desktop app: a web address on this computer and a command (npx). Both were added, showed on the list, and a chat used both after asking first. A full check of Claude Code's connector docs found 13 things local connectors are missing; you said "note it", so they are listed in `docs/future-changes.md` and nothing is built yet.
+
 ## 2026-12-14: Deploy fix for the speed test
 
 The first deploy of the speed fixes stopped on the new speed test: on GitHub's test machine it could not find its browser, because the test moves the home folder first. It now remembers where the browser is before it does. Nothing in the app changed.
