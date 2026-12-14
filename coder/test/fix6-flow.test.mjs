@@ -583,8 +583,13 @@ test("FV5 the tools script, for real: a pipe in the project refused by write and
     assert.equal(chk("edit", { path: "long.txt", old_string: "one", new_string: "1" }, true), "error: " + T.EDIT_NOT_READ, "only part of it shown");
     assert.equal(chk("edit", { path: "long.txt", old_string: "one", new_string: "1" }), "ok");
     writeFileSync(join(dir, "c.txt"), "x\n");
-    assert.equal(chk("write", { path: "c.txt" }, true), "error: c.txt " + T.WRITE_NOT_READ + ".");
+    // (Since 2026-12-14 write needs the read wherever the file is, in edit's words; before, only under the guard, and the
+    // unguarded check answered "ok" for a file never read.)
+    assert.equal(chk("write", { path: "c.txt" }, true), "error: " + T.EDIT_NOT_READ);
+    assert.equal(chk("write", { path: "c.txt" }), "error: " + T.EDIT_NOT_READ);
+    tool("read", { path: "c.txt" });
     assert.equal(chk("write", { path: "c.txt" }), "ok");
+    assert.equal(chk("write", { path: "c.txt" }, true), "ok");
     assert.equal(chk("write", { path: "new.txt" }, true), "ok", "a new file needs no read");
     // A settings file left invalid (Claude Code: "settings.json validation failed after edit: …").
     mkdirSync(join(dir, ".coder"));

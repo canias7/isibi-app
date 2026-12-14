@@ -1198,7 +1198,7 @@ export const textRefusal = (rel, kind) => (kind === "not_utf8" ? CC_NOT_UTF8 : r
  *   ("File has not been read yet. Read it first before writing to it."): Coder replaced them, losing what it never saw;
  * - a file that is not valid UTF-8 (an old encoding, or binary) is not replaced ("File is not valid UTF-8: … nothing was
  *   written …"): Coder saved the U+FFFD read showed over the real letters; and a UTF-16LE file keeps its UTF-16LE.
- * A new file, or one not read (not a notebook), is written as before, as Claude Code's newer models do.
+ * A new file is written as before. (One not read was too, as Claude Code's newer models do, until 2026-12-14: writeFirst.)
  */
 export const WRITE_NOT_READ = "has not been read yet. Read it first before writing to it";
 /**
@@ -1452,9 +1452,17 @@ async function writeFirst(args, { guard = false } = {}) {
   if (seen && seen.start) fail(rel + ": " + WRITE_START);
   if (seen && seen.partial) fail(rel + " " + WRITE_NOT_READ + ": you read only part of it (a PARTIAL view), and replacing it would lose the rest. Read the rest of it first.");
   if (seen === null && extname(abs).toLowerCase() === ".ipynb") fail(rel + " " + WRITE_NOT_READ + ": a notebook is read before it is replaced, so no cell or output is lost.");
-  // (Not read in this chat, where reading it would need a card or be refused, `guard` (Coder's loop knows): Claude Code 2.1.325's
-  // read-first rule, which it waives for newer models only where the file could be read without asking. Round 6's follow-up.)
-  if (seen === null && guard) fail(rel + " " + WRITE_NOT_READ + ".");
+  // AN EXISTING FILE THIS CHAT NEVER READ, WROTE OR EDITED IS NOT REPLACED (the owner, 2026-12-14: match Claude Code, "Write
+  // must have read an existing file first"; audit YELLOW-5: write replaced such a file and said its state was "current in
+  // your context", while edit refused the same file). Claude Code's tools reference, Write: "Claude Opus 4.6, Claude Haiku
+  // 4.5, and older models always require the read, so a Write to an unread existing file fails with an error … This
+  // constraint doesn't apply to new files." Coder had followed the other documented way (newer models: only where reading
+  // would need a card, `guard`); now the read is always needed, as for edit, and in edit's words (Claude Code's one text for
+  // both: "File has not been read yet. Read it first before writing to it."). What counts as read is what counts for edit:
+  // the chat's record of the file (a read, a command that showed it, an @-mentioned file, a write or an edit of Coder's
+  // own), inside the folder or outside it. A big file too (edit lets one past READ_WHOLE_MAX through; replacing it whole
+  // would lose all of it, so write does not). Coder's memory files are not followed, so they are not held to it, as in edit.
+  if (seen === null && !(process.env.CODER_MEMORY_FILE && isMemoryPath(abs, process.env.CODER_MEMORY_FILE))) fail(EDIT_NOT_READ);
   if (seen && seen.stale) fail(WRITE_CHANGED + ".");
   // Changed since Coder last read or wrote it, and not shown to it since: only its time changing is no change.
   if (seen && (st.mtimeMs !== seen.mtime || st.size !== seen.size) && (st.size !== seen.size || st.size > READ_WHOLE_MAX || fingerprint(await readFile(abs)) !== seen.hash)) fail(WRITE_CHANGED + ".");

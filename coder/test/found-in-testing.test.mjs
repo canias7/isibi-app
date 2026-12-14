@@ -1386,9 +1386,13 @@ test("CD243 write does not replace a file Coder read only part of (a PARTIAL vie
   assert.equal(await tool("write", { path: "nb.ipynb", content: "{}" }), "error: nb.ipynb has not been read yet. Read it first before writing to it: a notebook is read before it is replaced, so no cell or output is lost.");
   await tool("read", { path: "nb.ipynb" });
   assert.match(await tool("write", { path: "nb.ipynb", content: "{\"cells\": []}" }), /^The file nb\.ipynb has been updated successfully\. \(file state is current in your context — no need to Read it back\)$/);
-  // A new file, and a plain file not read: written.
+  // A new file: written. A plain file not read: refused since 2026-12-14 (the owner: write must have read an existing file
+  // first, as edit; before, it was replaced and said to be "current in your context"); once read, written.
   assert.match(await tool("write", { path: "new.txt", content: "a\n" }), /^File created successfully at: new\.txt \(file state is current in your context — no need to Read it back\)$/);
   await writeFile(join(dir, "plain.txt"), "old\n");
+  assert.equal(await tool("write", { path: "plain.txt", content: "new\n" }), "error: File has not been read yet. Read it first before writing to it.");
+  assert.equal(await readFile(join(dir, "plain.txt"), "utf8"), "old\n");
+  await tool("read", { path: "plain.txt" });
   assert.match(await tool("write", { path: "plain.txt", content: "new\n" }), /^The file plain\.txt has been updated successfully\. \(file state is current in your context — no need to Read it back\)$/);
   // A machine that follows nothing: no check.
   await writeFile(join(dir, "nb2.ipynb"), "{}");
@@ -1579,9 +1583,10 @@ test("CD249 write does not replace a file that has changed since Coder read or w
   await tool("changed", { shown: ["w.txt"] });
   assert.match(await tool("write", { path: "w.txt", content: "again\n" }), /^The file w\.txt has been updated successfully\./);
   assert.equal(await readFile(join(dir, "w.txt"), "utf8"), "again\n");
-  // Never read: no record, so nothing to compare (as before).
+  // Never read: refused as never read since 2026-12-14 (before, with no record to compare, it was replaced).
   await writeFile(join(dir, "n.txt"), "x\n");
-  assert.match(await tool("write", { path: "n.txt", content: "y\n" }), /^The file n\.txt has been updated successfully\./);
+  assert.equal(await tool("write", { path: "n.txt", content: "y\n" }), "error: File has not been read yet. Read it first before writing to it.");
+  assert.equal(await readFile(join(dir, "n.txt"), "utf8"), "x\n");
   // A machine that follows nothing: no check.
   await writeFile(join(dir, "b.txt"), "b\n");
   const bare = machine(dir);
@@ -1654,7 +1659,8 @@ test("CD251 write's other ways, as Claude Code's Write (tried for real, 2026-11-
   assert.equal(await readFile(join(dir, "crlf.txt"), "utf8"), "x\ny\n");
   // What Grok is told (Claude Code's: "creating a new file, or fully replacing one you've already Read … For partial changes, use Edit instead.").
   const says = CODER_TOOLS.find((t) => t.function.name === "write").function.description;
-  assert.match(says, /^Write a whole file: a new one, or one you have read, replaced in full \(it is not appended to or merged\)\. For a change to part of a file, use edit instead\./);
+  // (Since 2026-12-14 it says to read an existing file first, in so many words: write refuses one never read.)
+  assert.match(says, /^Write a whole file: a new one, or an existing one replaced in full \(it is not appended to or merged\)\. Read an existing file in this conversation before you replace it: a write to an existing file you have not read fails with an error, and a file you read only part of \(a PARTIAL view\) must be read whole first\. A new file needs no read\. For a change to part of a file, use edit instead\./);
 });
 
 test("CD252 write does not replace an instruction file Coder was shown only the start of, until it reads all of it in one call, as Claude Code's Write (tried for real, 2026-11-09: a 210,000-character CODER.md in a subfolder, shown up to line 1642, then \"You were given only the start of this file, and nothing shows that you have since read all of it in one call, so a Write could lose the rest. To change part of it, use Edit. …\"; its Edit went through); a part read or a command that shows it keeps that; a read of all of it at once, or an edit, ends it", async () => {
