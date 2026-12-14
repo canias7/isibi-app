@@ -138,7 +138,7 @@ test("DP8 (rows 31, 247, 248) question auto-continue counts down on a card whose
   assert.match(routes, /resume: \{ pid, answer: \{[^\n]*afk: Number\(body\.afk\)/);
 });
 
-test("DP9 (rows 139, 256, 408) a search outside the working folders runs again with outside, with no card (2026-12-09)", async () => {
+test("DP9 (rows 139, 256, 408) a search outside the working folders asks on a card, then runs again with outside", async () => {
   const runs = [], events = [];
   let n = 0;
   const exec = async (x) => {
@@ -151,9 +151,12 @@ test("DP9 (rows 139, 256, 408) a search outside the working folders runs again w
     send: async () => [say("", [call("grep", { pattern: "x", path: "/etc", output_mode: "files_with_matches" }, "g1")])][n++] || say("ok"),
     exec, emit: (e) => events.push(e), here: () => ROOT, root: ROOT, ask: async () => ({ choice: "yes" }),
   }, { text: "go", mode: "default", searchTools: true });
-  // (Owner, 2026-12-09: read, grep and glob outside the working folders run with no card, as the reference desktop app
-  // does; writes and edits still ask, and their card's words are checked below.)
-  assert.equal(events.find((e) => e.type === "permission" && e.tool === "grep"), undefined, "no card for a read");
+  // (The card is back since 2026-12-14, the owner: match Claude Code, whose Read, Grep and Glob "still prompt for paths
+  // outside the working directory and additional directories". From 2026-12-09 to 2026-12-14 a read, grep or glob outside
+  // ran with no card. Writes and edits asked throughout, and their card's words are checked below.)
+  const card = events.find((e) => e.type === "permission" && e.tool === "grep");
+  assert.ok(card, "a card for a search outside");
+  assert.equal(card.why, "Coder wants to search /etc, which is outside the working folders.");
   assert.equal(A.outsideWhy("grep", "/etc"), "Coder wants to search /etc, which is outside the working folders.");
   assert.deepEqual(runs.map((q) => q.outside === true), [false, true]);
   assert.match(told(r, "g1"), /\/etc\/hostname/);

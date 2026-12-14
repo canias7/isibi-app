@@ -71,9 +71,9 @@ test("G3b a network path asks the owner on the outside card before the search ru
   assert.match(block, /bypassPermissions/, "bypass runs it");
   assert.ok(i < src.indexOf("try { r = (await early.take(c.id"), "asked before the tool runs");
   assert.match(src, /if \(networkPathOf\(x\.name, args\) \|\| networkPath\(targetFor\(x\.name, args\)\)\) return;/, "never started early");
-  // (2026-12-09: reads outside the working folders no longer ask at all; writes and edits still do. A network path was
-  // already asked above, so its read is not asked twice.)
-  assert.match(src, /let ok = modeNow\(\) === "bypassPermissions" \|\| netOk \|\| !OUTSIDE_EDITS\.has\(c\.name\);/, "one card, not two");
+  // (A network path was already asked above, so its read is not asked twice: `netOk`. Since 2026-12-14 a read outside the
+  // working folders asks again, as Claude Code's Manual mode does (from 2026-12-09 it did not): fetchask-1214.test.mjs.)
+  assert.match(src, /let ok = m1 === "bypassPermissions" \|\| netOk \|\| \(isRead && \(m1 === "auto" \|\| outsideReadAllowed\(/, "one card, not two");
 });
 
 test("G4 the allow-rule way back is gone (the Tools page switch replaced it, 2026-12-08); a helper agent keeps them when its tools list names them without Bash", () => {
