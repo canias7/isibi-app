@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: No mods in Coder
+
+You said you don't like mods (plugins that change how the app itself looks and behaves), so Coder won't have them.
+Coder never had them; the idea parked in `docs/future-changes.md` on 2026-12-07 is now marked dropped. A plugin that
+happens to contain a mod still installs, and Coder just ignores the mod part.
+
 ## 2026-12-14 (overnight): Full check of Claude Code's docs, and what else happened today
 
 While you slept, four checks read Claude Code's docs (plugins; skills, commands and helpers; permissions, hooks,

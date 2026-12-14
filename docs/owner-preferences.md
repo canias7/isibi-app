@@ -69,6 +69,8 @@ deleted (the old file is in git history).
   the avatar or the name) has Profile, General and Permissions.
 - Remote Control (2026-12-10): a chat running in the desktop app can be watched and driven from the phone app.
 - Up to 50 chats per person.
+- **No mods (2026-12-15):** the owner doesn't want plugins that change how the app itself looks or behaves ("I don't
+  like it"). A deliberate difference from Claude Code; a plugin's mod part is ignored.
 - Code changes are done by background helper agents, so the owner can keep chatting.
 - Changes are shown in the Changes pane only: no white "CHANGES +N" box under a turn in the chat.
 
