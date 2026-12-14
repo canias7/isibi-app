@@ -9,6 +9,36 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-14: A file read outside the folder is no longer called "deleted or moved"
+
+You approved this fix from the tool audit (its third red finding).
+
+- **What was wrong.** After Coder read (or wrote, or edited) any file outside the chat's folder, the result of the very
+  next command ended with a note saying that command had "deleted or moved" the file. It had not: the file was
+  untouched. Coder then forgot it had read the file, so the next edit of it was refused with "File has not been read
+  yet".
+- **Why.** After each command Coder checks the files it has read, to see which changed. For each one it first asked its
+  ordinary "is this path in the folder" check, and that check says no to every path outside the folder. The "no" was
+  taken to mean "the file is gone".
+- **Now.** Whether a file is still there is asked of the disk itself. A file that is still there and unchanged gives
+  no note, wherever it is, and stays "read": the next edit is made. This holds for a full path, a short path, `~`, a
+  path through a link, a file in an added working folder, and a file Coder made itself.
+- **Real changes are still said, truthfully.** A file that really changed gets the note with its name, and after the
+  round Coder is shown the changed lines, once (this already existed for files in the folder; it now works for files
+  outside too). The file stays "read". A file that is really deleted or moved is said to be, and only then is its
+  "read" mark dropped.
+- **The note's words changed, to match Claude Code.** It said "This command changed 1 file you read before". It now
+  says "1 file you read before changed while this command ran (another program's change can be among them)", because
+  another program can change a file while a command runs (Claude Code 2.1.293: the files "changed while the command
+  ran, which can include writes by other processes"). This note is only for the AI; nothing on the page changes.
+- **One careful case.** If a link outside the folder is pointed at a different file, Coder is told the file changed but
+  is not shown the new file's lines, and must read it again before editing.
+- **Tests.** A new file, `coder/test/stale-note-1214.test.mjs`: 6 tests, through the real file tools and through the
+  real local runner with a pretend model (no AI call). Before the fix 5 of the 6 failed; the sixth checks that files
+  inside the folder behave as before. Five lines in the older tests were updated to the new words.
+- **Not done, for you to decide.** Not tried live in the desktop app with Grok, not merged, not deployed. Claude
+  Code's exact new wording of this note is not in its docs, so Coder's words follow the changelog's description.
+
 ## 2026-12-13: Deploys made faster and less flaky
 
 You approved making deploys faster. A deploy took about 17 minutes, 16 of them the tests on one machine, and more than
