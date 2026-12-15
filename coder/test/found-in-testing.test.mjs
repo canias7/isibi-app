@@ -1492,7 +1492,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   assert.match(page, /<a class="dc-open" href="\/">Open Coder<\/a>/);
   const ids = new Set([...page.matchAll(/ id="([a-z-]+)"/g)].map((m) => m[1]));
   const links = [...page.matchAll(/href="#([a-z-]+)"/g)].map((m) => m[1]);
-  assert.equal(links.length, 58); // (+6 for "Your other chats" and its five parts, 2026-12-14; +5 for "Scheduled tasks" and its four parts, 2026-12-15; +5 for "Output styles" and its parts, 2026-12-15)
+  assert.equal(links.length, 59); // (+1 for "Two chats side by side", 2026-12-15; +6 for "Your other chats" and its five parts, 2026-12-14; +5 for "Scheduled tasks" and its four parts, 2026-12-15; +5 for "Output styles" and its parts, 2026-12-15)
   for (const id of links) assert.ok(ids.has(id), "#" + id + " goes to a part that is there");
   assert.match(css, /@media \(max-width: 760px\)/, "a phone layout");
   // The numbers, from the code itself.

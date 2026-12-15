@@ -72,6 +72,12 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .gf-or { color: #737c8c }
 .gf-or::before, .gf-or::after { background: #363532 }
 .gf-small { color: #737c8c }
+.gf-shell.gf-split > #gfSplit { border-left: 1px solid #4e4b46; background: #2b2a27 }
+#gfSplit .gf-splitframe { background: #2b2a27 }
+.gf-chatctx { background: #252525; border: 1px solid #53514c; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
+.gf-chatctx-item { color: #ecebeb }
+.gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #32302e }
+.gf-chatctx-arrow { color: #8d887f }
 .cd { background: #2b2a27; color: #ebedef }
 .cd-head { border-bottom: 1px solid #494642 }
 .cd-branch { color: #8a919d }

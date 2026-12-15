@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Split view (two chats side by side)
+
+Built the way the reference desktop app does it. On the branch `helper-split-1215`; not deployed, not merged.
+- **Opening it:** in the desktop app, right-click a chat in the sidebar, Open in, Split view. Or hold Alt (Option on a
+  Mac) and click the chat. It opens on the right, beside the chat you had open.
+- **Focus:** the side you opened or clicked last has focus; the other side is dimmed. Click in a side to focus it. A chat
+  clicked in the sidebar opens in the focused side. Clicking a chat that is already showing on the other side just moves
+  focus there, so a chat never shows twice.
+- **Closing:** Ctrl+Alt+W (Cmd+Ctrl+W on a Mac) takes the focused chat out of split view; the other chat fills the window.
+- **Both run at once:** each side is a whole chat (its own box, mode menu, cards, Stop). The right side is the app's own
+  page loaded beside the first one, so nothing about a single chat changed. When a chat that is working in the background
+  is opened on the other side, that side takes over following it, so its steps are never shown or saved twice.
+- **Not offered** on a window narrower than 1000 pixels or on the phone; narrowing the window closes the right side.
+- **Left out:** asking Coder in a chat to "open auth-fix in split view". It needs a new Coder tool (with its Permissions
+  row, the desktop app and the agent), so it is better as its own change. Say if you want it.
+- Small limits for now: Remote Control's switch and the Browser pane's dev-server list work best on the left side; the
+  right side has no Remote Control pill.
+- Screenshots: the right-click menu, and two chats with the left one dimmed.
+- Tests: `coder/test/splitview-1215.test.mjs` (menu, Alt+click, focus and dimming, sidebar clicks, the close key, two
+  chats running at once, taking over a background turn, narrow windows, the /pane page's headers).
 ## 2026-12-15: Questions with several answers use round circles, like the single-answer card
 
 You sent the single-answer card and said "bro like this". So a question where you can pick more than one answer now

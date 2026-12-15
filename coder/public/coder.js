@@ -4,6 +4,25 @@
 // (`window.CoderView.mount`). Served by Coder's own Worker, same address.
 (function () {
   'use strict';
+  // SPLIT VIEW'S SECOND PANE (owner, 2026-12-15: two chats side by side, the reference app's desktop way). The second chat runs
+  // in its own copy of this page, in a frame at /pane beside the first (split view's code is in makeView, "SPLIT VIEW"). A
+  // frame never gets the desktop app's bridge (preload.js), so the pane uses the window's own, without what only the window
+  // does once (wakes, scheduled runs, Remote Control, updates, the security key) and with the Browser pane placed where the
+  // frame is. Only at /pane, only inside a page of the same address.
+  const PANE = (() => { try { return typeof window !== 'undefined' && location.pathname === '/pane' && window.parent !== window && window.parent.location.origin === location.origin; } catch (e) { return false; } })();
+  if (PANE) {
+    document.documentElement.classList.add('gf-pane');
+    try {
+      const D = window.parent.gofartherDesktop;
+      if (D && !window.gofartherDesktop) {
+        const at = () => { const f = window.frameElement; const r = f ? f.getBoundingClientRect() : { left: 0, top: 0 }; return r; };
+        const local = D.local ? { ...D.local, onWake: undefined } : undefined;
+        const scheduled = D.scheduled ? { ...D.scheduled, onRun: undefined, ready: undefined } : undefined;
+        const desk = D.desk ? { ...D.desk, paneBounds: (o) => { const r = at(); return D.desk.paneBounds(o && o.folder ? { ...o, x: (Number(o.x) || 0) + r.left, y: (Number(o.y) || 0) + r.top } : o); } } : undefined;
+        window.gofartherDesktop = { ...D, local, scheduled, desk, route: undefined, securityKey: undefined, update: undefined, whatsNew: undefined, remote: undefined };
+      }
+    } catch (e) { /* the pane works as a page alone */ }
+  }
   // ONE SCREEN, TWO AGENTS (owner, 2026-11-09): Coder's chat, and Gloopy's in its own tab, drawn by the same code (each
   // with its own state), so the two look and work alike. KIND is 'coder' or 'gloopy'; the code inside keeps its indent.
   // GLOOPY NEEDS YOU (the docs, 2026-11-10; Grok Bot's sidebar shows "Needs attention" for a question, approval or
@@ -545,6 +564,8 @@
     // (A PAGE OPENED WHILE THE APP WAS STILL LOADING STAYS OPEN, 2026-12-05: the sidebar's buttons work from the first moment
     // since 2026-12-04, and Pages, Schedule or Settings clicked before the chats had loaded was closed again here, by the
     // first chat opening by itself. The chat still opens, under the page.)
+    // (Split view's second pane: the chat it was opened for, listed or not.)
+    if (PANE && want) return openProject(want);
     S.keepPageOnce = !!PAGE.cur;
     if (want && S.projects.some((x) => x.id === want)) return openProject(want);
     { const first = S.projects.find((x) => !x.empty && !x.archived); if (first) return openProject(first.id); }
@@ -3187,6 +3208,8 @@
   function stopDesktopWatch() { if (S.deskWatch) clearInterval(S.deskWatch); S.deskWatch = 0; }
   async function startDesktopWatch() {
     stopDesktopWatch();
+    // (Split view's second pane leaves these to the window's page: shown once, not twice.)
+    if (PANE) return;
     if (!DESKTOP_APP || !('Notification' in window) || Notification.permission !== 'granted' || !localNotifyOn()) return;
     if (!S.pushInfo) { const r = await call('/push'); if (r.status === 200) S.pushInfo = r.data; }
     let seen = S.projects.slice();
@@ -3482,6 +3505,8 @@
     stopPoll();
     keepDraft(S, id);
     sureCloseAll();
+    // (SPLIT VIEW, 2026-12-15: a chat already showing in the other pane gets that pane's focus instead: splitElsewhere.)
+    if (!GLOOPY && splitElsewhere(id)) return;
     // (A message of another local chat still on its way to its runner: its send no longer touches the screen. 2026-12-13, localSend.)
     for (const [k, m] of LT_SENDING) if (k !== id) m.away = true;
     // (THE SIDE PANEL'S BRANCH, 2026-12-11: a chat showed the last chat's branch. Another chat's changes are dropped here.)
@@ -3494,6 +3519,9 @@
     stopBgWatch(); stopBgOut(); S.bgOut = null; S.bgUntold = 0;
     S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
+    // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
+    // (Only when split view is on: a single chat opens exactly as before.)
+    if (!GLOOPY && splitPeer()) { await splitTake(id); if (seq !== S.openSeq) return; }
     const r = await call('/projects/' + encodeURIComponent(id));
     // (Another chat was clicked meanwhile: this late answer is dropped, so a quick switch never shows the chat clicked before.
     // The frontend audit of 2026-11-24.)
@@ -6692,6 +6720,8 @@
     const sideSet = (el, h) => { if (el._gfHtml === h && el.isConnected) return false; el.innerHTML = h; el._gfHtml = h; return true; };
     const toolsNew = sideSet(sd.tools, toolsHTML);
     const cur = S.project && S.phase === 'chat' ? S.project.id : '';
+    // (SPLIT VIEW: the second pane's chat is marked too, and the chats whose turns it follows show working. 2026-12-15.)
+    const spl = GLOOPY ? null : splitSideInfo();
     // ARCHIVED CHATS (round 6, 2026-11-21; the reference app on the web: an archived session leaves the list and can be shown and
     // restored): the row's ⋯ menu archives; "Archived (N)" at the end of Recents shows them, each with Unarchive.
     // WHICH KIND OF CHAT (owner, 2026-12-10: "ADD ON THE SIDE WHICH ON A FOLDER WHICH ONE ON GITHUB"): a small grey GitHub or folder
@@ -6717,9 +6747,9 @@
   const whereIcon = (x) => { const k = rowKind(x), gh = !!k && k.kind === 'github'; return '<span class="gf-where gf-where-' + (gh ? 'github' : 'folder') + '" aria-hidden="true">' + (gh ? GH_MARK(14) : KIND_FOLDER) + '</span>'; };
   const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
   const row = (x) =>
-      '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' + whereIcon(x) +
+      '<div class="gf-item' + (x.id === cur || (spl && x.id === spl.shown) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' + whereIcon(x) +
         (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + '</span>') +
-        (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
+        (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
@@ -6752,8 +6782,8 @@
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
     on(sd.recents, '#cdSideListRetry', 'click', () => { projectsRetry(); });
     for (const box of [sd.recents, pinBox].filter(Boolean)) {
-      on(box, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-item-in') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
-      on(box, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('.gf-item-in')) openProject(e.currentTarget.dataset.chat); });
+      on(box, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-item-in') || e.currentTarget.classList.contains('is-removing')) return; if (GLOOPY) openProject(e.currentTarget.dataset.chat); else sideRowOpen(e, e.currentTarget.dataset.chat); });
+      on(box, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('.gf-item-in')) { if (GLOOPY) openProject(e.currentTarget.dataset.chat); else sideRowOpen(e, e.currentTarget.dataset.chat); } });
       on(box, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
       on(box, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
       on(box, '[data-pin]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.pin; S.rowMenu = ''; setPinned(id, !isPinned(id)); drawSide(); });
@@ -13063,6 +13093,8 @@
   function mentionQuery(text) { return (String(text || '').match(MENTION_RES_RE) || []).slice(0, 5).join(' '); }
   function withMentions(text, mq, got) { return String(text) + String(got).slice(mq.length); }
   async function ltBgTurn(id, o) {
+    // (Split view: a chat the other pane shows or follows gets its turn there. splitBgPeer.)
+    { const peer = splitBgPeer(id); if (peer) return peer.bgTurn(id, o || {}); }
     // (A chat still saving its last turn is woken once that is done: live test 2026-12-11, a reply from another chat
     // came while the turn that sent the message was ending, and its wake was dropped.)
     if (DESKTOP_LOCAL && id && o && o.wake && LT_ENDING.has(id)) { try { await LT_ENDING.get(id); } catch (er) { /* ended */ } }
@@ -13617,7 +13649,7 @@
       }
     } finally { GHA.polling = false; }
   }
-  if (!GLOOPY && DESKTOP_LOCAL) setInterval(() => { ghaLoad().then(ghaPollTick).catch(() => {}); }, GHA_POLL_MS);
+  if (!GLOOPY && DESKTOP_LOCAL) setInterval(() => { if (PANE) return; ghaLoad().then(ghaPollTick).catch(() => {}); }, GHA_POLL_MS);
   // CODE REVIEW AND AUTO-FIX, PER REPOSITORY (owner, 2026-12-11; src/coder-ghlocal.mjs /gh-auto/review and /gh-auto/autofix-repo).
   // Code review: a pull request opened or pushed to is reviewed on this computer while the desktop app is open; findings are
   // posted as comments, never an approval or a block. Auto-fix: a failing check or your review comments on a pull request are
@@ -15325,7 +15357,7 @@
     const root = S.root;
     if (!root || !root.isConnected) return;
     // (The terminal and Browser panes follow the chat that is drawn: desk panes, 2026-12-03.)
-    if (DESKTOP_DESK && S.desk) setTimeout(deskAfterDraw, 0);
+    if (DESKTOP_DESK && S.desk) setTimeout(deskAfterDraw, 0); if (PANE && !GLOOPY) splitNotify();
     menuClosers();
     // CODER'S LOGO TYPES WHILE CODER WORKS (the owner, 2026-11-14: "like if it's actually typing"): while its open chat runs.
     if (!GLOOPY && window.coderLogo) window.coderLogo.busy(S.phase === 'chat' && S.running);
@@ -16480,6 +16512,191 @@
     R[h]();
     return true;
   }
+  // ── SPLIT VIEW (owner, 2026-12-15; the reference app's desktop docs, "Work in parallel with sessions") ─────────────────────
+  // Two chats side by side, in the desktop app on a wide window: Alt+click (Option+click on a Mac) a chat in the sidebar, or
+  // right-click it, Open in, Split view. The chat on the left is this page's; the one on the right runs in its own copy of the
+  // page (/pane, a frame beside it: see PANE at the top), so each pane is a whole chat with its own box, menus, cards and turn,
+  // and both can run at once. The pane opened or clicked last has focus and the other is dimmed; a chat clicked in the sidebar
+  // opens in the focused pane (a chat already showing in the other pane gives that pane focus instead, so no chat is ever on
+  // screen twice). Ctrl+Alt+W (Cmd+Ctrl+W on a Mac) takes the focused chat out of split view. A chat's running turn is followed
+  // by one page at a time: the page that opens it takes it over from the other (splitTake, as after a reload: localAttach).
+  const SPLIT_MIN_W = 1000;
+  const splitWait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const splitOffered = () => !GLOOPY && !PANE && !!DESKTOP_LOCAL && !IN_PHONE_APP && typeof window !== 'undefined' && window.innerWidth >= SPLIT_MIN_W;
+  /** The other pane's page (its view.split), or null when there is none. */
+  function splitPeer() {
+    try {
+      if (PANE) { const v = window.parent.CoderView; return v && v.split && v.split.on() ? v.split : null; }
+      const f = S.split && S.split.frame, v = f && f.contentWindow && f.contentWindow.CoderView;
+      return v && v.split ? v.split : null;
+    } catch (e) { return null; }
+  }
+  const splitShows = () => (S.phase === 'chat' && S.project ? String(S.project.id || '') : '');
+  const splitSettling = (id) => LT_SENDING.has(id) || LT_ENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id));
+  /** Before this page shows or runs chat `id`: the other page lets go of its turn (after its message is sent or its end saved). */
+  async function splitTake(id) {
+    const peer = splitPeer(); if (!peer || !id) return;
+    for (let i = 0; i < 300; i++) { let busy = false; try { busy = peer.settling(id); } catch (e) { /* gone */ } if (!busy) break; await splitWait(100); }
+    try { await peer.release(id); } catch (e) { /* gone */ }
+  }
+  /** This page lets go of chat `id`'s running turn: the page taking it over follows it from the runner, as after a reload. */
+  async function splitRelease(id) {
+    const run = LT.get(id); if (!run) return;
+    for (let i = 0; i < 30 && run.saving; i++) await splitWait(100);
+    if (LT.get(id) !== run) return;
+    clearTimeout(run.timer); LT.delete(id);
+    if (!PANE) drawSide();
+  }
+  /** Chat `id` is on screen in the other pane: that pane gets focus, and this page does not open it. */
+  function splitElsewhere(id) {
+    const peer = splitPeer(); if (!peer || !id) return false;
+    let shown = ''; try { shown = peer.shows(); } catch (e) { /* gone */ }
+    if (shown !== id) return false;
+    if (PANE) { try { window.parent.CoderView.split.focus('left'); } catch (e) { /* gone */ } } else splitFocus('right');
+    return true;
+  }
+  /** A turn for a chat that the other pane shows or follows goes to that pane (a wake, a scheduled or queued message). */
+  function splitBgPeer(id) {
+    const peer = splitPeer(); if (!peer || !id) return null;
+    try { return peer.shows() === id || peer.holds(id) ? peer : null; } catch (e) { return null; }
+  }
+  async function splitBgTurn(id, o) {
+    o = o || {};
+    if (S.project && S.project.id === id && S.phase === 'chat') {
+      if (o.wake) { await localWake(id); return true; }
+      return o.text ? ghaSendIn(id, o.text) : false;
+    }
+    return ltBgTurn(id, o);
+  }
+  function splitPaint() {
+    const sp = S.split, shell = S.root && S.root.parentNode;
+    if (!shell || !shell.classList) return;
+    shell.classList.toggle('gf-split', !!sp);
+    shell.classList.toggle('gf-split-l', !!sp && sp.focus === 'left');
+    shell.classList.toggle('gf-split-r', !!sp && sp.focus === 'right');
+    if (sp) sp.wrap.setAttribute('aria-label', 'Second chat' + (sp.focus === 'right' ? ' (focused)' : ''));
+  }
+  function splitFocus(side) {
+    if (!S.split || (side !== 'left' && side !== 'right')) return;
+    if (S.split.focus !== side) { S.split.focus = side; splitPaint(); }
+  }
+  /** Open chat `id` beside the one on screen (Alt+click, Open in › Split view), or in the second pane when split view is on. */
+  function splitOpen(id) {
+    if (!id) return;
+    if (!splitOffered()) return openProject(id);
+    if (id === splitShows()) return splitFocus('left');
+    if (S.split) { splitFocus('right'); const peer = splitPeer(); if (peer) peer.open(id); return; }
+    const wrap = document.createElement('section');
+    wrap.className = 'gf-splitpane'; wrap.id = 'gfSplit'; wrap.setAttribute('role', 'region');
+    const frame = document.createElement('iframe');
+    frame.className = 'gf-splitframe'; frame.title = 'Second chat';
+    frame.src = '/pane?chat=' + encodeURIComponent(id);
+    wrap.append(frame);
+    S.root.after(wrap);
+    S.split = { id, focus: 'right', wrap, frame };
+    // (Clicking in the second pane gives it focus: its page says so, splitPaneWire; a click on the frame's edge too.)
+    wrap.addEventListener('mousedown', () => splitFocus('right'));
+    splitPaint(); drawSide();
+    frame.addEventListener('load', () => { try { frame.focus(); } catch (e) { /* none */ } }, { once: true });
+  }
+  /** Ctrl+Alt+W / Cmd+Ctrl+W: the focused chat leaves split view; the other stays, alone, in the main pane. */
+  async function splitClose() {
+    const sp = S.split; if (!sp || sp.closing) return;
+    sp.closing = true;
+    const peer = splitPeer();
+    let other = '', held = [];
+    try { other = sp.focus === 'left' && peer ? peer.shows() : ''; held = peer ? peer.held() : []; } catch (e) { /* gone */ }
+    // (The pane's messages on their way and turns' ends being saved finish first; its running turns come over to this page.)
+    for (let i = 0; i < 100 && peer; i++) { let b = false; try { b = held.some((x) => peer.settling(x)) || peer.settlingAny(); } catch (e) { /* gone */ } if (!b) break; await splitWait(100); }
+    try { held = peer ? peer.held() : []; for (const x of held) await peer.release(x); } catch (e) { /* gone */ }
+    if (S.split !== sp) return;
+    S.split = null;
+    sp.wrap.remove();
+    splitPaint(); drawSide();
+    for (const x of held) if (x !== other) splitAdopt(x).catch(() => {});
+    if (other && other !== splitShows()) openProject(other);
+  }
+  /** A turn the closed pane was following, followed here now (it is not on screen): as a reload takes one up. */
+  async function splitAdopt(id) {
+    if (!DESKTOP_LOCAL || LT.has(id) || ltOn(id)) return;
+    const g = await call('/projects/' + encodeURIComponent(id));
+    if (g.status !== 200 || !g.data || !g.data.project || LT.has(id) || ltOn(id)) return;
+    const keys = new Set((Array.isArray(g.data.events) ? g.data.events : []).map(evKey).filter(Boolean));
+    ltStart(g.data.project, '', { keys, msgs: Array.isArray(g.data.messages) ? g.data.messages : [] });
+    drawSide();
+  }
+  const splitKeyHit = (e) => {
+    const mac = /Mac/.test(navigator.platform || '');
+    const w = e.code === 'KeyW' || String(e.key).toLowerCase() === 'w';
+    return w && !e.shiftKey && (mac ? e.metaKey && e.ctrlKey && !e.altKey : e.ctrlKey && e.altKey && !e.metaKey);
+  };
+  // THE SIDEBAR'S CHAT ROW: Alt+click opens it beside; a plain click opens it in the focused pane.
+  function sideRowOpen(e, id) {
+    if (e && e.altKey && splitOffered()) { e.preventDefault(); return splitOpen(id); }
+    if (S.split && S.split.focus === 'right') { const peer = splitPeer(); if (peer) { peer.open(id); return; } }
+    openProject(id);
+  }
+  // THE ROW'S RIGHT-CLICK MENU: Open in › Split view (only where split view is offered).
+  function chatCtxClose() { const m = document.getElementById('gfChatCtx'); if (m) m.remove(); }
+  function chatCtxShow(id, x, y) {
+    chatCtxClose();
+    const m = document.createElement('div');
+    m.className = 'gf-chatctx'; m.id = 'gfChatCtx'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Chat');
+    m.innerHTML = '<button type="button" role="menuitem" class="gf-chatctx-item" data-ctx-openin aria-haspopup="menu" aria-expanded="false">Open in<span class="gf-chatctx-arrow" aria-hidden="true">›</span></button>' +
+      '<div class="gf-chatctx gf-chatctx-sub" role="menu" aria-label="Open in" hidden><button type="button" role="menuitem" class="gf-chatctx-item" data-ctx-split>Split view</button></div>';
+    document.body.append(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';
+    m.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
+    const open = m.querySelector('[data-ctx-openin]'), sub = m.querySelector('.gf-chatctx-sub');
+    const showSub = () => { sub.hidden = false; open.setAttribute('aria-expanded', 'true'); };
+    open.addEventListener('mouseenter', showSub);
+    open.addEventListener('click', (e) => { e.stopPropagation(); showSub(); const b = sub.querySelector('button'); if (b) b.focus(); });
+    open.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showSub(); sub.querySelector('button').focus(); } });
+    sub.querySelector('[data-ctx-split]').addEventListener('click', (e) => { e.stopPropagation(); chatCtxClose(); splitOpen(id); });
+    open.focus();
+  }
+  function splitInit() {
+    if (GLOOPY || S.splitInit) return;
+    S.splitInit = true;
+    if (PANE) {
+      // (This page is the second pane: a click or a key in it gives it focus; the close key goes to the window's page.)
+      const parentSplit = () => { try { const v = window.parent.CoderView; return v && v.split; } catch (e) { return null; } };
+      const mine = () => { const s = parentSplit(); if (s) s.focus('right'); };
+      document.addEventListener('mousedown', mine, true);
+      document.addEventListener('focusin', mine, true);
+      document.addEventListener('keydown', (e) => { if (!splitKeyHit(e)) return; e.preventDefault(); const s = parentSplit(); if (s) { s.focus('right'); s.close(); } }, true);
+      return;
+    }
+    if (S.root) S.root.addEventListener('mousedown', () => splitFocus('left'), true);
+    document.addEventListener('focusin', (e) => { if (S.split && S.root && e.target && S.root.contains(e.target)) splitFocus('left'); }, true);
+    document.addEventListener('keydown', (e) => { if (S.split && splitKeyHit(e)) { e.preventDefault(); splitClose(); } }, true);
+    document.addEventListener('contextmenu', (e) => {
+      const row = e.target && e.target.closest ? e.target.closest('.gf-item[data-chat]') : null;
+      if (!row || !splitOffered() || row.classList.contains('is-removing') || row.classList.contains('is-archived')) return chatCtxClose();
+      e.preventDefault(); chatCtxShow(row.dataset.chat, e.clientX, e.clientY);
+    });
+    document.addEventListener('mousedown', (e) => { if (!(e.target && e.target.closest && e.target.closest('#gfChatCtx'))) chatCtxClose(); }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('gfChatCtx')) { e.preventDefault(); e.stopPropagation(); chatCtxClose(); } }, true);
+    window.addEventListener('blur', chatCtxClose);
+    // (Narrower than split view allows, or the phone's width: the second pane's chat leaves split view.)
+    window.addEventListener('resize', () => { chatCtxClose(); if (S.split && window.innerWidth < SPLIT_MIN_W) { splitFocus('right'); splitClose(); } });
+  }
+  // (The second pane tells the window's page when its chat or its work changes: the sidebar marks it.)
+  let splitSaid = '';
+  function splitNotify() {
+    if (!PANE) return;
+    const k = splitShows() + '|' + !!S.running + '|' + [...LT.keys()].join(',');
+    if (k === splitSaid) return;
+    splitSaid = k;
+    setTimeout(() => { try { const v = window.parent.CoderView; if (v && v.split) v.split.changed(); } catch (e) { /* none */ } }, 0);
+  }
+  /** For the sidebar's rows: the chat in the second pane and the chats whose turns it follows. */
+  function splitSideInfo() {
+    if (PANE || !S.split) return null;
+    const peer = splitPeer();
+    try { return peer ? { shown: peer.shows(), running: peer.running(), held: new Set(peer.held()) } : { shown: S.split.id, running: false, held: new Set() }; } catch (e) { return null; }
+  }
   // ── THE HOOK chat.js CALLS ────────────────────────────────────────────────
   const view = {
     mount(el, side) {
@@ -16489,6 +16706,7 @@
       if (first && !GLOOPY && DESKTOP_NEWS) setTimeout(newsOnLaunch, 700);
       if (side) S.side = side;
       pressRepair();
+      if (!GLOOPY) splitInit();
       if (!S.pick) S.pick = { model: MODELS[0].id, effort: MODELS[0].effort };
       if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu || S.mddOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; S.mddOpen = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.ctxOpen || S.mddOpen)) { S.ctxOpen = false; S.mddOpen = ''; draw(); } }); }
       // Escape closes a file's preview (the audit, 2026-11-10).
@@ -16566,6 +16784,22 @@
       return on;
     },
     // For tests and screenshots only.
+    // SPLIT VIEW between the window's page and the second pane's (each page asks the other through this).
+    split: {
+      on: () => !GLOOPY && !PANE && !!S.split,
+      shows: () => splitShows(),
+      running: () => !!S.running,
+      held: () => [...LT.keys()],
+      holds: (id) => LT.has(id) || splitSettling(id),
+      settling: (id) => splitSettling(id),
+      settlingAny: () => LT_SENDING.size > 0 || LT_ENDING.size > 0,
+      release: (id) => splitRelease(id),
+      open: (id) => openProject(id),
+      bgTurn: (id, o) => splitBgTurn(id, o),
+      focus: (side) => splitFocus(side),
+      close: () => splitClose(),
+      changed: () => { if (!PANE) drawSide(); },
+    },
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
