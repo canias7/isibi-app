@@ -46,8 +46,8 @@ export const PAGE_FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-
 export function pageWrapperHtml() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer">' +
     '<title>Page · Go Farther</title><link rel="icon" href="/icons/icon-192.png"><script src="/page-frame.js"></script>' +
-    '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff}' +
-    '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e}}' +
+    '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff;--sw:#d9d5ce}' +
+    '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e;--sw:#6f6c66}}' +
     'html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
     'body{display:flex;flex-direction:column}' +
     'html.pv-in .pv-bar{display:none!important}' +
@@ -91,6 +91,10 @@ export function pageWrapperHtml() {
     '.gfs-main{flex:1;min-width:0;display:flex;flex-direction:column}.gfs-main span{font-size:12px;color:var(--soft);overflow:hidden;text-overflow:ellipsis}' +
     '.gfs-rm{font-size:12px;padding:3px 8px}.gfs-pub{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}' +
     '.gfs-foot{display:flex;justify-content:flex-end;gap:8px}' +
+    // (Switches, never tick boxes, owner 2026-12-15: the share box's on/off settings are sliding toggles, in the page's colours.)
+    'input.cd-switch{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:36px;height:20px;margin:0;border-radius:10px;background:var(--sw);cursor:pointer;transition:background .15s}' +
+    'input.cd-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .15s}' +
+    'input.cd-switch:checked{background:var(--ink)}input.cd-switch:checked::after{left:18px;background:var(--bg)}input.cd-switch:focus-visible{outline:2px solid #1680f3;outline-offset:2px}' +
     '.gfs-invites{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.gfs-inv-make,.gfs-inv{display:flex;gap:6px;align-items:center}.gfs-inv-url{font-size:12px}.gfs-inv-role{font-size:12px;color:var(--soft);white-space:nowrap}' +
     '@media (max-width:700px){.pv-body{flex-direction:column}.pv-side{width:auto;border-left:0;border-top:1px solid var(--line);max-height:55vh}}' +
     '</style></head><body>' +
@@ -108,8 +112,8 @@ export const INVITE_PATH = /^\/invite\/([A-Za-z0-9]{22})\/?$/;
 export function inviteHtml() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer">' +
     '<title>Invite · Go Farther</title><link rel="icon" href="/icons/icon-192.png">' +
-    '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff}' +
-    '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e}}' +
+    '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff;--sw:#d9d5ce}' +
+    '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e;--sw:#6f6c66}}' +
     'html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
     '.pv-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bar);border-bottom:1px solid var(--line);min-height:28px}' +
     '.pv-home{color:var(--ink);text-decoration:none;font-weight:700}' +

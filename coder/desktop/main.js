@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, screen } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen } = require("electron");
 const { windowBounds } = require("./window-state");
 const os = require("node:os");
 const fs = require("node:fs");
@@ -22,6 +22,7 @@ const { makeDesk } = require("./desk");
 const { makeDeskFiles } = require("./desk-files.js");
 const { makePane } = require("./browser-pane");
 const { makeScheduled } = require("./scheduled");
+const { makeAwake } = require("./awake");
 const { makeMemory } = require("./memory");
 const { bundledRipgrep } = require("./ripgrep");
 const { bundledTools } = require("./tool-path");
@@ -107,6 +108,15 @@ ipcMain.handle("route:status", allowed(() => route.status()));
 // chose "Use my security key": your key, plugged into this computer, signs that very request for that page's site only.
 const keys = makeKeys({ BrowserWindow, session, parent: () => win });
 ipcMain.handle("key:get", allowed((o) => keys.get(o)));
+// WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): the card once after the app's own version went up (app.getVersion(),
+// never the agent's over-the-air version), saved as seen when the page shows it; every bundled version's notes for
+// "See all updates" and /changelog.
+const { makeWhatsNew, NOTES_DIR } = require("./whats-new");
+let whatsNewCtl = null;
+const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.join(app.getPath("userData"), "whats-new.json"), version: app.getVersion(), dir: NOTES_DIR }));
+ipcMain.handle("news:pending", allowed(() => whatsNew().pending()));
+ipcMain.handle("news:shown", allowed(() => whatsNew().shown()));
+ipcMain.handle("news:all", allowed(() => whatsNew().all()));
 // LOCAL MODE, PHASE 1 (2026-11-30; folders.js, docs/local-mode-plan.md): the page learns it is in the app and on which
 // computer, lists the folders you chose here, opens the system's folder dialog, and marks a chosen folder trusted. Nothing
 // runs in a folder yet (phase 2).
@@ -195,7 +205,7 @@ app.on("before-quit", (e) => {
 
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), onSched: (o) => sc().fromChat(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
 let envStore = null;
@@ -314,7 +324,7 @@ ipcMain.handle("desk:paneFile", allowed((o) => { const f = String((o && o.folder
 ipcMain.handle("desk:paneClear", allowed(() => pane().clearData()));
 // A NOTIFICATION CLICKED: the window comes to the front (the page opens the chat).
 ipcMain.handle("desk:focus", allowed(() => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } return true; }));
-app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });
+app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if (awakeCtl) awakeCtl.stop(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });
 // LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): checked every minute while the app is open, from when the page is ready
 // to start runs; again when the computer wakes (missed runs). A due run goes to gofarther.dev's own page, which starts it as
 // a new local chat.
@@ -324,6 +334,8 @@ const sc = () => sched || (sched = makeScheduled({
   dataFile: path.join(app.getPath("userData"), "scheduled-tasks.json"), home: os.homedir(), isTrusted: (f) => fold().isTrusted(f),
   deliver: (run) => { if (!schedPage()) return false; win.webContents.send("sched:due", run); return true; },
   notify: (title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); },
+  // (A task made, changed or removed, from the page or a chat: the open Schedule page reads them again. 2026-12-15.)
+  changed: () => { if (schedPage()) win.webContents.send("sched:changed", {}); },
 }));
 ipcMain.handle("sched:list", allowed(() => sc().list()));
 ipcMain.handle("sched:create", allowed((o) => sc().create(o || {})));
@@ -336,6 +348,15 @@ ipcMain.handle("sched:failed", allowed((o) => sc().failed(String((o && o.id) || 
 ipcMain.handle("sched:needs", allowed((o) => sc().needs(String((o && o.id) || ""), String((o && o.why) || ""))));
 ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""))));
 ipcMain.handle("sched:ready", allowed(() => { sc().start(); return true; }));
+// (A task's Worktree switch, its "Always allowed" list: 2026-12-15, scheduled.js.)
+ipcMain.handle("sched:git", allowed((f) => sc().isGit(String(f || ""))));
+ipcMain.handle("sched:allow", allowed((o) => sc().allow(String((o && o.name) || ""), String((o && o.rule) || ""))));
+ipcMain.handle("sched:revoke", allowed((o) => sc().revoke(String((o && o.name) || ""), String((o && o.rule) || ""))));
+// KEEP COMPUTER AWAKE (2026-12-15; awake.js): Settings, General, Desktop app. Held from the start when it is on.
+let awakeCtl = null;
+const awake = () => awakeCtl || (awakeCtl = makeAwake({ file: path.join(app.getPath("userData"), "keep-awake.json"), blocker: powerSaveBlocker }));
+ipcMain.handle("awake:get", allowed(() => awake().get()));
+ipcMain.handle("awake:set", allowed((on) => awake().set(on === true)));
 // (A GitHub event from the Worker's queue, 2026-12-10: the GitHub-event tasks it names start, scheduled.js fireEvent.)
 ipcMain.handle("sched:event", allowed((o) => sc().fireEvent(o || {})));
 // AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page
@@ -365,6 +386,7 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   if (upd()) upd().start();
+  awake();
   // (The computer woke: each task's missed runs are looked for, scheduled.js.)
   powerMonitor.on("resume", () => { if (sched) sched.woke(); });
   app.on("activate", () => { if (!win) createWindow(); });

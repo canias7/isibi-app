@@ -146,7 +146,7 @@ test("LE4 the page: Permission rules and \"Always allow\" use the local chat's f
   assert.match(PAGE, /call\('\/permissions\?' \+ \(isLocal \? 'chat=' \+ encodeURIComponent\(who\.chat\) : 'repo=' \+ encodeURIComponent\(repo\)\)\)/);
   // (Each rule is saved when its card is clicked, one request after the other: test/auditfix-1204.test.mjs AX1-AX3 send
   // three in one turn, on the server, in the real runner and in a browser. This test only read the page's text, 2026-12-04.)
-  assert.match(PAGE, /if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(run\.id, 'allow', e\.rule\);/);
+  assert.match(PAGE, /if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveRuleOf\(run\.id, e\.rule\);/); // (saveRuleOf, 2026-12-15: sched-1215)
   assert.match(PAGE, /ruleChain = ruleChain\.then\(\(\) => call\('\/permissions', \{ method: 'POST', body: JSON\.stringify\(\{ chat, kind, add: rule \}\) \}\)\)/);
   assert.equal(/slice\(0, 20\)\) call\('\/permissions'/.test(PAGE), false, "no rule is sent beside another any more");
   assert.equal(PAGE.includes("permission rules are kept for each repository"), false);

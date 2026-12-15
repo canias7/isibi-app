@@ -215,7 +215,7 @@ test("LB4+LB6 through the runner to Coder's Worker (its real handler): a local c
   assert.match(r.reply(5), /No such tool available: send_user_file/);
   // The wiring: the runner gives the service its own caller, with the sign-in it renews in place.
   assert.match(src("container/coder-local.mjs"), /localServer: envCaller\(via, fetchFn\)/);
-  assert.match(src("container/server.mjs"), /LOCAL && !gloopy && typeof localServer === "function" \? \{ envApi: localServer \}/);
+  assert.match(src("container/server.mjs"), /LOCAL && !gloopy && typeof localServer === "function" \? \{ envApi: lmResources \? withLocalResources\(localServer, lmResources\) : localServer \}/);
 });
 
 // ── 7. A HELPER OF A LOCAL CHAT ────────────────────────────────────────────────────────────────────────────────────────────────

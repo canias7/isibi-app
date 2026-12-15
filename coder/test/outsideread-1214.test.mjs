@@ -167,7 +167,7 @@ test("OR6 on: a read through a link in the folder that lands outside asks as the
 
 test("OR7 a helper: the chat's choice goes with it, and its read outside never reaches the model without a card", async () => {
   // (The switch is handed to every helper the chat starts.)
-  assert.match(readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8"), /hookList, denyInstead, outsideReadsAsk, nudges: false, who: "Coder's agent/);
+  assert.match(readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8"), /hookList, denyInstead, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent/);
   // (A helper runs on its own tool list, and its file tools refuse a path outside the folders outright, as before this
   // change, with the switch on or off: stricter than the card. Unchanged here; said in the owner's notes.)
   const c = await computer();

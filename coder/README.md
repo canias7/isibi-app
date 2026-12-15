@@ -1162,6 +1162,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
   that lands outside) show the outside card unless a rule the person wrote opens the path; off, they run with no card
   (the 2026-12-09 behaviour). The machine gets `outsideReadsOff: true` only when it is off (local-setup's `account.prefs`,
   coder-local.mjs ACCOUNT_PREFS, server.mjs prefsIn, runCoder's `outsideReadsAsk`). Tests: `test/outsideread-1214.test.mjs`.
+- `hookScriptCheck`: "Check edits to safety hook scripts in Auto" (Settings, Permissions, Auto, the owner 2026-12-15): on unless saved false; on, in Auto, a change to a script that a PreToolUse/PermissionRequest command hook runs goes to the safety checker first even when the Permissions page allows the edit; off, it follows the page like any other file. Account settings only, never a project's files. The machine gets `hookScriptCheckOff: true` only when it is off. Tests: `test/safety-1215.test.mjs`.
 - `chatSendMax`: "Messages a chat can send to other chats before waiting for you" (Settings, General, Helpers, the owner 2026-12-14): the loop brake for messages between chats, default 100 (it was a fixed 20), a whole number from 1 to 100,000. Sent to the machine only when not 100 (local-setup's `account.prefs`, coder-local.mjs ACCOUNT_PREFS, server.mjs prefsIn); the refusal text is unchanged. Tests: `test/chatmsg2-1214.test.mjs`.
 - `netReads`: Reading from network drives (Settings, 2026-12-09): `ask` (default) shows the outside card before a read, grep or glob on a network path (\\server\share, //server/share, /net/...), as the reference app asks; `allow` reads them with no card.
 - `mcpOutputTokens`: the largest connector answer, in tokens (Settings; the reference app's MAX_MCP_OUTPUT_TOKENS, default 25000, 1,000 to 1,000,000): a longer answer from a connector tool is cut to that.
@@ -2684,6 +2685,18 @@ and Delete still work). The stored records are kept as they are: `coder/<uid>/tr
 `coder/trigger-due/`, `coder/trigger-hooks/`, `coder/trigger-gh/`, and each chat's
 `crons.json` with `coder/cron-due/`. Scheduling now is the desktop app's (`desktop/scheduled.js`).
 
+THE SCHEDULE PAGE'S TASKS FROM A CHAT (2026-12-15): `list_scheduled_tasks`, `create_scheduled_task` and
+`update_scheduled_task` (`container/coder-schedtasks.mjs`, held back for `tool_search`; Tools page rows under
+Scheduling: List allows, Create and Change ask). A call goes from the runner (`server.mjs` `chatTools().sched`) to the
+desktop app as a `sched` peer message (`desktop/local.js`), which hands it to `desktop/scheduled.js` `fromChat` with the
+chat's own folder; that checks it all again (trusted folder, 5-field cron with no once-an-hour limit, `fireAt` in the
+future) and makes the task in the `default` mode. No delete from a chat. The same day: a task's `worktree` (Edit form,
+Git folders only; the run's chat starts with `worktree: true`), its `allowed` list (a run's "Always allow" kept with the
+task, `sched:allow`/`sched:revoke`, given to later runs but never to a stranger's GitHub-event run), `completed` for a
+one-time task that ran ("Include completed" on the page), and Keep computer awake (`desktop/awake.js`,
+powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
+`desktop/test/sched-1215.test.mjs`.
+
 SCHEDULING (2026-11-23): Claude Code's CronCreate, CronDelete, CronList, ScheduleWakeup
 and RemoteTrigger as `cron_create`, `cron_delete`, `cron_list`, `schedule_wakeup` (upfront)
 and `remote_trigger` (the other four held back for `tool_search`); hooks and rules see
@@ -3106,12 +3119,34 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
 
 - `add` (`{ name, kind: "web"|"computer", url | command + argsLine, scope, keys }` or `{ line }` for `/mcp add`),
   `remove`, `tool` (`{ server, tool | "*", perm: allow|ask|block }`, kept in the project's `mcp-choices.json`),
-  `signin` / `signout` (OAuth with discovery, dynamic registration and PKCE, answered on `http://127.0.0.1:<port>/callback`;
+  `signin` / `signout` (OAuth with discovery, dynamic registration and PKCE, answered on `http://localhost:<port>/callback`;
   tokens in `~/.coder/mcp-auth.json`, mode 600, refreshed when they run out), plus the old approve/reject/enable/disable/reconnect.
+- Since 2026-12-15 (Claude Code's `--client-id`, `--client-secret`, `--callback-port`): `add` also takes `clientId`,
+  `clientSecret`, `callbackPort` (or those flags in `/mcp add`) and `scopes` (pinned, as `oauth.scopes`; no flag, as in Claude
+  Code; web connectors take `scopes` too, kept on the connector). The ID and port go in the config's `oauth` object; the secret
+  only in `~/.coder/mcp-auth.json` (key `client-secret <endpoint>`), kept through `signout`, gone with `remove`. A 401 to a stored
+  token refreshes it and retries the request once (no refresh token: once without it, and the token is dropped if that works);
+  `offline_access` is added when the sign-in server lists it; a 403 `insufficient_scope` gives "needs additional permissions
+  (scope: …)"; a 401's `WWW-Authenticate` `resource_metadata` leads discovery. `signin-paste` (`{ server, url }`) finishes a
+  waiting sign-in with the browser's address when its redirect fails (the page's sign-in pop-up). Tests: `test/loauth-1215.test.mjs`.
 - `GET /mcp?pending=1`: the folder's shared servers still waiting for approval, without starting them; the page asks
   Use / Don't use once before a local chat's first message.
 - Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).
 - The page says "Web" or "This computer", never the transport names. Tests: `test/local-mcp-1209.test.mjs`.
+
+**Connector fixes (2026-12-15).** `container/coder-mcperr.mjs` (pure; the Worker imports it too) holds the error rules:
+the server's own words kept (`bodyWords`, `httpError`: "tools/list got HTTP 503: <words>"), credentials hidden (`redact`,
+`secretsOf`), anything over 11,000 characters kept as its first and last 5,000 (`headTail`), and a stdio server's last
+8,000 characters of stderr (`stderrTail`), shown on Manage and in /mcp after "What it printed:". `tools/list` (and
+prompts/list) is asked again up to 3 times after a 5xx or a dropped connection (`DISCOVERY`, `discover` in
+`coder-agentmcp.mjs`), never after a 4xx or a timeout; a connected server whose list failed says "Connected, tools didn't
+load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_NAME_MAX`) is left out and named, never cut
+(local: `keep()` in `coder-agentmcp.mjs`; web: `toolsFor().left` in `src/coder-mcp.mjs`, told to the AI through
+`connectorsLeftOut`). A connector that finishes during a turn adds its tools to that turn (`lateConnectors` in
+`coder-agent.mjs`, from `deps.connectorsNow`). A helper's inline `mcpServers` in a local chat start through
+`localMcp.connectInlineServer` (any type, `${VAR}`, localhost, the stored sign-in for the same address) and close when
+the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
+`save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
 
 ## Remote Control (2026-12-10)
 

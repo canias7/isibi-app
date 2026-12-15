@@ -582,6 +582,8 @@
   // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; coder/desktop/desk.js): Open in, the terminal pane, Preview.
   const DESKTOP_DESK = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.desk ? window.gofartherDesktop.desk : null;
   const DESKTOP_KEY = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.securityKey ? window.gofartherDesktop.securityKey : null;
+  // WHAT'S NEW AFTER AN UPDATE (2026-12-15; coder/desktop/whats-new.js): only the desktop app has it, never a plain browser.
+  const DESKTOP_NEWS = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.whatsNew ? window.gofartherDesktop.whatsNew : null;
   // What became of the app's try, in words.
   // (`q`, the request: one that names no key, as a passkey's, is one the app can't pick a key for on every computer: live
   // test, 2026-11-11, the app's own window refused it at once where a key named by the site signed.)
@@ -1004,6 +1006,13 @@
   // (The effort is kept by the desktop app with the task; an installed app from before 2026-12-04 does not keep it, so the
   // page also keeps it on this computer by the task's name.)
   const SCHED_EFFORT_KEY = 'coder.schedEffort.';
+  // (WHICH TASK A CHAT IS A RUN OF, on this computer, and each task's "Always allowed" list as the app last said it. 2026-12-15.)
+  const SCHED_TASK_KEY = 'coder.schedTask.';
+  const schedTaskOf = (chat) => (chat ? devGet(SCHED_TASK_KEY + chat) : '');
+  const LSC_ALLOWED = new Map();
+  const lscAllowedOf = (task) => (task && Array.isArray(LSC_ALLOWED.get(task)) ? LSC_ALLOWED.get(task) : []);
+  const lscAllowedSet = (task, list) => { if (task) LSC_ALLOWED.set(task, (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x)); };
+  const lscCacheAll = (list) => { for (const t of Array.isArray(list) ? list : []) if (t && t.name) lscAllowedSet(t.name, t.allowed); };
   const lscEffortOf = (t) => { const e = (t && typeof t.effort === 'string' && t.effort) || (t && t.name ? devGet(SCHED_EFFORT_KEY + t.name) : ''); return EFFORT_NAME[e] ? e : ''; };
   const lscTime = (hm) => { const [h, m] = String(hm || '09:00').split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
   function lscWhen(s) {
@@ -1038,14 +1047,24 @@
   let lscRefresh = null;
   const LSC_LOOK_MS = (typeof window !== 'undefined' && Number(window.__lscLookMs) > 0) ? Number(window.__lscLookMs) : 15000;
   const lscChanged = () => { if (typeof lscRefresh === 'function') lscRefresh(); };
+  // (Include completed, remembered on this computer; whether a folder is a Git repository, asked of the app. 2026-12-15.)
+  const LSC_DONE_KEY = 'coder.lscIncludeCompleted';
+  const lscDoneOn = () => devGet(LSC_DONE_KEY) === '1';
+  const lscDoneSet = (on) => devSet(LSC_DONE_KEY, on ? '1' : '');
+  const lscIsGit = async (folder) => { if (!folder || !DESKTOP_SCHED || typeof DESKTOP_SCHED.isGit !== 'function') return false; try { return (await DESKTOP_SCHED.isGit(folder)) === true; } catch (er) { return false; } };
   async function showLocalSchedule(opts) {
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box cd-lsc-box');
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
     if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks start a new chat in a folder on this computer, on a time or a GitHub event. They run only while the desktop app is open and your computer is awake; a run missed while it was closed is caught up once when you open it.</p></div><button type="button" class="cd-sc-new" id="cdLscNew">+ New task</button></div><button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOld" hidden></button>';
-    let tasks = [], sel = '', form = null, err = '', folders = [], painted = null;
-    const chosen = () => tasks.find((t) => t.name === sel) || null;
+    let tasks = [], sel = '', form = null, err = '', folders = [], painted = null, sortOpen = false;
+    // ("INCLUDE COMPLETED" (2026-12-15; the reference app: "If a local one-time task that has already run isn't on the Scheduled
+    // tasks page, click the sort icon above the list and select Include completed"): off, a one-time task that ran is left out.)
+    const shown = () => (lscDoneOn() ? tasks : tasks.filter((t) => !t.completed));
+    const sortBar = () => '<div class="cd-lsc-bar"><button type="button" class="cd-lsc-sort' + (sortOpen ? ' is-open' : '') + '" data-lsc-sort aria-label="Sort and filter" aria-haspopup="true" aria-expanded="' + sortOpen + '" title="Sort and filter"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
+      (sortOpen ? '<div class="cd-lsc-menu" role="group" aria-label="Filter"><label class="cd-lsc-mi"><input type="checkbox" class="cd-switch" role="switch" id="cdLscDone"' + (lscDoneOn() ? ' checked' : '') + '> Include completed</label></div>' : '') + '</div>';
+    const chosen = () => shown().find((t) => t.name === sel) || null;
     const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
-    const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span>' + (lscDelay(t) ? '<span class="cd-sc-when cd-sc-delay">' + esc(lscDelay(t)) + '</span>' : '') + '<span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(lscNext(t)) : 'No next run') : 'Paused') + '</span></span></button>';
+    const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span>' + (lscDelay(t) ? '<span class="cd-sc-when cd-sc-delay">' + esc(lscDelay(t)) + '</span>' : '') + '<span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(lscNext(t)) : 'No next run') : t.completed ? 'Completed' : 'Paused') + '</span></span></button>';
     const histRow = (h, now) => now === true ? '<div class="cd-sc-run is-now"><span class="cd-sc-nowdot" aria-hidden="true"></span><span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">Running now</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>'
       : '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
     // (The cloud tasks' layout: a heading row with Edit, Delete, Run now and Active; its next run; History beside the details.)
@@ -1053,14 +1072,18 @@
     const detail = (t) => '<div class="cd-sc-right"><div class="cd-sc-dh"><h2 class="cd-sc-h2">' + esc(t.name) + '</h2>' +
         '<button type="button" class="cd-list-btn" data-lsc-edit>Edit</button>' +
         '<button type="button" class="cd-list-btn" data-lsc-del>Delete</button>' +
-        '<button type="button" class="cd-sc-new cd-sc-runnow" data-lsc-run' + (t.running ? ' disabled' : '') + '>' + (t.running ? 'Running…' : '▷ Run now') + '</button><span class="cd-sc-active">' + (t.enabled ? 'Active' : 'Paused') + '</span>' +
+        '<button type="button" class="cd-sc-new cd-sc-runnow" data-lsc-run' + (t.running ? ' disabled' : '') + '>' + (t.running ? 'Running…' : '▷ Run now') + '</button><span class="cd-sc-active">' + (t.enabled ? 'Active' : t.completed ? 'Completed' : 'Paused') + '</span>' +
         '<button type="button" class="cd-sc-tog' + (t.enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + !!t.enabled + '" aria-label="Active" data-lsc-on></button></div>' +
       '<p class="cd-sc-dsub">' + esc(t.enabled ? (t.nextRunAt ? 'Next run ' + scAt(lscNext(t)) : 'No next run') : t.ended ? 'Done: it ' + t.ended : 'Paused: scheduled runs are off') + ' · on this computer</p>' +
       (t.enabled && t.nextRunAt && lscDelay(t) ? '<p class="cd-sc-dsub cd-sc-delaywhy">' + esc(lscWhen(t.schedule)) + ': it ' + esc(lscDelay(t)) + '. ' + esc(LSC_DELAY_WHY) + '</p>' : '') +
       '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map((h, k) => histRow(h, k === 0 && !!t.running && (h.status === 'starting' || h.status === 'started'))).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
       '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + (lscDelay(t) ? ' · ' + esc(lscDelay(t)) : '') + '</p>') +
-        sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + (lscEffortOf(t) ? ' · ' + esc(EFFORT_NAME[lscEffortOf(t)]) + ' effort' : '') + '</p>') +
-        sec('Details', '<p>Folder: <code>' + esc(t.folder) + '</code></p><p>Task file: <code>' + esc(t.file) + '</code></p>') + '</div></div></div>';
+        sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + (lscEffortOf(t) ? ' · ' + esc(EFFORT_NAME[lscEffortOf(t)]) + ' effort' : '') + (t.worktree ? ' · Worktree' : '') + '</p>') +
+        // ("ALWAYS ALLOWED" (2026-12-15; the reference app: "see and revoke saved tool approvals for this task from the Always
+        // allowed panel"): what its runs' cards saved with Always allow, each with Remove.)
+        sec('Always allowed', (t.allowed || []).length ? '<ul class="cd-lsc-allow" id="cdLscAllow">' + t.allowed.map((r, i) => '<li><code>' + esc(r) + '</code><button type="button" class="cd-list-btn" data-lsc-revoke="' + i + '" aria-label="' + esc('Remove ' + r) + '">Remove</button></li>').join('') + '</ul>'
+          : '<p class="cd-list-none" id="cdLscAllowNone">None yet. When a run of this task asks and you choose Always allow, it is kept here, and its later runs don’t ask again.</p>') +
+        sec('Details', '<p>Folder: <code>' + esc(t.folder) + '</code></p>' + (t.worktree ? '<p>Each run works in its own Git worktree of this folder.</p>' : '') + '<p>Task file: <code>' + esc(t.file) + '</code></p>') + '</div></div></div>';
     const sel1 = (attrs, opts2, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts2.map(([k, n]) => '<option value="' + esc(k) + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
     const formHtml = () => { const f = form, ed = !!f.old, s = f.schedule; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' local scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New local') + ' scheduled task</b><button type="button" class="cd-sc-more" data-lsc-fx aria-label="Close">✕</button></div>' +
       '<label class="cd-sc-lab" for="cdLscName">Name</label><input class="cd-sc-in" id="cdLscName" value="' + esc(f.name) + '" placeholder="daily-code-review" maxlength="60" autocomplete="off"' + (ed ? ' disabled' : '') + '>' +
@@ -1068,6 +1091,9 @@
       '<label class="cd-sc-lab" for="cdLscPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdLscPrompt" rows="5" placeholder="What Coder should do when the task runs">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdLscMode" aria-label="Permission mode"', lscModeOpts(f.mode), f.mode) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscModel" aria-label="Model"', [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])], f.model) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscEffort" aria-label="Effort"', lscEfforts(f.model).map(([k, n]) => [k, n + ' effort']), f.effort) + '</div></div>' +
       '<span class="cd-sc-hint" id="cdLscModeHint">' + esc(lscModeHint(f.mode)) + '</span>' +
       '<div class="cd-sc-frow cd-sc-ffolder"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
+      // (THE WORKTREE SWITCH, 2026-12-15; the reference app: "select Worktree in the task's Edit form after you create it. The
+      // checkbox is available when the task's folder is a Git repository.")
+      (ed ? '<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>' : '') +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', LSC_KINDS, s.kind) +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
@@ -1089,6 +1115,7 @@
       if (v('cdLscModel') !== undefined) form.model = v('cdLscModel');
       if (v('cdLscEffort') !== undefined) form.effort = v('cdLscEffort');
       if (v('cdLscFolder') !== undefined) form.folder = v('cdLscFolder');
+      { const wt = body.querySelector('#cdLscWt'); if (wt) form.worktree = !!wt.checked; }
       if (v('cdLscTime') !== undefined) form.schedule.time = v('cdLscTime');
       if (v('cdLscDay') !== undefined) form.schedule.day = Number(v('cdLscDay'));
       if (v('cdLscCron') !== undefined) form.schedule.cron = v('cdLscCron');
@@ -1099,7 +1126,7 @@
       const t = chosen();
       // (Drawn again only when what it shows changed: a look every few seconds must not move what you are reading or typing.)
       const html = (err ? '<p class="cd-list-err" role="alert">' + esc(err) + '</p>' : '') +
-        '<div class="cd-sc-split"><div class="cd-sc-left">' + (tasks.length ? tasks.map(card).join('') : '<p class="cd-list-none">No local tasks yet.</p>') + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
+        '<div class="cd-sc-split"><div class="cd-sc-left">' + sortBar() + (shown().length ? shown().map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No active tasks. One-time tasks that already ran show with Include completed.' : 'No local tasks yet.') + '</p>') + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
         (form ? formHtml() : '');
       if (html === painted && body.firstChild) return;
       painted = html; body.innerHTML = html;
@@ -1108,7 +1135,19 @@
       on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
       on('[data-lsc-run]', 'click', async () => { const r = await DESKTOP_SCHED.runNow(sel).catch((er) => ({ error: ipcWhy(er) })); err = r && (r.error || r.skipped) ? (r.error || 'Skipped: ' + r.skipped) : ''; await load(); });
       on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch(() => null); await load(); });
-      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, err: '', busy: false }; paint(); });
+      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, worktree: x.worktree === true, git: x.git === true, err: '', busy: false }; paint(); });
+      // (Another folder: whether it is a Git repository, for the Worktree switch.)
+      on('#cdLscFolder', 'change', async () => { keepForm(); if (!form || !form.old) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
+      on('[data-lsc-revoke]', 'click', async (e) => {
+        const x = chosen(), rule = x && (x.allowed || [])[Number(e.currentTarget.getAttribute('data-lsc-revoke'))];
+        if (!rule) return;
+        const r = await Promise.resolve(DESKTOP_SCHED.revoke({ name: x.name, rule })).catch((er) => ({ error: ipcWhy(er) }));
+        err = r && r.error ? r.error : '';
+        if (r && r.task) lscAllowedSet(x.name, r.task.allowed);
+        await load();
+      });
+      on('[data-lsc-sort]', 'click', () => { sortOpen = !sortOpen; paint(); });
+      on('#cdLscDone', 'change', (e) => { lscDoneSet(!!e.currentTarget.checked); sortOpen = false; paint(); });
       // (The mode's own line under the box follows the mode picked; the efforts are the picked model's.)
       on('#cdLscMode', 'change', () => { keepForm(); paint(); });
       on('#cdLscModel', 'change', () => { keepForm(); if (!lscEfforts(form.model).some((x) => x[0] === form.effort)) form.effort = lscEfforts(form.model)[0][0]; paint(); });
@@ -1130,7 +1169,7 @@
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
       on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]] }; paint(); });
-      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
+      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f && form.old) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
         if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
@@ -1141,20 +1180,20 @@
         // it was needed. The reference app's own dialog has no Description box: it fills it in "from your instructions",
         // to change later in Edit. Left empty here, it is the first line of the instructions.)
         if (!String(form.description).trim()) form.description = lscDescOf(form.prompt);
-        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule };
+        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, ...(form.old ? { worktree: !!(form.worktree && form.git) } : {}) };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
         devSet(SCHED_EFFORT_KEY + r.task.name, EFFORT_NAME[form.effort] ? form.effort : '');
         sel = r.task.name; form = null; await load();
       });
     };
-    const load = async () => { try { tasks = await DESKTOP_SCHED.list(); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if (!sel && tasks[0]) sel = tasks[0].name; paint(); ghaSyncEvents().catch(() => {}); };
+    const load = async () => { try { tasks = await DESKTOP_SCHED.list(); lscCacheAll(tasks); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if ((!sel || !shown().some((t) => t.name === sel)) && shown()[0]) sel = shown()[0].name; paint(); ghaSyncEvents().catch(() => {}); };
     // (The look that keeps it up to date. While the form is open the tasks are read but the page is not drawn again.)
     const fresh = async () => {
       if (!body.isConnected) { if (lscRefresh === fresh) lscRefresh = null; clearInterval(every); return; }
       let now = null; try { now = await DESKTOP_SCHED.list(); } catch (er) { now = null; }
       if (!Array.isArray(now) || !body.isConnected) return;
-      tasks = now; if (sel && !tasks.some((t) => t.name === sel)) sel = tasks[0] ? tasks[0].name : '';
+      tasks = now; lscCacheAll(tasks); if (sel && !shown().some((t) => t.name === sel)) sel = shown()[0] ? shown()[0].name : '';
       if (!form) paint();
     };
     const every = setInterval(fresh, LSC_LOOK_MS);
@@ -1201,6 +1240,10 @@
         // switch, so it can be left there; another mode saved with an older task goes as before. chatMode, 2026-12-04.)
         keepChatPlan(chat, run.mode === 'plan');
         devSet(SCHED_MODE_KEY + chat, LSC_MODES.some((x) => x[0] === run.mode) && run.mode !== 'default' && run.mode !== 'plan' ? run.mode : '');
+        // (THE CHAT IS THE TASK'S RUN, kept on this computer: its "Always allow" goes to the task, and the task's saved approvals
+        // go with its turns. 2026-12-15.)
+        devSet(SCHED_TASK_KEY + chat, String(run.name || ''));
+        if (Array.isArray(run.allowed)) lscAllowedSet(run.name, run.allowed);
         // (In the sidebar now, named after the task until its first words name it.)
         S.projects = [{ ...entryOf(p), empty: false, title: p.title || String(run.name || run.prompt || '').slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== chat)];
         startingOff();
@@ -1210,7 +1253,7 @@
         // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
         const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
         const effort = lscEffortOf(run);
-        const ok = await ltBgTurn(chat, { text: run.prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+        const ok = await ltBgTurn(chat, { text: run.prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}) });
         if (!ok) throw new Error('The run could not be started on this computer.');
         drawSide();
         watchScheduled(run, chat);
@@ -1252,6 +1295,10 @@
   }
   // (Coder's tab only: Gloopy's tab is drawn by this same code and must not start the runs too.)
   if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onRun === 'function') { DESKTOP_SCHED.onRun((run) => { lscChanged(); runScheduled(run); }); DESKTOP_SCHED.ready().catch(() => {}); }
+  // (A task made or changed from a chat, or elsewhere: the open Schedule page reads them again; and the tasks' saved approvals
+  // are read once at the start, for a run's chat continued after the app restarted. 2026-12-15.)
+  if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onChanged === 'function') DESKTOP_SCHED.onChanged(() => lscChanged());
+  if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.list === 'function') Promise.resolve().then(() => DESKTOP_SCHED.list()).then(lscCacheAll, () => {});
   // THE SCHEDULE PAGE (2026-12-04, Coder is local only): in the desktop app it is the tasks on this computer
   // (showLocalSchedule: a folder, a time, a new local chat for each run); a plain browser cannot make or run one, so it says
   // where they run. The tasks made for cloud chats are kept on Coder's server, but their runs fail since cloud chats were
@@ -1636,9 +1683,9 @@
       const all = !psync || psync.all !== false, off = (psync && psync.off) || [];
       const list = (psyncList || []).filter((p) => p && p.enabled !== false);
       return '<div class="cd-set-head">Plugins</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlugSync"' + (all ? ' checked' : '') + (psync ? '' : ' disabled') + '><span><b>Use your account’s plugins on this computer</b><br>Chats on this computer load the plugins on your Coder account: their skills, helpers, hooks and connectors, named <code>name@synced</code>. A plugin installed on this computer with the same name is used instead. For this computer only.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetPlugSync"' + (all ? ' checked' : '') + (psync ? '' : ' disabled') + '><span><b>Use your account’s plugins on this computer</b><br>Chats on this computer load the plugins on your Coder account: their skills, helpers, hooks and connectors, named <code>name@synced</code>. A plugin installed on this computer with the same name is used instead. For this computer only.</span></label>' +
         (psync && psync.error ? '<p class="cd-secret-err">' + esc(psync.error) + '</p>' : '') +
-        (all && list.length ? '<div class="cd-set-hint">One at a time:</div>' + list.map((p) => '<label class="cd-notify-sw cd-set-sub"><input type="checkbox" data-plug-sync="' + esc(p.name) + '"' + (off.includes(String(p.name).toLowerCase()) ? '' : ' checked') + '><span><b>' + esc(p.name) + '@synced</b><br>' + esc(p.description || '') + '</span></label>').join('') : '');
+        (all && list.length ? '<div class="cd-set-hint">One at a time:</div>' + list.map((p) => '<label class="cd-notify-sw cd-set-sub"><input type="checkbox" class="cd-switch" role="switch" data-plug-sync="' + esc(p.name) + '"' + (off.includes(String(p.name).toLowerCase()) ? '' : ' checked') + '><span><b>' + esc(p.name) + '@synced</b><br>' + esc(p.description || '') + '</span></label>').join('') : '');
     };
     const sbxRows = () => {
       if (!DESKTOP_LOCAL) return '';
@@ -1651,7 +1698,7 @@
         '<p class="cd-set-fact" id="cdSetSbxFact">' + esc(fact) + '</p>' +
         '<label class="cd-set-row"><span><b>Sandbox</b><br>A fence around the commands Coder runs: they change files only in the folder and reach only the sites you allow.</span>' +
           '<select id="cdSetSbxMode" aria-label="Sandbox"' + (off ? ' disabled' : '') + '>' + opt('off', 'Off (default)', mode === 'off') + opt('regular', 'On, ask as usual', mode === 'regular') + opt('auto', SBX_AUTO_NAME, mode === 'auto') + '</select></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSbxStrict"' + (strict ? ' checked' : '') + (off || locked ? ' disabled' : '') + '><span><b>Strict sandbox mode</b><br>No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.' + (locked ? ' ' + esc(SBX_CANT_CHANGE) : '') + '</span></label>';
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSbxStrict"' + (strict ? ' checked' : '') + (off || locked ? ' disabled' : '') + '><span><b>Strict sandbox mode</b><br>No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.' + (locked ? ' ' + esc(SBX_CANT_CHANGE) : '') + '</span></label>';
     };
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
@@ -1661,7 +1708,7 @@
         // FILES OUTSIDE YOUR FOLDERS (the owner's design, 2026-12-14: "doing it without letting the user know is not nice"):
         // at the top of General, on unless turned off. On, reading a file outside the chat's folders asks first.
         '<div class="cd-set-head" id="cdSetOutsideHead">Files outside your folders</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetOutsideReads"' + (prefs.outsideReadsAsk !== false ? ' checked' : '') + '><span><b>Ask before reading files outside this chat’s folders</b><br>Coder asks you first when it wants to read a file anywhere else on this computer, like your Desktop or your keys in ~/.ssh.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetOutsideReads"' + (prefs.outsideReadsAsk !== false ? ' checked' : '') + '><span><b>Ask before reading files outside this chat’s folders</b><br>Coder asks you first when it wants to read a file anywhere else on this computer, like your Desktop or your keys in ~/.ssh.</span></label>' +
         (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
@@ -1669,12 +1716,12 @@
         (DESKTOP_LOCAL ? '<p class="cd-set-fact" id="cdSetBgNone">A command Coder leaves running in the background has no time limit on this computer: it runs until it ends, you stop it, or you quit the app.</p>'
           : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background.</span>' +
           '<select id="cdSetBg" aria-label="Longest a background command may run">' + BG_HOURS.map((h) => opt(h, h + ' hours' + (h === 2 ? ' (default)' : ''), prefs.bgHours === h)).join('') + '</select></label>') +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
         // FEEDBACK (the owner's own design, 2026-12-09): On, Coder drafts feedback and shows the card; Off, the chat has no
         // send_feedback tool at all.
         styleRows() +
         '<div class="cd-set-head">Feedback</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetFbDraft"' + (fbOff ? '' : ' checked') + '><span><b>AI-drafted feedback</b><br>Coder drafts a feedback report when something goes wrong and shows it as a card for you to send. When off, Coder never drafts one; you can still write your own with /bug.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetFbDraft"' + (fbOff ? '' : ' checked') + '><span><b>AI-drafted feedback</b><br>Coder drafts a feedback report when something goes wrong and shows it as a card for you to send. When off, Coder never drafts one; you can still write your own with /bug.</span></label>' +
         // HELPERS (the owner, 2026-12-07): how often Coder is reminded of its helpers still running in the background.
         '<div class="cd-set-head">Helpers</div>' +
         '<label class="cd-set-row"><span><b>Check on running helpers every</b><br>While helpers work in the background, Coder gets a reminder this often to see how they are doing.</span>' +
@@ -1696,7 +1743,7 @@
         // PERMISSIONS (the owner, 2026-11-10: "yea do all of them"): the reference app's denyInsteadOfPrompting.
         sbxRows() +
         '<div class="cd-set-head">Permissions</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
         // READING FROM NETWORK DRIVES (owner, 2026-12-09; the reference app asks before a read of a network path).
         '<label class="cd-set-row"><span><b>Reading from network drives</b><br>Before Coder reads or searches a network path (\\\\server\\share, //server/share, /net/\u2026), it asks you first, or always goes ahead.</span>' +
           '<select id="cdSetNetReads" aria-label="Reading from network drives">' + [['ask', 'Ask (default)'], ['allow', 'Always allow']].map(([v, l]) => opt(v, l, (prefs.netReads || 'ask') === v)).join('') + '</select></label>' +
@@ -1704,13 +1751,13 @@
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
         // showClearContextOnPlanAccept on this computer, when one sets it, counts over this switch.)
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b><br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b><br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
         // (CODE MODE, 2026-12-09: the reference app's Code Mode, experimental and off by default. CODER_EXPERIMENTAL_CODE_MODE on
         // the computer decides over this switch: 0 keeps it off, 1 on.)
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Permissions page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b><br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Permissions page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b><br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
           '<select id="cdSetPagesWrite" aria-label="Pages can change things in your connected apps">' + [['marked', 'Only marked pages (default)'], ['any', 'Any page']].map(([v, l]) => opt(v, l, (prefs.pagesWriteApps || 'marked') === v)).join('') + '</select></label>' +
@@ -1736,7 +1783,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        rcSettingsHTML() + '</div>' +
+        deskAppSetHTML() + rcSettingsHTML() + '</div>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -1747,6 +1794,7 @@
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
+      deskAppSetWire(box, paint);
       rcSettingsWire(box, paint);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
@@ -2068,9 +2116,11 @@
   const PERM_WORDS = { allow: 'Always allow', ask: 'Ask', block: 'Never' };
   // THE APPS' OWN LOGOS (the owner, 2026-11-15: "they dont have the actual logos"): Simple Icons' (CC0), served from
   // /logos; a connector without one keeps its letter.
+  // (Since 2026-12-15 every company in Discover has its logo: the catalog's `logo`, src/coder-catalog.mjs, also given with an
+  // added connector whose address is a catalog one. The names below are for the rest, as before.)
   const CX_LOGOS = ['neon', 'supabase', 'cloudflare', 'railway', 'resend', 'sentry', 'linear', 'notion', 'robinhood', 'stripe', 'clerk', 'render', 'redis'];
-  const cxLogo = (name) => { const w = String(name || '').trim().toLowerCase().split(/\s+/)[0]; return CX_LOGOS.includes(w) ? w : ''; };
-  const cxBadge = (name) => { const lg = cxLogo(name); if (lg) return '<span class="cx-badge cx-logo"><img src="/logos/' + lg + '.svg" alt="" width="18" height="18"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
+  const cxLogo = (name) => { const w = String(name || '').trim().toLowerCase().split(/\s+/)[0]; return CX_LOGOS.includes(w) ? w + '.svg' : ''; };
+  const cxBadge = (name, logo) => { const lg = /^[a-z0-9-]+\.(svg|png)$/.test(String(logo || '')) ? logo : cxLogo(name); if (lg) return '<span class="cx-badge cx-logo"><img src="/logos/' + lg + '" alt="" width="18" height="18" loading="lazy"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
   // THE BUILT-IN GITHUB CONNECTOR (the owner, 2026-11-24, approved mockup): Coder's GitHub tools as a connector, "github",
   // the way the reference app gets GitHub through its GitHub MCP server. Its row is there once GitHub is signed in; its tools'
   // choices are kept with the Tools page's (/tool-choices, ids "github:<tool>"; container/coder-toolchoices.mjs GITHUB_ROWS).
@@ -2098,7 +2148,7 @@
     const catalog = r.data.catalog || [];
     const cb = r.data.callback || '';
     const later = r.data.later || [];
-    const st = { tab: 'yours', q: '', open: '', note: note || '', busy: '', shut: {}, allOff: r.data.allOff === true };
+    const st = { tab: 'yours', q: '', open: '', note: note || '', busy: '', shut: {}, allOff: r.data.allOff === true, grp: '', card: '', ticks: {}, cards: null };
     // THIS COMPUTER'S CONNECTORS (2026-12-09): in the desktop app, the MCP servers a chat on this computer runs, for the folder
     // of the open chat (or the latest chat here), read from its runner: local-mcp.mjs.
     st.lm = { p: DESKTOP_LOCAL ? mcpTarget() : null, servers: null, err: '' };
@@ -2135,8 +2185,53 @@
       return '<span class="pgx-st pgx-warn" title="' + esc(c.error || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
     };
     const typeCell = (c) => '<span class="cx-type">Web</span>' + (c.custom ? '<span class="cx-pill">Custom</span>' : '');
+    // DISCOVER, ONE CARD PER COMPANY (owner, 2026-12-15: "add the 282. make sure they have their logos ... we have like 3
+    // different connectors for Cloudflare. It's only supposed to be one"): the catalog's servers by company, each with its logo;
+    // a search over name, group and what it does; group chips with counts. A company with several servers (Cloudflare,
+    // Cloudinary, Vanta's regions) is one card: Connect opens it, its main part ticked, and each part ticked is its own connector.
+    const dCards = () => {
+      if (st.cards) return st.cards;
+      const by = new Map();
+      for (const k of catalog) { const co = k.company || k.name; if (!by.has(co)) by.set(co, { co, group: k.group || '', parts: [] }); by.get(co).parts.push(k); }
+      st.cards = [...by.values()].map((c) => ({ ...c, main: c.parts.find((k) => k.main) || c.parts[0], logo: (c.parts.find((k) => k.logo) || {}).logo || '',
+        hay: (c.co + ' ' + c.group + ' ' + c.parts.map((k) => k.name + ' ' + (k.part || '') + ' ' + k.about).join(' ')).toLowerCase() }));
+      return st.cards;
+    };
+    const dAdded = () => new Set(list.map((c) => cxUrlKey(c.url)));
+    const dShown = () => {
+      const have = dAdded(), words = st.q.toLowerCase().split(/\s+/).filter(Boolean);
+      return dCards().filter((c) => c.parts.some((k) => !have.has(cxUrlKey(k.url))) && words.every((w) => c.hay.includes(w)));
+    };
+    const dTicks = (c) => { if (!st.ticks[c.co]) st.ticks[c.co] = new Set([c.main.url]); return st.ticks[c.co]; };
+    const dChips = () => {
+      if (st.tab !== 'discover') return '';
+      const shown = dShown(), n = {};
+      for (const c of shown) n[c.group] = (n[c.group] || 0) + 1;
+      const groups = [...new Set(dCards().map((c) => c.group))].filter((g) => n[g]);
+      if (st.grp && !n[st.grp]) st.grp = '';
+      const chip = (g, label, k) => '<button type="button" class="cx-chip' + (st.grp === g ? ' on' : '') + '" data-grp="' + esc(g) + '" aria-pressed="' + (st.grp === g) + '">' + esc(label) + ' <span>' + k + '</span></button>';
+      return '<div class="cx-chips" role="group" aria-label="Groups">' + chip('', 'All', shown.length) + groups.map((g) => chip(g, g, n[g])).join('') + '</div>';
+    };
+    const discoverRows = () => {
+      const have = dAdded();
+      const shown = dShown().filter((c) => !st.grp || c.group === st.grp);
+      const n = {};
+      for (const c of shown) n[c.group] = (n[c.group] || 0) + 1;
+      return shown.map((c, i) => {
+        const multi = c.parts.length > 1, open = multi && st.card === c.co;
+        const head = i === 0 || shown[i - 1].group !== c.group ? '<div class="cx-group-h">' + esc(c.group) + ' <span class="cx-gn">' + n[c.group] + '</span></div>' : '';
+        const btn = multi
+          ? '<button type="button" class="cx-btn cx-btn-dark" data-act="card" data-co="' + esc(c.co) + '" aria-expanded="' + open + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.co ? 'Connecting…' : 'Connect') + '</button>'
+          : '<button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(c.main.url) + '" data-name="' + esc(c.main.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.main.url ? 'Connecting…' : 'Connect') + '</button>';
+        const row = '<div class="cx-row' + (multi ? ' cx-click cx-card' + (open ? ' cx-card-open' : '') : '') + '"' + (multi ? ' data-card="' + esc(c.co) + '" tabindex="0"' : '') + '><div class="cx-name">' + cxBadge(c.co, c.logo) + '<span><span>' + esc(c.co) + (multi ? '<span class="cx-nparts">' + c.parts.length + ' parts</span>' : '') + '</span><span class="cx-about">' + esc(c.main.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol">' + btn + '</div></div>';
+        if (!open) return head + row;
+        const ticks = dTicks(c), picked = c.parts.filter((k) => ticks.has(k.url) && !have.has(cxUrlKey(k.url))).length;
+        const parts = c.parts.map((k) => { const got = have.has(cxUrlKey(k.url)); return '<label class="cx-part' + (got ? ' cx-part-got' : '') + '"><input type="checkbox" data-part="' + esc(k.url) + '"' + (got || ticks.has(k.url) ? ' checked' : '') + (got ? ' disabled' : '') + '><span><span class="cx-ptop"><b>' + esc(k.part || k.name) + '</b>' + (k.main ? '<span class="cx-pill">Main</span>' : '') + (got ? '<span class="cx-pill">Added</span>' : '') + '</span><span class="cx-about">' + esc(k.about) + '</span></span></label>'; }).join('');
+        return head + row + '<div class="cx-partbox" role="group" aria-label="' + esc(c.co) + ': which parts to add">' + parts +
+          '<div class="cx-partgo"><span class="cx-about">Each part is its own connector with its own sign-in.</span><button type="button" class="cx-btn" data-act="cardshut">Cancel</button><button type="button" class="cx-btn cx-btn-dark" data-act="parts" data-co="' + esc(c.co) + '"' + (picked && !st.busy ? '' : ' disabled') + '>' + (picked > 1 ? 'Connect ' + picked : 'Connect') + '</button></div></div>';
+      }).join('');
+    };
     const listView = () => {
-      const added = new Set(list.map((c) => c.url));
       const ghIn = !!(S.github && S.github.connected);
       // ONE LIST (owner-approved mockup, 2026-12-14): GitHub, the account's web connectors and this computer's connectors for
       // the open local chat, in one table: Connector | Type (Web or Local) | Status, each with its button.
@@ -2145,19 +2240,19 @@
       const lrows = st.tab === 'yours' ? lmRows().map((x, i) => [x, i]).filter(([x]) => match({ name: x.name, url: x.shown || '' })).map(([x, i]) => '<div class="cx-row cx-click cx-lrow" data-lrow="' + i + '" tabindex="0"><div class="cx-name">' + cxBadge(x.name) + '<span><span>' + esc(x.name) + '</span><span class="cx-about">' + esc(lmWhere(x)) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Local</span></div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + lmStatus(x, i) + '</div></div>').join('') : '';
       const lnote = st.tab === 'yours' && st.lm.p ? (st.lm.err ? '<div class="cx-empty cx-lmnote">' + esc(st.lm.err) + '</div>' : !st.lm.servers ? '<div class="cx-empty cx-lmnote">Reading this computer’s connectors…</div>' : '') : '';
       const rows = ghRow + (st.tab === 'yours'
-        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
-        : catalog.filter((k) => !added.has(k.url) && match(k)).map((k, i, all) => (i === 0 || all[i - 1].group !== k.group ? '<div class="cx-group-h">' + esc(k.group || '') + '</div>' : '') + '<div class="cx-row"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol"><button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(k.url) + '" data-name="' + esc(k.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === k.url ? 'Connecting…' : 'Connect') + '</button></div></div>').join(''));
-      const soon = st.tab === 'discover' ? later.filter(match).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
-      const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
+        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name, c.logo) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
+        : discoverRows());
+      const soon = st.tab === 'discover' ? later.filter((k) => match(k) && (!st.grp || k.group === st.grp)).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name, k.logo) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
+      const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : (st.q ? 'No connector in Discover matches “' + st.q + '”. + Add takes any MCP server’s address.' : 'Nothing more to add here. + Add takes any MCP server’s address.');
       if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0) + lmRows().length);
       return (hub ? '' : '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
         '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>') +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
-        (list.length ? '<label class="cx-alloff"><input type="checkbox" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
+        (list.length ? '<label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
         '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
-        (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
+        (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') + dChips() +
         '<div class="cx-table cx-one"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (soon || lnote ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + lnote + (soon ? '<div class="cx-group-h">Coming later</div>' + soon : '') + '</div>';
     };
     // THE + ADD MENU (2026-12-14): a custom (web) connector, one on this computer, or import from another app's settings. The
@@ -2178,12 +2273,15 @@
     const lmWhere = (x) => x.scope === 'user' ? 'All your projects' : 'For chats in ' + lmFolder() + (x.scope === 'project' ? ', shared' : '');
     const lmStatus = (x, i) => {
       const man = '<button type="button" class="cx-btn" data-act="lopen" data-li="' + i + '">Manage</button>';
+      // (CONNECTED, BUT ITS TOOLS DIDN'T LOAD, 2026-12-15; the reference app's "Connected · tools fetch failed": said here too,
+      // with Reconnect, where it read "Running" with no tools.)
+      if (x.status === 'connected' && x.toolsFailed) return '<span class="pgx-st pgx-warn" title="' + esc(String(x.toolsFailed).slice(0, 600)) + '">Connected, tools didn’t load</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
       if (x.status === 'connected') return '<span class="pgx-st pgx-ok">' + (x.kind === 'web' ? 'Connected' : 'Running') + '</span>' + man;
       if (x.status === 'needs authentication') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>';
       if (x.status === 'pending') return '<span class="pgx-st pgx-off">Waiting for approval</span>' + man;
       if (x.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + man;
       if (x.status === 'connecting') return '<span class="pgx-st pgx-off">Connecting…</span>' + man;
-      return '<span class="pgx-st pgx-warn" title="' + esc(x.why || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
+      return '<span class="pgx-st pgx-warn" title="' + esc(mcpWhyTitle(x.why)) + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
     };
     const lmLoad = async (tries = 0) => {
       // (The page opened at its own address reads the chats and this computer a moment later: looked for again.)
@@ -2201,7 +2299,7 @@
       const x = await mcpAsk(st.lm.p, 'POST', body);
       if (x && x.body && Array.isArray(x.body.servers)) st.lm.servers = x.body.servers;
       if (!x || x.status !== 200) { st.note = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return null; }
-      if (x.body.signIn) { mcpOpenSignIn(x.body.signIn); st.note = 'Finish signing in to ' + body.server + ' in your browser, then come back here.'; lmPoll(body.server); return x; }
+      if (x.body.signIn) { mcpOpenSignIn(x.body.signIn); st.note = 'Finish signing in to ' + body.server + ' in your browser, then come back here.'; lmPoll(body.server); mcpSignInBox(st.lm.p, body.server, x.body.signIn, (servers, said) => { if (servers) st.lm.servers = servers; st.note = said; if (page.isConnected) paint(); }); return x; }
       if (said) st.note = said;
       return x;
     };
@@ -2219,9 +2317,9 @@
         (['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>' : '') +
         (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
         '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
-        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
-        (x.why && x.status !== 'connected' ? '<div class="cx-warnbox">' + esc(x.why) + '</div>' : '') +
-        (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox">' + esc(x.toolsFailed) + '</div>' : '') +
+        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + (x.ownClient ? ' · your own OAuth client' : '') + (x.scopes ? ' · scopes: ' + esc(x.scopes) : '') + (x.callbackPort ? ' · sign-in port ' + esc(String(x.callbackPort)) : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
+        (x.why && x.status !== 'connected' ? mcpWhyHTML(x.why, 'cx-warnbox') : '') +
+        (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox"><b>Connected, but its tools didn’t load.</b> ' + esc(x.toolsFailed) + '</div>' : '') +
         mcpSkippedHTML(x, 'cx-warnbox') +
         (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cx-warnbox">' + esc(w) + '</div>').join('') : '') +
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
@@ -2240,7 +2338,7 @@
         (shut ? '' : tools.map((t) => permRow(c, t)).join('')) + '</div>';
     };
     const detailView = (c) => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-      '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-dacts">' +
+      '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(c.name, c.logo) + '<span>' + esc(c.name) + '</span></div><div class="cx-dacts">' +
       '<button type="button" class="cx-btn" data-act="toggle" data-id="' + esc(c.id) + '">' + (c.disabled ? 'Turn on' : 'Turn off') + '</button>' +
       (c.disabled ? '' : '<button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">' + (c.status === 'ok' ? 'Check again' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
       '<button type="button" class="cx-btn" data-act="remove" data-id="' + esc(c.id) + '">Disconnect</button></div></div>' +
@@ -2255,7 +2353,7 @@
         (c.changes.removed.length ? '<br>Removed: ' + c.changes.removed.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
         '<br><button type="button" class="cx-btn" data-act="seen" data-id="' + esc(c.id) + '">Mark as seen</button></div>' : '') +
       (c.about ? '<p class="cx-desc">' + esc(c.about) + '</p>' : '') +
-      '<p class="cx-url">' + esc(c.url) + (c.auth === 'oauth' ? ' · signed in' : c.auth === 'key' ? ' · with a key' : '') + (c.ownClient ? ' · your own OAuth client' : '') + (c.status !== 'ok' ? ' · <span class="cx-bad">' + esc(c.status === 'auth' ? 'needs sign-in' : (c.error || 'not working')) + '</span>' : '') + '</p>' +
+      '<p class="cx-url">' + esc(c.url) + (c.auth === 'oauth' ? ' · signed in' : c.auth === 'key' ? ' · with a key' : '') + (c.ownClient ? ' · your own OAuth client' : '') + (c.scopes ? ' · scopes: ' + esc(c.scopes) : '') + (c.status !== 'ok' ? ' · <span class="cx-bad">' + esc(c.status === 'auth' ? 'needs sign-in' : (c.error || 'not working')) + '</span>' : '') + '</p>' +
       (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
       (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option><option value="allow">All: Always allow</option><option value="ask">All: Needs approval</option><option value="block">All: Blocked</option></select></div><p class="cx-desc">Choose when Coder may use these tools. Always allow: it uses them freely. Needs approval: it asks you first. In Plan mode nothing changes until you approve the plan. Blocked: never offered.</p>' +
         group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
@@ -2316,8 +2414,11 @@
       page.querySelectorAll('[data-lrow]').forEach((b) => { const x = lmRows()[Number(b.getAttribute('data-lrow'))]; const go = (e) => { if (e.target.closest('button') || !x) return; st.open = 'local:' + x.name; st.note = ''; paint(); page.scrollTop = 0; }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
       const q = page.querySelector('#cxQ');
       if (q) { q.oninput = () => { st.q = q.value; paint(); }; if (qFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
-      page.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { st.tab = b.getAttribute('data-tab'); st.note = ''; paint(); }; });
+      page.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { st.tab = b.getAttribute('data-tab'); st.note = ''; st.card = ''; paint(); }; });
       page.querySelectorAll('[data-row]').forEach((b) => { const go = (e) => { if (e.target.closest('button')) return; st.open = b.getAttribute('data-row'); st.note = ''; paint(); page.scrollTop = 0; }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
+      page.querySelectorAll('[data-grp]').forEach((b) => { b.onclick = () => { st.grp = b.getAttribute('data-grp'); st.card = ''; paint(); const on = page.querySelector('.cx-chip.on'), row = page.querySelector('.cx-chips'); if (on && row) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 40); }; });
+      page.querySelectorAll('[data-card]').forEach((b) => { const go = (e) => { if (e.target.closest('button')) return; const co = b.getAttribute('data-card'); st.card = st.card === co ? '' : co; paint(); }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
+      page.querySelectorAll('[data-part]').forEach((x) => { x.onchange = () => { const c = dCards().find((y) => y.co === st.card); if (!c) return; const t = dTicks(c); if (x.checked) t.add(x.getAttribute('data-part')); else t.delete(x.getAttribute('data-part')); paint(); }; });
       page.querySelectorAll('[data-shut]').forEach((b) => { b.onclick = () => { const g = b.getAttribute('data-shut'); st.shut[g] = !st.shut[g]; paint(); }; });
       page.querySelectorAll('[data-perm]').forEach((b) => { b.onclick = () => perm(c, { tool: b.getAttribute('data-tool'), perm: b.getAttribute('data-perm') }); });
       page.querySelectorAll('.cx-gsel').forEach((sel) => { sel.onchange = () => { if (sel.value) perm(c, { group: sel.getAttribute('data-group'), perm: sel.value }); }; });
@@ -2362,13 +2463,15 @@
       box.innerHTML = '<div class="cd-sure-title">Add custom connector</div><div class="cd-sure-text">Connect Coder to a tool that isn’t in the list, like your company’s own software or a server you’re building.</div>' +
         '<label class="cx-lab" for="cxUrl">Server URL</label><input class="cd-sure-in" id="cxUrl" placeholder="https://mcp.example.com/mcp" required autocomplete="off" inputmode="url">' +
         CX_TRUST +
-        '<details class="cx-adv2"><summary>Advanced: name, sign-in, your own OAuth client ' + CX_CHEV + '</summary>' +
+        '<details class="cx-adv2"><summary>Advanced: name, sign-in, your own OAuth client, scopes ' + CX_CHEV + '</summary>' +
         '<label class="cx-lab" for="cxName">Name</label><input class="cd-sure-in" id="cxName" placeholder="From the address if left empty" maxlength="40" autocomplete="off">' +
         // (Sign-in only, no API keys: owner, 2026-11-11.) WHEN TO SIGN IN (the reference app's "Sign in now" or "Sign in when needed").
         '<div class="cx-when"><label><input type="radio" name="cxWhen" value="now" checked> Sign in now</label><label><input type="radio" name="cxWhen" value="later"> Sign in when needed</label></div>' +
         // YOUR OWN OAUTH CLIENT (the reference app's "Use your own OAuth client"), for apps that don't let Go Farther register itself.
         '<p>Your own OAuth client, for apps that only let approved apps sign in (Google, Microsoft, Slack, Zoom): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb">' + esc(cb) + '</code>' +
-        '<input class="cd-sure-in" id="cxCid" placeholder="Client ID" autocomplete="off"><input class="cd-sure-in" id="cxCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off"></details>' +
+        '<input class="cd-sure-in" id="cxCid" placeholder="Client ID" autocomplete="off"><input class="cd-sure-in" id="cxCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off">' +
+        // SCOPES (2026-12-15; the reference app's oauth.scopes, "Restrict OAuth scopes"): the only ones asked for at sign-in.
+        '<label class="cx-lab" for="cxScopes">Scopes</label><input class="cd-sure-in cx-mono" id="cxScopes" placeholder="Any the server asks for if left empty" autocomplete="off" spellcheck="false"><p class="cx-scopehelp">Separated by spaces, e.g. <code>channels:read chat:write</code>. Only these are asked for when you sign in.</p></details>' +
         '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Continue</button></div>';
       wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
       const end = () => wrap.remove();
@@ -2379,7 +2482,7 @@
       box.onsubmit = async (e) => {
         e.preventDefault();
         const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Connecting…';
-        const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: box.querySelector('#cxName').value.trim(), url: box.querySelector('#cxUrl').value.trim(), later: (box.querySelector('input[name=cxWhen]:checked') || {}).value === 'later', clientId: box.querySelector('#cxCid').value, clientSecret: box.querySelector('#cxCsec').value }) });
+        const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: box.querySelector('#cxName').value.trim(), url: box.querySelector('#cxUrl').value.trim(), later: (box.querySelector('input[name=cxWhen]:checked') || {}).value === 'later', clientId: box.querySelector('#cxCid').value, clientSecret: box.querySelector('#cxCsec').value, ...(box.querySelector('#cxScopes').value.trim() ? { scopes: box.querySelector('#cxScopes').value.trim() } : {}) }) });
         if (x.status !== 200) { btn.disabled = false; btn.textContent = 'Continue'; box.querySelector('.cx-addnote').textContent = (x.data && x.data.error) || 'It could not be connected.'; return; }
         end(); done(x);
       };
@@ -2430,6 +2533,26 @@
       // (GitHub, built in: disconnected through the GitHub sign-in's own Disconnect, which asks first.)
       if (what === 'ghon') { st.busy = 'github'; st.note = ''; paint(); if (!(await connectGithub())) { st.busy = ''; st.note = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; } return paint(); }
       if (what === 'ghoff') { await disconnectGithub(); if (!(S.github && S.github.connected)) { st.open = ''; st.note = 'GitHub was disconnected.'; } return paint(); }
+      if (what === 'card') { const co = b.getAttribute('data-co'); st.card = st.card === co ? '' : co; return paint(); }
+      if (what === 'cardshut') { st.card = ''; return paint(); }
+      if (what === 'parts') {
+        // (The ticked parts, each its own connector: the others kept on the list for a sign-in later, then the main one (or the
+        // last ticked) signs in now, as one Connect does.)
+        const c = dCards().find((y) => y.co === b.getAttribute('data-co'));
+        if (!c) return;
+        const have = dAdded(), ticks = dTicks(c);
+        const pick = c.parts.filter((k) => ticks.has(k.url) && !have.has(cxUrlKey(k.url))).sort((x, y) => (x.main ? 1 : 0) - (y.main ? 1 : 0));
+        if (!pick.length) return;
+        st.busy = c.co; st.note = ''; paint();
+        for (const k of pick.slice(0, -1)) {
+          const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: k.name, url: k.url, later: true }) });
+          if (x.status !== 200) { st.busy = ''; st.note = k.name + ': ' + ((x.data && x.data.error) || 'it could not be added.'); return paint(); }
+          list = [...list.filter((y) => y.id !== x.data.connector.id), x.data.connector];
+        }
+        const last = pick[pick.length - 1];
+        st.card = '';
+        return done(await call('/connectors', { method: 'POST', body: JSON.stringify({ name: last.name, url: last.url }) }));
+      }
       if (what === 'connect') {
         const k = catalog.find((y) => y.url === b.getAttribute('data-url'));
         // A server that takes a key (Render): asked for in a box, never shown again.
@@ -2487,7 +2610,7 @@
       '<div class="cd-set-row cd-notify-row" id="cdNotifyDevRow"><span><b>On for this computer</b><br>' + esc(desc) + '</span>' +
         '<span class="cd-set-ctl">' + (info.devices || localOn ? '<button type="button" class="cd-set-mini" id="cdPushTest">Send a test</button>' : '') +
         NOTIFY_SW('cdNotifyDev', on, cant) + '</span></div>' +
-      '<label class="cd-set-row cd-notify-row"><span><b>When a job finishes</b><br>A long job finished, or you asked to be told (“notify me when the tests finish”).</span>' + NOTIFY_SW('cdPushDecides', info.decides) + '</label>' +
+      '<label class="cd-set-row cd-notify-row"><span><b>When a job finishes</b><br>' + (local ? 'A chat finished while you weren’t looking at it' : 'A long job finished') + ', or you asked to be told (“notify me when the tests finish”).</span>' + NOTIFY_SW('cdPushDecides', info.decides) + '</label>' +
       '<label class="cd-set-row cd-notify-row"><span><b>When ' + who + ' needs you</b><br>' + who + ' asks you something, or needs a key or your approval.</span>' + NOTIFY_SW('cdPushActions', info.actions) + '</label>' +
       (st.note ? '<div class="cd-notify-note" id="cdNotifyNote" role="status">' + esc(st.note) + '</div>' : '');
   }
@@ -2650,8 +2773,8 @@
         '<label class="cd-gset-l" for="gsCardPostal">Billing postal code <small>(' + (c ? 'empty keeps the saved one' : 'optional') + ')</small></label><input id="gsCardPostal" class="cd-gset-in" type="text" maxlength="12" value="' + esc(k.postal) + '" autocomplete="off">' +
         '<label class="cd-gset-l" for="gsCardNick">Nickname <small>(optional)</small></label><input id="gsCardNick" class="cd-gset-in" type="text" maxlength="60" placeholder="A short name, like “Work card”" value="' + esc(k.nick) + '" autocomplete="off">' +
         '<label class="cd-gset-l" for="gsCardHint">Hints <small>(optional)</small></label><input id="gsCardHint" class="cd-gset-in" type="text" maxlength="200" placeholder="When Gloopy should use it, like “Use for work purchases”" value="' + esc(k.hint) + '" autocomplete="off">' +
-        '<label class="cd-sign-save"><input type="checkbox" id="gsCardDefault"' + (k.def ? ' checked' : '') + '> Default payment method: Gloopy pays with this card first</label>' +
-        (c && c.code ? '<label class="cd-sign-save"><input type="checkbox" id="gsCardForget"' + (k.forget ? ' checked' : '') + '> Forget its security code, so the card form asks for it each time</label>' : '') +
+        '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="gsCardDefault"' + (k.def ? ' checked' : '') + '> Default payment method: Gloopy pays with this card first</label>' +
+        (c && c.code ? '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="gsCardForget"' + (k.forget ? ' checked' : '') + '> Forget its security code, so the card form asks for it each time</label>' : '') +
         '<div class="cd-gset-addrow cd-vault-btns">' + (c ? '<button type="button" class="cd-vault-rm" data-card-remove="' + esc(c.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.vault.sure === c.id ? 'Remove for good?' : 'Remove') + '</button>' : '') +
         '<span class="cd-vault-sp"></span><button type="button" data-vault="cancel">Cancel</button><button type="submit" class="cd-gset-go"' + (st.busy ? ' disabled' : '') + '>Save card</button></div></form>';
     };
@@ -2957,7 +3080,7 @@
 
   // THE DESKTOP APP'S NOTIFICATIONS (owner item 8): its window has no web push, so while the app is open (a
   // minimized window too) it watches the chats itself and shows the same notifications, with the same two
-  // switches: a long job finished, a job waiting for the owner, Coder's own notify in the open chat.
+  // switches: a job finished (any, since 2026-12-15), a job waiting for the owner, Coder's own notify in the open chat.
   const DESKTOP_APP = /GoFartherDesktop\//.test(navigator.userAgent);
   const localNotifyOn = () => { try { return localStorage.getItem('gf_local_notify') !== '0'; } catch (e) { return true; } };
   const setLocalNotify = (on) => { try { localStorage.setItem('gf_local_notify', on ? '1' : '0'); } catch (e) {} };
@@ -2971,7 +3094,9 @@
       const name = c.title || c.repo;
       if (c.waiting) { if (o.actions) out.push({ id: c.id, title: 'Coder needs your answer · ' + name, body: c.waiting === 'secret' ? 'Coder needs a key to go on.' : c.waiting === 'writeask' ? 'Coder asks to change a protected file.' : c.waiting === 'runask' ? 'Coder asks to run a command.' : c.waiting === 'permission' ? 'Coder needs your approval.' : 'Coder asked you something.' }); }
       else if (c.status === 'failed') { if (o.decides) out.push({ id: c.id, title: 'Coder stopped · ' + name, body: 'Auto mode stopped the job. Open the chat to try again.' }); }
-      else if (o.decides && Number(c.ran) >= 3 * 60000) out.push({ id: c.id, title: 'Coder finished · ' + name, body: 'Open the chat to see what it did.' });
+      // (EVERY FINISH, not only a job of 3 minutes or more: the reference app's desktop docs, "an OS notification when a Code
+      // session finishes a task and you aren't currently viewing that session". The owner's list, 2026-12-15.)
+      else if (o.decides) out.push({ id: c.id, title: 'Coder finished · ' + name, body: 'Open the chat to see what it did.' });
     }
     return out;
   }
@@ -3378,6 +3503,8 @@
     if (!GLOOPY && /^\/(?:bug|share)(?:\s|$)/i.test(text)) { boxEmpty(); feedbackForm(text.replace(/^\/(?:bug|share)\s*/i, '')); return; }
     // /rc and /remote-control [name] (Remote Control, 2026-12-10): connect this local chat to the phone app.
     if (!GLOOPY && /^\/(rc|remote-control)(?:\s|$)/i.test(text)) { boxEmpty(); rcCmd(text); return; }
+    // /changelog and /release-notes (2026-12-15, the reference app's): every update's notes, in the desktop app; no AI turn.
+    if (!GLOOPY && DESKTOP_NEWS && NEWS_CMD.test(text)) { boxEmpty(); draw(); showNewsAll(); return; }
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSlash(text);
@@ -6946,8 +7073,13 @@
     const c = S.mentionConn;
     if (c && (c.busy || (!force && Date.now() - c.at < MENTION_CONN_FRESH_MS))) return;
     S.mentionConn = { list: (c && c.list) || [], at: Date.now(), busy: true };
-    call('/connectors').then((r) => {
-      const list = r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [];
+    // (A LOCAL CHAT'S OWN SERVERS' RESOURCES too, from the desktop app, 2026-12-15: the reference's @ list has every connected
+    // server's. Theirs first; the account's after.)
+    const own = DESKTOP_LOCAL && S.project && S.project.where === 'local' && localHere(S.project)
+      ? localCall('GET', '/mcp').then((r) => (r && r.status === 200 && r.body && Array.isArray(r.body.servers) ? r.body.servers : []).filter((x) => x && x.status === 'connected' && Array.isArray(x.resources) && x.resources.length).map((x) => ({ name: x.name, status: 'ok', resources: x.resources }))).catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([call('/connectors'), own]).then(([r, mine]) => {
+      const list = [...mine, ...(r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [])];
       S.mentionConn = { list, at: Date.now(), busy: false };
       // (Not drawn here: a redraw while keys are still coming scrambles them. The list is loaded when the box is focused, so it
       // is there by the time @ is typed; one that comes late shows with the next key.)
@@ -7049,6 +7181,8 @@
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
   const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  // (/changelog, alias /release-notes, the reference app's "View release notes": in the desktop app only, which carries them. 2026-12-15.)
+  if (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.whatsNew) SLASH.splice(SLASH.findIndex(([c]) => c === '/clear'), 0, ['/changelog', 'See what changed in each update of the app', ['release-notes']]);
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -7528,7 +7662,15 @@
   // CONNECTED, BUT ITS TOOLS COULD NOT BE READ (batch 8 M2, 2026-12-09; the reference app's "connected · tools fetch failed").
   const MCP_TOOLS_FAILED = 'tools fetch failed';
   // (Batch 8 TS3: the tools left out because the model's API would refuse their schema, each with why.)
-  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use their schema): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
+  // (2026-12-15: and those whose full name is over the model's 64 characters, left out rather than cut.)
+  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use them): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
+  // WHY A CONNECTOR FAILED, WITH WHAT IT PRINTED (2026-12-15; the reference app's /mcp says why a command connector failed to
+  // start): the reason, then the end of the command's error output in its own box, as it printed it (credentials hidden by
+  // the runner, container/coder-mcperr.mjs).
+  const MCP_PRINTED = '\n\nWhat it printed:\n';
+  const mcpWhyHTML = (why, cls) => { const w = String(why || ''), k = w.indexOf(MCP_PRINTED); return k < 0 ? '<div class="' + cls + '">' + esc(w) + '</div>' : '<div class="' + cls + '">' + esc(w.slice(0, k)) + '<div class="cx-printed-h">What it printed</div><pre class="cx-printed">' + esc(w.slice(k + MCP_PRINTED.length)) + '</pre></div>'; };
+  /** The "Not working" label's tooltip: the reason, and the last lines the command printed. */
+  const mcpWhyTitle = (why) => { const w = String(why || 'Not working'), k = w.indexOf(MCP_PRINTED); return k < 0 ? w.slice(0, 600) : w.slice(0, Math.min(k, 300)) + '\n\n' + w.slice(k + 2).split('\n').slice(-8).join('\n').slice(-500); };
   const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'], hidden: ['⊘', 'Hidden: using the one on this computer'], 'needs authentication': ['!', 'Needs sign-in'] };
   const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
   // ADDING AND MANAGING THIS COMPUTER'S CONNECTORS (2026-12-09; the reference app's `mcp add`, its scopes and /mcp): the
@@ -7586,6 +7728,74 @@
   }
   /** A web connector's sign-in page, in the browser (the desktop app opens it outside its window). */
   function mcpOpenSignIn(url) { try { window.open(url, '_blank', 'noopener'); } catch (e) { /* the note says where */ } }
+  /** A local connector's sign-in redirect URL for a port (the reference app's http://localhost:PORT/callback). */
+  const MCP_REDIRECT = (port) => 'http://localhost:' + (/^\d{1,5}$/.test(String(port || '')) ? port : 'PORT') + '/callback';
+  /**
+   * SIGNING IN TO A LOCAL CONNECTOR (2026-12-15; the reference app: "If the browser redirect fails with a connection error after
+   * authenticating, paste the full callback URL from your browser's address bar into the URL prompt"): a pop-up while the
+   * browser's sign-in runs, with the sign-in page again, and a box for the browser's address when its redirect to this
+   * computer fails. It closes by itself once the connector is signed in. `done(servers, said)` when it does.
+   */
+  function mcpSignInBox(p, name, url, done) {
+    if (!p) return;
+    const old = document.querySelector('.cx-lmsign'); if (old && old.parentNode) old.parentNode.remove();
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsign'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Sign in to ' + name);
+    box.innerHTML = '<div class="cd-sure-title">Sign in to ' + esc(name) + '</div><div class="cd-sure-text">Finish signing in in your browser. This closes by itself once you’re signed in. <button type="button" class="cx-linkb" data-again="1">Open the sign-in page again</button></div>' +
+      '<label class="cx-lab" for="lmPaste">Browser showed a connection error after you signed in?</label><p class="cx-lm-pastehelp">Copy the whole address from the browser’s address bar and paste it here.</p>' +
+      '<input class="cd-sure-in cx-mono" id="lmPaste" placeholder="http://localhost:…/callback?code=…" autocomplete="off" spellcheck="false" inputmode="url">' +
+      '<div class="cx-addnote" role="status"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Close</button><button type="submit" class="cx-btn cx-btn-dark">Finish sign-in</button></div>';
+    wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+    let open = true;
+    const end = () => { open = false; wrap.remove(); };
+    const finish = (servers, said) => { end(); if (typeof done === 'function') done(servers, said); };
+    box.querySelector('.cd-sure-no').onclick = end;
+    box.querySelector('[data-again]').onclick = () => mcpOpenSignIn(url);
+    wrap.onclick = (e) => { if (e.target === wrap) end(); };
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
+    // (Read again every few seconds while it is open, up to five minutes: signed in, it closes.)
+    let n = 0;
+    const tick = async () => {
+      if (!open || !wrap.isConnected || ++n > 100) return;
+      const g = await mcpAsk(p, 'GET');
+      const list = g && g.body && Array.isArray(g.body.servers) ? g.body.servers : null;
+      const s = list && list.find((y) => y.name === name);
+      if (open && s && s.signedIn && !s.signingIn) return finish(list, name + ' is signed in' + (s.status === 'connected' ? ' and connected' : '') + '.');
+      setTimeout(tick, 3000);
+    };
+    setTimeout(tick, 3000);
+    box.onsubmit = async (e) => {
+      e.preventDefault();
+      const note = box.querySelector('.cx-addnote'), field = box.querySelector('#lmPaste');
+      const v = field.value.trim();
+      if (!v) { note.textContent = 'Paste the address from the browser’s address bar first.'; field.focus(); return; }
+      const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Finishing…'; note.textContent = '';
+      const x = await mcpAsk(p, 'POST', { action: 'signin-paste', server: name, url: v });
+      if (!open) return;
+      if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Finish sign-in'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; field.focus(); return; }
+      const list = Array.isArray(x.body.servers) ? x.body.servers : null;
+      const s = list && list.find((y) => y.name === name);
+      finish(list, name + ' is signed in' + (s && s.status === 'connected' ? ' and connected' : '') + '.');
+    };
+    box.querySelector('#lmPaste').focus();
+  }
+  /** `/mcp add … --client-secret`: the secret asked for in a masked box, never typed in the chat (the reference app's masked prompt). → the secret, or null when closed. */
+  function mcpAskSecret() {
+    return new Promise((ok) => {
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox cx-lmsecret'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Client secret');
+      box.innerHTML = '<div class="cd-sure-title">Client secret</div><div class="cd-sure-text">The secret of your own OAuth client. It is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</div>' +
+        '<input class="cd-sure-in" id="lmSecret" type="password" placeholder="Client secret" autocomplete="off" required>' +
+        '<div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
+      wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+      const end = (v) => { wrap.remove(); ok(v); };
+      box.querySelector('.cd-sure-no').onclick = () => end(null);
+      wrap.onclick = (e) => { if (e.target === wrap) end(null); };
+      box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } });
+      box.onsubmit = (e) => { e.preventDefault(); const v = box.querySelector('#lmSecret').value; if (v) end(v); };
+      box.querySelector('#lmSecret').focus();
+    });
+  }
   // (The trust line and Advanced's arrow of the two Add pop-ups, owner-approved mockup 2026-12-14.)
   const CX_TRUST = '<div class="cx-trust">Only use connectors from developers you trust. Go Farther doesn’t check which tools they offer or whether they change.</div>';
   const CX_CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -7630,20 +7840,28 @@
       '<div class="cx-lm-web"><label class="cx-lab" for="lmUrl">Server URL</label><input class="cd-sure-in" id="lmUrl" placeholder="http://localhost:3000/mcp" autocomplete="off" inputmode="url"></div>' +
       '<div class="cx-lm-cmd" hidden><label class="cx-lab" for="lmCmd">Command</label><input class="cd-sure-in cx-mono" id="lmCmd" placeholder="npx -y @modelcontextprotocol/server-filesystem ." autocomplete="off" spellcheck="false"></div>' +
       CX_TRUST +
-      '<details class="cx-adv2"><summary>Advanced: name, keys, save for ' + CX_CHEV + '</summary>' +
+      '<details class="cx-adv2"><summary>Advanced: name, keys, sign-in, save for ' + CX_CHEV + '</summary>' +
       '<label class="cx-lab" for="lmName">Name</label><input class="cd-sure-in" id="lmName" maxlength="48" autocomplete="off">' +
       '<label class="cx-lab" for="lmKeys">Keys</label><p class="cx-lm-keyhelp"></p><textarea class="cd-sure-in cx-mono" id="lmKeys" rows="3" autocomplete="off" spellcheck="false"></textarea>' +
+      // YOUR OWN OAUTH CLIENT AND THE SIGN-IN PORT (2026-12-15; the reference app's --client-id, --client-secret and
+      // --callback-port, for web servers only): the ID and port saved with the connector, the secret kept apart on this computer.
+      '<div class="cx-lm-oauth"><label class="cx-lab" for="lmCid">Your own OAuth client</label><p>For servers that only let approved apps sign in (Slack, for example): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb" id="lmCb">' + esc(MCP_REDIRECT('')) + '</code>' +
+      '<input class="cd-sure-in" id="lmCid" placeholder="Client ID" autocomplete="off" spellcheck="false"><input class="cd-sure-in" id="lmCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off">' +
+      '<label class="cx-lab" for="lmScopes">Scopes</label><input class="cd-sure-in cx-mono" id="lmScopes" placeholder="Any the server asks for if left empty" autocomplete="off" spellcheck="false"><p class="cx-scopehelp">Separated by spaces, e.g. <code>channels:read chat:write</code>. Only these are asked for when you sign in.</p>' +
+      '<label class="cx-lab" for="lmPort">Sign-in port</label><input class="cd-sure-in" id="lmPort" inputmode="numeric" maxlength="5" placeholder="Any free port if left empty" autocomplete="off"><p class="cx-lm-porthelp">Set it when the server only accepts one redirect URL. The secret is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</p></div>' +
       '<label class="cx-lab" for="lmScope">Save for</label><select class="cd-sure-in" id="lmScope">' + MCP_SAVE_FOR.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select></details>' +
       '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
     wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
     let kind = 'web';
     const field = () => box.querySelector(kind === 'web' ? '#lmUrl' : '#lmCmd');
     const help = () => {
+      const oa = box.querySelector('.cx-lm-oauth'); if (oa) oa.hidden = kind !== 'web';
       const h = box.querySelector('.cx-lm-keyhelp'); if (h) h.innerHTML = kind === 'web' ? 'Headers sent with each request, one per line, as <code>Name: value</code> (e.g. <code>Authorization: Bearer …</code>). Saved in the file as typed.' : 'Environment variables for the command, one per line, as <code>NAME=value</code>. Saved in the file as typed.';
       const n = box.querySelector('#lmName'); if (n) n.placeholder = kind === 'web' ? 'From the address if left empty' : 'From the command if left empty';
     };
     box.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.getAttribute('data-kind'); box.querySelectorAll('[data-kind]').forEach((y) => { const on = y === b; y.classList.toggle('on', on); y.setAttribute('aria-checked', String(on)); }); box.querySelector('.cx-lm-web').hidden = kind !== 'web'; box.querySelector('.cx-lm-cmd').hidden = kind === 'web'; help(); field().focus(); }; });
     help();
+    box.querySelector('#lmPort').oninput = (e) => { box.querySelector('#lmCb').textContent = MCP_REDIRECT(e.target.value.trim()); };
     const end = () => wrap.remove();
     box.querySelector('.cd-sure-no').onclick = end;
     wrap.onclick = (e) => { if (e.target === wrap) end(); };
@@ -7658,7 +7876,10 @@
       const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Adding…';
       const keys = {};
       for (const line of box.querySelector('#lmKeys').value.split(/\r?\n/)) { const m = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/.exec(line) : /^\s*([^=\s]+)\s*=(.*)$/.exec(line); if (m) keys[m[1]] = m[2].trim(); }
-      const body = { action: 'add', name, kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: value } : mcpSplitCommand(value)) };
+      // (Only the ones typed are sent.)
+      const own = {};
+      if (kind === 'web') { const cid = box.querySelector('#lmCid').value.trim(), sec = box.querySelector('#lmCsec').value, port = box.querySelector('#lmPort').value.trim(), sc = box.querySelector('#lmScopes').value.trim(); if (cid) own.clientId = cid; if (sec) own.clientSecret = sec; if (port) own.callbackPort = port; if (sc) own.scopes = sc; }
+      const body = { action: 'add', name, kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: value, ...own } : mcpSplitCommand(value)) };
       const x = await mcpAsk(p, 'POST', body);
       if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return; }
       end();
@@ -7705,7 +7926,10 @@
     const add = /^add(?:\s+([\s\S]*))?$/i.exec(arg.trim());
     if (add) {
       if (!add[1] || !add[1].trim()) return mcpAddForm(S.project, (servers, said) => note(said));
-      const r = await mcpAsk(S.project, 'POST', { action: 'add', line: add[1].trim() });
+      // (--client-secret takes no value: its secret asked for in a masked box, 2026-12-15.)
+      let secret = null;
+      if (/(^|\s)--client-secret(\s|$)/.test(add[1])) { secret = await mcpAskSecret(); if (secret === null) return note('Not added: no client secret was typed.'); }
+      const r = await mcpAsk(S.project, 'POST', { action: 'add', line: add[1].trim(), ...(secret !== null ? { clientSecret: secret } : {}) });
       if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
       const s = (r.body.servers || []).find((y) => y.name === r.body.added);
       return note('Added ' + r.body.added + ' (' + ((MCP_SAVE_FOR.find(([v]) => v === r.body.scope) || [, r.body.scope])[1]) + ')' + (s ? ': ' + ((MCP_STATUS[s.status] || [])[1] || s.status).toLowerCase() : '') + '. Type /mcp to see it.');
@@ -7748,7 +7972,7 @@
       const all = acts + more;
       return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + (MCP_KIND[x.kind] ? ' · ' + MCP_KIND[x.kind] : '') + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? (x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's')) : '') + '</span></div>'
         + (x.shown ? '<code class="cd-mcp-cmd">' + esc(x.shown) + '</code>' : '')
-        + (x.why && x.status !== 'connected' ? '<div class="cd-mcp-why">' + esc(x.why) + '</div>' : '')
+        + (x.why && x.status !== 'connected' ? mcpWhyHTML(x.why, 'cd-mcp-why') : '')
         + (x.status === 'connected' && x.toolsFailed ? '<div class="cd-mcp-why">' + esc(x.toolsFailed) + '</div>' : '')
         + mcpSkippedHTML(x, 'cd-mcp-why')
         + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">⚠ ' + esc(w) + '</div>').join('') : '')
@@ -7780,6 +8004,7 @@
       if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
       if (r && r.body && r.body.signIn) {
         mcpOpenSignIn(r.body.signIn);
+        mcpSignInBox(S.project, x.name, r.body.signIn, (servers) => { if (servers) { list = servers; paint(); } });
         // (Read again every few seconds until the browser's sign-in is done, up to five minutes.)
         let n = 0; const tick = async () => { if (!wrap.isConnected || ++n > 60) return; const g = await mcpAsk(S.project, 'GET'); if (g && g.body && Array.isArray(g.body.servers)) { list = g.body.servers; paint(); const s = list.find((y) => y.name === x.name); if (s && s.status === 'connected') return; } setTimeout(tick, 5000); }; setTimeout(tick, 4000);
       }
@@ -7819,6 +8044,59 @@
     if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
     out.push(['Windows like this one', [['Esc', 'Close it']]]);
     return out;
+  }
+  // WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"). A centered card over the dimmed
+  // page: the version, "What's new in Coder", the notes grouped as Fixed and New, ✕, "See all updates" and Got it. It shows
+  // once, after the desktop app itself updated (the app decides and saves it as seen; coder/desktop/whats-new.js). "See all
+  // updates" and /changelog list every version the app carries, newest first. Escape, ✕, Got it or a click outside close it.
+  const NEWS_CMD = /^\/(changelog|release-notes)(?:\s|$)/i;
+  const newsLists = (n) => [['Fixed', n.fixed], ['New', n.new]].filter(([, l]) => Array.isArray(l) && l.length).map(([t, l]) =>
+    '<section class="cd-news-sec"><h3>' + t + '</h3><ul>' + l.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></section>').join('');
+  function newsCard(inner, label) {
+    const old = document.querySelector('.cd-news-wrap'); if (old && typeof old.cdClose === 'function') old.cdClose();
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-news-wrap';
+    const back = document.activeElement;
+    const opened = performance.now();
+    let keeper = null;
+    const close = () => {
+      if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove();
+      const box = S.root && S.root.querySelector('#cdIn, #cdNlIn'); if (box) box.focus(); else if (back && back.focus) back.focus();
+    };
+    wrap.cdClose = close;
+    const key = (e) => { if (e.timeStamp && e.timeStamp < opened) return; if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close(); } };
+    document.addEventListener('keydown', key);
+    const fill = (html, lab) => {
+      wrap.innerHTML = '<div class="cd-sure-box cd-news" role="dialog" aria-modal="true" aria-label="' + esc(lab) + '"><button type="button" class="cd-news-x" aria-label="Close">✕</button>' + html + '</div>';
+      const ok = wrap.querySelector('.cd-news-ok'); if (ok) ok.focus();
+    };
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap || e.target.closest('.cd-news-x') || e.target.closest('.cd-news-ok')) return close();
+      if (e.target.closest('.cd-news-all')) { e.preventDefault(); newsAllHtml().then((h) => { if (wrap.isConnected) fill(h, 'All updates'); }); }
+    });
+    fill(inner, label);
+    // (Kept on the page when the chat redraws #gfApp, as /help is.)
+    const host = document.getElementById('gfApp') || document.body;
+    host.append(wrap);
+    if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
+    return wrap;
+  }
+  const newsFoot = (all) => '<div class="cd-news-foot">' + (all ? '<button type="button" class="cd-news-all">See all updates</button>' : '<span></span>') + '<button type="button" class="cd-news-ok">Got it</button></div>';
+  async function newsAllHtml() {
+    const r = await Promise.resolve(DESKTOP_NEWS && DESKTOP_NEWS.all()).catch(() => null);
+    const vs = r && Array.isArray(r.versions) ? r.versions.filter((v) => v && typeof v.version === 'string') : [];
+    return '<div class="cd-news-head"><h2 class="cd-news-t">All updates</h2><p class="cd-news-sub">' + (r && r.version ? 'You have version ' + esc(r.version) + '. ' : '') + 'What changed in each update, newest first.</p></div>' +
+      '<div class="cd-news-body">' + (vs.length ? vs.map((v) => '<div class="cd-news-ver"><span class="cd-news-pill">Version ' + esc(v.version) + '</span>' + newsLists(v) + '</div>').join('') : '<p class="cd-news-sub">No update notes yet.</p>') + '</div>' + newsFoot(false);
+  }
+  function showNewsCard(n) {
+    return newsCard('<div class="cd-news-head"><span class="cd-news-pill">Version ' + esc(n.version) + '</span><h2 class="cd-news-t">What’s new in Coder</h2><p class="cd-news-sub">The app updated while it was closed. Here’s what changed.</p></div>' +
+      '<div class="cd-news-body">' + newsLists(n) + '</div>' + newsFoot(true), 'What’s new in Coder');
+  }
+  async function showNewsAll() { if (DESKTOP_NEWS) newsCard(await newsAllHtml(), 'All updates'); }
+  async function newsOnLaunch() {
+    const n = await Promise.resolve(DESKTOP_NEWS.pending()).catch(() => null);
+    if (!n || typeof n.version !== 'string' || !((n.fixed || []).length || (n.new || []).length)) return;
+    showNewsCard(n);
+    Promise.resolve(DESKTOP_NEWS.shown()).catch(() => {});
   }
   function showHelp() {
     const old = document.querySelector('.cd-help-wrap'); if (old) { if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); }
@@ -8033,7 +8311,7 @@
     wrap.cdClose = close;
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
-    const sw = (type, attrs, on, off, title, text) => '<label class="cd-notify-sw"><input type="' + type + '" ' + attrs + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
+    const sw = (type, attrs, on, off, title, text) => '<label class="cd-notify-sw"><input type="' + type + '" ' + (type === 'checkbox' ? 'class="cd-switch" role="switch" ' : '') + attrs + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
     const listHTML = (name, info, items, del) => '<div class="cd-rules-k" data-sbx-list="' + name.toLowerCase().replace(/\W+/g, '-') + '"><div class="cd-rules-h"><b>' + esc(name) + '</b> <span>' + esc(info) + '</span></div>' +
       (items.length ? '<ul>' + items.map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span>' + (del ? '<button type="button" data-sbx-del="' + esc(x) + '" aria-label="Remove ' + esc(x) + '"' + (busy ? ' disabled' : '') + '>×</button>' : '') + '</li>').join('') + '</ul>' : '<p class="cd-rules-none">None yet</p>') + '</div>';
     // LOCKED, SAID SHORTLY (2026-12-05: the list held about a hundred full paths, the same settings names again for every
@@ -8049,6 +8327,19 @@
       const chips = (k, label, list) => (list.length ? '<p class="cd-sbx-lk-h">' + label + '</p><ul class="cd-sbx-chips" data-sbx-lk="' + k + '">' + list.map(([n, c]) => '<li><code title="' + esc(c > 1 ? 'Locked in ' + c + ' folders' : 'Locked in this folder') + '">' + esc(n) + '</code></li>').join('') + '</ul>' : '');
       return '<div class="cd-rules-k" data-sbx-list="locked"><div class="cd-rules-h"><b>Locked</b> <span>not changed even inside the folder: settings, hooks and start-up files</span></div>' +
         (paths.length ? chips('up', 'In this folder and the folders above it', up) + chips('here', 'In this folder', here) + (rest.length ? '<p class="cd-sbx-lk-h">Elsewhere</p><ul data-sbx-lk="rest">' + rest.map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span></li>').join('') + '</ul>' : '') : '<p class="cd-rules-none">None yet</p>') + '</div>';
+    };
+    // HIDDEN FROM COMMANDS (2026-12-15, the owner's follow-up to safety item 4): your own hidden paths, then the common
+    // credential locations the sandbox hides by default, each marked "default", and the switch that turns those off or on
+    // (sandbox.credentials.preset in your own settings file). Like the reference app's /sandbox Config tab, which lists what
+    // commands can't read.
+    const hiddenHTML = (cfg, off) => {
+      const mine = sbxList(cfg.denyRead), defs = sbxList(cfg.credHidden).filter((x) => !mine.includes(x)), open = sbxList(cfg.credOpen);
+      const on = cfg.credPreset !== 'none';
+      const li = (x, def) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span>' + (def ? ' <span class="cd-sbx-def">default</span>' : '') + '</li>';
+      return '<div class="cd-rules-k" data-sbx-list="hidden-from-commands"><div class="cd-rules-h"><b>Hidden from commands</b> <span>' + (mine.length || defs.length ? 'cannot be read' : 'commands can read the rest of this computer') + '</span></div>' +
+        (mine.length || defs.length ? '<ul>' + mine.map((x) => li(x, false)).join('') + defs.map((x) => li(x, true)).join('') + '</ul>' : '') +
+        (defs.length && open.length ? '<p class="cd-set-hint" data-sbx-credopen>Still readable in <code>~/.ssh</code>: public keys (<code>*.pub</code>), <code>known_hosts</code> and <code>allowed_signers</code>.</p>' : '') + '</div>' +
+        sw('checkbox', 'id="cdSbxCred"', on, off, 'Hide common credential folders (default)', 'SSH keys, cloud sign-ins (AWS, Google Cloud, Azure, Okta), Vault and Terraform tokens, and GnuPG keys can\u2019t be read by sandboxed commands. Saved in your own settings, for every folder. To let commands read one of them, add its exact path to <code>filesystem.allowRead</code>.');
     };
     const paint = () => {
       const cfg = (d && d.cfg) || {}, check = (d && d.check) || null, st = (d && d.status) || {};
@@ -8070,7 +8361,7 @@
       if (tab === 'mode') body =
         sw('radio', 'name="cdSbxMode" value="off"', mode === 'off', off, 'Off', 'Commands run on this computer without the sandbox.') +
         sw('radio', 'name="cdSbxMode" value="regular"', mode === 'regular', off, 'On, ask as usual', 'Commands run inside the sandbox. Coder still asks before each one your Permissions page sets to Ask.') +
-        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, SBX_AUTO_NAME, 'A command that runs inside the sandbox runs with no card. A command that runs outside it, a rule of yours that names a command, and Plan still ask.') +
+        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, SBX_AUTO_NAME, 'A command that runs inside the sandbox runs with no card. A command that runs outside it, one a rule of yours names, and any command in Plan or Auto still go through the usual checks.') +
         '<p class="cd-set-hint">Saved for this folder in <code>.coder/settings.local.json</code>; the next command uses it. Type <code>/sandbox test</code> to check the sandbox on this computer.</p>';
       else if (tab === 'over') body =
         '<p class="cd-set-fact">When a command fails inside the sandbox, Coder may ask to run it again outside it. You get a card first, unless Bash is set to Always allow on your Permissions page or one of your rules allows the command.</p>' +
@@ -8087,7 +8378,7 @@
           (sbxList(cfg.deniedDomains).length ? listHTML('Blocked sites', 'never reached, even when allowed above', sbxList(cfg.deniedDomains), false) : '') +
           (cfg.fsDisabled ? '<p class="cd-rules-warn">File limits are off in your settings: sandboxed commands can change files anywhere. Sites are still limited.</p>'
             : listHTML('Commands can change files in', 'and nowhere else', writes, false) + lockedHTML(locked) +
-              listHTML('Hidden from commands', sbxList(cfg.denyRead).length ? 'cannot be read' : 'commands can read the rest of this computer', sbxList(cfg.denyRead), false)) +
+              hiddenHTML(cfg, off)) +
           (sbxList(cfg.excludedCommands).length ? listHTML('Run outside the sandbox', 'commands your settings list', sbxList(cfg.excludedCommands), false) : '') +
           (sbxList(cfg.denyEnv).length ? listHTML('Variables removed', 'taken out before each command', sbxList(cfg.denyEnv), false) : '') +
           probs.map((p) => '<p class="cd-rules-warn">⚠ ' + esc(p) + '</p>').join('');
@@ -8136,6 +8427,7 @@
     wrap.addEventListener('change', (e) => {
       const t = e.target;
       if (t && t.name === 'cdSbxMode' && t.checked) { const m = t.value; change({ enabled: m !== 'off', autoAllow: m === 'auto' }, m === 'off' ? 'the sandbox is off' : m === 'auto' ? 'on, sandboxed commands run without asking' : 'on, Coder asks as usual', (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); }
+      else if (t && t.id === 'cdSbxCred') { const on = t.checked; change({ credPreset: on ? 'standard' : 'none' }, on ? 'common credential folders hidden from commands' : 'common credential folders readable by commands', (c) => (c.credPreset !== 'none') === on); }
       else if (t && t.id === 'cdSbxStrict') { const on = t.checked; change({ allowUnsandboxed: !on }, on ? 'strict, no retry outside the sandbox' : 'a failed command may be retried outside the sandbox', (c) => (c.allowUnsandboxed === false) === on); }
     });
     wrap.addEventListener('submit', (e) => {
@@ -9681,10 +9973,10 @@
     const list = all && sg && !sg.generic ? (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean) : all;
     const extra = sg && !sg.generic ? (sg.catalog || []) : [];
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
-    const extraRows = extra.map((k) => '<div class="cd-sg-row" data-sg-state="connect">' + cxBadge(k.name) + '<div class="cd-sg-name"><b>' + esc(k.name) + '</b></div><button type="button" class="cd-sg-btn" data-sg-act="add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(k.name) + '">Connect</button></div>').join('');
+    const extraRows = extra.map((k) => '<div class="cd-sg-row" data-sg-state="connect">' + cxBadge(k.name, k.logo) + '<div class="cd-sg-name"><b>' + esc(k.name) + '</b></div><button type="button" class="cd-sg-btn" data-sg-act="add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(k.name) + '">Connect</button></div>').join('');
     const rows = list === null || list === undefined || sg === null ? '<div class="cd-sg-wait">Loading your connectors…</div>' : (!list.length && !extra.length ? '<div class="cd-sg-wait">No connector matches “' + esc(q) + '”.</div>' : '') + list.map((c) => {
       const st = sgState(c);
-      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(c.name) + '<div class="cd-sg-name"><b>' + esc(c.name) + '</b>' +
+      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(c.name, c.logo) + '<div class="cd-sg-name"><b>' + esc(c.name) + '</b>' +
         (st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(c.name) + ' right now. It may need to be reconnected.</span>' : '') + '</div>' +
         (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + st + '" data-sg-id="' + esc(c.id) + '">' + btn[st] + '</button>') + '</div>';
     }).join('') + (list === null || list === undefined || sg === null ? '' : extraRows);
@@ -9925,9 +10217,12 @@
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     // (THE SANDBOX'S "run without asking", 2026-12-05: while the open chat's folder has it on, the Bash row says so, since
-    // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens.)
+    // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens. Not in Auto or
+    // Plan, where Ask still asks: the reference app 2.1.345, safety item 1 of 2026-12-15.)
     const sbxAutoNow = () => { const st = sbxNow(); return !!(st && st.on && st.available && st.mode === 'auto'); };
     let sbxAuto = sbxAutoNow();
+    // (The account's "Check edits to safety hook scripts in Auto", read with the page; null until it is known.)
+    let hookScriptCheck = null;
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-tools'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Tools');
     wrap.append(box); PAGE.mount(wrap, 'permissions', () => close());
@@ -9944,8 +10239,8 @@
       const sw = t.switch === 'search', on = !sw || searchOn();
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
-        (sw ? '<label class="cx-switch cd-tl-sw" title="Glob and Grep: ' + (on ? 'on' : 'off') + '"><input type="checkbox" data-search-sw aria-label="Glob and Grep"' + (on ? ' checked' : '') + (busy === 'search' ? ' disabled' : '') + '><span></span></label>' : '') +
+          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking, except in Auto and Plan</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
+        (sw ? '<label class="cx-switch cd-tl-sw" title="Glob and Grep: ' + (on ? 'on' : 'off') + '"><input type="checkbox" role="switch" data-search-sw aria-label="Glob and Grep"' + (on ? ' checked' : '') + (busy === 'search' ? ' disabled' : '') + '><span></span></label>' : '') +
         // (A locked row, Read since 2026-12-09: always its fixed value, shown with no choice to make.)
         (t.fixed ? '<span class="cd-tl-pick cd-tl-locked is-' + esc(t.fixed) + '" title="' + esc(t.name) + ' is always allowed" aria-label="' + esc(t.name) + ': ' + NAMES[t.fixed] + ', locked"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> ' + NAMES[t.fixed] + '</span>' : !on ? '' : '<label class="cd-tl-pick is-' + now + '">' +
           '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
@@ -9963,8 +10258,20 @@
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
-        groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('');
+        groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('') +
+        // (SAFETY HOOK SCRIPTS IN AUTO, the owner, 2026-12-15: on by default. On, a change to a script one of your
+        // PreToolUse or PermissionRequest hooks runs goes to Auto's check even when this page allows the edit; off, such a
+        // change follows this page like any other file. Your own setting: a project's files can't turn it off.)
+        (hookScriptCheck === null ? '' : '<div class="cd-tl-sec">Auto</div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" class="cd-switch" role="switch" id="cdTlHookCheck"' + (hookScriptCheck ? ' checked' : '') + (busy === 'hookcheck' ? ' disabled' : '') + '><span><b>Check edits to safety hook scripts in Auto</b><br>When a hook of yours that can block or approve Coder\'s actions runs a script, Auto\'s safety check looks at any change to that script first, even when this page allows the edit. Turn off to let such changes follow this page like any other file.</span></label></div>');
       box.scrollTop = keep;
+      { const hc = box.querySelector('#cdTlHookCheck'); if (hc) hc.onchange = async () => {
+        const value = hc.checked;
+        busy = 'hookcheck'; err = ''; paint();
+        const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { hookScriptCheck: value } }) });
+        busy = '';
+        if (x.status === 200 && x.data && x.data.prefs) { hookScriptCheck = x.data.prefs.hookScriptCheck !== false; saved = 'Check edits to safety hook scripts in Auto, ' + (hookScriptCheck ? 'On' : 'Off'); clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); } else err = (x.data && x.data.error) || 'Not saved. Try again.';
+        paint();
+      }; }
       box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
       box.querySelectorAll('.cd-ti').forEach((i) => {
         // (A tap on a touch screen opens it, and a second tap closes it; hover and keyboard focus open it with CSS.)
@@ -9995,6 +10302,7 @@
       });
     };
     paint();
+    call('/settings').then((x) => { if (x.status === 200 && x.data && x.data.prefs && wrap.isConnected) { hookScriptCheck = x.data.prefs.hookScriptCheck !== false; paint(); } }).catch(() => {});
     if (!sbxNotHere()) { const chat = S.project.id; sbxGet().then((d) => { if (!d || !d.cfg) return; sbxSee(chat, sbxFrom(d)); const on = sbxAutoNow(); if (on !== sbxAuto && wrap.isConnected) { sbxAuto = on; paint(); } }).catch(() => {}); }
   }
   // THE OWNER'S RULES FOR THIS REPOSITORY (the reference app's /permissions: its allow, ask and deny rules, added and removed there).
@@ -10084,7 +10392,7 @@
           '<div class="cd-tl-row"><form class="cd-rules-dirform"><input type="text" placeholder="A full path, or ~/ for ' + (isLocal ? 'your home folder' : 'Coder’s home') + '" aria-label="Folder" maxlength="300" autocomplete="off" spellcheck="false"><button type="submit">Add folder</button></form></div></div>' +
         // TRUSTING THE FOLDER'S OWN SETTINGS (the reference app's workspace trust): its allow rules and working folders.
         '<div class="cd-tl-sec">This ' + (isLocal ? 'folder' : 'repository') + '’s own settings</div><div class="cd-tl-card"><div class="cd-tl-row cd-rules-trust"><div class="cd-tl-t"><b>Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings</b><small>Also use the Allow rules and working folders in its own <code>.coder/settings.json</code>. Its Ask and Block rules always apply.</small></div>' +
-          '<label class="cx-switch cd-tl-sw"><input type="checkbox" data-rules-trust aria-label="Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings"' + (rules.trust ? ' checked' : '') + '><span></span></label></div></div>';
+          '<label class="cx-switch cd-tl-sw"><input type="checkbox" role="switch" data-rules-trust aria-label="Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings"' + (rules.trust ? ' checked' : '') + '><span></span></label></div></div>';
       if (keep !== null) box.scrollTop = keep;
       const trustBox = box.querySelector('[data-rules-trust]');
       if (trustBox) trustBox.onchange = async () => { await change({ kind: 'trust', on: trustBox.checked }); paint(); };
@@ -10433,10 +10741,10 @@
     if (!VOICE) return '';
     const st = voiceSet();
     return '<div class="cd-set-head">Voice dictation</div>' +
-      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="enabled"' + (st.enabled ? ' checked' : '') + '><span><b>Dictate with Space</b> (/voice)<br>Hold Space while you speak, or tap it with the box empty. The mic button in the box works either way. Kept in this browser.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="enabled"' + (st.enabled ? ' checked' : '') + '><span><b>Dictate with Space</b> (/voice)<br>Hold Space while you speak, or tap it with the box empty. The mic button in the box works either way. Kept in this browser.</span></label>' +
       '<label class="cd-set-row"><span><b>Mode</b><br>Hold: records while Space is held. Tap: tap to start, tap again to send.</span><select data-voice-set="mode" aria-label="Voice mode"><option value="hold"' + (st.mode === 'hold' ? ' selected' : '') + '>Hold (default)</option><option value="tap"' + (st.mode === 'tap' ? ' selected' : '') + '>Tap</option></select></label>' +
-      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b><br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
-      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="live"' + (VOICE.liveOn() ? ' checked' : '') + '><span><b>Show words while I talk</b><br>The words appear in the box as you speak. Each update is another transcription request.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b><br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="live"' + (VOICE.liveOn() ? ' checked' : '') + '><span><b>Show words while I talk</b><br>The words appear in the box as you speak. Each update is another transcription request.</span></label>' +
       '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>';
   }
   function wireVoiceSet(box) {
@@ -10872,6 +11180,7 @@
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
     const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
     if (/^\/(config|settings|skills|hooks|help)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
+    if (DESKTOP_NEWS && NEWS_CMD.test(text)) { nlEmpty(); showNewsAll(); return; }
     if (/^\/plan(?:\s|$)/i.test(text)) {
       S.nlPlan = true;
       text = text.replace(/^\/plan\s*/i, '').trim();
@@ -12250,13 +12559,24 @@
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 120), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    // (A scheduled task's run: the approvals saved for its task too, its "Always allowed" list. 2026-12-15.)
+    const taskAllow = lscAllowedOf(schedTaskOf(p.id));
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 120), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
   // others and one was kept; and a turn that was stopped saved none.
   let ruleChain = Promise.resolve();
   const rulesSent = new Set();
+  // A SCHEDULED TASK'S RUN (2026-12-15; the reference app: "select "always allow" for each one. Future runs skip most of those
+  // prompts. You can review and revoke these approvals from the task's detail page"): its "Always allow" is kept with the task
+  // (its "Always allowed" list, desktop/scheduled.js allow), not the folder's rules, and goes with each of its runs' turns.
+  function saveRuleOf(chat, rule) {
+    const task = schedTaskOf(chat);
+    if (!task || !DESKTOP_SCHED || typeof DESKTOP_SCHED.allow !== 'function') return saveLocalRule(chat, 'allow', rule);
+    lscAllowedSet(task, [...lscAllowedOf(task).filter((x) => x !== rule), rule]);
+    return Promise.resolve(DESKTOP_SCHED.allow({ name: task, rule })).then((r) => { if (r && r.task) lscAllowedSet(task, r.task.allowed); lscChanged(); }, () => {});
+  }
   function saveLocalRule(chat, kind, rule) {
     const k = chat + '\n' + kind + '\n' + rule;
     if (typeof rule !== 'string' || !rule || !chat || rulesSent.has(k)) return ruleChain;
@@ -12332,7 +12652,7 @@
         // (THE CHAT'S NEW NAME, as a cloud chat's look takes it (live test 2026-12-03 e: "This chat is now named …" showed, but
         // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, ltEnd.)
         // ("Always allow", saved as its card is clicked: saveLocalRule. For the turn's own chat, on screen or not.)
-        for (const e of fresh) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(run.id, 'allow', e.rule);
+        for (const e of fresh) if (e && e.type === 'rule' && typeof e.rule === 'string') saveRuleOf(run.id, e.rule);
         for (const e of fresh) if (e && e.type === 'mode') ltModeSeen(run, e);
         // (THE CHAT'S SANDBOX, as its runner says it at the turn's start and when it changes: the "Sandboxed" mark. 2026-12-05.)
         for (const e of fresh) if (e && e.type === 'sandbox') sbxSee(run.id, e);
@@ -12498,7 +12818,8 @@
       const p = g.status === 200 && g.data ? g.data.project : null;
       if (!p || p.where !== 'local' || !localHere(p) || ltOn(id) || LT.has(id)) return false;
       const a = await authPair();
-      await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a });
+      // (A scheduled task with its Worktree switch on: the run's chat starts in its own worktree. 2026-12-15.)
+      await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a, ...(o.worktree === true ? { worktree: true } : {}) });
       // (No setup, no turn: localSetup. The caller keeps what it wanted to send. 2026-12-13.)
       const setup = await localSetup(id, '');
       if (!setup || setup.status !== 200 || !setup.data) return false;
@@ -12565,7 +12886,7 @@
     // as a cloud turn's were with its repository's, so the next chat in this folder doesn't ask again and the Permission
     // rules page lists them. Before, a local chat forgot them when the turn ended.)
     // (2026-12-04: each was saved when its card was clicked, saveLocalRule; here the ones with no step of their own, a helper's.)
-    if (result && Array.isArray(result.rulesAdded)) for (const rule of result.rulesAdded.filter((x) => typeof x === 'string').slice(0, 20)) saveLocalRule(run.id, 'allow', rule);
+    if (result && Array.isArray(result.rulesAdded)) for (const rule of result.rulesAdded.filter((x) => typeof x === 'string').slice(0, 20)) saveRuleOf(run.id, rule);
     // (And a rule a card saved as Ask or Deny, as Coder's server keeps a cloud turn's rulesSaved.)
     for (const kind of ['ask', 'deny']) for (const rule of (result && result.rulesSaved && Array.isArray(result.rulesSaved[kind]) ? result.rulesSaved[kind] : []).filter((x) => typeof x === 'string').slice(0, 20)) saveLocalRule(run.id, kind, rule);
     // THE CARDS THE TURN LEFT WAITING ARE CLOSED (2026-12-04, the re-test: Stop was pressed while an Allow / Deny card waited
@@ -12789,11 +13110,32 @@
     wrap.onclick = (e) => { if (e.target === wrap) end(); };
     box.querySelector('#cdRcClose').focus();
   }
+  // THE SETTINGS' DESKTOP APP SECTION (2026-12-15, desktop app only; desktop/awake.js). KEEP COMPUTER AWAKE, the reference
+  // app's: "If your computer sleeps through a scheduled time, the run is skipped. To prevent idle-sleep, turn on Keep computer
+  // awake in Settings > Desktop app ... Closing the laptop lid still puts it to sleep."
+  const DESKTOP_AWAKE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.awake ? window.gofartherDesktop.awake : null;
+  const AWAKE = { on: false, loaded: false, err: '' };
+  function deskAppSetHTML() {
+    if (GLOOPY || !DESKTOP_AWAKE) return '';
+    return '<div class="cd-set-head" id="cdSetDesk">Desktop app</div>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetAwake"' + (AWAKE.on ? ' checked' : '') + '><span><b>Keep computer awake</b><br>While the app is open, this computer doesn’t go to sleep when it is idle, so scheduled tasks run on time. The screen can still turn off, and closing the laptop lid still puts it to sleep.</span></label>' +
+      (AWAKE.err ? '<p class="cd-set-err" role="alert">' + esc(AWAKE.err) + '</p>' : '');
+  }
+  function deskAppSetWire(box, paint) {
+    if (GLOOPY || !DESKTOP_AWAKE) return;
+    if (!AWAKE.loaded) Promise.resolve().then(() => DESKTOP_AWAKE.get()).then((v) => { AWAKE.loaded = true; AWAKE.on = !!(v && v.on); if (box.isConnected) paint(); }, () => { AWAKE.loaded = true; });
+    const el = box.querySelector('#cdSetAwake');
+    if (el) el.onchange = async (e) => {
+      const want = !!e.currentTarget.checked;
+      try { const v = await DESKTOP_AWAKE.set(want); AWAKE.on = !!(v && v.on); AWAKE.err = ''; } catch (er) { AWAKE.err = 'It could not be changed. Try again.'; }
+      if (box.isConnected) paint();
+    };
+  }
   // THE SETTINGS' REMOTE CONTROL SECTION (desktop app only).
   function rcSettingsHTML() {
     if (GLOOPY || !DESKTOP_REMOTE) return '';
     const s = RC.settings || {};
-    const row = (id, on, title, text) => '<label class="cd-notify-sw"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
+    const row = (id, on, title, text) => '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (on ? ' checked' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
     return '<div class="cd-set-head" id="cdSetRc">Remote Control</div>' +
       row('cdSetRcNever', s.never, 'Never allow Remote Control on this computer', 'No chat on this computer can be connected to the phone app. Turning this on disconnects every chat.') +
       row('cdSetRcKeep', s.keepRunning, 'Keep running when window is closed', 'While a chat has Remote Control on, closing the window keeps the app running in the tray or menu bar. Only Quit stops it.') +
@@ -13403,7 +13745,7 @@
     // before, with another chat opened during these waits, that chat was sent the stop and got the "Stopped." line. 2026-12-13.)
     const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + since, null, p.id).catch(() => null);
     if (run && last && last.body && Array.isArray(last.body.events) && run.next > since) last.body.events = last.body.events.slice(run.next - since);
-    for (const e of (last && last.body && Array.isArray(last.body.events) ? last.body.events : [])) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(p.id, 'allow', e.rule);
+    for (const e of (last && last.body && Array.isArray(last.body.events) ? last.body.events : [])) if (e && e.type === 'rule' && typeof e.rule === 'string') saveRuleOf(p.id, e.rule);
     // (THE STEPS SINCE THE LAST LOOK ARE KEPT, audit 2026-12-12: what the runner did in the last moments before Stop was read
     // here for its rules only and then dropped, so the chat lost the turn's last steps and its answer so far.)
     if (run && LT.get(p.id) === run && last && last.body && Array.isArray(last.body.events) && last.body.events.length) {
@@ -15851,6 +16193,8 @@
     mount(el, side) {
       const first = !S.root;
       S.root = el;
+      // (The app updated while it was closed: its notes, once, a moment after the first draw. 2026-12-15.)
+      if (first && !GLOOPY && DESKTOP_NEWS) setTimeout(newsOnLaunch, 700);
       if (side) S.side = side;
       pressRepair();
       if (!S.pick) S.pick = { model: MODELS[0].id, effort: MODELS[0].effort };

@@ -102,12 +102,15 @@
       "term-preload.js",
       "envs.js",
       "scheduled.js",
+      "awake.js",
       "offline.html",
       "ripgrep.js",
       "git-path.js",
       "tool-path.js",
       "updater.js",
       "plugin-sync.js",
+      "whats-new.js",
+      "release-notes/*.md",
       "package.json"
     ],
     "mac": {

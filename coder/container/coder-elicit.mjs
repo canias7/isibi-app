@@ -274,7 +274,7 @@ export function afterResultHooks(v, owner) {
 export const responseNotice = (server, action) => ({ message: "Elicitation response for server \"" + server + "\": " + action, notification_type: "elicitation_response" });
 export const completeNotice = (server, id) => ({ message: "MCP server \"" + server + "\" confirmed elicitation " + id + " complete", notification_type: "elicitation_complete" });
 /** The connector's name in its tools' names (mcp__<server>__<tool>), as Claude Code's hooks see a server's. */
-export const serverOf = (toolName) => (/^mcp__([a-z0-9_-]+?)__/.exec(String(toolName || "")) || [])[1] || "";
+export const serverOf = (toolName) => (/^mcp__([a-z0-9_-]+?)__/i.exec(String(toolName || "")) || [])[1] || "";
 
 /**
  * A CALL STILL RUNNING AFTER `ms` GOES TO THE BACKGROUND, BUT NOT WHILE ITS SERVER'S QUESTION IS OPEN (Claude Code: "A call

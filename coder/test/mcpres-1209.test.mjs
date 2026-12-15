@@ -87,7 +87,7 @@ test("MR2 the resource tools only when a connected connector declares resources 
   const j = await MCP.jobConnectors(b, "u1", "chat-1", 1, {}, false);
   assert.deepEqual(j.connectorsWithResources, ["Docs"]);
   // The runner hands them to the turn (container/coder-local.mjs) and server.mjs to runCoder.
-  assert.match(readFileSync(HERE("container/coder-local.mjs"), "utf8"), /connectorsWithResources: Array\.isArray\(acct\.connectorsWithResources\)/);
+  assert.match(readFileSync(HERE("container/coder-local.mjs"), "utf8"), /connectorsWithResources: \[\.\.\.new Set\(\[\.\.\.\(typeof mcp\.withResources === "function" \? mcp\.withResources\(\) : \[\]\), \.\.\.\(Array\.isArray\(acct\.connectorsWithResources\)/);
   assert.match(readFileSync(HERE("container/server.mjs"), "utf8"), /connectorsWithResources: Array\.isArray\(body\.connectorsWithResources\)/);
 });
 
