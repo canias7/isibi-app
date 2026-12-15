@@ -174,7 +174,7 @@ test("HC6 the page: a running helper's line says running; the panel lists it wit
     assert.equal(await page.$(".cd-perm .cd-agent-dot"), null, "no color");
     await page.click("[data-bg-panel]");
     await page.waitForSelector(".cd-bgp-card");
-    assert.ok((await page.textContent(".cd-bgp-card")).includes("grok-4.7 · low"));
+    assert.ok((await page.textContent(".cd-bgp-card")).includes("Grok 4.7 · Low"), "as the composer's button shows it (live fix 1215)");
     await shot(page, "panel");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

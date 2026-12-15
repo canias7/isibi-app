@@ -57,7 +57,8 @@ test("ST4 /subtask and /tasks (and /bashes) in the / menu; /tasks opens the back
   assert.match(PAGE, /\['\/tasks', 'View and manage background work in this chat, including helpers that have finished', \['bashes'\]\]/);
   assert.match(PAGE, /\/\^\\\/\(tasks\|bashes\)\$\/i\.test\(text\)\) \{ boxEmpty\(\); openBgPanel\(\); return; \}/);
   // (Each helper row names its model, and its effort when it has one.)
-  assert.match(PAGE, /b\.model \? '<span class="cd-bgp-type">' \+ esc\(b\.model \+ \(b\.effort \? ' · ' \+ b\.effort : ''\)\)/);
+  // (As the composer's button shows them, "Grok 4.7 · Low", since live fix 1215.)
+  assert.match(PAGE, /b\.model \? '<span class="cd-bgp-type">' \+ esc\(modelEffortLabel\(b\.model, b\.effort\)\)/);
   // (Since 2026-12-15 a helper's card names its type, a fork's says Fork: bgAgentType, bgwin-1215.)
   assert.match(PAGE, /const bgAgentType = \(t\) => \(t === 'fork' \? 'Fork' : t && typeof t === 'string' \? t\.slice\(0, 60\) : 'Helper'\);/);
 });

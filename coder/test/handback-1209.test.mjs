@@ -100,12 +100,15 @@ test("HB4 the report is not lost when the parent compacts before reading it (kep
   assert.match(src, /convo\.push\(\{ role: "user", appNote: true, agentNote: true, content: handbackMessage\(/);
 });
 
-test("HB5 hand-back rows name the agent: a background agent's note uses its name, not its task id", () => {
+test("HB5 hand-back rows name the agent: a background agent's note uses its name, not its task id", async () => {
   const bg = new Map([["t1", { done: true, kind: "agent", entry: { name: "", description: "Find the config" }, out: { code: 0, text: "x", usage: [] } }]]);
   const out = AG.takeBgAgents(bg);
   assert.equal(out[0].name, "Find the config");
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.ok(src.includes('(n.name ? "“" + n.name + "”" : n.id)'));
+  // (The chat's line names it, never its id, since live fix 1215: bgDoneLine.)
+  assert.ok(src.includes('text: bgDoneLine(n.kind, n.name, n.status === "killed" ? "killed" : n.ok ? "ok" : "failed")'));
+  const { bgDoneLine } = await import("../container/coder-agent.mjs");
+  assert.equal(bgDoneLine("agent", out[0].name, "ok"), "Background helper “Find the config” finished.");
 });
 
 test("HB6 Auto: one delivery, no extra turns: the run ends at the hand-back and the report reaches the chat once", async () => {

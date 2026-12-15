@@ -50,7 +50,9 @@ test("NCP4 Manual, Plan and Auto (the owner 2026-12-15): an old Accept edits cha
 test("NCP5 one model and effort button opens a Model / Effort menu; no old selects", () => {
   const h = fn("modelEffortHTML");
   assert.match(h, /id="cdModelEff"/);
-  assert.match(h, /esc\(m\.name\) \+ ' · ' \+ esc\(EFFORT_NAME\[eff\]/);
+  // (Its words, "Grok 4.7 · Low", from the page's one label function since live fix 1215: the Background window uses it too.)
+  assert.match(h, /esc\(modelEffortLabel\(m\.id, eff\)\)/);
+  assert.match(JS, /const modelEffortLabel = \(id, effort\) => modelNameOf\(id\) \+ \(effort \? ' · ' \+ \(EFFORT_NAME\[effort\]/);
   assert.match(h, /cd-mdd-h">Model/);
   assert.match(h, /cd-mdd-sep/);
   assert.match(h, /cd-mdd-h">Effort/);

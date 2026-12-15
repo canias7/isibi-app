@@ -179,7 +179,7 @@
   let MODELS = [{ id: 'grok-4.7', name: 'Grok 4.7', efforts: ['low', 'medium', 'high', 'xhigh'], effort: 'low' }];
   const EFFORT_NAME = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high' };
   // A MODEL AND ITS EFFORT AS THE PAGE SHOWS THEM, "Grok 4.7 · Low": the composer's button and the Background window's helper
-  // cards (live fix 1215, where a running helper read "grok-4.7 · low"). A model the list doesn't have gets its id tidied.
+  // cards (live fix 1215, where a running helper showed its raw model id and effort). A model the list doesn't have gets its id tidied.
   const modelNameOf = (id) => { const m = MODELS.find((x) => x.id === id); return m ? m.name : String(id || '').split(/[-_\s]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); };
   const modelEffortLabel = (id, effort) => modelNameOf(id) + (effort ? ' · ' + (EFFORT_NAME[effort] || String(effort).charAt(0).toUpperCase() + String(effort).slice(1)) : '');
   async function loadSettings() {

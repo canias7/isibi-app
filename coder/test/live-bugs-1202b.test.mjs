@@ -41,8 +41,10 @@ test("LB12b-4 one helper, one row: link and panel count the same list", () => {
   assert.deepEqual(rows.map((r) => r.id), ["h1", "j1", "j2"]);
 });
 test("LB12b-5 a stopped helper's later notification says 'was stopped', as the turn's own does", () => {
-  assert.match(agent, /\/<status>killed<\\\/status>\/\.test\(String\(n\.text \|\| ""\)\) \? " was stopped\." : n\.ok \? " finished\." : " failed\."/);
-  assert.match(agent, /n\.status === "killed" \? " was stopped\."/);
+  // (Both through bgDoneLine since live fix 1215, which names the helper, not its id.)
+  assert.match(agent, /bgDoneLine\(n\.kind, n\.name, \/<status>killed<\\\/status>\/\.test\(String\(n\.text \|\| ""\)\) \? "killed" : n\.ok \? "ok" : "failed"\)/);
+  assert.match(agent, /bgDoneLine\(n\.kind, n\.name, n\.status === "killed" \? "killed"/);
+  assert.match(agent, /\(how === "killed" \? " was stopped\." : how === "ok" \? " finished\." : " failed\."\)/);
 });
 
 // B, run for real through the artifact tool.
