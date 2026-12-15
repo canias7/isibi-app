@@ -9,6 +9,55 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Permissions page and Manual mode
+
+Built from your decisions on the mockup. On the branch `helper-perms-1215`; not deployed, not merged.
+- **Manual / Plan / Auto** is back in the chat box, the new-chat screen and the Schedule page. New chats start in Auto.
+  Ctrl/Cmd+Shift+M goes Manual, Plan, Auto. A plan's card offers "Yes, and use Auto" or "Yes, and use Manual".
+- **Settings, Permissions** replaces the Tools page. At the top, a Manual | Auto switch that only picks which list you're
+  editing, then chips to jump to: Tools, Bash commands, PowerShell commands, Connectors, Folders, Sandbox, Special
+  permissions.
+- **Bash and PowerShell commands**: one row per kind of command, plus "Any other command". Risky ones (sudo, download and
+  run, force push, hard reset, disk wiping, shutdown, scheduled jobs, changing file owners on system folders, installing
+  packages) are Ask or Never only; Ask waits for you even in Auto.
+- **Connectors**: one choice per tool, the same in every mode. A tool whose maker says "always confirm" (like a trade)
+  can't be Always allow.
+- **Special permissions**: the safety checker (now also in Manual and Plan, for anything that would run without you
+  saying yes; Ask shows you its reason), with a switch "Check every Always allow command" (on); password and key folders
+  (.ssh, .aws and the others); **changing files outside this chat's folders** (Ask in Manual and in Auto to start, as it
+  always asked; Never refuses); **editing safety hook scripts** (Ask in Manual and Auto to start: any change to a script one
+  of your hooks runs asks "Coder wants to change your hook script …. Allow?", in every mode, even when the page would
+  let the edit run; Never refuses); deleting important folders. The old switch "Check edits to safety hook scripts in
+  Auto" is gone; if you had turned it off, it is not carried over: the new row starts on Ask, as you wanted it to
+  always ask.
+- **Folders**: "Reading files outside this chat's folders" is now a normal row. Manual: Always allow, Ask or Never (Ask
+  to start). Auto: Always allow or Never (Always allow to start, as Auto read outside without asking before). It takes
+  the place of General's switch "Ask before reading files outside this chat's folders": if you had turned that off, the
+  Manual row starts on Always allow.
+- **Gone**: "Refuse instead of asking" (Settings, General), the Glob and Grep switch (now automatic), the ask_user and
+  plan-approval rows, General's switch for reading outside folders. Network drives moved from General to Permissions.
+- **A scheduled task made from a chat** can now be set by Coder to Manual, Plan or Auto (never Bypass). The card that asks
+  you to create it shows "mode:" with the three choices, Coder's picked, and you can change it before clicking Create. If
+  Coder gives no mode, the task runs in Manual, as before. Screenshot from the tests: the card with Auto picked.
+- **Schedule page, New task**: the Worktree switch is in the new task's form too (it was only in Edit), off to start,
+  available when the folder is a Git repository. Screenshot from the tests: the new task's form.
+- **Schedule page, Always allowed**: a run's "Always allow" answers are now kept for the task's FOLDER, as Claude Code does,
+  and every scheduled task working in that folder shares them. Each task's page still shows the list, now titled "Always
+  allowed in <folder name>", with Remove (which removes it for every task there). Lists saved per task before are moved
+  into their folder's list when the app starts.
+- **A scheduled task's chat** now opens in the task's own mode (a Manual task, or an old one saved as Bypass, in Manual),
+  not in Auto like a new chat.
+- Your old Tools page choices are kept as the Manual list; the Auto list starts from them (Never stays Never).
+- **If your old Bash row was "Always allow"**: every ordinary command row starts on Always allow, in both lists, except
+  "mkdir, cp, mv" in the Manual list, which starts on Ask (a copy or move can overwrite a file). So in Manual, cp, mv and
+  mkdir ask until you set that row to Always allow. chown, chgrp, dd and the other risky commands are risky rows now: Ask in
+  Manual and Never in Auto to start, whatever the old Bash row said.
+- **Plan never changes things on the safety checker's word**: in Plan, a command your Manual list asks about now shows
+  its card; before, the checker could let it run in Plan when nothing on the page named it.
+- **Scheduled tasks**: a new task made on the Schedule page starts on Auto, like a new chat; one made by Coder from a chat
+  starts on Manual unless Coder or you pick another mode on its card.
+- Tests: `coder/test/permissions-1215.test.mjs` and `coder/test/sched-mode-1215.test.mjs`, older tests updated where they
+  pinned the old page or the old "Auto means Manual" names.
 ## 2026-12-15: The "Coming later" connectors are gone from the page
 
 You said: "dont put those 24 on the frontend, delete them for now". Not deployed yet.

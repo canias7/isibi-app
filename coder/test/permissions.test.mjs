@@ -504,7 +504,7 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   // (2026-12-11, mockup 41-two: two choices, no manual-edits one: test/plancode-1211.test.mjs.)
   assert.match(page, /return \[\['acceptEdits', 'Yes, and use Auto'\], \['no', 'No, keep planning'\]\];/);
   assert.doesNotMatch(page, /'Yes, manually approve edits'/);
-  assert.match(page, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/answer', \{ method: 'POST', body: JSON\.stringify\(\{ pid, choice, comment, \.\.\.\(plan !== null \? \{ plan \} : \{\}\), \.\.\.\(clear \? \{ clear: true \} : \{\}\) \}\) \}\)/);
+  assert.match(page, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/answer', \{ method: 'POST', body: JSON\.stringify\(\{ pid, choice, comment, \.\.\.\(plan !== null \? \{ plan \} : \{\}\), \.\.\.\(clear \? \{ clear: true \} : \{\}\), \.\.\.\(schedMode \? \{ schedMode \} : \{\}\) \}\) \}\)/); // (schedMode: a scheduled task's mode picked on its card, 2026-12-15)
   assert.match(page, /else if \(e\.type === 'permission'\) \{ out\.push\(permFrom\(e, permHTML\(e\)\)\);/);
   assert.match(page, /state === 'wait' \? '<span class="cd-st cd-st-wait">waiting for you<\/span>'/);
   assert.match(page, /call\('\/permissions\?' \+ \(isLocal \? 'chat=' \+ encodeURIComponent\(who\.chat\) : 'repo=' \+ encodeURIComponent\(repo\)\)\)/);

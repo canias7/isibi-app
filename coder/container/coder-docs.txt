@@ -201,11 +201,19 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ### When Coder asks first
 
-- The mode under the message box decides (Ctrl/⌘ + Shift + M, then 1 or 2):
+- The mode under the message box decides (Ctrl/⌘ + Shift + M goes Manual, Plan, Auto):
 
-- Auto: Coder goes ahead. A second AI checks each command, web fetch and web search before it runs; file changes, and steps your own allow rules or hooks approve, skip that check.
+- Manual: Coder follows your Manual list on the Permissions page: it asks before each action set to Ask.
 
-- Plan: Coder only looks around, then shows you its plan. Approve it, and Coder goes ahead in Auto.
+- Plan: Coder only looks around, then shows you its plan. Approve it, and Coder goes ahead in Auto or in Manual, as you pick on the card.
+
+- Auto (new chats start here): Coder follows your Auto list, Always allow or Never; the safety checker looks at what would run and stops what looks risky. It checks each command, web fetch and web search before it runs; file changes, commands that only look, and steps your hooks approve skip that check, and so do steps your own allow rules approve when Check every Always allow command is off.
+
+- Settings, Permissions: a Manual | Auto switch at the top picks which list you are editing (it changes no chat). Then: Tools; Bash commands and PowerShell commands, one row per kind of command (git commit, npm, rm, docker…), with Any other command for the rest; Connectors, one choice per connector tool for every mode (a tool its maker marks always-confirm can't be Always allow); Folders; Sandbox; and Special permissions.
+
+- Risky commands (sudo, download-and-run, git push --force, git reset --hard, disk wiping, shutdown, scheduled jobs, changing who can open system files, installing packages) are Ask or Never only. Ask waits for you, in Auto too. They start on Ask in Manual and Never in Auto.
+
+- Special permissions, Ask or Never only: the Safety checker (it now looks at anything that would run without you saying yes, in every mode; Ask shows you its reason, Never refuses), with a switch Check every Always allow command (on: every command row on Always allow is checked; off: only Any other command); Password and key folders (~/.ssh, ~/.aws, ~/.config/gcloud, ~/.azure, ~/.okta, ~/.vault-token, Terraform credentials, ~/.gnupg); Changing files outside this chat's folders (Ask in both lists to start, so Coder asks before it writes or edits anywhere else, in Auto too); Editing safety hook scripts (Ask in both lists to start); Deleting important folders. Commands that only look always run without a check.
 
 - A question is a card under the step: Yes, Yes, and don't ask again for commands like it, Yes, and switch to auto mode, or No (you can add a note).
 
@@ -213,9 +221,9 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - A web search: Coder asks before it searches. Allow searches that once; Always in this folder stops the question in this folder (it becomes a WebSearch rule in your Permission rules); Deny stops that step. In Settings, Permissions, the WebSearch row can be set to Always allow (no question) or Never.
 
-- A file outside your folders asks first: reading, searching or listing anywhere outside the chat's folder and the folders you added, such as ~/.ssh (Settings, General, "Ask before reading files outside this chat’s folders"; on unless you turn it off). Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.
+- Reading a file outside your folders follows Folders, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on Ask (Always allow and Never too); in Auto on Always allow (or Never). The password and key folders, such as ~/.ssh, also follow their own special permission. Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.
 
-- In every mode, Coder asks before a command writes to a protected file (such as one in .git or .husky), and before a very long command. A dangerous delete asks too. In Auto, it is refused at once.
+- In every mode, Coder asks before a command writes to a protected file (such as one in .git or .husky), and before a very long command. A dangerous delete follows "Deleting important folders": Ask, or Never (refused at once; the Auto list starts there).
 
 ### Permission rules
 
@@ -227,11 +235,11 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ### Settings and hooks
 
-- In Settings (the gear at the bottom of the sidebar), under General: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, refusing instead of asking, turning Auto mode off, and Auto mode's rules.
+- In Settings (the gear at the bottom of the sidebar), under General: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, turning Auto mode off, and Auto mode's rules.
 
 - Hooks are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.
 
-- Safety hook scripts in Auto. When one of your hooks that runs before a tool (PreToolUse) or before a question (PermissionRequest) runs a script, such as scripts/guard.sh, Auto's safety check looks at any change to that script first: a Write, an Edit, or a command that writes it (in bash or PowerShell). If the check says no, the change is not made. This is on by default; turn it off on the Permissions page, under Auto, "Check edits to safety hook scripts in Auto", and such a change follows your Permissions page like any other file. Only your own setting counts: a project's files can't turn it off.
+- Safety hook scripts. When one of your hooks that runs before a tool (PreToolUse) or before a question (PermissionRequest) runs a script, such as scripts/guard.sh, any change to that script follows Settings, Permissions, Special permissions, "Editing safety hook scripts": a Write, an Edit, or a command that writes it (in bash or PowerShell). Ask (the start, in every mode): a card "Coder wants to change your hook script …. Allow?", even when the rest of the page would let the edit run. Never: refused. Only your own setting counts: a project's files can't change it.
 
 - A hook whose pattern (its matcher) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.
 
@@ -405,13 +413,15 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Coder isn't held to the once-an-hour limit of the form, and a new task runs in the chat's folder unless you name another trusted folder.
 
+- Coder can set a new task's mode to Manual, Plan or Auto (never Bypass permissions); if it doesn't, the task runs in Manual. The card that asks you to create the task shows the mode, and you can pick another before you click Create.
+
 - These are not the chat's own timers (cron_create, /loop), which repeat a prompt inside the open chat and end when the app closes.
 
 ### A task's options
 
-- Worktree, in a task's Edit form: each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
+- Worktree, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
 
-- Always allowed, on a task's page: what you approved with Always allow during its runs. Later runs don't ask again; Remove takes one back. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
+- Always allowed in the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
 
 - Include completed: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.
 

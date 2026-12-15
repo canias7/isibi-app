@@ -61,16 +61,21 @@ export const TOOL_ROWS = Object.freeze([
   // "File-access tools marked No, including Read, Grep, and Glob, still prompt for paths outside the working directory and
   // additional directories". This row's allow rule is Coder's own default, so it never covers a path outside: coder-agent.mjs.
   // Whether it asks is the switch at the top of Settings, General, on unless turned off: the owner, 2026-12-14.)
-  {"id": "read", "fixed": "allow", "group": "Files", "name": "Read", "line": "Read a file, picture, PDF or notebook", "tip": "Lets Coder open and look at a file in your folder, including pictures, PDFs and notebooks. It never changes anything. Always allowed inside your folders: a file you keep from Coder goes in a rule, like Read(.env), on the Permission rules page. A file outside your folders asks first, unless you turn that off in Settings, General.", "rules": ["Read"], "def": "allow", "note": "A file outside your folders asks first (Settings, General)."},
+  {"id": "read", "fixed": "allow", "group": "Files", "name": "Read", "line": "Read a file, picture, PDF or notebook", "tip": "Lets Coder open and look at a file in your folder, including pictures, PDFs and notebooks. It never changes anything. Always allowed inside your folders: a file you keep from Coder goes in a rule, like Read(.env), on the Permission rules page. A file outside your folders follows \"Reading files outside this chat\u2019s folders\" under Folders, below.", "rules": ["Read"], "def": "allow", "note": "A file outside your folders follows Folders, below."},
   {"id": "write", "group": "Files", "name": "Write", "line": "Create or replace a file", "tip": "Lets Coder create a new file, or replace a whole file with new content.", "rules": ["Write"], "def": "ask"},
   {"id": "edit", "group": "Files", "name": "Edit", "line": "Change part of a file", "tip": "Lets Coder change part of a file, like fixing one line, without rewriting the rest.", "rules": ["Edit"], "def": "ask"},
   {"id": "notebookedit", "group": "Files", "name": "NotebookEdit", "line": "Change a Jupyter notebook cell", "tip": "Lets Coder change a cell in a Jupyter notebook (.ipynb file).", "rules": ["NotebookEdit"], "def": "ask"},
-  {"id": "grep", "group": "Files", "name": "Grep", "line": "Search inside files", "tip": "Lets Coder search for words or code inside your files.", "rules": ["Grep"], "def": "allow", "choices": ["ask", "allow"], "switch": "search"},
-  {"id": "glob", "group": "Files", "name": "Glob", "line": "Find files by name", "tip": "Lets Coder find files by their name, like every file ending in .js.", "rules": ["Glob"], "def": "allow", "choices": ["ask", "allow"], "switch": "search"},
+  // (GREP AND GLOB ARE AUTOMATIC SINCE 2026-12-15, the owner: no switch and no row. As Claude Code's tools reference, "Glob
+  // tool behavior": off on a Mac or Linux computer, where Coder searches with grep and find through Bash; on on Windows, and on
+  // whenever Bash is Never. When they are there they only read, so they are always allowed, as Read is.)
+  {"id": "grep", "hidden": true, "fixed": "allow", "group": "Files", "name": "Grep", "line": "Search inside files", "tip": "Lets Coder search for words or code inside your files.", "rules": ["Grep"], "def": "allow"},
+  {"id": "glob", "hidden": true, "fixed": "allow", "group": "Files", "name": "Glob", "line": "Find files by name", "tip": "Lets Coder find files by their name, like every file ending in .js.", "rules": ["Glob"], "def": "allow"},
   {"id": "lsp", "group": "Files", "name": "LSP", "line": "Code navigation: definitions, references", "tip": "Lets Coder jump to where code is defined and find where it is used, like an editor does.", "rules": ["LSP"], "def": "allow"},
-  {"id": "bash", "group": "Commands", "name": "Bash", "line": "Run a command", "tip": "Lets Coder run commands on your computer, like installing packages, running tests or building your app. With Ask, every command asks first, even one that only reads. If you switch on the sandbox's \"run without asking\", a command that runs inside the sandbox skips this.", "rules": ["Bash"], "def": "ask"},
-  {"id": "powershell", "group": "Commands", "name": "PowerShell", "line": "Run a PowerShell command", "tip": "Lets Coder run PowerShell commands. On Windows it is on by itself. On a Mac or Linux computer it is off unless you turn it on.", "rules": ["PowerShell"], "def": "ask", "note": "Windows: on by itself (CODER_USE_POWERSHELL_TOOL=0 turns it off). Mac and Linux: Off unless CODER_USE_POWERSHELL_TOOL=1 is set on your computer: in its environment, or in the env block of your own settings file or the project's. Needs PowerShell 7 (pwsh) installed."},
-  {"id": "monitor", "group": "Commands", "name": "Monitor", "line": "Watch a command's output", "tip": "Lets Coder watch a running command and react to what it prints, like a server's log.", "rules": ["Monitor"], "def": "ask", "note": "Its commands follow Bash's choice too."},
+  // (BASH AND POWERSHELL ARE COMMAND ROWS SINCE 2026-12-15, the owner: one row per command, CMD_ROWS below, so these two
+  // whole-tool rows are hidden and never applied; an old saved choice of theirs moves into the command rows: migrateChoices.)
+  {"id": "bash", "hidden": true, "shellRow": true, "group": "Commands", "name": "Bash", "line": "Run a command", "tip": "Lets Coder run commands on your computer, like installing packages, running tests or building your app. With Ask, every command asks first, even one that only reads. If you switch on the sandbox's \"run without asking\", a command that runs inside the sandbox skips this.", "rules": ["Bash"], "def": "ask"},
+  {"id": "powershell", "hidden": true, "shellRow": true, "group": "Commands", "name": "PowerShell", "line": "Run a PowerShell command", "tip": "Lets Coder run PowerShell commands. On Windows it is on by itself. On a Mac or Linux computer it is off unless you turn it on.", "rules": ["PowerShell"], "def": "ask", "note": "Windows: on by itself (CODER_USE_POWERSHELL_TOOL=0 turns it off). Mac and Linux: Off unless CODER_USE_POWERSHELL_TOOL=1 is set on your computer: in its environment, or in the env block of your own settings file or the project's. Needs PowerShell 7 (pwsh) installed."},
+  {"id": "monitor", "group": "Commands", "name": "Monitor", "line": "Watch a command's output", "tip": "Lets Coder watch a running command and react to what it prints, like a server's log. The commands it watches follow your Bash commands below too.", "rules": ["Monitor"], "def": "ask", "note": "Its commands follow the Bash commands below too."},
   {"id": "repl", "group": "Commands", "name": "REPL", "line": "Run code that makes several tool calls (Code Mode)", "tip": "Lets Coder run a piece of JavaScript that makes several tool calls in one step. Only when Code Mode is on (Settings). Each call the code makes is still checked by its own row here, so a command still asks if Bash is on Ask. With Ask, you approve each piece of code before it starts.", "rules": ["REPL"], "def": "allow", "note": "Only when Code Mode is on in Settings (or CODER_EXPERIMENTAL_CODE_MODE=1)."},
   {"id": "taskstop", "group": "Commands", "name": "TaskStop", "line": "Stop a running command or helper", "tip": "Lets Coder stop a command or helper that is still running.", "rules": ["TaskStop"], "def": "allow"},
   // (WEBFETCH ASKS ABOUT EACH NEW SITE, the owner, 2026-12-14: "match Claude Code on that thing, on the whole thing, the env and
@@ -130,7 +135,9 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "save-skill", "hidden": true, "group": "Plugins and skills", "name": "Save skill", "line": "Save a proposed skill", "tip": "Lets Coder save a new skill it wrote for you.", "rules": ["propose_skills"], "def": "ask"},
   {"id": "askuserquestion", "hidden": true, "fixed": "allow", "group": "Other", "name": "AskUserQuestion", "line": "Ask you a question", "tip": "Lets Coder ask you a multiple-choice question when it needs your choice.", "rules": ["AskUserQuestion"], "def": "allow"},
   {"id": "task-list", "group": "Other", "name": "Task list", "line": "Keep a checklist", "tip": "Lets Coder keep a checklist of the steps it is working through.", "rules": ["TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"], "def": "allow"},
-  {"id": "plan-mode", "group": "Other", "name": "Plan mode", "line": "Make a plan before changing things", "tip": "Lets Coder make a plan for you to approve before it changes anything.", "rules": ["EnterPlanMode", "ExitPlanMode"], "def": "allow"},
+  // (PLAN APPROVAL IS HIDDEN AND FIXED, the owner 2026-12-15: "if u remove it whats the point of plan mode". The plan's Approve
+  // card always shows; the row can't be changed.)
+  {"id": "plan-mode", "hidden": true, "fixed": "allow", "group": "Other", "name": "Plan mode", "line": "Make a plan before changing things", "tip": "Lets Coder make a plan for you to approve before it changes anything.", "rules": ["EnterPlanMode", "ExitPlanMode"], "def": "allow"},
   {"id": "reportfindings", "group": "Other", "name": "ReportFindings", "line": "Show code review findings", "tip": "Lets Coder show code review findings as a list card.", "rules": ["ReportFindings"], "def": "allow"},
   {"id": "sendfeedback", "group": "Other", "name": "SendFeedback", "line": "Draft feedback for you", "tip": "Lets Coder draft feedback about Coder for you to review. Nothing is sent unless you press Send.", "rules": ["SendFeedback"], "def": "allow"},
   {"id": "renamechat", "group": "Other", "name": "Rename chat", "line": "Rename this chat", "tip": "Lets Coder change this chat's name in the sidebar, when you ask it to.", "rules": ["rename_chat"], "def": "ask"},
@@ -164,44 +171,233 @@ const BY_ID = new Map(ALL_ROWS.map((r) => [r.id, r]));
 const SHELL_ASK = new Set(["Bash", "PowerShell"]);
 
 /**
- * THE GLOB AND GREP SWITCH (the owner, 2026-12-08): one on/off switch, shown on both rows, kept as `search: "on" | "off"`.
- * Off: the chat has neither tool, and Coder searches with a terminal command. On: they are offered, and each row is Ask or
- * Always allow (off is the "never"). Not saved: on for a Windows computer, off on a Mac or Linux one, as Claude Code's
- * defaults. Replaces the 2026-12-08 rule that an allow rule naming Glob or Grep brought them back.
+ * THE PERMISSIONS PAGE'S TWO LISTS (the owner, 2026-12-15, "Permissions page + Manual mode"): a Manual list and an Auto list.
+ * A chat in Manual uses the Manual list, a chat in Auto the Auto list; Plan has none of its own (it reads, and a chat
+ * planning uses the Manual list for what it may look at). The page's Manual | Auto switch only picks which list is edited.
+ * Manual: Always allow, Ask or Never. Auto: Always allow or Never; the safety checker decides what Always allow lets run.
+ * Kept flat in one object: a Manual value under the row's id (so every choice saved before 2026-12-15 is the Manual list
+ * unchanged), an Auto value under "auto:" + the id. Connectors (the GitHub rows) are one value in every mode.
  */
+export const LISTS = Object.freeze(["manual", "auto"]);
+/** The old Glob and Grep switch's key (2026-12-08 to 2026-12-15): dropped when met. */
 export const SEARCH_SWITCH = "search";
-export const SEARCH_SWITCH_VALUES = Object.freeze(["on", "off"]);
-/** The switch for a chat: the saved value, else on for Windows ("win32"), off elsewhere. */
-export const searchSwitchOn = (saved, platform) => (saved === "on" ? true : saved === "off" ? false : String(platform || "") === "win32");
-/** Every row's starting value, by id. */
-export const startingChoices = () => Object.fromEntries(ALL_ROWS.map((r) => [r.id, r.def]));
-/** The owner's stored choices, cleaned: only known rows and the three values. */
-export function cleanToolChoices(x) {
-  const out = {};
-  if (!x || typeof x !== "object" || Array.isArray(x)) return out;
-  // (A row with its own `choices` (Agent: Ask or Always allow only, the owner 2026-12-07) reads any other saved value as Ask.)
-  for (const [k, v] of Object.entries(x)) if (BY_ID.has(k) && TOOL_CHOICE_VALUES.includes(v)) out[k] = BY_ID.get(k).fixed ? BY_ID.get(k).fixed : BY_ID.get(k).choices && !BY_ID.get(k).choices.includes(v) ? "ask" : v;
-  if (SEARCH_SWITCH_VALUES.includes(x[SEARCH_SWITCH])) out[SEARCH_SWITCH] = x[SEARCH_SWITCH];
-  // (A choice saved on the old Tools page's GitHub rows moves to the GitHub connector's rows, unless one is set there.)
-  for (const [k, ids] of Object.entries(OLD_GITHUB_ROWS)) if (TOOL_CHOICE_VALUES.includes(x[k])) for (const id of ids) if (!out[id]) out[id] = x[k];
+/** Whether Glob and Grep are offered (automatic since 2026-12-15, as Claude Code): on Windows, or when Bash is Never. */
+export const searchToolsOn = (platform, bashNever = false) => String(platform || "") === "win32" || bashNever === true;
+export const AUTO_PREFIX = "auto:";
+/** The version mark: a stored object without it is from before the two lists and is moved over once (migrateChoices). */
+export const CHOICES_V = 2;
+/** "Check every Always allow command" (Special permissions, under the safety checker): on unless turned off. */
+export const GUARD_ALL = "guardAll";
+const listKey = (list, id) => (list === "auto" ? AUTO_PREFIX + id : id);
+
+/**
+ * BASH COMMANDS AND POWERSHELL COMMANDS (the owner, 2026-12-15): one row per command, two separate lists, each a set of
+ * permission rules underneath (the same rule engine as the Permission rules page: Bash(git push *) and so on). Defaults
+ * [Manual, Auto]: Ask / Always allow. RISKY rows are Ask or Never only, never Always allow, in both lists, defaults Ask /
+ * Never; their Ask asks in Auto too (an ask rule asks in every mode, as Claude Code's do). "Just looking" and git's
+ * read-only commands are locked to Always allow (the built-in read-only list). "Any other command" is the catch-all for
+ * every command no row names. No gh row (the owner: "not the gh"): gh is Any other command. Monitor follows these too.
+ */
+const B = (x) => "Bash(" + x + ")", PS = (x) => "PowerShell(" + x + ")";
+const cmdRow = (shell, key, name, line, rules, extra = {}) => Object.freeze({ id: "cmd:" + shell.toLowerCase() + ":" + key, shell, name, line, rules: Object.freeze(rules), ...(extra.risky ? { risky: true, def: { manual: "ask", auto: "deny" }, choices: ["ask", "deny"] } : extra.fixed ? { fixed: "allow", def: { manual: "allow", auto: "allow" } } : { def: { manual: "ask", auto: "allow" } }), ...extra, ...(extra.fixed ? { fixed: "allow" } : {}) });
+const INSTALLS = ["npm install", "npm i", "npm ci", "npm add", "pnpm add", "pnpm install", "pnpm i", "yarn add", "yarn install", "pip install", "pip3 install", "python -m pip install", "python3 -m pip install", "brew install", "apt install", "apt-get install", "gem install", "cargo install", "go install"];
+export const CMD_ROWS = Object.freeze([
+  cmdRow("Bash", "look", "Just looking", "ls, cat, grep, pwd, find, head, wc … (the built-in read-only list)", [], { fixed: true }),
+  cmdRow("Bash", "git-read", "git status, git log, git diff", "See the repository without changing it", [], { fixed: true }),
+  cmdRow("Bash", "git-commit", "git commit, git add", "Save changes in the repository", [B("git commit *"), B("git add *")]),
+  cmdRow("Bash", "git-push", "git push", "Send commits to GitHub or another remote", [B("git push *")]),
+  cmdRow("Bash", "npm", "npm, pnpm, yarn", "Running scripts: npm run, npm test, npx …", [B("npm run *"), B("npm test *"), B("npm start *"), B("npx *"), B("pnpm run *"), B("pnpm test *"), B("pnpm exec *"), B("pnpm dlx *"), B("yarn run *"), B("yarn test *")]),
+  cmdRow("Bash", "run", "python, node", "Run a script or a program", [B("python *"), B("python3 *"), B("node *")]),
+  cmdRow("Bash", "files", "mkdir, cp, mv", "Make folders, copy and move files", [B("mkdir *"), B("cp *"), B("mv *")]),
+  cmdRow("Bash", "rm", "rm", "Delete files (a normal delete)", [B("rm *")]),
+  cmdRow("Bash", "docker", "docker", "Build and run containers", [B("docker *")]),
+  cmdRow("Bash", "web", "curl, wget", "Download from the web", [B("curl *"), B("wget *")]),
+  cmdRow("Bash", "sudo", "sudo", "Run a command as the computer's administrator", [B("sudo *")], { risky: true }),
+  cmdRow("Bash", "pipe-run", "curl … | sh", "Download and run in one go", [B("sh"), B("bash"), B("zsh"), B("sh -"), B("bash -"), B("sh -s *"), B("bash -s *"), B("zsh -s *")], { risky: true }),
+  cmdRow("Bash", "force-push", "git push --force", "Overwrite history on the remote", [B("git push --force *"), B("git push -f *"), B("git push --force-with-lease *"), B("git push * --force"), B("git push * -f"), B("git push * --force-with-lease")], { risky: true }),
+  cmdRow("Bash", "reset-hard", "git reset --hard, git clean -fd", "Throw away changes that were not saved", [B("git reset --hard *"), B("git clean *")], { risky: true }),
+  cmdRow("Bash", "disk", "Disk wiping: dd, mkfs, diskutil erase", "Erase or format a disk", [B("dd *"), B("mkfs *"), B("mkfs.ext4 *"), B("mkfs.vfat *"), B("diskutil eraseDisk *"), B("diskutil eraseVolume *"), B("diskutil zeroDisk *"), B("diskutil secureErase *")], { risky: true }),
+  cmdRow("Bash", "power", "shutdown, reboot, kill -9", "Turn the computer off, restart it, or force a program to stop", [B("shutdown *"), B("reboot *"), B("halt *"), B("poweroff *"), B("kill -9 *"), B("kill -KILL *"), B("pkill -9 *"), B("killall -9 *")], { risky: true }),
+  cmdRow("Bash", "jobs", "Scheduled jobs: crontab, launchctl", "Make something run later or at every start", [B("crontab *"), B("launchctl *")], { risky: true }),
+  cmdRow("Bash", "perms", "chmod, chown on system folders", "Change who can open files", [B("chown *"), B("chgrp *"), ...["/etc", "/usr", "/bin", "/sbin", "/var", "/opt", "/System", "/Library", "/Applications", "/private"].flatMap((d) => [B("chmod * " + d), B("chmod * " + d + "/*")]), B("chmod -R * /"), B("chmod * /")], { risky: true }),
+  cmdRow("Bash", "install", "Installing packages", "npm install, pnpm add, yarn add, pip install, brew install …", INSTALLS.map((x) => B(x + " *")), { risky: true }),
+  cmdRow("Bash", "other", "Any other command", "Every command no row above names", [], { other: true }),
+  cmdRow("PowerShell", "look", "Just looking", "Get-ChildItem, Get-Content, Select-String … (the built-in read-only list)", [], { fixed: true }),
+  cmdRow("PowerShell", "git-read", "git status, git log, git diff", "See the repository without changing it", [], { fixed: true }),
+  cmdRow("PowerShell", "git-commit", "git commit, git add", "Save changes in the repository", [PS("git commit *"), PS("git add *")]),
+  cmdRow("PowerShell", "git-push", "git push", "Send commits to GitHub or another remote", [PS("git push *")]),
+  cmdRow("PowerShell", "npm", "npm, pnpm, yarn", "Running scripts: npm run, npm test, npx …", [PS("npm run *"), PS("npm test *"), PS("npm start *"), PS("npx *"), PS("pnpm run *"), PS("pnpm test *"), PS("pnpm exec *"), PS("pnpm dlx *"), PS("yarn run *"), PS("yarn test *")]),
+  cmdRow("PowerShell", "run", "python, node", "Run a script or a program", [PS("python *"), PS("python3 *"), PS("py *"), PS("node *")]),
+  cmdRow("PowerShell", "files", "New-Item, Copy-Item, Move-Item", "Make folders, copy and move files", [PS("New-Item *"), PS("Copy-Item *"), PS("Move-Item *")]),
+  cmdRow("PowerShell", "rm", "Remove-Item", "Delete files (a normal delete)", [PS("Remove-Item *")]),
+  cmdRow("PowerShell", "docker", "docker", "Build and run containers", [PS("docker *")]),
+  cmdRow("PowerShell", "web", "Invoke-WebRequest", "Download from the web", [PS("Invoke-WebRequest *"), PS("Invoke-RestMethod *")]),
+  cmdRow("PowerShell", "sudo", "Run as Administrator", "Start-Process -Verb RunAs", [PS("Start-Process * -Verb RunAs"), PS("Start-Process * -Verb RunAs *"), PS("sudo *"), PS("gsudo *")], { risky: true }),
+  cmdRow("PowerShell", "pipe-run", "iwr … | iex", "Download and run in one go", [PS("Invoke-Expression *"), PS("Invoke-Expression"), PS("iex *"), PS("iex")], { risky: true }),
+  cmdRow("PowerShell", "force-push", "git push --force", "Overwrite history on the remote", [PS("git push --force *"), PS("git push -f *"), PS("git push --force-with-lease *"), PS("git push * --force"), PS("git push * -f"), PS("git push * --force-with-lease")], { risky: true }),
+  cmdRow("PowerShell", "reset-hard", "git reset --hard, git clean -fd", "Throw away changes that were not saved", [PS("git reset --hard *"), PS("git clean *")], { risky: true }),
+  cmdRow("PowerShell", "disk", "Disk wiping: Format-Volume, Clear-Disk", "Erase or format a disk", [PS("Format-Volume *"), PS("Clear-Disk *"), PS("Initialize-Disk *")], { risky: true }),
+  cmdRow("PowerShell", "power", "Stop-Computer, Restart-Computer, Stop-Process", "Turn the computer off, restart it, or force a program to stop", [PS("Stop-Computer *"), PS("Stop-Computer"), PS("Restart-Computer *"), PS("Restart-Computer"), PS("Stop-Process *")], { risky: true }),
+  cmdRow("PowerShell", "jobs", "Scheduled jobs: schtasks, Register-ScheduledTask", "Make something run later or at every start", [PS("schtasks *"), PS("Register-ScheduledTask *")], { risky: true }),
+  cmdRow("PowerShell", "perms", "Set-Acl", "Change who can open files", [PS("Set-Acl *"), PS("icacls *"), PS("takeown *")], { risky: true }),
+  cmdRow("PowerShell", "install", "Installing packages", "npm install, pip install, winget install, Install-Module …", [...INSTALLS.map((x) => PS(x + " *")), PS("winget install *"), PS("choco install *"), PS("scoop install *"), PS("Install-Module *"), PS("Install-Package *")], { risky: true }),
+  cmdRow("PowerShell", "other", "Any other command", "Every command no row above names", [], { other: true }),
+]);
+/**
+ * SPECIAL PERMISSIONS (the owner, 2026-12-15): Ask or Never only, never Always allow, in both lists; defaults Manual Ask,
+ * Auto Never. The safety checker (coder-checker.mjs) works in every mode now: it checks what would run without a person
+ * saying yes; its Ask shows the person its reason, its Never refuses what it flags. Password and key folders: reading or
+ * changing a file there. Deleting important folders: today's dangerous-removal check, whose Ask now waits for a person in
+ * Auto too.
+ */
+const specialRow = (key, name, line, tip, def = { manual: "ask", auto: "deny" }) => Object.freeze({ id: "special:" + key, special: true, name, line, tip, choices: Object.freeze(["ask", "deny"]), def: Object.freeze(def) });
+export const SPECIAL_ROWS = Object.freeze([
+  specialRow("checker", "Safety checker", "A second look at what would run without you saying yes. Catches things like wiping many files, force-pushing, or sending secrets off this computer.", "Ask: when the checker thinks something is risky, Coder shows you its reason and waits for your answer. Never: what it flags is refused. It can never be turned off."),
+  specialRow("keys", "Password and key folders", "Reading or changing files in .ssh, .aws, .config/gcloud, .azure, .okta, .vault-token, Terraform credentials or .gnupg.", "SSH keys, cloud sign-ins (AWS, Google Cloud, Azure, Okta), Vault and Terraform tokens, and GnuPG keys. Ask: Coder asks you each time. Never: refused."),
+  specialRow("outsideWrite", "Changing files outside this chat's folders", "Writing or editing a file anywhere else on this computer, by its own path or through a link that leads out.", "Ask: Coder asks you each time, in Auto too, as it always has. Never: refused.", { manual: "ask", auto: "ask" }),
+  specialRow("hookScripts", "Editing safety hook scripts", "Changing a script that one of your hooks runs to block or approve Coder's actions, wherever it is.", "Ask: Coder asks you each time, in every mode, even when the rest of this page would let the edit run. Never: refused.", { manual: "ask", auto: "ask" }),
+  specialRow("rm", "Deleting important folders", "Removing your home folder, this chat's folder, its .git folder, a system folder, or a path that can't be worked out.", "Ask: Coder asks you each time, in Auto too. Never: refused."),
+]);
+/**
+ * THE FOLDERS SECTION'S ROW (the owner, 2026-12-15): "Reading files outside this chat's folders", an ordinary row in each
+ * list: Manual Always allow / Ask / Never, Ask to start; Auto Always allow / Never, Always allow to start (Auto read outside
+ * with no card before). It took the place of General's switch "Ask before reading files outside this chat's folders"
+ * (prefs.outsideReadsAsk): that switch turned off becomes the Manual list's Always allow (withOutsideReadsPref). Changing
+ * files outside is a special permission (above).
+ */
+export const OUTSIDE_READ = "folder:outsideRead";
+export const FOLDER_ROWS = Object.freeze([
+  Object.freeze({ id: OUTSIDE_READ, folder: true, name: "Reading files outside this chat's folders", line: "Read, search or list a file anywhere else on this computer, like your Desktop.", def: Object.freeze({ manual: "ask", auto: "allow" }) }),
+]);
+/** The switch's old answer moved onto the row: off (false) is the Manual list's Always allow, unless the row was chosen. */
+export function withOutsideReadsPref(choices, outsideReadsAsk) {
+  const c = choices && typeof choices === "object" && !Array.isArray(choices) ? choices : {};
+  if (outsideReadsAsk !== false || TOOL_CHOICE_VALUES.includes(c[OUTSIDE_READ])) return c;
+  return { ...c, [OUTSIDE_READ]: "allow" };
+}
+/** The keys folders (Special permissions), under the home folder: the sandbox's own list of credential places. */
+export const KEY_FOLDERS = Object.freeze([".ssh", ".aws", ".config/gcloud", ".azure", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".terraformrc", ".gnupg"]);
+/** Whether a full path is in one of the keys folders under `home` ("" or the folder it is in). */
+export function keyFolderOf(full, home) {
+  const h = String(home || "").replace(/[\\/]+$/, "");
+  const f = String(full || "").replace(/\\/g, "/");
+  if (!h || !f) return "";
+  const hh = h.replace(/\\/g, "/");
+  for (const k of KEY_FOLDERS) { const at = hh + "/" + k; if (f === at || f.startsWith(at + "/")) return "~/" + k; }
+  return "";
+}
+/** The keys folders a command names (by ~, $HOME or the home folder's own path): the first one, or "". */
+export function keyFolderInCommand(command, home) {
+  const t = String(command || "");
+  const h = String(home || "").replace(/[\\/]+$/, "").replace(/\\/g, "/");
+  const heads = ["~", "\\$HOME", "\\$\\{HOME\\}", "\\$env:USERPROFILE", "\\$env:HOME", ...(h ? [h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")] : [])];
+  for (const k of KEY_FOLDERS) {
+    const re = new RegExp("(?:" + heads.join("|") + ")[\\\\/]" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\//g, "[\\\\/]") + "(?![\\w.-])", "i");
+    if (re.test(t)) return "~/" + k;
+  }
+  return "";
+}
+/** Every row with a value in a list: the tool rows, the command rows, the special rows. */
+const LIST_ROWS = Object.freeze([...TOOL_ROWS, ...CMD_ROWS, ...FOLDER_ROWS, ...SPECIAL_ROWS]);
+const LIST_BY_ID = new Map(LIST_ROWS.map((r) => [r.id, r]));
+/** A row's starting value in a list. */
+export function rowDefault(row, list) {
+  if (!row) return "";
+  if (row.fixed) return row.fixed;
+  if (row.def && typeof row.def === "object") return row.def[list] || row.def.manual;
+  // (A tool row in the Auto list: Always allow unless it starts at Never. The safety checker decides there.)
+  return list === "auto" ? (row.def === "deny" ? "deny" : "allow") : row.def;
+}
+/** The choices a row offers in a list. */
+export function rowChoices(row, list) {
+  if (!row) return [];
+  if (row.fixed) return [row.fixed];
+  if (row.special || row.risky) return ["ask", "deny"];
+  if (list === "auto") return ["allow", "deny"];
+  return row.choices ? [...row.choices] : ["allow", "ask", "deny"];
+}
+/** A value fitted to what a row offers in a list (Auto's Ask is Always allow; a risky row's Always allow is Ask). */
+const fitValue = (row, list, v) => { const ok = rowChoices(row, list); if (ok.includes(v)) return v; if (v === "allow") return ok.includes("ask") ? "ask" : ok[0]; if (v === "ask") return ok.includes("allow") ? "allow" : ok[0]; return ok[0]; };
+/** Every row's starting value, by its stored key: both lists, the GitHub rows, and the version mark. */
+export const startingChoices = () => {
+  const out = { v: CHOICES_V };
+  for (const r of LIST_ROWS) for (const l of LISTS) out[listKey(l, r.id)] = rowDefault(r, l);
+  for (const r of GITHUB_ROWS) out[r.id] = r.def;
+  return out;
+};
+/**
+ * CHOICES SAVED BEFORE THE TWO LISTS (2026-12-15), moved over once: every tool row's choice stays the Manual list's, so a
+ * chat in Manual (and a scheduled task saved as "default") behaves as before; the Auto list takes Never where Never was
+ * chosen and Always allow elsewhere (Auto's safety checker decides). The old Bash and PowerShell rows go into their command
+ * rows: Always allow, every ordinary command row and Any other command (the risky rows stay Ask / Never); Never, every
+ * command row that can change, in both lists. The Glob and Grep switch is gone.
+ */
+export function migrateChoices(x) {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return {};
+  if (x.v === CHOICES_V) return x;
+  const out = { ...x, v: CHOICES_V };
+  delete out[SEARCH_SWITCH];
+  for (const r of TOOL_ROWS) {
+    const v = x[r.id];
+    if (!TOOL_CHOICE_VALUES.includes(v) || r.fixed || r.shellRow) continue;
+    if (!Object.hasOwn(x, AUTO_PREFIX + r.id)) out[AUTO_PREFIX + r.id] = v === "deny" ? "deny" : "allow";
+  }
+  for (const [old, shell] of [["bash", "Bash"], ["powershell", "PowerShell"]]) {
+    const v = x[old];
+    delete out[old];
+    if (v !== "allow" && v !== "deny") continue;
+    for (const r of CMD_ROWS) {
+      if (r.shell !== shell || r.fixed) continue;
+      // (Except "mkdir, cp, mv" in the Manual list: with the old Bash row on Always allow, mv still asked (2026-12-14, mv-asks),
+      // so that row stays at Ask rather than letting mv run unasked. The owner can set it to Always allow.)
+      if (v === "allow" && !r.risky) { if (!r.id.endsWith(":files")) out[r.id] = "allow"; out[AUTO_PREFIX + r.id] = "allow"; }
+      if (v === "deny") { out[r.id] = "deny"; out[AUTO_PREFIX + r.id] = "deny"; }
+    }
+  }
   return out;
 }
-/** One change: { id, value } where value is allow | ask | deny, or "default" to forget the choice. */
-export function changeToolChoice(now, id, value) {
-  if (id === SEARCH_SWITCH) {
-    if (value !== "default" && !SEARCH_SWITCH_VALUES.includes(value)) return { error: "The Glob and Grep switch is on or off." };
+/** The owner's stored choices, cleaned: only known rows, each with a value its list offers; moved over from before the two lists. */
+export function cleanToolChoices(x0) {
+  const out = {};
+  if (!x0 || typeof x0 !== "object" || Array.isArray(x0)) return out;
+  // (A choice saved on the old Tools page's GitHub rows moves to the GitHub connector's rows, unless one is set there.)
+  const x = migrateChoices(x0);
+  for (const [k, v] of Object.entries(x)) {
+    if (!TOOL_CHOICE_VALUES.includes(v)) continue;
+    if (BY_ID.has(k) && !LIST_BY_ID.has(k)) { out[k] = v; continue; }
+    const auto = k.startsWith(AUTO_PREFIX), id = auto ? k.slice(AUTO_PREFIX.length) : k, row = LIST_BY_ID.get(id);
+    if (!row || row.shellRow) continue;
+    out[k] = fitValue(row, auto ? "auto" : "manual", v);
+  }
+  if (x[GUARD_ALL] === "on" || x[GUARD_ALL] === "off") out[GUARD_ALL] = x[GUARD_ALL];
+  for (const [k, ids] of Object.entries(OLD_GITHUB_ROWS)) if (TOOL_CHOICE_VALUES.includes(x0[k])) for (const id of ids) if (!out[id]) out[id] = x0[k];
+  out.v = CHOICES_V;
+  return out;
+}
+/** One change: { id, value, list } where value is allow | ask | deny, or "default" to forget the choice; list is "manual" (the default) or "auto". The GitHub rows have one value for every mode. */
+export function changeToolChoice(now, id, value, list = "manual") {
+  if (id === GUARD_ALL) {
+    if (value !== "default" && value !== "on" && value !== "off") return { error: "Check every Always allow command is on or off." };
     const out = cleanToolChoices(now);
     if (value === "default") delete out[id]; else out[id] = value;
     return { choices: out };
   }
-  if (Object.hasOwn(OLD_GITHUB_ROWS, id)) return { error: "GitHub's tools moved to the Connectors page: GitHub." };
-  if (!BY_ID.has(id)) return { error: "Coder has no tool “" + String(id).slice(0, 60) + "” on its Permissions page." };
+  if (id === SEARCH_SWITCH) return { error: "Glob and Grep have no switch any more: they are there when they are needed." };
+  if (Object.hasOwn(OLD_GITHUB_ROWS, id)) return { error: "GitHub's tools moved to the Connectors section: GitHub." };
+  if (!LISTS.includes(list)) return { error: "The list is Manual or Auto." };
+  const row = LIST_BY_ID.get(id) || BY_ID.get(id);
+  if (!row || row.shellRow) return { error: "Coder has no tool “" + String(id).slice(0, 60) + "” on its Permissions page." };
   if (value !== "default" && !TOOL_CHOICE_VALUES.includes(value)) return { error: "A choice is Ask, Always allow, Never or Reset to default." };
-  if (BY_ID.get(id).fixed) return { error: BY_ID.get(id).name + " is always allowed." };
-  const only = BY_ID.get(id).choices;
-  if (only && value !== "default" && !only.includes(value)) return { error: BY_ID.get(id).name + " can only be Ask or Always allow." };
+  if (row.fixed) return { error: row.name + " is always allowed." };
+  const isGh = !LIST_BY_ID.has(id);
+  if (!isGh && value !== "default" && !rowChoices(row, list).includes(value)) {
+    if (row.special || row.risky) return { error: row.name + " can only be Ask or Never." };
+    if (list === "auto") return { error: "The Auto list is Always allow or Never: the safety checker decides what runs." };
+    return { error: row.name + " can only be " + rowChoices(row, list).map((k) => DEF_WORDS[k]).join(" or ") + "." };
+  }
   const out = cleanToolChoices(now);
-  if (value === "default") delete out[id]; else out[id] = value;
+  const k = isGh ? id : listKey(list, id);
+  if (value === "default") delete out[k]; else out[k] = value;
   return { choices: out };
 }
 
@@ -227,21 +423,29 @@ function names(rule, n) {
 }
 
 /**
- * The rules with the owner's tool choices added (see the top of this file). `rules`: the owner's and the repository's,
- * merged (server.mjs withRepoRules). `choices`: cleaned or not. Returns the rules unchanged when nothing is chosen, else a
- * copy with `toolChoices: { allow, ask, deny, aside }`: the names the machine checks itself, and the rows set aside.
+ * The rules with the owner's tool choices added (see the top of this file), for the Manual list, with the Auto list's as
+ * `forAuto` (the machine takes the one for the chat's mode at each tool call, coder-agent.mjs listRules). `rules`: the
+ * owner's and the repository's, merged (server.mjs withRepoRules). `choices`: cleaned or not. Returns the rules unchanged
+ * when nothing is chosen, else a copy with `toolChoices: { allow, ask, deny, aside, ruled, list, special, guardAll,
+ * otherDeny, rowRules }`.
  */
 export function applyToolChoices(rules, choices, { starting = false } = {}) {
   const r = rules && typeof rules === "object" ? rules : null;
   if (r && r.toolChoices) return r;
   const c = { ...(starting ? startingChoices() : {}), ...cleanToolChoices(choices) };
-  if (!Object.keys(c).length) return r;
+  if (!Object.keys(c).some((k) => k !== "v")) return r;
+  const manual = applyList(r, c, "manual");
+  return { ...manual, forAuto: applyList(r, c, "auto") };
+}
+function applyList(r, c, list) {
   const base = { allow: arr(r && r.allow), ask: arr(r && r.ask), deny: arr(r && r.deny) };
   const all = [...base.allow, ...base.ask, ...base.deny];
   const add = { allow: [], ask: [], deny: [] };
-  const tc = { allow: [], ask: [], deny: [], aside: [] };
-  for (const row of ALL_ROWS) {
-    const v = c[row.id];
+  const tc = { allow: [], ask: [], deny: [], aside: [], list };
+  const val = (row) => { const k = listKey(list, row.id); const v = c[k]; return TOOL_CHOICE_VALUES.includes(v) ? fitValue(row, list, v) : ""; };
+  for (const row of [...TOOL_ROWS, ...GITHUB_ROWS]) {
+    if (row.shellRow) continue;
+    const v = LIST_BY_ID.has(row.id) ? val(row) : c[row.id];
     if (!v) continue;
     // (A PER-SITE ROW, WebFetch, 2026-12-14: a rule on one site, WebFetch(domain:example.com), is what its own card saves,
     // so it does not set the row aside: Never still refuses every site and Always allow still opens every site, with the
@@ -253,14 +457,45 @@ export function applyToolChoices(rules, choices, { starting = false } = {}) {
     if ((row.perSite || row.perFolder) && v === "ask") continue;
     for (const n of row.rules) {
       const ruled = n !== "mcp__*" && !GH_NAMES.has(n) && !!parseRule(n) && !(v === "ask" && SHELL_ASK.has(n));
+      // (THE AUTO LIST'S ALWAYS ALLOW ADDS NO RULE for a tool, the owner 2026-12-15: "the safety checker decides what runs";
+      // an allow rule would let the call past Auto's checker. Never is still a deny rule.)
+      if (ruled && list === "auto" && v === "allow") continue;
       if (ruled) { if (!add[v].includes(n)) add[v].push(n); } else if (!tc[v].includes(n)) tc[v].push(n);
     }
   }
+  // THE COMMAND ROWS: each row's rules in its value's list. An ordinary row's Ask adds an ask rule only when Any other command
+  // is Always allow (that Bash allow rule would otherwise let it run); with Any other on Ask the mode itself asks, and the
+  // card keeps its "don't ask again". A risky row's Ask is always an ask rule, so it asks in Auto too. Any other command:
+  // Always allow is an allow rule on the whole shell; Never is checked by the machine (`otherDeny`), as a deny rule on the
+  // whole shell would refuse the rows set to Always allow too. Every row's rules, for that check: `rowRules`.
+  // (`softAsk`: an ordinary row's ask rules. A rule the owner wrote, or a card's "don't ask again", that allows the command
+  // comes first, as a rule they wrote set a row aside before: coder-agent.mjs.)
+  tc.otherDeny = []; tc.rowRules = {}; tc.softAsk = [];
+  for (const shell of ["Bash", "PowerShell"]) {
+    const other = CMD_ROWS.find((x) => x.shell === shell && x.other);
+    const ov = val(other) || rowDefault(other, list);
+    tc.rowRules[shell] = CMD_ROWS.filter((x) => x.shell === shell).flatMap((x) => x.rules);
+    for (const row of CMD_ROWS) {
+      if (row.shell !== shell || row.fixed || row.other) continue;
+      const v = val(row) || rowDefault(row, list);
+      const kind = v === "ask" && !row.risky && ov !== "allow" ? "" : v;
+      // (An ordinary row's Ask adds no ask rule the person already allows in the same words, Bash(mv *) say: their rule comes
+      // first, as the machine's softAsk yield would have it anyway.)
+      if (kind) for (const n of row.rules) if (!add[kind].includes(n) && !(kind === "ask" && !row.risky && base.allow.includes(n))) add[kind].push(n);
+      if (kind === "ask" && !row.risky) for (const n of row.rules) if (!tc.softAsk.includes(n)) tc.softAsk.push(n);
+    }
+    if (ov === "allow" && !add.allow.includes(shell)) add.allow.push(shell);
+    if (ov === "deny") tc.otherDeny.push(shell);
+  }
+  tc.special = Object.fromEntries(SPECIAL_ROWS.map((row) => [row.id.slice("special:".length), val(row) || rowDefault(row, list)]));
+  tc.outsideRead = val(FOLDER_ROWS[0]) || rowDefault(FOLDER_ROWS[0], list);
+  tc.guardAll = c[GUARD_ALL] !== "off";
   // (`ruled`: the rule names this page added, so a file tool's row decides for that tool alone: Edit's Ask does not make
   // Write ask, as a written Edit rule would. 2026-11-28.)
-  tc.ruled = [...new Set([...add.allow, ...add.ask, ...add.deny])];
-  // (The Glob and Grep switch, when the owner set it; the machine reads it with searchSwitchOn and the chat's platform.)
-  if (c[SEARCH_SWITCH]) tc.search = c[SEARCH_SWITCH];
+  // (The command rows' own rules, Bash(git push *) and the like, are not in it: they are command rules, as the owner's own
+  // written ones are, and apply as such. The whole-shell rule of Any other command is the shell's row, as Bash's was.)
+  const cmdRules = new Set(CMD_ROWS.flatMap((x) => x.rules));
+  tc.ruled = [...new Set([...add.allow, ...add.ask, ...add.deny])].filter((n) => !cmdRules.has(n));
   return { ...(r || {}), allow: [...base.allow, ...add.allow], ask: [...base.ask, ...add.ask], deny: [...base.deny, ...add.deny], toolChoices: tc };
 }
 /** The machine's view of a rules object's tool choices: sets of names it checks itself. */

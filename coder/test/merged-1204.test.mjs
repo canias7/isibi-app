@@ -70,6 +70,8 @@ function scripted(steps) {
   const seen = []; let i = 0;
   const send = async (req) => {
     if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) return say('{"decision":"allow"}');
+    // (The next-message suggestion, asked after a turn since 2026-12-14, is not one of the chat's scripted steps.)
+    if (/Write only the message the owner would most likely send you next/.test(JSON.stringify((req.messages || []).slice(-1)))) return say("NONE");
     const own = Array.isArray(req && req.tools) && req.tools.some((t) => (t.name || (t.function && t.function.name)) === "bash");
     if (!own) return say("ok");
     seen.push(req);
@@ -113,7 +115,8 @@ async function site(browser, c, r) {
   const errors = [], api = [], calls = [];
   // (The Permission rules on Coder's server: each request takes a moment, so two sent together would be seen together.)
   const perms = { list: [], now: 0, most: 0 };
-  const chats = { "local-shop1": { meta: metaOf("local-shop1", c.proj, { title: "Fix the cart", turn: 1 }), events: [{ at: 10, type: "user", text: "Fix the cart" }, { at: 11, type: "done", text: "Fixed the cart total." }], messages: [{ role: "user", content: "Fix the cart" }, { role: "assistant", content: "Fixed the cart total." }] },
+  // (2026-12-15: a local chat starts in Auto unless its mode was picked; this chat was put in Manual, so its commands ask.)
+  const chats = { "local-shop1": { meta: metaOf("local-shop1", c.proj, { title: "Fix the cart", turn: 1, localModeSet: true }), events: [{ at: 10, type: "user", text: "Fix the cart" }, { at: 11, type: "done", text: "Fixed the cart total." }], messages: [{ role: "user", content: "Fix the cart" }, { role: "assistant", content: "Fixed the cart total." }] },
     "local-blog1": { meta: metaOf("local-blog1", "/Users/ana/projects/blog", { title: "Write the post", turn: 1 }), events: [{ at: 20, type: "user", text: "Write the post" }, { at: 21, type: "done", text: "Wrote it." }], messages: [{ role: "user", content: "Write the post" }, { role: "assistant", content: "Wrote it." }] } };
   await ctx.exposeBinding("__runner", async (_src, o) => {
     if (o.op === "start" || o.op === "stop") { calls.push([o.op, o.chat]); return { ok: true }; }
@@ -426,7 +429,8 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   // a runner that died says so (not when Stop was pressed); a chat that is not on screen is sent in its task's mode.
   assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveRuleOf\(run\.id, e\.rule\);/); // (saveRuleOf, 2026-12-15: sched-1215)
   assert.match(PAGE, /if \(st && st\.notRunning\) \{ if \(run\.stopping\) return; const ev = \{ at: Date\.now\(\), type: 'error', text: localGoneText\(st\.error\) \};/);
-  assert.match(PAGE, /mode: on \? chatMode\(\) : chatPlanKept\(p\) \? 'plan' : schedModeOf\(p\) \|\| 'default',/);
+  // (2026-12-15: a scheduled task's chat goes in the task's mode, any other closed chat in its own or the folder's.)
+  assert.match(PAGE, /mode: on \? chatMode\(\) : chatPlanKept\(p\) \? 'plan' : schedModeOf\(p\) \|\| taskChatMode\(p\) \|\| closedLocalMode\(p\),/);
   assert.match(PAGE, /return on && ltOn\(chat\) \? localStop\(true\) : ltStopAway\(chat\);/);
   for (const gone of ["function localPoll(", "function localEnd(", "S.localStopping", "S.localNext", "S.localTimer"]) assert.equal(PAGE.includes(gone), false, gone + " is not brought back");
   // The list of commands that are not ready in a local chat matches nothing now.

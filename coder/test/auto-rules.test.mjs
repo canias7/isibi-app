@@ -108,15 +108,16 @@ function fakeBucket() {
     async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
 
-test("CD386d the Worker keeps them: the auto mode rules and refusing instead of asking in Settings (checked, with the warning), sent with each message; a repository's working folders with its rules (Claude Code's additionalDirectories)", async () => {
+test("CD386d the Worker keeps them: the auto mode rules in Settings (checked, with the warning; Refuse instead of asking removed 2026-12-15), sent with each message; a repository's working folders with its rules (Claude Code's additionalDirectories)", async () => {
   const R = await import("../src/coder-routes.mjs");
   const box = '{ "soft_deny": ["Never change the billing tables"] }';
-  const c = R.prefsChange({}, { autoMode: box, denyInstead: true });
-  assert.deepEqual([c.prefs.autoMode, c.prefs.denyInstead, c.warnings], [box, true, ["Your soft_deny list has no \"$defaults\", so it replaces the built-in soft_deny entries (force push, curl | bash, production deploys and the rest)."]]);
+  // (Refuse instead of asking was removed on 2026-12-15, the owner: a change to it is refused, a saved one never sent.)
+  const c = R.prefsChange({}, { autoMode: box });
+  assert.deepEqual([c.prefs.autoMode, c.prefs.denyInstead, c.warnings], [box, undefined, ["Your soft_deny list has no \"$defaults\", so it replaces the built-in soft_deny entries (force push, curl | bash, production deploys and the rest)."]]);
   assert.match(R.prefsChange({}, { autoMode: "{" }).error, /^The auto mode rules are not valid JSON/);
-  assert.equal(R.prefsChange({}, { denyInstead: "yes" }).error, "Refusing instead of asking is on or off.");
+  assert.equal(R.prefsChange({}, { denyInstead: true }).error, "Refuse instead of asking was removed: the Permissions page decides what asks.");
   assert.deepEqual(R.machineAutoMode({ autoMode: box }), { soft_deny: ["Never change the billing tables"] });
-  assert.deepEqual([R.machinePrefs({ denyInstead: true }).denyInstead, R.machinePrefs({}).denyInstead], [true, undefined]);
+  assert.deepEqual([R.machinePrefs({ denyInstead: true }).denyInstead, R.machinePrefs({}).denyInstead], [undefined, undefined]);
   assert.match(read("src/coder-routes.mjs"), /hooks: machineHooks\(saved\), autoMode: machineAutoMode\(saved\), memory,/);
   // WORKING FOLDERS: a full path or one in Coder's home; kept beside the rules.
   assert.deepEqual(["/data/notes", "~/shared", "~", "notes", "/", "/data/../etc", "/a\nb"].map((d) => R.dirProblem(d)), ["", "", "", "A working folder is a full path (/data/notes) or one in Coder's home (~/notes).", "Not the whole machine: name a folder.", "A working folder's path can't use ..", "That path has characters a path can't have."]);
@@ -130,7 +131,7 @@ test("CD386d the Worker keeps them: the auto mode rules and refusing instead of 
   const page = read("public/coder.js");
   // (Auto mode rules left Settings with Auto itself: the owner's one Plan switch, 2026-11-28.)
   assert.doesNotMatch(page, /Auto mode rules|cdSetAutoSave|cdSetAutoOff/);
-  assert.match(page, /\$\('cdSetDeny'\)\.onchange = \(e\) => save\('denyInstead', e\.currentTarget\.checked\);/);
+  assert.doesNotMatch(page, /cdSetDeny/);
   assert.match(page, /'<div class="cd-tl-sec">Working folders<\/div>/); assert.match(page, /change\(\{ kind: 'dirs', add: v \}\)/); // (Design 1, 2026-12-13: its own card.)
 });
 
@@ -141,10 +142,11 @@ test("CD386e on a real machine: a working folder of the owner's is one of the ch
   mkdirSync(join(home, "notes"));
   writeFileSync(join(home, "file.txt"), "x");
   assert.deepEqual(await S.extraDirsOf(["~/notes", shared, "~/file.txt", "/nope/at/all", "/", "/proc", "relative", "/x/../y"], home), [join(home, "notes"), shared]);
-  assert.deepEqual([S.prefsIn({ denyInstead: true }).denyInstead, S.prefsIn({}).denyInstead], [true, false]);
+  assert.deepEqual([S.prefsIn({ denyInstead: true }).denyInstead, S.prefsIn({}).denyInstead], [undefined, undefined]);
   assert.deepEqual([S.autoModeIn({ classifyAllShell: true }), S.autoModeIn({ nope: 1 }), S.autoModeIn("x")], [{ classifyAllShell: true }, null, null]);
   const server = read("container/server.mjs");
-  assert.match(server, /hooks: turnHooks, autoMode: autoModeIn\(body\.autoMode\), denyInstead: PREFS\.denyInstead === true \|\| homeSw\.denyInstead,/);
+  // (Only the computer's own settings file's permissions.denyInsteadOfPrompting counts since 2026-12-15.)
+  assert.match(server, /hooks: turnHooks, autoMode: autoModeIn\(body\.autoMode\), denyInstead: homeSw\.denyInstead === true,/);
   // A whole turn with the folder as a working folder: cd there carries over.
   const roots = { root: await mkdtemp(join(tmpdir(), "coder-wf-r-")), gitRoot: await mkdtemp(join(tmpdir(), "coder-wf-g-")), memRoot: await mkdtemp(join(tmpdir(), "coder-wf-m-")), bgRoot: await mkdtemp(join(tmpdir(), "coder-wf-b-")) };
   const seen = [];

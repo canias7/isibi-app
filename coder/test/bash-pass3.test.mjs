@@ -125,7 +125,8 @@ test("CD344 the machine wires it in: both checks get the link resolver, the perm
   assert.match(agent, /const rulesB = c\.monitor \? monitorRules\(ownRules, modeB\) : ownRules;/, "a monitor's command: Bash's rules and Monitor's (CD385)");
   // (Since round 6 the call is made by decideIn, in a mode with that mode's rules, so a mode switch while auto mode checked can
   // ask Claude Code's own ask; the command's own decision is decideIn(modeB, …), with Bash's rules and Monitor's in modeB.)
-  assert.match(agent, /const decideIn = async \(m, byCmd\) => \{ const r = c\.monitor \? monitorRules\(ownRules, m\) : ownRules;/);
+  // (Its rules can be given since 2026-12-15: a command row's Ask yielding to the person's own allow rule asks again with them.)
+  assert.match(agent, /const decideIn = async \(m, byCmd, rIn = null\) => \{ const r0 = rIn \|\| ownRules, r = c\.monitor \? monitorRules\(r0, m\) : r0;/);
   assert.match(agent, /bashDecision\(command, \{ mode: m, rules: r, cwd: where0 \|\| deps\.root \|\| "\/", workdirs, isProtected: isProt, real: \(p\) => realPath\(p\), input: c\.monitor \? c\.monitorArgs : c\.args, home: deps\.home \|\| "", ownDirs: ownDirsOf\(deps\), byCommand: byCmd, scratch: \[SCRATCH\], planFile: planPath\(\), memoryDir: [^,]+, \.\.\.\(c\.monitor \? \{ settings: MONITOR_SETTINGS \} : \{\}\) \}\)/);
   assert.match(agent, /let dec = github \? \{ verdict: "allow" \} : tooLongToRead \? await \(async \(\) => \{ [^\n]*d0\.verdict === "deny" \&\& d0\.rule \? d0 : \{ verdict: "ask", why: "", suggest: null \}; \}\)\(\) : await decideIn\(modeB, fileEdits !== false\);/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");

@@ -1157,12 +1157,16 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `pagesWriteApps`: "Pages can change things in your connected apps" (Settings): `marked` (default) lets only a page whose connector entry says `write: true` call a connector tool that is not read-only; `any` lets any page (2026-12-07).
 - `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CODER.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 - `skillListingMaxDescChars`: Skill description length (Settings; Claude Code's key of that name, default 1536): how many characters of each skill's description Coder sees in its skill listing and in list_skills. A `skillListingMaxDescChars` in the project's `.coder/settings.json` or `.coder/settings.local.json`, then in `~/.coder/settings.json`, counts over this (2026-12-09).
-- `outsideReadsAsk`: "Ask before reading files outside this chat's folders" (Settings, General, the owner 2026-12-14): on
-  for every account unless saved false; on, read, grep and glob outside the chat's working folders (also through a link
-  that lands outside) show the outside card unless a rule the person wrote opens the path; off, they run with no card
-  (the 2026-12-09 behaviour). The machine gets `outsideReadsOff: true` only when it is off (local-setup's `account.prefs`,
-  coder-local.mjs ACCOUNT_PREFS, server.mjs prefsIn, runCoder's `outsideReadsAsk`). Tests: `test/outsideread-1214.test.mjs`.
-- `hookScriptCheck`: "Check edits to safety hook scripts in Auto" (Settings, Permissions, Auto, the owner 2026-12-15): on unless saved false; on, in Auto, a change to a script that a PreToolUse/PermissionRequest command hook runs goes to the safety checker first even when the Permissions page allows the edit; off, it follows the page like any other file. Account settings only, never a project's files. The machine gets `hookScriptCheckOff: true` only when it is off. Tests: `test/safety-1215.test.mjs`.
+- `outsideReadsAsk`: "Ask before reading files outside this chat's folders" (Settings, General, 2026-12-14 to 2026-12-15):
+  REPLACED by the Permissions page's Folders row "Reading files outside this chat's folders" (`folder:outsideRead`). A
+  saved false is moved once onto that row's Manual list as Always allow and then dropped (coder-routes.mjs
+  toolChoicesOf, coder-toolchoices.mjs withOutsideReadsPref). runCoder's `outsideReadsAsk` still decides where no lists
+  are sent (Coder's own tests, a job from GitHub). Tests: `test/outsideread-1214.test.mjs`, `test/permissions-1215.test.mjs`.
+- `hookScriptCheck`: "Check edits to safety hook scripts in Auto" (2026-12-15, the same day replaced): the Permissions
+  page's special permission "Editing safety hook scripts" (`special:hookScripts`, Ask / Never, Ask in both lists to start)
+  took its place; a saved false is not moved (the owner wants it to always ask). Where the page sends no lists (Coder's own
+  tests, a job from GitHub), the switch's old behaviour still holds: in Auto, the checker looks at such a change first.
+  Tests: `test/safety-1215.test.mjs`, `test/permissions-1215.test.mjs`.
 - `chatSendMax`: "Messages a chat can send to other chats before waiting for you" (Settings, General, Helpers, the owner 2026-12-14): the loop brake for messages between chats, default 100 (it was a fixed 20), a whole number from 1 to 100,000. Sent to the machine only when not 100 (local-setup's `account.prefs`, coder-local.mjs ACCOUNT_PREFS, server.mjs prefsIn); the refusal text is unchanged. Tests: `test/chatmsg2-1214.test.mjs`.
 - `netReads`: Reading from network drives (Settings, 2026-12-09): `ask` (default) shows the outside card before a read, grep or glob on a network path (\\server\share, //server/share, /net/...), as the reference app asks; `allow` reads them with no card.
 - `mcpOutputTokens`: the largest connector answer, in tokens (Settings; the reference app's MAX_MCP_OUTPUT_TOKENS, default 25000, 1,000 to 1,000,000): a longer answer from a connector tool is cut to that.
@@ -1301,10 +1305,11 @@ and `hard_deny`, lists of sentences, with `"$defaults"` splicing in Coder's
 built-in entries (a list without it replaces them, and saving says so); the checker
 reads them in Claude Code's order (`checkerRules`, `checkerSystem`).
 `classifyAllShell` sends every command an allow rule would approve to the checker
-in Auto (`autoRulesCover`). "Refuse instead of asking" (Claude Code's
-`permissions.denyInsteadOfPrompting`, `denyInstead`) refuses a step that would show
-a card, in Claude Code's words (`DENY_INSTEAD_TEXT`), and Coder goes on; 20 in a row
-end the turn. The rules list keeps a repository's working folders (Claude Code's
+in Auto (`autoRulesCover`). "Refuse instead of asking" left Settings on 2026-12-15
+(the owner: the Permissions page decides what asks; `POST /settings` refuses
+`denyInstead`); a settings file's `permissions.denyInsteadOfPrompting` still refuses a
+step that would show a card, in Claude Code's words (`DENY_INSTEAD_TEXT`), and Coder
+goes on; 20 in a row end the turn. The rules list keeps a repository's working folders (Claude Code's
 `permissions.additionalDirectories`, `dirs`, `dirProblem`): each one that is a
 folder where the commands run (in the admin sandbox, round 5) joins the chat's
 working directories (`extraDirsOf`), and Coder is told of them; one that is not
@@ -2690,10 +2695,15 @@ THE SCHEDULE PAGE'S TASKS FROM A CHAT (2026-12-15): `list_scheduled_tasks`, `cre
 Scheduling: List allows, Create and Change ask). A call goes from the runner (`server.mjs` `chatTools().sched`) to the
 desktop app as a `sched` peer message (`desktop/local.js`), which hands it to `desktop/scheduled.js` `fromChat` with the
 chat's own folder; that checks it all again (trusted folder, 5-field cron with no once-an-hour limit, `fireAt` in the
-future) and makes the task in the `default` mode. No delete from a chat. The same day: a task's `worktree` (Edit form,
-Git folders only; the run's chat starts with `worktree: true`), its `allowed` list (a run's "Always allow" kept with the
-task, `sched:allow`/`sched:revoke`, given to later runs but never to a stranger's GitHub-event run), `completed` for a
-one-time task that ran ("Include completed" on the page), and Keep computer awake (`desktop/awake.js`,
+future) and makes the task in the `default` mode (Manual) unless the call gives `mode`: `manual`, `plan` or `auto`, never
+Bypass (refused by `schedTaskMode` before the desktop app and again in `fromChatArgs`; the owner, 2026-12-15). The create
+card carries `schedMode` and shows "mode:" with Manual, Plan and Auto buttons (`schedModeHTML` in `public/coder.js`) and a
+Create button; the owner's pick goes back with the Yes as `/answer`'s `schedMode` and replaces the call's `mode`
+(`test/sched-mode-1215.test.mjs`). No delete from a chat. The same day: a task's `worktree` (Edit form,
+Git folders only; the run's chat starts with `worktree: true`), its `allowed` list (a run's "Always allow", kept by the task's
+FOLDER since 2026-12-15 in the data file's `allowedBy` and shared by every task there; old per-task lists move into it on
+load; the page titles it "Always allowed in <folder>"; `sched:allow`/`sched:revoke`, given to later runs but never to a stranger's GitHub-event run), `completed` for a
+one-time task that ran ("Include completed" on the page); the Worktree switch is in the new task's form too, off to start (`SC10`), and Keep computer awake (`desktop/awake.js`,
 powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
 `desktop/test/sched-1215.test.mjs`.
 
@@ -3073,7 +3083,12 @@ Tests: `test/fetchask-1214.test.mjs`.
 
 ## The mode dropdown: Plan or Auto (2026-12-11)
 
-Manual is gone. A local chat (and the new-chat screen) has a small **Auto ▾** button
+**Manual is back (2026-12-15)**: the menu is Manual (`default`, the Permissions page's
+Manual list), Plan, and Auto (`auto`, its Auto list with the safety checker); new chats
+start in Auto (Manual when Settings turn Auto off); a folder's mode is kept under
+`coder.localMode3:<folder>`; Ctrl/⌘+Shift+M goes Manual, Plan, Auto. See "The
+Permissions page (2026-12-15)" below. What follows is how it was from 2026-12-11.
+Manual was gone. A local chat (and the new-chat screen) has a small **Auto ▾** button
 (`localSwitchHTML` in `public/coder.js`) that opens upward a menu: **Plan** ("Looks and
 plans first, changes nothing until you say go") and **Auto** ("Works on its own,
 following your Tools page"). Auto is sent as `mode: "default"`, so it follows the Tools
@@ -3951,3 +3966,42 @@ Each provider's own "callback URL" is Supabase's: `https://<project>.supabase.co
 Who may use Coder is still `CODER_USERS`: any account can sign in, but only those emails can use Coder.
 The desktop app opens the provider in the computer's browser and comes back through `gofarther://signin` (a new desktop
 build is needed for that link to open the app).
+
+## The Permissions page (2026-12-15)
+
+Settings, Permissions (`showTools` in `public/coder.js`, rows in `container/coder-toolchoices.mjs`, route
+`/api/coder/tool-choices` taking `{ id, value, list }`). A **Manual | Auto** switch at the top picks only which list is
+edited. The stored choices (`coder/<uid>/tools.json`, `v: 2`) hold the Manual list under each row's id and the Auto list
+under `auto:<id>`; choices saved before are moved once (`migrateChoices`): the Manual list keeps them unchanged, the Auto
+list takes Never as Never and the rest as Always allow, an old Bash or PowerShell row becomes the command rows. Plan uses
+the Manual list. `applyToolChoices` returns the Manual list's rules with `forAuto` holding the Auto list's;
+`coder-agent.mjs` takes the one for the chat's mode at each tool call (`rulesFor`, `takeRules`).
+
+- **Tools**: as before, minus `ask_user` (always allowed), plan approval (always asks) and the Glob/Grep switch (now
+  automatic: on Windows, or when Bash can't run). In the Auto list a tool's Always allow adds no rule, so Auto's checker
+  decides.
+- **Bash commands / PowerShell commands** (`CMD_ROWS`): locked read-only rows; ordinary rows (Ask / Always allow); nine
+  risky rows (Ask or Never only, an ask rule asks in every mode); **Any other command** (Always allow is a whole-shell allow
+  rule; Never is checked by the machine, `otherDeny`, `otherNeverWhy`). Command rules are never "page-made" (`ruled`), so
+  they apply as written rules do.
+- **Connectors**: `/connectors` and `/connectors/<id>/perms`, one choice per tool for every mode; `setPerms` refuses Always
+  allow for a tool marked `always` (MCP `requiresUserInteraction`).
+- **Folders**: "Reading files outside this chat's folders" (`FOLDER_ROWS`, `folder:outsideRead`; Manual Always allow /
+  Ask / Never, Ask to start; Auto Always allow / Never, Always allow to start; runCoder `outsideReadOf`: Never refuses in
+  every mode with `outsideNeverWhy`, Always allow reads with no card, Ask is the outside card), network drives
+  (`prefs.netReads`); working folders and trust stay under Rules below.
+- **Sandbox**: inside (`autoAllow`), outside (`allowUnsandboxed`), other sites (shown, fixed Ask).
+- **Special permissions** (`SPECIAL_ROWS`, Ask or Never, Manual Ask, Auto Never): the safety checker (`guardEvery`: it now
+  runs in Manual and Plan too on a command that would run without a person; Ask shows `checkerAskWhy`), its switch
+  **Check every Always allow command** (`guardAll`, on by default, as `classifyAllShell`), password and key folders
+  (`KEY_FOLDERS`, `keyFolderOf`, `keyFolderInCommand`; commands and file tools), deleting important folders (the
+  dangerous-removal check; Ask now waits for a person in Auto), changing files outside this chat's folders
+  (`special:outsideWrite`, Ask in both lists to start: the outside card, as before, in every mode; Never refuses, even in
+  bypass permissions). editing safety hook scripts (`special:hookScripts`, Ask in both lists to start: a change by
+  Write, Edit, NotebookEdit or a command to a script a PreToolUse/PermissionRequest command hook runs (coder-hooks.mjs
+  hookScriptPaths, `hookScriptHit`) asks with `hookScriptAskWhy` in every mode, even where the page allows the edit;
+  Never refuses with `hookScriptDeniedWhy`). It replaced the switch `prefs.hookScriptCheck`.
+  A command row's Ask yields to the person's own allow rule for the command (`softAsk`), as their rule set the old Bash
+  row aside.
+
+Tests: `test/permissions-1215.test.mjs`.

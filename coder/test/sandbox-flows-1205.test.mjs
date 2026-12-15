@@ -43,7 +43,9 @@ function computer({ settings = null } = {}) {
 /** A runner whose model gives `answer(req, n)`, `n` counted from 1 in each message's turn; every request is kept in `sent`. */
 async function runner(c, answer) {
   const sent = [], script = { n: 0 };
-  const send = async (req) => { sent.push(req); return answer(req, ++script.n); };
+  // (The safety checker, which since 2026-12-15 also looks at what runs unasked in Manual, lets everything run here: these
+  // tests are about the sandbox. Its requests are not counted as the model's steps.)
+  const send = async (req) => { if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) return say('{"decision":"allow"}'); sent.push(req); return answer(req, ++script.n); };
   const r = await RUN.makeLocalRunner({ folder: c.proj, send, home: c.home, login: {}, env: ENV, platform: "linux", ...c.roots });
   r.script = script;
   return { r, sent };
@@ -73,7 +75,9 @@ async function turn(r, project, body, { answer = "yes", n = 800 } = {}) {
 }
 /** Everything one request told the model: its instructions and the context given in the conversation. */
 const toldIn = (req) => req.messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n");
-const page = (bash) => ({ allow: [], ask: [], deny: [], toolsPage: { bash } });
+// (Since 2026-12-15 Bash is set by its command rows: "ask" keeps the Manual list's Ask on "Any other command", which an old
+// Bash Ask is moved to; the page always sends its rows.)
+const page = (bash) => ({ allow: [], ask: [], deny: [], toolsPage: bash === "ask" ? { v: 2, "cmd:bash:other": "ask" } : { bash } });
 
 /**
  * A STAND-IN ENGINE THAT FOLLOWS THE PLAN'S CONTRACT (status, check, wrap with `outside` and `after`, onHost, selfTest). A

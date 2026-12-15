@@ -65,7 +65,10 @@ Options for later:
 
 ## Manual mode back, and Auto that doesn't ask (owner, 2026-12-15: "put it on the list for after today's live testing")
 
-Next, after today's work is tested live. Start with a mockup the owner approves.
+**Built** (2026-12-15, branch `helper-perms-1215`, not deployed): the owner's design became Settings, Permissions with a
+Manual list and an Auto list, per-command Bash and PowerShell rows, Connectors per tool, Special permissions, and the
+Manual / Plan / Auto menu. See the owner-notes entry of 2026-12-15 "Permissions page and Manual mode" and
+`coder/test/permissions-1215.test.mjs`. What follows is the original note.
 
 - Why: in Auto today every tool on "Ask" still asks, so a scheduled task left overnight stops at the first Ask and waits; and
   there is no one-click "ask me before every change, just for this chat" now that Manual was dropped (2026-12-11).

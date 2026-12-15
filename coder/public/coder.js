@@ -1062,18 +1062,21 @@
   const SC_EVENTS = [['pull_request.opened', 'A pull request is opened'], ['pull_request.labeled', 'A pull request is labeled'], ['pull_request.closed', 'A pull request is closed'], ['push', 'Code is pushed'], ['issues.opened', 'An issue is opened'], ['issue_comment.created', 'Someone comments on an issue'], ['release.published', 'A release is published'], ['workflow_run.completed', 'A workflow run finishes']];
   const LSC_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   // (No bypass mode, owner 2026-12-05: its Settings switch is gone, so a task saved with it earlier reads and runs as Manual.)
-  // ("Manual" is not a name any more, 2026-12-13: the mode menu has had only Plan and Auto since 2026-12-11, and its Auto is this
-  // 'default'. The value sent is unchanged. The older checker mode a task may have been saved with reads "Auto (old)".)
-  const LSC_MODES = [['default', 'Auto'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto (old)']];
-  // WHAT THE FORM OFFERS (2026-12-04, the live test: it still listed five modes): a local chat is Manual or Plan, so a task
-  // is too. A task saved earlier with another mode keeps it, and its runs still go in it (LSC_MODES names it); the form
+  // (MANUAL, PLAN AND AUTO, the owner 2026-12-15: 'default' is Manual again, following the Permissions page's Manual list, and
+  // 'auto' is Auto, its Auto list with the safety checker. A task saved as 'default' between 2026-12-11 and today, then called
+  // Auto, keeps doing exactly what it did: its Manual list is the old Tools page, unchanged.)
+  const LSC_MODES = [['default', 'Manual'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto']];
+  // WHAT THE FORM OFFERS (2026-12-04, the live test: it still listed five modes): Manual, Plan or Auto, as a local chat's
+  // menu. A task saved earlier with another mode keeps it, and its runs still go in it (LSC_MODES names it); the form
   // shows that one as "saved earlier". And the effort, as a chat has it under its box, sent with the run.
-  const LSC_FORM_MODES = [['default', 'Auto'], ['plan', 'Plan']];
-  const lscModeOpts = (m) => (LSC_FORM_MODES.some((x) => x[0] === m) || !LSC_MODES.some((x) => x[0] === m) ? LSC_FORM_MODES : [...LSC_FORM_MODES, [m, LSC_MODES.find((x) => x[0] === m)[1] + ' (saved earlier)']]);
+  const LSC_FORM_MODES = [['default', 'Manual'], ['plan', 'Plan'], ['auto', 'Auto']];
+  const lscFormModes = () => LSC_FORM_MODES.filter((x) => !(S.autoOff && x[0] === 'auto'));
+  const lscModeOpts = (m) => (lscFormModes().some((x) => x[0] === m) || !LSC_MODES.some((x) => x[0] === m) ? lscFormModes() : [...lscFormModes(), [m, LSC_MODES.find((x) => x[0] === m)[1] + ' (saved earlier)']]);
   const SCHED_CARD_MIN = 5;
   const lscModeHint = (m) => (m === 'plan' ? 'Plan: Coder only looks and writes a plan, then waits for you to approve it. Not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
-    : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Auto: Coder asks before each tool your Permissions page sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, set the tools it needs to Always allow on the Permissions page (Settings, then Permissions).'
-    : LSC_MODES.find((x) => x[0] === m)[1] + ' was saved with this task earlier and its runs still use it. New tasks run in Plan or Auto; your Permissions page decides what Coder asks about.');
+    : m === 'auto' ? 'Auto: Coder works on its own, following the Auto list on your Permissions page; the safety checker stops risky actions. A row set to Ask still waits for you: not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
+    : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Manual: Coder asks before each action your Permissions page’s Manual list sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, pick Auto, or set what it needs to Always allow (Settings, then Permissions).'
+    : LSC_MODES.find((x) => x[0] === m)[1] + ' was saved with this task earlier and its runs still use it. New tasks run in Manual, Plan or Auto; your Permissions page decides what Coder asks about.');
   const lscEfforts = (model) => ((MODELS.find((x) => x.id === model) || MODELS[0]).efforts || ['low']).map((e) => [e, EFFORT_NAME[e] || e]);
   // (The effort is kept by the desktop app with the task; an installed app from before 2026-12-04 does not keep it, so the
   // page also keeps it on this computer by the task's name.)
@@ -1140,6 +1143,7 @@
     const histRow = (h, now) => now === true ? '<div class="cd-sc-run is-now"><span class="cd-sc-nowdot" aria-hidden="true"></span><span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">Running now</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>'
       : '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
     // (The cloud tasks' layout: a heading row with Edit, Delete, Run now and Active; its next run; History beside the details.)
+    const lscFolderName = (f) => String(f || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(f || '');
     const sec = (h, inner) => '<div class="cd-sc-sec"><h4 class="cd-sc-h4">' + esc(h) + '</h4>' + inner + '</div>';
     const detail = (t) => '<div class="cd-sc-right"><div class="cd-sc-dh"><h2 class="cd-sc-h2">' + esc(t.name) + '</h2>' +
         '<button type="button" class="cd-list-btn" data-lsc-edit>Edit</button>' +
@@ -1153,8 +1157,10 @@
         sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + (lscEffortOf(t) ? ' · ' + esc(EFFORT_NAME[lscEffortOf(t)]) + ' effort' : '') + (t.worktree ? ' · Worktree' : '') + '</p>') +
         // ("ALWAYS ALLOWED" (2026-12-15; the reference app: "see and revoke saved tool approvals for this task from the Always
         // allowed panel"): what its runs' cards saved with Always allow, each with Remove.)
-        sec('Always allowed', (t.allowed || []).length ? '<ul class="cd-lsc-allow" id="cdLscAllow">' + t.allowed.map((r, i) => '<li><code>' + esc(r) + '</code><button type="button" class="cd-list-btn" data-lsc-revoke="' + i + '" aria-label="' + esc('Remove ' + r) + '">Remove</button></li>').join('') + '</ul>'
-          : '<p class="cd-list-none" id="cdLscAllowNone">None yet. When a run of this task asks and you choose Always allow, it is kept here, and its later runs don’t ask again.</p>') +
+        // (BY FOLDER, the owner 2026-12-15, as the reference app keeps it: the list is the folder's, shared by every task working
+        // there; this page shows and edits that shared list.)
+        sec('Always allowed in ' + lscFolderName(t.allowedFolder || t.folder), (t.allowed || []).length ? '<ul class="cd-lsc-allow" id="cdLscAllow">' + t.allowed.map((r, i) => '<li><code>' + esc(r) + '</code><button type="button" class="cd-list-btn" data-lsc-revoke="' + i + '" aria-label="' + esc('Remove ' + r) + '">Remove</button></li>').join('') + '</ul>'
+          : '<p class="cd-list-none" id="cdLscAllowNone">None yet. When a run of a task in this folder asks and you choose Always allow, it is kept here, and later runs of every task in this folder don’t ask again.</p>') +
         sec('Details', '<p>Folder: <code>' + esc(t.folder) + '</code></p>' + (t.worktree ? '<p>Each run works in its own Git worktree of this folder.</p>' : '') + '<p>Task file: <code>' + esc(t.file) + '</code></p>') + '</div></div></div>';
     const sel1 = (attrs, opts2, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts2.map(([k, n]) => '<option value="' + esc(k) + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
     const formHtml = () => { const f = form, ed = !!f.old, s = f.schedule; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' local scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New local') + ' scheduled task</b><button type="button" class="cd-sc-more" data-lsc-fx aria-label="Close">✕</button></div>' +
@@ -1165,7 +1171,8 @@
       '<div class="cd-sc-frow cd-sc-ffolder"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
       // (THE WORKTREE SWITCH, 2026-12-15; the reference app: "select Worktree in the task's Edit form after you create it. The
       // checkbox is available when the task's folder is a Git repository.")
-      (ed ? '<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>' : '') +
+      // (And in the NEW task's form too, the owner 2026-12-15, as the reference app's create form has it: off to start.)
+      ('<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>') +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', LSC_KINDS, s.kind) +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
@@ -1209,7 +1216,7 @@
       on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch(() => null); await load(); });
       on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, worktree: x.worktree === true, git: x.git === true, err: '', busy: false }; paint(); });
       // (Another folder: whether it is a Git repository, for the Worktree switch.)
-      on('#cdLscFolder', 'change', async () => { keepForm(); if (!form || !form.old) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
+      on('#cdLscFolder', 'change', async () => { keepForm(); if (!form) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
       on('[data-lsc-revoke]', 'click', async (e) => {
         const x = chosen(), rule = x && (x.allowed || [])[Number(e.currentTarget.getAttribute('data-lsc-revoke'))];
         if (!rule) return;
@@ -1241,7 +1248,7 @@
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
       on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]] }; paint(); });
-      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f && form.old) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
+      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
         if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
@@ -1252,7 +1259,7 @@
         // it was needed. The reference app's own dialog has no Description box: it fills it in "from your instructions",
         // to change later in Edit. Left empty here, it is the first line of the instructions.)
         if (!String(form.description).trim()) form.description = lscDescOf(form.prompt);
-        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, ...(form.old ? { worktree: !!(form.worktree && form.git) } : {}) };
+        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, worktree: !!(form.worktree && form.git) };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
         devSet(SCHED_EFFORT_KEY + r.task.name, EFFORT_NAME[form.effort] ? form.effort : '');
@@ -1271,7 +1278,7 @@
     const every = setInterval(fresh, LSC_LOOK_MS);
     lscRefresh = fresh;
     const nb = box && box.querySelector('#cdLscNew');
-    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: 'default', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, err: '', busy: false }; paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
+    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: S.autoOff ? 'default' : 'auto', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, worktree: false, git: false, err: '', busy: false }; if (form.folder) form.git = await lscIsGit(form.folder); paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
     if (nb) nb.addEventListener('click', openNew);
     await load();
     if (opts && opts.create) openNew();
@@ -1777,10 +1784,7 @@
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         '<div class="cd-set-genpart">' +
-        // FILES OUTSIDE YOUR FOLDERS (the owner's design, 2026-12-14: "doing it without letting the user know is not nice"):
-        // at the top of General, on unless turned off. On, reading a file outside the chat's folders asks first.
-        '<div class="cd-set-head" id="cdSetOutsideHead">Files outside your folders</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetOutsideReads"' + (prefs.outsideReadsAsk !== false ? ' checked' : '') + '><span><b>Ask before reading files outside this chat’s folders</b><br>Coder asks you first when it wants to read a file anywhere else on this computer, like your Desktop or your keys in ~/.ssh.</span></label>' +
+        // (FILES OUTSIDE YOUR FOLDERS moved to Settings > Permissions, Special permissions, 2026-12-15.)
         (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
@@ -1814,11 +1818,10 @@
           '<select id="cdSetMem" aria-label="Low-memory warning">' + MEM_GIB.map((g) => opt(g, g ? g + ' GB available' : 'Off (default)', prefs.memWarnGib === g)).join('') + '</select></label>' +
         // PERMISSIONS (the owner, 2026-11-10: "yea do all of them"): the reference app's denyInsteadOfPrompting.
         sbxRows() +
+        // (REFUSE INSTEAD OF ASKING is gone, the owner 2026-12-15: the Permissions page decides what asks. Reading from network
+        // drives moved to Permissions, Folders.)
         '<div class="cd-set-head">Permissions</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
-        // READING FROM NETWORK DRIVES (owner, 2026-12-09; the reference app asks before a read of a network path).
-        '<label class="cd-set-row"><span><b>Reading from network drives</b><br>Before Coder reads or searches a network path (\\\\server\\share, //server/share, /net/\u2026), it asks you first, or always goes ahead.</span>' +
-          '<select id="cdSetNetReads" aria-label="Reading from network drives">' + [['ask', 'Ask (default)'], ['allow', 'Always allow']].map(([v, l]) => opt(v, l, (prefs.netReads || 'ask') === v)).join('') + '</select></label>' +
+        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Settings, then Permissions.</p>' +
         // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
@@ -1881,9 +1884,6 @@
       $('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
-      $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
-      $('cdSetOutsideReads').onchange = (e) => save('outsideReadsAsk', e.currentTarget.checked);
-      $('cdSetNetReads').onchange = (e) => save('netReads', e.currentTarget.value);
       if ($('cdSetPlugSync')) $('cdSetPlugSync').onchange = (e) => plugSyncSet({ all: e.currentTarget.checked });
       box.querySelectorAll('[data-plug-sync]').forEach((b) => { b.onchange = () => plugSyncSet({ name: b.dataset.plugSync, on: b.checked }); });
       if ($('cdSetStyle')) $('cdSetStyle').onchange = async (e) => { const v = e.currentTarget.value; osv = { ...(osv || {}), busy: true }; paint(); const r = await styleCall(osvChat, v); if (r.ok) { osv = r; note = 'Saved for this folder. Coder uses it from your next message.'; err = ''; } else { osv = { ...(osv || {}), busy: false }; err = r.why || 'Not saved. Try again.'; note = ''; } paint(); };
@@ -9339,8 +9339,12 @@
   function devSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
   const localModeList = () => LOCAL_MODE_LIST;
   // (A new key since Auto came back on 2026-12-07: a folder's Auto kept from before 2026-12-04 does not come back by itself.)
-  const folderModeKey = () => 'coder.localMode2:' + String((S.project && S.project.folder) || '');
-  const folderMode = () => devGet(folderModeKey());
+  // (And again when Manual came back, the owner 2026-12-15: a folder's 'default' kept before then meant Auto, so it is not read
+  // as Manual now.)
+  const folderModeKey = (p) => 'coder.localMode3:' + String(((p || S.project) && (p || S.project).folder) || '');
+  const folderMode = (p) => devGet(folderModeKey(p));
+  /** The mode a local chat starts in: Auto, or Manual when Settings turn auto mode off. */
+  const localStartMode = () => (S.autoOff ? 'default' : 'auto');
   // PLAN STAYS ON FOR ITS CHAT (2026-12-04, the live test: the switch went back to Manual a few seconds after each turn, as
   // the chat's saved record, read again when the turn ended, knows nothing of the switch). The reference app: Plan stays on
   // until you leave it or approve a plan. Kept on this computer by the chat's id, so it also holds when the chat is left
@@ -9349,15 +9353,18 @@
   const chatPlanKept = (p) => !!(p && p.id && p.where === 'local' && devGet(CHAT_MODE_KEY + p.id) === 'plan');
   const keepChatPlan = (id, on) => { if (id) devSet(CHAT_MODE_KEY + id, on ? 'plan' : ''); };
   /** What a local chat works in with Plan off: Manual, or the mode a scheduled task started it in. */
-  const planOffName = () => { const sm = schedModeOf(S.project); return (sm && sm !== 'plan' && (LSC_MODES.find((x) => x[0] === sm) || [])[1]) || 'Auto'; };
+  const planOffName = () => { const sm = schedModeOf(S.project); return (sm && sm !== 'plan' && (LSC_MODES.find((x) => x[0] === sm) || [])[1]) || (localChatMode() === 'auto' ? 'Auto' : 'Manual'); };
   function localChatMode() {
     const p = S.project || {};
     const ok = (m) => localModeList().some((x) => x.id === m) && !(S.autoOff && m === 'auto');
-    let m = p.localModeSet && ok(p.mode) ? p.mode : chatPlanKept(p) ? 'plan' : ok(folderMode()) ? folderMode() : 'default';
-    // (Manual is gone, owner 2026-12-11: a chat saved as Manual or the old Auto opens as Auto, which follows the Tools page.)
-    if (m === 'auto') m = 'default';
+    // (A SCHEDULED TASK'S CHAT starts in the task's mode, not the folder's or Auto, 2026-12-15: a Manual task, or an older
+    // task saved with a mode no longer offered, runs in Manual.)
+    const task = taskChatMode(p);
+    let m = p.localModeSet && ok(p.mode) ? p.mode : chatPlanKept(p) ? 'plan' : task ? task : ok(folderMode()) ? folderMode() : localStartMode();
+    // (MANUAL IS BACK, the owner 2026-12-15: Manual, Plan and Auto. Accept edits, not in the menu, is shown as Manual.)
+    if (m === 'acceptEdits') m = 'default';
     const sw = S.running ? S.events.filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
-    if (sw && ok(sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode === 'auto' ? 'default' : sw.mode;
+    if (sw && ok(sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode === 'acceptEdits' ? 'default' : sw.mode;
     return m;
   }
   /** The chat's mode as it is now: a card's switch in the running job (Auto, an approved plan) counts until the job saves it. */
@@ -9374,6 +9381,8 @@
   }
   /** The mode a scheduled task started this chat in, kept on this computer by the chat's id ('' for Manual, or none). */
   const SCHED_MODE_KEY = 'coder.schedMode.';
+  /** A scheduled task's chat: 'auto' when its task runs in Auto, else 'default' (its saved mode, if any, goes by schedModeOf); '' for any other chat. */
+  const taskChatMode = (p) => (p && p.id && p.where === 'local' && (schedTaskOf(p.id) || schedModeOf(p)) ? (schedModeOf(p) === 'auto' ? 'auto' : 'default') : '');
   function schedModeOf(p) {
     const m = p && p.id && p.where === 'local' ? devGet(SCHED_MODE_KEY + p.id) : '';
     if (!m || m === 'default' || m === 'plan' || !LSC_MODES.some((x) => x[0] === m)) return '';
@@ -9391,19 +9400,19 @@
     return S.autoOff && m === 'auto' ? 'acceptEdits' : m;
   }
   /** The Plan switch under Coder's message box. */
-  // (Two named options, the owner, 2026-11-28: "Auto" is Plan off, each tool as the Tools page says, never the old AI
-  // checker; "Plan" looks and plans only until the plan is approved.)
-  const PLAN_TIP = 'Auto: each tool does what your Permissions page says (Ask, Always allow or Never). Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  // (Manual, Plan and Auto, the owner 2026-12-15: Manual follows the Permissions page's Manual list and asks; Auto its Auto
+  // list, with the safety checker deciding the rest.)
+  const PLAN_TIP = 'Manual: Coder asks before each action your Permissions page sets to Ask. Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   /** The mode key's name, as the page shows it. */
   const MODE_KEY_LABEL = (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M';
-  const LOCAL_PLAN_TIP = 'Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: Coder works on its own, following your Permissions page (Ask, Always allow or Never). (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  const LOCAL_PLAN_TIP = 'Manual: Coder asks before each action your Permissions page sets to Ask. Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: Coder works on its own; the safety checker stops risky actions. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   function planSwitchHTML() {
     const on = chatMode() === 'plan';
     // (A LOCAL CHAT, 2026-12-03: its turns go in Manual, Local's default, "asks before editing files or running commands";
     // the pill said Auto. It names the mode the turn is sent in.)
     // (A scheduled task's chat names the task's mode, the one its turns are sent in.)
     const sm = isLocalChat() ? schedModeOf(S.project) : '', smName = sm && sm !== 'plan' ? (LSC_MODES.find((x) => x[0] === sm) || ['', ''])[1] : '';
-    const off = smName || (S.project && S.project.where === 'local' ? 'Manual' : 'Auto');
+    const off = smName || 'Manual';
     // (A LOCAL CHAT'S THIRD OPTION, AUTO, 2026-12-07: shown unless Settings turn auto mode off, or a scheduled task's own mode
     // is Auto already.)
     if (isLocalChat()) return localSwitchHTML('cdPlanSw', chatMode(), off, smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan. Auto: a safety check reviews each action and blocks risky ones.' : LOCAL_PLAN_TIP);
@@ -9411,16 +9420,17 @@
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   /** The next mode for Ctrl/Cmd+Shift+M in a local chat: Manual → Plan → Auto → Manual (no Auto when Settings turn it off). */
-  function nextLocalMode(cur) { return cur === 'plan' ? 'default' : 'plan'; }
-  // THE MODE DROPDOWN (owner, 2026-12-11): Manual is gone; a small "Auto ▾" button opens upward a menu with Plan and Auto.
-  // Auto follows the Tools page exactly (Ask shows a card, Always allow runs, Never is refused): the mode sent is 'default'.
-  const LOCAL_MODE_ITEMS = [['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'], ['default', 'Auto', 'Works on its own, following your Permissions page']];
-  /** The mode dropdown of a local chat (and of the new-chat screen): Plan or Auto. */
+  function nextLocalMode(cur) { return cur === 'default' ? 'plan' : cur === 'plan' && !S.autoOff ? 'auto' : 'default'; }
+  // THE MODE DROPDOWN (owner, 2026-12-11; Manual back, the owner 2026-12-15): a small "Auto ▾" button opens upward a menu
+  // with Manual, Plan and Auto. Manual ('default') follows the Permissions page's Manual list; Auto ('auto') its Auto list,
+  // with the safety checker; Plan uses the Manual list and continues in Auto or Manual when its plan is approved.
+  const LOCAL_MODE_ITEMS = [['default', 'Manual', 'Asks before each action your Permissions page sets to Ask'], ['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'], ['auto', 'Auto', 'Works on its own; the safety checker stops risky actions']];
+  /** The mode dropdown of a local chat (and of the new-chat screen): Manual, Plan or Auto. */
   function localSwitchHTML(id, cur, offName, tip) {
-    const isPlan = cur === 'plan', open = S.mddOpen === id;
-    const label = isPlan ? 'Plan' : offName === 'Manual' ? 'Auto' : offName;
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + (isPlan ? 'plan' : 'default') + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" title="' + esc(tip) + '"><span>' + esc(label) + '</span>' + NL_CARET + '</button>' +
-      (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + LOCAL_MODE_ITEMS.map(([m, n, d]) => { const on = isPlan ? m === 'plan' : m !== 'plan'; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
+    const c = cur === 'plan' || (cur === 'auto' && !S.autoOff) ? cur : 'default', isPlan = c === 'plan', open = S.mddOpen === id;
+    const label = isPlan ? 'Plan' : c === 'auto' ? 'Auto' : offName || 'Manual';
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" title="' + esc(tip) + '"><span>' + esc(label) + '</span>' + NL_CARET + '</button>' +
+      (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + LOCAL_MODE_ITEMS.filter(([m]) => !(S.autoOff && m === 'auto')).map(([m, n, d]) => { const on = m === c; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
       '</div>';
   }
   // ONE MODEL AND EFFORT BUTTON (owner, 2026-12-11): "Grok 4.7 · Low ▾" opens upward a small menu, Model then Effort, each
@@ -9507,8 +9517,8 @@
     // (A cloud chat keeps its one Yes: its switch is Plan or Auto, with no Manual. Cloud chats are paused since 2026-12-03.)
     if (!(typeof isLocalChat === 'function' && isLocalChat())) return [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
     if (e.agent) return [['acceptEdits', 'Yes, and switch to Auto for this session'], ['no', 'No']];
-    // (MANUAL IS GONE, owner 2026-12-11: a local chat's plan has one Yes, into Auto, which follows the Tools page.)
-    if (isLocalChat()) return [...(planClearOn(e) ? [['clearManual', 'Yes, clear context (planning used ' + planCtxPct(e) + '%) and use Auto']] : []), ['acceptEdits', 'Yes, and use Auto'], ['no', 'No, keep planning']];
+    // (MANUAL IS BACK, the owner 2026-12-15: a local chat's plan continues in Auto or in Manual, as the reference app's.)
+    if (isLocalChat()) { const pct = planClearOn(e) ? planCtxPct(e) : 0; return [...(planClearOn(e) && !S.autoOff ? [['clearAuto', 'Yes, clear context (planning used ' + pct + '%) and use Auto']] : []), ...(S.autoOff ? [] : [['auto', 'Yes, and use Auto']]), ...(planClearOn(e) ? [['clearManual', 'Yes, clear context (planning used ' + pct + '%) and use Manual']] : []), ['acceptEdits', 'Yes, and use Manual'], ['no', 'No, keep planning']]; }
     // (Two buttons, owner 2026-12-11, mockup 41-two: the old "manually approve edits" choice is gone with Manual.)
     return [['acceptEdits', 'Yes, and use Auto'], ['no', 'No, keep planning']];
   }
@@ -9694,7 +9704,14 @@
       return { icon: gh ? PL_ICON.gh : PL_ICON.plug, verb: dn || 'Use connector', obj: dn ? '' : after(e.what), detail: [dn ? e.what : '', why].filter(Boolean), gh };
     }
     const title = String(PERM_TITLE[e.tool] || 'Coder asks').replace(/^GitHub · /, '');
-    const w = String(e.what || ''), k = w.indexOf(': ');
+    // (A NEW SCHEDULED TASK'S CARD, 2026-12-15: the task's name in the line, then when it runs and what it does; it read
+    // "Coder asks <its instructions>". Its mode is the row of buttons under it, which the owner may change, so not here too.)
+    if (e.tool === 'create_scheduled_task') {
+      const m = /^Create the scheduled task “([^”]*)”, ([^:]*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || ''));
+      if (m) return { icon: PL_ICON.tool, verb: 'Create the scheduled task', obj: m[1], detail: [m[2] === 'run by hand' ? 'Runs when you click Run now' : m[2].replace(/^on /, 'Cron '), m[3] || '', why].filter(Boolean), stack: true };
+    }
+    // (A new scheduled task's card: its mode is the row of buttons under it, which the owner may change, so not in the line too.)
+    const w = String(e.what || '').replace(e.schedMode ? / · mode: (Manual|Plan|Auto)$/ : /$^/, ''), k = w.indexOf(': ');
     // (A WORKFLOW'S CARD, the workflows docs' "View raw script: read the script before deciding". 2026-12-03.)
     // (THE WORKFLOW ASK'S THREE LINES, owner-approved 2026-12-11, mockup 42b, as the file and helper asks: "Workflow" and its
     // name with "Show script" on the right; "Let Coder run this workflow?"; then Yes and No.)
@@ -9755,6 +9772,16 @@
     if (f) t = t.split(f + '/').join('').split(f + '\\').join('');
     return t.replace(/(?:[A-Za-z]:)?[\\/](?:[^\s\\/?]+[\\/])*?\.coder[\\/]worktrees[\\/][^\s\\/]+[\\/][^\s\\/]+[\\/]/g, '');
   }
+  // A NEW SCHEDULED TASK'S MODE ON ITS CARD (the owner, 2026-12-15): Coder may set it to Manual, Plan or Auto; the card shows
+  // it and the owner can change it before Create. Kept per card until answered (S.schedModePick); sent with the Yes.
+  const SCHED_CARD_MODES = [['default', 'Manual'], ['plan', 'Plan'], ['auto', 'Auto']];
+  const schedModePicked = (e) => (S.schedModePick && S.schedModePick[e.pid]) || e.schedMode;
+  function schedModeHTML(e, sent) {
+    if (!e.schedMode || !SCHED_CARD_MODES.some((x) => x[0] === e.schedMode)) return '';
+    const cur = schedModePicked(e);
+    return '<div class="cd-pl-smode" role="radiogroup" aria-label="Mode for this task’s runs"><span class="cd-pl-smode-l">mode:</span>' +
+      SCHED_CARD_MODES.filter(([m]) => !(S.autoOff && m === 'auto' && cur !== 'auto')).map(([m, n]) => '<button type="button" role="radio" aria-checked="' + (m === cur) + '" class="cd-pl-smode-b' + (m === cur ? ' is-on' : '') + '" data-sched-mode-pid="' + esc(e.pid) + '" data-sched-mode="' + m + '"' + (sent ? ' disabled' : '') + '>' + n + '</button>').join('') + '</div>';
+  }
   function permLineHTML(e, ans, live, sent, body) {
     const L = permLine(e);
     // (A command whose first line is a comment or blank, or that holds a hidden character, opens with its card, so the
@@ -9776,7 +9803,7 @@
     if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
-      const words = BROWSER_CARDS.includes(e.tool) || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
+      const words = c === 'yes' && e.schedMode ? 'Create' : BROWSER_CARDS.includes(e.tool) || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
       const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
       const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';
@@ -9784,6 +9811,7 @@
       return '<button type="button" class="cd-perm-opt cd-pl-btn is-' + c + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '" title="' + esc(tip) + '"' + (sent ? ' disabled' : '') + '><span>' + words + '</span>' + key + '</button>';
     };
     return '<div class="cd-perm cd-pl' + fileCls + ' is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
+      schedModeHTML(e, sent) +
       '<div class="cd-perm-opts cd-pl-opts">' + opts.map(pill).join('') + '</div>' +
       // (The No's words, the reference app's "tell Coder what to do differently": typed here, sent with the No.)
       (S.permTell && S.permTell[e.pid] && !sent ? '<div class="cd-pl-tellwrap">'+'<textarea class="cd-perm-note cd-pl-tell" data-perm-tell="' + esc(e.pid) + '" rows="1" maxlength="2000" autocomplete="off" placeholder="Tell Coder what to do differently (Esc to just say No)" aria-label="Tell Coder what to do differently">' + esc((S.permNotes && S.permNotes[e.pid]) || '') + '</textarea><span class="cd-pl-count" aria-hidden="true"></span></div><div class="cd-pl-tellhint">Enter to send \u00b7 Shift+Enter for a new line</div>' : '') +
@@ -10268,7 +10296,8 @@
       if (!S.project || S.project.id !== planBack.id) return;
     }
     draw();
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}), ...(clear ? { clear: true } : {}) }) });
+    const schedMode = card && card.schedMode && (choice === 'yes' || choice === 'always') ? schedModePicked(card) : '';
+    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}), ...(clear ? { clear: true } : {}), ...(schedMode ? { schedMode } : {}) }) });
     if (r.status !== 200 && S.planClear && S.planClear.pid === pid) S.planClear = null;
     if (planBack && (r.status !== 200 || (r.data && r.data.ok === false)) && S.project && S.project.id === planBack.id) {
       keepChatPlan(planBack.id, planBack.kept);
@@ -10316,100 +10345,185 @@
    * default, grey "(default)", and nothing is stored for it. The Worker keeps the choices per owner and turns them into
    * Coder's permission rules after the owner's and the repository's own (container/coder-toolchoices.mjs).
    */
+  // SETTINGS > PERMISSIONS (the owner's design, 2026-12-15; replaces the Tools page). At the top a Manual | Auto switch that
+  // only picks which list is being edited (each chat's own Manual, Plan or Auto menu decides how that chat behaves), then
+  // chips to jump to a section, then the sections in the owner's order: Tools, Bash commands, PowerShell commands,
+  // Connectors (one choice per connector tool, the same in every mode), Folders, Sandbox, Special permissions. The Manual
+  // list offers Always allow, Ask and Never; the Auto list Always allow and Never (the safety checker decides the rest);
+  // risky commands and the special permissions are Ask or Never in both. Each change saves at once.
+  const PM_SECTIONS = [['tools', 'Tools'], ['bash', 'Bash commands'], ['ps', 'PowerShell commands'], ['conn', 'Connectors'], ['folders', 'Folders'], ['sbx', 'Sandbox'], ['special', 'Special permissions']];
   async function showTools() {
     const r = await call('/tool-choices');
     if (r.status !== 200 || !r.data || !Array.isArray(r.data.rows)) { S.error = (r.data && r.data.error) || 'The Permissions page could not be opened.'; return draw(); }
     const rows = r.data.rows, groups = Array.isArray(r.data.groups) ? r.data.groups : [];
+    const cmds = Array.isArray(r.data.commands) ? r.data.commands : [], specials = Array.isArray(r.data.special) ? r.data.special : [], folders = Array.isArray(r.data.folders) ? r.data.folders : [];
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
+    let list = S.pmList === 'auto' ? 'auto' : 'manual';
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
-    // (THE SANDBOX'S "run without asking", 2026-12-05: while the open chat's folder has it on, the Bash row says so, since
-    // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens. Not in Auto or
-    // Plan, where Ask still asks: the reference app 2.1.345, safety item 1 of 2026-12-15.)
+    // (The account's settings this page shows: network drives.)
+    let prefs = null;
+    // (Connectors on the account, each tool's own choice; null until read.)
+    let conns = null, connErr = '';
+    // (The open chat's folder's sandbox, read through its runner; null until read.)
+    const sbxNot = DESKTOP_LOCAL ? sbxNotHere() : 'The sandbox works in the desktop app, for chats on your computer.';
+    const sbxProj = S.project, sbxChat = sbxProj && sbxProj.id;
+    let sbx = null, sbxBusy = false;
     const sbxAutoNow = () => { const st = sbxNow(); return !!(st && st.on && st.available && st.mode === 'auto'); };
     let sbxAuto = sbxAutoNow();
-    // (The account's "Check edits to safety hook scripts in Auto", read with the page; null until it is known.)
-    let hookScriptCheck = null;
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-tools'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Tools');
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-tools cd-pm'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Permissions');
     wrap.append(box); PAGE.mount(wrap, 'permissions', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') { const open = box.querySelector('.cd-ti.show'); if (open) open.classList.remove('show'); else close(); } };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); else if (!e.target.closest('.cd-ti')) box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); };
-    // (THE GLOB AND GREP SWITCH, the owner 2026-12-08: one switch shown on both rows. Off: the chat has neither and Coder uses a
-    // terminal command; on: Ask or Always allow. Not saved: on for a Windows computer, off on a Mac or Linux one.)
-    const IS_WIN = /Win/.test(String(navigator.platform || navigator.userAgent || ''));
-    const searchOn = () => (choices.search === 'on' ? true : choices.search === 'off' ? false : IS_WIN);
-    const rowHTML = (t) => {
-      const v = choices[t.id], now = v && (!t.choices || t.choices.includes(v)) ? v : t.def;
-      const sw = t.switch === 'search', on = !sw || searchOn();
-      return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
-          '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking, except in Auto and Plan</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
-        (sw ? '<label class="cx-switch cd-tl-sw" title="Glob and Grep: ' + (on ? 'on' : 'off') + '"><input type="checkbox" role="switch" data-search-sw aria-label="Glob and Grep"' + (on ? ' checked' : '') + (busy === 'search' ? ' disabled' : '') + '><span></span></label>' : '') +
-        // (A locked row, Read since 2026-12-09: always its fixed value, shown with no choice to make.)
-        (t.fixed ? '<span class="cd-tl-pick cd-tl-locked is-' + esc(t.fixed) + '" title="' + esc(t.name) + ' is always allowed" aria-label="' + esc(t.name) + ': ' + NAMES[t.fixed] + ', locked"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> ' + NAMES[t.fixed] + '</span>' : !on ? '' : '<label class="cd-tl-pick is-' + now + '">' +
-          '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
-            // (Every row shows plainly what it does, with no "(default)" label: the owner, 2026-11-28.)
-            (t.choices || ['ask', 'allow', 'deny']).map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') +
-          '</select></label>') + '</div>';
+    const LOCK = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+    const keyOf = (id) => (list === 'auto' ? 'auto:' + id : id);
+    const offerOf = (t) => (t.offer && Array.isArray(t.offer[list]) ? t.offer[list] : t.choices || ['ask', 'allow', 'deny']);
+    const nowOf = (t) => { const v = choices[keyOf(t.id)], offer = offerOf(t); return v && offer.includes(v) ? v : (t.start && t.start[list]) || t.def || offer[0]; };
+    const flash = (what) => { saved = what; clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); };
+    const tipHTML = (name, tip, id) => (tip ? '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(name) + '" data-tip="' + esc(id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(tip) + '</span></span>' : '');
+    const wasHTML = (w) => (w ? '<span class="cd-pm-was">was in ' + esc(w) + '</span>' : '');
+    const lockedHTML = (name, v) => '<span class="cd-tl-pick cd-tl-locked is-' + esc(v) + '" title="' + esc(name) + ' is always allowed" aria-label="' + esc(name) + ': ' + NAMES[v] + ', locked">' + LOCK + ' ' + NAMES[v] + '</span>';
+    const pickHTML = (attrs, label, offer, now, off, greyed) => '<label class="cd-tl-pick is-' + esc(now) + '"><select ' + attrs + ' aria-label="' + esc(label) + '"' + (off ? ' disabled' : '') + '>' +
+      (greyed ? ['allow', ...offer.filter((k) => k !== 'allow')] : offer).map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + (greyed && k === 'allow' ? ' disabled' : '') + '>' + NAMES[k] + '</option>').join('') + '</select></label>';
+    // (A row of a list: a tool, a command, a special permission. Data-tool is its id, as on the Tools page before.)
+    const rowHTML = (t, extra = '') => {
+      const now = nowOf(t);
+      return '<div class="cd-tl-row' + (t.risky ? ' is-risky' : '') + (t.special ? ' cd-pm-special' : '') + '" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) + tipHTML(t.name, t.tip, t.id) + wasHTML(t.was) + (t.risky ? '<span class="cd-pm-risk">Risky</span>' : '') + '</b>' +
+        '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + extra + '</div>' +
+        (t.fixed ? lockedHTML(t.name, t.fixed) : pickHTML('data-pick', t.name, offerOf(t), now, busy === t.id)) + '</div>';
+    };
+    const secHTML = (id, title, lede, inner) => '<section class="cd-pm-sec" id="cdPm-' + id + '" data-pm-sec="' + id + '"><h2 class="cd-pm-h">' + (id === 'special' ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>' : '') + esc(title) + '</h2>' + (lede ? '<p class="cd-pm-lede">' + lede + '</p>' : '') + inner + '</section>';
+    const listName = () => (list === 'auto' ? 'Auto' : 'Manual');
+    const listLede = () => (list === 'auto' ? 'Your Auto list. Always allow: Coder may use it, and the safety checker stops what looks risky. Never: Coder can’t use it.' : 'Your Manual list. Always allow: runs with no card. Ask: Coder asks you first. Never: Coder can’t use it.');
+    const toolsHTML = () => groups.map((g) => { const ls = rows.filter((t) => t.group === g); return ls.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + ls.map((t) => rowHTML(t)).join('') + '</div>' : ''; }).join('');
+    const shellHTML = (shell) => {
+      const ls = cmds.filter((c) => c.shell === shell), plain = ls.filter((c) => !c.risky && !c.other), risky = ls.filter((c) => c.risky), other = ls.filter((c) => c.other);
+      const sbxNote = shell === 'Bash' && sbxAuto && list === 'manual' ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking, except in Auto and Plan</small>' : '';
+      return '<div class="cd-tl-card">' + plain.map((c) => rowHTML(c)).join('') + '</div>' +
+        '<div class="cd-tl-sec">Risky commands <span class="cd-pm-sub">Ask or Never only. Ask waits for you, in Auto too.</span></div><div class="cd-tl-card">' + risky.map((c) => rowHTML(c)).join('') + '</div>' +
+        '<div class="cd-tl-card cd-pm-other">' + other.map((c) => rowHTML(c, sbxNote)).join('') + '</div>';
+    };
+    const connHTML = () => {
+      if (connErr) return '<p class="cd-set-fact">' + esc(connErr) + '</p>';
+      if (!conns) return '<p class="cd-set-fact">Reading your connectors…</p>';
+      const withTools = conns.filter((c) => Array.isArray(c.tools) && c.tools.length);
+      if (!withTools.length) return '<p class="cd-set-fact cd-pm-empty">No connectors with tools yet. Add one on Plugins, then Connectors.</p>';
+      return withTools.map((c) => '<div class="cd-tl-sec">' + esc(c.name) + '</div><div class="cd-tl-card" data-pm-conn="' + esc(c.id) + '">' + c.tools.map((t) => {
+        const now = t.perm === 'block' ? 'deny' : t.perm === 'allow' && !t.always ? 'allow' : 'ask', name = t.title || t.name;
+        return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(c.name) + ' asks to always confirm this</small>' : '') + '</div>' +
+          pickHTML('data-cpick', name, ['allow', 'ask', 'deny'], now, busy === 'c:' + c.id + ':' + t.name, !!t.always) + '</div>';
+      }).join('') + '</div>').join('') + '<p class="cd-set-fact">Connectors on this computer keep their choices on Plugins, then Connectors.</p>';
+    };
+    const prefSelHTML = (pref, label, opts, now) => '<label class="cd-tl-pick is-' + esc(now) + '"><select data-pref="' + pref + '" aria-label="' + esc(label) + '"' + (!prefs || busy === pref ? ' disabled' : '') + '>' + opts.map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') + '</select></label>';
+    // (Reading files outside this chat's folders: a row in each list, the owner 2026-12-15; it took General's switch's place.)
+    const foldersHTML = () => '<div class="cd-tl-card">' + folders.map((t) => rowHTML(t.id === 'folder:outsideRead' ? { ...t, was: 'General' } : t)).join('') + '<div class="cd-tl-row" data-pm-row="netReads"><div class="cd-tl-t"><b>Reading from network drives' + wasHTML('General') + '</b><small>Reading or searching a network path, like \\\\server\\share or /net/…</small></div>' +
+      prefSelHTML('netReads', 'Reading from network drives', ['ask', 'allow'], prefs && prefs.netReads === 'allow' ? 'allow' : 'ask') + '</div></div>' +
+      '<p class="cd-set-fact">Working folders and Trust this folder’s settings are under Rules, at the bottom of this page.</p>';
+    const sbxHTML = () => {
+      const cfg = (sbx && sbx.cfg) || {}, check = sbx && sbx.check, cantStart = !!check && check.ok === false;
+      const fact = sbxNot || (!sbx ? 'Reading this folder’s sandbox…' : cantStart ? 'The sandbox cannot start on this computer. Commands run without it.' : !cfg.enabled ? 'The sandbox is off for this folder. Type /sandbox in a chat to turn it on.' : '');
+      const off = !!sbxNot || !sbx || cantStart || !cfg.enabled || sbxBusy;
+      const inside = cfg.autoAllow ? 'allow' : 'ask', outside = cfg.allowUnsandboxed === false ? 'deny' : 'ask';
+      return (fact ? '<p class="cd-set-fact" id="cdPmSbxFact">' + esc(fact) + '</p>' : '') + '<div class="cd-tl-card">' +
+        '<div class="cd-tl-row" data-pm-row="sbxInside"><div class="cd-tl-t"><b>Commands inside the sandbox' + wasHTML('Sandbox, Mode') + '</b><small>A command that runs fenced in: changes files only in this folder, reaches only allowed sites</small></div>' + pickHTML('data-sbx="inside"', 'Commands inside the sandbox', ['ask', 'allow'], inside, off) + '</div>' +
+        '<div class="cd-tl-row" data-pm-row="sbxOutside"><div class="cd-tl-t"><b>Running a command outside the sandbox' + wasHTML('Sandbox, Mode') + '</b><small>When a command fails inside the sandbox, Coder retries it outside. Never is strict sandbox mode.</small></div>' + pickHTML('data-sbx="outside"', 'Running a command outside the sandbox', ['ask', 'deny'], outside, off) + '</div>' +
+        '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div><span class="cd-tl-pick cd-tl-locked is-ask" aria-label="Other sites from sandboxed commands: Ask, locked">' + LOCK + ' Ask</span></div>' +
+        '</div>';
+    };
+    const specialHTML = () => {
+      const guardOn = choices.guardAll !== 'off';
+      const checker = specials.find((x) => x.id === 'special:checker'), rest = specials.filter((x) => x.id !== 'special:checker');
+      return '<div class="cd-tl-card">' + (checker ? rowHTML(checker) : '') +
+        '<div class="cd-tl-row cd-pm-subrow"><div class="cd-tl-t"><b>Check every Always allow command</b><small>On: the safety checker also looks at each command a row above lets run. Off: it looks only at Any other command.</small></div>' +
+          '<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmGuardAll" aria-label="Check every Always allow command"' + (guardOn ? ' checked' : '') + (busy === 'guardAll' ? ' disabled' : '') + '></label></div>' +
+        rest.map((t) => rowHTML(t)).join('') +
+        '</div>';
     };
     const paint = () => {
-      const keep = box.scrollTop;
+      const main = box.closest('.cd-set-main'), keep = main ? main.scrollTop : box.scrollTop;
       box.innerHTML = '<button type="button" class="cd-tl-x" data-close aria-label="Close">&times;</button>' +
-        '<div class="cd-sure-title">Tools</div>' +
-        // (One short line under the title, the owner, 2026-12-06: "in tool page only put tools, and on skills only skills".)
-        '<div class="cd-sure-text cd-tl-lede">Actions Coder can take. Choose what it asks before using each.</div>' +
-        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks (for web pages, once for each new site). Always allow: it runs with no card. Never: Coder can\'t use it. Each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
+        '<div class="cd-pm-seg" role="radiogroup" aria-label="Which list you are editing">' + [['manual', 'Manual'], ['auto', 'Auto']].map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (k === list) + '" class="cd-pm-segb' + (k === list ? ' is-on' : '') + '" data-pm-list="' + k + '">' + n + '</button>').join('') + '</div>' +
+        '<p class="cd-pm-hint">Only picks which list you’re editing. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves.</p>' +
+        '<nav class="cd-pm-chips" aria-label="Sections">' + PM_SECTIONS.map(([k, n]) => '<button type="button" class="cd-pm-chip' + (k === 'special' ? ' is-special' : '') + '" data-pm-jump="' + k + '">' + esc(n) + '</button>').join('') + '</nav>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
-        // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
-        groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('') +
-        // (SAFETY HOOK SCRIPTS IN AUTO, the owner, 2026-12-15: on by default. On, a change to a script one of your
-        // PreToolUse or PermissionRequest hooks runs goes to Auto's check even when this page allows the edit; off, such a
-        // change follows this page like any other file. Your own setting: a project's files can't turn it off.)
-        (hookScriptCheck === null ? '' : '<div class="cd-tl-sec">Auto</div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" class="cd-switch" role="switch" id="cdTlHookCheck"' + (hookScriptCheck ? ' checked' : '') + (busy === 'hookcheck' ? ' disabled' : '') + '><span><b>Check edits to safety hook scripts in Auto</b><br>When a hook of yours that can block or approve Coder\'s actions runs a script, Auto\'s safety check looks at any change to that script first, even when this page allows the edit. Turn off to let such changes follow this page like any other file.</span></label></div>');
-      box.scrollTop = keep;
-      { const hc = box.querySelector('#cdTlHookCheck'); if (hc) hc.onchange = async () => {
-        const value = hc.checked;
-        busy = 'hookcheck'; err = ''; paint();
-        const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { hookScriptCheck: value } }) });
-        busy = '';
-        if (x.status === 200 && x.data && x.data.prefs) { hookScriptCheck = x.data.prefs.hookScriptCheck !== false; saved = 'Check edits to safety hook scripts in Auto, ' + (hookScriptCheck ? 'On' : 'Off'); clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); } else err = (x.data && x.data.error) || 'Not saved. Try again.';
-        paint();
-      }; }
+        secHTML('tools', 'Tools', esc(listLede()), toolsHTML()) +
+        secHTML('bash', 'Bash commands', esc(listName() + ' list. Commands on Mac and Linux, and in Git Bash on Windows. A command that only looks always runs.'), shellHTML('Bash')) +
+        secHTML('ps', 'PowerShell commands', esc(listName() + ' list. Commands in PowerShell on Windows.'), shellHTML('PowerShell')) +
+        secHTML('conn', 'Connectors', 'The same in every mode: the Manual and Auto lists share these.', connHTML()) +
+        secHTML('folders', 'Folders', 'Which folders Coder works in, and what it may read beyond them.', foldersHTML()) +
+        secHTML('sbx', 'Sandbox', 'For this folder’s sandbox. Turning the sandbox on or off, and its Allowed sites, stay in the /sandbox panel.', sbxHTML()) +
+        secHTML('special', 'Special permissions', esc(listName() + ' list. Ask or Never only: these never run without a person or a check. Ask waits for you, in Auto too.'), specialHTML());
+      if (main) main.scrollTop = keep; else box.scrollTop = keep;
+      wire();
+    };
+    const saveChoice = async (id, value, what) => {
+      busy = id; err = ''; paint();
+      const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value, list }) });
+      busy = '';
+      if (x.status === 200 && x.data && x.data.choices) { choices = x.data.choices; flash(what); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
+      paint();
+    };
+    const savePref = async (k, v, what, busyKey) => {
+      busy = busyKey || k; err = ''; paint();
+      const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { [k]: v } }) });
+      busy = '';
+      if (x.status === 200 && x.data && x.data.prefs) { prefs = x.data.prefs; flash(what); } else err = (x.data && x.data.error) || 'Not saved. Try again.';
+      paint();
+    };
+    const wire = () => {
       box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
+      box.querySelectorAll('[data-pm-list]').forEach((b) => { b.onclick = () => { if (b.dataset.pmList === list) return; list = S.pmList = b.dataset.pmList; paint(); const f = box.querySelector('[data-pm-list="' + list + '"]'); if (f) f.focus(); }; });
+      box.querySelectorAll('[data-pm-jump]').forEach((b) => { b.onclick = () => { const s = box.querySelector('#cdPm-' + b.dataset.pmJump); if (s) s.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; });
       box.querySelectorAll('.cd-ti').forEach((i) => {
-        // (A tap on a touch screen opens it, and a second tap closes it; hover and keyboard focus open it with CSS.)
         i.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); if (on) i.classList.add('show'); else i.blur(); };
         i.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); i.click(); } };
       });
-      box.querySelectorAll('[data-search-sw]').forEach((cb) => {
-        cb.onchange = async () => {
-          const value = cb.checked ? 'on' : 'off';
-          busy = 'search'; err = ''; paint();
-          const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id: 'search', value }) });
-          busy = '';
-          if (x.status === 200 && x.data && x.data.choices) { choices = x.data.choices; saved = 'Glob and Grep, ' + (value === 'on' ? 'On' : 'Off'); clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
-          paint();
-        };
-      });
-      box.querySelectorAll('.cd-tl-row select').forEach((sel) => {
+      box.querySelectorAll('select[data-pick]').forEach((sel) => {
         sel.onchange = async () => {
           const id = sel.closest('.cd-tl-row').dataset.tool, value = sel.value;
           if (!value) return;
-          busy = id; err = ''; paint();
-          const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value }) });
-          busy = '';
-          if (x.status === 200 && x.data && x.data.choices) { choices = x.data.choices; const row = rows.find((t) => t.id === id); saved = (row ? row.name : id) + ', ' + NAMES[value]; clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
-          paint();
+          const row = [...rows, ...cmds, ...folders, ...specials].find((t) => t.id === id);
+          await saveChoice(id, value, (row ? row.name : id) + ', ' + NAMES[value] + ' (' + listName() + ')');
           const back = box.querySelector('.cd-tl-row[data-tool="' + id + '"] select'); if (back) back.focus();
+        };
+      });
+      const ga = box.querySelector('#cdPmGuardAll');
+      if (ga) ga.onchange = () => saveChoice('guardAll', ga.checked ? 'on' : 'off', 'Check every Always allow command, ' + (ga.checked ? 'On' : 'Off'));
+      box.querySelectorAll('select[data-cpick]').forEach((sel) => {
+        sel.onchange = async () => {
+          const rw = sel.closest('.cd-pm-ctool'), cid = rw.dataset.conn, tool = rw.dataset.ctool, value = sel.value;
+          busy = 'c:' + cid + ':' + tool; err = ''; paint();
+          const x = await call('/connectors/' + encodeURIComponent(cid) + '/perms', { method: 'POST', body: JSON.stringify({ tool, perm: value === 'deny' ? 'block' : value }) });
+          busy = '';
+          if (x.status === 200 && x.data && x.data.connector) { conns = conns.map((c) => (c.id === cid ? x.data.connector : c)); flash(tool + ', ' + NAMES[value]); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
+          paint();
+        };
+      });
+      box.querySelectorAll('select[data-pref]').forEach((sel) => {
+        sel.onchange = () => {
+          const k = sel.dataset.pref, v = sel.value;
+          if (k === 'netReads') return savePref('netReads', v, 'Reading from network drives, ' + NAMES[v]);
+        };
+      });
+      box.querySelectorAll('select[data-sbx]').forEach((sel) => {
+        sel.onchange = async () => {
+          const which = sel.dataset.sbx, v = sel.value;
+          const body = which === 'inside' ? { enabled: true, autoAllow: v === 'allow' } : { allowUnsandboxed: v !== 'deny' };
+          sbxBusy = true; err = ''; paint();
+          const said = await sbxSave(body);
+          if (said) err = said;
+          else { const fresh = await sbxGet(sbxProj); if (fresh) { sbx = fresh; sbxSee(sbxChat, sbxFrom(fresh)); sbxAuto = sbxAutoNow(); } flash((which === 'inside' ? 'Commands inside the sandbox, ' : 'Running a command outside the sandbox, ') + NAMES[v]); }
+          sbxBusy = false; paint();
         };
       });
     };
     paint();
-    call('/settings').then((x) => { if (x.status === 200 && x.data && x.data.prefs && wrap.isConnected) { hookScriptCheck = x.data.prefs.hookScriptCheck !== false; paint(); } }).catch(() => {});
-    if (!sbxNotHere()) { const chat = S.project.id; sbxGet().then((d) => { if (!d || !d.cfg) return; sbxSee(chat, sbxFrom(d)); const on = sbxAutoNow(); if (on !== sbxAuto && wrap.isConnected) { sbxAuto = on; paint(); } }).catch(() => {}); }
+    call('/settings').then((x) => { if (x.status === 200 && x.data && x.data.prefs && wrap.isConnected) { prefs = x.data.prefs; paint(); } }).catch(() => {});
+    call('/connectors').then((x) => { if (!wrap.isConnected) return; if (x.status === 200 && x.data) conns = Array.isArray(x.data.connectors) ? x.data.connectors : []; else connErr = (x.data && x.data.error) || 'Your connectors could not be read.'; paint(); }).catch(() => { connErr = 'Your connectors could not be read.'; if (wrap.isConnected) paint(); });
+    if (!sbxNot) sbxGet(sbxProj).then((d) => { if (!d || !d.cfg) return; sbx = d; sbxSee(sbxChat, sbxFrom(d)); sbxAuto = sbxAutoNow(); if (wrap.isConnected) paint(); }).catch(() => {});
   }
   // THE OWNER'S RULES FOR THIS REPOSITORY (the reference app's /permissions: its allow, ask and deny rules, added and removed there).
   /** /add-dir <path>: the folder added to this repository's working folders (as the permission rules' Working folders). */
@@ -11253,10 +11367,12 @@
     const t = S.root && S.root.querySelector('#cdNlGhTab'); if (t) t.focus();
   }
   // (+ REPOSITORY REMOVED, owner 2026-12-11: one chat, one repository, one branch. A chat that already has more keeps them.)
+  /** The mode picked on the new-chat screen: Plan, the pick, or the mode a new chat starts in (Auto, the owner 2026-12-15). */
+  function nlModeNow() { if (S.nlPlan) return 'plan'; const m = S.nlMode === 'default' || (S.nlMode === 'auto' && !S.autoOff) ? S.nlMode : ''; return m || localStartMode(); }
   function newLocalHTML() {
     const L = S.local || {};
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
-    const plan = !!S.nlPlan;
+    const nlm = nlModeNow();
     const fold = L.pick ? nlFolderName(L.pick) : 'No folder';
     const env = nlEnvNow();
     return '<div class="cd-center cd-nl">' +
@@ -11284,7 +11400,7 @@
         '<div class="cd-nl-right">' +
           modelEffortHTML(m) +
           
-          localSwitchHTML('cdNlPlan', plan ? 'plan' : 'default', 'Manual', LOCAL_PLAN_TIP) +
+          localSwitchHTML('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP) +
         '</div>' +
       '</div>' +
       '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
@@ -11341,7 +11457,7 @@
     // of its own the desktop app makes under ~/.coder/chats/. An app from before that has no scratch: then it says so.)
     if (!S.local.pick && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.scratch === 'function') { const sf = await DESKTOP_LOCAL.scratch().catch(() => null); if (sf && sf.path) S.local.pick = sf.path; }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
-    const plan = !!S.nlPlan, picked = !!S.nlPicked;
+    const plan = !!S.nlPlan, picked = !!S.nlPicked, nlMode = nlModeNow();
     const own = [S.local.pickRepo ? S.local.pick : ''].filter(Boolean);
     // (THE MESSAGE SHOWS AT ONCE, owner 2026-12-12 from a live test: the chat stayed blank for about two seconds while it was
     // made. Your message and the working line show now; the chat's own events take over once it is sent.)
@@ -11378,9 +11494,9 @@
     if (pend2.stopped) { S.nlPending = null; return draw(); }
     // (The chat's own worktrees: kept as long as the chat is, never swept as left. desktop/folders.js claim.)
     if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.claimWorktree === 'function') for (const p of own) DESKTOP_LOCAL.claimWorktree(p, S.project.id).catch(() => null);
-    S.nlPlan = false; S.nlPicked = false;
+    S.nlPlan = false; S.nlPicked = false; S.nlMode = '';
     // (The mode picked on this screen, 2026-12-07: Plan, Auto, or Manual even where the folder last used Auto.)
-    await setChatMode(plan ? 'plan' : 'default');
+    await setChatMode(plan ? 'plan' : nlMode);
     // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
     if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
     S.draft = ''; S.pastes = [];
@@ -12673,6 +12789,8 @@
   const planRenameKept = (run, e) => !(e && e.type === 'renamed' && e.by === 'plan' && ((ltOn(run.id) ? S.project : run.p) || {}).titleCustom === true);
   // (THE OWNER'S PICK, 2026-12-08: the switch touched in this chat or on the new-chat screen, the folder's remembered mode, a
   // kept Plan or a scheduled task's mode. It outranks the repository's defaultMode, as the reference app's desktop does.)
+  // (A chat not open here, a scheduled run or a queued turn: its folder's mode, or the mode a new chat starts in.)
+  const closedLocalMode = (p) => { const f = folderMode(p); return f === 'default' || (f === 'auto' && !S.autoOff) ? f : localStartMode(); };
   const modePickedFor = (p, on) => !!(chatPlanKept(p) || schedModeOf(p) || (on && ((S.project && S.project.localModeSet) || folderMode())));
   // /code-review --max-findings <n|all|default> (the reference app's, 2026-12-09): "Later reviews reuse the value you typed until you
   // pass --max-findings default". Kept in this computer's local settings and added back to a review typed without it.
@@ -12688,7 +12806,7 @@
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
     // (A scheduled task's run: the approvals saved for its task too, its "Always allowed" list. 2026-12-15.)
     const taskAllow = lscAllowedOf(schedTaskOf(p.id));
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 120), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 120), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -15426,7 +15544,7 @@
     // (The mode dropdown, 2026-12-11: the button opens the menu; a row picks Plan or Auto.)
     on('#cdNlPlan', 'click', (e) => { e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdNlPlan' ? '' : 'cdNlPlan'; draw(); });
     on('[data-mdd="cdNlPlan"]', 'click', (e) => {
-      e.stopPropagation(); S.nlPlan = e.currentTarget.dataset.sw === 'plan'; S.nlAuto = false; S.mddOpen = '';
+      e.stopPropagation(); const sw = e.currentTarget.dataset.sw; S.nlPlan = sw === 'plan'; S.nlMode = sw === 'plan' ? '' : sw; S.nlAuto = false; S.mddOpen = '';
       S.nlPicked = true; // (the owner's pick: it outranks the repository's defaultMode, 2026-12-08)
       draw();
     });
@@ -16186,10 +16304,11 @@
       if (!isLocalChat()) return setChatMode(chatMode() === 'plan' ? 'default' : 'plan');
       e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdPlanSw' ? '' : 'cdPlanSw'; draw();
     });
-    on('[data-mdd="cdPlanSw"]', 'click', (e) => { e.stopPropagation(); S.mddOpen = ''; const m = e.currentTarget.dataset.sw; if (m === chatMode() || (m === 'default' && chatMode() !== 'plan')) return draw(); setChatMode(m); });
+    on('[data-mdd="cdPlanSw"]', 'click', (e) => { e.stopPropagation(); S.mddOpen = ''; const m = e.currentTarget.dataset.sw; if (m === chatMode()) return draw(); setChatMode(m); });
     on('#cdSbxChip', 'click', () => sandboxCmd(''));
     on('[data-rules-open]', 'click', () => showRules());
     on('[data-perm-choice]', 'click', (e) => permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
+    on('[data-sched-mode]', 'click', (e) => { e.stopPropagation(); const pid = e.currentTarget.dataset.schedModePid; if (S.permSent && S.permSent[pid]) return; S.schedModePick = { ...(S.schedModePick || {}), [pid]: e.currentTarget.dataset.schedMode }; draw(); });
     // (The hint on an Interrupted row: the answer goes in the normal message box.)
     on('[data-intr-focus]', 'click', () => { const box = S.root && S.root.querySelector('#cdIn'); if (box) box.focus(); });
     // (The No's field on a file edit's card: Enter sends No with the words, Esc sends a plain No.)

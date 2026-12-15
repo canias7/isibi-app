@@ -180,9 +180,15 @@ function fromChatArgs(op, a, { folder = "", now = Date.now() } = {}) {
   const text = (k, max) => (has(k) ? String(a[k]).slice(0, max) : undefined);
   if (has("worktree") && typeof a.worktree !== "boolean") return { error: "worktree is true or false." };
   if (op === "create") {
+    // (A TASK'S MODE FROM THE CHAT, the owner 2026-12-15: manual, plan or auto, never Bypass; none is Manual, as before. The same
+    // names as container/coder-schedtasks.mjs schedTaskMode.)
+    const mk = has("mode") && String(a.mode).trim() ? String(a.mode).trim().toLowerCase() : "manual";
+    const modes = { manual: "default", default: "default", plan: "plan", auto: "auto" };
+    const mode = Object.hasOwn(modes, mk) ? modes[mk] : "";
+    if (!mode) return { error: "mode is manual, plan or auto (a scheduled task never runs in Bypass permissions)." };
     const prompt = text("prompt", 20001);
     if (!prompt || !prompt.trim()) return { error: "Give prompt: what Coder should do when the task runs." };
-    return { create: { name, prompt, description: text("description", 300) || "", folder: String(a.folder || folder || ""), schedule: schedule || { kind: "manual" }, mode: "default", byCoder: true, byChat: true, ...(a.worktree === true ? { worktree: true } : {}) } };
+    return { create: { name, prompt, description: text("description", 300) || "", folder: String(a.folder || folder || ""), schedule: schedule || { kind: "manual" }, mode, byCoder: true, byChat: true, ...(a.worktree === true ? { worktree: true } : {}) } };
   }
   if (op !== "update") return { error: "Unknown scheduled task step." };
   if (has("enabled") && typeof a.enabled !== "boolean") return { error: "enabled is true (active) or false (paused)." };
@@ -236,10 +242,29 @@ function readSkill(text) {
 function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {}, isTrusted = () => true, now = () => Date.now(), isGit = isGitFolder, changed = () => {} }) {
   const tasksDir = path.join(home, ".coder", "scheduled-tasks");
   let tasks = [];
-  try { const j = JSON.parse(fs.readFileSync(dataFile, "utf8")); if (Array.isArray(j.tasks)) tasks = j.tasks.filter((t) => t && typeof t.name === "string"); } catch { tasks = []; }
+  // "ALWAYS ALLOW" BY FOLDER (the owner, 2026-12-15, as the reference app keeps it): a run's saved approvals belong to its
+  // FOLDER, and every scheduled task working there shares them. `allowedBy`: folder → rules. A task's own list from before
+  // (t.allowed) moves into its folder's list when the file is read.
+  // (No prototype: a folder is any text.)
+  let allowedBy = Object.create(null);
+  let movedOld = false;
+  try {
+    const j = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    if (Array.isArray(j.tasks)) tasks = j.tasks.filter((t) => t && typeof t.name === "string");
+    if (j.allowedBy && typeof j.allowedBy === "object" && !Array.isArray(j.allowedBy)) for (const [k, v] of Object.entries(j.allowedBy)) if (Array.isArray(v)) allowedBy[k] = v.filter((x) => typeof x === "string" && cleanRule(x) === x).slice(0, ALLOWED_MAX);
+  } catch { tasks = []; allowedBy = Object.create(null); }
+  for (const t of tasks) {
+    if (!Array.isArray(t.allowed)) continue;
+    const k = String(t.folder || ""), list = Array.isArray(allowedBy[k]) ? allowedBy[k] : [];
+    for (const r of t.allowed.map(cleanRule)) if (r && !list.includes(r) && list.length < ALLOWED_MAX) list.push(r);
+    if (k) allowedBy[k] = list;
+    delete t.allowed; movedOld = true;
+  }
+  const allowedOf = (t) => (t && Array.isArray(allowedBy[String(t.folder || "")]) ? allowedBy[String(t.folder || "")] : []);
   const running = new Map(); // name -> { id, chat, at }
   let timer = null;
-  const save = () => { try { fs.mkdirSync(path.dirname(dataFile), { recursive: true }); fs.writeFileSync(dataFile, JSON.stringify({ tasks }, null, 1)); } catch { /* kept in memory */ } };
+  const save = () => { try { fs.mkdirSync(path.dirname(dataFile), { recursive: true }); fs.writeFileSync(dataFile, JSON.stringify({ tasks, allowedBy }, null, 1)); } catch { /* kept in memory */ } };
+  if (movedOld) save();
   const skillFile = (name) => path.join(tasksDir, name, "SKILL.md");
   const writeSkill = (t, prompt) => { fs.mkdirSync(path.join(tasksDir, t.name), { recursive: true }); fs.writeFileSync(skillFile(t.name), skillText({ name: t.name, description: t.description, prompt })); };
   const promptOf = (t) => { try { return readSkill(fs.readFileSync(skillFile(t.name), "utf8")).prompt; } catch { return ""; } };
@@ -255,7 +280,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     return n === null ? null : n + jitterMs(t.name);
   };
   // (`completed`: a one-time task that already ran, hidden from the page's list until "Include completed" is ticked. 2026-12-15.)
-  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: Array.isArray(t.allowed) ? t.allowed.slice() : [], completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}) });
+  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}) });
 
   function fields(o, old = null) {
     const description = String((o && o.description) || (old && old.description) || "").trim().slice(0, 300);
@@ -312,20 +337,21 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
      * prompts. You can review and revoke these approvals from the task's detail page"): a rule a run's card saved is kept with
      * its task (not the folder), handed to each later run, and listed on the task's page with Remove.
      */
+    // (Kept by the task's FOLDER since 2026-12-15: every task working there shares the list, and its page shows it.)
     allow(name, rule) {
       const t = find(name), r = cleanRule(rule);
       if (!t) return { error: "No such task." };
       if (!r) return { error: "That is not a rule." };
-      const list = Array.isArray(t.allowed) ? t.allowed : [];
-      if (!list.includes(r)) { if (list.length >= ALLOWED_MAX) return { error: "This task has " + ALLOWED_MAX + " saved approvals already. Remove some first." }; t.allowed = [...list, r]; save(); changed(); }
+      const k = String(t.folder || ""), list = allowedOf(t);
+      if (!list.includes(r)) { if (list.length >= ALLOWED_MAX) return { error: "This folder has " + ALLOWED_MAX + " saved approvals already. Remove some first." }; allowedBy[k] = [...list, r]; save(); changed(); }
       return { ok: true, task: view(t) };
     },
     revoke(name, rule) {
       const t = find(name);
       if (!t) return { error: "No such task." };
-      const list = Array.isArray(t.allowed) ? t.allowed : [];
-      if (!list.includes(String(rule || ""))) return { error: "That approval is not saved for this task." };
-      t.allowed = list.filter((x) => x !== String(rule)); save(); changed();
+      const list = allowedOf(t);
+      if (!list.includes(String(rule || ""))) return { error: "That approval is not saved for this folder." };
+      allowedBy[String(t.folder || "")] = list.filter((x) => x !== String(rule)); save(); changed();
       return { ok: true, task: view(t) };
     },
     /**
@@ -407,7 +433,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const prompt = promptOf(t) + (extra ? "\n\n" + fenceEvent(extra, stranger) : "");
     const id = crypto.randomBytes(8).toString("hex");
     // (Its saved approvals go with it, but never to a run a stranger's text started: that one asks first, whatever was saved.)
-    const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: !stranger && Array.isArray(t.allowed) ? t.allowed.slice() : [] };
+    const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: !stranger ? allowedOf(t).slice() : [] };
     running.set(t.name, { id, chat: "", at: now() });
     log(t, { id, status: "starting", scheduledFor, via, ...(catchUp ? { catchUp: true } : {}), ...(mode !== t.mode ? { why: STRANGER_WHY } : {}) });
     let took = false;

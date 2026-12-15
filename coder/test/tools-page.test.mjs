@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, statSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { SHOWN_TOOL_ROWS as TOOL_ROWS, SHOWN_TOOL_GROUPS as TOOL_CHOICE_GROUPS, changeToolChoice } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS as TOOL_ROWS, SHOWN_TOOL_GROUPS as TOOL_CHOICE_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
+const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const PUB = new URL("../public/", import.meta.url).pathname;
@@ -20,8 +21,8 @@ async function open(browser, store, { width = 1200, height = 900, dark = false, 
   const projects = [{ id: "c1", title: "Fix the cart total", repo: "ana/shop", branch: "coder/c1", base: "main", at: Date.now() }];
   const api = (m, p, body) => {
     if (p === "/api/coder/tool-choices") {
-      if (m === "POST") { const r = changeToolChoice(store.choices, body.id, body.value); if (r.error) return [400, { error: r.error }]; store.choices = r.choices; store.posts.push(body); }
-      return [200, { ok: true, rows: TOOL_ROWS, groups: TOOL_CHOICE_GROUPS, choices: store.choices }];
+      if (m === "POST") { const r = changeToolChoice(store.choices, body.id, body.value, body.list || "manual"); if (r.error) return [400, { error: r.error }]; store.choices = r.choices; store.posts.push(body); }
+      return [200, { ok: true, rows: TOOL_ROWS.map(forLists), groups: TOOL_CHOICE_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), lists: LISTS, choices: store.choices }];
     }
     if (extra[m + " " + p]) return [200, extra[m + " " + p]];
     return [200, ({
@@ -54,7 +55,7 @@ async function open(browser, store, { width = 1200, height = 900, dark = false, 
 }
 const openTools = async (page) => {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-  await page.waitForSelector(".cd-tools .cd-tl-row");
+  await page.waitForSelector(".cd-pm #cdPm-tools .cd-tl-row");
 };
 
 // (THE SETTINGS SCREEN, 2026-12-11: More is gone; Tools and Permission rules are its sections, opened from the gear. Memory is a sidebar item again since 2026-12-13.)
@@ -75,103 +76,75 @@ test("tools page: More is closed at first (owner 2026-12-13); the gear opens set
   } finally { await browser.close(); }
 });
 
+// (THE PERMISSIONS PAGE, 2026-12-15: the Tools page is its Tools section now, with a Manual | Auto switch for the list being
+// edited; Bash and PowerShell are their own sections of command rows. permissions-1215.test.mjs has the rest.)
 test("tools page: every group and row, the !, a choice saved and still there after a reload", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const store = { choices: {}, posts: [] };
     const { page, errors, go } = await open(browser, store);
     await openTools(page);
-    assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
-    // (The Auto section, "Check edits to safety hook scripts in Auto", follows the tool groups since 2026-12-15.)
-    assert.deepEqual((await page.$$eval(".cd-tools .cd-tl-sec", (x) => x.map((y) => y.textContent))).filter((x) => x !== "Auto"), GROUPS);
-    const names = await page.$$eval(".cd-tools .cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
-    assert.equal(names.length, 51); // (The Schedule page's three task tools since 2026-12-15.) // (Agent left the page 2026-12-11.) // (Connector files shown since 2026-12-09; REPL since 2026-12-09.)
-    for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
+    const T = "#cdPm-tools";
+    assert.equal(await page.getAttribute(".cd-pm", "aria-label"), "Permissions");
+    assert.deepEqual(await page.$$eval(T + " .cd-tl-sec", (x) => x.map((y) => y.textContent)), [...TOOL_CHOICE_GROUPS]);
+    const names = await page.$$eval(T + " .cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
+    assert.equal(names.length, TOOL_ROWS.length);
+    for (const n of ["Read", "WebFetch", "Browser", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
+    for (const n of ["Bash", "PowerShell", "Glob", "Grep", "AskUserQuestion", "ExitPlanMode"]) assert.ok(!names.includes(n), "not a Tools row since 2026-12-15: " + n);
     assert.ok(!names.includes("Agent"), "Agent is always allowed, no row (2026-12-11)");
     assert.ok(names.includes("Connector files"), "Connector files shown since 2026-12-09");
     for (const n of ["Connector tools", "Projects", "Install plugin", "Save skill", "EndConversation"]) assert.ok(!names.includes(n), "not a tool, hidden (2026-11-29): " + n);
     for (const n of ["Push", "Auto-fix", "Pull request", "Review comments"]) assert.ok(!names.includes(n), "GitHub rows moved to the Connectors page: " + n);
-    assert.ok(!(await page.$$eval(".cd-tools .cd-tl-sec", (x) => x.map((y) => y.textContent))).includes("GitHub"), "no GitHub group");
-    // Nothing chosen: each row shows plainly its starting value, with no "(default)" label and no Reset (the owner, 2026-11-28).
+    // Nothing chosen: each row shows plainly its Manual starting value, with no "(default)" label and no Reset.
     assert.equal(await page.$$eval(".cd-tl-def", (x) => x.length), 0);
-    assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.options[s.selectedIndex].text), "Ask");
     assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.options[s.selectedIndex].text), "Ask");
     assert.equal(await page.$eval('[data-tool="croncreate"] select', (s) => s.options[s.selectedIndex].text), "Ask", "a local chat's again (local-cron-1207); each run is a Grok call");
-    // (Glob and Grep: their switch is off on a Mac/Linux computer, so no picker: search-switch-1208.)
-    // (Read: locked at Always allow, no picker, since 2026-12-09: notebook-1209.)
-    for (const r of TOOL_ROWS.filter((x) => !x.switch && !x.fixed)) assert.equal(await page.$eval('[data-tool="' + r.id + '"] select', (s) => s.options[s.selectedIndex].text), r.defText, r.id);
-    for (const r of TOOL_ROWS.filter((x) => !x.switch && !x.fixed)) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), r.id === "agent" ? 2 : 3, r.id); // (Agent: Ask or Always allow only, 2026-12-07)
+    for (const r of TOOL_ROWS.filter((x) => !x.fixed)) {
+      assert.equal(await page.$eval(T + ' [data-tool="' + r.id + '"] select', (s) => s.value), rowDefault(r, "manual"), r.id);
+      assert.deepEqual((await page.$$eval(T + ' [data-tool="' + r.id + '"] option', (o) => o.map((x) => x.value))).sort(), rowChoices(r, "manual").sort(), r.id);
+    }
     assert.equal(await page.$('[data-tool="read"] select'), null);
     assert.match(await page.textContent('[data-tool="read"] .cd-tl-locked'), /Always allow/);
-    assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
-    assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*Each tool does what this page says\. In Plan, Coder only looks and plans/);
-    assert.doesNotMatch(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /Auto mode/);
-    // Off or not in every chat: still shown, with a note.
-    assert.match(await page.textContent('[data-tool="powershell"]'), /Off unless/);
-    assert.doesNotMatch(await page.textContent(".cd-tools"), /\p{Extended_Pictographic}/u);
+    assert.equal(await page.$('[data-tool="write"] option[value="default"]'), null);
+    assert.match(await page.textContent(".cd-pm-hint"), /Only picks which list you’re editing\. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves\./);
+    assert.doesNotMatch(await page.textContent(".cd-pm"), /\p{Extended_Pictographic}/u);
     // The "!": hidden, then shown on hover.
-    const tip = '[data-tool="bash"] .cd-ti-tip';
+    const tip = '[data-tool="write"] .cd-ti-tip';
     assert.equal(await page.isVisible(tip), false);
-    await page.hover('[data-tool="bash"] .cd-ti');
+    await page.hover('[data-tool="write"] .cd-ti');
     assert.equal(await page.isVisible(tip), true);
-    assert.match(await page.textContent(tip), /With Ask, every command asks first, even one that only reads\./);
+    assert.match(await page.textContent(tip), /Lets Coder create a new file/);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "tools-desktop-tooltip.png") });
     await page.mouse.move(5, 5);
     // ... and on keyboard focus.
-    // (The × is hidden in the settings screen, 2026-12-11: the first row's ! takes the focus.)
     await page.focus('[data-tool="read"] .cd-ti');
     assert.equal(await page.evaluate(() => document.activeElement.closest(".cd-tl-row").dataset.tool), "read");
     assert.equal(await page.isVisible('[data-tool="read"] .cd-ti-tip'), true);
     await page.evaluate(() => document.activeElement.blur());
-    if (SHOTS) { await page.evaluate(() => { document.querySelector(".cd-tools").scrollTop = 0; }); await page.screenshot({ path: path.join(SHOTS, "tools-desktop.png") }); }
-    // A choice: Bash to Never.
-    await page.selectOption('[data-tool="bash"] select', "deny");
-    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="bash"] select'); return s && !s.disabled && s.value === "deny"; });
-    assert.deepEqual(store.posts, [{ id: "bash", value: "deny" }]);
-    assert.ok(await page.$('[data-tool="bash"] .cd-tl-pick.is-deny'));
+    // A choice: Write to Never, in the Manual list.
+    await page.selectOption('[data-tool="write"] select', "deny");
+    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="write"] select'); return s && !s.disabled && s.value === "deny"; });
+    assert.deepEqual(store.posts, [{ id: "write", value: "deny", list: "manual" }]);
+    assert.ok(await page.$('[data-tool="write"] .cd-tl-pick.is-deny'));
     // A reload: still Never.
     await go();
     await openTools(page);
-    assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.value), "deny");
-    // Back to Ask: stored, shown as plain Ask.
-    await page.selectOption('[data-tool="bash"] select', "ask");
-    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="bash"] select'); return s && !s.disabled && s.value === "ask"; });
-    assert.deepEqual(store.choices, { bash: "ask" });
+    assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.value), "deny");
+    // Back to Ask: stored.
+    await page.selectOption('[data-tool="write"] select', "ask");
+    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="write"] select'); return s && !s.disabled && s.value === "ask"; });
+    assert.equal(store.choices.write, "ask");
     await page.keyboard.press("Escape");
-    assert.equal(await page.$(".cd-tools"), null);
+    assert.equal(await page.$(".cd-pm"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("mode switch: one switch under the message box with two named options, Auto and Plan; no Accept edits or Manual, no old Auto checker (2026-11-28)", { skip: !chromium && "playwright not installed" }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const store = { choices: {}, posts: [] }, modes = [];
-    const { page, errors, ctx } = await open(browser, store, { scale: SHOTS || process.env.CODER_PERM_SHOT ? 2 : 1 });
-    await page.route("https://gofarther.test/api/coder/projects/c1/mode", (r) => { const b = JSON.parse(r.request().postData() || "{}"); modes.push(b.mode); return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, project: { id: "c1", mode: b.mode, modeAt: Date.now() } }) }); });
-    if (!(await page.$("#cdPlanSw"))) { await page.click("text=Fix the cart total"); }
-    await page.waitForSelector("#cdPlanSw");
-    assert.equal(await page.$("#cdMode"), null);
-    assert.equal(await page.getAttribute("#cdPlanSw", "data-cur").then((v) => String(v === "plan")), "false");
-    assert.deepEqual(await page.$$eval("#cdPlanSw .cd-seg", (x) => x.map((y) => [y.textContent, y.classList.contains("is-cur")])), [["Auto", true], ["Plan", false]]);
-    assert.match(await page.getAttribute("#cdPlanSw", "title"), /Auto: each tool does what your Permissions page says.*Plan: Coder only looks and makes a plan/);
-    assert.doesNotMatch(await page.textContent("#cdApp, body"), /Accept edits|Auto mode/);
-    await page.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
-    await page.waitForSelector('#cdPlanSw[aria-checked="true"]');
-    assert.deepEqual(modes, ["plan"]);
-    if (SHOTS || process.env.CODER_PERM_SHOT) {
-      const out = process.env.CODER_PERM_SHOT;
-      await page.mouse.move(5, 5); await page.evaluate(() => document.activeElement && document.activeElement.blur());
-      const box = await page.$(".cd-mode-wrap");
-      const b = await box.boundingBox();
-      await page.screenshot({ path: out ? out + "/perm-1128-switch.jpg" : path.join(SHOTS, "perm-1128-switch.jpg"), type: "jpeg", quality: 80, clip: { x: Math.max(0, b.x - 320), y: Math.max(0, b.y - 160), width: 760, height: 240 } });
-      await openTools(page);
-      await page.screenshot({ path: out ? out + "/perm-1128-tools.jpg" : path.join(SHOTS, "perm-1128-tools.jpg"), type: "jpeg", quality: 75 });
-    }
-    await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+M" : "Control+Shift+M").catch(() => {});
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  } finally { await browser.close(); }
+// (MANUAL IS BACK, the owner 2026-12-15: the chat box's menu is Manual, Plan and Auto. The real menu, its keyboard shortcut
+// and the phone width: permissions-1215.test.mjs PM14 and auto-local-1207.test.mjs AU8 and AU9.)
+test("mode switch: Manual, Plan and Auto, each with its line; no Accept edits in the menu (2026-12-15)", () => {
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(js, /LOCAL_MODE_ITEMS = \[\['default', 'Manual', 'Asks before each action your Permissions page sets to Ask'\], \['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'\], \['auto', 'Auto', 'Works on its own; the safety checker stops risky actions'\]\]/);
 });
 
 test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromium && "playwright not installed" }, async () => {
@@ -236,12 +209,12 @@ test("pages save on change, with no Done button; Tools shows a short Saved note 
     const store = { choices: {}, posts: [] };
     const { page, errors } = await open(browser, store);
     await openTools(page);
-    assert.equal(await page.$(".cd-tools .cd-sure-yes, .cd-tools .cd-notify-done"), null, "no Done");
-    const row = TOOL_ROWS.find((t) => t.def === "allow" && !t.fixed && !t.switch);
+    assert.equal(await page.$(".cd-pm .cd-sure-yes, .cd-pm .cd-notify-done"), null, "no Done");
+    const row = TOOL_ROWS.find((t) => rowDefault(t, "manual") === "allow" && !t.fixed);
     await page.selectOption('.cd-tl-row[data-tool="' + row.id + '"] select', "ask");
     await page.waitForFunction(() => /Saved: /.test(document.querySelector(".cd-tl-saved").textContent));
-    assert.deepEqual(store.posts, [{ id: row.id, value: "ask" }], "saved at once, no button");
-    assert.match(await page.textContent(".cd-tl-saved"), new RegExp("Saved: " + row.name + ", Ask"));
+    assert.deepEqual(store.posts, [{ id: row.id, value: "ask", list: "manual" }], "saved at once, no button");
+    assert.match(await page.textContent(".cd-tl-saved"), new RegExp("Saved: " + row.name + ", Ask \\(Manual\\)"));
     await page.waitForFunction(() => document.querySelector(".cd-tl-saved").textContent === "", null, { timeout: 5000 });
     await page.click(".cd-set-back");
     assert.equal(await page.$(".cd-tools"), null);

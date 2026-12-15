@@ -195,7 +195,7 @@ test("NC5 an app with no scratch folder (before 2026-12-10): sending with No fol
   } finally { await browser.close(); }
 });
 
-test("NC6 the first message starts the local chat (its record, the runner in the folder, the turn in Manual) and lists it in Recents", skip, async () => {
+test("NC6 the first message starts the local chat (its record, the runner in the folder, the turn in Auto, the default mode since 2026-12-15) and lists it in Recents", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);
@@ -210,7 +210,7 @@ test("NC6 the first message starts the local chat (its record, the runner in the
     assert.deepEqual(JSON.parse(made[2]), { where: "local", folder: SHOP, computer: "Ana’s MacBook", computerId: CID, kind: "folder" });
     const c = await calls(p);
     assert.deepEqual(c.find((x) => x[0] === "start"), ["start", "local-shop1", SHOP]);
-    assert.deepEqual(c.find((x) => x[2] === "/turn").slice(0, 5), ["call", "POST", "/turn", "default", "list the files"]);
+    assert.deepEqual(c.find((x) => x[2] === "/turn").slice(0, 5), ["call", "POST", "/turn", "auto", "list the files"]);
     await p.waitForSelector('.gf-item[data-chat="local-shop1"]', { timeout: 5000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

@@ -20,7 +20,7 @@
 // The conversation is kept in the OpenAI chat shape (`messages`, with
 // `tool_calls` and `tool` answers), which Grok speaks natively; the next
 // message continues from the same messages.
-import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied } from "./coder-toolchoices.mjs";
+import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand } from "./coder-toolchoices.mjs";
 import { isMemoryPath } from "./memory-files.mjs";
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
@@ -52,7 +52,7 @@ import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as e
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
 // THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
-import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb } from "./coder-schedtasks.mjs";
+import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
@@ -387,6 +387,20 @@ export const HOOK_DENIED_CARD = "Permission denied by PermissionRequest hook";
 /** A helper's call refused because its card could not be shown (the chat's turn had ended): askOwner. */
 export const HELPER_CARD_EXPIRED = "Permission to use this tool was denied: the owner did not answer its permission prompt in time. Don't retry it; go on without it, and say in your report what you could not do.";
 export const UNSEEN_DENIED ="Permission to use this tool was denied: the owner could not be asked, as the chat's turn had ended. Don't retry it; go on without it, or say in your answer what you could not do.";
+// THE PERMISSIONS PAGE'S WORDS (the owner, 2026-12-15): Any other command on Never, the password and key folders, and the
+// safety checker's Ask.
+/** Told when Any other command is Never and no row names the command. */
+export const otherNeverWhy = (shell) => "Not run: this command isn't one of the commands named on the owner's Permissions page, and \"Any other command\" is set to Never for " + (shell === "PowerShell" ? "PowerShell" : "Bash") + ". Use a command a row allows, or ask the owner to change that row.";
+/** Told when the password and key folders are Never. */
+export const keysDeniedWhy = (where) => "Not run: it reads or changes " + where + ", one of the password and key folders, and the owner's Permissions page sets those to Never.";
+/** The card's line when the password and key folders are Ask. */
+export const keysAskWhy = (where) => "It reads or changes " + where + ", one of the password and key folders.";
+/** EDITING SAFETY HOOK SCRIPTS (Special permissions, the owner 2026-12-15): a change to a script a PreToolUse or
+ * PermissionRequest command hook runs. Ask: this card, in every mode; Never: refused. */
+export const hookScriptAskWhy = (where) => "Coder wants to change your hook script " + where + ". Allow?";
+export const hookScriptDeniedWhy = (where) => "Changing your hook script " + where + " is set to Never on the Permissions page (Special permissions, Editing safety hook scripts).";
+/** The card's line when the safety checker is on Ask and flags an action. */
+export const checkerAskWhy = (rule, reason) => "The safety checker thinks this is risky: " + (String(reason || "").trim() || String(rule || "").trim() || "no reason given") + (rule && reason ? " [" + rule + "]" : "");
 export const AUTO_OFF_GITHUB = "Not run: auto mode is off in your settings, and no one can approve a command that changes things in a job started from GitHub.";
 /** The most paths one job's `edited` keeps (past it, `editedCut`: Rewind then reverts the later jobs whole), each at most EDITED_PATH_MAX long. */
 export const EDITED_MAX = 200, EDITED_PATH_MAX = 300;
@@ -970,6 +984,8 @@ const FILE_RULE_TOOLS_HERE = new Set(["read", "grep", "glob", "lsp", "write", "e
 /** The file tools that may work outside the working folders once the owner allows it on a card (Claude Code's ask). */
 export const OUTSIDE_TOOLS = new Set(["read", "grep", "glob", "write", "edit", "notebook_edit"]);
 const OUTSIDE_EDITS = new Set(["write", "edit", "notebook_edit"]);
+/** What Coder is told when the Permissions page's outside-folder row (a read) or special permission (a change) is Never. */
+export const outsideNeverWhy = (isRead, where) => (isRead ? "Reading files outside this chat's folders is set to Never on the Permissions page: " + where + " was not read." : "Changing files outside this chat's folders is set to Never on the Permissions page: " + where + " was not changed.");
 /** The card's line for a path outside the working folders. */
 export const outsideWhy = (tool, path) => "Coder wants to " + (OUTSIDE_EDITS.has(tool) ? "edit" : tool === "read" ? "read" : "search") + " " + path + ", which is outside the working folders.";
 /**
@@ -3286,16 +3302,24 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   if (mainDef) emit({ type: "note", text: "This chat runs as the agent " + mainDef.name + " (the repository's settings choose it, with \"agent\")." });
   else if (mainMissing) emit({ type: "note", text: "The repository's settings choose the agent " + mainMissing + ", but no agent has that name, so this chat runs as Coder." });
   if (ownModes && autoOff === true && !github && !startedPlan && normMode(mode) === "auto") { setMode("acceptEdits", "autoOff"); emit({ type: "note", text: "Auto mode is turned off, so this chat works in Accept edits." }); }
+  // THE PERMISSIONS PAGE'S TWO LISTS (the owner, 2026-12-15): the rules come with the Manual list's choices, and the Auto
+  // list's as `forAuto` (coder-toolchoices.mjs applyToolChoices). A chat in Auto uses the Auto list; Manual, Accept edits and
+  // Plan the Manual one. Taken again at each tool call when the mode changed (freshRules).
+  const listOf = (m) => (m === "auto" ? "auto" : "manual");
+  const rulesFor = (r, m) => (r && typeof r === "object" && r.forAuto && typeof r.forAuto === "object" && listOf(m) === "auto" ? r.forAuto : r);
+  let listSeen = listOf(modeNow());
+  const rules0 = rulesFor(rules, modeNow());
   const ownRules = { allow: [], ask: [], deny: [] };
   // (A skill's allowed-tools and disallowed-tools, for this turn: Claude Code's "The grant clears when you send your next
   // message"; each message of the owner's is a turn of its own here. 2026-11-28.)
   const turnGrants = [], turnDenies = [];
-  for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules && rules[k]) ? rules[k].slice(0, 200) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(r);
+  // (Up to 400 rules: the page's command rows add many of their own. 2026-12-15.)
+  for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules0 && rules0[k]) ? rules0[k].slice(0, 400) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(r);
   // (Which settings each deny and ask rule came from, the owner's or the repository's, for a `!` file rule: rulesSources.)
-  ownRules.sources = rulesSources(rules); ownRules.toolChoices = rules && rules.toolChoices ? rules.toolChoices : null;
+  ownRules.sources = rulesSources(rules0); ownRules.toolChoices = rules0 && rules0.toolChoices ? rules0.toolChoices : null;
   // THE TOOLS PAGE'S CHOICES that Coder's rule reader has no name for (Agent, CronCreate, connector tools ...), and its Ask for
   // Bash and PowerShell, which lets read-only commands through: coder-toolchoices.mjs. (Its other choices are rules above.)
-  let picked = toolChoiceSets(rules);
+  let picked = toolChoiceSets(rules0);
   // GREP'S AND GLOB'S CONTEXT ON CODER'S MACHINE (coder-search.mjs; the owner, 2026-11-14: "start fixing and filling in gaps on
   // those tools"): the owner's Read deny rules, which Claude Code applies inside the search and before its caps ("a best-effort
   // attempt to apply Read(path) deny rules to all built-in tools that read files like Grep and Glob"; none in a job from
@@ -3342,7 +3366,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   let syncDirsNow = () => {};
   const freshRules = () => {
     try { syncDirsNow(); } catch { /* the next call */ }
-    if (typeof deps.rulesNow !== "function") return;
+    // (The mode moved between Auto and the others since the last look: the other list's rules from now on, 2026-12-15.)
+    const lst = listOf(modeNow()), listMoved = lst !== listSeen;
+    if (typeof deps.rulesNow !== "function") { if (listMoved) { listSeen = lst; takeRules(rules); } return; }
     let nr = null;
     try { nr = deps.rulesNow(); } catch { nr = null; }
     let nh = null, nb = null;
@@ -3360,9 +3386,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       const was = configPending;
       configPending = { apply: () => { if (was) was.apply(); if (applyHooks) applyHooks(); if (applyBlocks) applyBlocks(); } };
     } else { if (applyHooks) applyHooks(); if (applyBlocks) applyBlocks(); }
-    if (!nr || typeof nr !== "object" || nr === rulesSeen) return;
-    rulesSeen = nr;
-    for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k].slice(0, 200) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(r); }
+    if (!nr || typeof nr !== "object") { if (listMoved) { listSeen = lst; takeRules(rulesSeen || rules); } return; }
+    if (nr === rulesSeen && !listMoved) return;
+    rulesSeen = nr; listSeen = lst;
+    takeRules(nr);
+  };
+  // (The rules for the list of the mode the chat is in now, with what this job added on top: freshRules.)
+  function takeRules(all) {
+    const nr = rulesFor(all, modeNow());
+    if (!nr || typeof nr !== "object") return;
+    for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k].slice(0, 400) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(r); }
     ownRules.sources = rulesSources(nr); ownRules.toolChoices = nr && nr.toolChoices ? nr.toolChoices : null;
     picked = toolChoiceSets(nr);
     for (const r of rulesAdded) if (!ownRules.allow.includes(r)) ownRules.allow.push(r);
@@ -3377,10 +3410,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // auto mode is active, so the classifier evaluates every shell command regardless of your allow list".)
   // (With where the command runs, `ctx`: the path checks Claude Code makes before its rules, so a rule never covers a path
   // outside the project, a ~user, a write after a cd, eval or a `&`, and the checker is asked: Bash docs pass 9.)
-  const autoRulesCover = (command, ctx = null) => { if (autoMode && autoMode.classifyAllShell === true) return false; const keep = { allow: ownRules.allow.filter((r) => !droppedInAuto(r)) }; if (!keep.allow.length) return false; return partsAllowedByRules(command, keep, ctx); };
+  // ("CHECK EVERY ALWAYS ALLOW COMMAND", Special permissions, the owner 2026-12-15, on unless turned off: the safety checker
+  // looks at every command a row or rule lets run, as the owner's classifyAllShell does. Off: a narrow rule's command skips
+  // it, and only Any other command goes to it, Claude Code's way.)
+  const guardAllOn = () => !!(ownRules.toolChoices && ownRules.toolChoices.guardAll === true);
+  const autoRulesCover = (command, ctx = null) => { if ((autoMode && autoMode.classifyAllShell === true) || guardAllOn()) return false; const keep = { allow: ownRules.allow.filter((r) => !droppedInAuto(r)) }; if (!keep.allow.length) return false; return partsAllowedByRules(command, keep, ctx); };
   // (PowerShell's in Auto, as Claude Code's: its rules without the ones Auto drops, PowerShell(*) and the like, and none with
   // classifyAllShell. In Auto a PowerShell rule only decides whether the checker is asked: psDecision's `covered`.)
-  const autoPsRules = (rs) => ({ ...rs, allow: (rs.allow || []).filter((r) => !droppedInAuto(r, { classifyAllShell: !!(autoMode && autoMode.classifyAllShell === true) })) });
+  const autoPsRules = (rs) => ({ ...rs, allow: (rs.allow || []).filter((r) => !droppedInAuto(r, { classifyAllShell: !!(autoMode && autoMode.classifyAllShell === true) || guardAllOn() })) });
   // WHERE COMMANDS MAY CHANGE FILES WITHOUT ASKING in Accept edits: the project and the chat's other repositories.
   const workdirs = [deps.root, ...(Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
   // (A folder the owner added while Coder works: its DirectoryAdded hooks too, 2026-11-27.)
@@ -3708,8 +3745,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const planEdit = card && card.tool === "plan" && (choice === "auto" || choice === "acceptEdits") && a && typeof a.plan === "string" ? scrub(a.plan.replace(/\r\n?/g, "\n")).slice(0, PLAN_SHOW_MAX) : undefined;
     // ("Yes, clear context and ...", 2026-12-08: the approval that also clears the planning conversation.)
     const clear = card && card.tool === "plan" && (choice === "auto" || choice === "acceptEdits") && a && a.clear === true;
-    emit({ type: "permanswer", pid, choice, ...(comment ? { comment } : {}), ...(planEdit !== undefined ? { plan: planEdit } : {}), ...(clear ? { clear: true } : {}) });
-    return { choice, comment, ...(planEdit !== undefined ? { plan: planEdit } : {}), ...(clear ? { clear: true } : {}), ...(hookInput && choice === "yes" ? { updatedInput: hookInput } : {}) };
+    // (A new scheduled task's mode, picked on its card before Create: Manual, Plan or Auto. The owner, 2026-12-15.)
+    const schedMode = card && card.schedMode && (choice === "yes" || choice === "always") && a && ["default", "plan", "auto"].includes(a.schedMode) ? a.schedMode : undefined;
+    emit({ type: "permanswer", pid, choice, ...(comment ? { comment } : {}), ...(planEdit !== undefined ? { plan: planEdit } : {}), ...(clear ? { clear: true } : {}), ...(schedMode ? { schedMode } : {}) });
+    return { choice, comment, ...(planEdit !== undefined ? { plan: planEdit } : {}), ...(clear ? { clear: true } : {}), ...(schedMode ? { schedMode } : {}), ...(hookInput && choice === "yes" ? { updatedInput: hookInput } : {}) };
   };
   // A SANDBOXED COMMAND REACHES FOR A SITE THAT IS NOT ON THE OWNER'S LIST (2026-12-05; Claude Code's sandboxing.md, "Hosts
   // outside your allowed domains": "the command stays in the sandbox and waits for a decision"; "Manual mode, acceptEdits
@@ -4578,6 +4617,20 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const planChecks = ownModes && !!checker && checkerInPlan !== false && autoOff !== true && !github;
   /** Whether a mode asks the checker about what it would otherwise question (for a mode switched while a check ran). */
   const modeChecks = (m) => m === "auto" || github || (m === "plan" && planChecks);
+  // THE SAFETY CHECKER IN EVERY MODE (the owner, 2026-12-15, Special permissions): in a chat the Permissions page drives, a
+  // command that would run with no one saying yes (a row or rule set to Always allow) is checked in Manual and Plan too, not
+  // only in Auto. What asks is the person's to answer; the read-only list and Coder's hand-made checks skip it.
+  const guardEvery = (m) => !github && !!checker && !!ownRules.toolChoices && autoOff !== true && (m === "default" || m === "acceptEdits" || m === "plan");
+  // A SPECIAL PERMISSION's value in the chat's list now: "ask" or "deny"; "" where the page sends none (Coder's own tests, a
+  // job from GitHub): Coder's checks then work as before. coder-toolchoices.mjs SPECIAL_ROWS.
+  const specialOf = (k) => { if (github) return ""; const sp = ownRules.toolChoices && ownRules.toolChoices.special; const v = sp && sp[k]; return v === "ask" || v === "deny" ? v : ""; };
+  // (The safety checker's Ask: a block shows the person its reason on the card, where someone can answer.)
+  const checkerAsks = () => specialOf("checker") === "ask" && canAsk();
+  // READING FILES OUTSIDE THIS CHAT'S FOLDERS (the Permissions page's Folders section, the owner 2026-12-15): a row in each
+  // list, Manual Always allow / Ask / Never (Ask to start), Auto Always allow / Never (Always allow to start). It took the
+  // place of General's switch, `outsideReadsAsk`, which still decides where the page sends no lists (Coder's own tests, a
+  // job from GitHub). "" then.
+  const outsideReadOf = () => { if (github) return ""; const v = ownRules.toolChoices && ownRules.toolChoices.outsideRead; return v === "allow" || v === "ask" || v === "deny" ? v : ""; };
   // NO VERDICT FROM THE CHECKER (Bash docs pass 8; Claude Code 2.1.322: an action a check declined to judge is "denied once,
   // noting that retrying won't help"; when a check "gave no answer", "retries now back off, and the turn stops with a message
   // after ten in a row"): `noVerdictRow` counts Coder's responses in a row that got none; an action declined once is not
@@ -4770,11 +4823,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (ON WINDOWS THEY ARE THERE FROM THE START, 2026-12-06: the reference's tools reference, "On Windows, it's part of the
   // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
   const winSearch = isLocal && String(local.platform || "") === "win32";
-  // (THE TOOLS PAGE'S GLOB AND GREP SWITCH, the owner 2026-12-08: on brings both, off takes both away; not set, a Windows
-  // computer has them and Mac/Linux not (searchSwitchOn). It replaced the allow-rule way back. A deny rule removing Bash still
-  // brings them back.)
-  const searchSw = ownRules.toolChoices && typeof ownRules.toolChoices.search === "string" ? ownRules.toolChoices.search : "";
-  const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && ((winSearch ? searchSw !== "off" : searchSw === "on") || !!wholeRule(ownRules, "deny", "Bash"));
+  // (GLOB AND GREP ARE AUTOMATIC, the owner 2026-12-15: the Permissions page has no switch for them any more. A Windows
+  // computer has them, Mac and Linux not, and they come back wherever Bash can't run: a deny rule removing Bash, or Any other
+  // command on Never for Bash.)
+  const otherNeverBash = !!(ownRules.toolChoices && Array.isArray(ownRules.toolChoices.otherDeny) && ownRules.toolChoices.otherDeny.includes("Bash"));
+  const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && (winSearch || otherNeverBash || !!wholeRule(ownRules, "deny", "Bash"));
   const toolDenied = (name) =>!github && !!(name && (wholeRule(ownRules, "deny", ccTool(name)) || plainToolRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
   // (A tool set to Never on the Tools page, not by a rule the owner or the repository wrote: refused in the page's words,
   // toolChoiceDenied, and named so in the system message. The owner, 2026-11-28: Coder said Bash "is blocked by a permission rule".)
@@ -7723,7 +7776,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // permissions to use <tool>, but you haven't granted it yet.".)
           // (A connector tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers it; any other
           // connector tool: an allow with a changed input does not, as the rule still asks about it: hookYesIgnored.)
-          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...workflowRawScript(c), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...(c.name === "create_scheduled_task" && schedTaskMode(c.args && c.args.mode) ? { schedMode: schedTaskMode(c.args && c.args.mode) } : {}), ...workflowRawScript(c), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
@@ -7740,6 +7793,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
           // (A PermissionRequest hook's new input, checked in askOwner: the call goes with it.)
           if (a.updatedInput) { const ni = toolInputFromHook(c.name, a.updatedInput); if (ni) c.args = ni; }
+          // (A NEW SCHEDULED TASK'S MODE, as the owner left it on the card before Create: the owner, 2026-12-15.)
+          if (a.schedMode && c.name === "create_scheduled_task") c.args = { ...(c.args || {}), mode: { default: "manual", plan: "plan", auto: "auto" }[a.schedMode] };
           askedByRule = true;
           if (GITHUB_CONNECTOR_TOOLS.includes(c.name)) c.ghAsked = true;
         }
@@ -7820,7 +7875,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (In Auto: the owner's own Ask rule on the command asks them instead, with no time limit (Claude Code: "If an
         // explicit ask rule matches the command, Claude Code asks you instead, even in auto mode"); with the environment's
         // CODER_DISABLE_DANGEROUS_RM_TIMEOUT the checker decides (Claude Code: "auto: the classifier decides").)
-        const rmAskRule = !!rmWhy && rmAuto && canAsk() && !github && !!bashDecision(command, { mode: "auto", rules: { allow: [], deny: [], ask: (ownRules && ownRules.ask) || [] }, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "" }).byRule;
+        // (DELETING IMPORTANT FOLDERS, Special permissions, the owner 2026-12-15: Never refuses it in every mode; Ask waits for a
+        // person in Auto too, instead of refusing.)
+        const rmSp = rmWhy ? specialOf("rm") : "";
+        if (rmWhy && rmSp === "deny") { refuse(rmDenied(rmWhy)); continue; }
+        const rmAskRule = !!rmWhy && rmAuto && canAsk() && !github && (rmSp === "ask" || !!bashDecision(command, { mode: "auto", rules: { allow: [], deny: [], ask: (ownRules && ownRules.ask) || [] }, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "" }).byRule);
         const rmToChecker = !!rmWhy && rmAuto && !rmAskRule && !!checker && !!(rmChecksOff && rmChecksOff.timeout);
         // IN AUTO, REFUSED AT ONCE, AS CLAUDE CODE DOES AWAY FROM A TERMINAL (batch 7 of "Go Claude Code way", 2026-11-22,
         // item M-c-55): its docs, "auto | Asks you to approve it in the terminal, with a time limit. Elsewhere, denies it", and
@@ -7848,9 +7907,33 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Monitor rule as written: namedForMonitor. Claude Code's own ask for the command, without auto mode, is its cloud's
         // "default", Accept edits with such commands asked about (decideIn("acceptEdits", false)): its card after a mode switch
         // while auto mode checked the command, and what Coder is told at the limit of blocks where no one can answer. Round 6.)
-        const decideIn = async (m, byCmd) => { const r = c.monitor ? monitorRules(ownRules, m) : ownRules; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
+        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? await (async () => { let d0 = null; try { d0 = await decideIn(modeB, fileEdits !== false); } catch { d0 = null; } return d0 && d0.verdict === "deny" && d0.rule ? d0 : { verdict: "ask", why: "", suggest: null }; })() : await decideIn(modeB, fileEdits !== false);
         if (dec.verdict === "deny") { const sh = c.ps ? "PowerShell" : "Bash"; refuse(dec.rule === sh && pageMadeRule(ownRules, sh) ? toolChoiceDenied(sh) : dec.why); continue; }
+        // A COMMAND ROW'S ASK YIELDS TO THE OWNER'S OWN ALLOW RULE (the Permissions page, 2026-12-15): Bash(npm run *) asks for
+        // the npm row, but a rule the person wrote, or a card's "don't ask again", that allows this command lets it run, as a
+        // rule they wrote set the old Bash row aside. A risky row's Ask never yields; nor does it to the page's own allow on
+        // the whole shell (Any other command).
+        { const tcx = ownRules.toolChoices, soft = tcx && Array.isArray(tcx.softAsk) ? tcx.softAsk : [];
+          if (!github && dec.verdict === "ask" && dec.rule && soft.includes(dec.rule)) {
+            const sh = c.ps ? "PowerShell" : "Bash";
+            const mine = { ...ownRules, ask: ownRules.ask.filter((x) => !soft.includes(x)), allow: ownRules.allow.filter((x) => x !== sh) };
+            let d2 = null;
+            // (Asked as Manual would, with the page's whole-shell allow and the rows' asks taken out: what allows it then is a
+            // rule of the person's own, or the built-in read-only list, never Accept edits' own leave for file commands.)
+            try { d2 = await decideIn("default", fileEdits !== false, mine); } catch { d2 = null; }
+            if (d2 && d2.verdict === "allow") dec = d2;
+          } }
+        // ANY OTHER COMMAND ON NEVER (the Permissions page, 2026-12-15): a command no row names, and not one that only looks, is
+        // refused; the rows set to Always allow or Ask still decide their own commands (a deny rule on the whole shell would
+        // refuse those too). Covered: every part matched by a row's rule, or on the built-in read-only list.
+        { const sh = c.ps ? "PowerShell" : "Bash", tcx = ownRules.toolChoices;
+          if (!github && tcx && Array.isArray(tcx.otherDeny) && tcx.otherDeny.includes(sh)) {
+            const rowRules = { allow: tcx.rowRules && Array.isArray(tcx.rowRules[sh]) ? tcx.rowRules[sh] : [], ask: [], deny: [] };
+            let cov = null;
+            try { cov = c.ps ? psDecision(command, { mode: "default", rules: rowRules, nativeReadOnly: (part) => bashDecision(part, { mode: "plan", rules: {}, cwd: where0 || deps.root || "/", workdirs, home: deps.home || "" }).verdict === "allow", parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", input: c.args, dirs: workdirs }) : bashDecision(command, { mode: "default", rules: rowRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath() }); } catch { cov = null; }
+            if (!cov || cov.verdict !== "allow") { refuse(otherNeverWhy(sh)); continue; }
+          } }
         // THE TOOLS PAGE'S ASK FOR BASH OR POWERSHELL (coder-toolchoices.mjs): every command asks, read-only ones too, in every
         // mode, as Claude Code's ask rule on the whole tool does (the owner, 2026-11-28: the page said Ask and `pwd && ls` ran
         // with no card; "what the page shows must be exactly what happens"). Its default, no choice, still lets reads run.
@@ -7924,6 +8007,18 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           const rb = readBlockWhy(command, { cwd: where0 || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (p) => realPath(p), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [deps.memFile, pathPosix.dirname(deps.memFile)] : [])], exists: (p) => pathExists(p) });
           if (rb) { const w = rb.charAt(0).toLowerCase() + rb.slice(1).replace(/\.$/, ""); ask = { kind: "readblock", paths: [], allow: [allowRunText(command)], why: rb, note: w, github: w }; }
         }
+        // PASSWORD AND KEY FOLDERS (Special permissions, the owner 2026-12-15): a command that names one (~/.ssh, ~/.aws …) is
+        // refused on Never, and asked about on Ask, in every mode, with a one-time Yes; never sent to the checker.
+        if (!ask && !github && !c.rerun) { const kf = keyFolderInCommand(command, deps.home || ""); const ks = kf ? specialOf("keys") : ""; if (ks === "deny") { refuse(keysDeniedWhy(kf)); continue; } if (ks === "ask") ask = { kind: "keys", paths: [], allow: [allowRunText(command)], why: keysAskWhy(kf), note: "it reads or changes " + kf, github: keysAskWhy(kf) }; }
+        // EDITING SAFETY HOOK SCRIPTS (Special permissions, the owner 2026-12-15): a command that changes a script one of the
+        // chat's PreToolUse or PermissionRequest hooks runs is refused on Never and asked about on Ask, in every mode, even
+        // where the page or a rule would let it run; never sent to the checker for it. (It took the place of the switch
+        // "Check edits to safety hook scripts in Auto", hookScriptCheck, which still decides where the page sends no lists.)
+        if (!ask && !github && !c.rerun && specialOf("hookScripts")) {
+          const hs = hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0));
+          if (hs && specialOf("hookScripts") === "deny") { refuse(hookScriptDeniedWhy(hs)); continue; }
+          if (hs) ask = { kind: "hookscript", paths: [hs], allow: [allowRunText(command)], why: hookScriptAskWhy(hs), note: "it changes your hook script " + hs, github: hookScriptAskWhy(hs) };
+        }
         if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;
         // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: always asked about first, Auto too, and no rule
         // or earlier word skips it; local-git.mjs aiPushWhy. Its card's Yes runs it once.)
@@ -7969,12 +8064,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // that reaches the limit asks the owner about that command instead (`limitCard`), and their Yes starts the row again.
         let limitCard = null;
         const checkSt = checkerState(...checkKey());
-        const autoLike = modeB === "auto" || github;
+        const autoLike = modeB === "auto" || github || guardEvery(modeB);
+        // (The read-only list skips the safety checker in a chat the Permissions page drives: the owner, 2026-12-15.)
+        const roSkip = !github && !!ownRules.toolChoices && (c.ps ? dec.readOnly === true : wholeReadOnly(command));
         // (A COMMAND THAT CHANGES A SCRIPT A PERMISSION HOOK RUNS, in Auto: checked even where the owner's rules or a hook's allow
         // would have let it run unchecked; Claude Code 2.1.346, safety item 3 of 2026-12-15. Bash only: a PowerShell command's
         // writes are not read this way.)
-        const hookScriptCmd = hookScriptCheck !== false && !c.rerun && !!checker && autoLike && dec.verdict === "allow" ? hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0)) : "";
-        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && !dec.byRule && (!!protToChecker || !!hookScriptCmd || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || (modeB === "plan" && planChecks && dec.verdict === "ask"))));
+        const hookScriptCmd = hookScriptCheck !== false && !specialOf("hookScripts") && !c.rerun && !!checker && autoLike && dec.verdict === "allow" ? hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0)) : "";
+        // (PLAN IN A CHAT THE PERMISSIONS PAGE DRIVES, 2026-12-15: Plan follows the Manual list, so a command that list asks
+        // about is asked, not judged by the checker in its place: Plan never changes things on the checker's word alone.)
+        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && !dec.byRule && (!!protToChecker || !!hookScriptCmd || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || (modeB === "plan" && planChecks && dec.verdict === "ask" && !ownRules.toolChoices))));
         // (Auto mode turned off, in a job from GitHub: no checker may approve, and no one can answer a card there; Claude
         // Code's session then starts in "default", where a run that can't ask is denied what needs approval, and a read-only
         // command runs unreviewed, as no review runs outside auto mode.)
@@ -8005,7 +8104,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // own ask for the command as if auto mode had not judged it (its cloud's default, decideIn): that card, with its words
           // and its "don't ask again"; run at once when that lets it run; where no one can answer, Coder told that ask.
           const modeAfter = modeNow();
-          if (modeAfter !== modeB && !modeChecks(modeAfter)) {
+          if (modeAfter !== modeB && !modeChecks(modeAfter) && !guardEvery(modeAfter)) {
             const d0 = await decideIn("acceptEdits", false);
             if (d0.verdict === "deny") { refuse(d0.why); continue; }
             if (d0.verdict === "ask") {
@@ -8018,7 +8117,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             continue;
           } else {
             noVerdictRow = 0;
-            if (v.decision === "block") {
+            if (v.decision === "block" && checkerAsks()) {
+              // (THE SAFETY CHECKER ON ASK, Special permissions, the owner 2026-12-15: the person answers instead, its reason on
+              // the card.)
+              limitCard = { why: checkerAskWhy(v.rule, v.reason), told: "This command requires approval", suggest: null };
+            } else if (v.decision === "block") {
               const lim = countBlock(checkSt), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
               if (!lim) { emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
               refusedAtLimit(c, reply, v);
@@ -9355,11 +9458,33 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const fileTarget = FILE_RULE_TOOLS_HERE.has(c.name) ? targetOf() : "";
         // (Relative deny and ask rules apply in the chat's other working folders too: Claude Code 2.1.325. Round 3.)
         // (And the mode, for the words of a rule on the whole of write or edit: Claude Code's differ in Auto. Round 5.)
-        const fileDec = fileTarget && !github ? fileToolDecision(c.name, fileTarget, { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: args, mode: modeNow(), planFile: planPath(), roots: workdirs.slice(1) }) : null;
+        let fileDec = fileTarget && !github ? fileToolDecision(c.name, fileTarget, { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: args, mode: modeNow(), planFile: planPath(), roots: workdirs.slice(1) }) : null;
         // (What this check saw of a search's path, its links, which the search makes sure are still so before it runs: Claude
         // Code's stash at its permission check, re-checked by its search. coder-search.mjs's checkedAt and searchRoot. Round 3.)
         const searchSaw = (c.name === "grep" || c.name === "glob") && fileTarget ? checkedAt(fileTarget) : null;
         if (fileDec && fileDec.verdict === "deny") { emit({ type: "result", id: c.id, code: 1, ran: false, output: fileDec.why }); reply(fileDec.why); continue; }
+        // THE PASSWORD AND KEY FOLDERS (the Permissions page's Special permissions, the owner 2026-12-15): a file tool on a path
+        // in ~/.ssh, ~/.aws and the others is refused on Never, and asks on Ask as an ask rule asks (in every mode).
+        if (fileTarget && !github) {
+          const kh = String(deps.home || "").replace(/\\/g, "/");
+          const raw = String(fileTarget).replace(/\\/g, "/");
+          const full = raw.startsWith("~/") && kh ? kh + raw.slice(1) : /^([A-Za-z]:)?\//.test(raw) ? raw : pathPosix.join(String(ruleCwd() || "/").replace(/\\/g, "/"), raw);
+          const kf = keyFolderOf(pathPosix.normalize(full), kh);
+          const ks = kf ? specialOf("keys") : "";
+          if (ks === "deny") { const m = keysDeniedWhy(kf); emit({ type: "result", id: c.id, code: 1, ran: false, output: m }); reply(m); continue; }
+          // (Outside the chat's folders, where the outside card asks anyway, that one card is the question: no second card.)
+          const fullN = pathPosix.normalize(full), inside = workdirs.some((d) => { const w = String(d).replace(/\\/g, "/").replace(/\/+$/, ""); return fullN === w || fullN.startsWith(w + "/"); });
+          const mk = modeNow(), orv = outsideReadOf(), outsideAsks = !inside && mk !== "bypassPermissions" && (OUTSIDE_EDITS.has(c.name) ? specialOf("outsideWrite") !== "deny" : orv ? orv === "ask" : outsideReadsAsk !== false && mk !== "auto");
+          if (ks === "ask" && !outsideAsks && !(fileDec && fileDec.verdict === "ask")) fileDec = { ...(fileDec || {}), verdict: "ask", why: keysAskWhy(kf), keys: kf };
+        }
+        // EDITING SAFETY HOOK SCRIPTS (Special permissions, the owner 2026-12-15): a write, an edit or a notebook edit of a
+        // script a PreToolUse or PermissionRequest command hook runs: Never refuses; Ask is its own card, in every mode, even
+        // where the page lets the edit run.
+        if (editsFile && !github && !c.rerun && specialOf("hookScripts")) {
+          const hs = hookScriptHit([targetFor(c.name, args)]);
+          if (hs && specialOf("hookScripts") === "deny") { const m = hookScriptDeniedWhy(hs); emit({ type: "result", id: c.id, code: 1, ran: false, output: m }); reply(m); continue; }
+          if (hs) fileDec = { ...(fileDec || {}), verdict: "ask", why: hookScriptAskWhy(hs), hookScript: hs };
+        }
         const ruleAsk = !!(fileDec && fileDec.verdict === "ask") || !!(c.hook && c.hook.decision === "ask" && !github && !c.rerun);
         const modeT = modeNow();
         const fetchDec = c.name === "web_fetch" ? (github ? githubFetch(String(args.url || "")) : fetchDecision(String(args.url || ""), { mode: modeT, rules: ownRules, input: c.literal || args })) : null;
@@ -9426,7 +9551,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // first, a hook's allow included, so Coder cannot rewrite its own gatekeeper unseen. A block refuses it; at Claude Code's
         // limit of blocks the owner is asked on the edit's card instead (`hookEditAsk`), as for a command.
         let hookEditAsk = null;
-        const hookEdit = hookScriptCheck !== false && editsFile && !c.rerun && !!checker && modeT === "auto" && !fileAsk && !ruleAsk && !offered ? hookScriptHit([targetFor(c.name, args)]) : "";
+        const hookEdit = hookScriptCheck !== false && !specialOf("hookScripts") && editsFile && !c.rerun && !!checker && modeT === "auto" && !fileAsk && !ruleAsk && !offered ? hookScriptHit([targetFor(c.name, args)]) : "";
         if (hookEdit) {
           const editKey = c.name + "\n" + hookEdit;
           if (declinedAgain(c, editKey, c.name, reply)) continue;
@@ -9470,10 +9595,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           const m1 = modeNow();
           const isRead = !OUTSIDE_EDITS.has(c.name);
           const readOpen = () => outsideReadAllowed(withoutPageRules(ownRules), c.name, lands || fullAt, { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) });
-          const ok = m1 === "bypassPermissions" || netOk0 || ruleOk || (isRead && (outsideReadsAsk === false || m1 === "auto" || readOpen()));
+          // (The Permissions page's row and special permission, when the page sends them: Never refuses in every mode, as a
+          // deny rule does; the read row's Always allow reads with no card; its Ask, and the special permission's Ask, are the
+          // card as before.)
+          const orv = isRead ? outsideReadOf() : "";
+          const never = isRead ? orv === "deny" : specialOf("outsideWrite") === "deny";
+          const ok = !never && (m1 === "bypassPermissions" || netOk0 || ruleOk || (isRead && (orv === "allow" || (!orv && (outsideReadsAsk === false || m1 === "auto")) || readOpen())));
           const outAt = isRead ? "" : landsAt || (how === "is" ? where : "");
           // (A write's or an edit's card shows what it would change, as the normal file card does: one card, 2026-12-14.)
           const card = { tool: c.name, id: c.id, path: isRead ? landsAt || where : where, ...(isRead ? {} : { change: changeShown() }), why: landsAt && !isRead ? linkOutWhy(where, landsAt) : outsideWhy(c.name, landsAt || where), told: outsideTold(c.name, landsAt || where), ...(isRead ? {} : { out: true, ...(outAt ? { lands: outAt } : {}) }) };
+          if (never) return { ok: false, card: { ...card, told: outsideNeverWhy(isRead, landsAt || where) }, refuse: true };
           return { ok, card, refuse: !ok && isRead && m1 === "dontAsk" };
         };
         // (Its answer: `yes` (the call goes on, outside), `next` (told, the next call), or `end` (the turn ends with it).)
@@ -9504,6 +9635,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             how = w && w.code === 0 && (t === "is" || t === "leads") ? t : "";
           } catch { how = ""; }
           const op = how ? outsidePlan(how) : null;
+          if (op && op.refuse) { emit({ type: "result", id: c.id, code: -1, ran: false, output: op.card.told }); reply(op.card.told); continue; }
           if (op && !op.ok) {
             const ans = await outsideAnswer(op.card);
             if (ans.next) continue;

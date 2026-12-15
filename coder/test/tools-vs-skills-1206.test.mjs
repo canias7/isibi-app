@@ -27,12 +27,14 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 // THE AUDIT: each row the Tools page shows, and the local agent's tool it stands for.
 const ROW_TOOL = {
-  read: "read", write: "write", edit: "edit", notebookedit: "notebook_edit", grep: "grep", glob: "glob", lsp: "lsp",
-  bash: "bash", powershell: "powershell", monitor: "monitor", taskstop: "stop_job",
+  // (2026-12-15, the Permissions page: Grep and Glob are automatic, Bash and PowerShell have their own command rows, and
+  // plan approval has no row, so those are not tool rows.)
+  read: "read", write: "write", edit: "edit", notebookedit: "notebook_edit", lsp: "lsp",
+  monitor: "monitor", taskstop: "stop_job",
   webfetch: "web_fetch", websearch: "web_search", browser: "navigate",
   workflow: "workflow", sendmessage: "send_message",
   artifact: "artifact", pushnotification: "notify", enterworktree: "enter_worktree", exitworktree: "exit_worktree",
-  skill: "skill", "task-list": "task_create", "plan-mode": "enter_plan_mode",
+  skill: "skill", "task-list": "task_create",
   reportfindings: "report_findings", sendfeedback: "send_feedback",
   // (Added 2026-12-06, the owner: every tool a local chat really offers gets its own row.)
   "browser-read": "get_page_text", "browser-plan": "update_plan", "browser-gif": "gif_creator", listagents: "list_agents",
@@ -85,7 +87,8 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
   assert.deepEqual([...s.rules], ["Skill"]);
   assert.equal(s.def, "allow");
   // A saved choice on a hidden or GitHub row is kept as it was (nothing dropped).
-  assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask" });
+  // (Since 2026-12-15 saved choices are moved to the two lists, v 2: the Auto list starts from them, Ask as Always allow.)
+  assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask", "auto:skill": "allow", "auto:save-skill": "deny", v: 2 });
   assert.equal(TOOL_ROWS.length, 59);
   assert.equal(SHOWN_TOOL_ROWS.find((r) => r.id === "skill").group, "Loading skills");
   assert.ok(!SHOWN_TOOL_GROUPS.includes("Skills"));
@@ -101,7 +104,8 @@ test("every tool a local chat offers has a row, except the helper-only hand-off;
 test("no vendor name in the two pages' new lines", () => {
   const a = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const b = readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
-  assert.ok(a.includes("Actions Coder can take. Choose what it asks before using each."));
+  // (The Permissions page of 2026-12-15: each list says what its choices do.)
+  assert.ok(a.includes("Your Manual list. Always allow: runs with no card. Ask: Coder asks you first. Never: Coder can’t use it."));
   assert.ok(b.includes("Recipes Coder follows. Type / and a skill’s name to run one."));
   const s = SHOWN_TOOL_ROWS.find((r) => r.id === "skill");
   assert.doesNotMatch(s.line + s.tip, /claude|anthropic/i);
@@ -173,12 +177,13 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
       await page.evaluate((x) => document.querySelector(".cd-tools [data-tool='" + x + "']").scrollIntoView({ block: "center" }), id);
       await shot(page, name);
     }
-    assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
-    assert.equal(await page.textContent(".cd-tools .cd-tl-lede"), "Actions Coder can take. Choose what it asks before using each.");
-    assert.ok(await page.$eval(".cd-tools .cd-sure-title + .cd-tl-lede", () => true), "right under the title");
-    const ids = await page.$$eval(".cd-tools .cd-tl-row", (x) => x.map((y) => y.dataset.tool));
+    // (2026-12-15: the Tools section of the Permissions page, its line right under its title.)
+    assert.equal(await page.textContent("#cdPm-tools .cd-pm-h"), "Tools");
+    assert.equal(await page.textContent("#cdPm-tools .cd-pm-lede"), "Your Manual list. Always allow: runs with no card. Ask: Coder asks you first. Never: Coder can’t use it.");
+    assert.ok(await page.$eval("#cdPm-tools .cd-pm-h + .cd-pm-lede", () => true), "right under the title");
+    const ids = await page.$$eval("#cdPm-tools .cd-tl-row", (x) => x.map((y) => y.dataset.tool));
     assert.deepEqual(ids.slice().sort(), Object.keys(ROW_TOOL).sort());
-    const text = await page.textContent(".cd-tools");
+    const text = await page.textContent("#cdPm-tools");
     for (const w of ["Push branch", "pull request", "Auto-fix", "Install plugin", "Save skill", "Connector tools", "/batch", "/simplify"]) assert.ok(!text.includes(w), "not on the Tools page: " + w);
     assert.equal(await page.textContent("[data-tool='skill'] small"), "The tool that loads a skill");
     await page.hover("[data-tool='skill'] .cd-ti");

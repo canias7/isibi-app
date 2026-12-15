@@ -22,7 +22,7 @@ test("NE1 the tool is not offered, nor on the Tools page; a call to it is refuse
   assert.ok(!ev.some((e) => e.type === "ended"));
   assert.equal(s.seen.length, 2, "Coder was asked again after the refused call");
   assert.ok(!TOOL_ROWS.some((x) => x.id === "endconversation"));
-  assert.deepEqual(cleanToolChoices({ endconversation: "deny" }), {});
+  assert.deepEqual(cleanToolChoices({ endconversation: "deny" }), { v: 2 }, "no row for it (the saved choices are v 2 since 2026-12-15)");
 });
 
 test("NE2 an old chat saved as ended is not locked: the mark is dropped on the next save, and the page and Worker never refuse for it", async () => {

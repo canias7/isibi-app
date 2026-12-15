@@ -17,6 +17,19 @@
 
 export const SCHED_TASK_TOOL_NAMES = Object.freeze(["list_scheduled_tasks", "create_scheduled_task", "update_scheduled_task"]);
 
+// A TASK'S MODE FROM THE CHAT (the owner, 2026-12-15): Coder may set a new task's mode to Manual, Plan or Auto, never Bypass.
+// Left out, the task runs in Manual, as before. The approval card shows it ("mode: Auto") and the owner can change it before
+// Create. The names the tool takes → the mode the Schedule page keeps ('default' is Manual).
+export const SCHED_TASK_MODES = Object.freeze({ manual: "default", plan: "plan", auto: "auto" });
+export const SCHED_MODE_NAME = Object.freeze({ default: "Manual", plan: "Plan", auto: "Auto" });
+export const SCHED_MODE_WHY = "mode is manual, plan or auto (a scheduled task never runs in Bypass permissions).";
+/** A create call's mode: 'default' | 'plan' | 'auto' ('default' when none is given), or null for one that is not allowed. */
+export function schedTaskMode(v) {
+  if (v === undefined || v === null || String(v).trim() === "") return "default";
+  const k = String(v).trim().toLowerCase();
+  return Object.hasOwn(SCHED_TASK_MODES, k) ? SCHED_TASK_MODES[k] : k === "default" ? "default" : null;
+}
+
 const WHERE = "The Schedule page's tasks on this computer: each run starts a NEW chat in the task's folder, with the task's instructions, while the desktop app is open and the computer is awake (a run missed while it was closed or asleep is caught up once, at the next start or wake). They are not this chat's own timers (cron_create).";
 const WHEN = {
   cronExpression: { type: "string", description: "A recurring schedule: a standard 5-field cron (minute hour day-of-month month day-of-week) in the owner's local time, numbers only (Sunday is 0), e.g. \"0 9 * * 1-5\" for 9:00 every weekday. No once-an-hour limit. Each run starts a few minutes after its time, always by the same amount for a task." },
@@ -37,6 +50,7 @@ export const CREATE_SCHEDULED_TASK_TOOL = Object.freeze({ type: "function", func
     ...WHEN,
     folder: { type: "string", description: "The folder each run works in: a folder the owner trusts. Leave it out for this chat's folder." },
     worktree: { type: "boolean", description: "true: each run works in its own isolated Git worktree of the folder (the folder must be a Git repository). Default false: runs work in the folder as it is, uncommitted changes included." },
+    mode: { type: "string", enum: ["manual", "plan", "auto"], description: "How each run works. manual (the default): asks before each action the owner's Permissions page sets to Ask, and nobody is there when a task runs, so an unanswered card stops the run. plan: only looks and makes a plan. auto: works on its own; the safety checker stops risky actions. The owner sees it on the approval card and may change it." },
   }, required: ["taskId", "prompt"] },
 } });
 export const UPDATE_SCHEDULED_TASK_TOOL = Object.freeze({ type: "function", function: {
@@ -58,7 +72,7 @@ const oneLine = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n
 /** The Tools page Ask card's line, in plain words. */
 export const SCHED_TASK_ASK_WHAT = Object.freeze({
   list_scheduled_tasks: () => "See your scheduled tasks",
-  create_scheduled_task: (a) => "Create the scheduled task “" + oneLine(a.taskId, 60) + "”" + (oneLine(a.fireAt, 40) ? ", once at " + oneLine(a.fireAt, 40) : oneLine(a.cronExpression, 60) ? ", on " + oneLine(a.cronExpression, 60) : ", run by hand") + (oneLine(a.prompt, 120) ? ": " + oneLine(a.prompt, 120) : ""),
+  create_scheduled_task: (a) => "Create the scheduled task “" + oneLine(a.taskId, 60) + "”" + (oneLine(a.fireAt, 40) ? ", once at " + oneLine(a.fireAt, 40) : oneLine(a.cronExpression, 60) ? ", on " + oneLine(a.cronExpression, 60) : ", run by hand") + (oneLine(a.prompt, 120) ? ": " + oneLine(a.prompt, 120) : "") + " · mode: " + (SCHED_MODE_NAME[schedTaskMode(a.mode)] || "Manual"),
   update_scheduled_task: (a) => (a.enabled === false && Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled").length === 0 ? "Pause" : a.enabled === true && Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled").length === 0 ? "Resume" : "Change") + " the scheduled task “" + oneLine(a.taskId, 60) + "”",
 });
 /** The step's verb in the chat. */
@@ -67,7 +81,7 @@ export const schedTaskVerb = (name, a = {}) => (name === "list_scheduled_tasks" 
 /** What the call sends to the desktop app: only the arguments these tools have. */
 export function schedTaskArgs(name, a) {
   const x = a && typeof a === "object" && !Array.isArray(a) ? a : {};
-  const keep = name === "create_scheduled_task" ? ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree"] : name === "update_scheduled_task" ? ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree", "enabled"] : [];
+  const keep = name === "create_scheduled_task" ? ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree", "mode"] : name === "update_scheduled_task" ? ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree", "enabled"] : [];
   const out = {};
   for (const k of keep) if (x[k] !== undefined && x[k] !== null) out[k] = typeof x[k] === "string" ? x[k].slice(0, 20_001) : x[k];
   return out;
@@ -81,6 +95,7 @@ export async function schedTaskCall(name, args, sched) {
   if (!SCHED_TASK_TOOL_NAMES.includes(name)) return { text: "error: unknown tool " + name, failed: true };
   if (typeof sched !== "function") return { text: "error: scheduled tasks are kept by the desktop app, so " + name + " works only in a local chat on this computer; nothing was done", failed: true };
   const op = name === "list_scheduled_tasks" ? "list" : name === "create_scheduled_task" ? "create" : "update";
+  if (op === "create" && schedTaskMode(args && args.mode) === null) return { text: "error: " + SCHED_MODE_WHY + " Nothing was changed.", failed: true };
   let r = null;
   try { r = await sched(op, schedTaskArgs(name, args)); } catch { r = null; }
   if (!r || typeof r !== "object") return { text: "Not done: the desktop app did not answer.", failed: true };

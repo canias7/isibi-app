@@ -146,8 +146,9 @@ test("EC4 browser: the card has only Yes and \"No, and tell Coder what to do dif
     await p.keyboard.press("Enter");
     await turnsDone(p, 1);
     assert.deepEqual(await answers(p), [["yes", ""]]);
-    await curIs(p, "default");
-    assert.equal(await segs(p), "Auto|default");
+    // (A new chat starts in Auto, the owner 2026-12-15; before, "Auto" was the name of the 'default' mode.)
+    await curIs(p, "auto");
+    assert.equal(await segs(p), "Auto|auto");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -168,7 +169,7 @@ test("EC5 browser: Esc opens \"tell Coder what to do differently\"; Enter sends 
     await p.keyboard.press("Enter");
     await turnsDone(p, 1);
     assert.deepEqual(await answers(p), [["no", "use tax.js instead"]]);
-    await curIs(p, "default");
+    await curIs(p, "auto");
     await sendText(p, "edit it again");
     await p.locator(".cd-pl.is-live").waitFor({ timeout: 15000 });
     await p.click('.cd-pl.is-live [data-perm-choice="no"]');

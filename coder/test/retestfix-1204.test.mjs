@@ -270,6 +270,9 @@ test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window 
   try {
     const { p, errors, saved, chats } = await site(browser, { runner: R.runner, scale: SCALE });
     await first(p);
+    // (The chat is put in Manual first: since 2026-12-15 a chat starts in Auto, where the write would not ask.)
+    await p.click("#cdPlanSw"); await p.click('[data-mdd="cdPlanSw"][data-sw="default"]');
+    await p.waitForFunction(() => document.querySelector("#cdPlanSw").dataset.cur === "default");
     await send(p, "Write the notes file");
     await p.waitForSelector(".cd-pl.is-live [data-perm-choice=yes]", { timeout: 20000 });
     assert.match(await p.textContent(".cd-pl.is-live"), /Waiting for your approval/);

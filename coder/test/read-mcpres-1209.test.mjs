@@ -112,10 +112,10 @@ test("RD6 the network setting: saved, checked, and given to Coder's machine", ()
   assert.equal(ROUTES.machinePrefs({}).netReads, undefined);
   assert.equal(SRV.prefsIn({ netReads: "allow" }).netReads, "allow");
   assert.equal(SRV.prefsIn({}).netReads, undefined);
-  assert.match(PAGE, /id="cdSetNetReads"/);
-  assert.match(PAGE, /Reading from network drives/);
-  assert.match(PAGE, /\['ask', 'Ask \(default\)'\], \['allow', 'Always allow'\]/);
-  assert.match(PAGE, /save\('netReads', e\.currentTarget\.value\)/);
+  // (2026-12-15: the choice moved from Settings, General to the Permissions page's Folders, Ask or Always allow.)
+  assert.match(PAGE, /data-pm-row="netReads"/);
+  assert.match(PAGE, /prefSelHTML\('netReads', 'Reading from network drives', \['ask', 'allow'\]/);
+  assert.match(PAGE, /if \(k === 'netReads'\) return savePref\('netReads', v,/);
 });
 
 test("RD7 a PDF pages list such as 6,9 is refused; one failed read in a batch leaves the others", async () => {

@@ -120,7 +120,7 @@ test("AU6 Manual and Plan: no checker call for a helper (Plan's behaviour unchan
   }
 });
 
-test("AU7 the page (2026-12-11): the dropdown offers Plan and Auto, no Manual, and Ctrl/Cmd+Shift+M switches them", () => {
+test("AU7 the page (2026-12-15, Manual back): the dropdown offers Manual, Plan and Auto, and Ctrl/Cmd+Shift+M switches them", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(js, /setChatMode\(isLocalChat\(\) \? nextLocalMode\(chatMode\(\)\)/);
   assert.equal(/Claude|Anthropic/.test(js), false, "no vendor names on the page");
@@ -209,35 +209,43 @@ const shot = async (p, name, sel) => { if (!SHOTS) return; const el = sel ? awai
 const label = (p) => p.evaluate(() => document.querySelector("#cdPlanSw span").textContent.trim());
 const pick = async (p, m) => { await p.click("#cdPlanSw"); await p.click('[data-mdd="cdPlanSw"][data-sw="' + m + '"]'); };
 
-test("AU8 browser (2026-12-11): the dropdown shows Auto; Plan and Auto pick the mode, Ctrl+Shift+M switches, and Auto is sent as the Tools-page mode", skip, async () => {
+// (MANUAL IS BACK, the owner 2026-12-15: the menu is Manual, Plan and Auto; Auto is sent as 'auto' and Manual as 'default'.
+// Was: Plan and Auto only, Auto sent as 'default'. test/permissions-1215.test.mjs has the Permissions page.)
+test("AU8 browser (2026-12-15): the dropdown shows Auto; Manual, Plan and Auto pick the mode, Ctrl+Shift+M goes Manual, Plan, Auto", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     assert.equal(await label(p), "Auto");
     await p.click("#cdPlanSw");
     const rows = await p.evaluate(() => [...document.querySelectorAll('[data-mdd="cdPlanSw"]')].map((r) => r.textContent.trim()));
-    assert.equal(rows.length, 2);
-    assert.match(rows[0], /^Plan/); assert.match(rows[1], /^AutoWorks on its own, following your Permissions page/);
-    assert.ok(!rows.some((r) => /Manual/.test(r)));
+    assert.equal(rows.length, 3);
+    assert.match(rows[0], /^ManualAsks before each action your Permissions page sets to Ask/); assert.match(rows[1], /^Plan/); assert.match(rows[2], /^AutoWorks on its own; the safety checker stops risky actions/);
+    await shot(p, "mode-menu-light.png");
     await p.click('[data-mdd="cdPlanSw"][data-sw="plan"]'); await curIs(p, "plan");
     await sendText(p, "look around");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."), null, { timeout: 15000 });
     await p.focus("#cdIn");
-    await p.keyboard.press("Control+Shift+M"); await curIs(p, "default");
+    await p.keyboard.press("Control+Shift+M"); await curIs(p, "auto");
     await sendText(p, "go on");
     await p.waitForFunction(() => window.__calls.filter((c) => c[1] === "/turn").length === 2, null, { timeout: 15000 });
-    assert.deepEqual(await turnModes(p), ["plan", "default"]);
+    assert.deepEqual(await turnModes(p), ["plan", "auto"]);
+    await p.keyboard.press("Control+Shift+M"); await curIs(p, "default");
+    assert.equal(await label(p), "Manual");
     await pick(p, "plan"); await curIs(p, "plan");
+    await pick(p, "auto"); await curIs(p, "auto");
     await pick(p, "default"); await curIs(p, "default");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("AU9 browser: with auto mode off in Settings the dropdown still offers Plan and Auto", skip, async () => {
+test("AU9 browser: with auto mode off in Settings the dropdown offers Manual and Plan, and a chat starts in Manual", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { autoOff: true });
-    assert.equal(await label(p), "Auto");
+    assert.equal(await label(p), "Manual");
+    await p.click("#cdPlanSw");
+    assert.equal(await p.$('[data-mdd="cdPlanSw"][data-sw="auto"]'), null);
+    await p.click("#cdPlanSw");
     await p.focus("#cdIn");
     await p.keyboard.press("Control+Shift+M"); await curIs(p, "plan");
     await p.keyboard.press("Control+Shift+M"); await curIs(p, "default");

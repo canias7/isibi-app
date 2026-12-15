@@ -52,7 +52,8 @@ test("TN2 in the browser: no numbers under any row; Browser rows list their tool
     assert.equal(await page.$$eval(".cd-tl-size", (x) => x.length), 0);
     const names = await browserRow.locator(".cd-tl-names").textContent();
     assert.match(names, /navigate/); assert.doesNotMatch(names, /\d/);
-    assert.equal(await page.$$eval(".cd-tl-row", (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector("select") || r.querySelector("[data-search-sw]") || r.querySelector(".cd-tl-locked")) && r.querySelector("small"))), true);
+    // (The tool rows: the Permissions page of 2026-12-15 also has command, folder and connector rows below them.)
+    assert.equal(await page.$$eval("#cdPm-tools .cd-tl-row", (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector("select") || r.querySelector("[data-search-sw]") || r.querySelector(".cd-tl-locked")) && r.querySelector("small"))), true);
     assert.equal(await page.$$eval('.cd-tl-row[data-tool="read"] .cd-tl-names', (x) => x.length), 0, "a one-tool row lists nothing");
     // (Agent: no row since 2026-12-11, always allowed.)
     assert.equal(await page.$$eval('.cd-tl-row[data-tool="agent"]', (x) => x.length), 0);
@@ -62,8 +63,9 @@ test("TN2 in the browser: no numbers under any row; Browser rows list their tool
 });
 
 test("TN3 Agent is always allowed (2026-12-11): a saved Never or Ask reads as Always allow; a written deny rule still blocks it", () => {
-  assert.deepEqual(cleanToolChoices({ agent: "deny", write: "deny" }), { agent: "allow", write: "deny" });
-  assert.deepEqual(cleanToolChoices({ agent: "ask" }), { agent: "allow" });
+  // (Since 2026-12-15 saved choices are moved to the two lists, v 2; Agent has none in the Auto list either.)
+  assert.deepEqual(cleanToolChoices({ agent: "deny", write: "deny" }), { agent: "allow", write: "deny", "auto:write": "deny", v: 2 });
+  assert.deepEqual(cleanToolChoices({ agent: "ask" }), { agent: "allow", v: 2 });
   assert.match(changeToolChoice({}, "agent", "ask").error, /always allowed/);
   assert.ok(!SHOWN_TOOL_ROWS.some((r) => r.id === "agent"), "no Agent row on the Tools page");
   const r = applyToolChoices({}, { agent: "deny" });

@@ -9,7 +9,9 @@ test("TS-SIZE the sizes file is up to date and each Tools page row gets its size
   assert.equal(readFileSync(new URL("../container/coder-toolsizes.mjs", import.meta.url), "utf8"), before, "run node make-tool-sizes.mjs");
   const R = await import("../src/coder-routes.mjs");
   const { SHOWN_TOOL_ROWS } = await import("../container/coder-toolchoices.mjs");
-  const bash = R.rowSize(SHOWN_TOOL_ROWS.find((r) => r.id === "bash"));
+  const { TOOL_ROWS } = await import("../container/coder-toolchoices.mjs");
+  // (Bash's row is set by its command rows since 2026-12-15, so it is hidden from the tool list; its size is still known.)
+  const bash = R.rowSize(TOOL_ROWS.find((r) => r.id === "bash"));
   assert.equal(bash.tools.length, 1); assert.ok(bash.tools[0].instructions > 500 && bash.tools[0].input > 100);
   const tasks = R.rowSize(SHOWN_TOOL_ROWS.find((r) => r.id === "task-list"));
   assert.ok(tasks.tools.length >= 4, "per tool: " + tasks.tools.map((t) => t.name).join(","));

@@ -2383,5 +2383,6 @@ test("docs page says which steps Auto's second AI checks, not 'each step'", asyn
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../public/docs.html", import.meta.url), "utf8");
   assert.ok(!html.includes("a second AI checks each step before it runs"));
-  assert.ok(html.includes("A second AI checks each command, web fetch and web search before it runs; file changes, and steps your own allow rules or hooks approve, skip that check."));
+  // (The Permissions page, 2026-12-15: the checker's own name, the read-only list and the "Check every Always allow command" switch.)
+  assert.ok(html.includes("It checks each command, web fetch and web search before it runs; file changes, commands that only look, and steps your hooks approve skip that check, and so do steps your own allow rules approve when <b>Check every Always allow command</b> is off."));
 });

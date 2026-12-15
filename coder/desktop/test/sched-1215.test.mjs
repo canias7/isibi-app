@@ -31,6 +31,11 @@ test("SD1 a chat creates tasks: a cron with no once-an-hour limit, one run at a 
     assert.match(a.text, /^Created the scheduled task check-often\. check-often: Look at the logs\. · cron \*\/15 \* \* \* \* \(local time\) · active · next run /);
     const t = x.s.get("check-often");
     assert.equal(t.folder, x.plain); assert.equal(t.mode, "default"); assert.equal(t.byChat, true); assert.equal(t.worktree, false);
+    // (A TASK'S MODE FROM THE CHAT, the owner 2026-12-15: Manual (none given), Plan or Auto; never Bypass.)
+    assert.equal(x.s.fromChat({ op: "create", folder: x.plain, args: { taskId: "auto-one", prompt: "p", mode: "auto" } }).task.mode, "auto");
+    assert.equal(x.s.fromChat({ op: "create", folder: x.plain, args: { taskId: "plan-one", prompt: "p", mode: "plan" } }).task.mode, "plan");
+    assert.match(x.s.fromChat({ op: "create", folder: x.plain, args: { taskId: "bp-one", prompt: "p", mode: "bypassPermissions" } }).error, /never runs in Bypass permissions/);
+    assert.equal(x.s.get("bp-one"), null);
     // (The page's own form keeps its limit.)
     assert.match(x.s.create({ name: "form", prompt: "p", folder: x.plain, schedule: { kind: "custom", cron: "*/15 * * * *" } }).error, /once an hour/);
     const at = new Date(2026, 11, 15, 15, 0).getTime();
@@ -105,7 +110,8 @@ test("SD4 the Worktree switch: only a Git repository; an edit that doesn't name 
   } finally { x.done(); }
 });
 
-test("SD5 Always allowed: a run's saved approvals are kept with its task, handed to its later runs, and removed one by one", () => {
+// (BY FOLDER since 2026-12-15, the owner: every task in the folder shares the list; SD5b.)
+test("SD5 Always allowed: a run's saved approvals are kept for its folder, handed to its later runs, and removed one by one", () => {
   const x = setup();
   try {
     x.s.create({ name: "ap", prompt: "p", folder: x.plain, schedule: { kind: "manual" } });
@@ -121,9 +127,10 @@ test("SD5 Always allowed: a run's saved approvals are kept with its task, handed
     x.s.ended(x.runs[0].id);
     assert.equal(x.s.revoke("ap", "Edit").ok, true);
     assert.deepEqual(x.s.get("ap").allowed, ["Bash(npm test)"]);
-    assert.match(x.s.revoke("ap", "Edit").error, /not saved/);
-    // (Kept on disk.)
-    assert.deepEqual(JSON.parse(readFileSync(join(x.d, "t.json"), "utf8")).tasks[0].allowed, ["Bash(npm test)"]);
+    assert.match(x.s.revoke("ap", "Edit").error, /not saved for this folder/);
+    // (Kept on disk, by folder.)
+    const disk = JSON.parse(readFileSync(join(x.d, "t.json"), "utf8"));
+    assert.deepEqual(disk.allowedBy[x.plain], ["Bash(npm test)"]); assert.equal("allowed" in disk.tasks[0], false);
     for (let i = 0; i < S.ALLOWED_MAX; i++) x.s.allow("ap", "Bash(x" + i + ")");
     assert.match(x.s.allow("ap", "Bash(one more)").error, /saved approvals already/);
     assert.equal(S.cleanRule(" Read "), "Read"); assert.equal(S.cleanRule(5), "");
@@ -132,7 +139,41 @@ test("SD5 Always allowed: a run's saved approvals are kept with its task, handed
 
 test("SD6 a run for someone else's GitHub event gets none of the task's approvals", () => {
   const sc = read("scheduled.js");
-  assert.match(sc, /allowed: !stranger && Array\.isArray\(t\.allowed\) \? t\.allowed\.slice\(\) : \[\]/);
+  assert.match(sc, /allowed: !stranger \? allowedOf\(t\)\.slice\(\) : \[\]/);
+});
+
+test("SD5b by folder: two tasks in one folder share the list (either page adds or removes); a task elsewhere has its own; old per-task lists move to their folder", () => {
+  const x = setup();
+  try {
+    x.s.create({ name: "one", prompt: "p", folder: x.plain, schedule: { kind: "manual" } });
+    x.s.create({ name: "two", prompt: "q", folder: x.plain, schedule: { kind: "manual" } });
+    x.s.create({ name: "three", prompt: "r", folder: x.repo, schedule: { kind: "manual" } });
+    x.s.allow("one", "Bash(npm test)");
+    assert.deepEqual(x.s.get("two").allowed, ["Bash(npm test)"], "shared by the folder");
+    assert.equal(x.s.get("two").allowedFolder, x.plain);
+    assert.deepEqual(x.s.get("three").allowed, []);
+    x.s.runNow("two");
+    assert.deepEqual(x.runs[0].allowed, ["Bash(npm test)"]);
+    assert.equal(x.s.revoke("two", "Bash(npm test)").ok, true);
+    assert.deepEqual(x.s.get("one").allowed, []);
+  } finally { x.done(); }
+  // An old file: each task's own list goes to its folder's, once, and is saved that way.
+  const y = setup();
+  try {
+    writeFileSync(join(y.d, "t2.json"), JSON.stringify({ tasks: [
+      { name: "a", folder: y.plain, schedule: { kind: "manual" }, mode: "default", enabled: true, allowed: ["Edit", "Bash(npm test)"] },
+      { name: "b", folder: y.plain, schedule: { kind: "manual" }, mode: "default", enabled: true, allowed: ["Bash(npm test)", "Write"] },
+      { name: "c", folder: y.repo, schedule: { kind: "manual" }, mode: "default", enabled: true, allowed: ["Read"] },
+      { name: "d", folder: "__proto__", schedule: { kind: "manual" }, mode: "default", enabled: true, allowed: ["Edit"] },
+    ] }));
+    const s2 = S.makeScheduled({ dataFile: join(y.d, "t2.json"), home: join(y.d, "h2"), isTrusted: () => true, deliver: () => true });
+    assert.deepEqual(s2.get("b").allowed, ["Edit", "Bash(npm test)", "Write"]);
+    assert.deepEqual(s2.get("c").allowed, ["Read"]);
+    assert.deepEqual(s2.get("d").allowed, ["Edit"], "any folder text is a plain key");
+    const disk = JSON.parse(readFileSync(join(y.d, "t2.json"), "utf8"));
+    assert.deepEqual(disk.allowedBy[y.plain], ["Edit", "Bash(npm test)", "Write"]);
+    assert.ok(disk.tasks.every((t) => !("allowed" in t)));
+  } finally { y.done(); }
 });
 
 test("SD7 Include completed: a one-time task that already ran is marked completed (the page hides it unless asked)", () => {

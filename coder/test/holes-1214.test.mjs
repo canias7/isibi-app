@@ -16,13 +16,15 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bashDecision, psDecision, changePaths, readCommand, setsHome, VAR_UNCHECKED, TILDE_WHY, needsWhy, sensitiveWhy } from "../container/coder-perms.mjs";
-import { applyToolChoices, startingChoices } from "../container/coder-toolchoices.mjs";
+import { applyToolChoices, startingChoices, migrateChoices } from "../container/coder-toolchoices.mjs";
 import { commandAsk } from "../container/coder-agent.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { fakeParse } from "./ps-fake.mjs";
 
 const H = "/home/ana", P = "/work/proj";
-const PAGE_ALLOW = applyToolChoices({ allow: [] }, { bash: "allow" }, { starting: true });
+// (The old Bash row on Always allow, as the Permissions page moves it, 2026-12-15, with its "mkdir, cp, mv" row on Always allow
+// too: that row stays at Ask when moved, mv-asks-1214. These tests are about where a command writes, not about that row.)
+const PAGE_ALLOW = applyToolChoices({ allow: [] }, { bash: "allow", "cmd:bash:files": "allow" }, { starting: true });
 const PAGE_ASK = applyToolChoices({ allow: [] }, {}, { starting: true });
 const ctx = (mode = "default", rules = PAGE_ALLOW, cwd = P) => ({ cwd, workdirs: [cwd], home: H, isProtected: () => "", mode, rules });
 const decide = (cmd, o = ctx()) => { const d = bashDecision(cmd, o); return { verdict: d.verdict, why: String(d.why || "") }; };
@@ -65,6 +67,7 @@ test("H2 hole 1: a read outside after a folder change asks, a cd out of the fold
   assert.deepEqual(bashDecision("cd /etc", ctx()).suggest, ["Read(//etc/**)"]);
 });
 
+const RISKY = new Set(["chown", "chgrp", "dd"]);
 test("H3 hole 2: commands that change files but are none of Accept edits' own ask for a path outside", () => {
   const cases = [
     ["chmod 777 /outside/x", "chmod", "/outside/x"], ["chmod +x ~/x", "chmod", H + "/x"], ["chmod 777 /work/proj/../x", "chmod", "/work/x"],
@@ -81,13 +84,16 @@ test("H3 hole 2: commands that change files but are none of Accept edits' own as
   for (const [mode, rules] of MODES) for (const [cmd, prog, path] of cases) {
     const d = decide(cmd, ctx(mode, rules));
     assert.equal(d.verdict, "ask", `${mode}: ${cmd}`);
-    if (mode !== "plan") assert.equal(d.why, OUT(prog + " in", path), `${mode}: ${cmd}`);
+    // (chown, chgrp and dd are risky rows on the Permissions page since 2026-12-15, Ask or Never: their row's ask comes first.)
+    if (mode !== "plan") assert.equal(d.why, RISKY.has(prog) ? "Permission rule Bash(" + prog + " *) requires confirmation for this command." : OUT(prog + " in", path), `${mode}: ${cmd}`);
   }
   // The ones that asked already still do (tee, sed -i, > and >>).
   for (const cmd of ["tee /outside/x < a.txt", "sed -i s/a/b/ /outside/x", "echo x > /outside/x", "echo x >> /outside/x"]) assert.equal(decide(cmd).verdict, "ask", cmd);
   // A variable target can't be placed: asked.
   assert.equal(decide("chmod +x $F").verdict, "ask");
-  assert.equal(decide("dd if=a of=$OUT").why, VAR_UNCHECKED);
+  // (dd's risky row asks first since 2026-12-15; a target it can't place still asks with chmod.)
+  assert.equal(decide("dd if=a of=$OUT").why, "Permission rule Bash(dd *) requires confirmation for this command.");
+  assert.equal(decide("truncate -s 0 $OUT").why, VAR_UNCHECKED);
   // An Edit rule the owner wrote for the place still opens it, as for touch and cp.
   const R = { ...PAGE_ALLOW, allow: [...PAGE_ALLOW.allow, "Edit(//outside/**)"] };
   assert.equal(decide("chmod 777 /outside/x", ctx("default", R)).verdict, "allow");
@@ -129,11 +135,13 @@ test("H5 changePaths: what each command may change, its link's own place for ln 
 
 test("H6 inside the folder nothing new asks: Always allow and Accept edits run these as before", () => {
   const inside = ["touch a.txt", "touch -- a.txt", "touch src/*.js", "touch -d 2020-01-01 a.txt", "touch /work/proj/x", "cp a b", "cp -r src dst", "cp --parents src/x.js docs/", "mkdir -p a/b", "rm -rf build", "rm build/*.o",
-    "chmod +x ./run.sh", "chmod 755 run.sh", "chmod -x run.sh", "chmod -R u+w src", "chmod +x /work/proj/run.sh", "chown -R me .", "ln -s src dst", "ln -s ../lib/x.js lib2/x.js", "ln -sfn ../x y", "ln -s /usr/bin/python3 py",
-    "truncate -s 0 log.txt", "install -m 755 a b", "install -d build/bin", "rsync -a src/ dst/", "tee out.txt < a.txt", "dd if=/dev/zero of=img bs=1M count=1", "sed -i s/a/b/ a.txt", "sed -i '/^#/d' a.txt",
+    "chmod +x ./run.sh", "chmod 755 run.sh", "chmod -x run.sh", "chmod -R u+w src", "chmod +x /work/proj/run.sh", "ln -s src dst", "ln -s ../lib/x.js lib2/x.js", "ln -sfn ../x y", "ln -s /usr/bin/python3 py",
+    "truncate -s 0 log.txt", "install -m 755 a b", "install -d build/bin", "rsync -a src/ dst/", "tee out.txt < a.txt", "sed -i s/a/b/ a.txt", "sed -i '/^#/d' a.txt",
     "echo x > out.txt", "tar -xf a.tar -C out", "tar -czf out.tgz src", "unzip a.zip -d out", "curl -o out.html http://example.com", "curl -sSLo out.txt http://example.com", "curl -O http://example.com/x",
     "env -C sub touch x", "env -C sub cat a", "cd sub && ls", "npm test", "cat a.txt", "ls", "git status"];
   for (const mode of ["default", "acceptEdits"]) for (const cmd of inside) assert.deepEqual(decide(cmd, ctx(mode, PAGE_ALLOW)), { verdict: "allow", why: "" }, `${mode}: ${cmd}`);
+  // (chown and dd, risky rows since 2026-12-15, ask even inside the folder: their row says so.)
+  for (const [cmd, prog] of [["chown -R me .", "chown"], ["dd if=/dev/zero of=img bs=1M count=1", "dd"]]) assert.equal(decide(cmd, ctx("default", PAGE_ALLOW)).why, "Permission rule Bash(" + prog + " *) requires confirmation for this command.", cmd);
   // With Bash on Ask the page still asks for each (no change: Always allow is what lets them run).
   for (const cmd of ["touch a.txt", "chmod +x ./run.sh", "ln -s src dst"]) assert.equal(decide(cmd, ctx("default", PAGE_ASK)).verdict, "ask", cmd);
   // A folder under home: ~ paths inside it run.
@@ -163,7 +171,7 @@ test("H7 hole 4: commandAsk finds a sensitive file however a command writes it",
 
 // ── POWERSHELL ───────────────────────────────────────────────────────────────
 const ROOT = "/work/shop";
-const PS_ALLOW = applyToolChoices({ allow: [] }, { powershell: "allow" }, { starting: true });
+const PS_ALLOW = applyToolChoices({ allow: [] }, { powershell: "allow", "cmd:powershell:files": "allow" }, { starting: true });
 const psAbs = (p) => { let t = String(p).replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); if (t === "~" || t.startsWith("~/")) t = "/home/dev" + t.slice(1); const abs = t.startsWith("/") ? t : join(ROOT, t); return abs.replace(/\/+$/, "") || "/"; };
 const psIn = (p) => { const abs = psAbs(p); return abs === ROOT || abs.startsWith(ROOT + "/"); };
 const ps = (cmd, mode = "default") => psDecision(cmd, { mode, rules: PS_ALLOW, parsed: fakeParse(cmd), cwd: ROOT, home: "/home/dev", pathAbs: psAbs, inside: psIn, dirs: [ROOT] });
@@ -193,6 +201,8 @@ const callTool = (name, args, id = "c1") => ({ message: { role: "assistant", con
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /** A person's computer in a temp folder: a home, a project beside it and a folder outside both, and the runner on it. */
+// (The old Bash row, as a saved page from before 2026-12-15 moves it, with the "mkdir, cp, mv" row on Always allow too: PAGE_ALLOW.)
+const shellRows = (rows) => { if (!rows.bash) return rows; const { v: _v, ...m } = migrateChoices({ bash: rows.bash }); const { bash: _b, ...rest } = rows; return { ...m, "cmd:bash:files": rows.bash, ...rest }; };
 async function computer({ verdict = '{"decision":"allow"}' } = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "holes1214-")));
   const home = join(top, "home"), proj = join(top, "proj"), out = join(top, "outside");
@@ -212,7 +222,7 @@ async function computer({ verdict = '{"decision":"allow"}' } = {}) {
   const step = async (mode, page, command, { answer = "no" } = {}) => {
     const project = "local-h" + (++n);
     box.queue = [callTool("bash", { command }), say("Done.")]; box.checker = 0;
-    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, allowBypass: true, rules: { allow: [], toolsPage: { ...startingChoices(), ...page } } });
+    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, allowBypass: true, rules: { allow: [], toolsPage: { ...startingChoices(), ...shellRows(page) } } });
     assert.equal(t.status, 200, JSON.stringify(t.body));
     let st = null;
     const answered = new Set();
@@ -242,7 +252,8 @@ test("H10 the real runner, Manual with Bash on Always allow: each hole shows a c
       [`chmod 000 ${c.out}/keep.txt`, "chmod in '" + c.out + "/keep.txt'"],
       [`ln -s ${c.proj}/a.txt ${c.out}/l`, "ln in '" + c.out + "/l'"],
       [`truncate -s 0 ${c.out}/keep.txt`, "truncate in '" + c.out + "/keep.txt'"],
-      [`dd if=a.txt of=${c.out}/keep.txt`, "dd in '" + c.out + "/keep.txt'"],
+      // (dd is a risky row since 2026-12-15: its row's card.)
+      [`dd if=a.txt of=${c.out}/keep.txt`, "Permission rule Bash(dd *) requires confirmation"],
       [`install a.txt ${c.out}/i.txt`, "install in '" + c.out + "/i.txt'"],
       [`cd ${c.out} && cat keep.txt`, "cd in '" + c.out + "' was blocked"],
       ["HOME=" + c.out + "; touch ~/t3", VAR_UNCHECKED],
@@ -268,11 +279,18 @@ test("H11 the real runner, Auto: a command writing a sensitive file shows the se
   try {
     const rc = join(c.home, ".bashrc");
     // (With Bash on Ask, as the page starts, and on Always allow: the same one card.)
-    for (const page of [{}, { bash: "allow" }]) for (const cmd of ["cp a.txt ~/.bashrc", `cp a.txt ${rc}`, "echo evil >> ~/.bashrc", "touch -- ~/.bashrc", `install a.txt ${rc}`, `dd if=a.txt of=${rc}`]) {
+    for (const page of [{}, { bash: "allow" }]) for (const cmd of ["cp a.txt ~/.bashrc", `cp a.txt ${rc}`, "echo evil >> ~/.bashrc", "touch -- ~/.bashrc", `install a.txt ${rc}`]) {
       const got = await c.step("auto", page, cmd);
       assert.deepEqual(got.cards, [sensitiveWhy(rc)], `${JSON.stringify(page)} ${cmd}: ${JSON.stringify(got)}`);
       assert.equal(got.checker, 0, cmd);
       assert.equal(readFileSync(rc, "utf8"), "# rc\n", `${cmd}: ~/.bashrc untouched`);
+    }
+    // (dd is a risky row since 2026-12-15, Never in the Auto list to start: refused with no card, nothing written.)
+    for (const page of [{}, { bash: "allow" }]) {
+      const dd = await c.step("auto", page, `dd if=a.txt of=${rc}`);
+      assert.deepEqual(dd.cards, [], JSON.stringify(dd));
+      assert.match(dd.told, /has been denied/);
+      assert.equal(readFileSync(rc, "utf8"), "# rc\n");
     }
     // Inside the project too: .husky's hook, as Write's card.
     const hk = await c.step("auto", { bash: "allow" }, "mkdir -p .husky && echo x > .husky/pre-commit");

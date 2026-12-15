@@ -76,11 +76,12 @@ test("G3b a network path asks the owner on the outside card before the search ru
   // outsideread-1214.test.mjs.)
   // (Since 2026-12-14 the outside card's choice lives in `outsidePlan`, shared by the before-the-run and after-the-run
   // paths: one-card-1214.test.mjs. The network path's earlier Yes is handed to it as `netOk`.)
-  assert.match(src, /const ok = m1 === "bypassPermissions" \|\| netOk0 \|\| ruleOk \|\| \(isRead && \(outsideReadsAsk === false \|\| m1 === "auto" \|\| readOpen\(\)\)\);/, "one card, not two");
+  // (Since 2026-12-15 the Permissions page's Folders row decides a read outside, `orv`, and its Never refuses: `never`.)
+  assert.match(src, /const ok = !never && \(m1 === "bypassPermissions" \|\| netOk0 \|\| ruleOk \|\| \(isRead && \(orv === "allow" \|\| \(!orv && \(outsideReadsAsk === false \|\| m1 === "auto"\)\) \|\| readOpen\(\)\)\)\);/, "one card, not two");
   assert.match(src, /outsidePlan\(outErr\[1\], netOk\)/, "the network path's Yes reaches the outside card's choice");
 });
 
-test("G4 the allow-rule way back is gone (the Tools page switch replaced it, 2026-12-08); a helper agent keeps them when its tools list names them without Bash", () => {
+test("G4 the allow-rule way back is gone (automatic since 2026-12-15; the Tools page switch before); a helper agent keeps them when its tools list names them without Bash", () => {
   assert.equal(A.searchAllowed, undefined);
   assert.equal(A.helperKeepsSearch("glob", { toolNames: ["read", "glob"] }), true);
   assert.equal(A.helperKeepsSearch("glob", { toolNames: ["Read", "Glob"] }), true);
@@ -90,5 +91,6 @@ test("G4 the allow-rule way back is gone (the Tools page switch replaced it, 202
   assert.equal(A.helperKeepsSearch("glob", { chatHas: true }), true, "the chat has it");
   assert.equal(A.helperKeepsSearch("read", {}), true, "other tools untouched");
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(src, /\(winSearch \? searchSw !== "off" : searchSw === "on"\) \|\| !!wholeRule\(ownRules, "deny", "Bash"\)/);
+  // (Automatic since 2026-12-15, no switch: Windows, or Bash can't run. search-switch-1208.test.mjs.)
+  assert.match(src, /\(winSearch \|\| otherNeverBash \|\| !!wholeRule\(ownRules, "deny", "Bash"\)\)/);
 });

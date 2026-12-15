@@ -152,8 +152,9 @@ test("FA3 a saved choice is kept as it is: Always allow opens every site, Never 
   const d = P.fetchDecision("https://example.com/", { mode: "default", rules: whole });
   assert.equal(d.verdict, "ask"); assert.equal(d.byRule, true);
   // Stored choices are read as before: only a row never set takes the new starting value.
-  assert.deepEqual(TC.cleanToolChoices({ webfetch: "allow" }), { webfetch: "allow" });
-  assert.deepEqual(TC.cleanToolChoices({}), {});
+  // (Since 2026-12-15 an old saved page becomes the Manual list as it is, and the Auto list starts from it: v 2.)
+  assert.deepEqual(TC.cleanToolChoices({ webfetch: "allow" }), { webfetch: "allow", "auto:webfetch": "allow", v: 2 });
+  assert.deepEqual(TC.cleanToolChoices({}), { v: 2 });
 });
 
 // ── THE CARD, IN CODER'S LOOP ────────────────────────────────────────────────────────────────────────────────────────
@@ -413,11 +414,12 @@ test("FA16 the same in a local chat for a key file outside the folder: the read 
 // ── THE WORDS A PERSON READS ─────────────────────────────────────────────────────────────────────────────────────────
 
 test("FA17 the Permissions page and the guide say what happens, and name no other product", () => {
-  assert.match(PAGE, /Ask: Coder asks you before every use, even one that only looks \(for web pages, once for each new site\)\./);
+  // (The Permissions page, 2026-12-15: each list's own line; the WebFetch row's own words say "once for each new site", FP2.)
+  assert.match(PAGE, /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\. Never: Coder can’t use it\./);
   const read = TC.SHOWN_TOOL_ROWS.find((r) => r.id === "read");
-  // (Settings, General's switch decides whether it asks, 2026-12-14: outsideread-1214.test.mjs.)
-  assert.equal(read.note, "A file outside your folders asks first (Settings, General).");
+  // (The Folders section's row decides whether it asks, 2026-12-15: it replaced Settings, General's switch.)
+  assert.equal(read.note, "A file outside your folders follows Folders, below.");
   assert.match(DOCS, /once for each new site/);
-  assert.match(DOCS, /outside (the chat's|your) folders? asks first/i);
+  assert.match(DOCS, /Reading a file outside your folders follows <b>Folders<\/b>/);
   for (const r of TC.SHOWN_TOOL_ROWS) assert.ok(!/claude|anthropic/i.test(r.tip + " " + r.line + " " + (r.note || "")), r.id);
 });

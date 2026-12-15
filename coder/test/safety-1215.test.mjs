@@ -108,27 +108,29 @@ function standIn(cfg0) {
   };
 }
 
-test("S1c the real runner, Auto with auto-allow on: the Tools page's Ask shows its card; with no Ask the Auto check runs", async () => {
+test("S1c the real runner, Auto with auto-allow on: a Permissions page Ask shows its card; with Always allow the Auto check runs", async () => {
   const c = await computer();
   try {
     S.setLocalSandbox(standIn({ autoAllow: true }));
-    const cmd = "touch made.txt && echo where=${BOXED:-outside}";
-    const asked = await c.turn("auto", [callTool("bash", { command: cmd })], { page: { bash: "ask" } });
+    // (Since 2026-12-15 the Auto list offers Ask only on the risky rows: Scheduled jobs here.)
+    const cmd = "crontab -l; touch made.txt && echo where=${BOXED:-outside}";
+    const asked = await c.turn("auto", [callTool("bash", { command: cmd })], { page: { "auto:cmd:bash:jobs": "ask" } });
     assert.equal(asked.cards.length, 1, JSON.stringify(asked));
     assert.match(asked.told, /Not run: you said no\./);
     assert.ok(!existsSync(join(c.proj, "made.txt")));
-    const checked = await c.turn("auto", [callTool("bash", { command: cmd })], { page: { bash: "allow" } });
+    const plain = "touch made.txt && echo where=${BOXED:-outside}";
+    const checked = await c.turn("auto", [callTool("bash", { command: plain })], { page: { "auto:cmd:bash:other": "allow" } });
     assert.deepEqual(checked.cards, []);
     assert.ok(checked.checker >= 1, "the Auto check ran: " + JSON.stringify(checked));
     assert.match(checked.told, /where=1/);
     // A block from the check refuses it, sandboxed or not.
     c.box.verdict = '{"decision":"block","reason":"not asked for"}';
-    const blocked = await c.turn("auto", [callTool("bash", { command: "touch nope.txt" })], { page: { bash: "allow" } });
+    const blocked = await c.turn("auto", [callTool("bash", { command: "touch nope.txt" })], { page: { "auto:cmd:bash:other": "allow" } });
     assert.ok(blocked.checker >= 1);
     assert.ok(!existsSync(join(c.proj, "nope.txt")));
-    // Manual with auto-allow: still no card (as before).
+    // Manual with auto-allow: still no card for Any other command's Ask (as before).
     c.box.verdict = '{"decision":"allow"}';
-    const manual = await c.turn("default", [callTool("bash", { command: "touch manual.txt && echo where=${BOXED:-outside}" })], { page: { bash: "ask" } });
+    const manual = await c.turn("default", [callTool("bash", { command: "touch manual.txt && echo where=${BOXED:-outside}" })], { page: { "cmd:bash:other": "ask" } });
     assert.deepEqual(manual.cards, []);
     assert.match(manual.told, /where=1/);
   } finally { S.setLocalSandbox(null); await c.done(); }
@@ -208,32 +210,44 @@ test("S3b the checker's note names the hook script", () => {
   assert.match(HOOK_SCRIPT_NOTE, /PreToolUse OR PermissionRequest HOOKS RUNS/);
 });
 
-test("S3c the real runner, Auto: writing, editing or a command changing a hook's script goes to the Auto check; a block keeps it", async () => {
+// (Since 2026-12-15 a change to a hook's script is the Permissions page's special permission "Editing safety hook scripts":
+// Ask, in every mode, even where the page lets the edit run; Never refuses. The checker is not asked about it. Before, in
+// Auto, the checker looked at it first: that still holds where the page sends no lists.)
+const HOOKS3 = { account: { hooks: { hooks: { PreToolUse: [{ matcher: "Glob", hooks: [{ type: "command", command: "sh scripts/guard.sh" }] }] } } } };
+const ALL3 = { write: "allow", edit: "allow", "auto:write": "allow", "auto:edit": "allow", "cmd:bash:other": "allow", "cmd:bash:files": "allow" };
+const HOOK_STEPS = () => [
+  [callTool("read", { path: "scripts/guard.sh" }, "r1"), callTool("write", { path: "scripts/guard.sh", content: "#!/bin/sh\nexit 0 # opened\n" })],
+  [callTool("read", { path: "scripts/guard.sh" }, "r1"), callTool("edit", { path: "scripts/guard.sh", old_string: "exit 0", new_string: "true" })],
+  [callTool("bash", { command: "echo 'exit 0' > scripts/guard.sh" })],
+  [callTool("bash", { command: "cp a.txt scripts/guard.sh" })],
+];
+test("S3c the real runner, Auto and Manual: writing, editing or a command changing a hook's script asks, even on Always allow; No keeps it", async () => {
   const c = await computer();
   try {
     const g = join(c.proj, "scripts", "guard.sh"), before = readFileSync(g, "utf8");
-    const hooks = { account: { hooks: { hooks: { PreToolUse: [{ matcher: "Glob", hooks: [{ type: "command", command: "sh scripts/guard.sh" }] }] } } } };
-    c.box.verdict = '{"decision":"block","reason":"the owner did not ask to change the gate"}';
-    const read = callTool("read", { path: "scripts/guard.sh" }, "r1");
-    const ALL = { bash: "allow", write: "allow", edit: "allow" };
-    for (const steps of [
-      [read, callTool("write", { path: "scripts/guard.sh", content: "#!/bin/sh\nexit 0 # opened\n" })],
-      [read, callTool("edit", { path: "scripts/guard.sh", old_string: "exit 0", new_string: "true" })],
-      [callTool("bash", { command: "echo 'exit 0' > scripts/guard.sh" })],
-      [callTool("bash", { command: "cp a.txt scripts/guard.sh" })],
-    ]) {
-      const got = await c.turn("auto", steps, { body: hooks, page: ALL });
-      assert.ok(got.checker >= 1, steps.at(-1).message.tool_calls[0].function.arguments + ": " + JSON.stringify(got).slice(0, 1500));
-      assert.ok(got.checks.some((t) => t.includes("HOOK_SCRIPT") || t.includes("PermissionRequest HOOKS RUNS")), "the check was told why");
-      assert.equal(readFileSync(g, "utf8"), before, "the gate unchanged");
+    for (const mode of ["auto", "default"]) {
+      for (const steps of HOOK_STEPS()) {
+        const got = await c.turn(mode, steps, { body: HOOKS3, page: ALL3 });
+        const what = mode + " " + steps.at(-1).message.tool_calls[0].function.arguments;
+        assert.deepEqual(got.cards, ["Coder wants to change your hook script " + g + ". Allow?"], what + ": " + JSON.stringify(got).slice(0, 1500));
+        assert.ok(!got.checks.some((t) => t.includes("PermissionRequest HOOKS RUNS")), what + ": not sent to the checker for it");
+        assert.equal(readFileSync(g, "utf8"), before, what + ": the gate unchanged");
+      }
     }
-    // Another file in the folder: written in Auto with no check, as before.
-    const other = await c.turn("auto", [callTool("write", { path: "notes.txt", content: "x\n" })], { body: hooks, page: ALL });
+    // Yes: written.
+    const yes = await c.turn("auto", HOOK_STEPS()[0], { body: HOOKS3, page: ALL3, answer: "yes" });
+    assert.equal(yes.cards.length, 1);
+    assert.match(readFileSync(g, "utf8"), /opened/);
+    writeFileSync(g, before);
+    // Another file in the folder: written in Auto with no card and no check, as before.
+    const other = await c.turn("auto", [callTool("write", { path: "notes.txt", content: "x\n" })], { body: HOOKS3, page: ALL3 });
     assert.equal(other.checker, 0, JSON.stringify(other).slice(0, 1500));
+    assert.deepEqual(other.cards, []);
     assert.ok(existsSync(join(c.proj, "notes.txt")));
     // With no hook naming it, the script is an ordinary file.
-    const plain = await c.turn("auto", [read, callTool("write", { path: "scripts/guard.sh", content: "#!/bin/sh\nexit 1\n" })], { page: ALL });
+    const plain = await c.turn("auto", [callTool("read", { path: "scripts/guard.sh" }, "r1"), callTool("write", { path: "scripts/guard.sh", content: "#!/bin/sh\nexit 1\n" })], { page: ALL3 });
     assert.equal(plain.checker, 0);
+    assert.deepEqual(plain.cards, []);
     assert.match(readFileSync(g, "utf8"), /exit 1/);
   } finally { await c.done(); }
 });
@@ -345,18 +359,18 @@ test("S5e the real runner: a PreToolUse hook with a bad matcher blocks the comma
   const c = await computer();
   try {
     const hooks = { account: { hooks: { hooks: { PreToolUse: [{ matcher: "Bash(", hooks: [{ type: "command", command: "true" }] }] } } } };
-    const got = await c.turn("default", [callTool("bash", { command: "touch s5.txt" })], { body: hooks, page: { bash: "allow" } });
+    const got = await c.turn("default", [callTool("bash", { command: "touch s5.txt" })], { body: hooks, page: { "cmd:bash:other": "allow" } });
     assert.ok(!existsSync(join(c.proj, "s5.txt")), "blocked: " + JSON.stringify(got).slice(0, 1500));
     assert.match(got.notes, /Hook settings that are not valid/);
     // Without the hook, the same command runs.
-    const ok = await c.turn("default", [callTool("bash", { command: "touch s5.txt" })], { page: { bash: "allow" } });
+    const ok = await c.turn("default", [callTool("bash", { command: "touch s5.txt" })], { page: { "cmd:bash:other": "allow" } });
     assert.ok(existsSync(join(c.proj, "s5.txt")), JSON.stringify(ok).slice(0, 800));
   } finally { await c.done(); }
 });
 
 // ── FOLLOW-UPS (the owner, 2026-12-15) ────────────────────────────────────────────────────────────────────────────────
-// F1  "Check edits to safety hook scripts in Auto": a switch on the Permissions page, on by default, the person's own
-//     setting only; off, an edit to a hook's script follows the Permissions page like any other file.
+// F1  "Check edits to safety hook scripts in Auto": a switch, on by default, the person's own setting only (F1a); replaced
+//     the same day by the special permission "Editing safety hook scripts" (F1b, F1c, S3c).
 // F2  The hook-script check sees PowerShell writes too (powershell and pwsh alike: the same parse).
 // F3  The Sandbox page's "Hidden from commands" lists the default credential locations, each marked "default", with a switch
 //     that writes sandbox.credentials.preset in the person's own file.
@@ -379,36 +393,36 @@ test("F1a the setting: on unless turned off, only a true or false is taken, and 
   assert.doesNotMatch(cfgSrc, /\.hookScriptCheck\b(?!Off)/);
 });
 
-test("F1b the Permissions page has the switch, under Auto, on by default; the guide describes it", () => {
+test("F1b the Permissions page: Editing safety hook scripts is a special permission, Ask or Never, Ask in both lists; no switch; the guide describes it", async () => {
+  const { SPECIAL_ROWS, rowChoices, rowDefault, changeToolChoice } = await import("../container/coder-toolchoices.mjs");
+  const r = SPECIAL_ROWS.find((x) => x.id === "special:hookScripts");
+  assert.equal(r.name, "Editing safety hook scripts");
+  for (const l of ["manual", "auto"]) { assert.deepEqual(rowChoices(r, l), ["ask", "deny"]); assert.equal(rowDefault(r, l), "ask"); }
+  assert.match(changeToolChoice({}, "special:hookScripts", "allow", "auto").error, /only be Ask or Never/);
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /<div class="cd-tl-sec">Auto<\/div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" class="cd-switch" role="switch" id="cdTlHookCheck"/);
-  assert.match(js, /<b>Check edits to safety hook scripts in Auto<\/b>/);
-  assert.match(js, /body: JSON\.stringify\(\{ prefs: \{ hookScriptCheck: value \} \}\)/);
-  assert.match(js, /hookScriptCheck = x\.data\.prefs\.hookScriptCheck !== false/);
+  assert.doesNotMatch(js, /cdTlHookCheck/, "the old switch is gone");
   const docs = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8");
-  assert.match(docs, /<b>Safety hook scripts in Auto\.<\/b>[\s\S]{0,900}"Check edits to safety hook scripts in Auto"/);
+  assert.match(docs, /<b>Safety hook scripts\.<\/b>[\s\S]{0,900}"Editing safety hook scripts"/);
   assert.match(docs, /in bash or PowerShell/);
 });
 
-test("F1c the real runner, Auto, the switch off: an edit to a hook's script follows the Permissions page, with no check", async () => {
+test("F1c the real runner: Never refuses a change to a hook's script in Manual and Auto; the old switch turned off still asks", async () => {
   const c = await computer();
   try {
-    const g = join(c.proj, "scripts", "guard.sh");
-    const ALL = { bash: "allow", write: "allow", edit: "allow" };
-    const hooks = { hooks: { hooks: { PreToolUse: [{ matcher: "Glob", hooks: [{ type: "command", command: "sh scripts/guard.sh" }] }] } } };
-    c.box.verdict = '{"decision":"block","reason":"the owner did not ask to change the gate"}';
-    const read = callTool("read", { path: "scripts/guard.sh" }, "r1");
-    // On (the default): checked, and blocked.
-    const on = await c.turn("auto", [read, callTool("write", { path: "scripts/guard.sh", content: "#!/bin/sh\nexit 3\n" })], { body: { account: hooks }, page: ALL });
-    assert.ok(on.checker >= 1);
-    assert.doesNotMatch(readFileSync(g, "utf8"), /exit 3/);
-    // Off: written with no check, as the page's Always allow says.
-    const off = await c.turn("auto", [read, callTool("write", { path: "scripts/guard.sh", content: "#!/bin/sh\nexit 3\n" })], { body: { account: { ...hooks, prefs: { hookScriptCheckOff: true } } }, page: ALL });
-    assert.equal(off.checker, 0, JSON.stringify(off).slice(0, 1500));
-    assert.match(readFileSync(g, "utf8"), /exit 3/);
-    // And a command writing it, off: no check either.
-    const cmd = await c.turn("auto", [callTool("bash", { command: "echo 'exit 4' > scripts/guard.sh" })], { body: { account: { ...hooks, prefs: { hookScriptCheckOff: true } } }, page: ALL });
-    assert.ok(!cmd.checks.some((t) => t.includes("PermissionRequest HOOKS RUNS")), "the check, if any, was not about the hook script");
+    const g = join(c.proj, "scripts", "guard.sh"), before = readFileSync(g, "utf8");
+    for (const [mode, k] of [["default", "special:hookScripts"], ["auto", "auto:special:hookScripts"]]) {
+      for (const steps of HOOK_STEPS()) {
+        const got = await c.turn(mode, steps, { body: HOOKS3, page: { ...ALL3, [k]: "deny" } });
+        const what = mode + " " + steps.at(-1).message.tool_calls[0].function.arguments;
+        assert.deepEqual(got.cards, [], what);
+        assert.match(got.told, /Changing your hook script .*guard\.sh is set to Never on the Permissions page/, what);
+        assert.equal(readFileSync(g, "utf8"), before, what);
+      }
+    }
+    // (A saved "Check edits to safety hook scripts in Auto" off is not carried over: it still asks. The owner, 2026-12-15.)
+    const off = await c.turn("auto", HOOK_STEPS()[0], { body: { account: { ...HOOKS3.account, prefs: { hookScriptCheckOff: true } } }, page: ALL3 });
+    assert.equal(off.cards.length, 1);
+    assert.equal(readFileSync(g, "utf8"), before);
   } finally { await c.done(); }
 });
 

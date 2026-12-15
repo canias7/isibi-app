@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
+const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
 
 const require = createRequire(import.meta.url);
 let chromium = null;
@@ -46,7 +47,7 @@ const bridge = () => `(() => { window.__calls = [];
 const LOCALP = { id: "local-hk1", name: "calc", repo: "", title: "Calc", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
 async function site(browser, W = 1280, H = 800, { prefs = {}, theme = "light" } = {}) {
-  const store = { prefs: { ...prefs } }, posted = [];
+  const store = { prefs: { ...prefs }, choices: {} }, posted = [], choicePosts = [];
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
   await ctx.addInitScript(bridge());
   const errors = [], saved = [];
@@ -59,7 +60,10 @@ async function site(browser, W = 1280, H = 800, { prefs = {}, theme = "light" } 
       if (m === "POST" && u.pathname === P + "/local-save") return j({ ok: true, project: LOCALP });
       if (u.pathname === P + "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default", account: { personal: "", personalRules: {}, hooks: null, prefs: store.prefs.outsideReadsAsk === false ? { outsideReadsOff: true } : {} } });
       // (An account that never touched the Permissions page: no saved choice, so every row shows its starting value.)
-      if (u.pathname === "/api/coder/tool-choices") return j({ ok: true, rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: [], choices: {} });
+      if (u.pathname === "/api/coder/tool-choices") {
+        if (m === "POST") { const b = JSON.parse(req.postData() || "{}"); choicePosts.push(b); const r = changeToolChoice(store.choices, b.id, b.value, b.list); if (r.choices) store.choices = r.choices; }
+        return j({ ok: true, rows: SHOWN_TOOL_ROWS.map(forLists), groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), lists: LISTS, github: [], choices: store.choices });
+      }
       if (m === "POST" && u.pathname === "/api/coder/settings") { const b = JSON.parse(req.postData() || "{}"); posted.push(b); Object.assign(store.prefs, b.prefs || {}); return j({ ok: true, prefs: store.prefs }); }
       if (m === "POST" && u.pathname === "/api/coder/permissions") { saved.push(JSON.parse(req.postData() || "{}")); return j({ ok: true, rules: { allow: [], ask: [], deny: [] } }); }
       if (u.pathname.startsWith(P + "/")) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
@@ -84,19 +88,12 @@ async function site(browser, W = 1280, H = 800, { prefs = {}, theme = "light" } 
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
   await p.click('.gf-item[data-chat="local-hk1"]');
   await p.waitForSelector("#cdPlanSw");
-  return { p, errors, saved, store, posted };
+  return { p, errors, saved, store, posted, choicePosts };
 }
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
 const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const SHOT = process.env.OR_SHOT || "";
 const theme = (p, t) => p.evaluate((x) => window.gfTheme.set(x), t);
-const TITLE = "Ask before reading files outside this chat’s folders";
-const TEXT = "Coder asks you first when it wants to read a file anywhere else on this computer, like your Desktop or your keys in ~/.ssh.";
-const openGeneral = async (p) => {
-  await p.click("#gfGear");
-  await p.click('.cd-set-item[data-set="settings"]');
-  await p.waitForSelector("#cdSetOutsideReads");
-};
 const script = (p, s) => p.evaluate((x) => { window.__script = x; }, s);
 const READ_CARD = (home) => ({ pid: "p1", first: [
   { type: "bash", id: "r1", tool: "read", verb: "Read", command: home + "/.ssh/id_rsa" },
@@ -107,26 +104,21 @@ const SEARCH_CARD = { pid: "p2", first: [
   { type: "permission", pid: "p2", id: "w1", tool: "web_search", what: "Coder wants to search the web for: node latest", rules: ["WebSearch"], told: "x" }],
   after: { yes: [{ type: "result", id: "w1", code: 0, output: "https://nodejs.org/en/blog" }, { type: "done", text: "Node 24." }], always: [{ type: "rule", rule: "WebSearch" }, { type: "result", id: "w1", code: 0, output: "https://nodejs.org/en/blog" }, { type: "done", text: "Node 24." }] } };
 
-test("OP1 page: Settings, General opens with the switch's own section at the top, on for an account with no saved value, in the approved words", skip, async () => {
+// (THE SWITCH MOVED, the owner 2026-12-15: General's "Ask before reading files outside this chat's folders" became the
+// Permissions page's Folders row "Reading files outside this chat's folders", one value per list. OP1 and OP2 check where
+// it went; the Worker's one-time move of a saved off is permissions-1215.test.mjs PM16, the machine's side PM17.)
+test("OP1 page: General no longer has the switch; it points to Settings, Permissions", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, 1280, 900);
     for (const t of ["light", "dark"]) {
       await theme(p, t);
-      await openGeneral(p);
-      const part = p.locator(".cd-set-genpart");
-      // The first section of General, before Notifications, in its own card with one switch row.
-      assert.equal((await part.locator("> .cd-set-head").first().textContent()).trim(), "Files outside your folders");
-      assert.equal(await part.locator("> .cd-set-head").nth(1).getAttribute("id"), "cdSetNotifyHead");
-      const card = part.locator("> .cd-set-card").first();
-      assert.equal(await card.locator("label.cd-notify-sw").count(), 1);
-      assert.equal(await card.locator("#cdSetOutsideReads").count(), 1);
-      assert.equal(await p.isChecked("#cdSetOutsideReads"), true, "on by default");
-      assert.equal(await txt(card.locator("label.cd-notify-sw b")), TITLE);
-      assert.equal((await txt(card.locator("label.cd-notify-sw span"))).replace(TITLE, "").trim(), TEXT);
-      // (The head looks like the Notifications head.)
-      const css = (sel) => p.$eval(sel, (el) => { const s = getComputedStyle(el); return [s.fontSize, s.fontWeight, s.textTransform, s.color, s.letterSpacing].join(" "); });
-      assert.equal(await css("#cdSetOutsideHead"), await css("#cdSetNotifyHead"));
+      await p.click("#gfGear");
+      await p.click('.cd-set-item[data-set="settings"]');
+      await p.waitForSelector("#cdSetPermsMoved");
+      assert.equal(await p.locator("#cdSetOutsideReads").count(), 0);
+      assert.equal(await p.locator("#cdSetOutsideHead").count(), 0);
+      assert.match(await txt(p.locator("#cdSetPermsMoved")), /files outside your folders: Settings, then Permissions/);
       if (SHOT) await p.screenshot({ path: join(SHOT, "outsideread-1-general-" + t + ".png") });
       await p.keyboard.press("Escape");
     }
@@ -134,28 +126,21 @@ test("OP1 page: Settings, General opens with the switch's own section at the top
   } finally { await browser.close(); }
 });
 
-test("OP2 page: turning it off saves outsideReadsAsk false on the account, the next turn sends it to this computer's runner, and it stays off when General opens again", skip, async () => {
+test("OP2 page: the Folders row on Permissions is Ask in Manual and Always allow in Auto; a change saves the row in that list, not a setting", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors, posted } = await site(browser, 1280, 900);
-    await openGeneral(p);
-    await p.click("#cdSetOutsideReads");
-    for (let k = 0; k < 100 && !posted.length; k++) await p.waitForTimeout(50);
-    assert.deepEqual(posted, [{ prefs: { outsideReadsAsk: false } }]);
-    await p.waitForSelector(".cd-notify-note");
-    assert.equal(await p.isChecked("#cdSetOutsideReads"), false);
-    await p.keyboard.press("Escape");
-    await openGeneral(p);
-    assert.equal(await p.isChecked("#cdSetOutsideReads"), false, "kept");
-    await p.keyboard.press("Escape");
-    // The next message: the account's choice goes with the turn (from local-setup) to the runner.
-    await script(p, { pid: "p9", first: [{ type: "done", text: "ok" }], after: {} });
-    await p.click('.gf-item[data-chat="local-hk1"]').catch(() => {});
-    await p.waitForSelector("#cdIn");
-    await sendText(p, "hi");
-    await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn"));
-    const turn = await p.evaluate(() => window.__calls.find((c) => c[1] === "/turn")[2]);
-    assert.deepEqual(turn.account && turn.account.prefs, { outsideReadsOff: true });
+    const { p, errors, posted, choicePosts } = await site(browser, 1280, 900);
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "permissions" })));
+    const rd = '#cdPm-folders .cd-tl-row[data-tool="folder:outsideRead"] select';
+    await p.waitForSelector(rd);
+    assert.equal(await p.$eval(rd, (x) => x.value), "ask");
+    await p.selectOption(rd, "allow");
+    for (let k = 0; k < 100 && !choicePosts.length; k++) await p.waitForTimeout(50);
+    assert.deepEqual(choicePosts, [{ id: "folder:outsideRead", value: "allow", list: "manual" }]);
+    await p.click('[data-pm-list="auto"]');
+    assert.equal(await p.$eval(rd, (x) => x.value), "allow");
+    assert.deepEqual(await p.$$eval(rd + " option", (o) => o.map((x) => x.value).sort()), ["allow", "deny"]);
+    assert.ok(!posted.some((b) => b.prefs && "outsideReadsAsk" in b.prefs), "no setting is saved");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

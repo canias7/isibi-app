@@ -11,13 +11,16 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bashDecision, commandFiles, readCommand, TILDE_WHY, VAR_UNCHECKED, tildeTargetWhy } from "../container/coder-perms.mjs";
-import { applyToolChoices, startingChoices } from "../container/coder-toolchoices.mjs";
+import { applyToolChoices, startingChoices, migrateChoices } from "../container/coder-toolchoices.mjs";
+// (Bash on Always allow since 2026-12-15: every Bash command row on Always allow, "mkdir, cp, mv" too, which an old Bash
+// choice leaves on Ask in the Manual list.)
+const BASH_ALL = { ...migrateChoices({ bash: "allow" }), "cmd:bash:files": "allow" };
 import { commandAsk } from "../container/coder-agent.mjs";
 import * as RUN from "../container/coder-local.mjs";
 
 const H = "/home/ana";
 // The Permissions page with Bash on Always allow, and as it starts (Bash on Ask).
-const PAGE_ALLOW = applyToolChoices({ allow: [] }, { bash: "allow" }, { starting: true });
+const PAGE_ALLOW = applyToolChoices({ allow: [] }, { ...startingChoices(), ...BASH_ALL }, { starting: true });
 const PAGE_ASK = applyToolChoices({ allow: [] }, {}, { starting: true });
 // One target, written five ways: `rest` is what follows the home folder ("/x").
 const FORMS = [
@@ -101,7 +104,9 @@ test("TP3 a folder that lives under home: a ~ path that lands inside it does not
       assert.deepEqual(decide(mk(at("/proj/x")), o), { verdict: "allow", why: "" }, `${modeName}: ${mk(at("/proj/x"))} (${form}, ${name})`);
     }
     // (mv asks each time since 2026-12-14, as Claude Code 2.1.340; every spelling gets the full path's card.)
-    for (const [form, at] of FORMS) assert.deepEqual(decide(`mv a.txt ${at("/proj/x")}`, o), { verdict: "ask", why: decide(`mv a.txt ${H}/proj/x`, o).why }, `${modeName}: mv (${form})`);
+    // (Since 2026-12-15 "mkdir, cp, mv" on Always allow is a rule that names mv, so mv runs there too; every spelling still
+    // gets what the full path gets.)
+    for (const [form, at] of FORMS) assert.deepEqual(decide(`mv a.txt ${at("/proj/x")}`, o), decide(`mv a.txt ${H}/proj/x`, o), `${modeName}: mv (${form})`);
     // (One working folder more, added to the chat, under home too.)
     const two = ctx("/work/proj", mode, rules, { workdirs: ["/work/proj", H + "/other"] });
     for (const [form, at] of FORMS) assert.equal(decide(`touch ${at("/other/x")}`, two).verdict, "allow", `${modeName}: an added working folder, ${form}`);
@@ -246,7 +251,7 @@ async function computer({ under = false, verdict = '{"decision":"block","rule":"
   };
   return { top, home, proj, step, done: async () => { try { await r.close(); } catch { /* closed */ } rmSync(top, { recursive: true, force: true }); } };
 }
-const BASH_ALLOW = { bash: "allow" };
+const BASH_ALLOW = BASH_ALL;
 /** The home folder's files and what is in them, to see that nothing ran. */
 const snapshot = (dir) => readdirSync(dir).filter((f) => !f.startsWith(".")).sort().map((f) => f + (existsSync(join(dir, f)) && !readdirSync(dir, { withFileTypes: true }).find((d) => d.name === f).isDirectory() ? "=" + readFileSync(join(dir, f), "utf8") : "/")).join("|");
 // The audit's commands, on one file in home: each `{ cmd(path), card }` with the card's first words.
@@ -299,7 +304,9 @@ test("TP11 the real runner, plan, Bash on Always allow: a ~ write goes where its
       let want = null;
       for (const [form, at] of SPELL(c.home)) {
         const got = await c.step("plan", BASH_ALLOW, "bash", { command: mk(at) });
-        const seen = { cards: got.cards.map((w) => w.split(mk(at)).join("CMD").split(at + "/").join("P/")), told: got.told.split(mk(at)).join("CMD").split(at + "/").join("P/"), checker: got.checker };
+        // (The card names the full path, so a ~ and $HOME show what the full path shows: both read as P/.)
+        const norm = (w) => w.split(mk(at)).join("CMD").split(at + "/").join("P/").split(c.home + "/").join("P/");
+        const seen = { cards: got.cards.map(norm), told: norm(got.told), checker: got.checker };
         // (Not run on the rule's word alone: a card, or the checker's no.)
         assert.ok(seen.cards.length + seen.checker >= 1, `${name} (${form}) is held for a card or the checker: ${JSON.stringify(got)}`);
         if (!want) want = seen; else assert.deepEqual(seen, want, `${name}: ${form} as the full path`);
@@ -311,7 +318,8 @@ test("TP11 the real runner, plan, Bash on Always allow: a ~ write goes where its
 });
 
 test("TP12 the real runner: a folder under home takes ~ writes with no card; reads behave as their full path does", async () => {
-  const c = await computer({ under: true });
+  // (The safety checker also looks at what Always allow lets run in Manual since 2026-12-15; here it lets it run.)
+  const c = await computer({ under: true, verdict: '{"decision":"allow"}' });
   try {
     for (const mode of ["default", "acceptEdits"]) {
       for (const [k, at] of [[1, c.home], [2, "~"], [3, "$HOME"]]) {

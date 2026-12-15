@@ -28,12 +28,13 @@ test("GH1 the connector's 7 rows: the real tool names, defaults as before, no Gi
 });
 
 test("GH2 old Tools page choices move to the connector's rows; new choices are saved with the same store", () => {
-  assert.deepEqual(cleanToolChoices({ push: "deny", "review-comments": "ask", "auto-fix": "allow", bash: "ask" }), { bash: "ask", "github:push_branch": "deny", "github:pr_comments": "ask", "github:pr_read": "ask", "github:reply_review": "ask", "github:auto_fix": "allow" });
+  assert.deepEqual(cleanToolChoices({ push: "deny", "review-comments": "ask", "auto-fix": "allow", bash: "ask" }), { "github:push_branch": "deny", "github:pr_comments": "ask", "github:pr_read": "ask", "github:reply_review": "ask", "github:auto_fix": "allow", v: 2 });
+  // (2026-12-15: the old Bash row is gone, its Ask is the command rows' own starting value; the saved choices are v 2.)
   // (A choice made on the connector wins over the old row's.)
-  assert.deepEqual(cleanToolChoices({ "pull-request": "deny", "github:pull_request": "allow" }), { "github:pull_request": "allow" });
-  assert.deepEqual(changeToolChoice({ push: "deny" }, "github:pr_read", "ask"), { choices: { "github:pr_read": "ask", "github:push_branch": "deny" } });
-  assert.deepEqual(changeToolChoice({ "github:pr_read": "ask" }, "github:pr_read", "default"), { choices: {} });
-  assert.match(changeToolChoice({}, "push", "allow").error, /Connectors page/);
+  assert.deepEqual(cleanToolChoices({ "pull-request": "deny", "github:pull_request": "allow" }), { "github:pull_request": "allow", v: 2 });
+  assert.deepEqual(changeToolChoice({ push: "deny" }, "github:pr_read", "ask"), { choices: { "github:pr_read": "ask", "github:push_branch": "deny", v: 2 } });
+  assert.deepEqual(changeToolChoice({ "github:pr_read": "ask" }, "github:pr_read", "default"), { choices: { v: 2 } });
+  assert.match(changeToolChoice({}, "push", "allow").error, /Connectors section/, "the Permissions page's Connectors section, 2026-12-15");
   // The migrated choice is applied as before: Never on the old Push row still refuses push_branch.
   assert.deepEqual(applyToolChoices(EMPTY, { push: "deny" }).toolChoices.deny, ["push_branch"]);
 });
@@ -52,7 +53,8 @@ test("GH3 rules: mcp__github__<tool>, mcp__github, mcp__github__* and the bare n
   const m = applyToolChoices({ allow: [], ask: [], deny: ["mcp__github__pr_read"] }, { "github:pr_read": "allow", "github:push_branch": "ask" });
   assert.deepEqual(m.toolChoices.aside, ["github:pr_read"]);
   assert.deepEqual(m.toolChoices.ask, ["push_branch"]);
-  assert.deepEqual(m.ask, [], "carried as a tool choice, not a rule");
+  // (The risky command rows' own ask rules are there since 2026-12-15; none names a GitHub tool.)
+  assert.deepEqual(m.ask.filter((r) => !/^(Bash|PowerShell)\(/.test(r)), [], "carried as a tool choice, not a rule");
   assert.deepEqual(applyToolChoices({ allow: [], ask: ["mcp__github"], deny: [] }, { "github:review": "deny" }).toolChoices.aside, ["github:review"]);
 });
 

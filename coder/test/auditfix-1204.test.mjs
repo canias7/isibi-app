@@ -391,11 +391,12 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   assert.equal((await sentMode("auto", "r2")).mode, "auto");
   assert.equal((await sentMode("plan", "r3")).mode, "plan");
   assert.equal((await sentMode("default", "r4")).mode, "default");
-  assert.match(await p.textContent("#cdPlanSw"), /Auto/);
+  // (Manual is back on the pill, the owner 2026-12-15: a Manual task's chat says Manual, not Auto, and stays in it.)
+  assert.match(await p.textContent("#cdPlanSw"), /Manual/);
   // A task saved with the bypass mode earlier goes as Manual, and the pill says so (its Settings switch left on 2026-12-05).
   const b = await sentMode("bypassPermissions", "r5");
   assert.equal(b.mode, "default"); assert.equal("allowBypass" in b, false);
-  assert.match(await p.textContent("#cdPlanSw"), /Auto/);
+  assert.match(await p.textContent("#cdPlanSw"), /Manual/);
   // An ordinary local chat is as before: Manual.
   await p.click("text=Fix the cart"); await openChat(p);
   await send(p, "hello");
@@ -414,7 +415,7 @@ test("AX5b browser: a computer that had 'Allow bypass permissions mode' on runs 
   const t = await T(p, () => window.__t.turns[0]);
   assert.equal(t.mode, "default"); assert.equal("allowBypass" in t, false);
   await openRun(p, "local-run1");
-  assert.match(await p.textContent("#cdPlanSw"), /Auto/);
+  assert.match(await p.textContent("#cdPlanSw"), /Manual/);
   assert.doesNotMatch(await p.textContent("#cdPlanSw"), /Bypass/);
   assert.deepEqual(errors, []);
 }));

@@ -110,7 +110,11 @@ export async function setPerms(bucket, uid, id, { tool = "", group = "", perm })
   const c = list.find((x) => x.id === id);
   if (!c) return null;
   const perms = { ...(c.perms || {}) };
-  for (const t of c.tools || []) if (t.name === tool || group === "all" || (group === "read" && t.readOnly) || (group === "write" && !t.readOnly)) perms[t.name] = perm;
+  // (A TOOL ITS MAKER MARKED ALWAYS-ASK, anthropic/requiresUserInteraction, like placing a trade: never Always allow, the
+  // owner 2026-12-15 (Permissions page, Connectors: greyed out). Asked for that one alone, nothing changes; in a group, it
+  // is left as it is.)
+  if (tool && perm === "allow" && (c.tools || []).some((t) => t.name === tool && t.always)) return null;
+  for (const t of c.tools || []) if (t.name === tool || group === "all" || (group === "read" && t.readOnly) || (group === "write" && !t.readOnly)) { if (perm === "allow" && t.always) continue; perms[t.name] = perm; }
   c.perms = perms;
   await writeConnectors(bucket, uid, list);
   return c;

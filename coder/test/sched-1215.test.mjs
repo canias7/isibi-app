@@ -39,7 +39,9 @@ const LOAD = call("tool_search", { query: "select:list_scheduled_tasks,create_sc
 test("SC1 the three tools: the reference app's names, their inputs, no delete; Coder's own words (no other product named)", () => {
   assert.deepEqual(ST.SCHED_TASK_TOOL_NAMES, ["list_scheduled_tasks", "create_scheduled_task", "update_scheduled_task"]);
   const byName = Object.fromEntries(ST.SCHED_TASK_TOOLS.map((t) => [t.function.name, t.function]));
-  assert.deepEqual(Object.keys(byName.create_scheduled_task.parameters.properties), ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree"]);
+  assert.deepEqual(Object.keys(byName.create_scheduled_task.parameters.properties), ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree", "mode"]);
+  // (The task's mode, the owner 2026-12-15: Manual, Plan or Auto, never Bypass.)
+  assert.deepEqual(byName.create_scheduled_task.parameters.properties.mode.enum, ["manual", "plan", "auto"]);
   assert.deepEqual(byName.create_scheduled_task.parameters.required, ["taskId", "prompt"]);
   assert.deepEqual(Object.keys(byName.update_scheduled_task.parameters.properties), ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree", "enabled"]);
   assert.deepEqual(byName.update_scheduled_task.parameters.required, ["taskId"]);
@@ -67,9 +69,12 @@ test("SC2 the Tools page: List is Always allow; Create and Change start at Ask; 
 test("SC3 the Ask card's words and the step's verb", () => {
   const W = A.RULE_ASK_WHAT;
   assert.equal(W.list_scheduled_tasks({}), "See your scheduled tasks");
-  assert.equal(W.create_scheduled_task({ taskId: "daily-review", cronExpression: "0 9 * * *", prompt: "Review the commits." }), "Create the scheduled task “daily-review”, on 0 9 * * *: Review the commits.");
-  assert.equal(W.create_scheduled_task({ taskId: "deploy-check", fireAt: "2026-12-16T15:00:00", prompt: "Check it." }), "Create the scheduled task “deploy-check”, once at 2026-12-16T15:00:00: Check it.");
-  assert.equal(W.create_scheduled_task({ taskId: "tidy", prompt: "x" }), "Create the scheduled task “tidy”, run by hand: x");
+  assert.equal(W.create_scheduled_task({ taskId: "daily-review", cronExpression: "0 9 * * *", prompt: "Review the commits." }), "Create the scheduled task “daily-review”, on 0 9 * * *: Review the commits. · mode: Manual");
+  assert.equal(W.create_scheduled_task({ taskId: "deploy-check", fireAt: "2026-12-16T15:00:00", prompt: "Check it." }), "Create the scheduled task “deploy-check”, once at 2026-12-16T15:00:00: Check it. · mode: Manual");
+  assert.equal(W.create_scheduled_task({ taskId: "tidy", prompt: "x" }), "Create the scheduled task “tidy”, run by hand: x · mode: Manual");
+  // (The task's mode on the card, the owner 2026-12-15.)
+  assert.equal(W.create_scheduled_task({ taskId: "tidy", prompt: "x", mode: "auto" }), "Create the scheduled task “tidy”, run by hand: x · mode: Auto");
+  assert.equal(W.create_scheduled_task({ taskId: "tidy", prompt: "x", mode: "plan" }), "Create the scheduled task “tidy”, run by hand: x · mode: Plan");
   assert.equal(W.update_scheduled_task({ taskId: "tidy", enabled: false }), "Pause the scheduled task “tidy”");
   assert.equal(W.update_scheduled_task({ taskId: "tidy", enabled: true }), "Resume the scheduled task “tidy”");
   assert.equal(W.update_scheduled_task({ taskId: "tidy", prompt: "y" }), "Change the scheduled task “tidy”");
@@ -79,8 +84,13 @@ test("SC3 the Ask card's words and the step's verb", () => {
 
 test("SC4 schedTaskCall: only the tools' own arguments go to the desktop app; no app, no answer and refusals are said plainly", async () => {
   const sent = [];
-  let r = await ST.schedTaskCall("create_scheduled_task", { taskId: "a-b", prompt: "p", mode: "bypassPermissions", extra: 1 }, async (op, a) => { sent.push([op, a]); return { ok: true, text: "Created the scheduled task a-b." }; });
-  assert.deepEqual(sent, [["create", { taskId: "a-b", prompt: "p" }]], "no mode from the model");
+  // (A TASK'S MODE FROM THE CHAT, the owner 2026-12-15: Manual, Plan or Auto go on; Bypass is refused before the desktop app
+  // is reached. Before, no mode was passed on at all.)
+  let r = await ST.schedTaskCall("create_scheduled_task", { taskId: "a-b", prompt: "p", mode: "bypassPermissions", extra: 1 }, async (op, a) => { sent.push([op, a]); return { ok: true, text: "x" }; });
+  assert.deepEqual(r, { text: "error: mode is manual, plan or auto (a scheduled task never runs in Bypass permissions). Nothing was changed.", failed: true });
+  assert.deepEqual(sent, []);
+  r = await ST.schedTaskCall("create_scheduled_task", { taskId: "a-b", prompt: "p", mode: "auto", extra: 1 }, async (op, a) => { sent.push([op, a]); return { ok: true, text: "Created the scheduled task a-b." }; });
+  assert.deepEqual(sent, [["create", { taskId: "a-b", prompt: "p", mode: "auto" }]], "only the tools' own arguments, the mode among them");
   assert.equal(r.failed, false); assert.match(r.text, /It shows on the Schedule page \(sidebar, Schedule\)\.$/);
   r = await ST.schedTaskCall("list_scheduled_tasks", {}, null);
   assert.equal(r.failed, true); assert.match(r.text, /works only in a local chat on this computer; nothing was done/);
@@ -106,7 +116,7 @@ test("SC5 a chat's turn: Grok loads the tools, creates a task and pauses it; eac
   assert.deepEqual(seen[0][1], { taskId: "daily-review", prompt: "Review yesterday's commits.", cronExpression: "0 9 * * 1-5" });
   assert.match(j.told("c1"), /^Created the scheduled task daily-review\.\nIt shows on the Schedule page/);
   assert.match(j.told("c2"), /^Updated/);
-  assert.equal(asked.length, 2, "asked twice: "); assert.deepEqual(j.events.filter((e) => e.type === "permission").map((e) => [e.tool, e.what]), [["create_scheduled_task", "Create the scheduled task “daily-review”, on 0 9 * * 1-5: Review yesterday's commits."], ["update_scheduled_task", "Pause the scheduled task “daily-review”"]], "the Tools page's defaults: Create and Change ask, List does not");
+  assert.equal(asked.length, 2, "asked twice: "); assert.deepEqual(j.events.filter((e) => e.type === "permission").map((e) => [e.tool, e.what]), [["create_scheduled_task", "Create the scheduled task “daily-review”, on 0 9 * * 1-5: Review yesterday's commits. · mode: Manual"], ["update_scheduled_task", "Pause the scheduled task “daily-review”"]], "the Tools page's defaults: Create and Change ask, List does not");
   const steps = j.events.filter((e) => e.type === "bash" && e.tool === "schedule");
   assert.deepEqual(steps.map((e) => [e.verb, e.command]), [["Created a scheduled task", "daily-review"], ["Paused a scheduled task", "daily-review"], ["Listed scheduled tasks", "the Schedule page"]]);
   // (No desktop app: said, nothing done.)
@@ -119,16 +129,23 @@ test("SC5 a chat's turn: Grok loads the tools, creates a task and pauses it; eac
   assert.deepEqual(peerSeen, [["sched", { op: "list", args: {} }]]);
 });
 
-test("SC6 through the desktop app's scheduler: what a chat makes is a real Schedule-page task, in the chat's folder, asking in the default mode", () => {
+test("SC6 through the desktop app's scheduler: what a chat makes is a real Schedule-page task, in the chat's folder, in Manual unless Coder sets Plan or Auto; never Bypass", () => {
   const d = realpathSync(mkdtempSync(join(tmpdir(), "sc15-")));
   mkdirSync(join(d, "p"));
   try {
     const s = S.makeScheduled({ dataFile: join(d, "t.json"), home: join(d, "h"), now: () => new Date(2026, 11, 15, 8, 0).getTime() });
-    const r = s.fromChat({ op: "create", folder: join(d, "p"), args: { taskId: "deploy-check", prompt: "Check the deploy.", fireAt: "2026-12-15T15:00:00", mode: "bypassPermissions" } });
+    // (Bypass is refused, the owner 2026-12-15; before, any mode given was dropped for Manual.)
+    assert.deepEqual(s.fromChat({ op: "create", folder: join(d, "p"), args: { taskId: "deploy-check", prompt: "Check the deploy.", fireAt: "2026-12-15T15:00:00", mode: "bypassPermissions" } }), { error: "mode is manual, plan or auto (a scheduled task never runs in Bypass permissions)." });
+    for (const bad of ["acceptEdits", "constructor", "toString"]) assert.match(s.fromChat({ op: "create", folder: join(d, "p"), args: { taskId: "x-" + bad.toLowerCase(), prompt: "p", mode: bad } }).error, /^mode is manual, plan or auto/);
+    const r = s.fromChat({ op: "create", folder: join(d, "p"), args: { taskId: "deploy-check", prompt: "Check the deploy.", fireAt: "2026-12-15T15:00:00" } });
     assert.equal(r.ok, true, r.error);
     assert.equal(r.task.mode, "default"); assert.equal(r.task.folder, join(d, "p")); assert.equal(r.task.schedule.kind, "once");
     assert.match(s.fromChat({ op: "list" }).text, /^- deploy-check: Check the deploy\. · once at 2026-12-15 15:00 local time · active/);
     assert.deepEqual(S.fromChatArgs("update", { taskId: "deploy-check", enabled: false }), { name: "deploy-check", edit: null, enabled: false });
+    for (const [k, [m, want]] of [["auto", "auto"], ["plan", "plan"], ["manual", "default"], ["Auto", "auto"], ["", "default"]].entries()) {
+      const t = s.fromChat({ op: "create", folder: join(d, "p"), args: { taskId: "mode-" + k, prompt: "p", mode: m } });
+      assert.equal(t.ok, true, t.error); assert.equal(t.task.mode, want, m);
+    }
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
@@ -177,6 +194,8 @@ test("SC9 browser: Always allowed with Remove, the Edit form's Worktree switch, 
     // Always allowed, and Remove.
     await p.click('[data-lsc-pick="daily-code-review"]');
     await p.waitForSelector("#cdLscAllow");
+    // (The folder's list, shared by every task working there: the owner, 2026-12-15.)
+    assert.equal(await p.locator("#cdLscAllow").evaluate((u) => u.closest(".cd-sc-sec").querySelector("h4").textContent), "Always allowed in shop");
     assert.equal(await p.locator("#cdLscAllow li").count(), 3);
     await p.click('[data-lsc-revoke="2"]');
     await p.waitForFunction(() => document.querySelectorAll("#cdLscAllow li").length === 2);
@@ -196,6 +215,32 @@ test("SC9 browser: Always allowed with Remove, the Edit form's Worktree switch, 
     assert.equal(await p.locator("#cdSetAwake").isChecked(), false);
     await p.click("#cdSetAwake");
     await p.waitForFunction(() => window.__awake.on === true);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// (THE WORKTREE SWITCH IN THE NEW TASK'S FORM TOO, the owner 2026-12-15, as the reference app's create form has it: the same
+// switch and saved field as the Edit form's, off to start, available for a Git folder.)
+test("SC10 browser: the new task's form has the Worktree switch, off to start; on, it is saved with the new task", { skip: !chromium && "playwright not installed", timeout: 120000 }, async () => {
+  const { site15, openSchedule } = await import("./sched-1215-page.mjs");
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site15(browser);
+    await openSchedule(p);
+    await p.click("#cdLscNew");
+    await p.waitForSelector("#cdLscName");
+    const folder = await p.$eval("#cdLscFolder", (s) => s.value).catch(() => "");
+    if (!folder) { await p.selectOption("#cdLscFolder", { index: 1 }); }
+    await p.waitForFunction(() => { const w = document.querySelector("#cdLscWt"); return !!w && !w.disabled; }, null, { timeout: 10000 });
+    assert.equal(await p.locator("#cdLscWt").isChecked(), false, "off to start");
+    assert.match(await p.textContent("#cdLscWtHint"), /its own isolated Git worktree/);
+    if (process.env.SCHED_NEW_SHOT) await p.locator(".cd-sc-form").screenshot({ path: process.env.SCHED_NEW_SHOT });
+    await p.check("#cdLscWt");
+    await p.fill("#cdLscName", "nightly-tests"); await p.fill("#cdLscPrompt", "Run the tests.");
+    await p.click("[data-lsc-fgo]");
+    await p.waitForFunction(() => window.__sched.some((x) => x[0] === "create"), null, { timeout: 10000 });
+    const made = await p.evaluate(() => window.__sched.find((x) => x[0] === "create")[1]);
+    assert.equal(made.worktree, true, JSON.stringify(made));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

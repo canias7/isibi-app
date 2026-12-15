@@ -65,19 +65,20 @@ test("PF2 Never on the Tools page is said as the Tools page's Never, not a permi
   assert.equal(P.fileToolDecision("write", "/work/a.txt", { rules: { ...EMPTY, deny: ["Write"] }, root: "/work" }).why, "Permission to use Write has been denied.");
   const ask = applyToolChoices(EMPTY, { write: "ask" });
   assert.equal(P.fileToolDecision("write", "/work/a.txt", { rules: ask, root: "/work" }).why, "Your Permissions page says to ask before Coder uses Write.");
-  // On Coder's loop: the system message names Bash as Never on the Tools page; a call to it is refused in those words.
+  // On Coder's loop: the system message names Write as Never on the Permissions page; a call to it is refused in those words.
+  // (It was Bash until 2026-12-15: Bash has command rows now, and a command that only looks always runs.)
   const { runCoder } = await import("../container/coder-agent.mjs");
   const seen = [];
   let n = 0;
-  const steps = [say("", [call("bash", { command: "ls" })]), say("ok")];
-  const rules = applyToolChoices(EMPTY, { bash: "deny" });
+  const steps = [say("", [call("write", { path: "a.txt", content: "x" })]), say("ok")];
+  const rules = applyToolChoices(EMPTY, { write: "deny" });
   const r = await runCoder({
     send: async (req) => { seen.push(req); return steps[Math.min(n++, steps.length - 1)]; },
     exec: async () => ({ code: 0, output: "ok\n" }), emit: () => {}, here: () => "/work/shop", root: "/work/shop", where: (p) => (p.startsWith("/") ? p : "/work/shop/" + p),
     ask: async () => ({ choice: "yes" }),
   }, { text: "go", mode: "default", rules });
   const sys = String(seen[0].messages[0].content);
-  assert.match(sys, /set these tools to Never on their Permissions page[^\n]*Bash/);
+  assert.match(sys, /set these tools to Never on their Permissions page[^\n]*Write/);
   assert.doesNotMatch(sys, /blocked by a permission rule/);
   const told = r.messages.filter((m) => m.role === "tool").map((m) => String(m.content));
   assert.ok(told.some((t) => /set to Never on your Permissions page/.test(t)), told.join(" | "));
@@ -86,7 +87,8 @@ test("PF2 Never on the Tools page is said as the Tools page's Never, not a permi
 
 test("PF3 an Ask card for a tool on Ask on the Tools page says the Tools page asks (Bash; Write on Ask in Plan off shows its edit card)", async () => {
   const { runCoder } = await import("../container/coder-agent.mjs");
-  for (const [row, c] of [["bash", call("bash", { command: "ls" })], ["write", call("write", { path: "a.txt", content: "x" })]]) {
+  // (Bash: "Any other command" on Ask, 2026-12-15, the command rows; ls only looks and always runs.)
+  for (const [row, c] of [["cmd:bash:other", call("bash", { command: "make all" })], ["write", call("write", { path: "a.txt", content: "x" })]]) {
     const events = [], whys = [];
     let n = 0;
     const steps = [say("", [c]), say("ok")];
@@ -94,8 +96,9 @@ test("PF3 an Ask card for a tool on Ask on the Tools page says the Tools page as
       send: async (req) => { const sys = String((req.messages[0] && req.messages[0].content) || ""); if (/^You are the safety checker/.test(sys)) return { message: { role: "assistant", content: '{"decision":"allow"}' }, usage: { in: 1, out: 1 } }; return steps[Math.min(n++, steps.length - 1)]; },
       exec: async () => ({ code: 0, output: "ok\n" }), emit: (e) => events.push(e), here: () => "/work/shop", root: "/work/shop", where: (p) => (p.startsWith("/") ? p : "/work/shop/" + p),
       ask: async (pid) => { const e = events.find((x) => x.type === "permission" && x.pid === pid); whys.push(e && e.why); return { choice: "no" }; },
-    }, { text: "go", mode: "default", rules: applyToolChoices(EMPTY, { [row]: "ask" }) });
+    }, { text: "go", mode: "default", rules: applyToolChoices(EMPTY, row.startsWith("cmd:") ? { v: 2, [row]: "ask" } : { [row]: "ask" }) });
     assert.ok(whys.length >= 1, row + ": a card");
-    assert.match(String(whys[0]), /Permissions page says to ask before Coder uses|requested permissions to use|make this edit/, row + ": " + whys[0]);
+    // (A command row's Ask is the command's own ask, as Claude Code words it: "This command requires approval".)
+    assert.match(String(whys[0]), /Permissions page says to ask before Coder uses|requested permissions to use|make this edit|This command requires approval/, row + ": " + whys[0]);
   }
 });

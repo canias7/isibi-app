@@ -95,7 +95,7 @@ test("browser: a local chat in the desktop app: Start, a message through the bri
     await shot(p, "1-local-chat");
     const calls = await p.evaluate(() => window.__calls);
     assert.deepEqual(calls.find((c) => c[0] === "start"), ["start", "local-shop1", "/Users/ana/projects/shop"]);
-    assert.deepEqual(calls.find((c) => c[2] === "/turn"), ["call", "POST", "/turn", "default"], "Manual first");
+    assert.deepEqual(calls.find((c) => c[2] === "/turn"), ["call", "POST", "/turn", "auto"], "a new chat starts in Auto (the owner, 2026-12-15)");
     await p.waitForFunction(() => true);
     // (2026-12-13: the turn's first steps are saved at once, the rest and the conversation with its last save.)
     const saves = () => api.filter((x) => x[1].endsWith("/local-save")).map((x) => JSON.parse(x[2]));

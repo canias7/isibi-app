@@ -161,7 +161,7 @@ test("CT10 write and edit results carry Claude Code's gitDiff in a git repositor
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("CT11 a deny rule removing Bash brings grep and glob back to Coder's chat (Claude Code on Linux); an allow rule naming either does not, the Tools page's switch does (the owner, 2026-12-08)", async () => {
+test("CT11 a deny rule removing Bash brings grep and glob back to Coder's chat (Claude Code on Linux); an allow rule naming either does not; Any other command on Never does (automatic since 2026-12-15)", async () => {
   const A = await import("../container/coder-agent.mjs");
   const say = (content) => ({ message: { role: "assistant", content }, usage: { in: 1, out: 1 } });
   const ROOT = "/work/shop";
@@ -174,8 +174,11 @@ test("CT11 a deny rule removing Bash brings grep and glob back to Coder's chat (
   assert.ok(denied.includes("grep") && denied.includes("glob"), denied.join(","));
   const allowed = await names({ allow: ["Grep", "Glob"], ask: [], deny: [] });
   assert.ok(!allowed.includes("grep") && !allowed.includes("glob"), "an allow rule no longer brings them back");
+  // (No switch since 2026-12-15: an old one is ignored; Any other command on Never for Bash brings them back.)
   const switched = await names({ allow: [], ask: [], deny: [], toolChoices: { allow: [], ask: [], deny: [], search: "on" } });
-  assert.ok(switched.includes("grep") && switched.includes("glob"), "the Tools page switch on: " + switched.join(","));
+  assert.ok(!switched.includes("grep") && !switched.includes("glob"), "the old switch does nothing: " + switched.join(","));
+  const never = await names({ allow: [], ask: [], deny: [], toolChoices: { allow: [], ask: [], deny: [], otherDeny: ["Bash"] } });
+  assert.ok(never.includes("grep") && never.includes("glob"), "Any other command on Never: " + never.join(","));
   const scoped = await names({ allow: [], ask: [], deny: ["Bash(git push *)"] });
   assert.ok(!scoped.includes("grep"), "a scoped Bash rule does not remove Bash");
 });
