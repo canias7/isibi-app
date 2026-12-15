@@ -1,6 +1,7 @@
 // THE "BACKGROUND" WINDOW (owner, 2026-12-15, from his drawing, filter option B). The link above the message box is always
 // there in a chat ("0 running tasks" too) and opens a window titled "Background": the kinds on the left, only what really
-// runs ("Only one to six": Helpers, Forks, Workflows, Commands, Monitors, Connectors; the chat's scheduled prompts, /loop,
+// runs: Helpers (forks among them, as the reference lists forks with its sub-agents), Workflows, Commands, Monitors,
+// Connectors (a connector's task reads "Connector task"); the chat's scheduled prompts, /loop,
 // /goal and watched pages are parked, not in the window or its count), each with its count, the picked kind's cards on the right,
 // and "Show: Running ▾" at the top right with Running, Finished and All, kept in this browser. An empty kind says so in one
 // quiet line with a lighter one about the kind. Only this chat. On a phone the kinds wrap as round buttons over the cards.
@@ -23,7 +24,7 @@ function bgHTMLWith(list, st = {}) {
 }
 const P = { id: "p1" };
 const LIST = () => [
-  { id: "h1", helper: "agent", desc: "Find where login redirects", at: Date.now() - 72000 },
+  { id: "h1", helper: "agent", agentType: "Explore", desc: "Find where login redirects", at: Date.now() - 72000 },
   { id: "f1", helper: "agent", agentType: "fork", desc: "Side question", at: Date.now() },
   { id: "job1", desc: "npm run dev", at: Date.now() },
   { id: "job2", desc: "tail -f log", monitor: true, at: Date.now() },
@@ -42,18 +43,18 @@ test("BW1 the link is always there in a chat: 0 running tasks, 1 running task, N
   assert.equal(bgHTMLWith([], { project: P, chatSched: { ...SCHED, chat: "other" } }).includes(">0 running tasks<"), true, "another chat's are not counted");
 });
 
-test("BW2 the window: titled Background, no subtitle, the six kinds in order with their counts; it opens on the first kind with something running", () => {
+test("BW2 the window: titled Background, no subtitle, the five kinds in order with their counts; it opens on the first kind with something running", () => {
   const html = bgHTMLWith(LIST(), { project: P, chatSched: SCHED, bgPanel: {} });
   assert.match(html, /role="dialog" aria-modal="true" aria-label="Background">/);
   assert.match(html, /<div class="cd-bgp-title">Background<\/div><\/div><div class="cd-bgw-body">/, "no subtitle");
-  assert.deepEqual([...html.matchAll(/cd-bgw-kname">(\w+)</g)].map((m) => m[1]), ["Helpers", "Forks", "Workflows", "Commands", "Monitors", "Connectors"]);
-  assert.deepEqual(counts(html), { helpers: 1, forks: 1, workflows: 0, commands: 1, monitors: 1, connectors: 1 });
+  assert.deepEqual([...html.matchAll(/cd-bgw-kname">(\w+)</g)].map((m) => m[1]), ["Helpers", "Workflows", "Commands", "Monitors", "Connectors"]);
+  assert.deepEqual(counts(html), { helpers: 2, workflows: 0, commands: 1, monitors: 1, connectors: 1 }, "the fork counts with the helpers");
   assert.doesNotMatch(html, /check the deploy|Launch plan|data-bg-kind="(scheduled|pages)"/, "scheduled prompts and watched pages are parked, not here");
   assert.match(html, /cd-bgw-kind on" data-bg-kind="helpers" aria-pressed="true"/);
   assert.match(html, /data-bg-kind="workflows"[^>]*><span class="cd-bgw-kname">Workflows<\/span><span class="cd-bgw-n">0</, "a 0 count is pale");
-  assert.match(html, /data-bg-kind="helpers"[^>]*><span class="cd-bgw-kname">Helpers<\/span><span class="cd-bgw-n some">1</, "a count above 0 is dark and bold");
-  assert.match(html, /Find where login redirects/);
-  assert.doesNotMatch(html, /Side question|npm run dev/, "only the picked kind's cards");
+  assert.match(html, /data-bg-kind="helpers"[^>]*><span class="cd-bgw-kname">Helpers<\/span><span class="cd-bgw-n some">2</, "a count above 0 is dark and bold");
+  assert.match(html, /Find where login redirects[\s\S]*cd-bgp-type">Explore<[\s\S]*Side question[\s\S]*cd-bgp-type">Fork</, "a helper names its type, a fork says Fork");
+  assert.doesNotMatch(html, /npm run dev/, "only the picked kind's cards");
   assert.doesNotMatch(html, /Running \d|Finished \d|data-bg-sec/, "no Running or Finished headings");
   // (Nothing running: Helpers.)
   assert.match(bgHTMLWith([], { project: P, bgPanel: {} }), /cd-bgw-kind on" data-bg-kind="helpers"/);
@@ -68,11 +69,11 @@ test("BW3 Show: Running, Finished or All; the counts follow it; finished helpers
   assert.doesNotMatch(html, /Fix the redirect/);
   html = bgHTMLWith(LIST(), { ...st, bgShow: "finished" });
   assert.match(html, /Show: <b>Finished<\/b>/);
-  assert.deepEqual(counts(html), { helpers: 1, forks: 0, workflows: 0, commands: 1, monitors: 0, connectors: 0 });
+  assert.deepEqual(counts(html), { helpers: 1, workflows: 0, commands: 1, monitors: 0, connectors: 0 });
   assert.match(html, /Fix the redirect[\s\S]*data-bg-etr="earlier-1">View transcript<\/button> <button type="button" class="cd-bgp-link" data-bg-emsg="earlier-1">Message/);
   assert.doesNotMatch(html, /Find where login redirects/);
   html = bgHTMLWith(LIST(), { ...st, bgShow: "all" });
-  assert.equal(counts(html).helpers, 2);
+  assert.equal(counts(html).helpers, 3, "two running (a helper and a fork) and one finished");
   assert.match(html, /Find where login redirects[\s\S]*Fix the redirect/, "running first");
   // (The menu: Running, Finished, All; the picked one bold on a light row, no tick marks.)
   html = bgHTMLWith(LIST(), { ...st, bgShow: "finished", bgMenu: true });
@@ -85,17 +86,20 @@ test("BW4 an empty kind: a quiet line for the Show choice, and a lighter one say
   const st = { project: P, bgPanel: {}, bgKind: "monitors" };
   assert.match(bgHTMLWith([], { ...st, bgShow: "running" }), /<div class="cd-bgw-empty"><div class="cd-bgw-empty-t">No monitors running in this chat<\/div><div class="cd-bgw-empty-h">A monitor watches a command/);
   assert.match(bgHTMLWith([], { ...st, bgShow: "finished" }), /No finished monitors in this chat/);
+  assert.match(bgHTMLWith([], { ...st, bgKind: "helpers" }), /No helpers or forks running in this chat<\/div><div class="cd-bgw-empty-h">Helpers are sub-agents[^<]*A fork of this chat/);
+  assert.match(bgHTMLWith([], { ...st, bgKind: "helpers", bgShow: "finished" }), /No finished helpers or forks in this chat/);
   assert.match(bgHTMLWith([], { ...st, bgShow: "all" }), /Nothing in Monitors in this chat/);
   assert.match(bgHTMLWith([], { ...st, bgKind: "connectors" }), /No connector tasks running in this chat/);
 });
 
-test("BW5 every row has its kind: forks, workflows with their agents, commands, monitors, connectors; scheduled and pages parked", () => {
+test("BW5 every row has its kind: forks under Helpers, workflows with their agents, commands, monitors, connectors; scheduled and pages parked", () => {
   const sched = { ...SCHED, pausedPages: { pg1: true } };
   const one = (kind, list = LIST(), st = {}) => bgHTMLWith(list, { project: P, chatSched: sched, bgPanel: {}, bgKind: kind, bgShow: "all", ...st });
-  assert.match(one("forks"), /Side question[\s\S]*cd-bgp-type">Fork</);
+  assert.match(one("helpers"), /Side question[\s\S]*cd-bgp-type">Fork</);
+  assert.doesNotMatch(one("helpers"), /data-bg-kind="forks"/, "no Forks kind");
   assert.match(one("commands"), /npm run dev[\s\S]*npm test/);
   assert.match(one("monitors"), /tail -f log[\s\S]*cd-bgp-type">Monitor</);
-  assert.match(one("connectors"), /Export the sheet[\s\S]*cd-bgp-type">MCP task</);
+  assert.match(one("connectors"), /Export the sheet[\s\S]*cd-bgp-type">Connector task</);
   // (Parked, not deleted: the row builder and its Stop stay in the page.)
   assert.doesNotMatch(one("helpers", [], { project: { ...P, goal: { condition: "tests pass", at: 1 } } }), /tests pass|check the deploy/);
   assert.match(page, /\/\/ \(PARKED 2026-12-15[^\n]*\n  const schedRows = \(\) => \{/);
@@ -103,7 +107,7 @@ test("BW5 every row has its kind: forks, workflows with their agents, commands, 
   // (A workflow and the agents inside it.)
   assert.match(page, /agents: Array\.isArray\(v\.agents\) \? v\.agents\.filter\(\(a\) => a && a\.label\)/);
   assert.match(page, /'<\/div>' \+ bgWfAgentsHTML\(b\) \+ '<button/);
-  // (Stop all on Helpers, Forks and Workflows from two running helpers or workflows.)
+  // (Stop all on Helpers and Workflows from two running helpers or workflows.)
   assert.match(one("helpers"), /data-bg-stopall="1">Stop all</);
   assert.doesNotMatch(one("commands"), /data-bg-stopall/);
 });
@@ -129,7 +133,7 @@ const SHOTS = process.env.BGWIN_SHOTS ? process.env.BGWIN_SHOTS.replace(/\/?$/, 
 
 test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard and remembered, an empty kind, Stop, Esc, dark, phone", { skip: !chromium && "playwright not installed" }, async () => {
   const ORIGIN = "https://gofarther.test", at = Date.now();
-  const busy = { background: [{ id: "h1", helper: "agent", agentId: "a1", desc: "Find where login redirects", at: at - 72000 }, { id: "job1", desc: "npm run dev", command: "npm run dev", at: at - 370000 }], finished: [{ id: "job2", desc: "tail -f server.log", monitor: true, ended: "completed", endedAt: at - 60000 }] };
+  const busy = { background: [{ id: "h1", helper: "agent", agentType: "Explore", agentId: "a1", desc: "Find where login redirects", at: at - 72000 }, { id: "h2", helper: "agent", agentType: "fork", agentId: "a2", desc: "Check the cookie domain", at: at - 30000 }, { id: "job1", desc: "npm run dev", command: "npm run dev", at: at - 370000 }], finished: [{ id: "job2", desc: "tail -f server.log", monitor: true, ended: "completed", endedAt: at - 60000 }] };
   const earlier = [{ id: "earlier-1", name: "", type: "general-purpose", desc: "Fix the redirect", prompt: "Fix the login redirect", status: "done", endedAt: at - 240000 }];
   const sched = { ok: true, crons: [{ id: "c-7", prompt: "check the deploy and tell me if it failed", humanSchedule: "Every 10 minutes", nextFireAt: at + 300000 }], wake: { at: at + 240000, reason: "keep checking the CI run" }, triggers: [] };
   const posts = [];
@@ -178,7 +182,7 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     assert.equal((await pg.textContent(".cd-bgp-title")).trim(), "Background");
     assert.equal(await pg.getAttribute(".cd-bgw-kind.on", "data-bg-kind"), "helpers");
     assert.equal(await pg.evaluate(() => document.activeElement && document.activeElement.dataset.bgKind), "helpers", "the picked kind has the keyboard");
-    assert.equal((await pg.textContent(".cd-bgw-empty-t")).trim(), "No helpers running in this chat");
+    assert.equal((await pg.textContent(".cd-bgw-empty-t")).trim(), "No helpers or forks running in this chat");
     await pg.keyboard.press("Escape");
     assert.equal(await pg.locator(".cd-bgp").count(), 0, "Esc closes it");
     await ctx.close();
@@ -186,14 +190,15 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     // 2. Running work: the count, the window on Helpers, the Show menu.
     ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 2, serviceWorkers: "block", colorScheme: "light" });
     pg = await open(ctx, true);
-    await pg.waitForFunction(() => /2 running tasks/.test(document.querySelector(".cd-bglink").textContent), null, { timeout: 15000 });
+    await pg.waitForFunction(() => /3 running tasks/.test(document.querySelector(".cd-bglink").textContent), null, { timeout: 15000 });
     await pg.click(".cd-bglink");
     await pg.waitForSelector(".cd-bgw-win .cd-bgp-card");
-    assert.deepEqual(await kindsText(pg), ["Helpers 1", "Forks 0", "Workflows 0", "Commands 1", "Monitors 0", "Connectors 0"]);
+    assert.deepEqual(await kindsText(pg), ["Helpers 2", "Workflows 0", "Commands 1", "Monitors 0", "Connectors 0"]);
     assert.doesNotMatch(await pg.textContent(".cd-bgp"), /check the deploy|keep checking the CI run/, "the chat's scheduled prompts are parked");
     assert.equal(await pg.getAttribute(".cd-bgw-kind.on", "data-bg-kind"), "helpers");
     assert.match(await pg.textContent(".cd-bgw-list"), /Find where login redirects/);
-    assert.equal(await pg.locator(".cd-bgw-list .cd-bgp-stop").count(), 1);
+    assert.equal(await pg.locator(".cd-bgw-list .cd-bgp-stop").count(), 2);
+    assert.match((await pg.textContent(".cd-bgw-list")).replace(/\s+/g, " "), /Find where login redirectsExplore.*Check the cookie domainFork/, "a helper names its type, a fork says Fork");
     // The menu by keyboard: Enter opens it on the picked one, ArrowDown, Enter picks Finished.
     await pg.focus("[data-bg-showmenu]");
     await pg.keyboard.press("Enter");
@@ -214,7 +219,7 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     assert.equal(await pg.evaluate(() => localStorage.getItem("gf_bg_show")), "finished", "remembered in this browser");
     assert.match(await pg.textContent(".cd-bgw-list"), /Fix the redirect[\s\S]*View transcript[\s\S]*Message/);
     assert.doesNotMatch(await pg.textContent(".cd-bgw-list"), /Find where login redirects/);
-    assert.deepEqual(await kindsText(pg), ["Helpers 1", "Forks 0", "Workflows 0", "Commands 0", "Monitors 1", "Connectors 0"]);
+    assert.deepEqual(await kindsText(pg), ["Helpers 1", "Workflows 0", "Commands 0", "Monitors 1", "Connectors 0"]);
     // Message and View transcript have a proper gap.
     const gap = await pg.evaluate(() => { const a = document.querySelector('[data-bg-etr="earlier-1"]').getBoundingClientRect(), b = document.querySelector('[data-bg-emsg="earlier-1"]').getBoundingClientRect(); return b.left - a.right; });
     assert.ok(gap >= 14, "gap " + gap);
@@ -227,7 +232,7 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     // All, by mouse.
     await pg.click("[data-bg-showmenu]");
     await pg.click('[data-bg-show="all"]');
-    await pg.waitForFunction(() => /Helpers2/.test(document.querySelector('[data-bg-kind="helpers"]').textContent));
+    await pg.waitForFunction(() => /Helpers3/.test(document.querySelector('[data-bg-kind="helpers"]').textContent));
     // An empty kind, by keyboard: Tab to a kind, Enter.
     await pg.click("[data-bg-showmenu]");
     await pg.click('[data-bg-show="running"]');
@@ -239,8 +244,8 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     await shot(pg, "3-empty-kind");
     // Stop still works, from Helpers.
     await pg.click('[data-bg-kind="helpers"]');
-    await pg.click(".cd-bgw-list .cd-bgp-stop");
-    await pg.waitForFunction(() => /^(0 running tasks|1 running task)$/.test(document.querySelector(".cd-bglink").textContent));
+    await pg.click('.cd-bgw-list [data-bg-stop="h1"]');
+    await pg.waitForFunction(() => /^(0 running tasks|1 running task|2 running tasks)$/.test(document.querySelector(".cd-bglink").textContent));
     assert.ok(posts.some((p) => p.startsWith("POST /api/coder/projects/c1/background") && p.includes('"id":"h1"')), posts.join("\n"));
     // A transcript and back keeps the kind.
     await pg.click("[data-bg-showmenu]");
@@ -268,7 +273,7 @@ test("BW7 in Chromium: 0 running tasks, the window, the Show menu by keyboard an
     // 3. The phone: a sheet from the bottom, the kinds as wrapped round buttons above the cards.
     ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, deviceScaleFactor: 2, serviceWorkers: "block", colorScheme: "light", hasTouch: true });
     pg = await open(ctx, true);
-    await pg.waitForFunction(() => /2 running tasks/.test(document.querySelector(".cd-bglink").textContent), null, { timeout: 15000 });
+    await pg.waitForFunction(() => /3 running tasks/.test(document.querySelector(".cd-bglink").textContent), null, { timeout: 15000 });
     await pg.click(".cd-bglink");
     await pg.waitForSelector(".cd-bgw-win .cd-bgp-card");
     await pg.waitForTimeout(400);

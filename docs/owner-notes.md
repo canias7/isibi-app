@@ -15,8 +15,10 @@ Built from your drawing, with filter option B. On the branch `helper-bgwin-1215`
 - **The link is always there** in a chat, above the message box: "0 running tasks", "1 running task", "3 running tasks".
   It counts only what really runs in this chat. (The old "N finished tasks" and "N earlier helpers" links are gone: those
   are under Show: Finished now.)
-- **Clicking it** (or typing /tasks) opens a window called "Background". On the left, six kinds, each with a count:
-  Helpers, Forks, Workflows, Commands, Monitors, Connectors. A 0 is pale grey, any other number dark and bold. It opens on
+- **Clicking it** (or typing /tasks) opens a window called "Background". On the left, five kinds, each with a count:
+  Helpers, Workflows, Commands, Monitors, Connectors. Forks are inside Helpers (your change: the reference app lists
+  forks among its sub-agents); a helper's card names its type (Explore, general-purpose, your own) and a fork's says Fork.
+  A connector's card says "Connector task" (it said "MCP task"). A 0 is pale grey, any other number dark and bold. It opens on
   the first kind with something running, or Helpers.
 - **The count** next to each kind is how many of that kind the Show choice lets through (so with "Running" it is the
   running ones, with "All" everything).
@@ -27,7 +29,8 @@ Built from your drawing, with filter option B. On the branch `helper-bgwin-1215`
 - **"Show: Running ▾"** at the top right, with Running, Finished and All (the picked one bold on a light grey row, no tick
   marks). Running is the default, and the browser remembers your choice. Helpers that finished earlier in the chat are
   under Finished.
-- **An empty kind** says so quietly in the middle ("No monitors running in this chat"), with a lighter line saying what that
+- **An empty kind** says so quietly in the middle ("No monitors running in this chat", "No helpers or forks running in
+  this chat"), with a lighter line saying what that
   kind is.
 - **Only what really runs** (your change, "Only one to six"): the chat's scheduled prompts, /loop and its wake-up, /goal
   and the pages it watches are no longer in the window or the count. Their code is kept, parked, until you decide where

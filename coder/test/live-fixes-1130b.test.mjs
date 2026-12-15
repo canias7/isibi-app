@@ -134,7 +134,7 @@ test("LF2 finished shells and monitors are kept (newest 50) and listed under Fin
   const one = (kind) => bgHTMLWith([{ id: "h2", helper: "agent", desc: "Find the cart", ended: "failed" }], { ...st, bgKind: kind });
   let html = one("helpers");
   assert.match(html, /Find the cart/);
-  assert.match(html, /cd-bgw-n some">1<\/span><\/button><button type="button" class="cd-bgw-kind" data-bg-kind="forks"/);
+  assert.match(html, /cd-bgw-n some">1<\/span><\/button><button type="button" class="cd-bgw-kind" data-bg-kind="workflows"/);
   html = one("commands") + one("monitors");
   assert.match(html, /sleep 120[\s\S]*cd-bgp-type">Shell<\/span><span class="cd-bgp-when">Stopped</);
   assert.match(html, /tail -f log[\s\S]*cd-bgp-type">Monitor<\/span><span class="cd-bgp-when">Completed</);

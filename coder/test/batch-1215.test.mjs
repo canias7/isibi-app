@@ -184,7 +184,8 @@ test("B6 an MCP task still running when Coder answers: the turn ends, the machin
   assert.match(seen, /an MCP task ended while you were idle/);
   assert.ok(events.some((e) => e.type === "note" && /MCP task t1 \(build\/export\) completed/.test(e.text)));
   // The page names its row.
-  assert.match(PAGE, /b\.helper === 'mcp' \? 'MCP task'/);
+  // (Shown as "Connector task" since 2026-12-15, owner: bgwin-1215.)
+  assert.match(PAGE, /b\.helper === 'mcp' \? 'Connector task'/);
 });
 
 test("B6 Stop on an MCP task's row stops following it", () => {

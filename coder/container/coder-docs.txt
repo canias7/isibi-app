@@ -189,7 +189,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Above the message box, a blue link says how many things run in the background of this chat, for example 2 running tasks (or 0 running tasks). Click it, or type /tasks, to open the Background window.
 
-- On the left are the kinds, each with a count: Helpers, Forks, Workflows (with the agents inside each), Commands, Monitors and Connectors. Pick one to see its items on the right. Only this chat's work is shown.
+- On the left are the kinds, each with a count: Helpers (forks of this chat are here too, marked Fork), Workflows (with the agents inside each), Commands, Monitors and Connectors. Pick one to see its items on the right. Only this chat's work is shown.
 
 - Show: Running at the top right picks Running, Finished or All; the counts follow it, and this browser remembers your choice. Helpers that finished earlier in this chat are under Finished.
 
