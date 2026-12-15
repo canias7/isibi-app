@@ -552,7 +552,7 @@
     // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
     S.cloudPaused = !!(p.data && p.data.cloudPaused);
     if (S.projects.some((x) => x.status === 'running')) { if (S.projectsTimer) clearTimeout(S.projectsTimer); S.projectsTimer = setTimeout(refreshProjects, 20000); }
-    if (DESKTOP_APP && !PANE) startDesktopWatch();
+    if (DESKTOP_APP) startDesktopWatch();
     // (A LIST THAT COULD NOT BE LOADED SAYS SO, the reliability audit 2026-12-13: one failed answer at the start and the
     // sidebar said "No chats yet. Start one with New chat." for good. Now: "Your chats could not be loaded", Try again, and
     // it is asked again by itself after 3, 8 and 20 seconds.)
@@ -564,8 +564,10 @@
     // (A PAGE OPENED WHILE THE APP WAS STILL LOADING STAYS OPEN, 2026-12-05: the sidebar's buttons work from the first moment
     // since 2026-12-04, and Pages, Schedule or Settings clicked before the chats had loaded was closed again here, by the
     // first chat opening by itself. The chat still opens, under the page.)
+    // (Split view's second pane: the chat it was opened for, listed or not.)
+    if (PANE && want) return openProject(want);
     S.keepPageOnce = !!PAGE.cur;
-    if (want && S.projects.some((x) => x.id === want) || (PANE && want)) return openProject(want);
+    if (want && S.projects.some((x) => x.id === want)) return openProject(want);
     { const first = S.projects.find((x) => !x.empty && !x.archived); if (first) return openProject(first.id); }
     return showPicker('new');
   }
@@ -3206,6 +3208,8 @@
   function stopDesktopWatch() { if (S.deskWatch) clearInterval(S.deskWatch); S.deskWatch = 0; }
   async function startDesktopWatch() {
     stopDesktopWatch();
+    // (Split view's second pane leaves these to the window's page: shown once, not twice.)
+    if (PANE) return;
     if (!DESKTOP_APP || !('Notification' in window) || Notification.permission !== 'granted' || !localNotifyOn()) return;
     if (!S.pushInfo) { const r = await call('/push'); if (r.status === 200) S.pushInfo = r.data; }
     let seen = S.projects.slice();

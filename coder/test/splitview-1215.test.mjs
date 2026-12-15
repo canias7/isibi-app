@@ -17,7 +17,7 @@ const skip = { skip: !chromium && "playwright not installed" };
 
 const PUB = new URL("../public/", import.meta.url).pathname;
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8") + readFileSync(new URL("../public/app.css", import.meta.url), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 const CID = "0123456789abcdef0123456789abcdef";

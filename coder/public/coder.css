@@ -3525,10 +3525,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-pl-smode-b.is-on { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
 #gfApp .cd-pl-smode-b:disabled { cursor: default; opacity: .7; }
 /* SPLIT VIEW (owner, 2026-12-15): two chats side by side in the desktop app. The second pane is the app's page in a frame
-   (#gfSplit, its shell rules in app.css); the pane that does not have focus is dimmed. In the frame (html.gf-pane) only the
-   chat shows. */
-.gf-shell.gf-split > #gfApp { flex: 1 1 0; min-width: 0; transition: opacity .12s ease; }
-.gf-shell.gf-split-r > #gfApp, .gf-shell.gf-split-l > #gfSplit { opacity: .55; }
+   (#gfSplit; its shell rules and the dimming of the pane without focus are in app.css). In the frame (html.gf-pane) only
+   the chat shows. */
 html.gf-pane .gf-sidewrap, html.gf-pane .gf-scrim, html.gf-pane #gfApp .cd-menu { display: none !important; }
 html.gf-pane #gfApp .cd-head-min:not(:has(> :not(.cd-menu))) { display: none; }
 html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
