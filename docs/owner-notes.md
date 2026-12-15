@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Safety follow-ups: a switch for the hook-script check, PowerShell, and the hidden credentials on the Sandbox page
+
+- **The live deploy failed** on one test that counts the places where the Auto checker blocks a step. Item 3 (hook
+  scripts) added one more place, so the count went from 5 to 6. That change was intended, so only the test was updated.
+- **New switch: "Check edits to safety hook scripts in Auto"** on the Permissions page, under **Auto**. It is on by
+  default, which keeps today's behaviour. When it is off, a change to a hook's script follows your Permissions page like
+  any other file (for example, Edit on Always allow goes straight through). It is your own setting, so a project's files
+  can't turn it off. The users' guide describes it.
+- **PowerShell is covered too.** Writes to a hook's script made with PowerShell (powershell or pwsh) now go to the
+  Auto checker as well: Set-Content, Add-Content, Out-File, New-Item, Copy-Item and Move-Item onto it, Remove-Item,
+  `>` and `>>`, and `[IO.File]::Write...`.
+- **Sandbox page, Config tab:** "Hidden from commands" now lists the credential locations hidden by default
+  (`~/.ssh`, `~/.aws` and the others), each marked "default", and says which `~/.ssh` files stay readable. A new
+  switch, "Hide common credential folders (default)", turns them off or back on. It is saved in your own settings
+  file, never in the project's. Screenshots are in the helper's scratch folder.
 ## 2026-12-15: Plugins now match Claude Code on five points
 
 Built the five plugin items from last night's docs check. Not merged or deployed yet (branch `helper-plugins-1215`).

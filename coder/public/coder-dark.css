@@ -1289,6 +1289,7 @@ body:has(#gfApp) .cd-brw-view { background: #252525 }
 #gfApp .cd-help-empty, #gfApp .cd-help-more { color: #c3c2bf }
 #gfApp .cd-help-go { color: #d48368 }
 #gfApp .cd-sbx .cd-sbx-lk-h { color: #85837f }
+#gfApp .cd-sbx .cd-sbx-def { color: #85837f }
 #gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips li code { background: #2f2e2c; border: 1px solid #494642; color: #bfc4cb }
 #gfApp .cd-sbx .cd-notify-sw { border-bottom: 1px solid #45433e }
 #gfApp .cd-sbx .cd-notify-sw span { color: #85837f }

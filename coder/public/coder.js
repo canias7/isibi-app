@@ -8193,6 +8193,19 @@
       return '<div class="cd-rules-k" data-sbx-list="locked"><div class="cd-rules-h"><b>Locked</b> <span>not changed even inside the folder: settings, hooks and start-up files</span></div>' +
         (paths.length ? chips('up', 'In this folder and the folders above it', up) + chips('here', 'In this folder', here) + (rest.length ? '<p class="cd-sbx-lk-h">Elsewhere</p><ul data-sbx-lk="rest">' + rest.map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span></li>').join('') + '</ul>' : '') : '<p class="cd-rules-none">None yet</p>') + '</div>';
     };
+    // HIDDEN FROM COMMANDS (2026-12-15, the owner's follow-up to safety item 4): your own hidden paths, then the common
+    // credential locations the sandbox hides by default, each marked "default", and the switch that turns those off or on
+    // (sandbox.credentials.preset in your own settings file). Like the reference app's /sandbox Config tab, which lists what
+    // commands can't read.
+    const hiddenHTML = (cfg, off) => {
+      const mine = sbxList(cfg.denyRead), defs = sbxList(cfg.credHidden).filter((x) => !mine.includes(x)), open = sbxList(cfg.credOpen);
+      const on = cfg.credPreset !== 'none';
+      const li = (x, def) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span>' + (def ? ' <span class="cd-sbx-def">default</span>' : '') + '</li>';
+      return '<div class="cd-rules-k" data-sbx-list="hidden-from-commands"><div class="cd-rules-h"><b>Hidden from commands</b> <span>' + (mine.length || defs.length ? 'cannot be read' : 'commands can read the rest of this computer') + '</span></div>' +
+        (mine.length || defs.length ? '<ul>' + mine.map((x) => li(x, false)).join('') + defs.map((x) => li(x, true)).join('') + '</ul>' : '') +
+        (defs.length && open.length ? '<p class="cd-set-hint" data-sbx-credopen>Still readable in <code>~/.ssh</code>: public keys (<code>*.pub</code>), <code>known_hosts</code> and <code>allowed_signers</code>.</p>' : '') + '</div>' +
+        sw('checkbox', 'id="cdSbxCred"', on, off, 'Hide common credential folders (default)', 'SSH keys, cloud sign-ins (AWS, Google Cloud, Azure, Okta), Vault and Terraform tokens, and GnuPG keys can\u2019t be read by sandboxed commands. Saved in your own settings, for every folder. To let commands read one of them, add its exact path to <code>filesystem.allowRead</code>.');
+    };
     const paint = () => {
       const cfg = (d && d.cfg) || {}, check = (d && d.check) || null, st = (d && d.status) || {};
       const sources = (d && d.sources) || cfg.sources || {};
@@ -8230,7 +8243,7 @@
           (sbxList(cfg.deniedDomains).length ? listHTML('Blocked sites', 'never reached, even when allowed above', sbxList(cfg.deniedDomains), false) : '') +
           (cfg.fsDisabled ? '<p class="cd-rules-warn">File limits are off in your settings: sandboxed commands can change files anywhere. Sites are still limited.</p>'
             : listHTML('Commands can change files in', 'and nowhere else', writes, false) + lockedHTML(locked) +
-              listHTML('Hidden from commands', sbxList(cfg.denyRead).length ? 'cannot be read' : 'commands can read the rest of this computer', sbxList(cfg.denyRead), false)) +
+              hiddenHTML(cfg, off)) +
           (sbxList(cfg.excludedCommands).length ? listHTML('Run outside the sandbox', 'commands your settings list', sbxList(cfg.excludedCommands), false) : '') +
           (sbxList(cfg.denyEnv).length ? listHTML('Variables removed', 'taken out before each command', sbxList(cfg.denyEnv), false) : '') +
           probs.map((p) => '<p class="cd-rules-warn">⚠ ' + esc(p) + '</p>').join('');
@@ -8279,6 +8292,7 @@
     wrap.addEventListener('change', (e) => {
       const t = e.target;
       if (t && t.name === 'cdSbxMode' && t.checked) { const m = t.value; change({ enabled: m !== 'off', autoAllow: m === 'auto' }, m === 'off' ? 'the sandbox is off' : m === 'auto' ? 'on, sandboxed commands run without asking' : 'on, Coder asks as usual', (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); }
+      else if (t && t.id === 'cdSbxCred') { const on = t.checked; change({ credPreset: on ? 'standard' : 'none' }, on ? 'common credential folders hidden from commands' : 'common credential folders readable by commands', (c) => (c.credPreset !== 'none') === on); }
       else if (t && t.id === 'cdSbxStrict') { const on = t.checked; change({ allowUnsandboxed: !on }, on ? 'strict, no retry outside the sandbox' : 'a failed command may be retried outside the sandbox', (c) => (c.allowUnsandboxed === false) === on); }
     });
     wrap.addEventListener('submit', (e) => {
@@ -9940,6 +9954,8 @@
     // Plan, where Ask still asks: the reference app 2.1.345, safety item 1 of 2026-12-15.)
     const sbxAutoNow = () => { const st = sbxNow(); return !!(st && st.on && st.available && st.mode === 'auto'); };
     let sbxAuto = sbxAutoNow();
+    // (The account's "Check edits to safety hook scripts in Auto", read with the page; null until it is known.)
+    let hookScriptCheck = null;
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-tools'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Tools');
     wrap.append(box); PAGE.mount(wrap, 'permissions', () => close());
@@ -9975,8 +9991,20 @@
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
-        groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('');
+        groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('') +
+        // (SAFETY HOOK SCRIPTS IN AUTO, the owner, 2026-12-15: on by default. On, a change to a script one of your
+        // PreToolUse or PermissionRequest hooks runs goes to Auto's check even when this page allows the edit; off, such a
+        // change follows this page like any other file. Your own setting: a project's files can't turn it off.)
+        (hookScriptCheck === null ? '' : '<div class="cd-tl-sec">Auto</div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" id="cdTlHookCheck"' + (hookScriptCheck ? ' checked' : '') + (busy === 'hookcheck' ? ' disabled' : '') + '><span><b>Check edits to safety hook scripts in Auto</b><br>When a hook of yours that can block or approve Coder\'s actions runs a script, Auto\'s safety check looks at any change to that script first, even when this page allows the edit. Turn off to let such changes follow this page like any other file.</span></label></div>');
       box.scrollTop = keep;
+      { const hc = box.querySelector('#cdTlHookCheck'); if (hc) hc.onchange = async () => {
+        const value = hc.checked;
+        busy = 'hookcheck'; err = ''; paint();
+        const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { hookScriptCheck: value } }) });
+        busy = '';
+        if (x.status === 200 && x.data && x.data.prefs) { hookScriptCheck = x.data.prefs.hookScriptCheck !== false; saved = 'Check edits to safety hook scripts in Auto, ' + (hookScriptCheck ? 'On' : 'Off'); clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); } else err = (x.data && x.data.error) || 'Not saved. Try again.';
+        paint();
+      }; }
       box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
       box.querySelectorAll('.cd-ti').forEach((i) => {
         // (A tap on a touch screen opens it, and a second tap closes it; hover and keyboard focus open it with CSS.)
@@ -10007,6 +10035,7 @@
       });
     };
     paint();
+    call('/settings').then((x) => { if (x.status === 200 && x.data && x.data.prefs && wrap.isConnected) { hookScriptCheck = x.data.prefs.hookScriptCheck !== false; paint(); } }).catch(() => {});
     if (!sbxNotHere()) { const chat = S.project.id; sbxGet().then((d) => { if (!d || !d.cfg) return; sbxSee(chat, sbxFrom(d)); const on = sbxAutoNow(); if (on !== sbxAuto && wrap.isConnected) { sbxAuto = on; paint(); } }).catch(() => {}); }
   }
   // THE OWNER'S RULES FOR THIS REPOSITORY (the reference app's /permissions: its allow, ask and deny rules, added and removed there).
