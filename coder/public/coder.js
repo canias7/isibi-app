@@ -9157,10 +9157,7 @@
   const BG_SHOWS = [['running', 'Running'], ['finished', 'Finished'], ['all', 'All']];
   const bgKindOf = (b) => (b.sched ? 'parked' : b.wfRun || b.helper === 'workflow' ? 'workflows' : b.helper === 'agent' ? 'helpers' : b.helper === 'mcp' ? 'connectors' : b.monitor === true ? 'monitors' : 'commands');
   // (The Show choice, remembered in this browser; Running when nothing is kept or the browser keeps nothing.)
-  function bgShowNow() {
-    if (!S.bgShow) { let v = ''; try { v = localStorage.getItem('gf_bg_show') || ''; } catch (e) { v = ''; } S.bgShow = BG_SHOWS.some((x) => x[0] === v) ? v : 'running'; }
-    return S.bgShow;
-  }
+  function bgShowNow() { if (!S.bgShow) { let v = ''; try { v = localStorage.getItem('gf_bg_show') || ''; } catch (e) { v = ''; } S.bgShow = BG_SHOWS.some((x) => x[0] === v) ? v : 'running'; } return S.bgShow; }
   function bgShowSet(v) { if (!BG_SHOWS.some((x) => x[0] === v)) return; S.bgShow = v; try { localStorage.setItem('gf_bg_show', v); } catch (e) { /* kept for this visit only */ } }
   function bgWinHTML(list) {
     const show = bgShowNow();

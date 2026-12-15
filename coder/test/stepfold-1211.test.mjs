@@ -207,8 +207,8 @@ test("SF4 the page: the fold is there, no files card call, no Claude", () => {
   assert.ok(!/Claude|Anthropic/.test(js));
 });
 
-async function chatWith(browser, text, sel) {
-  const s = await site(browser);
+async function chatWith(browser, text, sel, H) {
+  const s = await site(browser, 1280, H || 800);
   await sendText(s.p, text);
   // (".cd-sf-live" is a step line, not "Thinking", which shares its look since 2026-12-12.)
   if (sel === ".cd-sf-live") sel = ".cd-sf-live:not(.cd-thinkline)";
@@ -275,7 +275,10 @@ test("SF7 no line over the chat box while Coder works (owner, 2026-12-12), nor r
 test("SF12 the live steps line opens while it works (owner, 2026-12-12): the steps so far and the running one marked Running; it stays open as the line finishes, a click closes it; Run in background stays", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live .cd-sf-livetog");
+    // (A taller window since 2026-12-15: the "0 running tasks" link above the box is always there now (bgwin-1215) and takes
+    // a line, so at 800px the opened box no longer fit and the chat, at its bottom, followed it. With the same room as
+    // before, the line stays where it is as it opens.)
+    const { p, errors } = await chatWith(browser, "Do the live steps.", ".cd-sf-live .cd-sf-livetog", 840);
     assert.equal(await p.locator(".cd-sf-live .cd-bgmove").count(), 1, "Run in background is still there");
     const top0 = await p.locator(".cd-sf-live").evaluate((el) => el.getBoundingClientRect().top);
     await p.click(".cd-sf-livetog");

@@ -39,6 +39,11 @@ Built from your drawing, with filter option B. On the branch `helper-bgwin-1215`
 - **Keyboard:** Esc closes the menu, then the window; the kinds are buttons you can Tab to; the menu works with the arrow
   keys and Enter. Dark mode works.
 - Tests: `coder/test/bgwin-1215.test.mjs` (7 tests, with a real browser run), and the older background tests updated.
+- **Fix after the live deploy's test run** (branch `helper-bgwin-fix-1215`): four older tests failed. Two said the page keeps
+  nothing in the browser's storage; the Show choice is now the one named exception you asked for. One looked for earlier
+  forks in their old place; it now checks they sit under Helpers, Show: Finished, still under their parent with (+N). One
+  opens the live steps line in an 800px-tall window, where the always-there "0 running tasks" link left the opened box no
+  room; it now uses 840px. No behaviour changed. All five test files pass (127 tests).
 
 ## 2026-12-15: Release notes for desktop 0.1.53
 
