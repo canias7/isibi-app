@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Every on/off setting is a switch now, never a tick box
+
+Your rule ("every on/off setting is a switch"), on the branch `helper-switches-1215` (not merged, not live yet):
+- **34 on/off settings are switches now** (the sliding toggle Settings, General already had), with the same keys and
+  the same saving as before. Among them: the Permissions page's "Check edits to safety hook scripts in Auto", the
+  Sandbox page's "Hide common credential folders" and "Strict sandbox mode", the Settings switches (Remote Control,
+  voice, Keep computer awake, plugins on this computer), "Turn off all connectors", the Schedule page's "Include
+  completed" and "Worktree", a plugin's own yes/no settings, a marketplace's auto-update, Gloopy's saved-card options
+  (paused) and the share box of a page.
+- One shared look (`cd-switch`) for all of them, in Light and Dark; switches that were already drawn their own way
+  (the plugin on/off, Glob and Grep, trusting a folder's settings) now also tell screen readers they are switches.
+- **Kept as tick boxes on purpose** (picking from a list, or a one-off yes): a connector's parts to add, which
+  connectors to import, answers to a question with several answers (question cards, a connector's questions, the
+  phone's question card), "Add the conversation to the report" on a feedback card, and Gloopy's "Save to your Vault"
+  on a sign-in or payment card (paused). Say if any of these should be switches too.
+- A test (`coder/test/switches-1215.test.mjs`) fails if a new tick box appears that is not one of those, and checks the
+  Permissions, Sandbox, Settings and Connectors pages in a real browser.
+- Added to your preferences: "On/off settings are switches, never tick boxes (2026-12-15)".
 ## 2026-12-15: A "What's new" card after the desktop app updates
 
 Built to mockup A, a bit bigger as you asked. Branch `helper-whatsnew-1215` (not merged, not deployed).

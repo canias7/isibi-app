@@ -381,7 +381,7 @@ test("F1a the setting: on unless turned off, only a true or false is taken, and 
 
 test("F1b the Permissions page has the switch, under Auto, on by default; the guide describes it", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /<div class="cd-tl-sec">Auto<\/div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" id="cdTlHookCheck"/);
+  assert.match(js, /<div class="cd-tl-sec">Auto<\/div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" class="cd-switch" role="switch" id="cdTlHookCheck"/);
   assert.match(js, /<b>Check edits to safety hook scripts in Auto<\/b>/);
   assert.match(js, /body: JSON\.stringify\(\{ prefs: \{ hookScriptCheck: value \} \}\)/);
   assert.match(js, /hookScriptCheck = x\.data\.prefs\.hookScriptCheck !== false/);

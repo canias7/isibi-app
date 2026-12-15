@@ -25,9 +25,9 @@ test("CL2 dark: the running step's words keep their shape (no background shortha
   const sh = DARK.split("\n").filter((l) => l.startsWith("#gfApp .cd-sf-sh {"));
   assert.ok(sh.length >= 2);
   for (const l of sh) assert.doesNotMatch(l, /background:/, "the shorthand would reset background-clip: " + l);
-  assert.match(DARK, /#gfApp \.cd-switch, \.cx-switch span \{ background: #6f6c66; \}/);
-  assert.match(DARK, /#gfApp \.cd-switch::after, \.cx-switch span::after \{ background: #f0eee9; \}/);
-  assert.match(DARK, /#gfApp \.cd-switch:checked::after, \.cx-switch input:checked \+ span::after \{ background: #252525; \}/);
+  assert.match(DARK, /#gfApp \.cd-switch, input\.cd-switch\[type="checkbox"\], \.cx-switch span \{ background: #6f6c66; \}/);
+  assert.match(DARK, /#gfApp \.cd-switch::after, input\.cd-switch\[type="checkbox"\]::after, \.cx-switch span::after \{ background: #f0eee9; \}/);
+  assert.match(DARK, /#gfApp \.cd-switch:checked::after, input\.cd-switch\[type="checkbox"\]:checked::after, \.cx-switch input:checked \+ span::after \{ background: #252525; \}/);
 });
 
 test("CL3 words: no Manual mode on the schedule form or in Remote Control's settings; Permissions, not the Tools page; no code names in General", () => {
