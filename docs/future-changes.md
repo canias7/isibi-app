@@ -65,6 +65,9 @@ Smaller: split view and chats in their own window; suggested tasks; computer use
 "Draft for me" button when a folder has no instructions; refusing messages from other chats; Help > Show Logs; a
 Stable/Latest update channel; an on/off switch for Pages; /usage warnings; idle compaction (paid, owner's call).
 Noted for the owner: Claude Code lets a chat send 100,000 messages to other chats before asking; Coder's default is 100.
+**Built (2026-12-15):** items 4 to 8. The shortcuts are in (Cmd+Ctrl+W left out: Coder has no split view); Ctrl+O
+switches Normal and Verbose (no Thinking view); `/code-review` reads the default branch's `REVIEW.md` files;
+"ultrathink" runs that one turn at Extra high; `/clear <name>` names the conversation before it.
 
 **How much was read:** every area's main pages end to end (three checks were sent back once to finish pages they had
 skimmed). Not read one by one: about 3,000 older changelog bug-fix lines, and the enterprise, SSH and cloud pages,

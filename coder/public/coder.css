@@ -2425,6 +2425,8 @@ body:has(#gfApp) .cd-brw-view { position: relative; flex: 1; min-height: 0; back
 #gfApp .cd-mcp-none { font-size: 14px; color: #4a4946; }
 /* /help (2026-12-06): /mcp's window with a search box, the commands in one A–Z list and the keyboard shortcuts. */
 #gfApp .cd-help { max-height: calc(100vh - 96px); overflow: auto; }
+#gfApp .cd-keys { outline: none; }
+#gfApp .cd-keys .cd-help-sec:first-of-type h3 { margin-top: 4px; }
 #gfApp .cd-help-q { width: 100%; box-sizing: border-box; border: 1px solid #dcd8d0; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px; background: #fff; color: #1f1e1d; }
 #gfApp .cd-help-q:focus { outline: 2px solid #c96442; outline-offset: 0; }
 #gfApp .cd-help-h { margin: 18px 0 6px; font-size: 15px; font-weight: 700; }
@@ -2992,6 +2994,9 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-dl.is-add { background: #e6f4ea; color: #1d5e35; }
 #gfApp .cd-sf-dl.is-del { background: #fbe9e9; color: #9a2d2d; }
 #gfApp .cd-sf-c, #gfApp .cd-sf-o { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A tool step's whole input in the Verbose transcript view, above its output (2026-12-15). */
+#gfApp .cd-sf-in { white-space: pre-wrap; overflow-wrap: anywhere; color: #6b6a68; border-bottom: 1px solid #e2ded7; padding-bottom: 6px; margin-bottom: 6px; max-height: 320px; overflow: auto; }
+#gfApp .cd-cmd .cd-sf-in { margin: 4px 0 0; padding: 8px 12px; border: 1px solid #ebe7e0; border-radius: 10px; background: #faf9f7; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 #gfApp .cd-sf-all { margin: 4px 12px 0; color: #6b6a66; font: 12px Inter, system-ui, sans-serif; text-decoration: underline; }
 #gfApp .cd-sf-out:not(.cd-sf-diff) .cd-sf-all { margin-left: 0; }
 /* The step fold while working, the summary's counts, the turn's file rows (2026-12-11, the step-fold video). */
@@ -3086,6 +3091,9 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-in-hl{position:absolute;z-index:0;pointer-events:none;overflow:hidden;white-space:pre-wrap;word-wrap:break-word;color:transparent;font:14px/1.5 Inter,system-ui,sans-serif;padding:2px 0;box-sizing:border-box}
 #gfApp .cd-in-hl[hidden]{display:none}
 #gfApp .cd-in-hl mark{background:#efede9;color:transparent;border-radius:5px;box-shadow:0 0 0 2px #efede9}
+/* ultrathink, where it counts, in a rainbow drawn over the box's own letters (2026-12-15). */
+#gfApp .cd-in-hl.cd-in-ut{z-index:2}
+#gfApp .cd-in-ut .cd-ut{font-weight:inherit;color:transparent;background:linear-gradient(90deg,#e5484d,#f76b15,#e2a336,#30a46c,#0090ff,#6e56cf,#ab4aba);-webkit-background-clip:text;background-clip:text}
 /* A sent message's attachments: the same small chips, right-aligned above the bubble. */
 #gfApp .cd-user-att{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;max-width:100%}
 #gfApp .cd-user-att .cd-thumbs,#gfApp .cd-user-att .cd-user-files{display:contents}

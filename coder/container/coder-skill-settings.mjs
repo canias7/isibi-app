@@ -90,6 +90,31 @@ export function preCommitNote(names) {
 
 /** ultrathink anywhere in a skill's content (not as part of another word). */
 export const hasUltrathink = (sk) => !!sk && /(^|[^\w-])ultrathink(?![\w-])/i.test(String(sk.body || ""));
+/**
+ * ULTRATHINK IN A MESSAGE YOU TYPED (2026-12-15; the model-config docs: "Include ultrathink anywhere in your prompt to request
+ * deeper reasoning on that turn without changing your session effort setting. Claude Code recognizes the keyword and adds an
+ * in-context instruction"; it raises that turn to xhigh in "A local session in the desktop app's Code tab"; "Retype it
+ * outside anything such as quotes, brackets, a path, or a command, in a prompt that doesn't start with /"). → where it counts,
+ * [[start, end]]: a whole word, not inside quotes or brackets, not part of a path or a command, in a message that doesn't
+ * start with / (or !, a command of your own). The page's copy (public/coder.js ultrathinkSpans) is the same code.
+ */
+export function ultrathinkSpans(text) {
+  const t = String(text || ""), out = [];
+  if (/^\s*[/!]/.test(t)) return out;
+  const re = /ultrathink/gi;
+  for (let m = re.exec(t); m; m = re.exec(t)) {
+    const a = m.index, b = a + m[0].length, before = t[a - 1] || "", after = t[b] || "";
+    if (/[\w\-./\\@:~$=]/.test(before) || /[\w\-/\\@=]/.test(after) || ((after === "." || after === ":") && /\w/.test(t[b + 1] || ""))) continue;
+    const s = t.slice(0, a), n = (c) => s.split(c).length - 1;
+    if (n('"') % 2 || n("`") % 2 || n("“") > n("”") || n("‘") > n("’") || /(^|[^\w])'[^'\n]*$/.test(s)) continue;
+    if (n("(") > n(")") || n("[") > n("]") || n("{") > n("}") || n("<") > n(">")) continue;
+    out.push([a, b]);
+  }
+  return out;
+}
+export const promptUltrathink = (text) => ultrathinkSpans(text).length > 0;
+/** The in-context instruction that goes with such a message. */
+export const ULTRATHINK_NOTE = "(Note from Coder's app, not the owner: the owner wrote ultrathink in this message. Think deeply and carefully before answering: weigh the alternatives, check your reasoning and verify your work. This turn runs at the highest effort.)";
 const ORDER = ["low", "medium", "high", "xhigh", "max"];
 /** The effort a skill's turn asks for: its own effort, raised to xhigh by ultrathink (never lowered). */
 export function skillEffort(sk) {

@@ -206,7 +206,7 @@ test("MISS-61 /clear (and /reset, /new), Claude Code's \"Starts a fresh conversa
   assert.match(readFileSync(HERE("container/server.mjs"), "utf8"), /cleared: !gloopy && body\.cleared === true,/);
   // The page: /clear in the / list with Claude Code's other names; picked or typed, it goes to the Worker.
   const page = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(page, /\['\/clear', 'Start a new conversation with empty context', \['reset', 'new'\]\]/);
+  assert.match(page, /\['\/clear', 'Start a new conversation with empty context \(add a name to label the one before it\)', \['reset', 'new'\]\]/);
 
   // On Coder's machine: the first job after it runs SessionEnd with reason "clear", then SessionStart with source "clear".
   const A = await import("../container/coder-agent.mjs");

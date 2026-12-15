@@ -78,12 +78,14 @@ function buildMenu() {
   const template = [
     // "Check for Updates…": in the app menu on a Mac, under Help on Windows (like Claude's desktop app).
     ...(mac ? [{ label: app.name, submenu: [{ role: "about" }, checkItem, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, ...quitItems()] }] : []),
-    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => win && win.loadURL(HOME) }, { type: "separator" }, ...(mac ? [{ role: "close" }] : quitItems())] },
+    // (CMD+W CLOSES THE CHAT, not the window, 2026-12-15: the reference desktop app's "Cmd W Close session". The page takes the
+    // key; closing the window moves to Cmd+Shift+W, Ctrl+Shift+W on Windows, as a browser's Close Window.)
+    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => win && win.loadURL(HOME) }, { type: "separator" }, ...(mac ? [{ role: "close", accelerator: "Cmd+Shift+W" }] : quitItems())] },
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
     { label: "View", submenu: [{ role: "reload" }, { type: "separator" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
-    { role: "windowMenu" },
+    mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ role: "minimize" }, { role: "close", accelerator: "Ctrl+Shift+W" }] },
     { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -312,6 +314,8 @@ ipcMain.handle("desk:paneNav", allowed(async (o) => {
 }));
 ipcMain.handle("desk:paneFile", allowed((o) => { const f = String((o && o.folder) || ""); return pane().load(f, desk().fileUrl({ folder: f, file: String((o && o.file) || "") })); }));
 ipcMain.handle("desk:paneClear", allowed(() => pane().clearData()));
+// (Select an element in the Browser, Cmd/Ctrl+Shift+S: the page waits for the person's click in the pane, or Esc.)
+ipcMain.handle("desk:panePick", allowed((o) => { const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return o && o.cancel === true ? pane().pickCancel({ folder: f }) : pane().pick({ folder: f }); }));
 // A NOTIFICATION CLICKED: the window comes to the front (the page opens the chat).
 ipcMain.handle("desk:focus", allowed(() => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } return true; }));
 app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });

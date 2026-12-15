@@ -135,6 +135,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     paneNav: (o) => ipcRenderer.invoke("desk:paneNav", { folder: String((o && o.folder) || ""), action: String((o && o.action) || ""), url: String((o && o.url) || "") }),
     paneFile: (o) => ipcRenderer.invoke("desk:paneFile", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),
     paneClear: () => ipcRenderer.invoke("desk:paneClear"),
+    panePick: (o) => ipcRenderer.invoke("desk:panePick", { folder: String((o && o.folder) || ""), cancel: !!(o && o.cancel) }),
     onBrowser: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ folder: String((m && m.folder) || ""), url: String((m && m.url) || ""), title: String((m && m.title) || ""), open: !!(m && m.open) }); ipcRenderer.on("desk:browser", h); return () => ipcRenderer.removeListener("desk:browser", h); },
     focus: () => ipcRenderer.invoke("desk:focus"),
   },

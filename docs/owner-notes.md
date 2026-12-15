@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Five things from Claude Code: shortcuts, Verbose view, REVIEW.md, ultrathink, /clear with a name
+
+You approved these from the docs check; each is built the way Claude Code does it. Not deployed yet.
+- **Keyboard shortcuts** (Cmd on Mac, Ctrl on Windows): Cmd+/ shows the list of shortcuts; Cmd+W closes the chat (you
+  land on the new-chat screen, the chat stays in the list); Ctrl+Tab and Ctrl+Shift+Tab switch between chats (the one
+  you had open before comes first); Cmd+Shift+] and Cmd+Shift+[ go down and up the list; Cmd+; starts a side question
+  (/btw); Ctrl+O switches the view; Cmd+Shift+I and Cmd+Shift+E open the model and effort menu (1 to 9 picks a row);
+  Cmd+Shift+S lets you click an element in the Browser pane and puts it in the message box. To make room, the desktop
+  app's "Close window" moved to Cmd+Shift+W (Ctrl+Shift+W on Windows). Cmd+Ctrl+W is left out: Coder has no split view.
+- **Normal and Verbose view** (Ctrl+O): Normal is the chat as it was. Verbose opens every step with what it was given and
+  its whole output. Remembered per chat on this computer.
+- **REVIEW.md:** `/code-review` now follows the `REVIEW.md` at the top of the repository (taken from the main branch, not
+  the one being reviewed), and the ones in folders where files changed.
+- **ultrathink:** writing the word in a message runs just that turn at Extra high, then goes back. The word shows in
+  rainbow letters in the box, as in Claude Code.
+- **/clear with a name:** `/clear first try` names the conversation before it, and /rewind's "previous session" entry
+  shows that name.
+Screenshots: the shortcut list and a chat in Verbose (light theme), taken in the tests.
+
 ## 2026-12-15: No mods in Coder
 
 You said you don't like mods (plugins that change how the app itself looks and behaves), so Coder won't have them.

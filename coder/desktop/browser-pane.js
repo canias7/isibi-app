@@ -60,6 +60,25 @@ const OUTLINE_JS = `(() => {
 const elJs = (ref, body) => `(() => { const el = document.querySelector('[data-cdref="${String(ref).replace(/[^a-z0-9]/gi, "")}"]'); if (!el) return { missing: true }; ${body} })()`;
 const POINT_JS = (ref) => elJs(ref, "el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };");
 const INFO_JS = "const t = el.tagName.toLowerCase(); return { tag: t, type: (el.getAttribute('type') || '').toLowerCase(), role: el.getAttribute('role') || '', name: (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 200), href: el.getAttribute('href') || '', form: el.form ? (el.form.getAttribute('action') || '') : '' };";
+// SELECT AN ELEMENT (2026-12-15; the reference desktop app's Cmd+Shift+S "Select an element in the Browser"): the element under
+// the mouse is outlined; a click picks it (the page's own click handlers don't see that click), Esc gives up. → what it is:
+// its tag, a CSS path to it, its words and its markup (cut short; nothing of a password field).
+const PICK_JS = `new Promise((done) => {
+  if (typeof window.__cdPick === 'function') window.__cdPick(null);
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #2f6fed;background:rgba(47,111,237,.12);border-radius:3px;display:none;box-sizing:border-box';
+  document.documentElement.appendChild(box);
+  const path = (el) => { const out = []; for (let n = el; n && n.nodeType === 1 && out.length < 6; n = n.parentElement) { let s = n.tagName.toLowerCase(); if (n.id) { out.unshift(s + '#' + CSS.escape(n.id)); break; } s += [...n.classList].slice(0, 2).map((c) => '.' + CSS.escape(c)).join(''); const sib = n.parentElement ? [...n.parentElement.children].filter((x) => x.tagName === n.tagName) : []; if (sib.length > 1) s += ':nth-of-type(' + (sib.indexOf(n) + 1) + ')'; out.unshift(s); } return out.join(' > '); };
+  const move = (e) => { const r = e.target.getBoundingClientRect(); Object.assign(box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  const end = (v) => { removeEventListener('mousemove', move, true); for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) removeEventListener(t, stop, true); removeEventListener('click', click, true); removeEventListener('keydown', key, true); box.remove(); window.__cdPick = null; done(v); };
+  const click = (e) => { stop(e); const el = e.target, pw = el.tagName === 'INPUT' && String(el.type || '').toLowerCase() === 'password'; end({ tag: el.tagName.toLowerCase(), path: path(el), text: pw ? '' : String(el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('alt') || '').replace(/\\s+/g, ' ').trim().slice(0, 300), html: pw ? '' : String(el.outerHTML || '').slice(0, 1500) }); };
+  const key = (e) => { if (e.key === 'Escape') { stop(e); end(null); } };
+  addEventListener('mousemove', move, true); for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) addEventListener(t, stop, true); addEventListener('click', click, true); addEventListener('keydown', key, true);
+  window.__cdPick = end;
+})`;
+const PICK_CANCEL_JS = "typeof window.__cdPick === 'function' && window.__cdPick(null)";
+const PICK_MS = 120000;
 const KEYS = { Enter: "Enter", Escape: "Escape", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Space: "Space", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", PageUp: "PageUp", PageDown: "PageDown", Home: "Home", End: "End" };
 const NOT_HERE = "that is not available in the Browser pane: use the other browser tools";
 const LANE_NOTE = "the Browser pane has one tab: leave tabId out";
@@ -117,6 +136,20 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     else if (action === "go") return load(folder, String(url || ""));
     return { ok: true };
   }
+  /** The person picks an element in the folder's pane (or gives up: Esc, the page's own Esc, two minutes, or a new page). */
+  async function pick({ folder }) {
+    const v = views.get(String(folder || ""));
+    if (!v || !v.wc.getURL()) return { ok: false, why: "nothing is open in the Browser" };
+    try { v.wc.focus(); } catch { /* not shown */ }
+    let quit = () => {};
+    const gone = new Promise((r) => { const t = setTimeout(() => r(null), PICK_MS); const nav = () => r(null); try { v.wc.once("did-navigate", nav); } catch { /* no events in a test */ } quit = () => { clearTimeout(t); try { v.wc.removeListener("did-navigate", nav); } catch { /* gone */ } }; });
+    const el = await Promise.race([v.wc.executeJavaScript(PICK_JS, true).catch(() => null), gone]);
+    quit();
+    if (!el || typeof el !== "object") { v.wc.executeJavaScript(PICK_CANCEL_JS).catch(() => {}); return { ok: false, cancelled: true }; }
+    const s = (x, n) => String(x == null ? "" : x).slice(0, n);
+    return { ok: true, url: v.wc.getURL(), title: v.wc.getTitle(), element: { tag: s(el.tag, 40), path: s(el.path, 500), text: s(el.text, 300), html: s(el.html, 1500) } };
+  }
+  async function pickCancel({ folder }) { const v = views.get(String(folder || "")); if (v) await v.wc.executeJavaScript(PICK_CANCEL_JS).catch(() => {}); return { ok: true }; }
   async function clearData() { const v = [...views.values()][0]; if (v) await v.wc.session.clearStorageData(); return { ok: true }; }
 
   // FOR CODER: one folder's pane, answering what coder-chrome.mjs asks of a browser.
@@ -273,7 +306,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     throw new Error("not a browser step");
   }
   function closeAll() { for (const v of views.values()) { try { v.wc.close(); } catch { /* gone */ } } views.clear(); }
-  return { setBounds, load, nav, clearData, hub, forAgent, closeAll, shown: () => shown };
+  return { setBounds, load, nav, pick, pickCancel, clearData, hub, forAgent, closeAll, shown: () => shown };
 }
 
-module.exports = { makePane, OUTLINE_JS, NOT_HERE, LANE_NOTE };
+module.exports = { makePane, OUTLINE_JS, PICK_JS, NOT_HERE, LANE_NOTE };

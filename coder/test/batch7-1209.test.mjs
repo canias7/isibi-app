@@ -65,7 +65,7 @@ test("K3: after /clear, background commands from before keep running and are lis
   assert.deepEqual(stops, [], "the cleared conversation stopped nothing");
   // The page's /clear only empties the conversation: no Stop of a background command, helper or workflow.
   const page = src("../public/coder.js");
-  const clear = page.slice(page.indexOf("async function localClear()"), page.indexOf("// A MESSAGE TYPED WHILE CODER WORKS IN A LOCAL CHAT"));
+  const clear = page.slice(page.indexOf("async function localClear("), page.indexOf("// A MESSAGE TYPED WHILE CODER WORKS IN A LOCAL CHAT"));
   assert.ok(clear.length > 200);
   assert.doesNotMatch(clear, /stopBg|bgStopAll|wfControl|\/stop/);
 });

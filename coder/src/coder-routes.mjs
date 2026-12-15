@@ -33,6 +33,7 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
 import { resumeAllOnMessage } from "./coder-page-pause.mjs";
@@ -527,7 +528,9 @@ export function slashTurn(text, { local = false } = {}) {
   if (comment) more = more.replace(/(?:^|\s)--comment(?=\s|$)/g, " ").trim();
   const ra = reviewArgs(more);
   more = ra.rest;
-  return { label, text: reviews.code.text + REPORT_WITH_FINDINGS + maxFindingsText(ra.max) + (comment ? (local ? LOCAL_REVIEW_COMMENT_TEXT : REVIEW_COMMENT_TEXT) : "") + (more ? "\n\nThe owner added (a level, a pull request number, a branch or a path to review instead): " + more : ""), review: true, ...(ra.level ? { level: ra.level } : {}), ...(ra.max ? { maxFindings: ra.max } : {}), ...(comment ? { comment: true } : {}) };
+  // (Which REVIEW.md files the review follows, read by the chat's runner: container/coder-reviewmd.mjs. 2026-12-15.)
+  const reviewMd = reviewMdScope(ra.level ? more.replace(/^\S+\s*/, "") : more);
+  return { label, reviewMd, text: reviews.code.text + REPORT_WITH_FINDINGS + maxFindingsText(ra.max) + (comment ? (local ? LOCAL_REVIEW_COMMENT_TEXT : REVIEW_COMMENT_TEXT) : "") + (more ? "\n\nThe owner added (a level, a pull request number, a branch or a path to review instead): " + more : ""), review: true, ...(ra.level ? { level: ra.level } : {}), ...(ra.max ? { maxFindings: ra.max } : {}), ...(comment ? { comment: true } : {}) };
 }
 // THE REPO'S ENVIRONMENT (owner, 2026-11-05, "14"): a setup script and the
 // owner's own variables, per repository, sealed like the GitHub token.

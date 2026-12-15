@@ -1508,6 +1508,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sf-dl i { color: #84817b }
 #gfApp .cd-sf-dl.is-add { background: #2e322f; color: #b1e7c5 }
 #gfApp .cd-sf-dl.is-del { background: #2f2b2b; color: #d77575 }
+#gfApp .cd-sf-in { color: #a1a09e; border-bottom: 1px solid #514e49 }
+#gfApp .cd-cmd .cd-sf-in { border: 1px solid #4a4743; background: #2b2a27 }
 #gfApp .cd-sf-all { color: #a3a29e }
 #gfApp .cd-sf-live { color: #85837f }
 #gfApp .cd-sf-live .cd-boot-s { color: #85837f }

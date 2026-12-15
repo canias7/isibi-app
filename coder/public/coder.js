@@ -741,6 +741,78 @@
   // (Ctrl+T hides or shows the task list, as the reference app's does. Batch 8 T5.)
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 't' || e.key === 'T') && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && todoToggle()) e.preventDefault(); });
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
+  // THE DESKTOP APP'S SHORTCUTS (2026-12-15; the reference desktop app's table: "Cmd" is Ctrl on Windows, "Cmd+Ctrl" is Ctrl+Alt,
+  // and "Shortcuts that start with Ctrl stay the same on every platform"): Cmd+/ shows the shortcuts, Cmd+W closes the chat (the
+  // new-chat screen; the chat stays in the list), Ctrl+Tab and Ctrl+Shift+Tab switch between chats (the one opened before
+  // first; held Ctrl goes further back), Cmd+Shift+] and Cmd+Shift+[ the next or previous chat in the list, Cmd+; the side
+  // question (/btw), Ctrl+O the transcript view, Cmd+Shift+I the model menu, Cmd+Shift+E the effort menu (1–9 picks in it),
+  // Cmd+Shift+S selects an element in the Browser pane. Cmd+Ctrl+W (split view) is not here: Coder has no split view. Never in
+  // the terminal pane, which keeps its own keys.
+  const cmdKey = (e) => (IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  function sideChatIds() {
+    const ids = [...document.querySelectorAll('.gf-item[data-chat]')].map((x) => x.dataset.chat);
+    const all = ids.length ? ids : (S.projects || []).map((x) => x.id);
+    return all.filter((id, i, a) => id && a.indexOf(id) === i);
+  }
+  let chatTab = null; // (while Ctrl is held after Ctrl+Tab: the order taken at the first press, and where it is)
+  function chatTabKey(back) {
+    if (!chatTab) {
+      const side = sideChatIds(), cur = S.phase === 'chat' && S.project ? S.project.id : '';
+      const order = [...(cur ? [cur] : []), ...(S.mru || []).filter((id) => id !== cur && side.includes(id)), ...side.filter((id) => id !== cur && !(S.mru || []).includes(id))];
+      chatTab = { order, at: cur ? 0 : -1 };
+    }
+    const n = chatTab.order.length;
+    if (!n || (n === 1 && chatTab.at === 0)) return;
+    chatTab.at = back ? (chatTab.at <= 0 ? n - 1 : chatTab.at - 1) : (chatTab.at + 1) % n;
+    openProject(chatTab.order[chatTab.at]);
+  }
+  document.addEventListener('keyup', (e) => { if (e.key === 'Control') chatTab = null; });
+  function chatStepKey(d) {
+    const ids = sideChatIds(); if (!ids.length) return;
+    const i = S.phase === 'chat' && S.project ? ids.indexOf(S.project.id) : -1;
+    const next = ids[i < 0 ? (d > 0 ? 0 : ids.length - 1) : (i + d + ids.length) % ids.length];
+    if (next && !(S.project && next === S.project.id && S.phase === 'chat')) openProject(next);
+  }
+  function sideQuestionKey() {
+    if (S.phase !== 'chat' || !S.project || !S.root) return false;
+    const box = S.root.querySelector('#cdIn'); if (!box || box.disabled) return false;
+    const was = String(box.value || '');
+    S.draft = /^\/btw(?:\s|$)/i.test(was) ? was : '/btw ' + was.replace(/^\s+/, '');
+    draw();
+    const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    return true;
+  }
+  /** Cmd+Shift+I / Cmd+Shift+E: the model and effort menu, open, with the keyboard on its Model or Effort part. */
+  function meMenuKey(part) {
+    if (!S.root || !S.root.querySelector('#cdModelEff')) return false;
+    S.mddOpen = 'cdModelEff'; S.mddPart = part; draw();
+    const r = S.root.querySelector(part === 'effort' ? '[data-me-effort].is-on, [data-me-effort]' : '[data-me-model].is-on, [data-me-model]');
+    if (r) r.focus();
+    return true;
+  }
+  document.addEventListener('keydown', (e) => {
+    if (GLOOPY || e.defaultPrevented || e.isComposing || !S.root || !S.root.isConnected || S.root.offsetParent === null) return;
+    if (e.target && e.target.closest && e.target.closest('.xterm, #cdTermBody')) return;
+    const code = e.code || '', k = String(e.key || '').toLowerCase();
+    // (1–9 in the open model and effort menu: that item of the part the keys opened it on.)
+    if (S.mddOpen === 'cdModelEff' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) {
+      const rows = S.root.querySelectorAll(S.mddPart === 'effort' ? '[data-me-effort]' : S.mddPart === 'model' ? '[data-me-model]' : '[data-me-model], [data-me-effort]');
+      const b = rows[Number(e.key) - 1]; if (b) { e.preventDefault(); b.click(); }
+      return;
+    }
+    if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Tab' || code === 'Tab')) { e.preventDefault(); chatTabKey(e.shiftKey); return; }
+    if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && k === 'o' && S.phase === 'chat') { if (tviewCycle()) e.preventDefault(); return; }
+    if (e.altKey || !cmdKey(e)) return;
+    if (!e.shiftKey && (code === 'Slash' || e.key === '/')) { e.preventDefault(); showHelp({ keys: true }); return; }
+    if (!e.shiftKey && (code === 'KeyW' || k === 'w')) { if (S.phase === 'chat') { const b = document.getElementById('cdSideNew'); if (b && !b.disabled) { e.preventDefault(); b.click(); } } return; }
+    if (!e.shiftKey && (code === 'Semicolon' || e.key === ';')) { if (sideQuestionKey()) e.preventDefault(); return; }
+    if (!e.shiftKey) return;
+    if (code === 'BracketRight' || e.key === '}' || e.key === ']') { e.preventDefault(); chatStepKey(1); return; }
+    if (code === 'BracketLeft' || e.key === '{' || e.key === '[') { e.preventDefault(); chatStepKey(-1); return; }
+    if (code === 'KeyI' || k === 'i') { if (meMenuKey('model')) e.preventDefault(); return; }
+    if (code === 'KeyE' || k === 'e') { if (meMenuKey('effort')) e.preventDefault(); return; }
+    if ((code === 'KeyS' || k === 's') && S.phase === 'chat') { if (DESKTOP_DESK && typeof DESKTOP_DESK.panePick === 'function' && deskOk(S.project)) { e.preventDefault(); deskPick(); } }
+  });
   function firstPublishOpen(fresh) {
     const e = (fresh || []).filter((x) => x && x.type === 'page' && x.artifact && Number(x.version) === 1 && pageLinkOk(x.pageLink)).pop();
     if (!e) return;
@@ -3277,6 +3349,8 @@
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
     S.opening = id;
+    // (The chats in the order they were opened, newest first: Ctrl+Tab's order.)
+    S.mru = [id, ...(S.mru || []).filter((x) => x !== id)].slice(0, 50);
     stopBgWatch(); stopBgOut(); S.bgOut = null; S.bgUntold = 0;
     S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
@@ -4064,7 +4138,7 @@
     });
   }
   function helperDoneHTML(h, st, row, kind) {
-    const steps = helperDoneSteps(String(h.id)), k = 'hd' + h.id, open = !!S.open[k];
+    const steps = helperDoneSteps(String(h.id)), k = 'hd' + h.id, open = vOpen(k);
     const ms = Number(h.ms) || 0;
     const bad = st !== 'done' && st !== 'ended' ? '<span class="cd-hl-st' + (st === 'failed' ? ' is-bad' : '') + '">' + esc(st) + '</span>' : '';
     const head = '<div class="cd-hl"' + (h.model ? ' title="' + esc(h.model + (h.effort ? ' · ' + h.effort : '')) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(h.description || h.name || kind) + '</span><span class="cd-hl-m">' + (ms ? ' · ' + hlTime(ms) : '') + '</span>' + bad +
@@ -4072,10 +4146,10 @@
     if (!steps.length) return '<div class="cd-hd" data-hd="' + esc(h.id) + '">' + head + '</div>';
     const words = groupWords(steps).line;
     const rowHTML = (s) => {
-      const rk = k + ':' + s.id, ro = !!S.open[rk];
+      const rk = k + ':' + s.id, ro = vOpen(rk);
       let body = '';
       if (ro) {
-        const lines = s.out ? s.out.split('\n') : [], all = !!S.open[rk + ':all'], cut = !all && lines.length > HD_CUT;
+        const lines = s.out ? s.out.split('\n') : [], all = vOpen(rk + ':all'), cut = !all && lines.length > HD_CUT;
         body = '<div class="cd-hd-out"><div class="cd-hd-c">$ ' + esc(s.cmd) + '</div>' + (lines.length ? '<div class="cd-hd-o">' + esc((cut ? lines.slice(0, HD_CUT) : lines).join('\n')) + '</div>' : '') +
           (cut ? '<button type="button" class="cd-hd-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
       }
@@ -4256,8 +4330,37 @@
     const m = /^(Searched|Ran|Called|Fetched|Used) (.*)$/.exec(s);
     return m ? PRESENT_VERB[m[1]] + ' ' + m[2] : s;
   }
+  // THE TRANSCRIPT VIEW (2026-12-15; the reference desktop app's "Switch view modes": Normal "Tool calls collapsed into
+  // summaries, with full text responses", Verbose "Every tool call, file read, and intermediate step [it] takes"; "To cycle
+  // through the modes, press Ctrl+O"). Normal is the chat as it was. In Verbose every steps line, step row and output starts
+  // open, with the step's full input and its whole output; a click still folds one. No Thinking mode: Grok's reasoning text
+  // never reaches Coder. Kept per chat on this computer.
+  const TVIEWS = ['normal', 'verbose'], TVIEW_KEY = 'gf_coder_tview', TVIEW_NAME = { normal: 'Normal', verbose: 'Verbose' };
+  function tviewMap() { if (!S.tviews) { try { const m = JSON.parse(localStorage.getItem(TVIEW_KEY) || '{}'); S.tviews = m && typeof m === 'object' ? m : {}; } catch (e) { S.tviews = {}; } } return S.tviews; }
+  function tview() { const id = S.project && S.project.id; return !GLOOPY && id && tviewMap()[id] === 'verbose' ? 'verbose' : 'normal'; }
+  /** Whether a fold is open: as clicked, and in Verbose open until it is clicked shut. */
+  function vOpen(k) { return tview() === 'verbose' ? S.open[k] !== false : !!S.open[k]; }
+  function vToggle(k) { S.open[k] = !vOpen(k); }
+  /** Ctrl+O: the next view for this chat, said in a short line; every fold starts again from the view's own state. */
+  function tviewCycle() {
+    if (GLOOPY || S.phase !== 'chat' || !S.project || !S.project.id) return false;
+    const m = tviewMap(), next = TVIEWS[(TVIEWS.indexOf(tview()) + 1) % TVIEWS.length];
+    if (next === 'normal') delete m[S.project.id]; else m[S.project.id] = next;
+    try { localStorage.setItem(TVIEW_KEY, JSON.stringify(m)); } catch (e) { /* kept for this page only */ }
+    S.open = {};
+    draw();
+    keyHint('Transcript view: ' + TVIEW_NAME[next] + ' (Ctrl+O to switch)');
+    return true;
+  }
+  /** A tool step's whole input, in Verbose (the runner sends it with the step: `input`, JSON, at most 4,000 characters). */
+  function stepInputHTML(e) {
+    if (tview() !== 'verbose' || !e || !e.tool || typeof e.input !== 'string' || !e.input) return '';
+    let t = e.input;
+    try { t = JSON.stringify(JSON.parse(e.input), null, 2); } catch (er) { /* cut short: shown as it came */ }
+    return '<div class="cd-sf-in">' + esc(t) + '</div>';
+  }
   function cmdHTML(e, r, state, key) {
-    const open = !!S.open[key];
+    const open = vOpen(key);
     const notYet = state === 'wait' || (state === 'bad' && neverRan(r));
     // (A WRITE OR EDIT THAT FAILED OR WAS REFUSED wrote nothing: "Write a.bin ✕ error", never "Wrote" beside the error. 2026-12-09.)
     const fileFailed = state === 'bad' && /^(write|edit|notebook_edit)$/.test(String(e.tool || ''));
@@ -4329,7 +4432,7 @@
       // (What a rejected write or edit was going to write, once its row is opened.)
       (rej && open ? rejPreview(e, rej, key) : '') +
       (open && lost ? '<pre class="cd-cmd-in">' + seeAll(e.command) + '</pre>' : '') +
-      (open && r && !(rej && REJ_FILE.test(String(e.tool || ''))) ? (desc || (!e.tool && (/\n|[ \t]{16,}/.test(String(e.command || '')) || String(e.command || '').length > 80)) || (!e.tool && hiddenIn(e.command)) ? '<pre class="cd-cmd-in">$ ' + seeAll(e.command) + '</pre>' : '') + (rej ? '' : '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>') : '') +
+      (open && r && !(rej && REJ_FILE.test(String(e.tool || ''))) ? stepInputHTML(e) + (desc || (!e.tool && tview() === 'verbose') || (!e.tool && (/\n|[ \t]{16,}/.test(String(e.command || '')) || String(e.command || '').length > 80)) || (!e.tool && hiddenIn(e.command)) ? '<pre class="cd-cmd-in">$ ' + seeAll(e.command) + '</pre>' : '') + (rej ? '' : '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>') : '') +
     '</div>';
   }
   /**
@@ -4352,7 +4455,7 @@
     if (c.big) return '<div class="cd-wchg"><p class="cd-wchg-note">Too big to show here: See changes has this file.</p></div>';
     const all = (Array.isArray(c.lines) ? c.lines : []).filter((l) => typeof l === 'string').slice(0, 120);
     if (!all.length) return '';
-    const k = key + ':change', open = !!S.open[k];
+    const k = key + ':change', open = vOpen(k);
     const shown = open ? all : all.slice(0, CHANGE_FIRST);
     let o = 0, n = c.kind === 'create' ? 1 : 0;
     const rows = shown.map((l) => {
@@ -4407,7 +4510,7 @@
     const files = (Array.isArray(e.files) ? e.files : []).filter((f) => f && typeof f.path === 'string' && Array.isArray(f.problems) && f.problems.length);
     if (!files.length) return '';
     const n = files.reduce((a, f) => a + f.problems.length, 0);
-    const k = 'diag:' + i, open = !!S.open[k];
+    const k = 'diag:' + i, open = vOpen(k);
     const mark = (s) => ({ error: '✘', warning: '⚠', info: 'ℹ', hint: '★' }[s] || '●');
     return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + n + ' new diagnostic issue' + (n === 1 ? '' : 's') + ' in ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
       (open ? '<pre class="cd-probs-list">' + files.map((f) => esc(f.path) + ':\n' + f.problems.map((p) => '  ' + mark(p && p.severity) + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '') + (p.source ? ' (' + esc(p.source) + ')' : '')).join('\n')).join('\n\n') + '</pre>' : '') +
@@ -4422,7 +4525,7 @@
     const list = r && Array.isArray(r.problems) ? r.problems.filter((p) => p && typeof p.message === 'string').slice(0, 20) : [];
     if (!list.length) return '';
     const all = Math.max(list.length, Number.isInteger(r.problemsAll) ? r.problemsAll : 0);
-    const k = key + ':problems', open = !!S.open[k];
+    const k = key + ':problems', open = vOpen(k);
     return '<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="' + esc(k) + '">Found ' + all + ' new diagnostic issue' + (all === 1 ? '' : 's') + ' in 1 file<span>' + (open ? 'Hide' : 'Show') + '</span></button>' +
       (open ? '<pre class="cd-probs-list">' + list.map((p) => ({ warning: '⚠', info: 'ℹ', hint: '★' }[p.severity] || '✘') + ' [Line ' + esc(String(p.line)) + ':' + esc(String(p.column)) + '] ' + esc(p.message) + (p.code ? ' [' + esc(p.code) + ']' : '')).join('\n') + (all > list.length ? '\n… and ' + (all - list.length) + ' more' : '') + '</pre>' : '') +
     '</div>';
@@ -4695,7 +4798,7 @@
   // THE TEXT A CHAT SENT ANOTHER CHAT (send_message's result `sent`), under its opened step row: escaped, as plain text.
   function sentHTML(r) { return '<div class="cd-sent"><div class="cd-sent-h">Message sent</div><div class="cd-sent-t">' + esc(String(r.sent)) + '</div></div>'; }
   function stepFoldRow(e, r, failed, rk) {
-    const open = !!S.open[rk], c = changeOf(r), all = !!S.open[rk + ':all'];
+    const open = vOpen(rk), c = changeOf(r), all = vOpen(rk + ':all');
     const counts = c && !c.big ? ' <span class="cd-add">+' + (Number(c.add) || 0) + '</span>' + (c.kind === 'update' && Number(c.del) > 0 ? ' <span class="cd-del">−' + Number(c.del) + '</span>' : '') : '';
     let body = '', more = '';
     // (A WORKFLOW ROW OPENS IN PLACE, owner-approved mockup 42o3, 2026-12-11: "· N steps · Ns" on its header, and in the grey
@@ -4731,7 +4834,7 @@
         const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
         const lines = r && String(r.output || '').trim() ? noColor(String(r.output)).replace(/\s+$/, '').split('\n') : [];
         const cut = !all && lines.length > SF_CUT;
-        body = '<div class="cd-sf-out">' + (!e.tool ? '<div class="cd-sf-c">$ ' + seeAll(cmd) + '</div>' : '') + (lines.length ? '<div class="cd-sf-o">' + esc((cut ? lines.slice(0, SF_CUT) : lines).join('\n')) + '</div>' : e.tool ? '<div class="cd-sf-o">(no output)</div>' : '') +
+        body = '<div class="cd-sf-out">' + (!e.tool ? '<div class="cd-sf-c">$ ' + seeAll(cmd) + '</div>' : stepInputHTML(e)) + (lines.length ? '<div class="cd-sf-o">' + esc((cut ? lines.slice(0, SF_CUT) : lines).join('\n')) + '</div>' : e.tool ? '<div class="cd-sf-o">(no output)</div>' : '') +
           (cut ? '<button type="button" class="cd-sf-all" data-hd-tog="' + esc(rk + ':all') + '">Show all ' + lines.length + ' lines</button>' : '') + '</div>';
       }
     }
@@ -4787,7 +4890,7 @@
     const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents : [], cur = ag.filter((a) => a && a.status === 'running').pop();
     const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
     const label = e.tool === 'browser' ? brLive(e) : e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? ingDesc(e.desc) : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
-    const k = 'sf' + String((grp && grp.length ? grp[0][0].id || grp[0][1] : e.id) || ''), open = !!(k !== 'sf' && S.open[k]);
+    const k = 'sf' + String((grp && grp.length ? grp[0][0].id || grp[0][1] : e.id) || ''), open = k !== 'sf' && vOpen(k);
     const done = open && grp && results ? grp.filter(([x]) => x !== e && results[x.id]) : [];
     const runCmd = String(e.command || '').replace(/^“[^”]*” · /, '');
     const box = open ? '<div class="cd-sf-box cd-sf-livebox">' + done.map(([x, i]) => stepFoldRow(x, results[x.id], !!(results[x.id] && (results[x.id].code > 0 || results[x.id].ran === false)), k + ':' + String(x.id || i))).join('') +
@@ -4799,7 +4902,7 @@
       (e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') + '</div>' + box;
   }
   function stepFoldHTML(steps, results, kindOf, isBad) {
-    const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = !!S.open[k];
+    const k = 'sf' + String(steps[0][0].id || steps[0][1]), open = vOpen(k);
     const kind = (e) => { const t = kindOf(e), c = changeOf(results[e.id]); return t === 'write' && c && c.kind === 'create' ? 'create' : t; };
     const w = stepFoldWords(steps.map(([e, i]) => ({ e, r: results[e.id], failed: isBad(e, i), kind: kind(e) })));
     return '<div class="cd-sf' + (open ? ' is-open' : '') + '"><button type="button" class="cd-sf-sum" data-hd-tog="' + esc(k) + '" aria-expanded="' + open + '">' + esc(w.line) + (w.bad ? ' · ' + w.bad + ' failed' : '') +
@@ -4920,7 +5023,7 @@
         const [e, i] = group[0], st = stateOf(e, i), key = String(e.id || i);
         // ONE FINISHED COMMAND, FOLDED (2026-11-16, the reference app on the web's "Ran a command ›"): opened with a click.
         if (!GLOOPY && !e.tool && e.monitor !== true && (st === 'ok' || st === 'bad') && !neverRan(results[e.id])) {
-          const fk = 'f' + key, open = !!S.open[fk];
+          const fk = 'f' + key, open = vOpen(fk);
           const bs = bashSearch(e.command), outN = bs && st === 'ok' ? String((results[e.id] && results[e.id].output) || '').split('\n').filter((x) => x.trim()).length : 0;
           const head = !bs ? 'Ran a command' : (bs.kind === 'list' ? 'Listed ' : 'Searched for ') + bs.what + (bs.kind === 'search' && st === 'ok' ? ' · ' + (outN ? 'found ' + outN + (outN === 1 ? ' result' : ' results') : 'no matches') : '');
           // (A HELPER'S COMMAND, owner-approved 2026-12-11, mockup 38: "Ran a command ⌄" opens a grey box, "$ command" and its output.)
@@ -6745,7 +6848,7 @@
     const files = S.attach || [], pastes = S.pastes || [];
     if (!files.length && !pastes.length) return '';
     return '<div class="cd-attach-list">' + files.map((f, i) => '<span class="cd-file-chip' + (f.up ? ' is-up' : '') + '"' + (f.up ? '' : ' data-peek="file:' + i + '" title="Show ' + esc(f.name) + '"') + '>' + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + chipSub(f) + '</small>' + (f.up ? '' : '<button type="button" data-unattach="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button>') + '</span>').join('') +
-      pastes.map((x, i) => '<span class="cd-file-chip cd-paste-chip" data-peek="paste:' + i + '" title="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + x.lines + ' line' + (x.lines > 1 ? 's' : '') + '</small><button type="button" data-unpaste="' + i + '" aria-label="Remove the pasted text">×</button></span>').join('') + '</div>';
+      pastes.map((x, i) => '<span class="cd-file-chip cd-paste-chip" data-peek="paste:' + i + '" title="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">' + esc(x.label || 'Pasted text') + '</span><small>' + x.lines + ' line' + (x.lines > 1 ? 's' : '') + '</small><button type="button" data-unpaste="' + i + '" aria-label="Remove the pasted text">×</button></span>').join('') + '</div>';
   }
   function boxAttHTML() { const h = picsHTML() + attachHTML(); return h ? '<div class="cd-boxatt">' + h + '</div>' : ''; }
   // A LONG PASTE (over 20 lines or 1000 characters) becomes a "Pasted text" chip; it is sent with the message, after the words.
@@ -6856,7 +6959,7 @@
     if (k && (TEXT_EXT.test(f.name) || /^text\/|json|xml/.test(k.type))) return peekOpen(title, '<pre class="cd-peek-text">' + esc(b64Text(k.b64)) + '</pre>');
     peekOpen(title, '<p class="cd-peek-none">No preview for this kind of file.</p>');
   }
-  function peekPaste(x) { peekOpen('Pasted text · ' + x.lines + ' line' + (x.lines > 1 ? 's' : ''), '<pre class="cd-peek-text">' + esc(x.text) + '</pre>'); }
+  function peekPaste(x) { peekOpen((x.label || 'Pasted text') + ' · ' + x.lines + ' line' + (x.lines > 1 ? 's' : ''), '<pre class="cd-peek-text">' + esc(x.text) + '</pre>'); }
   function peekFrom(spec) {
     const [kind, n] = String(spec || '').split(':'), i = Number(n);
     if (kind === 'pic' && S.pics && S.pics[i]) return peekPicture(S.pics[i].url);
@@ -7030,7 +7133,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -7788,18 +7891,22 @@
         ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file, a connector resource, a helper or another chat: ↑ ↓, Tab or Enter, Esc'],
         ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
-      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Plan, Auto'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
+      ['Chats', [[M + '+/', 'Show the keyboard shortcuts'], [M + '+W', 'Close the chat (it stays in the list)'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Switch between chats'], [M + '+Shift+] / ' + M + '+Shift+[', 'Next or previous chat'], [M + '+;', 'Ask a side question (/btw)'], ['Ctrl+O', 'Switch the transcript view: Normal, Verbose']]],
+      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Plan, Auto'], [M + '+Shift+I', 'Open the model menu'], [M + '+Shift+E', 'Open the effort menu'], ['1–9', 'In an open menu: pick that item'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
         ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option'],
         ['1 / 2 / 0', 'On a feedback draft: review / send (press 2 twice) / dismiss']]],
       ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
     ];
-    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
+    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+S', 'Select an element in the browser'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
     out.push(['Windows like this one', [['Esc', 'Close it']]]);
     return out;
   }
-  function showHelp() {
-    const old = document.querySelector('.cd-help-wrap'); if (old) { if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); }
-    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap cd-help-wrap';
+  // (Cmd+/ opens the same window with only the keyboard shortcuts, as the reference app's "Show keyboard shortcuts"; pressed
+  // again, it closes. 2026-12-15.)
+  function showHelp(opt) {
+    const keysOnly = !!(opt && opt.keys);
+    const old = document.querySelector('.cd-help-wrap'); if (old) { const was = old.classList.contains('cd-keys-wrap'); if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); if (keysOnly && was) return; }
+    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap cd-help-wrap' + (keysOnly ? ' cd-keys-wrap' : '');
     const back = document.activeElement;
     let keeper = null, q = '';
     const close = () => {
@@ -7821,14 +7928,16 @@
     };
     const keys = () => helpKeys().map(([t, r]) => '<section class="cd-help-sec cd-help-keys"><h3>' + esc(t) + '</h3><ul class="cd-help-list">' +
       r.map(([k, d]) => '<li><kbd>' + esc(k) + '</kbd><span>' + esc(d) + '</span></li>').join('') + '</ul></section>').join('');
-    wrap.innerHTML = '<div class="cd-mcp cd-help" role="dialog" aria-modal="true" aria-label="Help"><div class="cd-mcp-head"><h2>Help</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
+    if (keysOnly) wrap.innerHTML = '<div class="cd-mcp cd-help cd-keys" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabindex="-1"><div class="cd-mcp-head"><h2>Keyboard shortcuts</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
+      '<p class="cd-mcp-sub">Type /help in the message box to see the commands too.</p>' + keys() + '</div>';
+    else wrap.innerHTML = '<div class="cd-mcp cd-help" role="dialog" aria-modal="true" aria-label="Help"><div class="cd-mcp-head"><h2>Help</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
       '<p class="cd-mcp-sub">Type / in the message box to use a command. These open no AI turn: they are what Coder can do.</p>' +
       '<input type="search" class="cd-help-q" id="cdHelpQ" placeholder="Search commands" aria-label="Search commands" autocomplete="off" spellcheck="false">' +
       '<h2 class="cd-help-h">Commands</h2><div class="cd-help-cmds" id="cdHelpCmds">' + cmds() + '</div>' +
       '<h2 class="cd-help-h">Keyboard shortcuts</h2>' + keys() +
       '<h2 class="cd-help-h">More</h2><p class="cd-help-more">Choose how Coder asks before each tool on the <button type="button" class="cd-help-go" data-help-go="tools">Permissions page</button>, see your skills on the <button type="button" class="cd-help-go" data-help-go="skills">Skills page</button>, and change the rest in <button type="button" class="cd-help-go" data-help-go="settings">Settings</button>.</p></div>';
-    const qi = wrap.querySelector('#cdHelpQ');
-    qi.addEventListener('input', () => { q = qi.value; wrap.querySelector('#cdHelpCmds').innerHTML = cmds(); });
+    const qi = wrap.querySelector('#cdHelpQ') || wrap.querySelector('.cd-keys');
+    if (!keysOnly) qi.addEventListener('input', () => { q = qi.value; wrap.querySelector('#cdHelpCmds').innerHTML = cmds(); });
     wrap.addEventListener('click', (e) => {
       if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
       const g = e.target.closest('[data-help-go]');
@@ -10299,6 +10408,23 @@
   // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
   if (VOICE && !S.voiceKeys) { S.voiceKeys = true; document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'c' || e.key === 'C') && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
 
+  // ULTRATHINK IN THE BOX (2026-12-15; the reference's "the word shows in rainbow colors when it can raise the turn"): where
+  // the word counts, it is drawn in a rainbow over the box's own letters; sent, that turn runs at Extra high
+  // (container/coder-skill-settings.mjs promptUltrathink, the same code as here).
+  function ultrathinkSpans(text) {
+    const t = String(text || ''), out = [];
+    if (/^\s*[/!]/.test(t)) return out;
+    const re = /ultrathink/gi;
+    for (let m = re.exec(t); m; m = re.exec(t)) {
+      const a = m.index, b = a + m[0].length, before = t[a - 1] || '', after = t[b] || '';
+      if (/[\w\-./\\@:~$=]/.test(before) || /[\w\-/\\@=]/.test(after) || ((after === '.' || after === ':') && /\w/.test(t[b + 1] || ''))) continue;
+      const s = t.slice(0, a), n = (c) => s.split(c).length - 1;
+      if (n('"') % 2 || n('`') % 2 || n('\u201c') > n('\u201d') || n('\u2018') > n('\u2019') || /(^|[^\w])'[^'\n]*$/.test(s)) continue;
+      if (n('(') > n(')') || n('[') > n(']') || n('{') > n('}') || n('<') > n('>')) continue;
+      out.push([a, b]);
+    }
+    return out;
+  }
   function composerHTML() {
     // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
@@ -10306,7 +10432,7 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
-      turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div>' +
+      turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
         '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
@@ -11168,7 +11294,7 @@
       if (/^\/(loop|proactive)\s+(off|stop|cancel)\s*$/i.test(t)) { boxEmpty(); lcLoopOff(S.project.id); return; }
       if (/^\/(loop|proactive)(?:\s|$)/i.test(t)) { if (S.running) return note('Coder is still working: /loop once it is done.'); return localSend(t, { slash: true }); }
       if (/^\/(rewind|checkpoint|undo)$/i.test(t)) { boxEmpty(); draw(); localRewindPicker(); return; }
-      if (/^\/(clear|reset|new)(?:\s|$)/i.test(t)) { boxEmpty(); localClear(); return; }
+      if (/^\/(clear|reset|new)(?:\s|$)/i.test(t)) { boxEmpty(); localClear(t.replace(/^\/(clear|reset|new)\s*/i, '')); return; }
       if (/^\/compact(?:\s|$)/i.test(t)) return localSend(t, { compact: t.replace(/^\/compact\s*/i, '').trim() });
       if (/^\/context(?:\s+all)?$/i.test(t)) { boxEmpty(); contextCmd(); return; }
       if (/^\/usage$/i.test(t)) { boxEmpty(); usageCmd(); return; }
@@ -11211,13 +11337,17 @@
   /** The first message after "Yes, clear context and ...": the reference app's words for a cleared plan's new start. */
   const PLAN_CLEAR_START = 'Implement the following plan:\n\n';
   const LOCAL_CLEARED_NOTE = '/clear · Started a new conversation with empty context. Your files and the memory stay as they are.';
-  async function localClear() {
+  // /clear <name> (2026-12-15; the commands reference: "Pass a name to label the previous conversation in the /resume picker"):
+  // the conversation before it keeps that name in /rewind's "/resume (previous session)" entry, and the note says so.
+  const clearedNote = (name) => LOCAL_CLEARED_NOTE + (name ? ' The conversation before it is named \u201c' + name + '\u201d: /rewind, then /resume (previous session), goes back to it.' : '');
+  async function localClear(name) {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
     if (S.running) return note('Coder is still working: /clear once it is done.');
-    const ev = { at: Date.now(), type: 'note', text: LOCAL_CLEARED_NOTE, cleared: true };
+    const label = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+    const ev = { at: Date.now(), type: 'note', text: clearedNote(label), cleared: true, ...(label ? { prevName: label } : {}) };
     // (The conversation before it, for Rewind's "/resume (previous session)" entry while this page is open.)
-    if ((S.localMsgs || []).length) S.localPrev = { id: p.id, msgs: S.localMsgs };
+    if ((S.localMsgs || []).length) S.localPrev = { id: p.id, msgs: S.localMsgs, ...(label ? { name: label } : {}) };
     S.localMsgs = []; S.localCleared = p.id; S.events = S.events.concat([ev]);
     S.project = { ...S.project, context: null, goal: null };
     draw(true);
@@ -11671,7 +11801,7 @@
     rows.sort((a, b) => (Number(a.users) || 0) - (Number(b.users) || 0));
     const prev = S.localPrev && S.localPrev.id === p.id ? S.localPrev : null;
     if (!rows.length && !prev) return note('Nothing to rewind to yet.');
-    const list = [...(prev ? [['resume', '/resume (previous session)', 'The conversation from before /clear']] : []), ...rows.slice().reverse().map((c) => [c.key, String(c.text || '').replace(/\s+/g, ' ').slice(0, 90) || '(a message)', c.noCode ? 'No code restore' : c.changed ? c.changed + (c.changed === 1 ? ' file changed' : ' files changed') : 'No code changes'])];
+    const list = [...(prev ? [['resume', '/resume (previous session)' + (prev.name ? ': ' + prev.name : ''), 'The conversation from before /clear']] : []), ...rows.slice().reverse().map((c) => [c.key, String(c.text || '').replace(/\s+/g, ' ').slice(0, 90) || '(a message)', c.noCode ? 'No code restore' : c.changed ? c.changed + (c.changed === 1 ? ' file changed' : ' files changed') : 'No code changes'])];
     const pick = await askPick('Rewind', 'Restore the session to an earlier message.', list);
     if (!pick) return;
     if (pick === 'resume') return localResumePrev();
@@ -11822,7 +11952,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '' } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
+      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -13754,6 +13884,36 @@
     if (B.open) { deskBrowserPane(); deskServers(p.folder); }
     deskLayout(); draw();
   }
+  // SELECT AN ELEMENT IN THE BROWSER (2026-12-15; the reference desktop app's Cmd+Shift+S): the pane opens if it is shut, the
+  // element under the mouse is outlined there, and a click puts it in the message box as a chip ("Browser element": its page,
+  // its CSS path, its words and its markup), sent with your next message as a long paste is. Esc gives up.
+  async function deskPick() {
+    const p = S.project;
+    if (!DESKTOP_DESK || typeof DESKTOP_DESK.panePick !== 'function' || !deskOk(p) || S.deskPicking) return;
+    if (!(S.desk.br && S.desk.br.open)) deskBrowser(true);
+    if (!(S.desk.br && S.desk.br.url)) { keyHint('Open a page in the Browser first, then select an element on it.'); return; }
+    S.deskPicking = p.id;
+    keyHint('Select an element in the Browser: click it, or press Esc to cancel.');
+    const esc0 = (e) => { if (e.key === 'Escape' && S.deskPicking) DESKTOP_DESK.panePick({ folder: p.folder, cancel: true }).catch(() => {}); };
+    document.addEventListener('keydown', esc0, true);
+    let r = null;
+    try { r = await DESKTOP_DESK.panePick({ folder: p.folder }); } catch (er) { r = null; }
+    document.removeEventListener('keydown', esc0, true);
+    S.deskPicking = '';
+    if (!S.project || S.project.id !== p.id) return;
+    if (!r || !r.ok || !r.element) { keyHint(r && r.cancelled ? 'No element selected.' : 'The element could not be selected.'); return; }
+    const text = pickedText(r);
+    S.draft = (S.root && S.root.querySelector('#cdIn') ? S.root.querySelector('#cdIn').value : S.draft) || '';
+    S.pastes = [...(S.pastes || []), { text, lines: text.split('\n').length, label: 'Browser element' }];
+    draw();
+    const i = S.root && S.root.querySelector('#cdIn'); if (i) i.focus();
+  }
+  /** What a picked element says to Coder: plain text, the markup cut short. */
+  function pickedText(r) {
+    const el = r.element || {}, t = String(el.text || '').trim();
+    return 'The element I selected in the Browser pane, on ' + String(r.url || '') + (r.title ? ' (' + String(r.title) + ')' : '') + ':\n' +
+      'Element: <' + String(el.tag || '') + '>' + (el.path ? '\nCSS path: ' + String(el.path) : '') + (t ? '\nText: ' + t : '') + (el.html ? '\nMarkup:\n' + String(el.html) : '');
+  }
   function brWatch(url) {
     const p = S.project, u = String(url || '');
     if (!DESKTOP_DESK || !deskOk(p)) { if (/^https?:\/\//i.test(u)) window.open(u, '_blank', 'noopener'); return; }
@@ -14799,9 +14959,9 @@
     on('#cdTrustYes', 'click', () => trustFolder(true));
     on('#cdTrustNo', 'click', () => trustFolder(false));
     on('#cdMenu', 'click', () => window.dispatchEvent(new CustomEvent('gf:side', { detail: true })));
-    on('.cd-cmd-row', 'click', (e) => { const k = e.currentTarget.dataset.step; S.open[k] = !S.open[k]; draw(); });
-    on('.cd-wchg-more', 'click', (e) => { const k = e.currentTarget.dataset.change; S.open[k] = !S.open[k]; draw(); });
-    on('.cd-probs-row', 'click', (e) => { const k = e.currentTarget.dataset.problems; S.open[k] = !S.open[k]; draw(); });
+    on('.cd-cmd-row', 'click', (e) => { vToggle(e.currentTarget.dataset.step); draw(); });
+    on('.cd-wchg-more', 'click', (e) => { vToggle(e.currentTarget.dataset.change); draw(); });
+    on('.cd-probs-row', 'click', (e) => { vToggle(e.currentTarget.dataset.problems); draw(); });
     // THE QUESTION CARD: the choices live in S.ask; Submit sends them as your answer (askReply), or, to a card Coder waits on
     // (its pid), to its waiting step (askAnswer).
     const askWaiting = () => { const x = S.ask ? S.events[S.ask.at] : null; return x && x.type === 'question' && x.pid ? x : null; };
@@ -15381,9 +15541,10 @@
     on('.cd-elicit input, .cd-elicit select', 'input', (e) => { const f = e.currentTarget.closest('.cd-el-f'); if (f) elFieldSay(f, ''); });
     on('.cd-elicit input.cd-el-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = elCard(e.currentTarget) && elCard(e.currentTarget).querySelector('[data-el-accept]'); if (b && !b.disabled) b.click(); } });
     on('#cdEarlier', 'click', () => { S.showEarlier = true; draw(); });
-    on('.cd-group-head', 'click', (e) => { const k = e.currentTarget.dataset.group; S.open[k] = !S.open[k]; draw(); });
+    // (A group's key "g…" marks it shut, a single step's "f…" open: only the open kind follows the transcript view.)
+    on('.cd-group-head', 'click', (e) => { const k = e.currentTarget.dataset.group; if (/^f/.test(k)) vToggle(k); else S.open[k] = !S.open[k]; draw(); });
     // (Your own open or close of a list is not a shrink to hide: the kept height starts again from it.)
-    on('[data-hd-tog]', 'click', (e) => { const k = e.currentTarget.dataset.hdTog; S.open[k] = !S.open[k]; if (S.turnMin) S.turnMin.h = 0; draw(); });
+    on('[data-hd-tog]', 'click', (e) => { const k = e.currentTarget.dataset.hdTog; vToggle(k); if (S.turnMin) S.turnMin.h = 0; draw(); });
     // WATCH (2026-12-12, mockup 44d): the Browser pane opens, on the page the step opened when it shows another one.
     on('[data-br-watch]', 'click', (e) => brWatch(e.currentTarget.dataset.brWatch));
     on('[data-todo-toggle]', 'click', () => { todoToggle(); });
@@ -15492,7 +15653,7 @@
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; S.compareAgainst = v === ((S.project && S.project.base) || 'main') ? '' : v; loadChanges(); });
     // (The pick keeps its other parts, the mode new chats start in too: before, changing the model dropped it, and the
     // settings read at load could put back an older pick over one just made. The frontend audit of 2026-11-24.)
-    on('#cdModelEff', 'click', (e) => { e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdModelEff' ? '' : 'cdModelEff'; draw(); });
+    on('#cdModelEff', 'click', (e) => { e.stopPropagation(); S.mddOpen = S.mddOpen === 'cdModelEff' ? '' : 'cdModelEff'; S.mddPart = ''; draw(); });
     on('[data-me-model]', 'click', (e) => { e.stopPropagation(); const m = MODELS.find((x) => x.id === e.currentTarget.dataset.meModel) || MODELS[0]; if (m.id !== S.pick.model) S.modelVia = 'picker'; S.pick = { ...S.pick, model: m.id, effort: m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); });
     on('[data-me-effort]', 'click', (e) => { e.stopPropagation(); S.pick = { ...S.pick, effort: e.currentTarget.dataset.meEffort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); });
     on('#cdRpToggle', 'click', () => { rpSet(!rpOpen()); draw(); });
@@ -15617,7 +15778,10 @@
         if (t && longPaste(t) && !/^[!/]/.test(input.value)) { e.preventDefault(); S.draft = input.value; S.pastes = [...(S.pastes || []), { text: t, lines: t.replace(/\n$/, '').split('\n').length }]; const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
-      { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'); const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
+      { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
+        const utPaint = () => { if (!ut) return; const v = input.value, sp = GLOOPY ? [] : ultrathinkSpans(v); if (!sp.length) { ut.innerHTML = ''; ut.hidden = true; return; } ut.hidden = false; ut.style.top = input.offsetTop + 'px'; ut.style.left = input.offsetLeft + 'px'; ut.style.width = input.clientWidth + 'px'; ut.style.height = input.clientHeight + 'px'; let h = '', at = 0; for (const [a, b] of sp) { h += esc(v.slice(at, a)) + '<b class="cd-ut">' + esc(v.slice(a, b)) + '</b>'; at = b; } ut.innerHTML = h + esc(v.slice(at)) + '\n'; ut.scrollTop = input.scrollTop; };
+        input.addEventListener('input', utPaint); input.addEventListener('scroll', utPaint); utPaint();
+        const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
