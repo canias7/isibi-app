@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Five small fixes from testing the desktop app
+
+Found while trying the desktop app live today. Fixed on the branch `helper-livefix-1215`; not deployed, not merged.
+
+- **Background window, running helper:** its model read "grok-4.7 · low". It now reads "Grok 4.7 · Low", the same words
+  as the model button under the message box (both use one label now).
+- **Background window, finished helper:** its card read "general-purpose  earlier-1  Ended". "earlier-1" is Coder's own
+  bookkeeping name for a helper kept from earlier; it is no longer shown. The card shows the helper's description (and
+  its name, if it has one).
+- **"Helper finished" line in the chat:** it read "Background agent aa439643798070798 finished." It now reads
+  Background helper “List folder files” finished. (the helper's description, no id). Coder itself is still told the id,
+  so it can still message or stop the helper.
+- **Narrow chat (split view):** the empty message box's hint "Ask Coder to build, fix or explain something · @ for a
+  file" wrapped onto a second line and the box showed little scroll arrows. The box now grows to fit the hint when the
+  chat gets narrower, and an empty box never shows scroll arrows.
+- **/debug:** it told Coder only the folder of the chat's transcript, so Coder searched all of ~/.coder/projects and the
+  search timed out after two minutes. /debug now gives Coder the chat's exact transcript file and tells it not to
+  search that folder.
+- Tests: `coder/test/livefix-1215.test.mjs` (LF1 to LF7, LF7 in the browser). Screenshots taken at desktop size.
+
 ## 2026-12-15: desktop app 0.1.54
 
 The owner asked for a new desktop build. Release notes for 0.1.54 list today's changes: the Background window, opening a chat in split view from the chat, the Schedule page's "From your chats", round markers on multi-answer questions and the tidier split top bar.

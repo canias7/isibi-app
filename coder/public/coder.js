@@ -178,6 +178,10 @@
   // (2026-11-05: "put it server side"); the page only shows them.
   let MODELS = [{ id: 'grok-4.7', name: 'Grok 4.7', efforts: ['low', 'medium', 'high', 'xhigh'], effort: 'low' }];
   const EFFORT_NAME = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high' };
+  // A MODEL AND ITS EFFORT AS THE PAGE SHOWS THEM, "Grok 4.7 · Low": the composer's button and the Background window's helper
+  // cards (live fix 1215, where a running helper read "grok-4.7 · low"). A model the list doesn't have gets its id tidied.
+  const modelNameOf = (id) => { const m = MODELS.find((x) => x.id === id); return m ? m.name : String(id || '').split(/[-_\s]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); };
+  const modelEffortLabel = (id, effort) => modelNameOf(id) + (effort ? ' · ' + (EFFORT_NAME[effort] || String(effort).charAt(0).toUpperCase() + String(effort).slice(1)) : '');
   async function loadSettings() {
     const r = await call('/settings');
     if (r.status === 200 && r.data) {
@@ -9156,7 +9160,7 @@
     }
     return '<div class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
-      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(b.model + (b.effort ? ' · ' + b.effort : '')) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgType(b)) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(modelEffortLabel(b.model, b.effort)) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
       (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
@@ -9174,8 +9178,9 @@
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.agentType)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : 'Ended') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(p.id) + '">View transcript</button></div></div>';
     return '<div class="cd-bgp-card"' + nest + '><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
-      '<div class="cd-bgp-name" title="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name ? p.name + ' · ' : '') + (p.desc || p.id)) + more + '</div>' +
-      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.type)) + '</span><span class="cd-bgp-type">' + esc(p.id) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
+      // (Its name and description, never the machine's key for it, "earlier-N": live fix 1215.)
+      '<div class="cd-bgp-name" title="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name && p.desc && p.name !== p.desc ? p.name + ' · ' : '') + (p.desc || p.name || String(p.prompt || '').split('\n')[0].slice(0, 80) || 'Helper')) + more + '</div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + esc(bgAgentType(p.type)) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-etr="' + esc(p.id) + '">View transcript</button> <button type="button" class="cd-bgp-link" data-bg-emsg="' + esc(p.id) + '">Message</button></div></div>';
   }
   // THE "BACKGROUND" WINDOW (owner, 2026-12-15, from his drawing; filter option B): the kinds on the left, each with its count
@@ -9588,7 +9593,7 @@
   function modelEffortHTML(m) {
     const open = S.mddOpen === 'cdModelEff', eff = m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort;
     const row = (attr, on, label) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" ' + attr + '><span>' + label + '</span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort" title="Model and effort"><span>' + esc(m.name) + ' · ' + esc(EFFORT_NAME[eff] || eff) + '</span>' + NL_CARET + '</button>' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort" title="Model and effort"><span>' + esc(modelEffortLabel(m.id, eff)) + '</span>' + NL_CARET + '</button>' +
       (open ? '<div class="cd-mdd cd-mdd-me" role="menu" aria-label="Model and effort"><div class="cd-mdd-h">Model</div>' +
         MODELS.map((x) => row('data-me-model="' + esc(x.id) + '"', x.id === m.id, esc(x.name))).join('') +
         '<div class="cd-mdd-sep"></div><div class="cd-mdd-h">Effort</div>' +
@@ -16569,6 +16574,12 @@
     const input = root.querySelector('#cdIn');
     if (input) {
       grow(input);
+      // (THE BOX FITS ITS PLACEHOLDER WHEN IT GETS NARROWER, as in split view: live fix 1215, where at about 450px the empty box's
+      // placeholder wrapped onto a second line the box had no room for, and it showed scroll arrows. Grown again on a width change.)
+      if (typeof ResizeObserver === 'function') {
+        if (!S.inRO) S.inRO = new ResizeObserver((list) => { for (const x of list) { const t = x.target, w = Math.round(x.contentRect.width); if (t.isConnected && String(w) !== t.dataset.growW) { t.dataset.growW = String(w); grow(t); } } });
+        S.inRO.disconnect(); input.dataset.growW = String(Math.round(input.clientWidth)); S.inRO.observe(input);
+      }
       input.addEventListener('input', async () => {
         S.draft = input.value; grow(input); voiceOnInput(); bangHintGone();
         // (A "/" typed at the start: the chat's skills asked again from its runner, so the list is as they are now. 2026-12-06.)

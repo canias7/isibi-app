@@ -405,11 +405,12 @@ export const listingBudget = (tokens) => (Number(tokens) > 0 ? Math.floor(Number
 /**
  * ${CLAUDE_SKILL_DIR}, ${CLAUDE_SESSION_ID}, ${CLAUDE_EFFORT} and ${CLAUDE_PROJECT_DIR} (not touched by a backslash); in a plugin
  * skill also ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA} (Claude Code: "Substituted only in plugin skills": `pluginRoot` and
- * `pluginData` are given only for one).
+ * `pluginData` are given only for one). Coder's own ${CODER_TRANSCRIPT_PATH}, the chat's transcript file, only in a built-in
+ * skill (`transcriptPath` is given only for one: /debug, live fix 1215).
  */
 export function claudeVars(text, vars = {}) {
-  const v = { CLAUDE_SKILL_DIR: vars.skillDir, CLAUDE_SESSION_ID: vars.sessionId, CLAUDE_EFFORT: vars.effort, CLAUDE_PROJECT_DIR: vars.projectDir, CLAUDE_PLUGIN_ROOT: vars.pluginRoot, CLAUDE_PLUGIN_DATA: vars.pluginData };
-  return String(text).replace(/\$\{(CLAUDE_SKILL_DIR|CLAUDE_SESSION_ID|CLAUDE_EFFORT|CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA)\}/g, (all, k) => (v[k] === undefined || v[k] === null ? all : String(v[k])));
+  const v = { CLAUDE_SKILL_DIR: vars.skillDir, CLAUDE_SESSION_ID: vars.sessionId, CLAUDE_EFFORT: vars.effort, CLAUDE_PROJECT_DIR: vars.projectDir, CLAUDE_PLUGIN_ROOT: vars.pluginRoot, CLAUDE_PLUGIN_DATA: vars.pluginData, CODER_TRANSCRIPT_PATH: vars.transcriptPath };
+  return String(text).replace(/\$\{(CLAUDE_SKILL_DIR|CLAUDE_SESSION_ID|CLAUDE_EFFORT|CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA|CODER_TRANSCRIPT_PATH)\}/g, (all, k) => (v[k] === undefined || v[k] === null ? all : String(v[k])));
 }
 
 /**

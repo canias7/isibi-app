@@ -3253,6 +3253,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-pdf-tag{flex:none;background:#c0392b;color:#fff;font:700 10px/1 Inter,system-ui,sans-serif;letter-spacing:.02em;padding:4px 5px;border-radius:4px}
 #gfApp .cd-compose .cd-attach{color:#6b6a68}
 #gfApp .cd-compose textarea{position:relative;z-index:1}
+/* An empty box never scrolls its placeholder (live fix 1215: split view's narrow box showed scroll arrows); it grows to fit it instead. */
+#gfApp .cd-compose textarea:placeholder-shown{overflow-y:hidden}
 #gfApp .cd-in-hl{position:absolute;z-index:0;pointer-events:none;overflow:hidden;white-space:pre-wrap;word-wrap:break-word;color:transparent;font:14px/1.5 Inter,system-ui,sans-serif;padding:2px 0;box-sizing:border-box}
 #gfApp .cd-in-hl[hidden]{display:none}
 #gfApp .cd-in-hl mark{background:#efede9;color:transparent;border-radius:5px;box-shadow:0 0 0 2px #efede9}

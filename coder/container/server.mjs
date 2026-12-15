@@ -1114,7 +1114,8 @@ export function helpersAdd(project, list, now = Date.now, events = null) {
       // (ITS STEPS FROM AFTER THE TURN'S END go with its notification (live test 2026-12-02: a workflow that finished after the
       // turn ended still showed "running 9m 34s" with an agent running, and had no Save buttons, because its last view and
       // its saved run went into the ended turn's steps, which were already kept).
-      row.note = { ...row.note, late: helperLateSteps(row) };
+      // (Its description too, when the note has no name, for the chat's line: live fix 1215, never the raw id.)
+      row.note = { ...row.note, ...(row.note.name || !row.desc || row.desc === row.id ? {} : { name: row.desc }), late: helperLateSteps(row) };
     });
   }
   return rows;
@@ -7799,6 +7800,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           return file;
         },
         // THE CHAT'S TRANSCRIPT, for its hooks' transcript_path (batch 8): Coder's chats only.
+        // (Its exact path too, for the built-in /debug skill's text: live fix 1215, where the skill named only the folder and Coder
+        // walked all of ~/.coder/projects until its find timed out.)
+        ...(gloopy ? {} : { transcriptFile: transcriptFileFor(memRoot, project) }),
         ...(gloopy ? {} : { transcript: (convo, o = {}) => (o && typeof o.agent === "string" && /^[\w-]{1,80}$/.test(o.agent) ? writeTranscript(join(memRoot, project + ".transcript", "subagents", "agent-" + o.agent + ".jsonl"), convo, (transcriptState.agents = transcriptState.agents || {})[o.agent] = transcriptState.agents[o.agent] || {}, { session: project, cwd: dir, model: String(o.model || ""), agent: o.agent }) : writeTranscript(transcriptFileFor(memRoot, project), convo, transcriptState, { session: project, cwd: dir, model: String((o && o.model) || "") })) }),
         hookWatch: { get: () => HOOK_WATCH.get(project) || null, set: (v) => { HOOK_WATCH.set(project, v); } },
         // (The skills' frontmatter hooks registered in this chat, kept between its messages; /clear empties them. And the skills
