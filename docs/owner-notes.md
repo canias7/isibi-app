@@ -28,6 +28,240 @@ You approved these from the docs check; each is built the way Claude Code does i
   shows that name.
 Screenshots: the shortcut list and a chat in Verbose (light theme), taken in the tests.
 
+## 2026-12-15: Manual mode coming back (planned, not built)
+
+We talked about Auto and scheduled tasks: if a task runs at 9 a.m. while you sleep, anything on "Ask" stops it until you
+answer. Claude Code's docs say its Auto doesn't ask for normal things (a safety checker decides) but still asks for anything
+you set to "Ask" on purpose. You agreed to bring Manual back and make Auto work that way, after today's live testing, starting
+with a mockup. The plan is in `docs/future-changes.md`, "Manual mode back, and Auto that doesn't ask". Nothing changed yet.
+
+## 2026-12-15: Output styles, /btw forks, helper names and five new commands
+
+Built the way Claude Code does them (branch `helper-skills-1215`, not merged or deployed yet):
+
+- **Output styles.** Type `/output-style` to pick how Coder talks: Default (Coder exactly as today, nothing in its
+  instructions changes), Explanatory (adds short "Insight" notes about the code) or Learning (also asks you to
+  write small pieces yourself, marked `TODO(human)`). `/output-style learning` switches by name. Settings > General
+  has the same choice. You can write your own as Markdown files in `.coder/output-styles/` or
+  `~/.coder/output-styles/`, and plugins can bring them. The choice is saved in the folder's
+  `.coder/settings.local.json`. A change mid-chat reaches Coder from your next message, as a note, so the start of
+  the chat stays the same (as Claude Code does, to keep its saved prompt).
+- **/btw → helper.** The /btw answer box has "Fork to a helper" (or press `f`): the question and answer become a
+  helper that keeps working in the background.
+- **/btw about a helper.** With a helper's view open, /btw answers about that helper's work.
+- **Helper names reused.** A finished helper's name can go to a new helper; the name then means the newest one. A
+  message sent by name to the old one is refused and says which id to use. (One difference: a helper that is still
+  running keeps its name to itself.)
+- **New commands:** /fewer-permission-prompts, /update-config, /debug, /dataviz, and /list-agents (also /peers),
+  which lists this chat's helpers and your other open chats on this computer.
+- Agent teams are noted in `docs/future-changes.md` as parked, as you asked.
+
+## 2026-12-15: Every on/off setting is a switch now, never a tick box
+
+Your rule ("every on/off setting is a switch"), on the branch `helper-switches-1215` (not merged, not live yet):
+- **34 on/off settings are switches now** (the sliding toggle Settings, General already had), with the same keys and
+  the same saving as before. Among them: the Permissions page's "Check edits to safety hook scripts in Auto", the
+  Sandbox page's "Hide common credential folders" and "Strict sandbox mode", the Settings switches (Remote Control,
+  voice, Keep computer awake, plugins on this computer), "Turn off all connectors", the Schedule page's "Include
+  completed" and "Worktree", a plugin's own yes/no settings, a marketplace's auto-update, Gloopy's saved-card options
+  (paused) and the share box of a page.
+- One shared look (`cd-switch`) for all of them, in Light and Dark; switches that were already drawn their own way
+  (the plugin on/off, Glob and Grep, trusting a folder's settings) now also tell screen readers they are switches.
+- **Kept as tick boxes on purpose** (picking from a list, or a one-off yes): a connector's parts to add, which
+  connectors to import, answers to a question with several answers (question cards, a connector's questions, the
+  phone's question card), "Add the conversation to the report" on a feedback card, and Gloopy's "Save to your Vault"
+  on a sign-in or payment card (paused). Say if any of these should be switches too.
+- A test (`coder/test/switches-1215.test.mjs`) fails if a new tick box appears that is not one of those, and checks the
+  Permissions, Sandbox, Settings and Connectors pages in a real browser.
+- Added to your preferences: "On/off settings are switches, never tick boxes (2026-12-15)".
+## 2026-12-15: A "What's new" card after the desktop app updates
+
+Built to mockup A, a bit bigger as you asked. Branch `helper-whatsnew-1215` (not merged, not deployed).
+
+- **After the app updates,** the first time it opens it shows a card in the middle of the dimmed page: "Version 0.1.52",
+  "What's new in Coder", "The app updated while it was closed. Here's what changed.", then the Fixed and New lists, a ✕,
+  "See all updates" and a black Got it. Escape, ✕, Got it or a click outside close it. It shows once; not on a first
+  install, and never for the AI part's own quiet updates (only when the app itself got a new version). Only in the
+  desktop app, never in a plain browser. A long list scrolls inside the card; it fits a small or narrow window.
+- **"See all updates"** opens the same card listing every version's notes, newest first. **/changelog** (also
+  /release-notes) opens it from the message box, in the desktop app.
+- **The notes live in the repository,** one file per version: `coder/desktop/release-notes/0.1.52.md`, with lines
+  starting "Fixed:" or "New:". The build puts them in the app. **Before you press "build desktop apps" with publish,**
+  the file for that version must be there (the version is 0.1.<the run's number>; the next is 0.1.52 if no other build
+  runs first). If it is missing, the publish stops at once and says which file to add.
+- The notes written for 0.1.52: twice-as-fast follow-ups, the chat free as soon as the answer shows, commands that reach
+  outside the folder asking first, sensitive files asking in Auto too, plugin/connector/skill changes reaching open
+  chats at once, and this card with /changelog.
+- Tests: `coder/desktop/test/whats-new-1215.test.mjs` and `coder/test/whatsnew-1215.test.mjs`.
+
+## 2026-12-15: Scheduled tasks from a chat, new task options, and "Chat finished" every time
+
+Three items from the 2026-12-14 check, built the way Claude Code does them (on a branch, not deployed yet):
+- **Ask Coder to schedule things.** In any local chat you can now say "set up a daily code review every morning at
+  9am" or "remind me at 3pm tomorrow to check the deploy", and Coder makes the task on the Schedule page. It can also
+  list your tasks, change them, pause them and resume them. It can't delete one (you do that on the page). Making or
+  changing a task asks you first; you can change that on the Permissions page (Scheduling).
+- **New task options on the Schedule page:**
+  - a **Worktree** switch in the Edit form, so each run works in its own copy of a Git folder;
+  - an **Always allowed** list on each task's page: when a run asks and you choose Always allow, it is kept with that
+    task, and each one has a Remove button;
+  - **Include completed** in the list's filter menu, to show one-time tasks that already ran;
+  - **Keep computer awake** in Settings, General: while the app is open, the computer doesn't fall asleep when idle,
+    so tasks run on time (closing the lid still sleeps it).
+- **"Coder finished" notifications** in the desktop app now come for every chat that finishes while you aren't looking
+  at it, not only jobs of 3 minutes or more. The same switch turns them off.
+
+## 2026-12-15: Local connectors catch up with Claude Code (8 of the 13 gaps)
+
+Connectors on your own computer (the ones under /mcp in a local chat) now do what Claude Code's do, on the branch
+`helper-lmcp-1215` (not merged, not live yet):
+- **"Always ask" tools ask every time,** even in Bypass permissions, when the server marks them so; and a server can
+  allow a bigger answer for one tool (up to 500,000 characters).
+- **Questions mid-task:** a server can ask you something while a tool runs (a form or a link). It shows on the same
+  card web connectors use, and your answer goes back to the server.
+- **Folders:** a server can ask which folders the chat works in, and is told when you add one. It can also check the
+  app is still there (ping).
+- **Resources:** a local server's files show in the @ list, the AI can list and read them, and an @ mention attaches it.
+- **Older servers:** a web-address server that only speaks the older connection style now connects.
+- **Plugin settings:** a plugin's own settings now reach its connectors.
+- **Newer protocol and long jobs:** servers that speak the 2026 version get it, and a long job the server runs on
+  its side goes to the background so the chat isn't stuck; you see "MCP task … completed." when it ends.
+- **Tool names keep their capitals,** and two tools that differ only in capitals stay two.
+
+Tests: `coder/test/lmcp-1215.test.mjs` (stand-in servers, no paid calls). Not tried in the browser yet: that needs a
+deploy, which is your call.
+
+## 2026-12-15: Safety follow-ups: a switch for the hook-script check, PowerShell, and the hidden credentials on the Sandbox page
+
+- **The live deploy failed** on one test that counts the places where the Auto checker blocks a step. Item 3 (hook
+  scripts) added one more place, so the count went from 5 to 6. That change was intended, so only the test was updated.
+- **New switch: "Check edits to safety hook scripts in Auto"** on the Permissions page, under **Auto**. It is on by
+  default, which keeps today's behaviour. When it is off, a change to a hook's script follows your Permissions page like
+  any other file (for example, Edit on Always allow goes straight through). It is your own setting, so a project's files
+  can't turn it off. The users' guide describes it.
+- **PowerShell is covered too.** Writes to a hook's script made with PowerShell (powershell or pwsh) now go to the
+  Auto checker as well: Set-Content, Add-Content, Out-File, New-Item, Copy-Item and Move-Item onto it, Remove-Item,
+  `>` and `>>`, and `[IO.File]::Write...`.
+- **Sandbox page, Config tab:** "Hidden from commands" now lists the credential locations hidden by default
+  (`~/.ssh`, `~/.aws` and the others), each marked "default", and says which `~/.ssh` files stay readable. A new
+  switch, "Hide common credential folders (default)", turns them off or back on. It is saved in your own settings
+  file, never in the project's. Screenshots are in the helper's scratch folder.
+## 2026-12-15: Plugins now match Claude Code on five points
+
+Built the five plugin items from last night's docs check. Not merged or deployed yet (branch `helper-plugins-1215`).
+- **Our marketplace installs now:** plugins whose source is a git address (`url`) or a folder of a git repository
+  (`git-subdir`) install from your account, and pinned commits are respected. 315 of the 316 plugins in our own
+  marketplace can now be fetched (before: 55, and not at their pinned commit). The one left, Xcode, runs a command on
+  your computer, and the install says so. A git address on another site (not github.com) gets an error naming that site.
+  Before, only the first 200 plugins of a marketplace were even read; now up to 1,000 are.
+- **"Starts off" plugins:** a plugin whose maker set it to start off is installed on the computer but stays off until
+  you turn it on, and an update no longer flips your own on/off choice back.
+- **Commands and helpers in plugins:** commands in subfolders get names like `plugin:db:migrate`; a plugin's own list of
+  commands or helpers replaces the default folder (with Claude Code's "Default … folder is ignored" note); commands
+  written right inside `plugin.json` work; a folder given as a helper is refused with a note.
+- **Missing pieces:** a plugin whose required plugin is missing, off or the wrong version stays off, with Claude Code's
+  message, instead of loading half-working.
+- **Mods:** a plugin's mod file is no longer mistaken for hooks; only real hooks are read, and the mod part is ignored.
+Tested with automated tests (no paid calls, downloads faked). Not tried in the browser yet.
+
+## 2026-12-15: Local connectors: signing in now works like Claude Code (gaps 5 to 9)
+
+Five of the 13 local connector gaps are built, all about signing in to a web connector on this computer:
+- **Your own OAuth client** (for servers like Slack that don't let apps register themselves): Add local connector, under
+  Advanced, now has Client ID and Client secret; `/mcp add --client-id … --client-secret …` does the same and asks for the
+  secret in a hidden box. The ID is saved with the connector; the secret is kept only in `~/.coder/mcp-auth.json` on the
+  computer, never in the settings file. Before, the sign-in just stopped with "does not let Go Farther register".
+- **Sign-in port**: a field under Advanced (and `--callback-port`) for servers that accept only one redirect URL. The
+  redirect is now `http://localhost:PORT/callback`, the same form Claude Code uses (it was 127.0.0.1).
+- **Staying signed in**: if the server rejects the token, Coder refreshes it and tries once more; it asks for
+  `offline_access` when the server offers it, so a refresh token comes back; if a tool needs more permissions, the chat
+  says which ("needs additional permissions (scope: …)") and the connector shows Sign in again.
+- **Finding the sign-in**: the server's own pointer in its 401 answer (`WWW-Authenticate`) is followed first.
+- **Scopes** (added the same day, you approved it): a Scopes field under Advanced, in both Add pop-ups (local and web
+  connectors). When it's filled, only those permissions are asked for at sign-in (plus `offline_access` when offered). If a
+  tool later needs one that isn't in the list, the message says to add it and sign in again. Claude Code's `mcp add` has no
+  flag for this, so `/mcp add` has none either.
+- **Paste the address**: signing in now opens a small pop-up. If the browser shows a connection error after you sign in,
+  paste the address from its address bar there and the sign-in finishes.
+- Not tested live yet (needs the desktop app with a real server). Tests: `coder/test/loauth-1215.test.mjs` (fake sign-in
+  server and MCP server, and the page in Chromium). Screenshots: `docs/screens/loauth-1215-add-advanced-light.png`,
+  `docs/screens/loauth-1215-paste-light.png`, `docs/screens/loauth-1215-web-scopes-light.png`.
+
+## 2026-12-15: Discover has the new connectors, one card per company, with logos
+
+You said "add the 282, make sure they have their logos" and that Cloudflare should be one connector, not three. Discover
+(Plugins, Connectors) now lists every server from the list, by company:
+
+- **One card per company.** Cloudflare is one card. Its main part is Cloudflare's server for the whole Cloudflare API
+  (workers, DNS, storage, zones, security and more), which is ticked when you press Connect; the other 15 Cloudflare
+  servers (Logs, Builds, Radar, Docs …) are there to tick too. Cloudinary, Vanta (US, EU, Australia), Amplitude (US, EU),
+  Plaid, Parallel and Pipeboard's ad servers work the same way. Each part you tick is its own connector with its own sign-in.
+- **Logos for nearly all.** 111 companies use Simple Icons' logo, 144 their own site icon (saved once into the app, never
+  loaded from their sites). Only Leonardo.Ai shows a letter: its site blocks downloads. All logos together are about 590 KB.
+  Your added connectors also show the logo when their address is a catalog one.
+- **Search and groups.** A search box (name, group, what it does) and group buttons with counts.
+- **Before adding, each server was tried again** with Coder's own sign-in code. All 283 still asked to sign in, but 33
+  refused to register Go Farther as an app: 24 only accept apps that sign in on the computer itself (Square, Intercom,
+  Dropbox, Plane, Buffer, CircleCI …), and 9 let no new app register (Figma, Salesforce, Gong, ZoomInfo, Salesloft, Sprout
+  Social, PitchBook, LSEG, Harness). They show under "Coming later" with the reason, so 250 servers from 222 companies can
+  be connected now.
+- **A server that lists its tools before sign-in** (Convex, Clerk, Context7 and a few more) connects at once; when one of
+  its tools needs a sign-in, it shows "Needs sign-in", and Sign in now opens the sign-in (before, it would never have).
+
+The list is in `coder/src/coder-catalog.mjs`. Tests: `coder/test/catalog-1215.test.mjs`.
+
+## 2026-12-15: Connector fixes (six of the gaps, plus pictures)
+
+Six connector fixes you approved, each matching how Claude Code does it. Built and tested here; not deployed yet.
+
+- **What a connector printed:** when a program connector on your computer fails to start, Coder now keeps the last
+  part of what it printed (passwords and keys hidden) and shows it under "Not working": on the connector's Manage page
+  and in /mcp, in a "What it printed" box. Before, you only saw "it stopped".
+- **"Connected, tools didn't load":** a connector that answers but can't give its list of tools now says exactly that
+  on the Connectors page, with Reconnect (it said Running before). Coder also asks for the list again up to 3 times
+  when the problem looks temporary (server error, dropped connection), and not for sign-in errors or timeouts.
+- **Better error text:** a connector's error keeps the server's own words (not just "answered 402"), with keys hidden;
+  very long errors keep their first and last 5,000 characters. For web connectors and ones on your computer.
+- **Long tool names:** a tool whose full name is over 64 characters is now left out and named, for you and the AI,
+  with why (before, its name was cut short and could clash with another). Grok's own limit isn't written anywhere, so
+  64 stays.
+- **A connector that finishes mid-message:** its tools are added to the message that's already running, and the AI is
+  told, instead of waiting for your next message.
+- **Helpers' own connectors:** a helper (agent file) that lists its own servers can now use any kind on your
+  computer: a web address (localhost too), one that needs sign-in (it reuses your sign-in for the same address) or a
+  command. They start with the helper and close when it finishes. Before, localhost addresses were refused.
+- **Pictures from connectors:** GIF and WebP are accepted too (a GIF is shown as its first frame), and the original
+  picture is saved to a file the AI can open.
+
+Screenshots: the Connectors list, a Manage page with "What it printed", one with "tools didn't load", and /mcp.
+
+## 2026-12-15: Five safety fixes, now the same as Claude Code
+
+You said yes to matching Claude Code on the five safety items from last night's docs check. All five are built on
+the branch `helper-safety-1215`. Nothing is merged or deployed yet.
+
+1. **Auto and the sandbox.** In Auto, "run without asking when sandboxed" no longer lets commands skip the checks. If
+   Bash is on Ask on the Tools page, a card still shows. Otherwise the Auto checker still looks at the command. Manual
+   is unchanged. The Bash row's note now says "except in Auto and Plan".
+2. **Skill and agent hooks in Auto.** An "allow" from a hook written inside a skill or an agent is ignored in Auto, and
+   the Auto checker decides instead. Their "ask" and "block" still count. Your own hooks in Settings, and plugins'
+   hooks, can still approve.
+3. **Changing a hook's script in Auto.** When one of your guard hooks (PreToolUse or PermissionRequest) runs a script,
+   for example `scripts/guard.sh`, a change to that script goes to the Auto checker. This covers Write, Edit and
+   commands such as `echo ... > scripts/guard.sh`. If the checker says no, the change is not made.
+4. **Credential folders hidden in the sandbox.** With the sandbox on, commands can no longer read `~/.ssh`, `~/.aws`,
+   `~/.config/gcloud`, `~/.azure`, `~/.okta`, `~/.vault-token`, the Terraform credentials or `~/.gnupg`. In `~/.ssh`,
+   the public keys, `known_hosts` and `allowed_signers` can still be read. To turn this off, put
+   `"sandbox": {"credentials": {"preset": "none"}}` in your own settings file (a project's file can't turn it off). To
+   open just one location, list its exact path in `filesystem.allowRead`.
+5. **Hooks with a broken pattern.** A guard hook whose matcher is not a valid pattern now blocks the calls it would
+   check, instead of quietly never running. The chat says which setting is wrong, and Settings won't save one. A
+   matcher written as a list, such as `["Bash", "Edit"]`, is reported as wrong. For guard events, none of that file's
+   hooks load until it is fixed.
+
+Tests: `coder/test/safety-1215.test.mjs` (17 checks, run through the real local runner with a scripted model, with no
+AI cost).
+
 ## 2026-12-15: No mods in Coder
 
 You said you don't like mods (plugins that change how the app itself looks and behaves), so Coder won't have them.

@@ -81,10 +81,29 @@ export function btwRequest(messages, earlier, question) {
   msgs.push({ role: "user", content: "/btw " + String(question || "").slice(0, BTW_QUESTION_MAX) });
   return { messages: msgs };
 }
-/** The side question's answer by Coder's model, with no tools; "" when it could not be made. */
-export async function sideAnswer(env, messages, earlier, question, { fetchFn = fetch } = {}) {
+/**
+ * /btw ABOUT A HELPER (2026-12-15; the reference: "With a subagent's transcript open, Claude answers /btw from that transcript
+ * instead of the main conversation, so you can ask what the subagent did. A later /btw from that transcript sees only the side
+ * questions you asked from it"). The page sends the transcript it shows (the helper's task, its steps and its report); it is
+ * put to the model as the helper's conversation, in the same request shape. → { messages }.
+ */
+export const BTW_HELPER_SYSTEM = "You are Coder, answering a side question about what one of your helper agents did in the current session. Answer only from the helper's transcript below: its task, the steps it took and its report. You have no tools: you cannot read files, run commands or search now. If the answer is not in the transcript, say so briefly. Answer in one reply, short and plain.";
+export function btwHelperMessages(helper) {
+  const h = helper && typeof helper === "object" ? helper : {};
+  const steps = (Array.isArray(h.steps) ? h.steps : []).slice(-200).map((x) => "- " + String((x && x.tool) || "step").slice(0, 60) + (x && x.arg ? " " + String(x.arg).slice(0, 300) : "") + (x && x.refused ? " (refused: " + String(x.refused).slice(0, 300) + ")" : ""));
+  return [
+    { role: "user", content: "HELPER: " + String(h.name || "a helper").slice(0, 120) + "\n\nITS TASK:\n" + String(h.prompt || "(not known)").slice(0, 20_000) },
+    { role: "assistant", content: "STEPS IT TOOK:\n" + (steps.length ? steps.join("\n") : "(none recorded)") + "\n\nITS REPORT:\n" + (String(h.report || "").trim() ? String(h.report).slice(0, 20_000) : "(no report yet: it may still be running)") },
+  ];
+}
+export function btwHelperRequest(helper, earlier, question) {
+  const r = btwRequest(btwHelperMessages(helper), earlier, question);
+  return { messages: [{ role: "system", content: BTW_HELPER_SYSTEM }, ...r.messages.slice(1).map((m, i) => (i === 0 ? { ...m, content: m.content.replace(/^THE CONVERSATION SO FAR:/, "THE HELPER'S TRANSCRIPT:") } : m))] };
+}
+/** The side question's answer by Coder's model, with no tools; "" when it could not be made. `helper`: answered from that helper's transcript. */
+export async function sideAnswer(env, messages, earlier, question, { fetchFn = fetch, helper = null } = {}) {
   try {
-    const r = await coderSend(env, { fetchFn })({ model: coderModel(env), ...btwRequest(messages, earlier, question), webSearch: false });
+    const r = await coderSend(env, { fetchFn })({ model: coderModel(env), ...(helper ? btwHelperRequest(helper, earlier, question) : btwRequest(messages, earlier, question)), webSearch: false });
     return String((r && r.message && r.message.content) || "").trim();
   } catch { return ""; }
 }

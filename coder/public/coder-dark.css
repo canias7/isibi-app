@@ -368,6 +368,17 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cx-pill { border: 1px solid #57554f; color: #a1a09e }
 .cx-ok { color: #ecebeb }
 .cx-group-h { color: #83827e; border-bottom: 1px solid #4d4b46 }
+.cx-chip { border: 1px solid #4d4b46; background: #252525; color: #c2c1be }
+.cx-chip span { color: #83827e }
+.cx-chip:hover { background: #2f2e2c }
+.cx-chip.on { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
+.cx-chip.on span { color: #8c8573 }
+.cx-gn { color: #85827a }
+.cx-nparts { border: 1px solid #57554f; color: #a1a09e }
+.cx-card-open { background: #2f2e2c }
+.cx-partbox { border-bottom: 1px solid #4d4b46; background: #2b2a28 }
+.cx-part input { accent-color: #ecebeb }
+.cx-part-got { color: #83827e }
 .cx-empty { color: #83827e }
 .cx-backb { color: #ecebeb }
 .cx-url { color: #83827e }
@@ -403,6 +414,7 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cx-pill-warn { color: #e3af8f; background: #2f2e2b }
 .cx-warnbox { color: #e8bca3; background: #2f2e2b; border: 1px solid #5e5b55 }
 .cx-warnbox code { background: #3a3936 }
+.cx-printed { color: #d7d5ce; background: #292926; border: 1px solid #5e5b55 }
 .cx-when { color: #ecebeb }
 .cx-switch span { background: #42413d }
 .cx-switch span::after { background: #252525; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) }
@@ -825,6 +837,13 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-btw-err { color: #d96e68 }
 #gfApp .cd-btw-wait { color: #aba69f }
 #gfApp .cd-btw-copy { border: 1px solid #53514c; background: #2c2a28 }
+#gfApp .cd-btw-fork kbd { border: 1px solid #53514c; background: #252525; color: #aba69f }
+#gfApp .cd-osv-row { border-top: 1px solid #46433f }
+#gfApp .cd-osv-row:hover { background: #2c2a28 }
+#gfApp .cd-osv-row.is-on { background: #31302d }
+#gfApp .cd-osv-main span { color: #e5e3e0 }
+#gfApp .cd-osv-main em { color: #8f8980 }
+#gfApp .cd-osv-on { color: #e5e3e0 }
 #gfApp .cd-findings, #gfApp .cd-fbcard { border: 1px solid #494642; background: #252525 }
 #gfApp .cd-findings-h span, #gfApp .cd-fbcard-h span { color: #8e887f }
 #gfApp .cd-finding-s { color: #e3e2df }
@@ -1127,6 +1146,11 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-sc-h4 { color: #ecebeb }
 #gfApp .cd-sc-sec { border-bottom: 1px solid #464440 }
 #gfApp .cd-sc-sec p { color: #bab8b5 }
+#gfApp .cd-lsc-sort { color: #a5a39f }
+#gfApp .cd-lsc-sort:hover, #gfApp .cd-lsc-sort.is-open { background: #32312f; border-color: #4e4b47; color: #ecebeb }
+#gfApp .cd-lsc-menu { background: #252525; border: 1px solid #4e4b47; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
+#gfApp .cd-lsc-mi { color: #ecebeb }
+#gfApp .cd-lsc-mi:hover { background: #2f2e2b }
 #gfApp .cd-sc-ri { color: #ecebeb }
 #gfApp .cd-sc-ri i { background: #33322f; color: #bab8b5 }
 #gfApp .cd-mention-ag em { color: #85837f }
@@ -1277,6 +1301,7 @@ body:has(#gfApp) .cd-brw-view { background: #252525 }
 #gfApp .cd-help-empty, #gfApp .cd-help-more { color: #c3c2bf }
 #gfApp .cd-help-go { color: #d48368 }
 #gfApp .cd-sbx .cd-sbx-lk-h { color: #85837f }
+#gfApp .cd-sbx .cd-sbx-def { color: #85837f }
 #gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips li code { background: #2f2e2c; border: 1px solid #494642; color: #bfc4cb }
 #gfApp .cd-sbx .cd-notify-sw { border-bottom: 1px solid #45433e }
 #gfApp .cd-sbx .cd-notify-sw span { color: #85837f }
@@ -1355,6 +1380,11 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cx-trust { color: #83827e }
 #gfApp .cx-adv2 { color: #a1a09e }
 #gfApp .cx-addweb .cd-sure-row .cx-btn-dark, #gfApp .cx-lmadd .cd-sure-row .cx-btn-dark { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
+#gfApp .cx-addweb .cx-scopehelp, #gfApp .cx-lmadd .cx-scopehelp { color: #83827e }
+#gfApp .cx-lmadd .cx-lm-porthelp, #gfApp .cx-lmsign .cx-lm-pastehelp { color: #83827e }
+#gfApp .cx-lmsign .cx-lab { color: #ecebeb }
+#gfApp .cx-lmsign .cx-linkb { color: #ecebeb }
+#gfApp .cx-lmsign .cd-sure-row .cx-btn-dark, #gfApp .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
 #gfApp .cd-usage-list span, #gfApp .cd-usage-none { color: #8a919d }
 #gfApp .cd-wakefold { color: #8a919d }
 #gfApp .cd-fbcard-f { color: #b9b5ae }
@@ -1639,9 +1669,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-set-gcard > * + * { border-top: 1px solid #46433f !important }
 #gfApp .cd-set-gcard .cd-set-row b, #gfApp .cd-set-gcard .cd-notify-sw b { color: #ecebeb }
 #gfApp .cd-set-gcard .cd-set-row > span:first-child, #gfApp .cd-set-gcard .cd-notify-sw > span { color: #85837f }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch { background: #43413d }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after { background: #252525; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked { background: #e1e0df }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, input.cd-switch[type="checkbox"] { background: #43413d }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, input.cd-switch[type="checkbox"]::after { background: #252525; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, input.cd-switch[type="checkbox"]:checked { background: #e1e0df }
 #gfApp .cd-rules .cd-rules-intro { color: #a9a49f }
 #gfApp .cd-rules .cd-tl-sec { color: #929292 }
 #gfApp .cd-rules .cd-rules-cnt { color: #888077 }
@@ -1663,6 +1693,19 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-rules .cd-rules-hint { color: #8d877f }
 #gfApp .cd-rules .cd-rules-hint code { background: #32312e; color: #d7d4d0 }
 #gfApp .cd-rules .cd-rules-empty { color: #8d877f; border: 1px dashed #4f4d48 }
+#gfApp .cd-sure-box.cd-news { background: #252525; color: #ecebeb }
+#gfApp .cd-news-x { color: #cfcecc }
+#gfApp .cd-news-x:hover { background: #33322f }
+#gfApp .cd-news-pill { color: #a1a09e; background: #33322f }
+#gfApp .cd-news-t { color: #ecebeb }
+#gfApp .cd-news-sub { color: #a1a09e }
+#gfApp .cd-news-sec h3 { color: #85837f }
+#gfApp .cd-news-sec li { color: #ecebeb }
+#gfApp .cd-news-sec li::marker { color: #84827b }
+#gfApp .cd-news-ver { border-bottom: 1px solid #45433e }
+#gfApp .cd-news-all { color: #cfcecc }
+#gfApp .cd-news-all:hover { color: #ecebeb }
+#gfApp .cd-news-ok { border: 1px solid #e2e1e0; background: #e1e0df; color: #212121 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
@@ -1731,6 +1774,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .pgx-sw input:checked + span { background: #e3e1df }
 /* The hand-made dark rules, last. */
 /* coder.css */
+.cx-badge.cx-logo { background: #ecebe8; border-color: #4a4743; }
+/* coder.css */
 #gfApp .cd-sg { background: #262624; border-color: #3a3936; }
 #gfApp .cd-sg-btn { background: #2f2e2b; border-color: #45433f; color: #eeece6; }
 #gfApp .cd-sg-more { border-top-color: #3a3936; }
@@ -1794,10 +1839,10 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-permmodal-box > .cd-perm { background: #30302e !important; border-color: #4a4945 !important; box-shadow: 0 10px 34px rgba(0, 0, 0, .5) !important; }
 /* coder.css */
 #gfApp .cd-sf-sh { background-image: linear-gradient(90deg, #8f8d88 0%, #8f8d88 40%, #f0eee9 50%, #8f8d88 60%, #8f8d88 100%); }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, .cx-switch span { background: #6f6c66; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, .cx-switch span::after { background: #f0eee9; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, .cx-switch input:checked + span { background: #e1e0df; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, .cx-switch input:checked + span::after { background: #252525; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, input.cd-switch[type="checkbox"], .cx-switch span { background: #6f6c66; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, input.cd-switch[type="checkbox"]::after, .cx-switch span::after { background: #f0eee9; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, input.cd-switch[type="checkbox"]:checked, .cx-switch input:checked + span { background: #e1e0df; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, input.cd-switch[type="checkbox"]:checked::after, .cx-switch input:checked + span::after { background: #252525; }
 /* coder-logo.css */
 .cl-tile { stroke: rgba(255,255,255,.16); stroke-width: 2; }
 /* coder-plugins.css */

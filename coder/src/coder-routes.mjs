@@ -123,6 +123,9 @@ export function prefsOf(saved) {
     // ("Ask before reading files outside this chat's folders", the owner, 2026-12-14: "doing it without letting the user know
     // is not nice". On for every account, also one saved before the switch existed; only a saved false turns it off.)
     outsideReadsAsk: s.outsideReadsAsk !== false,
+    // ("Check edits to safety hook scripts in Auto", the owner, 2026-12-15: on unless turned off; safety item 3 of 2026-12-15.
+    // A setting of the person's own, never a project's file, so a repository can't turn it off.)
+    hookScriptCheck: s.hookScriptCheck !== false,
     autoOff: s.autoOff === true,
     // ("Messages a chat can send to other chats before waiting for you", the owner, 2026-12-14: Claude Code's send budget as a
     // setting; default 100 (it was a fixed 20), 1 to 100,000.)
@@ -182,12 +185,13 @@ export function prefsChange(saved, body) {
   if ("memWarnGib" in b && !MEM_GIB.includes(Number(b.memWarnGib))) return { error: "The low-memory warning is one of " + MEM_GIB.join(", ") + " GB (0 is off)." };
   if ("checkinMin" in b && !CHECKIN_MIN.includes(Number(b.checkinMin))) return { error: "Checking on running helpers is every " + CHECKIN_MIN.join(", ") + " minutes." };
   if ("pageWatchHours" in b && !WATCH_IDLE_HOURS.includes(Number(b.pageWatchHours))) return { error: "A quiet page watch stops after " + WATCH_IDLE_HOURS.join(", ") + " hours." };
-  if ("hooks" in b) { if (typeof b.hooks !== "string") return { error: "The hooks are JSON text." }; const h = hooksSetting(b.hooks); if (!h.ok) return { error: h.error }; }
+  if ("hooks" in b) { if (typeof b.hooks !== "string") return { error: "The hooks are JSON text." }; const h = hooksSetting(b.hooks); if (!h.ok) return { error: h.error }; if (h.badMatcher) return { error: h.badMatcher }; }
   let warnings = [];
   if ("autoMode" in b) { if (typeof b.autoMode !== "string") return { error: "The auto mode rules are JSON text." }; const a = autoModeSetting(b.autoMode); if (!a.ok) return { error: a.error }; warnings = a.warnings; }
   if ("denyInstead" in b && typeof b.denyInstead !== "boolean") return { error: "Refusing instead of asking is on or off." };
   if ("netReads" in b && !NET_READS_VALUES.includes(b.netReads)) return { error: "Reading from network drives is ask or allow." };
   if ("outsideReadsAsk" in b && typeof b.outsideReadsAsk !== "boolean") return { error: "Asking before reading files outside the chat's folders is on or off." };
+  if ("hookScriptCheck" in b && typeof b.hookScriptCheck !== "boolean") return { error: "Checking edits to safety hook scripts in Auto is on or off." };
   if ("autoOff" in b && typeof b.autoOff !== "boolean") return { error: "Turning Auto mode off is on or off." };
   if ("chatSendMax" in b && !(Number.isInteger(b.chatSendMax) && b.chatSendMax >= 1 && b.chatSendMax <= CHAT_SEND_MAX_MAX)) return { error: "Messages a chat can send to other chats is a whole number from 1 to 100,000." };
   if ("suggestOff" in b && typeof b.suggestOff !== "boolean") return { error: "Prompt suggestions are on or off." };
@@ -201,10 +205,10 @@ export function prefsChange(saved, body) {
   if ("skillListingMaxDescChars" in b && !(Number.isInteger(b.skillListingMaxDescChars) && b.skillListingMaxDescChars > 0 && b.skillListingMaxDescChars <= 100000)) return { error: "skillListingMaxDescChars is a whole number of characters from 1 to 100000." };
   if ("mcpOutputTokens" in b && !(Number.isInteger(b.mcpOutputTokens) && b.mcpOutputTokens >= 1000 && b.mcpOutputTokens <= 1000000)) return { error: "The largest connector answer is a whole number of tokens from 1,000 to 1,000,000." };
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
-  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens }, ...(warnings.length ? { warnings } : {}) };
+  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
-export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.netReads === "allow" ? { netReads: "allow" } : {}), ...(p.outsideReadsAsk ? {} : { outsideReadsOff: true }), ...(p.autoOff ? { autoOff: true } : {}), ...(p.chatSendMax !== CHAT_SEND_MAX_DEF ? { chatSendMax: p.chatSendMax } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.codeMode ? { codeMode: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}), ...(p.skillListingMaxDescChars !== 1536 ? { skillListingMaxDescChars: p.skillListingMaxDescChars } : {}), ...(p.mcpOutputTokens !== 25000 ? { mcpOutputTokens: p.mcpOutputTokens } : {}) }; };
+export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.netReads === "allow" ? { netReads: "allow" } : {}), ...(p.outsideReadsAsk ? {} : { outsideReadsOff: true }), ...(p.hookScriptCheck ? {} : { hookScriptCheckOff: true }), ...(p.autoOff ? { autoOff: true } : {}), ...(p.chatSendMax !== CHAT_SEND_MAX_DEF ? { chatSendMax: p.chatSendMax } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.codeMode ? { codeMode: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}), ...(p.skillListingMaxDescChars !== 1536 ? { skillListingMaxDescChars: p.skillListingMaxDescChars } : {}), ...(p.mcpOutputTokens !== 25000 ? { mcpOutputTokens: p.mcpOutputTokens } : {}) }; };
 /** The owner's auto mode rules as Coder's machine takes them (Claude Code's autoMode block), or null. */
 export const machineAutoMode = (saved) => { const a = autoModeSetting(prefsOf(saved).autoMode); return a.ok && a.value ? a.value : null; };
 /** The owner's hooks as Coder's machine takes them (`{ hooks, disableAllHooks }`), or null. */
@@ -289,7 +293,7 @@ import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
 import { chatKind, newDirProblem } from "../container/chat-kind.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, CATALOG_LATER, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, CATALOG_LATER, catalogEntryOf, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
 const MAX_PROJECTS = 50;
@@ -1905,7 +1909,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const nonce = newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
-    try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, later: body.later === true, clientId: typeof body.clientId === "string" ? body.clientId : "", clientSecret: typeof body.clientSecret === "string" ? body.clientSecret : "", fetchFn }); }
+    try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, later: body.later === true, clientId: typeof body.clientId === "string" ? body.clientId : "", clientSecret: typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
     catch (e) { return json({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
     const res = json({ ok: true, connector: connectorOut(r.connector), ...(r.signIn ? { signIn: r.signIn } : {}) });
     if (r.signIn) {
@@ -2382,7 +2386,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // them. The runner uses them with the files on the computer: container/coder-local.mjs withAccount.)
       const saved = await getJson(bucket, settingsKey(uid), {});
       const mp = machinePrefs(saved), prefs = {};
-      for (const kk of ["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "chatSendMax"]) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
+      for (const kk of ["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax"]) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { personal: (await readPersonal(bucket, uid)) || "", personalRules: (await readPersonalRules(bucket, uid)) || {}, hooks: machineHooks(saved), prefs };
       return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
@@ -2897,7 +2901,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const off = Array.isArray(meta.connectorsOff) ? meta.connectorsOff : [], toolsOff = Array.isArray(meta.toolsOff) ? meta.toolsOff : [];
     // (With ?q=, the Suggested connectors card's query: which of them, and which of the catalog's others, match it.)
     const q = request.method === "GET" ? String(url.searchParams.get("q") || "").slice(0, 100) : "";
-    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: list.map((c) => ({ id: c.id, name: c.name, status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
+    return json({ ok: true, ...(q ? { suggest: suggestConnectors(q, list) } : {}), allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: list.map((c) => ({ id: c.id, name: c.name, ...((catalogEntryOf(c.url) || {}).logo ? { logo: catalogEntryOf(c.url).logo } : {}), status: c.disabled ? "disabled" : c.status || "ok", on: !off.includes(c.id),
       tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", on: !toolsOff.includes(c.id + ":" + t.name), blocked: (c.perms || {})[t.name] === "block" })) })) });
   }
   // THE OWNER'S ANSWER ON A CARD A STEP WAITS ON (Claude Code's permission prompt; a plan's approval), for the running job.
@@ -3631,20 +3635,33 @@ export async function handleCoder(request, env, ctx, deps) {
   // with no tools and no job, even while Coder works; the question and its answer go in the chat's own side thread
   // (btw.json, the newest BTW_KEEP), never in its messages or what the chat shows. GET: the thread, newest last.
   if (action === "btw" && (request.method === "POST" || request.method === "GET")) {
+    const BTW_HELPER_THREADS = 10;
     if (meta.kind === "gloopy") return json({ error: "not found" }, 404);
+    // (/btw ABOUT A HELPER, 2026-12-15: a side question asked with a helper's transcript open goes with that transcript, which
+    // the page sends, and has its own thread, marked `h` with the helper's key: "A later /btw from that transcript sees only
+    // the side questions you asked from it". The main thread is the ones with no `h`. Each thread keeps its newest BTW_KEEP.)
     const kept = await getJson(bucket, keyOf(uid, id, "btw.json"), []);
-    const thread = Array.isArray(kept) ? kept.filter((x) => x && typeof x.q === "string" && typeof x.a === "string").slice(-BTW_KEEP) : [];
-    if (request.method === "GET") return json({ ok: true, thread });
+    const all = Array.isArray(kept) ? kept.filter((x) => x && typeof x.q === "string" && typeof x.a === "string") : [];
+    const scopeOf = (v) => (typeof v === "string" && /^[\w:.-]{1,80}$/.test(v) ? v : "");
+    const threadOf = (h) => all.filter((x) => (x.h || "") === h).slice(-BTW_KEEP).map(({ h: _h, ...x }) => x);
+    if (request.method === "GET") return json({ ok: true, thread: threadOf(scopeOf(new URL(request.url).searchParams.get("helper"))) });
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const q = String(body.question || "").trim();
     if (!q) return json({ error: "Type your side question after /btw, like /btw what was that file called?" }, 400);
     if (q.length > BTW_QUESTION_MAX) return json({ error: "The side question is over " + BTW_QUESTION_MAX + " characters." }, 413);
-    const msgs = await getJson(bucket, keyOf(uid, id, "messages.json"), []);
-    const a = typeof deps.sideAnswer === "function" ? await deps.sideAnswer(msgs, thread, q) : await sideAnswer(env, msgs, thread, q, { fetchFn });
+    const helper = body.helper && typeof body.helper === "object" && !Array.isArray(body.helper) && scopeOf(body.helper.key) ? body.helper : null;
+    const scope = helper ? scopeOf(helper.key) : "";
+    const thread = threadOf(scope);
+    const msgs = helper ? [] : await getJson(bucket, keyOf(uid, id, "messages.json"), []);
+    const a = typeof deps.sideAnswer === "function" ? await deps.sideAnswer(msgs, thread, q, helper ? { helper } : undefined) : await sideAnswer(env, msgs, thread, q, { fetchFn, ...(helper ? { helper } : {}) });
     if (!a) return json({ error: "The side question could not be answered. Try again in a minute." }, 502);
-    const next = [...thread, { q: q.slice(0, BTW_QUESTION_MAX), a: a.slice(0, 20000), at: Date.now() }].slice(-BTW_KEEP);
+    const row = { q: q.slice(0, BTW_QUESTION_MAX), a: a.slice(0, 20000), at: Date.now(), ...(scope ? { h: scope } : {}) };
+    // (The main thread always, and the helpers' threads asked from most recently, BTW_HELPER_THREADS of them.)
+    const rows = [...all, row];
+    const helpersNewest = [...new Set(rows.filter((x) => x.h).map((x) => x.h).reverse())].slice(0, BTW_HELPER_THREADS);
+    const next = ["", ...helpersNewest].flatMap((h) => rows.filter((x) => (x.h || "") === h).slice(-BTW_KEEP)).sort((x, y) => (Number(x.at) || 0) - (Number(y.at) || 0));
     await putJson(bucket, keyOf(uid, id, "btw.json"), next);
-    return json({ ok: true, answer: a, thread: next });
+    return json({ ok: true, answer: a, thread: next.filter((x) => (x.h || "") === scope).slice(-BTW_KEEP).map(({ h: _h, ...x }) => x) });
   }
 
   // ARCHIVE A CHAT, AS CLAUDE CODE ON THE WEB ARCHIVES A SESSION (round 6, 2026-11-21): only a mark on the chat. It leaves

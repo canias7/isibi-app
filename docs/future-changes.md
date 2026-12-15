@@ -3,6 +3,36 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Manual mode back, and Auto that doesn't ask (owner, 2026-12-15: "put it on the list for after today's live testing")
+
+Next, after today's work is tested live. Start with a mockup the owner approves.
+
+- Why: in Auto today every tool on "Ask" still asks, so a scheduled task left overnight stops at the first Ask and waits; and
+  there is no one-click "ask me before every change, just for this chat" now that Manual was dropped (2026-12-11).
+- What, matching Claude Code's permission-modes docs ("Actions no mode auto-approves"; "How the classifier evaluates actions"):
+  - The mode menu is Manual, Plan, Auto again (chat box, Schedule page, phone). Auto stays the default.
+  - Manual: asks before edits and commands, except tools on "Always allow" and allow rules.
+  - Auto: the starting-choice "Ask"s don't ask; the safety checker decides instead. A tool the owner set to "Ask" on purpose,
+    and an Ask rule they wrote, still ask in Auto (Claude Code: an explicit ask rule prompts in every mode). "Never" and
+    Block rules block in every mode. The always-ask exceptions stay: questions to the owner, connector tools marked
+    always-ask (trades), outside-folder reads when that switch is on, critical removals, hook-script edits.
+  - The Tools page has to tell the owner's own "Ask" from the starting choice, and show it on each row.
+  - Schedule: the AI may set a task's mode when it creates one (shown on its Ask card), never Bypass; Manual on a schedule
+    shows a note that the task waits for you on each change.
+- Cost: in Auto the checker reviews many more actions, each a small Grok call; fewer clicks, slightly slower and dearer steps.
+- Size: about a helper's day, plus updating the tests that pin "Auto follows the Tools page exactly", and a full live test.
+
+## Agent teams — parked (owner, 2026-12-15: 'note it for now')
+
+**Status:** parked; nothing built.
+
+Claude Code's agent teams: one chat leads, and starts several teammates that each run as their own full session.
+They share a task list, claim tasks from it, and message each other directly (not only through the lead); the lead
+puts the results together. It suits work that splits into parts that can be done at the same time (review from
+several angles, a bug with competing guesses). Unlike helpers, each teammate keeps its own whole conversation, so
+**each teammate costs extra Grok calls** on top of the lead's, for every turn it takes. Coder has helpers and
+chat-to-chat messages already; a team would need the owner's word on spending first.
+
 ## Full check of Claude Code's docs: what Coder is missing (2026-12-14, overnight)
 
 **Status:** the owner asked for a check of "the entire docs" (plugins, skills, all of it) before going to sleep on
@@ -10,17 +40,20 @@ under "Built".
 ("Claude Code's way / our way"), safety items first. Connectors are in the entry below this one.
 
 ### Safety (permissions, hooks, sandbox)
-1. **Auto and the sandbox.** Claude Code (2.1.345): in auto mode `sandbox.autoAllowBashIfSandboxed` no longer approves
+**Built (2026-12-15):** items 1 to 5 below, Claude Code's way (branch `helper-safety-1215`,
+`coder/test/safety-1215.test.mjs`). The smaller ones after them are not built.
+
+1. **Built.** **Auto and the sandbox.** Claude Code (2.1.345): in auto mode `sandbox.autoAllowBashIfSandboxed` no longer approves
    commands, and an ask rule on Bash still asks. Coder: in Auto, the sandbox switch turns the Tools page's Ask for
    Bash into an allow (`coder-perms.mjs` `sandboxAutoAllow`; `coder-agent.mjs` `sbxAuto`). This also goes against the
    owner's rule "Auto follows your Tools page exactly".
-2. **Hook approvals in Auto.** Claude Code (2.1.345): an "allow" from a hook declared in a skill, command or agent's
+2. **Built.** **Hook approvals in Auto.** Claude Code (2.1.345): an "allow" from a hook declared in a skill, command or agent's
    frontmatter is ignored in auto mode; the checker still looks. Coder obeys any hook's allow.
-3. **Edits to permission-hook scripts.** Claude Code (2.1.346) sends them to the checker in auto mode. Coder: none.
-4. **Credential folders hidden in the sandbox by default** (`~/.ssh` except public files, `~/.aws`, `~/.config/gcloud`,
+3. **Built.** **Edits to permission-hook scripts.** Claude Code (2.1.346) sends them to the checker in auto mode. Coder: none.
+4. **Built.** **Credential folders hidden in the sandbox by default** (`~/.ssh` except public files, `~/.aws`, `~/.config/gcloud`,
    `~/.azure`, `~/.gnupg` and more; opt-out `sandbox.credentials.preset: "none"`). Coder: no default list. The sandbox
    is off by default in Coder.
-5. **A hook with a broken pattern.** Claude Code (2.1.288) blocks the call. Coder treats it as "no match", so the
+5. **Built.** **A hook with a broken pattern.** Claude Code (2.1.288) blocks the call. Coder treats it as "no match", so the
    guard never runs, and nothing tells the person (`coder-hooks.mjs` around line 241). Related: a matcher written as a
    list matches every tool.
 
@@ -29,14 +62,14 @@ Smaller ones: the Interrupt hook event; `model` in hook input; InstructionsLoade
 inline `-c` scripts; model-made security reviews of the turn and of commits (paid Grok calls, owner's word first).
 
 ### Plugins
-1. **Most of our own marketplace can't be installed.** 261 of its 316 plugins are `url` or `git-subdir` sources,
+1. **Built 2026-12-15.** **Most of our own marketplace can't be installed.** 261 of its 316 plugins are `url` or `git-subdir` sources,
    which the account installer doesn't take (`src/coder-marketplace.mjs` `entryDownload`), and `github` ones ignore
    their pinned commit.
-2. **`defaultEnabled: false` is ignored** on the computer (the plugin is switched on anyway).
-3. **Manifest rules differ:** `commands`/`agents` keys should replace the default folders, subfolders should give
+2. **Built 2026-12-15.** **`defaultEnabled: false` is ignored** on the computer (the plugin is switched on anyway).
+3. **Built 2026-12-15.** **Manifest rules differ:** `commands`/`agents` keys should replace the default folders, subfolders should give
    `plugin:folder:name`, inline commands in `plugin.json` should be read, and a folder for `agents` should be refused.
-4. **Dependencies aren't checked when plugins load:** a plugin whose dependency is missing or off still loads.
-5. **Bug:** a mod's `hooks.json` (`{"modules": [...]}`) is read as a hook event named "modules".
+4. **Built 2026-12-15.** **Dependencies aren't checked when plugins load:** a plugin whose dependency is missing or off still loads.
+5. **Built 2026-12-15.** **Bug:** a mod's `hooks.json` (`{"modules": [...]}`) is read as a hook event named "modules".
 Open question for the owner: should `/plugin install` in the desktop app use the computer's own installer (it already
 handles `url` and `git-subdir`, but nothing on the page calls it)?
 Smaller ones: cross-marketplace dependency allowlist, version tags, `engines` fallback, `/reload-plugins`, clearer
@@ -49,11 +82,14 @@ built-in `/debug`, `/fewer-permission-prompts`, `/update-config`, `/dataviz`; a 
 **Two questions open since 2026-11-20:** output styles (`/output-style`) and agent teams.
 
 ### Everything else
-1. The AI can't list, create, edit or pause Schedule-page tasks from a chat.
-2. Schedule tasks: no Worktree option, no "Keep computer awake", no panel of each task's saved approvals, no "Include
-   completed" view.
-3. "Chat finished" notifications fire only for jobs of 3 minutes or more; Claude Code notifies whenever you aren't
-   looking at that chat.
+1. ~~The AI can't list, create, edit or pause Schedule-page tasks from a chat.~~ **Built (2026-12-15):**
+   `list_scheduled_tasks`, `create_scheduled_task` and `update_scheduled_task` (create and change ask first, on the
+   Tools page's Scheduling rows).
+2. ~~Schedule tasks: no Worktree option, no "Keep computer awake", no panel of each task's saved approvals, no "Include
+   completed" view.~~ **Built (2026-12-15):** all four (Keep computer awake is in Settings, General, Desktop app).
+3. ~~"Chat finished" notifications fire only for jobs of 3 minutes or more; Claude Code notifies whenever you aren't
+   looking at that chat.~~ **Built (2026-12-15):** the desktop app now tells you every time (browser push still keeps
+   the 3-minute rule).
 4. Missing desktop shortcuts: Cmd+/, Cmd+W, Ctrl+Tab, Cmd+Shift+] and [, Cmd+;, Ctrl+O, Cmd+Shift+I, Cmd+Shift+E,
    Cmd+Shift+S, Cmd+Ctrl+W.
 5. No Normal/Verbose view modes (Ctrl+O). A "Thinking" view would have nothing to show: Coder never gets Grok's
@@ -76,7 +112,11 @@ which don't apply to Coder.
 ## Local connectors: 13 gaps found against Claude Code's docs (2026-12-14)
 
 **Status:** found by a full check of Claude Code's connector docs and changelog on 2026-12-14. The owner said "note it"
-before going to sleep; nothing is built yet. Web (account) connectors already match closely; these are all about local
+before going to sleep. **Built on 2026-12-15 (branch `helper-lmcp-1215`, not yet merged or live): 1, 2, 3, 4, 10, 11,
+12 and 13.** The sign-in items 5 to 9 are a separate change. Left as Claude Code differs: a finished MCP task is told
+before the chat's turn ends (Coder's background connector calls), not by waking an idle chat; a server's own request
+on a 2026-07-28 web stream is dropped, as the account's connectors do; a plugin's sensitive option is read from
+`pluginConfigs` in settings.json (Coder has no keychain store for it). Web (account) connectors already match closely; these are all about local
 connectors (the ones on the person's computer: `coder/container/coder-agentmcp.mjs`, `local-mcp.mjs`,
 `local-mcp-oauth.mjs`, `local-mcp-manage.mjs`). Suggested order: 4 first (safety).
 
@@ -100,9 +140,16 @@ connectors (the ones on the person's computer: `coder/container/coder-agentmcp.m
 12. **Newer protocol (2026-07-28) and MCP tasks.** Claude Code has both. Coder's local side is fixed at 2025-06-18.
 13. **Tool names keep their case.** Coder lowercases local tool names.
 
+**Built (2026-12-15): items 5 to 9.** Own OAuth client (Client ID and secret under Advanced, `/mcp add --client-id
+--client-secret`; the secret in `~/.coder/mcp-auth.json` only), fixed sign-in port (`http://localhost:PORT/callback`,
+`--callback-port`), refresh-and-retry on a 401 plus `offline_access` plus the "needs additional permissions" message on a 403
+`insufficient_scope`, discovery from `WWW-Authenticate`'s `resource_metadata`, and the paste-the-address box on the new
+sign-in pop-up; also pinned Scopes (Claude Code's `oauth.scopes`) for local and web connectors (`local-mcp-oauth.mjs`, `local-mcp.mjs`, `local-mcp-manage.mjs`, `coder.js`; tests
+`coder/test/loauth-1215.test.mjs`). Items 1 to 4 and 10 to 13 are a separate job.
+
 Smaller ones also seen: no GET notification stream, no `add-json` or `ws` in `/mcp add`, no timeout field in the local
 form, tokens revoked on removal (Claude Code only deletes them), no "needs sign-in" startup notice, no "Server message"
-row, no `.mcpb` bundles, no channels, no skills from local servers, pictures PNG/JPEG only, local prompts not in the
+row, no `.mcpb` bundles, no channels, no skills from local servers, pictures PNG/JPEG only (done 2026-12-15: GIF and WebP too, and the original saved to a file), local prompts not in the
 command list (waiting on the owner's design call).
 
 Also seen while testing on 2026-12-14: a web-address local connector shows "Connected" and a command one "Running";

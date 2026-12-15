@@ -1162,6 +1162,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
   that lands outside) show the outside card unless a rule the person wrote opens the path; off, they run with no card
   (the 2026-12-09 behaviour). The machine gets `outsideReadsOff: true` only when it is off (local-setup's `account.prefs`,
   coder-local.mjs ACCOUNT_PREFS, server.mjs prefsIn, runCoder's `outsideReadsAsk`). Tests: `test/outsideread-1214.test.mjs`.
+- `hookScriptCheck`: "Check edits to safety hook scripts in Auto" (Settings, Permissions, Auto, the owner 2026-12-15): on unless saved false; on, in Auto, a change to a script that a PreToolUse/PermissionRequest command hook runs goes to the safety checker first even when the Permissions page allows the edit; off, it follows the page like any other file. Account settings only, never a project's files. The machine gets `hookScriptCheckOff: true` only when it is off. Tests: `test/safety-1215.test.mjs`.
 - `chatSendMax`: "Messages a chat can send to other chats before waiting for you" (Settings, General, Helpers, the owner 2026-12-14): the loop brake for messages between chats, default 100 (it was a fixed 20), a whole number from 1 to 100,000. Sent to the machine only when not 100 (local-setup's `account.prefs`, coder-local.mjs ACCOUNT_PREFS, server.mjs prefsIn); the refusal text is unchanged. Tests: `test/chatmsg2-1214.test.mjs`.
 - `netReads`: Reading from network drives (Settings, 2026-12-09): `ask` (default) shows the outside card before a read, grep or glob on a network path (\\server\share, //server/share, /net/...), as the reference app asks; `allow` reads them with no card.
 - `mcpOutputTokens`: the largest connector answer, in tokens (Settings; the reference app's MAX_MCP_OUTPUT_TOKENS, default 25000, 1,000 to 1,000,000): a longer answer from a connector tool is cut to that.
@@ -1346,8 +1347,8 @@ them"). Tests: `test/pass6.test.mjs` (CD387 to CD398).
   replace the Coder-Chat trailer and the pull request's "Made with Coder" line:
   `attributionFrom`, `commitMarks`, `madeWith`), `language` ("Always respond in
   …" in Coder's instructions) and `maxEffortLevel` (caps the chat's effort:
-  `capEffort`). Not `effortLevel` (waits for the owner: it could raise spending)
-  and not `outputStyle` (Coder has no named styles).
+  `capEffort`). Not `effortLevel` (waits for the owner: it could raise spending).
+  `outputStyle` is read since 2026-12-15 (see "Output styles" below).
 - *The credit line on a local chat's commits* (2026-12-05; Claude Code's
   `attribution`). Coder makes no commit itself on the person's computer: its
   instructions tell the model what to end a commit message and a pull request's
@@ -2684,6 +2685,18 @@ and Delete still work). The stored records are kept as they are: `coder/<uid>/tr
 `coder/trigger-due/`, `coder/trigger-hooks/`, `coder/trigger-gh/`, and each chat's
 `crons.json` with `coder/cron-due/`. Scheduling now is the desktop app's (`desktop/scheduled.js`).
 
+THE SCHEDULE PAGE'S TASKS FROM A CHAT (2026-12-15): `list_scheduled_tasks`, `create_scheduled_task` and
+`update_scheduled_task` (`container/coder-schedtasks.mjs`, held back for `tool_search`; Tools page rows under
+Scheduling: List allows, Create and Change ask). A call goes from the runner (`server.mjs` `chatTools().sched`) to the
+desktop app as a `sched` peer message (`desktop/local.js`), which hands it to `desktop/scheduled.js` `fromChat` with the
+chat's own folder; that checks it all again (trusted folder, 5-field cron with no once-an-hour limit, `fireAt` in the
+future) and makes the task in the `default` mode. No delete from a chat. The same day: a task's `worktree` (Edit form,
+Git folders only; the run's chat starts with `worktree: true`), its `allowed` list (a run's "Always allow" kept with the
+task, `sched:allow`/`sched:revoke`, given to later runs but never to a stranger's GitHub-event run), `completed` for a
+one-time task that ran ("Include completed" on the page), and Keep computer awake (`desktop/awake.js`,
+powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
+`desktop/test/sched-1215.test.mjs`.
+
 SCHEDULING (2026-11-23): Claude Code's CronCreate, CronDelete, CronList, ScheduleWakeup
 and RemoteTrigger as `cron_create`, `cron_delete`, `cron_list`, `schedule_wakeup` (upfront)
 and `remote_trigger` (the other four held back for `tool_search`); hooks and rules see
@@ -2991,6 +3004,41 @@ the tools we have done in the coder"); its numbers are checked against the code
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
+## Output styles, /btw forks, helper names and new commands (2026-12-15)
+
+Built the way Claude Code does them, with Coder's names.
+
+- *Output styles* (`container/coder-output-styles.mjs`). `/output-style` opens a
+  picker; `/output-style <name>` switches. The choice is saved as `outputStyle`
+  in the chat folder's `.coder/settings.local.json` (read in the order
+  `.coder/settings.local.json` > `.coder/settings.json` > `~/.coder/settings.json`).
+  Settings > General has the same picker for the open chat's folder. "Default"
+  is Coder's behaviour exactly: the system prompt is unchanged. Built in:
+  Explanatory and Learning. Custom styles are Markdown files in
+  `.coder/output-styles/` (any folder up to the repository root, nearest wins)
+  or `~/.coder/output-styles/`, with Claude Code's frontmatter (`name`,
+  `description`, `keep-coding-instructions`; a plugin's `force-for-plugin`).
+  Plugins add styles from `output-styles/` or the manifest's `outputStyles`,
+  named `<plugin>:<name>`. Caching as Claude Code: the style is part of the
+  system prompt a chat starts with; a change mid-chat reaches the model as a
+  note in the conversation from the next message (`styleChangeNote`,
+  `conversationStyle`), so the recorded system prompt (and the cache) stays.
+  Not for helpers, GitHub jobs or Gloopy.
+- */btw fork* (`btwFork` in `public/coder.js`). The /btw box has "Fork to a
+  helper" (key `f`): the question and answer become a background helper via
+  `/subtask`. While Coder is busy it waits in the queue.
+- */btw about a helper*: with a helper's view open, /btw answers from that
+  helper's transcript (`btwHelperRequest` in `src/coder-summary.mjs`; the btw
+  route keeps a thread per helper).
+- *Helper names* (`container/coder-agents.mjs`): a finished helper's name can be
+  given to a new one; the name then reaches the newest. A send_message by name
+  from someone who knew the earlier one is refused with both ids
+  (`nameMovedNote`). A running helper's name stays taken (Claude Code allows it).
+- *New commands*: bundled skills /fewer-permission-prompts, /update-config,
+  /debug and /dataviz (`container/coder-more-skills.mjs`), and /list-agents
+  (alias /peers): this chat's helpers and this computer's other open chats
+  (runner `/state?agents=1`).
+
 ## Web pages ask once for each new site; a read outside the folders asks (2026-12-14)
 
 The owner, 2026-12-14: "match Claude Code on that thing, on the whole thing, the env and the sites thing" (the tool audit's
@@ -3071,12 +3119,34 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
 
 - `add` (`{ name, kind: "web"|"computer", url | command + argsLine, scope, keys }` or `{ line }` for `/mcp add`),
   `remove`, `tool` (`{ server, tool | "*", perm: allow|ask|block }`, kept in the project's `mcp-choices.json`),
-  `signin` / `signout` (OAuth with discovery, dynamic registration and PKCE, answered on `http://127.0.0.1:<port>/callback`;
+  `signin` / `signout` (OAuth with discovery, dynamic registration and PKCE, answered on `http://localhost:<port>/callback`;
   tokens in `~/.coder/mcp-auth.json`, mode 600, refreshed when they run out), plus the old approve/reject/enable/disable/reconnect.
+- Since 2026-12-15 (Claude Code's `--client-id`, `--client-secret`, `--callback-port`): `add` also takes `clientId`,
+  `clientSecret`, `callbackPort` (or those flags in `/mcp add`) and `scopes` (pinned, as `oauth.scopes`; no flag, as in Claude
+  Code; web connectors take `scopes` too, kept on the connector). The ID and port go in the config's `oauth` object; the secret
+  only in `~/.coder/mcp-auth.json` (key `client-secret <endpoint>`), kept through `signout`, gone with `remove`. A 401 to a stored
+  token refreshes it and retries the request once (no refresh token: once without it, and the token is dropped if that works);
+  `offline_access` is added when the sign-in server lists it; a 403 `insufficient_scope` gives "needs additional permissions
+  (scope: …)"; a 401's `WWW-Authenticate` `resource_metadata` leads discovery. `signin-paste` (`{ server, url }`) finishes a
+  waiting sign-in with the browser's address when its redirect fails (the page's sign-in pop-up). Tests: `test/loauth-1215.test.mjs`.
 - `GET /mcp?pending=1`: the folder's shared servers still waiting for approval, without starting them; the page asks
   Use / Don't use once before a local chat's first message.
 - Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).
 - The page says "Web" or "This computer", never the transport names. Tests: `test/local-mcp-1209.test.mjs`.
+
+**Connector fixes (2026-12-15).** `container/coder-mcperr.mjs` (pure; the Worker imports it too) holds the error rules:
+the server's own words kept (`bodyWords`, `httpError`: "tools/list got HTTP 503: <words>"), credentials hidden (`redact`,
+`secretsOf`), anything over 11,000 characters kept as its first and last 5,000 (`headTail`), and a stdio server's last
+8,000 characters of stderr (`stderrTail`), shown on Manage and in /mcp after "What it printed:". `tools/list` (and
+prompts/list) is asked again up to 3 times after a 5xx or a dropped connection (`DISCOVERY`, `discover` in
+`coder-agentmcp.mjs`), never after a 4xx or a timeout; a connected server whose list failed says "Connected, tools didn't
+load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_NAME_MAX`) is left out and named, never cut
+(local: `keep()` in `coder-agentmcp.mjs`; web: `toolsFor().left` in `src/coder-mcp.mjs`, told to the AI through
+`connectorsLeftOut`). A connector that finishes during a turn adds its tools to that turn (`lateConnectors` in
+`coder-agent.mjs`, from `deps.connectorsNow`). A helper's inline `mcpServers` in a local chat start through
+`localMcp.connectInlineServer` (any type, `${VAR}`, localhost, the stored sign-in for the same address) and close when
+the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
+`save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
 
 ## Remote Control (2026-12-10)
 

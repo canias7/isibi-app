@@ -618,6 +618,26 @@
 .cx-warn { display: flex; }
 .cx-group-h { font-size: 12px; font-weight: 600; color: #8b8a86; text-transform: uppercase; letter-spacing: .04em; padding: 16px 6px 6px; border-bottom: 1px solid #e5e3dd; }
 .cx-soon { opacity: .6; }
+/* DISCOVER, ONE CARD PER COMPANY (2026-12-15): group chips with counts, a company's parts to tick. */
+.cx-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 12px; scrollbar-width: thin; }
+.cx-chip { flex: none; font: inherit; font-size: 13px; border: 1px solid #e5e3dd; background: #fff; color: #4b4a47; border-radius: 999px; padding: 4px 11px; cursor: pointer; white-space: nowrap; }
+.cx-chip span { color: #8b8a86; margin-left: 2px; }
+.cx-chip:hover { background: #f4f2ee; }
+.cx-chip.on { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
+.cx-chip.on span { color: #d9d6cf; }
+.cx-gn { font-weight: 500; color: #b0aea9; margin-left: 4px; }
+.cx-nparts { font-size: 11px; border: 1px solid #d9d6cf; border-radius: 999px; padding: 1px 7px; color: #6b6a68; margin-left: 8px; vertical-align: 1px; }
+.cx-card-open { background: #f4f2ee; }
+.cx-partbox { padding: 6px 6px 12px 48px; border-bottom: 1px solid #e5e3dd; background: #faf9f6; }
+.cx-part { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; font-size: 14px; cursor: pointer; }
+.cx-part input { margin: 3px 0 0; accent-color: #1f1e1d; flex: none; }
+.cx-part > span { display: flex; flex-direction: column; min-width: 0; }
+.cx-ptop { display: flex; align-items: center; flex-wrap: wrap; }
+.cx-part b { font-weight: 500; }
+.cx-part .cx-pill { margin-left: 6px; }
+.cx-part-got { cursor: default; color: #8b8a86; }
+.cx-partgo { display: flex; align-items: center; gap: 8px; padding-top: 8px; flex-wrap: wrap; }
+.cx-partgo .cx-about { flex: 1 1 200px; margin: 0; }
 .cx-empty { padding: 24px 6px; font-size: 14px; color: #8b8a86; }
 .cx-backb { font: inherit; font-size: 14px; font-weight: 500; border: 0; background: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-left: -8px; border-radius: 8px; color: #1f1e1d; }
 .cx-dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
@@ -686,6 +706,9 @@
 .cx-warnbox { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: #78350f; background: #fff8e6; border: 1px solid #f3dca5; border-radius: 10px; padding: 10px 12px; }
 .cx-warnbox code { font-size: 12px; background: #fdecc4; border-radius: 4px; padding: 0 4px; }
 .cx-warnbox .cx-btn { margin-top: 8px; }
+/* What a command connector printed when it failed (2026-12-15): its own lines, as printed, in a box that scrolls. */
+.cx-printed-h { margin: 8px 0 4px; font-size: 12px; font-weight: 600; }
+.cx-printed { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #3f3a2e; background: #fffdf6; border: 1px solid #f3dca5; border-radius: 8px; padding: 8px 10px; }
 .cx-ph-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .cx-when { display: flex; gap: 16px; margin-top: 12px; font-size: 14px; color: #1f1e1d; }
 .cx-when label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -711,6 +734,8 @@
   .cx-head .cx-tcol { display: none; }
   .cx-scol { justify-content: flex-end; }
   .cx-about { display: none; }
+  .cx-partbox { padding-left: 6px; }
+  .cx-part .cx-about { display: block; }
 }
 
 /* ITS BACKGROUND COMMANDS STILL RUNNING (tool 4, part 2), above the message box, each with a Stop. */
@@ -1515,6 +1540,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sg-wait, #gfApp .cd-sg-note { padding: 8px 16px; font-size: 13px; color: #6b6760; }
 #gfApp .cd-sg-more { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid #efece6; margin-top: 4px; background: none; padding: 10px 16px 6px; font: inherit; font-size: 13.5px; color: #6b6760; cursor: pointer; }
 #gfApp .cd-sg-more:hover { color: #1f1e1c; }
+/* (Dark: a logo keeps a light tile, so a black logo stays visible. 2026-12-15.) */
+@media (--gf-dark) { .cx-badge.cx-logo { background: #ecebe8; border-color: #4a4743; } }
 @media (--gf-dark) {
   #gfApp .cd-sg { background: #262624; border-color: #3a3936; }
   #gfApp .cd-sg-btn { background: #2f2e2b; border-color: #45433f; color: #eeece6; }
@@ -1532,6 +1559,18 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-btw-err{color:#b3261e}
 #gfApp .cd-btw-wait{color:#6b665e}
 #gfApp .cd-btw-copy{margin-top:6px;border:1px solid #e0dbd2;background:#faf8f4;border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer}
+#gfApp .cd-btw:focus{outline:none}
+#gfApp .cd-btw-acts{display:flex;gap:6px;flex-wrap:wrap}
+#gfApp .cd-btw-fork kbd{margin-left:4px;padding:0 4px;border:1px solid #e0dbd2;border-radius:4px;background:#fff;font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#6b665e}
+#gfApp .cd-btw.cd-osv{max-height:62vh}
+#gfApp .cd-osv-row{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;padding:8px 6px;border:0;border-top:1px solid #f0ece5;background:none;cursor:pointer;border-radius:8px;font:inherit;color:inherit}
+#gfApp .cd-osv-row:hover{background:#faf8f4}
+#gfApp .cd-osv-row.is-on{background:#f4f1ea}
+#gfApp .cd-osv-row:disabled{cursor:default;opacity:.7}
+#gfApp .cd-osv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
+#gfApp .cd-osv-main span{color:#2a2723}
+#gfApp .cd-osv-main em{font-style:normal;color:#8a847a;font-size:12px}
+#gfApp .cd-osv-on{flex:none;font-size:12px;color:#2a2723;font-weight:600;margin-top:2px}
 /* SEND NOW ON A WAITING MESSAGE, LIKE THE REFERENCE APP ON THE WEB (audit M-d-12, 2026-11-22), Coder only. */
 
 
@@ -2152,6 +2191,19 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lsc-sched { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 #gfApp .cd-lsc-open { margin: -8px 0 14px; }
 #gfApp .cd-sc-sec code { font-size: 12.5px; overflow-wrap: anywhere; }
+/* 2026-12-15: the list's sort icon and its Include completed menu; a task's Worktree switch; its Always allowed list. */
+#gfApp .cd-lsc-bar { position: relative; display: flex; justify-content: flex-end; margin-bottom: -4px; }
+#gfApp .cd-lsc-sort { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: #6b6964; cursor: pointer; }
+#gfApp .cd-lsc-sort:hover, #gfApp .cd-lsc-sort.is-open { background: #f1eee8; border-color: #e6e2da; color: #1f1e1d; }
+#gfApp .cd-lsc-menu { position: absolute; top: 32px; right: 0; z-index: 5; min-width: 190px; padding: 6px; background: #fff; border: 1px solid #e6e2da; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+#gfApp .cd-lsc-mi { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; font-size: 13.5px; color: #1f1e1d; cursor: pointer; }
+#gfApp .cd-lsc-mi:hover { background: #f5f3ef; }
+#gfApp .cd-lsc-wt { flex-wrap: wrap; justify-content: flex-start; cursor: pointer; }
+#gfApp .cd-lsc-wt .cd-sc-flab { min-width: 64px; }
+#gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
+#gfApp .cd-lsc-allow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#gfApp .cd-lsc-allow li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#gfApp .cd-lsc-allow code { min-width: 0; overflow-wrap: anywhere; }
 #gfApp .cd-sc-ri { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 14px; color: #1f1e1d; min-width: 0; }
 #gfApp .cd-sc-ri span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-sc-ri i { flex: none; width: 24px; height: 24px; border-radius: 7px; background: #f0eee8; display: grid; place-items: center; color: #55534f; }
@@ -2451,6 +2503,7 @@ body:has(#gfApp) .cd-brw-view { position: relative; flex: 1; min-height: 0; back
 #gfApp .cd-sbx > .cd-sbx-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding-right: 4px; }
 /* (Locked: each name once, as small tags that wrap; the few other places by their full path.) */
 #gfApp .cd-sbx .cd-sbx-lk-h { margin: 8px 0 0; font-size: 12.5px; color: #8a8884; }
+#gfApp .cd-sbx .cd-sbx-def { flex: none; font-size: 11.5px; color: #8a8884; }
 #gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: none; overflow: visible; }
 #gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips li { display: block; margin: 0; padding: 0; border: 0; background: none; }
 #gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips li code { display: inline-block; font-size: 12px; background: #f4f2ee; border: 1px solid #ece8e1; border-radius: 6px; padding: 2px 7px; color: #374151; }
@@ -2635,6 +2688,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-one .cx-head .cx-tcol, #gfApp .cx-one .cx-head .cx-scol { justify-content: flex-start; text-align: left; }
 #gfApp .cx-one .cx-scol, #gfApp .cx-one .cx-ghstat { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; }
 #gfApp .cx-one .cx-scol .cx-btn { margin-left: auto; flex: none; }
+#gfApp .cx-one .cx-scol .pgx-st { min-width: 0; line-height: 1.3; white-space: normal; overflow: visible; text-overflow: clip; } /* a long status (Connected, tools didn’t load) wraps in the column; its button stays inside */
 #gfApp .cx-one .cx-tcol .cx-type { color: #6b6a68; }
 #gfApp .cx-one .cx-scol .cx-as { font-size: 14px; margin-top: 0; color: #8b8a86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #gfApp .cx-one .cx-lmnote { padding: 12px 6px; }
@@ -2663,7 +2717,22 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-adv2 .cx-when { margin-top: 12px; }
 #gfApp .cx-addweb .cd-sure-row, #gfApp .cx-lmadd .cd-sure-row { margin-top: 20px; }
 #gfApp .cx-addweb .cd-sure-row .cx-btn-dark, #gfApp .cx-lmadd .cd-sure-row .cx-btn-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
-@media (max-width: 600px) { #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) auto; } #gfApp .cx-one .cx-scol { justify-content: flex-end; } #gfApp .cx-one .cx-scol .cx-as { display: none; } }
+/* A LOCAL CONNECTOR'S OWN OAUTH CLIENT AND SIGN-IN PORT, AND ITS SIGN-IN POP-UP WITH THE PASTE BOX (2026-12-15): the Add
+   pop-up's look. */
+#gfApp .cx-lmadd, #gfApp .cx-lmsign { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
+#gfApp .cx-lmadd .cx-lm-oauth .cd-sure-in + .cd-sure-in { margin-top: 8px; }
+#gfApp .cx-lmadd .cx-lm-oauth .cx-cb { margin: 6px 0 8px; }
+#gfApp .cx-addweb .cx-scopehelp, #gfApp .cx-lmadd .cx-scopehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #8b8a86; }
+#gfApp .cx-lmadd .cx-lm-porthelp, #gfApp .cx-lmsign .cx-lm-pastehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #8b8a86; }
+#gfApp .cx-lmsign, #gfApp .cx-lmsecret { max-width: 460px; width: 100%; padding: 22px 24px 18px; }
+#gfApp .cx-lmsign .cd-sure-title, #gfApp .cx-lmsecret .cd-sure-title { font-size: 17px; margin-bottom: 6px; }
+#gfApp .cx-lmsign .cx-lab { font-size: 13px; color: #1f1e1d; font-weight: 500; margin: 16px 0 0; }
+#gfApp .cx-lmsign .cx-lm-pastehelp { margin: 4px 0 8px; }
+#gfApp .cx-lmsign .cd-sure-in, #gfApp .cx-lmsecret .cd-sure-in { width: 100%; box-sizing: border-box; margin-top: 0; }
+#gfApp .cx-lmsign .cx-linkb { border: 0; background: none; padding: 0; font: inherit; color: #1f1e1d; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+#gfApp .cx-lmsign .cd-sure-row, #gfApp .cx-lmsecret .cd-sure-row { margin-top: 20px; }
+#gfApp .cx-lmsign .cd-sure-row .cx-btn-dark, #gfApp .cx-lmsecret .cd-sure-row .cx-btn-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
+@media (max-width: 600px) { #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) auto auto; } #gfApp .cx-one .cx-scol { justify-content: flex-end; } #gfApp .cx-one .cx-scol .cx-as { display: none; } }
 /* /usage and folded no-op loop wake-ups (2026-12-09) */
 #gfApp .cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }
 #gfApp .cd-usage-list b { font-weight: 600; margin-right: 8px; }
@@ -3320,11 +3389,18 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-gcard .cd-set-row b, #gfApp .cd-set-gcard .cd-notify-sw b { font-size: 14px; font-weight: 600; color: #1f1e1d; }
 #gfApp .cd-set-gcard .cd-set-row > span:first-child, #gfApp .cd-set-gcard .cd-notify-sw > span { font-size: 13px; color: #8a8884; line-height: 1.45; flex: 1 1 auto; min-width: 0; }
 #gfApp .cd-set-gcard .cd-set-ctl { display: flex; align-items: center; gap: 10px; flex: none; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: #d9d5ce; cursor: pointer; transition: background .15s; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked { background: #1f1e1d; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after { left: 18px; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:disabled, #gfApp .cd-switch:disabled { opacity: .45; cursor: default; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, input.cd-switch[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: #d9d5ce; cursor: pointer; transition: background .15s; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, input.cd-switch[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, input.cd-switch[type="checkbox"]:checked { background: #1f1e1d; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, input.cd-switch[type="checkbox"]:checked::after { left: 18px; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:disabled, #gfApp .cd-switch:disabled, input.cd-switch[type="checkbox"]:disabled { opacity: .45; cursor: default; }
+/* SWITCHES, NEVER TICK BOXES (owner, 2026-12-15: every on/off setting is a switch). Any on/off checkbox carries the shared
+   class cd-switch and role="switch"; these rules draw it as the sliding toggle anywhere on the page (settings, the Sandbox
+   and Permissions pages, the voice and Remote Control settings, the plugin panels, the share box). Lists you pick from and
+   one-off confirmations stay tick boxes. */
+:is(#gfApp, body) input.cd-switch[type="checkbox"]:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
+:is(#gfApp, body) .cd-notify-sw > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cx-alloff > input.cd-switch[type="checkbox"] { margin-top: 1px; }
+:is(#gfApp, body) .cd-sign-save > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-auto > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-here > input.cd-switch[type="checkbox"] { margin-right: 6px; }
 
 /* SETTINGS → PERMISSION RULES, DESIGN 1 (owner, 2026-12-13): the Tools page's cards and rows, an Add a rule card on top. */
 #gfApp .cd-rules { max-width: 640px; }
@@ -3366,8 +3442,38 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
    clear mid grey with a light knob, and an on switch keeps its light track with a dark knob. */
 @media (--gf-dark) {
   #gfApp .cd-sf-sh { background-image: linear-gradient(90deg, #8f8d88 0%, #8f8d88 40%, #f0eee9 50%, #8f8d88 60%, #8f8d88 100%); }
-  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, .cx-switch span { background: #6f6c66; }
-  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, .cx-switch span::after { background: #f0eee9; }
-  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, .cx-switch input:checked + span { background: #e1e0df; }
-  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, .cx-switch input:checked + span::after { background: #252525; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, input.cd-switch[type="checkbox"], .cx-switch span { background: #6f6c66; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, input.cd-switch[type="checkbox"]::after, .cx-switch span::after { background: #f0eee9; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, input.cd-switch[type="checkbox"]:checked, .cx-switch input:checked + span { background: #e1e0df; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, input.cd-switch[type="checkbox"]:checked::after, .cx-switch input:checked + span::after { background: #252525; }
+}
+
+/* WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15: mockup A, "but the card a bit bigger"): the desktop app's card over the
+   dimmed page, and the same card for "See all updates" and /changelog. Scrolls inside when the list is long. */
+#gfApp .cd-news-wrap { padding: 16px; }
+#gfApp .cd-sure-box.cd-news { position: relative; box-sizing: border-box; max-width: 600px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; padding: 36px 40px 28px; border-radius: 20px; background: #fff; color: #1f1e1d; }
+#gfApp .cd-news-x { position: absolute; top: 20px; right: 20px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: none; color: #3d3c3a; font: inherit; font-size: 19px; cursor: pointer; }
+#gfApp .cd-news-x:hover { background: #f0ede7; }
+#gfApp .cd-news-head { flex: none; padding-right: 32px; }
+#gfApp .cd-news-pill { display: inline-block; font-size: 14px; color: #6b6a68; background: #f0ede7; border-radius: 999px; padding: 5px 12px; margin-bottom: 14px; }
+#gfApp .cd-news-t { margin: 0 0 8px; font-size: 26px; line-height: 1.25; font-weight: 700; color: #1f1e1d; }
+#gfApp .cd-news-sub { margin: 0; font-size: 16.5px; line-height: 1.5; color: #6b6a68; }
+#gfApp .cd-news-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 6px -8px 0 0; padding-right: 8px; }
+#gfApp .cd-news-sec h3 { margin: 22px 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8884; }
+#gfApp .cd-news-sec ul { margin: 0; padding: 0 0 0 22px; }
+#gfApp .cd-news-sec li { margin: 0 0 12px; padding-left: 4px; font-size: 17px; line-height: 1.5; color: #1f1e1d; }
+#gfApp .cd-news-sec li::marker { color: #a8a6a1; }
+#gfApp .cd-news-ver { padding: 18px 0 6px; border-bottom: 1px solid #f0ede7; }
+#gfApp .cd-news-ver:last-child { border-bottom: 0; }
+#gfApp .cd-news-ver .cd-news-pill { margin-bottom: 0; }
+#gfApp .cd-news-ver .cd-news-sec h3 { margin-top: 16px; }
+#gfApp .cd-news-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; }
+#gfApp .cd-news-all { border: 0; background: none; padding: 0; font: inherit; font-size: 16px; color: #3d3c3a; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#gfApp .cd-news-all:hover { color: #1f1e1d; }
+#gfApp .cd-news-ok { border: 1px solid #1f1e1d; background: #1f1e1d; color: #fff; font: inherit; font-size: 16px; font-weight: 500; border-radius: 12px; padding: 12px 26px; cursor: pointer; }
+#gfApp .cd-news-ok:hover { filter: brightness(1.15); }
+@media (max-width: 560px) {
+  #gfApp .cd-sure-box.cd-news { padding: 28px 22px 22px; border-radius: 18px; }
+  #gfApp .cd-news-t { font-size: 22px; }
+  #gfApp .cd-news-sec li { font-size: 16px; }
 }

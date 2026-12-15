@@ -73,7 +73,7 @@ export const TOOL_SEARCH = "tool_search";
 // used only when a key is the problem, is held back too and loaded by tool_search when needed (the cloud environment tools
 // held back with it were deleted on 2026-12-05). Claude Code's cloud sends its remote tools on every call; Coder holds them back to save
 // that cost. A chat whose requests already carried them keeps them, as upfrontTools keeps tools that leave.)
-export const DEFERRED_TOOLS = Object.freeze(["lsp", "web_fetch", "web_search", "monitor", "stop_job", "todo_write", "task_create", "task_get", "task_list", "task_update", "enter_plan_mode", "exit_plan_mode", "request_secret", "notebook_edit", "send_user_file", "cron_create", "cron_delete", "cron_list", "remote_trigger", "enter_worktree", "exit_worktree", "send_feedback", "send_message", "read_chat", "rename_peer_chat", "stop_chat", ...PLUGIN_DEFERRED, "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir", "refresh_mcp_tools", ...EXTRA_DEFERRED]);
+export const DEFERRED_TOOLS = Object.freeze(["lsp", "web_fetch", "web_search", "monitor", "stop_job", "todo_write", "task_create", "task_get", "task_list", "task_update", "enter_plan_mode", "exit_plan_mode", "request_secret", "notebook_edit", "send_user_file", "cron_create", "cron_delete", "cron_list", "remote_trigger", "enter_worktree", "exit_worktree", "send_feedback", "send_message", "read_chat", "rename_peer_chat", "stop_chat", "list_scheduled_tasks", "create_scheduled_task", "update_scheduled_task", ...PLUGIN_DEFERRED, "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir", "refresh_mcp_tools", ...EXTRA_DEFERRED]);
 
 /** Their search hints, Claude Code's own (its `searchHint`, matched by a keyword search), with Coder's swaps. */
 export const SEARCH_HINTS = Object.freeze({
@@ -110,6 +110,10 @@ export const SEARCH_HINTS = Object.freeze({
   read_chat: "read another open chat's title, state and recent messages",
   rename_peer_chat: "rename another open chat",
   stop_chat: "stop another open chat's current turn",
+  // (The Schedule page's tasks, held back with the cron tools: coder-schedtasks.mjs, 2026-12-15.)
+  list_scheduled_tasks: "list the owner's scheduled tasks on the Schedule page",
+  create_scheduled_task: "create a scheduled task that starts a new chat on a schedule or once later",
+  update_scheduled_task: "change, pause or resume a scheduled task on the Schedule page",
   // (Claude Code's plugin and skill tools held back: coder-plugins.mjs, 2026-11-23.)
   ...PLUGIN_HINTS,
   // (Claude in Chrome's tools, held back: coder-chrome.mjs, 2026-11-23.)

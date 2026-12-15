@@ -39,6 +39,13 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     install: () => ipcRenderer.invoke("update:install"),
     onStatus: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, s) => fn(JSON.parse(JSON.stringify(s))); ipcRenderer.on("update:status", h); return () => ipcRenderer.removeListener("update:status", h); },
   },
+  // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): pending() is { version, fixed, new } once after the app's version
+  // went up (else null); shown() saves it as seen; all() is { version, versions: [{ version, fixed, new }] }, newest first.
+  whatsNew: {
+    pending: () => ipcRenderer.invoke("news:pending"),
+    shown: () => ipcRenderer.invoke("news:shown"),
+    all: () => ipcRenderer.invoke("news:all"),
+  },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
   remote: {
@@ -141,6 +148,11 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   },
   // LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): list, make, edit, pause, delete and run them; the app hands each due run
   // to the page (onRun), which starts it as a new local chat and says so (started, failed), and when its turn ended (ended).
+  // KEEP COMPUTER AWAKE (2026-12-15; awake.js): Settings, General, Desktop app.
+  awake: {
+    get: () => ipcRenderer.invoke("awake:get"),
+    set: (on) => ipcRenderer.invoke("awake:set", on === true),
+  },
   scheduled: {
     list: () => ipcRenderer.invoke("sched:list"),
     create: (o) => ipcRenderer.invoke("sched:create", JSON.parse(JSON.stringify(o || {}))),
@@ -154,6 +166,12 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     needs: (o) => ipcRenderer.invoke("sched:needs", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
     ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
     ready: () => ipcRenderer.invoke("sched:ready"),
+    // (2026-12-15: whether a folder is a Git repository, for the Worktree switch; a task's "Always allowed" list; told when the
+    // tasks changed, from a chat too.)
+    isGit: (folder) => ipcRenderer.invoke("sched:git", String(folder || "")),
+    allow: (o) => ipcRenderer.invoke("sched:allow", { name: String((o && o.name) || ""), rule: String((o && o.rule) || "") }),
+    revoke: (o) => ipcRenderer.invoke("sched:revoke", { name: String((o && o.name) || ""), rule: String((o && o.rule) || "") }),
+    onChanged: (fn) => { if (typeof fn !== "function") return () => {}; const h = () => fn(); ipcRenderer.on("sched:changed", h); return () => ipcRenderer.removeListener("sched:changed", h); },
     event: (o) => ipcRenderer.invoke("sched:event", { task: String((o && o.task) || ""), repo: String((o && o.repo) || ""), event: String((o && o.event) || ""), text: String((o && o.text) || "").slice(0, 4000), trusted: !!(o && o.trusted === true) }),
     onRun: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, r) => fn(JSON.parse(JSON.stringify(r))); ipcRenderer.on("sched:due", h); return () => ipcRenderer.removeListener("sched:due", h); },
   },

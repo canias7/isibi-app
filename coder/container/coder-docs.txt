@@ -231,6 +231,10 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Hooks are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.
 
+- Safety hook scripts in Auto. When one of your hooks that runs before a tool (PreToolUse) or before a question (PermissionRequest) runs a script, such as scripts/guard.sh, Auto's safety check looks at any change to that script first: a Write, an Edit, or a command that writes it (in bash or PowerShell). If the check says no, the change is not made. This is on by default; turn it off on the Permissions page, under Auto, "Check edits to safety hook scripts in Auto", and such a change follows your Permissions page like any other file. Only your own setting counts: a project's files can't turn it off.
+
+- A hook whose pattern (its matcher) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.
+
 ### Where commands run
 
 - On your own computer, in the chat's folder, through the desktop app: with your own tools, your shell and your git.
@@ -247,11 +251,15 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### Adding one
 
-- In the sidebar, Plugins, then the Connectors tab. Yours is one list: GitHub and your web connectors (type Web), and in a local chat the ones that run on this computer for its folder (type Local). Discover lists ready ones (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more).
+- In the sidebar, Plugins, then the Connectors tab. Yours is one list: GitHub and your web connectors (type Web), and in a local chat the ones that run on this computer for its folder (type Local). Discover lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): search by name or what it does, or pick a group. A company with several servers, like Cloudflare, is one card: Connect opens it with its main part ticked, and each part you tick is added as its own connector.
 
 - + Add opens a menu: Custom connector takes any MCP server's address on the internet; Local connector takes a web address or a command run on this computer; Import from another app copies connectors from another app's settings. The last two need a local chat. The name, keys and other choices are under Advanced; left empty, the name comes from the address or the command.
 
 - Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.
+
+- A local web connector signs in on this computer, and its sign-in stays there (~/.coder/mcp-auth.json); it is refreshed by itself. For a server that only lets approved apps sign in (Slack, for example), put your own app's Client ID and secret under Advanced, or type /mcp add --client-id <id> --client-secret <name> <address>; the secret is asked for in a box and kept on this computer, not in the settings file. Sign-in port sets the port of the redirect URL, http://localhost:PORT/callback, for a server that accepts only one. Scopes (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.
+
+- If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.
 
 ### What each tool may do
 
@@ -352,3 +360,65 @@ Your chats open on this computer can talk to each other. One chat's Coder can li
 ### The limit on messages
 
 - When your chats keep answering each other, a chat stops sending after a number of messages, until you type in it. Set the number in Settings, General: "Messages a chat can send to other chats before waiting for you". The default is 100; it can be 1 to 100,000.
+
+### Listing them with /list-agents
+
+- Type /list-agents (or /peers) to see this chat's helpers and your other chats open on this computer, each with busy or idle. It uses no Grok.
+
+## Output styles and side questions
+
+An output style changes how Coder talks to you. Default is Coder as it always is.
+
+### Choosing a style
+
+- Type /output-style to pick one from a list, or /output-style learning to switch by name. Settings, General has the same choice for the open chat's folder.
+
+- Built in: Default; Explanatory, which adds short insights about the code and why it is built that way; and Learning, which also asks you to write small pieces yourself, marked TODO(human).
+
+- The choice is saved in the folder's .coder/settings.local.json as outputStyle. A change reaches Coder from your next message.
+
+### Your own styles
+
+- A style is a Markdown file in .coder/output-styles/ in your project, or ~/.coder/output-styles/ for every project. The file's text is the instructions.
+
+- At the top it can have name, description and keep-coding-instructions: true (keep Coder's coding instructions; without it a style replaces them).
+
+- Plugins can bring styles too; they show as plugin:name.
+
+### Side questions with /btw
+
+- /btw asks a quick question without adding it to the chat. With a helper's view open, it answers about that helper's work.
+
+- In the answer box, Fork to a helper (or the f key) turns the question and answer into a helper that keeps working on it in the background.
+
+## Scheduled tasks
+
+The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake.
+
+### Asking Coder
+
+- In any local chat, describe what you want: "set up a daily code review every morning at 9am" makes a task that repeats; "remind me at 3pm tomorrow to check the deploy" makes a task that runs once and then turns itself off.
+
+- Coder can also list your tasks ("show me my scheduled tasks"), change one, and pause or resume one ("pause my dependency-audit task"). It can't delete a task: do that on the Schedule page.
+
+- It uses list_scheduled_tasks, create_scheduled_task and update_scheduled_task. Each has its own row on the Permissions page: seeing your tasks is allowed; creating or changing one asks you first.
+
+- Coder isn't held to the once-an-hour limit of the form, and a new task runs in the chat's folder unless you name another trusted folder.
+
+- These are not the chat's own timers (cron_create, /loop), which repeat a prompt inside the open chat and end when the app closes.
+
+### A task's options
+
+- Worktree, in a task's Edit form: each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
+
+- Always allowed, on a task's page: what you approved with Always allow during its runs. Later runs don't ask again; Remove takes one back. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
+
+- Include completed: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.
+
+### Keeping the computer awake
+
+- If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep.
+
+### Finished chats
+
+- The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.

@@ -360,7 +360,7 @@ test("BL9 \"Yes, and don't ask again\" in a local chat: the rule is saved for th
   // The runner tells the page which rules the turn added; the page saves each to the account, named by the chat (the turn's
   // own chat, `run.id`, since the page follows a local turn whether or not its chat is on screen: ltEnd0; each one after
   // the other, saveLocalRule, since the same day's code check).
-  assert.match(PAGE, /result\.rulesAdded\.filter\(\(x\) => typeof x === 'string'\)\.slice\(0, 20\)\) saveLocalRule\(run\.id, 'allow', rule\);/);
+  assert.match(PAGE, /result\.rulesAdded\.filter\(\(x\) => typeof x === 'string'\)\.slice\(0, 20\)\) saveRuleOf\(run\.id, rule\);/); // (saveRuleOf since 2026-12-15: a scheduled run's rule goes to its task, sched-1215; any other chat's to saveLocalRule)
   assert.match(PAGE, /ruleChain = ruleChain\.then\(\(\) => call\('\/permissions', \{ method: 'POST', body: JSON\.stringify\(\{ chat, kind, add: rule \}\) \}\)\)/);
   // The server keeps a local chat's rules by its computer and folder, and gives the same ones to each local turn.
   assert.match(ROUTES, /if \(meta\.where !== "local" \|\| typeof meta\.folder !== "string" \|\| !meta\.folder\) return "";/);

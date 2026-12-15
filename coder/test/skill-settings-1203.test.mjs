@@ -49,7 +49,7 @@ test("SS2 disableBundledSkills drops the bundled skills; the repository's settin
     const all = SV.withSkillSettings([sk("mine")], set, {});
     assert.deepEqual(all.map((x) => x.name), ["mine"]);
     const on = SV.withSkillSettings([sk("mine")], {}, {});
-    assert.deepEqual(on.map((x) => x.name), ["mine", "run", "verify", "run-skill-generator"]);
+    assert.deepEqual(on.map((x) => x.name), ["mine", "run", "verify", "run-skill-generator", "fewer-permission-prompts", "update-config", "debug", "dataviz"]);
     assert.deepEqual(SV.withSkillSettings([sk("mine")], {}, { CODER_DISABLE_BUNDLED_SKILLS: "1" }).map((x) => x.name), ["mine"]);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

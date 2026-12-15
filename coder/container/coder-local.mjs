@@ -27,6 +27,7 @@ import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
 import { envCaller } from "./coder-servercall.mjs";
+import { readOutputStyles, findStyle, saveOutputStyle, outputStylesView, activeOutputStyle, styleForTurn } from "./coder-output-styles.mjs";
 import { GIT_PATHS, localGit, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
@@ -103,6 +104,7 @@ export async function sandboxCall({ box = null, home = "", folder = "", platform
   const b = body && typeof body === "object" && !Array.isArray(body) ? body : {};
   const choice = {};
   for (const k of ["enabled", "autoAllow", "allowUnsandboxed"]) if (typeof b[k] === "boolean") choice[k] = b[k];
+  if (b.credPreset === "standard" || b.credPreset === "none") choice.credPreset = b.credPreset;
   if (Array.isArray(b.allowedDomains)) choice.allowedDomains = [...new Set(b.allowedDomains.filter((d) => typeof d === "string" && d.trim() && d.length <= 255).map((d) => d.trim().toLowerCase()))].slice(0, 200);
   if (!Object.keys(choice).length) return { status: 200, body: { ok: false, said: "Sandbox settings not changed: nothing to change was sent." } };
   // (A SAVED ENVIRONMENT'S NETWORK ACCESS, Limited or None, 2026-12-14: the sandbox can't be turned off, nor its sites changed,
@@ -339,7 +341,7 @@ export function withUserRules(rules, settings) {
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
 // (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "chatSendMax"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -895,6 +897,24 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // loaded again now, in the background; the next turn uses it. Asked as /state?reload=1, which every installed desktop
       // app passes on.)
       if (p === "/state" && /[?&]reload=1(?:&|$)/.test(String(path || ""))) { accountChanged(); return { status: 200, body: { ok: true, reloading: true } }; }
+      // (/output-style AND SETTINGS, GENERAL'S "Output style", 2026-12-15: the styles this chat can pick and the one in use
+      // (GET /state?styles=1), or the owner's pick saved to the folder's .coder/settings.local.json (POST /state?styles=save,
+      // { style }), as the reference's command and menus save it. No turn and no model call. Asked through /state, which every
+      // installed desktop app passes on.)
+      { const sq = p === "/state" ? /[?&]styles=(1|save)(?:&|$)/.exec(String(path || "")) : null;
+        if (sq) {
+          readPlugins();
+          const pl = [...plugins.pluginFiles, ...synced.pluginFiles];
+          if (sq[1] === "save") {
+            const want = String((body && body.style) || "").trim();
+            const list = readOutputStyles({ folder: real, home: realHome, plugins: pl });
+            const hit = findStyle(list, want, { anyCase: true });
+            if (!hit) return { status: 200, body: { ok: false, why: "No output style is called " + want.slice(0, 100) + ". Type /output-style to see them." } };
+            const r = saveOutputStyle({ folder: real, name: hit === list[0] ? "default" : hit.name });
+            return { status: 200, body: r.ok ? { ...outputStylesView({ folder: real, home: realHome, plugins: pl }), saved: hit.name, file: r.file } : { ok: false, why: r.said } };
+          }
+          return { status: 200, body: outputStylesView({ folder: real, home: realHome, plugins: pl }) };
+        } }
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
       if (p === "/files" || (p === "/state" && /[?&]files=1(?:&|$)/.test(String(path || "")))) return { status: 200, body: { ok: true, ...localFileList(real, { env: cmdEnv }) } };
@@ -912,6 +932,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         let issues = [];
         try { issues = [...skillIssues(real, { home: realHome }), ...(plugins.skillIssues || [])].map(skillIssueText).filter(Boolean); } catch { issues = []; }
         for (const f of Array.isArray(plugins.failed) ? plugins.failed : []) issues.push("Plugin " + f.plugin + " could not be loaded (" + f.why + "), so its skills are not available.");
+        for (const f of Array.isArray(plugins.pluginIssues) ? plugins.pluginIssues : []) issues.push("Plugin " + f.plugin + ": " + f.text);
         return { status: 200, body: { ok: true, skills: skillEventList(list, real, undefined, { home: realHome }).slice(0, 200), ...(issues.length ? { issues: issues.slice(0, 50) } : {}) } };
       }
       // (THE SANDBOX PANEL'S THREE ROUTES, 2026-12-05: sandboxCall. Also asked as /state?sandbox=1, =save and =test, which a
@@ -959,8 +980,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
         // (What the person typed on Coder's pages, with this computer's files: withAccount.)
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
-        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String).slice(0, 20) : [], ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
+        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: [...new Set([...(typeof mcp.withResources === "function" ? mcp.withResources() : []), ...(Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String) : [])])].slice(0, 20), ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
+        // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
+        try { b.outputStyle = styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }
         // (A MESSAGE THAT IS ONE OF THIS COMPUTER'S SERVERS' PROMPTS, /<server>:<prompt> or /mcp__<server>__<prompt>: the
         // prompt's messages are the turn's words, the person's own shown, as the account's connectors' prompts are. 2026-12-09.)
         if (typeof body.text === "string" && body.text.trim().startsWith("/") && typeof mcp.runPrompt === "function") {
@@ -976,6 +999,13 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
           const said = attachedNote(kept);
           if (said) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = String(body.text || "") + said; }
           if (kept.shown.length) b.attached = kept.shown;
+        }
+        // (ITS @server:uri MENTIONS OF THIS COMPUTER'S SERVERS' RESOURCES, 2026-12-15: read and attached, the words the person
+        // typed shown, as the Worker attaches the account's; a mention of an account connector is left for the Worker.)
+        if (typeof b.text === "string" && b.text.includes("@") && typeof mcp.expandMentions === "function") {
+          const ex = await mcp.expandMentions(b.text).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) }));
+          if (ex && ex.error) return { status: 400, body: { ok: false, error: ex.error } };
+          if (ex && typeof ex.text === "string" && ex.text !== b.text) { if (!(typeof b.shown === "string" && b.shown)) b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = ex.text; }
         }
         // (The chat's wake from now on: its news is handed to the page through the desktop app, localWakeFetch.)
         // (A PROMPT THAT STARTS A TURN MAKES A CHECKPOINT, the reference app's "Every prompt you send that starts a turn creates

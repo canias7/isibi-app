@@ -184,7 +184,7 @@ test("FA5 Always remembers the site: its rule is saved, the next fetch of it doe
   assert.equal(later.cards.length, 0);
   assert.deepEqual(later.fetched, ["site-a.example"]);
   // The page keeps what the card saved: the step's rule goes to the folder's rules.
-  assert.match(PAGE, /e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(run\.id, 'allow', e\.rule\)/);
+  assert.match(PAGE, /e\.type === 'rule' && typeof e\.rule === 'string'\) saveRuleOf\(run\.id, e\.rule\)/); // (saveRuleOf, 2026-12-15: sched-1215)
 });
 
 test("FA6 No: the page is not fetched and the turn stops, as for any card", async () => {

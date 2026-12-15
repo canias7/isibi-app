@@ -90,7 +90,7 @@ test("PD4 /whiteboard and /motion: built-in commands like /slides and /design (C
     assert.match(s, /action "quickstart" and intent "other"/);
   }
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /\['\/model', [^\]]+\], \['\/motion', 'Start an animation as a page \(add what it shows\)'\], \['\/permissions'/);
+  assert.match(ui, /\['\/model', [^\]]+\], \['\/motion', 'Start an animation as a page \(add what it shows\)'\], (?:\['\/output-style', [^\]]+\], )?\['\/permissions'/);
   assert.match(ui, /\['\/voice', [^\]]+\], \['\/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page \(add what it maps\)'\], \['\/workflows'/);
   for (const n of ["whiteboard", "motion"]) assert.doesNotMatch(PAGE_SKILL_TEXTS[n], /Claude|Anthropic/);
 });

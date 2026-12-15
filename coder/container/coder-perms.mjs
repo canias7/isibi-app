@@ -1225,7 +1225,9 @@ export const MONITOR_BASH_DENIED = "Permission to use Monitor has been denied: i
  * `mcp__bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a…`, each exactly (D2 of recheck 3; coder-servercall.mjs remoteAliases).
  */
 const CODER_NAME_OF = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(Object.entries(REMOTE_TOOL_NAMES).map(([k, v]) => [v, k]))));
-const ruleNamesOf = (tool) => { const t = String(tool ?? ""); if (githubMcpName(t)) return [t, githubMcpName(t)]; { const bare = t.startsWith("mcp__" + GITHUB_CONNECTOR + "__") ? t.slice(("mcp__" + GITHUB_CONNECTOR + "__").length) : ""; if (bare && githubMcpName(bare)) return [bare, t]; } const cc = CODER_NAME_OF[t] ? t : Object.hasOwn(REMOTE_TOOL_NAMES, t) ? REMOTE_TOOL_NAMES[t] : ""; return cc ? [cc, ...remoteAliases(cc), CODER_NAME_OF[cc]] : [t]; };
+// (A connector tool whose name has capitals, a local server's since 2026-12-15: its rules, written in lower case as
+// parseRule's mcpCase reads every MCP rule, still name it.)
+const ruleNamesOf = (tool) => { const t = String(tool ?? ""); if (/^mcp__/.test(t) && t !== t.toLowerCase() && !githubMcpName(t)) return [t, t.toLowerCase()]; if (githubMcpName(t)) return [t, githubMcpName(t)]; { const bare = t.startsWith("mcp__" + GITHUB_CONNECTOR + "__") ? t.slice(("mcp__" + GITHUB_CONNECTOR + "__").length) : ""; if (bare && githubMcpName(bare)) return [bare, t]; } const cc = CODER_NAME_OF[t] ? t : Object.hasOwn(REMOTE_TOOL_NAMES, t) ? REMOTE_TOOL_NAMES[t] : ""; return cc ? [cc, ...remoteAliases(cc), CODER_NAME_OF[cc]] : [t]; };
 /** A rule of `kind` on all of a tool (`Bash`, `Bash(*)`, `Monitor`; a connector's `mcp__<server>__<tool>`, or `mcp__<server>` for all of
  * that connector's; an allow rule's wildcard only after a literal mcp__<server>__, as Claude Code's), or "". */
 // (`server`: a connector tool's server name, when known. AN ALLOW RULE ON A SERVER NAMED WITH "__" OR ENDING IN "_" (Claude
@@ -1879,7 +1881,8 @@ const wholeBashRule = (text) => { const x = typeof text === "string" ? parseRule
  *   - `sandboxed`: it WILL run inside the sandbox. Never an excluded command, an unsandboxed retry, or a computer where the
  *     sandbox cannot run ("A command goes through the regular permission flow when it runs outside the sandbox").
  *   - `autoAllow`: sandbox.autoAllowBashIfSandboxed, "Default: false".
- *   - not in Plan ("In plan mode, auto-allow doesn't widen approvals"); not a Monitor command ("Monitor tool commands aren't
+ *   - not in Plan ("In plan mode, auto-allow doesn't widen approvals"); not in Auto (2.1.345: "auto mode ... checks sandboxed
+ *     Bash commands like any other"); not a Monitor command ("Monitor tool commands aren't
  *     approved automatically, though they still run in the sandbox"); not a PowerShell command (the key and its docs name Bash
  *     only: kept on the usual path, the safer choice).
  *   - not one of the forms sandboxAutoAllowWhy names.
@@ -1895,6 +1898,11 @@ export function sandboxAutoAllow({ sandboxed = false, autoAllow = false, mode = 
   if (!sandboxed) return { skip: false, why: "the command does not run inside the sandbox" };
   if (autoAllow !== true) return { skip: false, why: "auto-allow is off" };
   if (normMode(mode) === "plan") return { skip: false, why: "Plan only plans" };
+  // (AUTO CHECKS IT LIKE ANY OTHER, safety item 1 of 2026-12-15; Claude Code 2.1.345: "Changed auto mode to check sandboxed
+  // Bash commands like any other: sandbox.autoAllowBashIfSandboxed no longer approves them, and an ask rule on all of Bash
+  // asks for them too"; permissions.md: "In auto mode, sandbox.autoAllowBashIfSandboxed doesn't approve commands, so a bare
+  // Bash ask rule applies to every Bash command". So in Auto the Tools page's Ask still shows its card, and the checker runs.)
+  if (normMode(mode) === "auto") return { skip: false, why: "Auto checks sandboxed commands like any other" };
   if (monitor) return { skip: false, why: "a monitor's command asks as usual" };
   if (ps) return { skip: false, why: "a PowerShell command asks as usual" };
   const form = sandboxAutoAllowWhy(command);

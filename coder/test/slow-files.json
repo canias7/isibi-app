@@ -1,6 +1,7 @@
 {
  "note": "How many seconds each slow test file takes (5 s or more), measured on 2026-12-13 on a 4-core machine. run-tests.mjs uses it only to deal the files into even parts for the deploy's four machines; a file that is not listed counts as 2 s, so a new test file needs no entry. To refresh: node run-tests.mjs --times=times.json, then copy the files of 5 s or more here.",
  "seconds": {
+  "sched-1215.test.mjs": 6,
   "z5-page.test.mjs": 89,
   "ui-1215.test.mjs": 40,
   "found-in-testing.test.mjs": 77,
@@ -9,6 +10,7 @@
   "connectors.test.mjs": 71,
   "tilde-paths-1214.test.mjs": 62,
   "holes-1214.test.mjs": 26,
+  "safety-1215.test.mjs": 38,
   "speed-1214.test.mjs": 20,
   "local-run-1204.test.mjs": 53,
   "auditfix-1204.test.mjs": 53,
@@ -54,6 +56,7 @@
   "pages-a-1207.test.mjs": 14,
   "sandbox-config-1205.test.mjs": 14,
   "local-mcp-1209.test.mjs": 14,
+  "loauth-1215.test.mjs": 10,
   "cc-resources.test.mjs": 13,
   "bigger-fixes-9.test.mjs": 13,
   "cc-remove-fail.test.mjs": 13,
@@ -86,6 +89,7 @@
   "timeout-detached.test.mjs": 9,
   "local-live-fixes-1203.test.mjs": 9,
   "skills-reach-1206.test.mjs": 9,
+  "skills-1215.test.mjs": 10,
   "cwd.test.mjs": 9,
   "batch-local-1204.test.mjs": 9,
   "local-fixes-1203.test.mjs": 8,

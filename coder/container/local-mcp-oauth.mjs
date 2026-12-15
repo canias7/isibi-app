@@ -3,8 +3,13 @@
 // "Authentication tokens are stored securely and refreshed automatically", and "Clear authentication" signs out). The MCP
 // authorization spec's steps, all from this computer: the server's protected-resource metadata (or its own origin), the
 // authorization server's metadata, dynamic client registration, then the code flow with PKCE, its answer caught on
-// http://127.0.0.1:<port>/callback. The sign-ins are kept in ~/.coder/mcp-auth.json (only the person can read it), by the
+// http://localhost:<port>/callback. The sign-ins are kept in ~/.coder/mcp-auth.json (only the person can read it), by the
 // server's endpoint; never sent to Coder's server.
+// (2026-12-15, Claude Code's mcp.md "Use a fixed OAuth callback port", "Use pre-configured OAuth credentials", "Restrict
+// OAuth scopes" and the paste-the-callback-URL tip: the connector's own `oauth.clientId` (its secret kept in this same file,
+// never in the settings file) in place of registration, `oauth.callbackPort` for the answer's port, `offline_access` added to
+// the scopes when the sign-in server offers it, discovery from a 401's WWW-Authenticate `resource_metadata`, and `paste` for
+// the browser's address when its redirect to this computer fails.)
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from "node:fs";
@@ -13,7 +18,10 @@ import { join, dirname } from "node:path";
 export const SIGNIN_MS = 5 * 60 * 1000;
 const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-/** The sign-ins file: get(endpoint), set(endpoint, rec), clear(endpoint). */
+/** The sign-ins file: get(endpoint), set(endpoint, rec), clear(endpoint); and a connector's own client secret (Claude Code:
+ * "stored securely in your system keychain (macOS) or a credentials file, not in your config"): getSecret, setSecret,
+ * clearSecret. The secret stays through Clear sign-in and goes with Remove. */
+const secretKey = (ep) => "client-secret " + ep;
 export function authStore(home) {
   const file = home ? join(home, ".coder", "mcp-auth.json") : "";
   const read = () => { try { if (!file || !existsSync(file)) return {}; const j = JSON.parse(readFileSync(file, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch { return {}; } };
@@ -23,6 +31,9 @@ export function authStore(home) {
     get: (ep) => { const r = read()[ep]; return r && typeof r === "object" ? r : null; },
     set: (ep, rec) => { const j = read(); j[ep] = rec; write(j); },
     clear: (ep) => { const j = read(); if (!(ep in j)) return false; delete j[ep]; write(j); return true; },
+    getSecret: (ep) => { const r = read()[secretKey(ep)]; return r && typeof r.client_secret === "string" ? r.client_secret : ""; },
+    setSecret: (ep, secret) => { const j = read(); if (secret) j[secretKey(ep)] = { client_secret: String(secret) }; else delete j[secretKey(ep)]; write(j); },
+    clearSecret: (ep) => { const j = read(); if (!(secretKey(ep) in j)) return false; delete j[secretKey(ep)]; write(j); return true; },
   };
 }
 
@@ -38,17 +49,35 @@ export function safeAuthUrl(url) {
   try { const u = new URL(String(url)); if (u.protocol === "https:") return true; return u.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname.toLowerCase()); } catch { return false; }
 }
 
+/** A 401's `WWW-Authenticate: Bearer resource_metadata="…"` (RFC 9728 §5.1): the address, or "". */
+export function resourceMetadataOf(header) {
+  const m = /resource_metadata="([^"]+)"/i.exec(String(header || ""));
+  return m && safeAuthUrl(m[1]) ? m[1] : "";
+}
+/** A 403's `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"` (RFC 6750 §3.1): { scope } or null. */
+export function insufficientScopeOf(header) {
+  const h = String(header || "");
+  if (!/error="?insufficient_scope/i.test(h)) return null;
+  const m = /scope="([^"]*)"/i.exec(h);
+  return { scope: m ? m[1].trim() : "" };
+}
+
 /**
- * The server's authorization endpoints: { authorize, token, register, revoke, issuer, issParam, scopes, resource } (the
- * spec's fallbacks when its metadata is missing). `oauth`: the connector's own `oauth` settings, `scopes` (a string or a
+ * The server's authorization endpoints: { authorize, token, register, revoke, issuer, issParam, scopes, resource, authMethods }
+ * (the spec's fallbacks when its metadata is missing). `oauth`: the connector's own `oauth` settings, `scopes` (a string or a
  * list: pinned, used in place of the server's) and `authServerMetadataUrl` (an https address of the authorization server's
- * metadata, read in place of discovery).
+ * metadata, read in place of discovery; its scopes_supported then used when none are pinned). `wwwAuth`: the
+ * WWW-Authenticate of the server's 401, whose resource_metadata is read before the well-known addresses (Claude Code: "A
+ * custom server that returns a WWW-Authenticate header pointing to its authorization server gets the same automatic
+ * discovery"). `offline_access` is added to the scopes when the sign-in server lists it (mcp.md: "If the authorization server
+ * advertises offline_access in scopes_supported, Claude Code appends it to the pinned scopes").
  */
-export async function discover(serverUrl, fetchFn = fetch, oauth = null) {
+export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth = "") {
   const o = oauth && typeof oauth === "object" ? oauth : {};
   const u = new URL(serverUrl);
   const path = u.pathname.replace(/\/$/, "");
-  const prm = (path && (await getJson(fetchFn, u.origin + "/.well-known/oauth-protected-resource" + path))) || (await getJson(fetchFn, u.origin + "/.well-known/oauth-protected-resource"));
+  const hinted = resourceMetadataOf(wwwAuth);
+  const prm = (hinted && (await getJson(fetchFn, hinted))) || (path && (await getJson(fetchFn, u.origin + "/.well-known/oauth-protected-resource" + path))) || (await getJson(fetchFn, u.origin + "/.well-known/oauth-protected-resource"));
   let issuer = prm && Array.isArray(prm.authorization_servers) && typeof prm.authorization_servers[0] === "string" ? prm.authorization_servers[0] : u.origin;
   let meta = null;
   const override = typeof o.authServerMetadataUrl === "string" ? o.authServerMetadataUrl.trim() : "";
@@ -62,6 +91,9 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null) {
   const ip = iu.pathname.replace(/\/$/, "");
   if (!meta) meta = (ip && (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server" + ip))) || (await getJson(fetchFn, iu.origin + "/.well-known/oauth-authorization-server")) || (await getJson(fetchFn, iu.origin + "/.well-known/openid-configuration" + ip)) || {};
   const pinned = Array.isArray(o.scopes) ? o.scopes.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()) : typeof o.scopes === "string" ? o.scopes.split(/\s+/).filter(Boolean) : [];
+  const listed = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === "string" && s) : []);
+  const scopes = pinned.length ? pinned : override && listed(meta.scopes_supported).length ? listed(meta.scopes_supported) : listed(prm && prm.scopes_supported);
+  if (scopes.length && listed(meta.scopes_supported).includes("offline_access") && !scopes.includes("offline_access")) scopes.push("offline_access");
   return {
     authorize: String(meta.authorization_endpoint || iu.origin + "/authorize"),
     token: String(meta.token_endpoint || iu.origin + "/token"),
@@ -70,8 +102,9 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null) {
     // (RFC 9207: the issuer the sign-in's answer must name, and whether it promised to name it.)
     issuer: typeof meta.issuer === "string" && meta.issuer ? meta.issuer : issuer,
     issParam: meta.authorization_response_iss_parameter_supported === true,
-    scopes: pinned.length ? pinned : Array.isArray(prm && prm.scopes_supported) ? prm.scopes_supported.filter((s) => typeof s === "string") : [],
+    scopes,
     resource: String((prm && prm.resource) || serverUrl),
+    authMethods: listed(meta.token_endpoint_auth_methods_supported),
   };
 }
 
@@ -83,44 +116,79 @@ export function issProblem(got, ep) {
   return "";
 }
 
-/** A small server on 127.0.0.1 that takes the one answer: { port, wait: Promise<{ code, state, error }>, close() }. */
-export function listenOnce({ ms = SIGNIN_MS } = {}) {
+/**
+ * THE SIGN-IN'S ANSWER ON THIS COMPUTER: a small server that takes the one answer at /callback, on 127.0.0.1 and ::1 (the
+ * redirect names `localhost`, which a browser may reach at either): { port, wait: Promise<{ code, state, iss, error }>,
+ * close(), give(answer) }. `port`: the connector's fixed port (Claude Code's `--callback-port`), else any free one; a fixed port
+ * already in use is an error that says so. `give`: an answer pasted from the browser's address bar.
+ */
+export function listenOnce({ ms = SIGNIN_MS, port = 0 } = {}) {
   return new Promise((ok, no) => {
     let done = null;
     const wait = new Promise((res) => { done = res; });
-    const srv = createServer((req, res) => {
-      const u = new URL(req.url || "/", "http://127.0.0.1");
+    const answer = (req, res) => {
+      const u = new URL(req.url || "/", "http://localhost");
       if (u.pathname !== "/callback") { res.writeHead(404); res.end(); return; }
       const error = u.searchParams.get("error") || "";
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end("<!doctype html><meta charset=utf-8><title>Signed in</title><body style=\"font:16px system-ui;padding:40px\">" + (error ? "The sign-in did not finish: " + error.replace(/[<>&"]/g, "") : "Signed in. You can close this tab and go back to Go Farther.") + "</body>");
       done({ code: u.searchParams.get("code") || "", state: u.searchParams.get("state") || "", iss: u.searchParams.get("iss") || "", error });
-    });
+    };
+    const v4 = createServer(answer), v6 = createServer(answer);
     const t = setTimeout(() => done({ code: "", state: "", error: "the sign-in took longer than 5 minutes" }), ms);
-    wait.finally(() => { clearTimeout(t); setTimeout(() => srv.close(), 200); });
-    srv.on("error", no);
-    srv.listen(0, "127.0.0.1", () => ok({ port: srv.address().port, wait, close: () => done({ code: "", state: "", error: "cancelled" }) }));
+    wait.finally(() => { clearTimeout(t); setTimeout(() => { v4.close(); try { v6.close(); } catch { /* not open */ } }, 200); });
+    v4.on("error", (e) => {
+      clearTimeout(t);
+      no(port && e && e.code === "EADDRINUSE" ? new Error("The sign-in port " + port + " is already in use on this computer. Close the program using it, or pick another sign-in port.") : e);
+    });
+    v4.listen(port, "127.0.0.1", () => {
+      const got = v4.address().port;
+      const ready = () => ok({ port: got, wait, close: () => done({ code: "", state: "", error: "cancelled" }), give: (a) => done(a) });
+      v6.on("error", ready); // (No ::1 on this computer, or that port taken there: 127.0.0.1 alone.)
+      v6.listen(got, "::1", ready);
+    });
   });
 }
 
+/** The client's credentials on a token, refresh or revoke call: in the form (client_secret_post) or as Basic (client_secret_basic, RFC 6749 §2.3.1's default). */
+function clientAuth(form, { client_id = "", client_secret = "", auth_method = "" } = {}) {
+  if (!client_secret) return { form: { ...form, client_id }, headers: {} };
+  // (A sign-in saved before 2026-12-15 names no method: the secret went in the form, as it still does.)
+  if (auth_method !== "client_secret_basic") return { form: { ...form, client_id, client_secret }, headers: {} };
+  const enc = (x) => encodeURIComponent(x).replace(/%20/g, "+");
+  return { form, headers: { authorization: "Basic " + Buffer.from(enc(client_id) + ":" + enc(client_secret)).toString("base64") } };
+}
+/** How the sign-in server takes a client secret: post only when it lists post and not basic (Claude Code sends the secret for servers requiring client_secret_post). */
+const authMethodOf = (methods) => (methods.includes("client_secret_post") && !methods.includes("client_secret_basic") ? "client_secret_post" : "client_secret_basic");
+
+/** The sign-in's redirect address: http://localhost:<port>/callback (Claude Code's form; a server that matches it exactly needs it so). */
+export const redirectFor = (port) => "http://localhost:" + port + "/callback";
+
 /**
- * STARTS A SIGN-IN: → { url } (the page opens it in the browser), and `finished` resolves { ok, why? } once the browser comes
- * back and the code is exchanged (the tokens then saved under `endpoint`).
+ * STARTS A SIGN-IN: → { url } (the page opens it in the browser), `finished` resolves { ok, why? } once the browser comes
+ * back and the code is exchanged (the tokens then saved under `endpoint`), and `paste(address)` finishes it with the address
+ * the browser shows when its redirect to this computer fails ({ ok, why? }; a different sign-in's address is refused and the
+ * sign-in keeps waiting); `cancel()` ends the wait. `oauth.clientId` (with its secret from the store) is used in place of registration;
+ * `oauth.callbackPort` fixes the answer's port.
  */
-export async function startSignIn({ serverUrl, name = "", endpoint, store, fetchFn = fetch, listen = listenOnce, oauth = null } = {}) {
-  const ep = await discover(serverUrl, fetchFn, oauth);
+export async function startSignIn({ serverUrl, name = "", endpoint, store, fetchFn = fetch, listen = listenOnce, oauth = null, wwwAuth = "" } = {}) {
+  const o = oauth && typeof oauth === "object" ? oauth : {};
+  const ep = await discover(serverUrl, fetchFn, o, wwwAuth);
   if (!safeAuthUrl(ep.token)) return { error: "This server's token address is not https, so Go Farther will not sign in to it." };
-  const cb = await listen();
-  const redirect = "http://127.0.0.1:" + cb.port + "/callback";
-  let clientId = "", clientSecret = "";
-  if (ep.register) {
+  const fixed = Number(o.callbackPort);
+  let cb;
+  try { cb = await listen({ port: Number.isInteger(fixed) && fixed > 0 && fixed < 65536 ? fixed : 0 }); } catch (e) { return { error: String((e && e.message) || e) }; }
+  const redirect = redirectFor(cb.port);
+  let clientId = typeof o.clientId === "string" ? o.clientId.trim() : "", clientSecret = "", authMethod = "";
+  if (clientId) { clientSecret = (store && typeof store.getSecret === "function" && store.getSecret(endpoint)) || ""; authMethod = clientSecret ? authMethodOf(ep.authMethods) : ""; }
+  else if (ep.register) {
     try {
       const r = await fetchFn(ep.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: "Go Farther Coder" + (name ? " (" + name + ")" : ""), redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(10_000) });
       const j = r.ok ? await r.json().catch(() => null) : null;
-      if (j && typeof j.client_id === "string") { clientId = j.client_id; clientSecret = typeof j.client_secret === "string" ? j.client_secret : ""; }
+      if (j && typeof j.client_id === "string") { clientId = j.client_id; clientSecret = typeof j.client_secret === "string" ? j.client_secret : ""; authMethod = clientSecret ? (typeof j.token_endpoint_auth_method === "string" && j.token_endpoint_auth_method.startsWith("client_secret_") ? j.token_endpoint_auth_method : authMethodOf(ep.authMethods)) : ""; }
     } catch { /* below */ }
   }
-  if (!clientId) { cb.close(); return { error: "This server does not let Go Farther register for a sign-in." }; }
+  if (!clientId) { cb.close(); return { error: "This server does not let Go Farther register for a sign-in. Add it with your own OAuth client: register an app on the server, then put its Client ID and secret under Advanced (or /mcp add --client-id … --client-secret)." }; }
   const verifier = b64url(randomBytes(32));
   const state = b64url(randomBytes(16));
   const au = new URL(ep.authorize);
@@ -132,30 +200,44 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   au.searchParams.set("state", state);
   au.searchParams.set("resource", ep.resource);
   if (ep.scopes.length) au.searchParams.set("scope", ep.scopes.join(" "));
+  const client = { client_id: clientId, client_secret: clientSecret, auth_method: authMethod };
   const finished = cb.wait.then(async (got) => {
     if (got.error) return { ok: false, why: got.error };
     if (got.state !== state || !got.code) return { ok: false, why: "the sign-in's answer did not match" };
     const bad = issProblem(got, ep);
     if (bad) return { ok: false, why: bad };
-    const tok = await tokenCall(fetchFn, ep.token, { grant_type: "authorization_code", code: got.code, redirect_uri: redirect, code_verifier: verifier, client_id: clientId, resource: ep.resource, ...(clientSecret ? { client_secret: clientSecret } : {}) });
+    const tok = await tokenCall(fetchFn, ep.token, { grant_type: "authorization_code", code: got.code, redirect_uri: redirect, code_verifier: verifier, resource: ep.resource }, client);
     if (!tok.access_token) return { ok: false, why: tok.why || "no token came back" };
-    store.set(endpoint, { access_token: tok.access_token, refresh_token: tok.refresh_token || "", expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : 0, token_endpoint: ep.token, client_id: clientId, ...(clientSecret ? { client_secret: clientSecret } : {}), resource: ep.resource, ...(ep.revoke && safeAuthUrl(ep.revoke) ? { revocation_endpoint: ep.revoke } : {}), at: Date.now() });
+    store.set(endpoint, { access_token: tok.access_token, refresh_token: tok.refresh_token || "", expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : 0, token_endpoint: ep.token, client_id: clientId, ...(clientSecret ? { client_secret: clientSecret, auth_method: authMethod } : {}), resource: ep.resource, ...(ep.revoke && safeAuthUrl(ep.revoke) ? { revocation_endpoint: ep.revoke } : {}), at: Date.now() });
     return { ok: true };
   });
-  return { url: au.toString(), finished };
+  // PASTE THE CALLBACK ADDRESS (Claude Code's mcp.md: "If the browser redirect fails with a connection error after
+  // authenticating, paste the full callback URL from your browser's address bar"): checked against this sign-in's state.
+  const paste = async (raw) => {
+    let u;
+    try { u = new URL(String(raw || "").trim()); } catch { return { ok: false, why: "That is not a web address. Copy the whole address from the browser's address bar and paste it here." }; }
+    if (u.pathname !== "/callback" || !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname.toLowerCase())) return { ok: false, why: "That is not this sign-in's address. It starts with " + redirect.replace(/\/callback$/, "/callback?") };
+    const got = { code: u.searchParams.get("code") || "", state: u.searchParams.get("state") || "", iss: u.searchParams.get("iss") || "", error: u.searchParams.get("error") || "" };
+    if (got.state !== state) return { ok: false, why: "That address is from a different sign-in. Use the address from this sign-in's page, or start the sign-in again." };
+    if (!got.code && !got.error) return { ok: false, why: "That address has no sign-in code in it. Copy the whole address, after you have signed in." };
+    cb.give(got);
+    return finished;
+  };
+  return { url: au.toString(), finished, paste, redirect, cancel: () => cb.close() };
 }
 
 /** A POST of a form to the sign-in server: https only, and a redirect is refused, never followed (the secrets stay put). */
-async function formPost(fetchFn, url, form, ms = 15_000) {
+async function formPost(fetchFn, url, form, ms = 15_000, headers = {}) {
   if (!safeAuthUrl(url)) return { why: "the sign-in server's address is not https" };
-  const r = await fetchFn(url, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(ms) });
+  const r = await fetchFn(url, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json", ...headers }, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(ms) });
   if ((r.status >= 300 && r.status < 400) || r.type === "opaqueredirect") return { why: "the sign-in server answered with a redirect, which Go Farther does not follow" };
   return { r };
 }
 
-async function tokenCall(fetchFn, url, form) {
+async function tokenCall(fetchFn, url, form0, client = {}) {
   try {
-    const p = await formPost(fetchFn, url, form);
+    const { form, headers } = clientAuth(form0, client);
+    const p = await formPost(fetchFn, url, form, 15_000, headers);
     if (p.why) return { why: p.why };
     const r = p.r;
     const j = await r.json().catch(() => null);
@@ -168,17 +250,21 @@ async function tokenCall(fetchFn, url, form) {
 // tokens never sees the old one twice.)
 const refreshing = new Map();
 
-/** The saved access token for an endpoint, refreshed first when it has run out (and a refresh token is there); "" when none. */
-export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now()) {
+/**
+ * The saved access token for an endpoint, refreshed first when it has run out (and a refresh token is there); "" when none.
+ * `force` (a 401 to the token in hand, Claude Code's "it refreshes the token, reconnects, and retries the request once"):
+ * refreshed whatever its time; "" when there is no refresh token or the refresh is refused.
+ */
+export async function tokenFor(endpoint, store, fetchFn = fetch, now = Date.now(), { force = false } = {}) {
   const rec = store && store.get(endpoint);
   if (!rec || !rec.access_token) return "";
-  if (!rec.expires_at || rec.expires_at - 60_000 > now) return rec.access_token;
-  if (!rec.refresh_token || !rec.token_endpoint) return rec.access_token;
-  const key = (store.file || "") + "\n" + endpoint;
+  if (!force && (!rec.expires_at || rec.expires_at - 60_000 > now)) return rec.access_token;
+  if (!rec.refresh_token || !rec.token_endpoint) return force ? "" : rec.access_token;
+  const key = (store.file || "") + "\n" + endpoint + (force ? "\nforce" : "");
   if (refreshing.has(key)) return refreshing.get(key);
   const run = (async () => {
-    const tok = await tokenCall(fetchFn, rec.token_endpoint, { grant_type: "refresh_token", refresh_token: rec.refresh_token, client_id: rec.client_id, ...(rec.resource ? { resource: rec.resource } : {}), ...(rec.client_secret ? { client_secret: rec.client_secret } : {}) });
-    if (!tok.access_token) return rec.access_token;
+    const tok = await tokenCall(fetchFn, rec.token_endpoint, { grant_type: "refresh_token", refresh_token: rec.refresh_token, ...(rec.resource ? { resource: rec.resource } : {}) }, rec);
+    if (!tok.access_token) return force ? "" : rec.access_token;
     store.set(endpoint, { ...rec, access_token: tok.access_token, refresh_token: tok.refresh_token || rec.refresh_token, expires_at: tok.expires_in ? now + Number(tok.expires_in) * 1000 : 0 });
     return tok.access_token;
   })();
@@ -197,7 +283,7 @@ export async function revokeAndClear(endpoint, store, fetchFn = fetch) {
   if (rec.revocation_endpoint && safeAuthUrl(rec.revocation_endpoint)) {
     for (const [hint, token] of [["refresh_token", rec.refresh_token], ["access_token", rec.access_token]]) {
       if (!token) continue;
-      try { const p = await formPost(fetchFn, rec.revocation_endpoint, { token, token_type_hint: hint, client_id: rec.client_id || "", ...(rec.client_secret ? { client_secret: rec.client_secret } : {}) }, 10_000); if (p.r && p.r.ok) revoked = true; } catch { /* forgotten below all the same */ }
+      try { const a = clientAuth({ token, token_type_hint: hint }, rec); const p = await formPost(fetchFn, rec.revocation_endpoint, a.form, 10_000, a.headers); if (p.r && p.r.ok) revoked = true; } catch { /* forgotten below all the same */ }
     }
   }
   return { cleared: store.clear(endpoint), revoked };

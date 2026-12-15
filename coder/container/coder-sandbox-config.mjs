@@ -318,6 +318,7 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
     weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false,
     sources: {}, listFrom: { allowedDomains: {} }, ignored: [], problems: [],
     maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
+    credPreset: "standard", credHidden: [], credOpen: [],
   };
   const problem = (key, said) => { if (!out.problems.some((p) => p.key === key && p.said === said)) out.problems.push({ key, said }); };
   const ignore = (key, from, why) => { if (!out.ignored.some((p) => p.key === key && p.from === from)) out.ignored.push({ key, from, why }); };
@@ -459,6 +460,14 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
         if (k === "files") addPath("denyRead", pathOf(e.path), { key, place, kind: "read", raw: e.path }); else out.denyEnv.push(e.name);
       }
     }
+    // (credentials.preset: "standard" hides the common credential locations, "none" leaves them readable; "User or managed".
+    // Safety item 4 of 2026-12-15.)
+    if (cr.preset !== undefined) {
+      const key = "sandbox.credentials.preset";
+      if (cr.preset !== "standard" && cr.preset !== "none") problem(key, key + " is set to " + shown(cr.preset) + " in " + place + ", which is neither \"standard\" nor \"none\", so the common credential locations stay hidden.");
+      else if (scope !== "user") ignore(key, scope, USER_ONLY);
+      else { out.credPreset = cr.preset; out.sources.credPreset = scope; }
+    }
     // (The rest of masking: "only from user settings, managed settings, and the --settings flag"; "A repository can't switch it on or supply a certificate authority".)
     for (const [k, v] of [["network.tlsTerminate", at(sb, "network.tlsTerminate")], ["credentials.allowPlaintextInject", cr.allowPlaintextInject], ["credentials.awsPairs", cr.awsPairs], ["credentials.sigv4", cr.sigv4]]) {
       if (v === undefined) continue;
@@ -535,6 +544,30 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
   if (scrub) for (const [name, key] of [["autoAllow", "sandbox.autoAllowBashIfSandboxed"], ["fsDisabled", "sandbox.filesystem.disabled"], ["allowNestedUserns", "sandbox.allowNestedUserNamespaces"]]) {
     if (out[name] === true) { ignore(key, out.sources[name], "the subprocess secret scrub is on"); out[name] = false; delete out.sources[name]; }
   }
+  // CREDENTIALS HIDDEN BY DEFAULT (safety item 4 of 2026-12-15; Claude Code's sandbox-reference.md, "Credentials hidden by
+  // default", 2.1.341): sandboxed commands cannot read these unless sandbox.credentials.preset is "none" in the person's own
+  // file. A location is readable again when filesystem.allowRead lists its exact path ("To let sandboxed commands read one
+  // location again, add its exact path to filesystem.allowRead"), when the chat's folder is inside it, or when write access
+  // covers it ("A location is also readable if you start Claude Code inside it or grant write access to it, such as with
+  // filesystem.allowWrite or --add-dir"); not with the subprocess secret scrub on Linux ("The list doesn't apply ... on Linux
+  // and WSL2 if you set CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"). In ~/.ssh, known_hosts, allowed_signers and up to 100 *.pub files
+  // stay readable (`credOpen`). Claude Code's own sign-in token files have no Coder twin: the desktop app keeps its sign-in in
+  // memory, not in a file. Kept apart from denyRead (the engine joins them, coder-local-sandbox.mjs readRules), so the
+  // person's own lists stay as they wrote them.
+  if (out.credPreset === "standard" && !(scrub && platform !== "darwin" && platform !== "win32")) {
+    const h = resolve(String(home || homedir()));
+    const ssh = join(h, ".ssh");
+    const spots = [ssh, join(h, ".aws"), join(h, ".config", "gcloud"), join(h, ".azure"), join(h, ".okta"), join(h, ".vault-token"), join(h, ".terraform.d", "credentials.tfrc.json"), join(h, ".terraformrc"), join(h, ".gnupg")];
+    const inside = (p, d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/");
+    const writable = [folder, ...plainList(out.dirs), ...plainList(out.allowWrite)];
+    const opened = new Set(plainList(out.allowRead));
+    out.credHidden = spots.filter((p) => !inside(folder, p) && !writable.some((w) => inside(p, w)) && !opened.has(p));
+    if (out.credHidden.includes(ssh)) {
+      let pubs = [];
+      try { pubs = readdirSync(ssh).filter((n) => n.endsWith(".pub")).sort().slice(0, 100); } catch { pubs = []; }
+      out.credOpen = [join(ssh, "known_hosts"), join(ssh, "allowed_signers"), ...pubs.map((n) => join(ssh, n))];
+    }
+  }
   const same = (x) => (typeof x === "string" ? x : "glob:" + x.glob);
   for (const k of ["excludedCommands", "allowWrite", "denyWrite", "denyRead", "allowRead", "allowedDomains", "deniedDomains", "denyEnv", "dirs", "allowUnixSockets", "allowMachLookup"]) {
     const seen = new Set();
@@ -584,7 +617,46 @@ export const CANT_CHANGE = "Sandbox settings can't be changed here. Higher-prior
  * `choice`: { enabled?, autoAllow?, allowUnsandboxed? } (true or false each), and allowedDomains? (the whole list of allowed
  * sites this file is to hold). → { ok: true, file, gitignore } or { ok: false, said } with the file left as it was.
  */
+/**
+ * SAVES sandbox.credentials.preset IN THE PERSON'S OWN FILE (~/.coder/settings.json): "none" leaves the common credential
+ * locations readable; "standard", the default, is saved by taking the key out (an emptied `credentials` block goes with it).
+ */
+export function saveCredPreset({ home = homedir(), preset } = {}) {
+  if (preset !== "standard" && preset !== "none") return { ok: false, said: "Sandbox settings not changed: the credentials preset is \"standard\" or \"none\"." };
+  const file = join(String(home), ".coder", "settings.json");
+  const no = (why) => ({ ok: false, said: "Sandbox settings not changed: " + file + " couldn't be updated (" + why + ")." });
+  const was = readSettings(file);
+  if (was.error) return no("Invalid JSON syntax in settings file: " + was.error);
+  const j = isObj(was.json) ? was.json : {};
+  if (j.sandbox !== undefined && !isObj(j.sandbox)) return no("\"sandbox\" is not a block of settings");
+  const sb = { ...(j.sandbox || {}) };
+  if (sb.credentials !== undefined && !isObj(sb.credentials)) return no("\"sandbox.credentials\" is not a block of settings");
+  const cr = { ...(sb.credentials || {}) };
+  if (preset === "none") cr.preset = "none"; else delete cr.preset;
+  if (Object.keys(cr).length) sb.credentials = cr; else delete sb.credentials;
+  const out = { ...j }; if (Object.keys(sb).length) out.sandbox = sb; else delete out.sandbox;
+  const tmpFile = file + ".coder-" + process.pid + "-" + Date.now() + ".tmp";
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    try { accessSync(file, constants.W_OK); } catch (e) { if (e && e.code !== "ENOENT") throw e; }
+    writeFileSync(tmpFile, JSON.stringify(out, null, 2) + "\n");
+    renameSync(tmpFile, file);
+  } catch (e) {
+    try { unlinkSync(tmpFile); } catch { /* none was made */ }
+    return no(String((e && e.code) || (e && e.message) || e).slice(0, 80));
+  }
+  return { ok: true, file };
+}
 export function saveSandboxChoice({ folder, home = homedir(), choice, env = process.env, run = execFileSync } = {}) {
+  // (THE COMMON CREDENTIAL LOCATIONS, hidden or not: sandbox.credentials.preset, which counts only from the person's own
+  // file, so it is saved there, never in the folder's. Safety item 4 of 2026-12-15, the owner's follow-up.)
+  if (isObj(choice) && choice.credPreset !== undefined) {
+    const r = saveCredPreset({ home, preset: choice.credPreset });
+    if (!r.ok) return r;
+    const rest = { ...choice }; delete rest.credPreset;
+    if (!Object.keys(rest).length) return r;
+    choice = rest;
+  }
   const file = join(resolve(String(folder || ".")), ".coder", "settings.local.json");
   const no = (why, fix) => ({ ok: false, said: "Sandbox settings not changed: " + file + " couldn't be updated (" + why + "). " + fix });
   if (!isObj(choice)) return { ok: false, said: "Sandbox settings not changed: nothing to save." };

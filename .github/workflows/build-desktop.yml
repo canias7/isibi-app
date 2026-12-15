@@ -15,6 +15,8 @@ name: build desktop apps
 # AUTOMATIC UPDATES (2026-12-03): each build is version 0.1.<run number>, and the
 # release also carries what the app's updater reads: latest.yml (Windows),
 # latest-mac.yml and GoFarther-mac.zip (Mac), and the .blockmap files.
+# RELEASE NOTES (2026-12-15): publishing needs coder/desktop/release-notes/0.1.<run number>.md
+# (see the next run's number under Actions before pressing); the app shows them once after it updates.
 # SIGNING (2026-12-03; steps in coder/desktop/README.md). Each part runs only when
 # its secrets are there; without them the build is unsigned, as before.
 #   Mac:      CSC_LINK + CSC_KEY_PASSWORD ("Developer ID Application" .p12, base64)
@@ -73,6 +75,12 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: coder/desktop/package-lock.json
+      # WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15): a published version must have its notes in
+      # coder/desktop/release-notes/0.1.<run number>.md (lines starting "Fixed:" or "New:"); the build bundles that folder
+      # into the app (package.json build.files), which shows them once after it updates. Missing: the publish stops here.
+      - name: Check this version's release notes (publish only)
+        if: ${{ inputs.publish }}
+        run: node whats-new.js --check "0.1.${{ github.run_number }}"
       - name: Install the app's packages
         run: npm ci --no-audit --no-fund
       - name: Run the app's tests

@@ -94,8 +94,9 @@ test("MC3: pictures and structuredContent are kept in a local server's answer", 
 test("MC4: contentOf: structuredContent alone, the same as the text, other picture kinds, links", () => {
   assert.equal(contentOf({ content: [], structuredContent: { a: 1 } }).text, '{"a":1}');
   assert.equal(contentOf({ content: [{ type: "text", text: '{"a":1}' }], structuredContent: { a: 1 } }).text, '{"a":1}');
-  const g = contentOf({ content: [{ type: "image", mimeType: "image/gif", data: "R0lG" }, { type: "resource_link", uri: "file:///x", name: "x" }], isError: true });
-  assert.match(g.text, /a picture \(image\/gif\) not shown/);
+  // (2026-12-15: a GIF is kept, as Claude Code's; a BMP is named.)
+  const g = contentOf({ content: [{ type: "image", mimeType: "image/bmp", data: "Qk0=" }, { type: "resource_link", uri: "file:///x", name: "x" }], isError: true });
+  assert.match(g.text, /a picture \(image\/bmp\) not shown/);
   assert.match(g.text, /\[a link: file:\/\/\/x \(x\)\]/);
   assert.equal(g.isError, true);
   assert.equal(g.images, undefined);

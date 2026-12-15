@@ -20,7 +20,7 @@
 import { codeModeOn } from "./coder-codemode.mjs";
 import { applyToolChoices } from "./coder-toolchoices.mjs";
 import http from "node:http";
-import { setMcpTokensPref } from "./coder-resources.mjs";
+import { setMcpTokensPref, withLocalResources } from "./coder-resources.mjs";
 import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut, memoryFilesBase } from "./memory-files.mjs";
 import os from "node:os";
 import { spawn, spawnSync, execFile } from "node:child_process";
@@ -82,6 +82,8 @@ import { withMcpSkills } from "./coder-mcpskills.mjs";
 import { withPageSkills } from "./coder-page-skills.mjs";
 import { skillOverridesFrom, budgetFractionFrom, descCharsFrom, DESC_CHARS_DEFAULT, charBudgetOf, applySkillSettings, usageStore } from "./coder-skill-settings.mjs";
 import { withRunSkills } from "./coder-run-skills.mjs";
+import { withMoreSkills } from "./coder-more-skills.mjs";
+import { cleanTurnStyle } from "./coder-output-styles.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
 import { worktreeBindStore } from "./coder-worktree.mjs";
@@ -96,6 +98,7 @@ import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secre
 import { secretsIn } from "./coder-secretscan.mjs";
 import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
+import { chatRows } from "./coder-chatmsg.mjs";
 import { makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote } from "./coder-chatmsg.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
@@ -678,6 +681,8 @@ export function prefsIn(p) {
     ...(x.netReads === "allow" ? { netReads: "allow" } : {}),
     // (Settings: "Ask before reading files outside this chat's folders", on unless turned off; only an off is sent. 2026-12-14.)
     ...(x.outsideReadsOff === true ? { outsideReadsOff: true } : {}),
+    // (Settings: "Check edits to safety hook scripts in Auto", on unless turned off; only an off is sent. 2026-12-15.)
+    ...(x.hookScriptCheckOff === true ? { hookScriptCheckOff: true } : {}),
     // (Settings: Auto mode turned off, Claude Code's disableAutoMode.)
     autoOff: x.autoOff === true,
     // (Settings: "Messages a chat can send to other chats before waiting for you", 100 unless set; 1 to 100,000. 2026-12-14.)
@@ -1275,6 +1280,9 @@ export function chatTools(project, t) {
     mentionNote: async (text) => { const names = chatMentionsOf(text); return names.length ? chatMentionNote(names, await peers()) : ""; },
     // (ANOTHER CHAT STOPPED THIS ONE'S LAST TURN, 2026-12-14: the note for the next turn, then cleared; "" when none.)
     stopNote: () => { const m = CHAT_META.get(project); if (!m || !m.stoppedBy) return ""; const s = m.stoppedBy; delete m.stoppedBy; return stoppedByChatNote(s); },
+    // (THE SCHEDULE PAGE'S TASKS, 2026-12-15: list_scheduled_tasks, create_scheduled_task, update_scheduled_task, answered by the
+    // desktop app with this chat's folder: desktop/local.js peer "sched", scheduled.js fromChat. → { ok, text } | { error }.)
+    sched: async (op, args) => CHAT_PEER("sched", { op: String(op || ""), args: args && typeof args === "object" ? args : {} }),
     // (READ, RENAME AND STOP ANOTHER CHAT, 2026-12-14: read_chat, rename_peer_chat, stop_chat. Each → { status, ..., peer }.)
     other: async (op, { to, title = "" }) => {
       const r = resolveChat(await peers(), to);
@@ -1546,6 +1554,9 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
  */
 export function hooksForTurn(root, account, { github = false, several = false, trust = false, plugins = null } = {}) {
   const mine = hooksFrom(account && typeof account === "object" ? account : null, "settings");
+  // (MATCHERS THAT ARE WRONG, said in the chat once, with where they are: safety item 5 of 2026-12-15, Claude Code's "lists the
+  // entry as an invalid setting when you start an interactive session". `problems` on the list returned.)
+  const said = mine.matcherProblems.map((t) => "your hooks in Settings: " + t);
   // (THE OWNER'S INSTALLED PLUGINS' HOOKS, Claude Code's "Plugin hooks run from the moment the plugin loads": they join the
   // owner's own, each marked with its plugin; disableAllHooks turns them off with the rest. 2026-11-23, src/coder-plugins.mjs.)
   for (const p of Array.isArray(plugins) ? plugins.slice(0, 30) : []) {
@@ -1553,7 +1564,9 @@ export function hooksForTurn(root, account, { github = false, several = false, t
     // (A marketplace plugin's hooks get its folder, its data folder and its options: CLAUDE_PLUGIN_ROOT, CLAUDE_PLUGIN_DATA and
     // CLAUDE_PLUGIN_OPTION_<KEY>, as Claude Code's plugins reference gives them. 2026-11-28.)
     const where = pluginPathOk(p.root) && pluginPathOk(p.data) ? { pluginRoot: p.root, pluginData: p.data, ...(p.options && typeof p.options === "object" && !Array.isArray(p.options) ? { pluginOptions: p.options } : {}) } : {};
-    for (const h of hooksFrom({ hooks: p.hooks }, "plugin").list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...where });
+    const pr = hooksFrom({ hooks: p.hooks }, "plugin");
+    for (const t of pr.matcherProblems) said.push("the plugin " + p.plugin.slice(0, 64) + "'s hooks: " + t);
+    for (const h of pr.list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...where });
   }
   const repo = { list: [], disabled: false, httpUrls: null, httpEnvVars: null };
   const offIn = {}; // each file's own disableAllHooks, when it sets one
@@ -1572,6 +1585,7 @@ export function hooksForTurn(root, account, { github = false, several = false, t
         readSync(fd, buf, 0, st.size, 0);
         const j = JSON.parse(buf.toString("utf8"));
         const r = hooksFrom(j, "project");
+        for (const t of r.matcherProblems) said.push(".coder/" + f + ": " + t);
         repo.list.push(...r.list);
         if (j && typeof j === "object" && typeof j.disableAllHooks === "boolean") offIn[f] = j.disableAllHooks;
         if (r.httpUrls) repo.httpUrls = [...(repo.httpUrls || []), ...r.httpUrls];
@@ -1582,15 +1596,19 @@ export function hooksForTurn(root, account, { github = false, several = false, t
   const mineOff = account && typeof account === "object" && typeof account.disableAllHooks === "boolean" ? account.disableAllHooks : null;
   const repoOff = "settings.local.json" in offIn ? offIn["settings.local.json"] : "settings.json" in offIn ? offIn["settings.json"] : null;
   const off = trust === true ? (repoOff !== null ? repoOff : mineOff === true) : mineOff === true;
-  if (off) return [];
+  if (off) return withProblems([], []);
   // (Not trusted, and the repository turns hooks off: only its own go.)
   if (trust !== true && repoOff === true) repo.list.length = 0;
   // THE HTTP HOOK ALLOWLISTS (Claude Code: "Arrays merge across settings files"; unset: any address, each hook's own
   // allowedEnvVars), on each HTTP hook.
   const merge = (a, b) => (a || b ? [...new Set([...(a || []), ...(b || [])])] : null);
   const urls = merge(mine.httpUrls, repo.httpUrls), vars = merge(mine.httpEnvVars, repo.httpEnvVars);
-  return [...mine.list, ...repo.list].map((h) => (h.type === "http" ? { ...h, ...(urls ? { urlsAllowed: urls } : {}), ...(vars ? { envAllowed: vars } : {}) } : h));
+  return withProblems([...mine.list, ...repo.list].map((h) => (h.type === "http" ? { ...h, ...(urls ? { urlsAllowed: urls } : {}), ...(vars ? { envAllowed: vars } : {}) } : h)), said.slice(0, 20));
 }
+/** A list of hooks with its wrong matchers' sentences as `problems` (not enumerable: the list stays a plain list of hooks). */
+const withProblems = (list, problems) => Object.defineProperty(list, "problems", { value: problems, enumerable: false });
+/** What a chat was last told of its hooks' wrong matchers (said again only when that changes). */
+const HOOK_PROBLEMS_SAID = new Map();
 /**
  * A REPOSITORY'S OWN SETTINGS FILES, as Claude Code's project settings (.claude/settings.json, then .claude/settings.local.json):
  * read as plain files inside the project, never through a link, at most 1 MB each, as the hooks are (hooksForTurn): [{ file, json }].
@@ -2030,13 +2048,13 @@ export function repoSettings(root, { trust = false, github = false, several = fa
 /** Claude Code's warning for what waits for trust ("Ignoring 2 permissions.allow entries from .claude/settings.json: this workspace has not been trusted. …"), with Coder's way to trust. */
 /**
  * THE CHAT'S SKILLS WITH ITS SKILL SETTINGS (coder-skill-settings.mjs, 2026-12-03): the bundled /run, /verify and
- * /run-skill-generator added; then disableBundledSkills (or CODER_DISABLE_BUNDLED_SKILLS=1) and skillOverrides applied.
+ * /run-skill-generator added (and /fewer-permission-prompts, /update-config, /debug and /dataviz, coder-more-skills.mjs, 2026-12-15); then disableBundledSkills (or CODER_DISABLE_BUNDLED_SKILLS=1) and skillOverrides applied.
  */
 /** Whether the bundled skills (and with them the built-in workflows, batch 8 WR1) are off. */
 export const bundledOffFor = (vars, repoSet) => (repoSet && repoSet.bundledOff === true) || /^(1|true|yes|on)$/i.test(String((vars && vars.CODER_DISABLE_BUNDLED_SKILLS) || "").trim());
 export function withSkillSettings(list, repoSet = {}, vars = {}) {
   const off = bundledOffFor(vars, repoSet);
-  return applySkillSettings(withRunSkills(list), { overrides: (repoSet && repoSet.skillOverrides) || null, bundledOff: off });
+  return applySkillSettings(withMoreSkills(withRunSkills(list)), { overrides: (repoSet && repoSet.skillOverrides) || null, bundledOff: off });
 }
 /** The owner's rules with the repository's (repoSettings) after them: deny, ask, and allow once trusted. */
 export function withRepoRules(rules, repoSet) {
@@ -2892,7 +2910,7 @@ export function sandboxNote(plan, cfg, { folder = "", ps = false } = {}) {
     ? "Running outside the sandbox is turned off by the owner (strict sandbox mode): the bash tool's dangerouslyDisableSandbox input is ignored, and every command stays inside. When a command fails because of the sandbox, say what was blocked and tell the owner they can change what is allowed with /sandbox; do not look for a way around it."
     : "Always run commands inside the sandbox first. Set the bash tool's dangerouslyDisableSandbox to true only when the owner asks you to run something outside the sandbox, or when a command has just failed and its result shows the sandbox caused it: \"Operation not permitted\" or \"Read-only file system\" on a path outside the folders above, a site named as blocked, \"Could not resolve host\", or a refused socket. A command can fail for many other reasons (a missing file, wrong arguments, a network that is down): those are not a reason to leave the sandbox. When the sandbox did cause it, run the same command again with dangerouslyDisableSandbox: true and say in a few words what was blocked; the owner may be asked to approve it, and they can change what is allowed with /sandbox. Decide for each command on its own: one run outside the sandbox does not mean the next one should be.");
   L.push("Do not suggest adding private places such as ~/.ssh, shell startup files or files that hold passwords and keys to what the sandbox allows.");
-  if (plan.mode === "auto") L.push("The owner also chose to let sandboxed commands run without a card. A command that runs outside the sandbox, one in Plan mode, and one a permission rule names still ask as usual.");
+  if (plan.mode === "auto") L.push("The owner also chose to let sandboxed commands run without a card. A command that runs outside the sandbox, one in Plan or Auto mode, and one a permission rule names still go through the usual checks.");
   return L.join(" ");
 }
 /** A site as the sandbox's lists name it: lower case, no brackets, no trailing dot. */
@@ -7658,6 +7676,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const connectors = lm ? connectorTools(lm.tools()) : via ? connectorTools(body.connectors) : [];
     // (With the chat's working folders, a server's roots: Claude Code's roots/list. Round 5. Gloopy's calls as before.)
     const mcpCall = !connectors.length ? null : lm ? (name, args, o) => lm.call(name, args, o) : connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots });
+    // (A LOCAL CHAT'S OWN SERVERS' ROOTS, 2026-12-15: the chat's working folders, the project's first and the added ones after,
+    // are what roots/list answers; when they change, each server is told, notifications/roots/list_changed.)
+    const rootsToLm = () => { if (lm && typeof lm.setRoots === "function") { try { lm.setRoots([...workRoots]); } catch { /* as they were */ } } };
+    rootsToLm();
+    // (A local chat's own servers' resources, with the account's: list_mcp_resources and read_mcp_resource. 2026-12-15.)
+    const lmResources = lm && typeof lm.resources === "function" ? lm : null;
     t.timing.ready = Date.now();
     setPhase(t, "ready");
     if (t.cold) t.events.push(startupEvent(t.timing));
@@ -7665,6 +7689,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       t.timing.began = Date.now();
       const { notices, lost, stalls } = backgroundNews();
       const turnHooks = hooksForTurn(cfgDir, body.hooks, { github: body.github === true, several: extraRepos(body).length > 0, trust: !!(body.rules && body.rules.trust === true), plugins: body.pluginHooks });
+      { const ps = Array.isArray(turnHooks.problems) ? turnHooks.problems : [], key = ps.join("\n"); if (key && HOOK_PROBLEMS_SAID.get(project) !== key) t.events.push({ at: Date.now(), type: "note", warn: true, text: "Hook settings that are not valid: " + ps.join("; ") + "." }); if (key || HOOK_PROBLEMS_SAID.has(project)) HOOK_PROBLEMS_SAID.set(project, key); }
       // (The job's first look at the hooks is these, so a settings file Coder edits mid-job is a change: its ConfigChange hooks run
       // and the new hooks apply. 2026-11-27, the live test: the first edit was taken as the first look, and nothing fired.)
       t.hooksNext = turnHooks;
@@ -7696,7 +7721,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // credential (coder-local.mjs localVia; the Worker's handleLocalEnv). It was never given, as `via` is a cloud job's pass,
         // so publishing a page, a page's data and comments, a connector's resources and the plugin list all answered
         // "Coder's server could not be reached" without a request leaving the computer.)
-        ...(via ? { envApi: envCaller(via) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: localServer } : {}),
+        ...(via ? { envApi: envCaller(via) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: lmResources ? withLocalResources(localServer, lmResources) : localServer } : {}),
         // PUSH NOW (push_branch, pull_request: pushMidTurn), never for a read-only chat (its work stays here).
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.
         // (Not in a local chat: there the person's own git makes and removes worktrees, by the commands' own scripts. 2026-12-03.)
@@ -7813,11 +7838,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // starts, stopped when it ends; coder-agentmcp.mjs speaks MCP over its stdin and stdout). Run as the AI's commands run:
         // inside the chat's admin sandbox as dev when there is one, else in the room as the AI's user; never without the
         // sandbox when it is down. -> a child process with piped stdin and stdout, or null.
+        // A LOCAL CHAT'S HELPER'S OWN SERVERS AND CONNECTORS THAT CONNECT MID-MESSAGE (2026-12-15): a helper's inline server is
+        // connected as the chat's own are (local-mcp.mjs connectInlineServer), and the chat's connector tools are looked at again
+        // before each request of the turn, so one that connected meanwhile is offered at once (coder-agent.mjs lateConnectors).
+        ...(lm && typeof lm.connectInlineServer === "function" ? { agentMcpConnect: (n, c) => lm.connectInlineServer(n, c) } : {}),
+        ...(lm ? { connectorsNow: () => lm.tools() } : {}),
         spawnStdio: ({ command: line, env: extra = {} }) => {
           if (t.boxDown || typeof line !== "string" || !line) return null;
           const pre = commandBase(home, dir);
           const env = { ...pre, ...(net.limited ? proxyEnv : {}), ...(extra || {}), PATH: pre.PATH, HOME: pre.HOME, ...(t.box ? { CODER_SANDBOX: "1" } : {}) };
-          const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "ignore"] };
+          // (Its error output piped and read, coder-agentmcp.mjs connectStdio: said when it fails to start. 2026-12-15.)
+          const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "pipe"] };
           // (A local chat's: as the person, on their computer, with no other user to run as. 2026-12-02.)
           // (On Windows: Git Bash when it was found, else cmd, which is always there. 2026-12-05.)
           if (LOCAL && WIN) return t.direct ? spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "\"" + line + "\""], { ...o, detached: false, windowsHide: true, windowsVerbatimArguments: true }) : spawn(t.shell || "bash", ["-c", "exec " + line], { ...o, detached: false, windowsHide: true });
@@ -7844,7 +7875,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
         exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
-          if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) workRoots.push(rp); }
+          if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) { workRoots.push(rp); rootsToLm(); } }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
           // and the owner's hooks still run, as Claude Code's hooks run outside its sandbox.
           if (t.boxDown && !tool && !hook) return { code: -1, notStarted: true, output: boxDownTold(t.boxDown) };
@@ -8127,6 +8158,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const got = await extraDirsOf(paths, home || DEV_HOME, { seen: t.seen });
           const dirs = got.filter((d) => !workRoots.includes(d));
           for (const d of dirs) { workRoots.push(d); addDirs.push(d); otherRoots.push(d); }
+          if (dirs.length) rootsToLm();
           return { dirs, missing: got.missing };
         },
         removeWorkdirs: async (paths) => {
@@ -8141,6 +8173,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             for (const l of [workRoots, otherRoots, repoOnlyDirs]) { const j = l.indexOf(d); if (j >= 0) l.splice(j, 1); }
             dirs.push(d);
           }
+          if (dirs.length) rootsToLm();
           return { dirs, kept };
         },
         // CODER'S OWN FOLDERS A READ MAY REACH under the read block (a background command's log, a long output's file).
@@ -8347,7 +8380,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return { status: "error", messages, crashed: true, summary: why };
       };
       const earlierBox = gloopy ? null : { list: readEarlier(earlierFileOf(memRoot, project), project), agents: null };
-      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { earlier: earlierBox, notices, helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), ...(LOCAL ? { compactVars: compactVarsLocal(rawVars) } : {}), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: PREFS.denyInstead === true || homeSw.denyInstead, netReadsOk: PREFS.netReads === "allow", outsideReadsAsk: PREFS.outsideReadsOff !== true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", codeMode: !gloopy && !!LOCAL && codeModeOn(ownerRaw, PREFS), fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, modePicked: body.modePicked === true, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, psInfo: psOn ? { edition: (plan && t.psExe && t.psExe.edition) || "core", exe: plan && t.psExe && !t.psDirect ? String(t.psExe.path) : "", direct: !!t.direct, primary: !!(plan && plan.primary === "powershell"), bashOff: !!(plan && !plan.tools.bash), cmdRmOff: !!(LOCAL_LAUNCH && LOCAL_ENV && ["CODER_DISABLE_POWERSHELL_CMD_RM_DENY", "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY"].some((n) => LOCAL_LAUNCH.has(n) && varOn(LOCAL_ENV[n]))), defaultShell: !!t.direct } : null, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: ownReadBlock || repoSet.blockReads, writeBlock: ownWriteBlock || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsLeftOut: Array.isArray(body.connectorsLeftOut) ? body.connectorsLeftOut.filter((x) => x && typeof x.name === "string" && typeof x.tool === "string").slice(0, 20) : [], connectorsWithResources: Array.isArray(body.connectorsWithResources) ? body.connectorsWithResources.map(String).slice(0, 20) : null, connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: !varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && ((body.schedule && typeof body.schedule === "object") || LOCAL) ? { ...(body.schedule && typeof body.schedule === "object" ? body.schedule : {}), keepalive: loopKeepaliveOn(rawVars), ...(LOCAL && cronOffOn(rawVars) ? { off: true } : {}) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, planClear: LOCAL && !gloopy ? planClearSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null, local: LOCAL && !gloopy ? { folder: LOCAL.folder, home: LOCAL.home, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, ...(plan ? { noBash: !plan.tools.bash, psPrimary: plan.primary === "powershell", shellError: t.shellError || "" } : {}), ...(process.env.CODER_GIT_BUNDLED === "1" ? { gitBundled: true } : {}), git: gitAbove(dir), noGitSteps: gitOff, credit } : null, reviewLevel: !gloopy && typeof body.reviewLevel === "string" ? body.reviewLevel.slice(0, 10) : "", reviewMd: !gloopy && (body.reviewMd === "all" || body.reviewMd === "root") ? body.reviewMd : "", goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet), local: !!LOCAL }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET), descChars: skillDescCharsFor(repoSet, LOCAL && !gloopy ? body.userSettings : null, PREFS), failedPlugins: Array.isArray(body.failedPlugins) ? body.failedPlugins.filter((x) => x && typeof x.plugin === "string").slice(0, 20).map((x) => ({ plugin: x.plugin.slice(0, 100), why: String(x.why || "").slice(0, 200) })) : [] }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), bundledOff: bundledOffFor(rawVars, repoSet), feedbackOff: !gloopy && body.feedbackOff === true, workflowSize: repoSet.workflowSize || "", personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
+      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { earlier: earlierBox, notices, helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), ...(LOCAL ? { compactVars: compactVarsLocal(rawVars) } : {}), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: PREFS.denyInstead === true || homeSw.denyInstead, netReadsOk: PREFS.netReads === "allow", outsideReadsAsk: PREFS.outsideReadsOff !== true, hookScriptCheck: PREFS.hookScriptCheckOff !== true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", codeMode: !gloopy && !!LOCAL && codeModeOn(ownerRaw, PREFS), fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, modePicked: body.modePicked === true, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, psInfo: psOn ? { edition: (plan && t.psExe && t.psExe.edition) || "core", exe: plan && t.psExe && !t.psDirect ? String(t.psExe.path) : "", direct: !!t.direct, primary: !!(plan && plan.primary === "powershell"), bashOff: !!(plan && !plan.tools.bash), cmdRmOff: !!(LOCAL_LAUNCH && LOCAL_ENV && ["CODER_DISABLE_POWERSHELL_CMD_RM_DENY", "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY"].some((n) => LOCAL_LAUNCH.has(n) && varOn(LOCAL_ENV[n]))), defaultShell: !!t.direct } : null, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: ownReadBlock || repoSet.blockReads, writeBlock: ownWriteBlock || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsLeftOut: Array.isArray(body.connectorsLeftOut) ? body.connectorsLeftOut.filter((x) => x && typeof x.name === "string" && typeof x.tool === "string").slice(0, 20) : [], connectorsWithResources: Array.isArray(body.connectorsWithResources) ? body.connectorsWithResources.map(String).slice(0, 20) : null, connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: !varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && ((body.schedule && typeof body.schedule === "object") || LOCAL) ? { ...(body.schedule && typeof body.schedule === "object" ? body.schedule : {}), keepalive: loopKeepaliveOn(rawVars), ...(LOCAL && cronOffOn(rawVars) ? { off: true } : {}) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, planClear: LOCAL && !gloopy ? planClearSetting({ home: LOCAL.home, folder: LOCAL.folder }) : null, local: LOCAL && !gloopy ? { folder: LOCAL.folder, home: LOCAL.home, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, ...(plan ? { noBash: !plan.tools.bash, psPrimary: plan.primary === "powershell", shellError: t.shellError || "" } : {}), ...(process.env.CODER_GIT_BUNDLED === "1" ? { gitBundled: true } : {}), git: gitAbove(dir), noGitSteps: gitOff, credit } : null, reviewLevel: !gloopy && typeof body.reviewLevel === "string" ? body.reviewLevel.slice(0, 10) : "", reviewMd: !gloopy && (body.reviewMd === "all" || body.reviewMd === "root") ? body.reviewMd : "", goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, outputStyle: gloopy || body.github === true ? null : cleanTurnStyle(body.outputStyle), cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet), local: !!LOCAL }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET), descChars: skillDescCharsFor(repoSet, LOCAL && !gloopy ? body.userSettings : null, PREFS), failedPlugins: Array.isArray(body.failedPlugins) ? body.failedPlugins.filter((x) => x && typeof x.plugin === "string").slice(0, 20).map((x) => ({ plugin: x.plugin.slice(0, 100), why: String(x.why || "").slice(0, 200) })) : [] }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), bundledOff: bundledOffFor(rawVars, repoSet), feedbackOff: !gloopy && body.feedbackOff === true, workflowSize: repoSet.workflowSize || "", personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
         // (Its job is over: a connector's question still waiting closes, coder-elicit.mjs.)
         // (A BACKGROUND HELPER'S CARD STILL OPEN WHEN CODER ANSWERS keeps the turn open until it is answered: live test
         // 2026-12-01, two helpers' Bash cards ended "No answer" ~9 s in, when the reply ended, the owner still answering.
@@ -8605,6 +8638,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (was === sig) return send(200, { ok: true, applied: true, same: true });
         t.events.push({ at: Date.now(), type: "note", text: envChangeText(was, sig, nn, list.length) });
         return send(200, { ok: true, applied: true });
+      }
+      // /list-agents AND /peers (2026-12-15; the reference's "List the subagents, agent team teammates, and other Claude Code
+      // sessions Claude can message, with the name to use for each"; "The first line, when present, is this session's own
+      // name"): this chat's own name and ref and the owner's other open chats on this computer, in list_agents' rows
+      // (chatRows); the page adds this chat's helpers. Asked as /state?agents=1, which every installed desktop app passes on.
+      if (url.pathname === "/state" && url.searchParams.get("agents") === "1") {
+        const m = CHAT_META.get(project) || {};
+        const tools = chatTools(project, t);
+        let peers = [];
+        try { peers = tools ? (await tools.list()) || [] : []; } catch { peers = []; }
+        return send(200, { ok: true, self: selfLine({ name: m.name || "", ref: chatRef(project) }), chats: chatRows(peers), peersOn: !!tools });
       }
       if (url.pathname === "/state") {
         const background = bgRowsOf(project);
