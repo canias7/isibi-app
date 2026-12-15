@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Four more fixes from testing the desktop app
+
+Found while trying the desktop app live today. Fixed on the branch `helper-livefix2-1215`; not deployed, not merged.
+
+- **ultrathink on the new-chat screen:** in a chat's message box the word shows in rainbow letters, but in the "What do
+  you want to work on?" box it showed plain. It now shows in rainbow letters there too, on top of the box's own letters
+  (same size and place). That first message then runs at Extra high, as it does in a chat.
+- **/btw:** "/btw what is the capital of France?" got "Not in the conversation.", because Coder was told to answer only
+  from the chat. Claude Code's side question has no tools but answers with what it already knows, so Coder now does the
+  same: it answers from the chat and from its own general knowledge, in one short reply, and only says it doesn't know
+  when it doesn't. Still no tools, and still not added to the chat.
+- **Scheduled tasks made from a chat:** the card said "Cron 0 10 * * 1-5" and the Schedule page said "Custom: 0 9 * *
+  1-5 (your local time)". Both now use the Schedule page's own words, like "Weekdays at 9:00 AM", "Every day at 7:30
+  AM", "Every hour at :15" or "Every Friday at 4:00 PM". Only a schedule those choices can't say (for example every 30
+  minutes) still shows "Custom: …". The card's instructions are now cut at the end of a word with "…" (they ended
+  mid-word, "…and its si"). Claude Code's docs say nothing about the card showing more, so it is a clean cut.
+- **/btw, Fork to a helper:** your message in the chat showed the whole note Coder sends to the helper ("(This
+  continues a side question asked with /btw …)"), as if you had typed it. It now shows only "/subtask <your question>";
+  the helper still gets the whole note. (Claude Code shows no message at all: the fork only appears in its helpers
+  panel. Ours keeps the one-line message.)
+- Tests: `coder/test/livefix2-1215.test.mjs` (LF1 to LF4, three of them in the browser); one older test updated for the
+  card's new words. Screenshots taken at desktop size.
+
 ## 2026-12-15: Five small fixes from testing the desktop app
 
 Found while trying the desktop app live today. Fixed on the branch `helper-livefix-1215`; not deployed, not merged.

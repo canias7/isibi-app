@@ -69,10 +69,22 @@ export const UPDATE_SCHEDULED_TASK_TOOL = Object.freeze({ type: "function", func
 export const SCHED_TASK_TOOLS = Object.freeze([LIST_SCHEDULED_TASKS_TOOL, CREATE_SCHEDULED_TASK_TOOL, UPDATE_SCHEDULED_TASK_TOOL]);
 
 const oneLine = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+/**
+ * One line cut at a word, with "…" (live fix 2026-12-15: the card's instructions ended mid-word, "…and its si"). A word longer
+ * than the room left is cut where the room ends. The reference's docs say nothing of the card showing more, so it is a clean cut.
+ */
+export function clipWords(v, n) {
+  const t = String(v ?? "").replace(/\s+/g, " ").trim();
+  if (t.length <= n) return t;
+  let cut = t.slice(0, n - 1);
+  const sp = cut.lastIndexOf(" ");
+  if (t[n - 1] !== " " && sp >= Math.floor(n * 0.6)) cut = cut.slice(0, sp);
+  return cut.replace(/[\s,;:.\-–—]+$/, "") + "…";
+}
 /** The Tools page Ask card's line, in plain words. */
 export const SCHED_TASK_ASK_WHAT = Object.freeze({
   list_scheduled_tasks: () => "See your scheduled tasks",
-  create_scheduled_task: (a) => "Create the scheduled task “" + oneLine(a.taskId, 60) + "”" + (oneLine(a.fireAt, 40) ? ", once at " + oneLine(a.fireAt, 40) : oneLine(a.cronExpression, 60) ? ", on " + oneLine(a.cronExpression, 60) : ", run by hand") + (oneLine(a.prompt, 120) ? ": " + oneLine(a.prompt, 120) : "") + " · mode: " + (SCHED_MODE_NAME[schedTaskMode(a.mode)] || "Manual"),
+  create_scheduled_task: (a) => "Create the scheduled task “" + oneLine(a.taskId, 60) + "”" + (oneLine(a.fireAt, 40) ? ", once at " + oneLine(a.fireAt, 40) : oneLine(a.cronExpression, 60) ? ", on " + oneLine(a.cronExpression, 60) : ", run by hand") + (oneLine(a.prompt, 120) ? ": " + clipWords(a.prompt, 120) : "") + " · mode: " + (SCHED_MODE_NAME[schedTaskMode(a.mode)] || "Manual"),
   update_scheduled_task: (a) => (a.enabled === false && Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled").length === 0 ? "Pause" : a.enabled === true && Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled").length === 0 ? "Resume" : "Change") + " the scheduled task “" + oneLine(a.taskId, 60) + "”",
 });
 /** The step's verb in the chat. */

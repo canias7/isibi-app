@@ -1115,6 +1115,21 @@
   const lscCacheAll = (list) => { for (const t of Array.isArray(list) ? list : []) if (t && t.name) lscAllowedSet(t.name, t.allowed); };
   const lscEffortOf = (t) => { const e = (t && typeof t.effort === 'string' && t.effort) || (t && t.name ? devGet(SCHED_EFFORT_KEY + t.name) : ''); return EFFORT_NAME[e] ? e : ''; };
   const lscTime = (hm) => { const [h, m] = String(hm || '09:00').split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  // A CRON THE PAGE'S OWN CHOICES CAN SAY (live fix 2026-12-15: a task Coder made from a chat showed "Custom: 0 9 * * 1-5 (your
+  // local time)" where one made here shows "Weekdays at 9:00 AM"). A cron that is Hourly, Daily, Weekdays or Weekly reads as
+  // that choice, in this computer's clock style; anything else stays "Custom: <cron>". -> the schedule it equals, or null.
+  function lscCronKind(cron) {
+    const f = String(cron || '').trim().split(/\s+/);
+    if (f.length !== 5 || !/^\d{1,2}$/.test(f[0]) || +f[0] > 59 || f[2] !== '*' || f[3] !== '*') return null;
+    const min = +f[0];
+    if (f[1] === '*' && f[4] === '*') return { kind: 'hourly', minute: min };
+    if (!/^\d{1,2}$/.test(f[1]) || +f[1] > 23) return null;
+    const time = String(+f[1]).padStart(2, '0') + ':' + String(min).padStart(2, '0');
+    if (f[4] === '*') return { kind: 'daily', time };
+    if (f[4] === '1-5' || f[4] === '1,2,3,4,5') return { kind: 'weekdays', time };
+    if (/^[0-7]$/.test(f[4])) return { kind: 'weekly', day: +f[4] % 7, time };
+    return null;
+  }
   function lscWhen(s) {
     if (!s) return '';
     if (s.kind === 'hourly') return 'Every hour' + (s.minute ? ' at :' + String(s.minute).padStart(2, '0') : '');
@@ -1122,7 +1137,7 @@
     if (s.kind === 'weekdays') return 'Weekdays at ' + lscTime(s.time);
     if (s.kind === 'weekly') return 'Every ' + LSC_DAYS[s.day] + ' at ' + lscTime(s.time);
     if (s.kind === 'manual') return 'Manual: only when you click Run now';
-    if (s.kind === 'custom') return 'Custom: ' + s.cron + ' (your local time)';
+    if (s.kind === 'custom') { const w = lscCronKind(s.cron); return w ? lscWhen(w) : 'Custom: ' + s.cron + ' (your local time)'; }
     if (s.kind === 'once') return 'Once, ' + scAt(s.at);
     if (s.kind === 'github') return 'On GitHub: ' + (s.events || []).map((e) => ((SC_EVENTS.find((x) => x[0] === e) || [e, e])[1]).toLowerCase()).join(', ') + ' in ' + s.repo;
     return '';
@@ -8731,12 +8746,20 @@
   // the button and the f key start a background fork of this chat, as /subtask does, its task the side question with its
   // answer. While Coder works it starts at once too, beside the running turn (2026-12-15: the runner's /forknow); a desktop app
   // too old for that, or a turn that ended meanwhile, falls back to the queue or a turn of its own.
-  const BTW_FORK_NOTE = 'This continues a side question asked with /btw. Its answer, given from the conversation without tools, was:';
+  const BTW_FORK_NOTE = 'This continues a side question asked with /btw. Its answer, given without tools, was:';
   const btwForkTask = (b) => String(b.q || '').trim() + '\n\n(' + BTW_FORK_NOTE + '\n' + String(b.a || '').trim() + '\nContinue from here with full tool access.)';
+  // (ONLY WHAT YOU ASKED IN YOUR BUBBLE, live fix 2026-12-15: the chat showed the whole note, "(This continues a side question
+  // …)", as if you had typed it. The helper still gets all of it; the chat shows "/subtask <your question>". The reference
+  // shows no message at all: the fork only appears in its panel below the prompt. Kept by the text sent, so a fork that
+  // waits in the queue shows the same when it goes out.)
+  const BTW_SHOWN = new Map();
+  const btwShownOf = (text) => (typeof text === 'string' && BTW_SHOWN.has(text) ? BTW_SHOWN.get(text) : '');
   async function btwFork() {
     const b = S.btw, p = S.project;
     if (!b || b.busy || b.err || !b.a || !p || b.id !== p.id || b.scope) return;
     const task = btwForkTask(b), text = '/subtask ' + task;
+    const shown = '/subtask ' + String(b.q || '').trim();
+    BTW_SHOWN.set(text, shown); if (BTW_SHOWN.size > 20) BTW_SHOWN.delete(BTW_SHOWN.keys().next().value);
     S.btw = null;
     if (p.where === 'local') {
       if (S.running) {
@@ -8748,7 +8771,7 @@
         if (S.project && S.project.id === p.id && S.running) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, solo: true }]; note('/btw · The helper starts when Coder’s current turn ends.'); return; }
       }
       if (!S.project || S.project.id !== p.id) return;
-      localSend(text, { typed: true });
+      localSend(text, { typed: true, shown });
       return;
     }
     send(text);
@@ -9861,8 +9884,12 @@
     // (A NEW SCHEDULED TASK'S CARD, 2026-12-15: the task's name in the line, then when it runs and what it does; it read
     // "Coder asks <its instructions>". Its mode is the row of buttons under it, which the owner may change, so not here too.)
     if (e.tool === 'create_scheduled_task') {
-      const m = /^Create the scheduled task “([^”]*)”, ([^:]*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || ''));
-      if (m) return { icon: PL_ICON.tool, verb: 'Create the scheduled task', obj: m[1], detail: [m[2] === 'run by hand' ? 'Runs when you click Run now' : m[2].replace(/^on /, 'Cron '), m[3] || '', why].filter(Boolean), stack: true };
+      // (WHEN IT RUNS IN THE SCHEDULE PAGE'S WORDS, live fix 2026-12-15: it read "Cron 0 10 * * 1-5"; now "Weekdays at 10:00 AM",
+      // "Custom: <cron> (your local time)" only for one the page's choices can't say. lscWhen. A time with ":" in it, a one-off
+      // run's, is read whole.)
+      const m = /^Create the scheduled task “([^”]*)”, ((?:[^:]|:(?! ))*?)(?:: ([\s\S]*?))?(?: · mode: (?:Manual|Plan|Auto))?$/.exec(String(e.what || ''));
+      const once = m && /^once at (.+)$/.exec(m[2]), onceAt = once ? Date.parse(once[1]) : NaN;
+      if (m) return { icon: PL_ICON.tool, verb: 'Create the scheduled task', obj: m[1], detail: [m[2] === 'run by hand' ? 'Runs when you click Run now' : /^on /.test(m[2]) ? lscWhen({ kind: 'custom', cron: m[2].slice(3) }) : once && Number.isFinite(onceAt) ? 'Once, ' + scAt(onceAt) : m[2], m[3] || '', why].filter(Boolean), stack: true };
     }
     // (A new scheduled task's card: its mode is the row of buttons under it, which the owner may change, so not in the line too.)
     const w = String(e.what || '').replace(e.schedMode ? / · mode: (Manual|Plan|Auto)$/ : /$^/, ''), k = w.indexOf(': ');
@@ -11153,6 +11180,14 @@
     }
     return out;
   }
+  // (The layer's painter, for a chat's box and the new-chat screen's: live fix 2026-12-15, the new-chat box showed the word
+  // plain. Its first message goes out as any chat's, so that turn runs at Extra high too. The layer takes the box's own font
+  // and padding, as the new-chat box's letters are bigger.)
+  function utBind(input, ut) {
+    if (!input || !ut) return;
+    const utPaint = () => { const v = input.value, sp = GLOOPY ? [] : ultrathinkSpans(v); if (!sp.length) { ut.innerHTML = ''; ut.hidden = true; return; } ut.hidden = false; const cs = getComputedStyle(input); ut.style.font = cs.font; ut.style.padding = cs.padding; ut.style.letterSpacing = cs.letterSpacing; ut.style.textAlign = cs.textAlign; ut.style.top = input.offsetTop + 'px'; ut.style.left = input.offsetLeft + 'px'; ut.style.width = input.clientWidth + 'px'; ut.style.height = input.clientHeight + 'px'; let h = '', at = 0; for (const [a, b] of sp) { h += esc(v.slice(at, a)) + '<b class="cd-ut">' + esc(v.slice(a, b)) + '</b>'; at = b; } ut.innerHTML = h + esc(v.slice(at)) + '\n'; ut.scrollTop = input.scrollTop; };
+    input.addEventListener('input', utPaint); input.addEventListener('scroll', utPaint); utPaint();
+  }
   function composerHTML() {
     // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
@@ -11536,6 +11571,7 @@
       '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' + boxAttHTML() +
         // (ATTACHMENTS HERE TOO, the owner's approved flow video, 2026-12-12, as in a chat: the + for files and pictures, their
         // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
+        '<div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" title="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +
@@ -12146,7 +12182,7 @@
     if (ltOn(id)) { if (S.running) return; const left = localQueueLeft(id); if (left) localSend(left, { auto: true, typed: true }); return; }
     const got = localQueueTake(id);
     if (!got.text) return;
-    const ok = await ltBgTurn(id, { text: got.text, typed: true }).catch(() => false);
+    const ok = await ltBgTurn(id, { text: got.text, typed: true, ...(btwShownOf(got.text) ? { shown: btwShownOf(got.text) } : {}) }).catch(() => false);
     if (ok) return;
     S.localQ = [...got.items, ...(S.localQ || [])];
     // (Opened meanwhile: it goes out there.)
@@ -12618,6 +12654,8 @@
   }
   async function localSend(text, opts) {
     const p = S.project;
+    // (/btw's fork going out from the queue: its bubble shows only the question, btwShownOf.)
+    if (!(opts && typeof opts.shown === 'string' && opts.shown) && btwShownOf(text)) opts = { ...(opts || {}), shown: btwShownOf(text) };
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
     // ITS PICTURES AND FILES GO WITH IT (2026-12-04; a local message carried text only, so a pasted picture stayed in the box
     // and was never sent): the pictures as Coder sees them, the files for its runner to save on this computer. Not with a
@@ -15763,6 +15801,7 @@
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); }
     });
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
+    { const i = S.root.querySelector('#cdNlIn'); if (i) utBind(i, i.parentNode.querySelector('.cd-in-ut')); }
     // (A picture or a long paste in the new-chat box, as in a chat's: a picture chip, or a "Pasted text" chip. 2026-12-12.)
     on('#cdNlIn', 'paste', (e) => {
       const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); return; }
@@ -16607,8 +16646,7 @@
       });
       // @file TAGS, grey behind the words (a copy of the text under the box, with each @mention marked).
       { const hl = input.parentNode && input.parentNode.querySelector('.cd-in-hl'), ut = input.parentNode && input.parentNode.querySelector('.cd-in-ut');
-        const utPaint = () => { if (!ut) return; const v = input.value, sp = GLOOPY ? [] : ultrathinkSpans(v); if (!sp.length) { ut.innerHTML = ''; ut.hidden = true; return; } ut.hidden = false; ut.style.top = input.offsetTop + 'px'; ut.style.left = input.offsetLeft + 'px'; ut.style.width = input.clientWidth + 'px'; ut.style.height = input.clientHeight + 'px'; let h = '', at = 0; for (const [a, b] of sp) { h += esc(v.slice(at, a)) + '<b class="cd-ut">' + esc(v.slice(a, b)) + '</b>'; at = b; } ut.innerHTML = h + esc(v.slice(at)) + '\n'; ut.scrollTop = input.scrollTop; };
-        input.addEventListener('input', utPaint); input.addEventListener('scroll', utPaint); utPaint();
+        utBind(input, ut);
         const paint = () => { if (!hl) return; const v = input.value; if (!/(^|\s)@\S/.test(v)) { hl.innerHTML = ''; hl.hidden = true; return; } hl.hidden = false; hl.style.top = input.offsetTop + 'px'; hl.style.left = input.offsetLeft + 'px'; hl.style.width = input.clientWidth + 'px'; hl.style.height = input.clientHeight + 'px'; hl.innerHTML = esc(v).replace(/(^|\s)(@[^\s]+)/g, '$1<mark>$2</mark>') + '\n'; hl.scrollTop = input.scrollTop; }; input.addEventListener('input', paint); input.addEventListener('scroll', paint); paint(); }
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
       { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }

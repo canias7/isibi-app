@@ -172,7 +172,7 @@ test("SM5 browser: the card shows mode: Manual, Plan, Auto with Auto picked; the
     assert.match(await card.locator(".cd-pl-smode").textContent(), /^mode:/);
     assert.doesNotMatch(await card.locator(".cd-pl-t").textContent(), /mode: Auto/, "the mode is the buttons, not repeated in the line");
     assert.equal((await card.locator(".cd-pl-t").textContent()).trim(), "Create the scheduled task daily-review");
-    assert.deepEqual(await card.locator(".cd-pl-d span").allTextContents(), ["Cron 0 9 * * 1-5", "Review yesterday’s commits.", "Your Permissions page asks before this."]);
+    assert.deepEqual(await card.locator(".cd-pl-d span").allTextContents(), ["Weekdays at 9:00 AM", "Review yesterday’s commits.", "Your Permissions page asks before this."]);
     const opts = await card.locator("[data-perm-choice]").evaluateAll((b) => b.map((x) => x.dataset.permChoice + "=" + x.textContent.trim()));
     assert.equal(opts[0], "yes=Create↵");
     if (process.env.SCHED_MODE_SHOT) await card.screenshot({ path: process.env.SCHED_MODE_SHOT });

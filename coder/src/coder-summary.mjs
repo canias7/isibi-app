@@ -63,7 +63,13 @@ export async function compactHistory(messages, summarizeFn, { at = COMPACT_HISTO
  * as plain text (newest part, BTW_CONTEXT_MAX characters), the newest BTW_KEEP earlier side questions, then this one; no tools.
  */
 export const BTW_KEEP = 20, BTW_CONTEXT_MAX = 200_000, BTW_QUESTION_MAX = 2000;
-export const BTW_SYSTEM = "You are Coder, answering a side question about the current session. Answer only from what is already in the conversation below: the owner's messages, your replies, and the tool results gathered so far. You have no tools: you cannot read files, run commands or search now. If the answer is not in the conversation, say so briefly. Answer in one reply, short and plain.";
+// (WHAT IT ANSWERS FROM, live fix 2026-12-15: "/btw what is the capital of France?" got "Not in the conversation.", as this line
+// said "answer only from the conversation". The reference's side question answers with what it already knows: its docs say
+// "/btw sees your full conversation ... but has no tools" and "Use /btw to ask about what Claude already knows from this
+// session"; its own instruction to the model says it has no tools, gets no follow-up turn, must never promise to look
+// something up, and is to "simply answer the question with the information you have". So: the conversation, and its own
+// general knowledge for anything not about the session; "I don't know" only when it doesn't.)
+export const BTW_SYSTEM = "You are Coder, answering a side question from the owner. You are a separate, lightweight helper for this one question: the main work goes on without you and is not interrupted, so never talk about being interrupted. You can see the conversation so far below: the owner's messages, your replies, and the tool results gathered so far. You have no tools: you cannot read files, run commands, search or take any action now, and there is no follow-up turn. Answer directly, in one reply, short and plain, with the information you have: the conversation, and your own general knowledge for anything that is not about this session. Never say you will look, check or try something. If you don't know the answer, say so.";
 const flat = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (p && typeof p.text === "string" ? p.text : p && p.type === "image_url" ? "(a picture)" : "")).join("\n") : "");
 export function btwRequest(messages, earlier, question) {
   const lines = [];
@@ -87,7 +93,7 @@ export function btwRequest(messages, earlier, question) {
  * questions you asked from it"). The page sends the transcript it shows (the helper's task, its steps and its report); it is
  * put to the model as the helper's conversation, in the same request shape. → { messages }.
  */
-export const BTW_HELPER_SYSTEM = "You are Coder, answering a side question about what one of your helper agents did in the current session. Answer only from the helper's transcript below: its task, the steps it took and its report. You have no tools: you cannot read files, run commands or search now. If the answer is not in the transcript, say so briefly. Answer in one reply, short and plain.";
+export const BTW_HELPER_SYSTEM = "You are Coder, answering a side question about what one of your helper agents did in the current session. You can see the helper's transcript below: its task, the steps it took and its report. You have no tools: you cannot read files, run commands, search or take any action now, and there is no follow-up turn. Answer directly, in one reply, short and plain, with the information you have: the transcript, and your own general knowledge for anything that is not about it. Never say you will look, check or try something. If you don't know the answer, say so.";
 export function btwHelperMessages(helper) {
   const h = helper && typeof helper === "object" ? helper : {};
   const steps = (Array.isArray(h.steps) ? h.steps : []).slice(-200).map((x) => "- " + String((x && x.tool) || "step").slice(0, 60) + (x && x.arg ? " " + String(x.arg).slice(0, 300) : "") + (x && x.refused ? " (refused: " + String(x.refused).slice(0, 300) + ")" : ""));
