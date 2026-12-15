@@ -34,9 +34,12 @@ test("fileCheckpointingEnabled from the home file: launch, then repository, then
   assert.equal(S.checkpointsOn({ ...mine.user, CODER_DISABLE_FILE_CHECKPOINTING: "1", CODER_FILE_CHECKPOINTING_ENABLED: "true" }), false);
 });
 
+// (Settings' "Refuse instead of asking" was removed on 2026-12-15: a saved denyInstead is not read; the computer's settings file
+// still counts.)
 test("the turn folds the home switches into the blocks and denyInstead", () => {
   assert.match(SRC, /ownWriteBlock = varOn\(rawVars\.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES\) \|\| homeSw\.blockWrites/);
   assert.match(SRC, /ownReadBlock = varOn\(rawVars\.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES\) \|\| homeSw\.blockReads/);
   assert.match(SRC, /readBlock: ownReadBlock \|\| repoSet\.blockReads, writeBlock: ownWriteBlock \|\| repoSet\.blockWrites/);
-  assert.match(SRC, /denyInstead: PREFS\.denyInstead === true \|\| homeSw\.denyInstead/);
+  assert.match(SRC, /denyInstead: homeSw\.denyInstead/);
+  assert.doesNotMatch(SRC, /PREFS\.denyInstead/);
 });

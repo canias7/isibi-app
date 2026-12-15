@@ -207,7 +207,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Plan: Coder only looks around, then shows you its plan. Approve it, and Coder goes ahead in Auto or in Manual, as you pick on the card.
 
-- Auto (new chats start here): Coder follows your Auto list, Always allow or Never; the safety checker looks at what would run and stops what looks risky.
+- Auto (new chats start here): Coder follows your Auto list, Always allow or Never; the safety checker looks at what would run and stops what looks risky. It checks each command, web fetch and web search before it runs; file changes, commands that only look, and steps your hooks approve skip that check, and so do steps your own allow rules approve when Check every Always allow command is off.
 
 - Settings, Permissions: a Manual | Auto switch at the top picks which list you are editing (it changes no chat). Then: Tools; Bash commands and PowerShell commands, one row per kind of command (git commit, npm, rm, docker…), with Any other command for the rest; Connectors, one choice per connector tool for every mode (a tool its maker marks always-confirm can't be Always allow); Folders; Sandbox; and Special permissions.
 
@@ -421,7 +421,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Worktree, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
 
-- Always allowed, on a task's page: what you approved with Always allow during its runs. Later runs don't ask again; Remove takes one back. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
+- Always allowed in the task's folder, on a task's page: what you approved with Always allow during a run of any task in that folder. It is kept for the folder, so every scheduled task working there shares it: later runs don't ask again; Remove takes one back for all of them. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
 
 - Include completed: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.
 

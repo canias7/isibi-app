@@ -41,6 +41,10 @@ Built from your decisions on the mockup. On the branch `helper-perms-1215`; not 
   Coder gives no mode, the task runs in Manual, as before. Screenshot from the tests: the card with Auto picked.
 - **Schedule page, New task**: the Worktree switch is in the new task's form too (it was only in Edit), off to start,
   available when the folder is a Git repository. Screenshot from the tests: the new task's form.
+- **Schedule page, Always allowed**: a run's "Always allow" answers are now kept for the task's FOLDER, as Claude Code does,
+  and every scheduled task working in that folder shares them. Each task's page still shows the list, now titled "Always
+  allowed in <folder name>", with Remove (which removes it for every task there). Lists saved per task before are moved
+  into their folder's list when the app starts.
 - **A scheduled task's chat** now opens in the task's own mode (a Manual task, or an old one saved as Bypass, in Manual),
   not in Auto like a new chat.
 - Your old Tools page choices are kept as the Manual list; the Auto list starts from them (Never stays Never).

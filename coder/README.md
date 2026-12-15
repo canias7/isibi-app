@@ -2700,8 +2700,9 @@ Bypass (refused by `schedTaskMode` before the desktop app and again in `fromChat
 card carries `schedMode` and shows "mode:" with Manual, Plan and Auto buttons (`schedModeHTML` in `public/coder.js`) and a
 Create button; the owner's pick goes back with the Yes as `/answer`'s `schedMode` and replaces the call's `mode`
 (`test/sched-mode-1215.test.mjs`). No delete from a chat. The same day: a task's `worktree` (Edit form,
-Git folders only; the run's chat starts with `worktree: true`), its `allowed` list (a run's "Always allow" kept with the
-task, `sched:allow`/`sched:revoke`, given to later runs but never to a stranger's GitHub-event run), `completed` for a
+Git folders only; the run's chat starts with `worktree: true`), its `allowed` list (a run's "Always allow", kept by the task's
+FOLDER since 2026-12-15 in the data file's `allowedBy` and shared by every task there; old per-task lists move into it on
+load; the page titles it "Always allowed in <folder>"; `sched:allow`/`sched:revoke`, given to later runs but never to a stranger's GitHub-event run), `completed` for a
 one-time task that ran ("Include completed" on the page); the Worktree switch is in the new task's form too, off to start (`SC10`), and Keep computer awake (`desktop/awake.js`,
 powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
 `desktop/test/sched-1215.test.mjs`.

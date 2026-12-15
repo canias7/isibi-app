@@ -194,6 +194,8 @@ test("SC9 browser: Always allowed with Remove, the Edit form's Worktree switch, 
     // Always allowed, and Remove.
     await p.click('[data-lsc-pick="daily-code-review"]');
     await p.waitForSelector("#cdLscAllow");
+    // (The folder's list, shared by every task working there: the owner, 2026-12-15.)
+    assert.equal(await p.locator("#cdLscAllow").evaluate((u) => u.closest(".cd-sc-sec").querySelector("h4").textContent), "Always allowed in shop");
     assert.equal(await p.locator("#cdLscAllow li").count(), 3);
     await p.click('[data-lsc-revoke="2"]');
     await p.waitForFunction(() => document.querySelectorAll("#cdLscAllow li").length === 2);
