@@ -207,11 +207,12 @@ test("MV10 the real runner, plan: mv never runs on the page's Always allow alone
   try {
     for (const [cmd, to] of RUNS) {
       // Bash on Ask: the page's own card, as for every command in plan (unchanged).
-      // (2026-12-15: the files row's Ask, with Any other command on Ask, adds no rule; plan sends the command to its check,
-      // which says no here, and the card gives its reason: "Ask shows you its reason".)
+      // (2026-12-15: the files row's Ask, with Any other command on Ask, adds no rule; Plan follows the Manual list, so the
+      // command's own card asks, never the checker in its place.)
       const ask = await c.step("plan", {}, cmd);
       assert.equal(ask.cards.length, 1, cmd + ": " + JSON.stringify(ask));
-      assert.match(ask.cards[0], /^The safety checker thinks this is risky: the test says no/);
+      assert.match(ask.cards[0], /^mv in '.*' needs approval\./);
+      assert.equal(ask.checker, 0, "the checker is not asked in its place");
       assert.ok(c.has("a.txt") && !c.has(to), cmd + ": nothing moved");
       // The old Bash on Always allow (2026-12-15: the "mkdir, cp, mv" row stays at Ask): the row's card.
       const held = await c.step("plan", { bash: "allow" }, cmd);

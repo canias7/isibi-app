@@ -304,7 +304,9 @@ test("TP11 the real runner, plan, Bash on Always allow: a ~ write goes where its
       let want = null;
       for (const [form, at] of SPELL(c.home)) {
         const got = await c.step("plan", BASH_ALLOW, "bash", { command: mk(at) });
-        const seen = { cards: got.cards.map((w) => w.split(mk(at)).join("CMD").split(at + "/").join("P/")), told: got.told.split(mk(at)).join("CMD").split(at + "/").join("P/"), checker: got.checker };
+        // (The card names the full path, so a ~ and $HOME show what the full path shows: both read as P/.)
+        const norm = (w) => w.split(mk(at)).join("CMD").split(at + "/").join("P/").split(c.home + "/").join("P/");
+        const seen = { cards: got.cards.map(norm), told: norm(got.told), checker: got.checker };
         // (Not run on the rule's word alone: a card, or the checker's no.)
         assert.ok(seen.cards.length + seen.checker >= 1, `${name} (${form}) is held for a card or the checker: ${JSON.stringify(got)}`);
         if (!want) want = seen; else assert.deepEqual(seen, want, `${name}: ${form} as the full path`);
