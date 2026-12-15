@@ -2297,7 +2297,7 @@
         const row = '<div class="cx-row' + (multi ? ' cx-click cx-card' + (open ? ' cx-card-open' : '') : '') + '"' + (multi ? ' data-card="' + esc(c.co) + '" tabindex="0"' : '') + '><div class="cx-name">' + cxBadge(c.co, c.logo) + '<span><span>' + esc(c.co) + (multi ? '<span class="cx-nparts">' + c.parts.length + ' parts</span>' : '') + '</span><span class="cx-about">' + esc(c.main.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol">' + btn + '</div></div>';
         if (!open) return head + row;
         const ticks = dTicks(c), picked = c.parts.filter((k) => ticks.has(k.url) && !have.has(cxUrlKey(k.url))).length;
-        const parts = c.parts.map((k) => { const got = have.has(cxUrlKey(k.url)); return '<label class="cx-part' + (got ? ' cx-part-got' : '') + '"><input type="checkbox" data-part="' + esc(k.url) + '"' + (got || ticks.has(k.url) ? ' checked' : '') + (got ? ' disabled' : '') + '><span><span class="cx-ptop"><b>' + esc(k.part || k.name) + '</b>' + (k.main ? '<span class="cx-pill">Main</span>' : '') + (got ? '<span class="cx-pill">Added</span>' : '') + '</span><span class="cx-about">' + esc(k.about) + '</span></span></label>'; }).join('');
+        const parts = c.parts.map((k) => { const got = have.has(cxUrlKey(k.url)); return '<label class="cx-part' + (got ? ' cx-part-got' : '') + '"><input type="checkbox" class="cd-switch" role="switch" data-part="' + esc(k.url) + '"' + (got || ticks.has(k.url) ? ' checked' : '') + (got ? ' disabled' : '') + '><span><span class="cx-ptop"><b>' + esc(k.part || k.name) + '</b>' + (k.main ? '<span class="cx-pill">Main</span>' : '') + (got ? '<span class="cx-pill">Added</span>' : '') + '</span><span class="cx-about">' + esc(k.about) + '</span></span></label>'; }).join('');
         return head + row + '<div class="cx-partbox" role="group" aria-label="' + esc(c.co) + ': which parts to add">' + parts +
           '<div class="cx-partgo"><span class="cx-about">Each part is its own connector with its own sign-in.</span><button type="button" class="cx-btn" data-act="cardshut">Cancel</button><button type="button" class="cx-btn cx-btn-dark" data-act="parts" data-co="' + esc(c.co) + '"' + (picked && !st.busy ? '' : ' disabled') + '>' + (picked > 1 ? 'Connect ' + picked : 'Connect') + '</button></div></div>';
       }).join('');
@@ -4477,18 +4477,21 @@
   // summaries, with full text responses", Verbose "Every tool call, file read, and intermediate step [it] takes"; "To cycle
   // through the modes, press Ctrl+O"). Normal is the chat as it was. In Verbose every steps line, step row and output starts
   // open, with the step's full input and its whole output; a click still folds one. No Thinking mode: Grok's reasoning text
-  // never reaches Coder. Kept per chat while the page is open (nothing in the browser's storage).
+  // never reaches Coder. One choice for every chat, kept on this device across chats and app restarts (2026-12-15, as the
+  // reference app keeps its `viewMode` as the person's own setting): the browser's storage key `cd.tview`.
   const TVIEWS = ['normal', 'verbose'], TVIEW_NAME = { normal: 'Normal', verbose: 'Verbose' };
-  function tviewMap() { if (!S.tviews) S.tviews = {}; return S.tviews; }
-  function tview() { const id = S.project && S.project.id; return !GLOOPY && id && tviewMap()[id] === 'verbose' ? 'verbose' : 'normal'; }
+  function tviewSaved() { return devGet('cd.tview') === 'verbose' ? 'verbose' : 'normal'; }
+  function tviewSave(v) { devSet('cd.tview', v === 'verbose' ? 'verbose' : ''); }
+  function tview() { if (GLOOPY) return 'normal'; if (!S.tviewNow) S.tviewNow = tviewSaved(); return S.tviewNow; }
   /** Whether a fold is open: as clicked, and in Verbose open until it is clicked shut. */
   function vOpen(k) { return tview() === 'verbose' ? S.open[k] !== false : !!S.open[k]; }
   function vToggle(k) { S.open[k] = !vOpen(k); }
-  /** Ctrl+O: the next view for this chat, said in a short line; every fold starts again from the view's own state. */
+  /** Ctrl+O: the next view for every chat, said in a short line and remembered; every fold starts again from the view's own state. */
   function tviewCycle() {
     if (GLOOPY || S.phase !== 'chat' || !S.project || !S.project.id) return false;
-    const m = tviewMap(), next = TVIEWS[(TVIEWS.indexOf(tview()) + 1) % TVIEWS.length];
-    if (next === 'normal') delete m[S.project.id]; else m[S.project.id] = next;
+    const next = TVIEWS[(TVIEWS.indexOf(tview()) + 1) % TVIEWS.length];
+    S.tviewNow = next;
+    tviewSave(next);
     S.open = {};
     draw();
     keyHint('Transcript view: ' + TVIEW_NAME[next] + ' (Ctrl+O to switch)');
@@ -5310,11 +5313,11 @@
         const off = !live || sent ? ' disabled' : '';
         out.push('<div class="cd-ask' + (live ? ' is-live' : '') + (many ? ' is-many' : '') + '" data-ask="' + i + '">' + qs.map((q, k) => {
           const a = live ? S.ask.answers[k] : ans && ans.choice === 'answers' && Array.isArray(ans.picks) ? askShown(q, ans.picks[k]) : { picked: [], other: '', notes: '' };
-          const kind = q.multi ? 'checkbox' : 'radio', name = 'cdq' + i + '-' + k;
+          const kind = q.multi ? 'checkbox' : 'radio', name = 'cdq' + i + '-' + k, sw = q.multi ? ' class="cd-switch" role="switch"' : '';
           // (An answer as long as the reference app takes one, 32,768 characters; notes 8,192. 2026-11-14.)
           return '<div class="cd-ask-one" data-q="' + k + '"><div class="cd-ask-q">' + (q.header ? '<span class="cd-ask-h">' + esc(q.header) + '</span>' : '') + '<span class="cd-ask-qt">' + esc(q.text) + '</span>' + (q.multi ? '<span class="cd-ask-multi">Choose any</span>' : '') + '</div><div class="cd-ask-list" role="' + (q.multi ? 'group' : 'radiogroup') + '">' +
-            q.options.map((o, n) => '<label class="cd-ask-row"><input type="' + kind + '" name="' + name + '" value="' + n + '"' + (a.picked.includes(String(n)) ? ' checked' : '') + off + '><span class="cd-ask-t"><b>' + esc(o.label) + '</b>' + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + (live && askNoteAt(a.picked) === String(n) ? askNoteHTML(q, a, sent) : '') + '</span></label>').join('') +
-            '<label class="cd-ask-row cd-ask-other"><input type="' + kind + '" name="' + name + '" value="__other"' + (a.picked.includes('__other') ? ' checked' : '') + off + '><span class="cd-ask-t"><b>Other</b>' + (live ? '<span class="cd-ask-box"><textarea class="cd-ask-in" rows="1" placeholder="Type your own answer" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.other) + '</textarea><span class="cd-ask-cnt">' + askCnt(a.other) + '</span></span>' : a.other ? '<small>' + esc(a.other) + '</small>' : '') + '</span></label>' +
+            q.options.map((o, n) => '<label class="cd-ask-row"><input type="' + kind + '"' + sw + ' name="' + name + '" value="' + n + '"' + (a.picked.includes(String(n)) ? ' checked' : '') + off + '><span class="cd-ask-t"><b>' + esc(o.label) + '</b>' + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + (live && askNoteAt(a.picked) === String(n) ? askNoteHTML(q, a, sent) : '') + '</span></label>').join('') +
+            '<label class="cd-ask-row cd-ask-other"><input type="' + kind + '"' + sw + ' name="' + name + '" value="__other"' + (a.picked.includes('__other') ? ' checked' : '') + off + '><span class="cd-ask-t"><b>Other</b>' + (live ? '<span class="cd-ask-box"><textarea class="cd-ask-in" rows="1" placeholder="Type your own answer" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.other) + '</textarea><span class="cd-ask-cnt">' + askCnt(a.other) + '</span></span>' : a.other ? '<small>' + esc(a.other) + '</small>' : '') + '</span></label>' +
             '</div>' +
             // (THE REFERENCE APP'S PREVIEWS, on a single-select question with previews: the chosen option's preview in a monospace
             // box, 2026-11-14. Notes go with the answer; since 2026-12-11 (mockup 41bq) an "Add notes" box shows under the picked
@@ -7423,7 +7426,7 @@
   // the last 24 hours or 7 days.
   const FB_SCOPES = [['chat', 'This chat only'], ['day', 'This project’s chats from the last 24 hours'], ['week', 'This project’s chats from the last 7 days']];
   function fbHistoryHTML(key, st) {
-    return '<label class="cd-fbcard-tr"><input type="checkbox" data-fb-tr="' + key + '"' + (st.transcript === true ? ' checked' : '') + '> Add the conversation to the report</label>' +
+    return '<label class="cd-fbcard-tr"><input type="checkbox" class="cd-switch" role="switch" data-fb-tr="' + key + '"' + (st.transcript === true ? ' checked' : '') + '> Add the conversation to the report</label>' +
       '<select class="cd-fbcard-scope" data-fb-scope="' + key + '" aria-label="Which conversation"' + (st.transcript === true ? '' : ' disabled') + '>' + FB_SCOPES.map(([v, l]) => '<option value="' + v + '"' + ((st.scope || 'chat') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
   }
   function fbFieldsHTML(key, v) {
@@ -7798,7 +7801,7 @@
       return;
     }
     box.innerHTML = '<div class="cd-sure-title">Import from another app’s settings</div><div class="cd-sure-text">Pick the connectors to add. They run on ' + esc(p.computer || 'this computer') + '.</div>' +
-      '<ul class="cx-lm-pend cx-lm-imp">' + list.map((x, i) => '<li><label><input type="checkbox" data-imp="' + i + '"' + (x.ok ? ' checked' : ' disabled') + '> <b>' + esc(x.name) + '</b><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span></label>' + (x.shown ? '<code>' + esc(x.shown) + '</code>' : '') + (x.why ? '<div class="cd-mcp-warn">⚠ ' + esc(x.why) + '</div>' : '') + '</li>').join('') + '</ul>' +
+      '<ul class="cx-lm-pend cx-lm-imp">' + list.map((x, i) => '<li><label><input type="checkbox" class="cd-switch" role="switch" data-imp="' + i + '"' + (x.ok ? ' checked' : ' disabled') + '> <b>' + esc(x.name) + '</b><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span></label>' + (x.shown ? '<code>' + esc(x.shown) + '</code>' : '') + (x.why ? '<div class="cd-mcp-warn">⚠ ' + esc(x.why) + '</div>' : '') + '</li>').join('') + '</ul>' +
       '<label class="cx-lab" for="lmImpScope">Save for</label><select class="cd-sure-in" id="lmImpScope">' + MCP_SAVE_FOR.filter(([v]) => v !== 'project').map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select>' + foot(true);
     box.querySelector('.cd-sure-no').onclick = end;
     box.onsubmit = async (e) => {
@@ -8655,16 +8658,25 @@
   // /btw's FORK (2026-12-15; the reference's "f: Start a forked subagent that inherits the parent conversation plus this question
   // and answer, so it can continue with full tool access. You stay in the current session and find the fork in the panel"):
   // the button and the f key start a background fork of this chat, as /subtask does, its task the side question with its
-  // answer. While Coder works, it starts when the turn ends.
+  // answer. While Coder works it starts at once too, beside the running turn (2026-12-15: the runner's /forknow); a desktop app
+  // too old for that, or a turn that ended meanwhile, falls back to the queue or a turn of its own.
   const BTW_FORK_NOTE = 'This continues a side question asked with /btw. Its answer, given from the conversation without tools, was:';
   const btwForkTask = (b) => String(b.q || '').trim() + '\n\n(' + BTW_FORK_NOTE + '\n' + String(b.a || '').trim() + '\nContinue from here with full tool access.)';
-  function btwFork() {
+  async function btwFork() {
     const b = S.btw, p = S.project;
     if (!b || b.busy || b.err || !b.a || !p || b.id !== p.id || b.scope) return;
-    const text = '/subtask ' + btwForkTask(b);
+    const task = btwForkTask(b), text = '/subtask ' + task;
     S.btw = null;
     if (p.where === 'local') {
-      if (S.running) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, solo: true }]; note('/btw · The helper starts when Coder’s current turn ends.'); return; }
+      if (S.running) {
+        draw();
+        const r = await localCall('POST', '/forknow', { text: task }, p.id).catch(() => null);
+        const got = r && r.status === 200 && r.body ? r.body : null;
+        if (got && got.ok) { note('/btw · Fork started' + (got.name ? ': “' + got.name + '”' : '') + '. It works in the background while Coder goes on; its result comes back to this chat.'); return; }
+        if (got && got.why && !got.notRunning) { note('/btw · ' + got.why); return; }
+        if (S.project && S.project.id === p.id && S.running) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, solo: true }]; note('/btw · The helper starts when Coder’s current turn ends.'); return; }
+      }
+      if (!S.project || S.project.id !== p.id) return;
       localSend(text, { typed: true });
       return;
     }
@@ -8928,7 +8940,7 @@
     await loadChatSched(id); draw();
   }
   const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
-  const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? (b.agentType === 'fork' ? 'Fork' : 'Helper') : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
+  const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? (b.agentType === 'fork' ? 'Fork' : 'Helper') : b.helper === 'workflow' ? 'Workflow' : b.helper === 'mcp' ? 'MCP task' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // STOP ALL (recheck 1201; the reference app's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
@@ -10052,7 +10064,7 @@
     let ctl;
     if (kind === 'boolean') ctl = '<div class="cd-el-row" role="radiogroup">' + [['true', 'Yes'], ['false', 'No']].map(([v, t]) => '<label class="cd-el-pick"><input type="radio" name="' + id + '" value="' + v + '"' + at + (s.default === (v === 'true') ? ' checked' : '') + '><span>' + t + '</span></label>').join('') + '</div>';
     else if (kind === 'enum') ctl = '<select id="' + id + '" class="cd-el-in"' + at + '><option value="">Choose…</option>' + elChoices(s).map(([v, t]) => '<option value="' + esc(v) + '"' + (s.default === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
-    else if (kind === 'multi') ctl = '<div class="cd-el-row cd-el-multi" role="group">' + elChoices(s).map(([v, t]) => '<label class="cd-el-pick"><input type="checkbox" value="' + esc(v) + '"' + at + (Array.isArray(s.default) && s.default.includes(v) ? ' checked' : '') + '><span>' + esc(t) + '</span></label>').join('') + '</div>';
+    else if (kind === 'multi') ctl = '<div class="cd-el-row cd-el-multi" role="group">' + elChoices(s).map(([v, t]) => '<label class="cd-el-pick"><input type="checkbox" class="cd-switch" role="switch" value="' + esc(v) + '"' + at + (Array.isArray(s.default) && s.default.includes(v) ? ' checked' : '') + '><span>' + esc(t) + '</span></label>').join('') + '</div>';
     else if (kind === 'number') ctl = '<input id="' + id + '" class="cd-el-in" type="number" step="' + (s.type === 'integer' ? '1' : 'any') + '"' + (typeof s.minimum === 'number' ? ' min="' + s.minimum + '"' : '') + (typeof s.maximum === 'number' ? ' max="' + s.maximum + '"' : '') + (typeof s.default === 'number' ? ' value="' + s.default + '"' : '') + at + ' autocomplete="off">';
     else {
       const type = EL_FORMATS[s.format] || 'text';
@@ -13831,7 +13843,7 @@
   function rcpCardHTML(c, V) {
     if (c.kind === 'question') {
       return '<div class="cd-perm is-live cd-rcv-card" data-rcv-pid="' + esc(c.pid) + '">' + c.questions.map((q, k) => '<div class="cd-ask-one"><b>' + esc(q.header || q.text) + '</b>' + (q.header ? '<p>' + esc(q.text) + '</p>' : '') +
-        q.options.map((o, n) => '<label class="cd-rcv-opt"><input type="' + (q.multi ? 'checkbox' : 'radio') + '" name="rcq' + k + '" data-q="' + k + '" value="' + n + '"' + ((V.picks[c.pid] || {})[k + ':' + n] ? ' checked' : '') + '> ' + esc(o) + '</label>').join('') + '</div>').join('') +
+        q.options.map((o, n) => '<label class="cd-rcv-opt"><input type="' + (q.multi ? 'checkbox' : 'radio') + '"' + (q.multi ? ' class="cd-switch" role="switch"' : '') + ' name="rcq' + k + '" data-q="' + k + '" value="' + n + '"' + ((V.picks[c.pid] || {})[k + ':' + n] ? ' checked' : '') + '> ' + esc(o) + '</label>').join('') + '</div>').join('') +
         '<div class="cd-perm-opts"><button type="button" class="cd-perm-opt" data-rcv-ans="answers">Submit</button><button type="button" class="cd-perm-opt is-no" data-rcv-ans="skip">Skip</button></div></div>';
     }
     return '<div class="cd-perm is-live cd-rcv-card' + (c.kind === 'plan' ? ' cd-plan' : '') + '" data-rcv-pid="' + esc(c.pid) + '"><div class="cd-perm-head"><b>' + esc(c.kind === 'plan' ? 'Coder’s plan' : (PERM_TITLE[c.tool] || 'Coder asks')) + '</b></div>' +

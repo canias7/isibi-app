@@ -259,13 +259,13 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### Adding one
 
-- In the sidebar, Plugins, then the Connectors tab. Yours is one list: GitHub and your web connectors (type Web), and in a local chat the ones that run on this computer for its folder (type Local). Discover lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): search by name or what it does, or pick a group. A company with several servers, like Cloudflare, is one card: Connect opens it with its main part ticked, and each part you tick is added as its own connector.
+- In the sidebar, Plugins, then the Connectors tab. Yours is one list: GitHub and your web connectors (type Web), and in a local chat the ones that run on this computer for its folder (type Local). Discover lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): search by name or what it does, or pick a group. A company with several servers, like Cloudflare, is one card: Connect opens it with its main part switched on, and each part you switch on is added as its own connector.
 
 - + Add opens a menu: Custom connector takes any MCP server's address on the internet; Local connector takes a web address or a command run on this computer; Import from another app copies connectors from another app's settings. The last two need a local chat. The name, keys and other choices are under Advanced; left empty, the name comes from the address or the command.
 
 - Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.
 
-- A local web connector signs in on this computer, and its sign-in stays there (~/.coder/mcp-auth.json); it is refreshed by itself. For a server that only lets approved apps sign in (Slack, for example), put your own app's Client ID and secret under Advanced, or type /mcp add --client-id <id> --client-secret <name> <address>; the secret is asked for in a box and kept on this computer, not in the settings file. Sign-in port sets the port of the redirect URL, http://localhost:PORT/callback, for a server that accepts only one. Scopes (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.
+- A local web connector signs in on this computer, and its sign-in stays there (~/.coder/mcp-auth.json); it is refreshed by itself. Where the server reads app documents, Go Farther signs in with its own (nothing to register); elsewhere it registers itself with the server. For a server that only lets approved apps sign in (Slack, for example), put your own app's Client ID and secret under Advanced, or type /mcp add --client-id <id> --client-secret <name> <address>; the secret is asked for in a box and kept on this computer, not in the settings file. Sign-in port sets the port of the redirect URL, http://localhost:PORT/callback, for a server that accepts only one. Scopes (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.
 
 - If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.
 
@@ -296,6 +296,8 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 - An answer over 50,000 characters is saved to a file, and Coder reads the part it needs. What a connector sends back is treated as information, never as instructions.
 
 - A call still running after 2 minutes goes on in the background, and Coder is told its answer when it comes.
+
+- A local connector that runs a tool as an MCP task lets Coder answer you at once. When the task ends, the chat says so and Coder picks up the result, even if the chat was idle. Stop on its row in the background list stops following it.
 
 - Coder loads a connector's tools only when it needs them: see Tool search.
 
@@ -393,11 +395,19 @@ An output style changes how Coder talks to you. Default is Coder as it always is
 
 - Plugins can bring styles too; they show as plugin:name.
 
+- Edit a style's file during a chat and Coder follows the new text from your next message.
+
 ### Side questions with /btw
 
 - /btw asks a quick question without adding it to the chat. With a helper's view open, it answers about that helper's work.
 
-- In the answer box, Fork to a helper (or the f key) turns the question and answer into a helper that keeps working on it in the background.
+- In the answer box, Fork to a helper (or the f key) turns the question and answer into a helper that keeps working on it in the background. It starts right away, even while Coder is still working on your message.
+
+### The view, and a debug log
+
+- Ctrl+O switches between Normal and Verbose, which shows every step in full. Your choice stays for every chat, and after the app restarts.
+
+- /debug turns on a log for that chat, on this computer: ~/.coder/debug/<chat>.txt. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.
 
 ## Scheduled tasks
 

@@ -309,10 +309,10 @@
 
         <h3 id="conn-add">Adding one</h3>
         <ul>
-          <li>In the sidebar, <b>Plugins</b>, then the <b>Connectors</b> tab. <b>Yours</b> is one list: GitHub and your web connectors (type <b>Web</b>), and in a local chat the ones that run on this computer for its folder (type <b>Local</b>). <b>Discover</b> lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): search by name or what it does, or pick a group. A company with several servers, like Cloudflare, is one card: <b>Connect</b> opens it with its main part ticked, and each part you tick is added as its own connector.</li>
+          <li>In the sidebar, <b>Plugins</b>, then the <b>Connectors</b> tab. <b>Yours</b> is one list: GitHub and your web connectors (type <b>Web</b>), and in a local chat the ones that run on this computer for its folder (type <b>Local</b>). <b>Discover</b> lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): search by name or what it does, or pick a group. A company with several servers, like Cloudflare, is one card: <b>Connect</b> opens it with its main part switched on, and each part you switch on is added as its own connector.</li>
           <li><b>+ Add</b> opens a menu: <b>Custom connector</b> takes any MCP server's address on the internet; <b>Local connector</b> takes a web address or a command run on this computer; <b>Import from another app</b> copies connectors from another app's settings. The last two need a local chat. The name, keys and other choices are under <b>Advanced</b>; left empty, the name comes from the address or the command.</li>
           <li>Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.</li>
-          <li>A local web connector signs in on this computer, and its sign-in stays there (<code>~/.coder/mcp-auth.json</code>); it is refreshed by itself. For a server that only lets approved apps sign in (Slack, for example), put your own app's <b>Client ID</b> and <b>secret</b> under <b>Advanced</b>, or type <code>/mcp add --client-id &lt;id&gt; --client-secret &lt;name&gt; &lt;address&gt;</code>; the secret is asked for in a box and kept on this computer, not in the settings file. <b>Sign-in port</b> sets the port of the redirect URL, <code>http://localhost:PORT/callback</code>, for a server that accepts only one. <b>Scopes</b> (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.</li>
+          <li>A local web connector signs in on this computer, and its sign-in stays there (<code>~/.coder/mcp-auth.json</code>); it is refreshed by itself. Where the server reads app documents, Go Farther signs in with its own (nothing to register); elsewhere it registers itself with the server. For a server that only lets approved apps sign in (Slack, for example), put your own app's <b>Client ID</b> and <b>secret</b> under <b>Advanced</b>, or type <code>/mcp add --client-id &lt;id&gt; --client-secret &lt;name&gt; &lt;address&gt;</code>; the secret is asked for in a box and kept on this computer, not in the settings file. <b>Sign-in port</b> sets the port of the redirect URL, <code>http://localhost:PORT/callback</code>, for a server that accepts only one. <b>Scopes</b> (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.</li>
           <li>If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.</li>
         </ul>
 
@@ -340,6 +340,7 @@
           <li>Type <code>/linear:triage</code> (a connector's name, then one of its prompts) to send that prompt as your message, or <code>@notion:notion://page/&hellip;</code> to attach one of its resources.</li>
           <li>An answer over <b>50,000 characters</b> is saved to a file, and Coder reads the part it needs. What a connector sends back is treated as information, never as instructions.</li>
           <li>A call still running after <b>2 minutes</b> goes on in the background, and Coder is told its answer when it comes.</li>
+          <li>A local connector that runs a tool as an <b>MCP task</b> lets Coder answer you at once. When the task ends, the chat says so and Coder picks up the result, even if the chat was idle. <b>Stop</b> on its row in the background list stops following it.</li>
           <li>Coder loads a connector's tools only when it needs them: see <a href="#tool-search">Tool search</a>.</li>
         </ul>
       </section>
@@ -430,12 +431,19 @@
           <li>A style is a Markdown file in <code>.coder/output-styles/</code> in your project, or <code>~/.coder/output-styles/</code> for every project. The file's text is the instructions.</li>
           <li>At the top it can have <code>name</code>, <code>description</code> and <code>keep-coding-instructions: true</code> (keep Coder's coding instructions; without it a style replaces them).</li>
           <li>Plugins can bring styles too; they show as <code>plugin:name</code>.</li>
+          <li>Edit a style's file during a chat and Coder follows the new text from your next message.</li>
         </ul>
 
         <h3 id="btw-fork">Side questions with /btw</h3>
         <ul>
           <li><code>/btw</code> asks a quick question without adding it to the chat. With a helper's view open, it answers about that helper's work.</li>
-          <li>In the answer box, <b>Fork to a helper</b> (or the <code>f</code> key) turns the question and answer into a helper that keeps working on it in the background.</li>
+          <li>In the answer box, <b>Fork to a helper</b> (or the <code>f</code> key) turns the question and answer into a helper that keeps working on it in the background. It starts right away, even while Coder is still working on your message.</li>
+        </ul>
+
+        <h3 id="view-debug">The view, and a debug log</h3>
+        <ul>
+          <li><b>Ctrl+O</b> switches between <b>Normal</b> and <b>Verbose</b>, which shows every step in full. Your choice stays for every chat, and after the app restarts.</li>
+          <li><code>/debug</code> turns on a log for that chat, on this computer: <code>~/.coder/debug/&lt;chat&gt;.txt</code>. It has each turn's model requests, steps, errors and connector failures, never secrets or your messages. A long log continues in a new file, and only the 40 newest logs are kept. Delete the file to turn it off.</li>
         </ul>
       </section>
 

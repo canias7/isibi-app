@@ -233,10 +233,11 @@ test("OS8 the page: /output-style in the / list, the picker, Settings > General'
 
 // ── BF and BH: /btw ──
 
-test("BF1 the page: the /btw box has Copy and Fork to a helper (f); Fork sends /subtask with the question and answer; queued while Coder works", () => {
+test("BF1 the page: the /btw box has Copy and Fork to a helper (f); Fork sends /subtask with the question and answer; while Coder works it starts at once (/forknow), queued only when the runner can't", () => {
   assert.match(PAGE, /data-btw-fork="1"[^']*>Fork to a helper <kbd>f<\/kbd>/);
-  assert.match(PAGE, /const text = '\/subtask ' \+ btwForkTask\(b\);/);
-  assert.match(PAGE, /if \(S\.running\) \{ S\.localQ = \[\.\.\.\(S\.localQ \|\| \[\]\), \{ id: p\.id, qid: '', text, solo: true \}\]/);
+  assert.match(PAGE, /const task = btwForkTask\(b\), text = '\/subtask ' \+ task;/);
+  assert.match(PAGE, /await localCall\('POST', '\/forknow', \{ text: task \}, p\.id\)/);
+  assert.match(PAGE, /S\.running\) \{ S\.localQ = \[\.\.\.\(S\.localQ \|\| \[\]\), \{ id: p\.id, qid: '', text, solo: true \}\]/);
   assert.match(PAGE, /const cut = left\.findIndex\(\(q\) => q\.shell \|\| q\.solo\);/);
   assert.match(PAGE, /if \(e\.key === 'f' \|\| e\.key === 'F'\) \{ if \(b\.err \|\| !b\.a \|\| b\.scope\) return;/);
   assert.match(CSS, /#gfApp \.cd-btw-acts/);
@@ -319,17 +320,19 @@ test("HN1 a finished helper's name goes to a new helper; the name reaches the ne
   assert.match(prompts.at(-1), /OLD BY ID/);
 });
 
-test("HN2 a name a running helper holds, and main, stay refused", async () => {
+test("HN2 a running helper's name goes to a new helper too (2026-12-15); the older one is reached by its id; main stays refused", async () => {
   let free;
   const hold = new Promise((ok) => { free = ok; });
-  const { k } = kOf(async () => { await hold; return doneRun("late"); });
+  const prompts = [];
+  const { k } = kOf(async (o) => { prompts.push(o.prompt); await hold; return doneRun("late"); });
   const one = await G.startAgent({ id: "c1", name: "agent", args: { prompt: "long job", name: "scout", run_in_background: true } }, k);
-  const two = await G.startAgent({ id: "c2", name: "agent", args: { prompt: "another", name: "scout" } }, k);
-  assert.match(two.error, /an agent named “scout” is still running/);
+  const two = await G.startAgent({ id: "c2", name: "agent", args: { prompt: "another", name: "scout", run_in_background: true } }, k);
+  assert.ok(two.entry, "the name of a running helper is given again");
+  assert.equal(G.newestNamed(k.agents, "scout").id, two.entry.id);
   const main = await G.startAgent({ id: "c3", name: "agent", args: { prompt: "x", name: "main" } }, k);
-  assert.ok(main.error);
+  assert.match(main.error, /“main” is the name of the chat itself/);
   free();
-  await one.entry.promise;
+  await one.entry.promise; await two.entry.promise;
 });
 
 test("HN3 a new chat message: a kept helper's name given to a new one reaches the new one without a refusal (nothing was reached by it in this message)", async () => {

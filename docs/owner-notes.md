@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Eleven small changes to match the reference (batch)
+
+On the branch `helper-batch-1215`; not deployed, not merged. 8 of the 11 are built; 3 are written up below for you to decide.
+- **Helper names**: a name can be given to a new helper even while the old one is still running. A message to the name
+  goes to the newest; the older one is still reachable by its id. Only "main" is kept for the chat itself.
+- **/debug** now turns on a real log file for that chat on your computer (`~/.coder/debug/<chat>.txt`): each turn's model
+  requests (time and tokens), steps (exit code and time), errors and connector failures. Secrets are hidden and your
+  messages are never written. It stops at 1 MB and carries on in a new file; only the 40 newest logs are kept.
+- **/btw, Fork to a helper** while Coder is busy now starts the helper right away, instead of waiting for the turn to end.
+- **Output styles**: if you edit a style's file in the middle of a chat, Coder follows the new text from your next message.
+- **MCP tasks**: when a local connector runs a tool as a task and it finishes after Coder has answered, the chat wakes up
+  and Coder carries on with the result.
+- **Local connector sign-in**: servers that read app documents get Go Farther's own (served at
+  `/api/coder/connectors/local-client.json`), so nothing has to be registered; other servers register as before.
+- **Switches**: the last tick boxes are now on/off switches: the parts of a connector, the Import list, questions where you
+  can pick more than one answer, and feedback's "include this conversation". (The sign-in and payment "save" boxes stay.)
+- **Normal / Verbose view (Ctrl+O)** is now one choice remembered for every chat and after the app restarts.
+- **Not built, waiting on you**: installing plugins from non-GitHub hosts to the account (needs a choice of how),
+  keeping connector secrets in the computer's own password store (needs a new desktop build), and connector questions
+  while the chat is idle (needs a new card and page work). The details are in the hand-back.
+
 ## 2026-12-15: Permissions page and Manual mode
 
 Built from your decisions on the mockup. On the branch `helper-perms-1215`; not deployed, not merged.

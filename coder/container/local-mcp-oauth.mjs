@@ -105,6 +105,8 @@ export async function discover(serverUrl, fetchFn = fetch, oauth = null, wwwAuth
     scopes,
     resource: String((prm && prm.resource) || serverUrl),
     authMethods: listed(meta.token_endpoint_auth_methods_supported),
+    // (Client ID Metadata Documents: the server reads Go Farther's client document by its address, so nothing is registered.)
+    cimd: meta.client_id_metadata_document_supported === true,
   };
 }
 
@@ -169,9 +171,10 @@ export const redirectFor = (port) => "http://localhost:" + port + "/callback";
  * back and the code is exchanged (the tokens then saved under `endpoint`), and `paste(address)` finishes it with the address
  * the browser shows when its redirect to this computer fails ({ ok, why? }; a different sign-in's address is refused and the
  * sign-in keeps waiting); `cancel()` ends the wait. `oauth.clientId` (with its secret from the store) is used in place of registration;
- * `oauth.callbackPort` fixes the answer's port.
+ * `oauth.callbackPort` fixes the answer's port. With no `oauth.clientId`, a server that reads Client ID Metadata Documents gets
+ * `clientDocUrl` (Go Farther's local client document) as the id; otherwise the app registers on the fly as before.
  */
-export async function startSignIn({ serverUrl, name = "", endpoint, store, fetchFn = fetch, listen = listenOnce, oauth = null, wwwAuth = "" } = {}) {
+export async function startSignIn({ serverUrl, name = "", endpoint, store, fetchFn = fetch, listen = listenOnce, oauth = null, wwwAuth = "", clientDocUrl = "" } = {}) {
   const o = oauth && typeof oauth === "object" ? oauth : {};
   const ep = await discover(serverUrl, fetchFn, o, wwwAuth);
   if (!safeAuthUrl(ep.token)) return { error: "This server's token address is not https, so Go Farther will not sign in to it." };
@@ -181,7 +184,8 @@ export async function startSignIn({ serverUrl, name = "", endpoint, store, fetch
   const redirect = redirectFor(cb.port);
   let clientId = typeof o.clientId === "string" ? o.clientId.trim() : "", clientSecret = "", authMethod = "";
   if (clientId) { clientSecret = (store && typeof store.getSecret === "function" && store.getSecret(endpoint)) || ""; authMethod = clientSecret ? authMethodOf(ep.authMethods) : ""; }
-  else if (ep.register) {
+  else if (ep.cimd && /^https:\/\//i.test(String(clientDocUrl || ""))) clientId = String(clientDocUrl); // (no secret: the document says "none")
+  if (!clientId && !(o.clientId && String(o.clientId).trim()) && ep.register) {
     try {
       const r = await fetchFn(ep.register, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_name: "Go Farther Coder" + (name ? " (" + name + ")" : ""), redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }), signal: AbortSignal.timeout(10_000) });
       const j = r.ok ? await r.json().catch(() => null) : null;

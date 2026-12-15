@@ -297,7 +297,15 @@ export function helperEnv(env, row) {
 }
 
 export const PLUGIN_FAIL_SKIP_MS = 15 * 60 * 1000;
-export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined } = {}) {
+/** Go Farther's client document for sign-ins from this computer (CIMD), served by the Worker (src/coder-mcp.mjs localClientDoc). */
+export const LOCAL_CLIENT_DOC_PATH = "/api/coder/connectors/local-client.json";
+export const LOCAL_CLIENT_DOC_DEFAULT = "https://gofarther.dev" + LOCAL_CLIENT_DOC_PATH;
+export function localClientDocUrl(via) {
+  try { const u = new URL(String((via && via.url) || "")); if (u.protocol === "https:") return u.origin + LOCAL_CLIENT_DOC_PATH; } catch { /* below */ }
+  return LOCAL_CLIENT_DOC_DEFAULT;
+}
+
+export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined, clientDocUrl = LOCAL_CLIENT_DOC_DEFAULT } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
   // (Sign-ins to web servers, ~/.coder/mcp-auth.json, local-mcp-oauth.mjs; the tools' choices from the Connectors page. 2026-12-09.)
@@ -829,7 +837,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const r = named[0];
         if (name === "all" || !(r.type === "http" || r.type === "sse")) return { ok: false, why: "Only a web connector signs in." };
         let s;
-        try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: auths, fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null, wwwAuth: seenOf(r.key).www }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+        try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: auths, fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null, wwwAuth: seenOf(r.key).www, clientDocUrl }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (!s || s.error) return { ok: false, why: (s && s.error) || "The sign-in could not be started." };
         const job = { paste: typeof s.paste === "function" ? s.paste : null, cancel: typeof s.cancel === "function" ? s.cancel : null, after: null };
         signing.set(r.name, job);

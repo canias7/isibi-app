@@ -3440,6 +3440,11 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 :is(#gfApp, body) input.cd-switch[type="checkbox"]:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
 :is(#gfApp, body) .cd-notify-sw > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cx-alloff > input.cd-switch[type="checkbox"] { margin-top: 1px; }
 :is(#gfApp, body) .cd-sign-save > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-auto > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-here > input.cd-switch[type="checkbox"] { margin-right: 6px; }
+/* The last tick boxes (2026-12-15, owner: "on and off switch better"): a connector's parts, imports, the answers of a question
+   with several, a connector's question with several, and the feedback report's "Add the conversation". */
+#gfApp .cx-part > input.cd-switch[type="checkbox"], #gfApp .cd-ask-row > input.cd-switch[type="checkbox"] { margin-top: 1px; }
+#gfApp .cd-fbcard-tr > input.cd-switch[type="checkbox"], #gfApp .cx-lm-imp li label > input.cd-switch[type="checkbox"] { margin-right: 2px; }
+:is(#gfApp, body) .cd-rcv-opt > input.cd-switch[type="checkbox"] { vertical-align: middle; margin-right: 6px; }
 
 /* SETTINGS → PERMISSION RULES, DESIGN 1 (owner, 2026-12-13): the Tools page's cards and rows, an Add a rule card on top. */
 #gfApp .cd-rules { max-width: 640px; }

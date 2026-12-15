@@ -1858,18 +1858,18 @@ export function newAgentId(k = null) {
 }
 
 /**
- * A FINISHED HELPER'S NAME GIVEN AGAIN (2026-12-15, the owner approved it; the sub-agents docs: "`SendMessage` checks that a
+ * A HELPER'S NAME GIVEN AGAIN (2026-12-15, the owner approved it; the sub-agents docs: "`SendMessage` checks that a
  * name still refers to the same agent it reached earlier in the conversation. If a newer agent has taken the name, such as a
  * re-spawned background agent that reused it, Claude Code refuses the send rather than delivering it to the wrong agent, and
  * the error reports which agent the name now reaches so Claude can retarget. To reach the earlier agent while it's still
  * running, Claude addresses it by the agent ID"; "After one message by ID, the subagent's name works again, unless a newer
- * agent has taken that name"). A new helper may take the name of one that has finished; a name a running helper holds stays
- * refused (Coder's own check, kept: the owner approved reuse of a finished helper's name). The name then reaches the newest
- * helper that has it. Each caller (the chat, or one helper) remembers which agent each name reached for it by
+ * agent has taken that name"). A new helper may take the name of one that has finished, and since 2026-12-15 (the owner
+ * approved it) of one still running too, as the reference's re-spawned background agent does: the older one stays reachable by
+ * its id. Only "main" (the chat itself) is never given. The name then reaches the newest helper that has it. Each caller (the chat, or one helper) remembers which agent each name reached for it by
  * send_message, in this job; starting a helper is not reaching it (the reference's check is SendMessage's).
  */
-export const nameHeldByRunning = (agents, name) => name === "main" || [...(agents instanceof Map ? agents.values() : [])].some((a) => a && a.name === name && a.status === "running");
-export const nameHeldNote = (name) => "error: an agent named \u201c" + name + "\u201d is still running: send_message continues it. Give the new agent another name, or wait until that one finishes";
+export const nameHeldByRunning = (agents, name) => name === "main";
+export const nameHeldNote = (name) => "error: \u201c" + name + "\u201d is the name of the chat itself (send_message to: \"main\" reaches it). Give the new agent another name";
 /** The newest helper with this name (the one started last), or null. */
 export function newestNamed(agents, name) {
   let hit = null;

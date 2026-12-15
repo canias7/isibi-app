@@ -33,7 +33,7 @@ import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
-import { makeLocalMcp, accountConnectors, accountSkills } from "./local-mcp.mjs";
+import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } from "./local-mcp.mjs";
 import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
@@ -66,7 +66,7 @@ export function withinMs(p, ms) {
   return Promise.race([Promise.resolve(p).catch(() => undefined), new Promise((ok) => { t = setTimeout(() => ok(undefined), ms); })]).finally(() => clearTimeout(t));
 }
 // (/peerread, /peerrename and /peerstop, 2026-12-14: read_chat, rename_peer_chat and stop_chat, asked by the desktop app only.)
-export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/peerread", "/peerrename", "/peerstop", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/peerread", "/peerrename", "/peerstop", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/forknow", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
  *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform, folder }
@@ -789,7 +789,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (list_plugins in this chat: this computer's plugins, on and off, and its switches for the account's.)
   setLocalPluginList(() => ({ local: localPluginRows(realHome, real), sync: pluginSyncFor(realHome), loaded: synced.names }));
   const { connectorCaller, connectorHookCaller } = await import("./coder-agent.mjs");
-  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null, bundled: { node: String(env.CODER_BUNDLED_NODE_BIN || ""), uv: String(env.CODER_BUNDLED_UV_BIN || "") } });
+  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null, bundled: { node: String(env.CODER_BUNDLED_NODE_BIN || ""), uv: String(env.CODER_BUNDLED_UV_BIN || "") }, clientDocUrl: localClientDocUrl(via) });
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
   const acctSkills = via ? accountSkills(via, fetchFn) : null;

@@ -293,7 +293,7 @@ import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
 import { chatKind, newDirProblem } from "../container/chat-kind.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
 const MAX_PROJECTS = 50;
@@ -1798,6 +1798,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── A CONNECTOR'S SIGN-IN RETURNS (coder-mcp.mjs): a plain visit from its sign-in server; the state and this
   // browser's cookie say whose it is. ──
   // Go Farther's client document, read by sign-in servers (coder-mcp.mjs, CLIENT_DOC_PATH): public, no sign-in.
+  if (parts[0] === "connectors" && parts[1] === "local-client.json" && request.method === "GET") return new Response(JSON.stringify(localClientDoc(new URL(request.url).origin, env)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
   if (parts[0] === "connectors" && parts[1] === "client.json" && request.method === "GET") return new Response(JSON.stringify(clientDoc(env)), { headers: { "content-type": "application/json", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
   if (parts[0] === "connectors" && parts[1] === "callback") {
     const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";

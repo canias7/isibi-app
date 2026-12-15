@@ -105,7 +105,7 @@ import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltra
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
 import { READ_CHAT_TOOL, RENAME_PEER_CHAT_TOOL, STOP_CHAT_TOOL } from "./coder-agents.mjs";
 import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, stopWorkflowAgent, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED, MESSAGE_UNCHECKED, unreadAgentNotes, earlierAgentsNote, HANDBACK_DENY_TELLS, handbackDeniedTell, handbackMessage } from "./coder-agents.mjs";
-import { cleanTurnStyle, styledSystem, styleChangeNote, conversationStyle } from "./coder-output-styles.mjs";
+import { cleanTurnStyle, styledSystem, styleChangeNote, conversationStyle, styleKey, styleEditedNote, conversationStyleKey } from "./coder-output-styles.mjs";
 import { REPL_TOOL, REPL_TOOL_NAME, CODE_MODE_SYSTEM, REPL_ID_PREFIX, startRepl, replAnswer, innerCall, refusedAnswer, scriptProblem } from "./coder-codemode.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
@@ -4967,7 +4967,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // deploy changes Coder's instructions, until a summary; then the build's own text is used and recorded again.
   const sysKeep = !offered && !github;
   const sysRecorded = () => (sysKeep ? recordedSystem(convo) : null);
-  const sysMark = () => (sysKeep && sysRecorded() === null ? { systemSent: system, ...(styleOn ? { styleSent: turnStyle ? turnStyle.name : "" } : {}) } : {});
+  const sysMark = () => (sysKeep && sysRecorded() === null ? { systemSent: system, ...(styleOn ? { styleSent: turnStyle ? turnStyle.name : "", styleKey: styleKey(turnStyle) } : {}) } : {});
   // (In the task tools' place, before bash; a rule on them doesn't touch it, one on TodoWrite does.)
   if (todosOn) { const rest = chatTools.filter((t) => !(t && t.function && isTaskTool(t.function.name))); const at = rest.findIndex((t) => t && t.function && t.function.name === "bash"); if (!toolDenied("todo_write")) rest.splice(at < 0 ? rest.length : at, 0, TODO_WRITE_TOOL); chatTools.splice(0, chatTools.length, ...rest); }
   // CLAUDE CODE'S TOOL SEARCH IN CODER'S CHATS (coder-toolsearch.mjs; the owner, 2026-11-14: "yes start on that"): the tools
@@ -5329,7 +5329,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (THE OUTPUT STYLE SWITCHED SINCE THE CHAT'S PROMPT WAS RECORDED: the reference "delivers the new style's instructions as a
       // message in the conversation, so that request still reads the system prompt and the earlier conversation from the
       // cache"; from this message on. styleNow marks it, so the next turn knows the conversation's style.)
-      if (styleOn && sysRecorded() !== null && conversationStyle(convo) !== (turnStyle ? turnStyle.name : "")) convo.push({ role: "user", appNote: true, styleNow: turnStyle ? turnStyle.name : "", content: styleChangeNote(turnStyle) });
+      // (THE STYLE'S FILE EDITED SINCE, same name, 2026-12-15: its new text as a note the same way; a chat that never recorded
+      // the text's key notices only a switch.)
+      if (styleOn && sysRecorded() !== null) {
+        const was = conversationStyle(convo), wasKey = conversationStyleKey(convo), nowKey = styleKey(turnStyle);
+        if (was !== (turnStyle ? turnStyle.name : "")) convo.push({ role: "user", appNote: true, styleNow: turnStyle ? turnStyle.name : "", styleKey: nowKey, content: styleChangeNote(turnStyle) });
+        else if (turnStyle && wasKey !== null && wasKey !== nowKey) convo.push({ role: "user", appNote: true, styleNow: turnStyle.name, styleKey: nowKey, content: styleEditedNote(turnStyle) });
+      }
       convo.push({ role: "user", content: text.trim() + picNote, ...(fitted.send.length ? { images: fitted.send.map((x) => "data:" + x.type + ";base64," + x.data) } : {}) });
       // The chat shows what the owner typed (`shown`); Coder also gets the notes added to it. (A scheduled run of Gloopy's,
       // 2026-11-09, opens with a note in the chat, not as the owner's own message.)
@@ -5495,9 +5501,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   {
     const hn = (Array.isArray(helperNotes) ? helperNotes : []).filter((x) => x && typeof x === "object" && typeof x.text === "string").slice(0, 20);
     if (hn.length) {
-      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); for (const st of Array.isArray(n.late) ? n.late.slice(0, 4) : []) if (st && typeof st === "object" && (st.type === "wfrun" || (st.type === "note" && st.wfView))) emit(st); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + String(n.id || "") + (/<status>killed<\/status>/.test(String(n.text || "")) ? " was stopped." : n.ok ? " finished." : " failed.") }); }
+      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); for (const st of Array.isArray(n.late) ? n.late.slice(0, 4) : []) if (st && typeof st === "object" && (st.type === "wfrun" || (st.type === "note" && st.wfView))) emit(st); emit({ type: "note", text: n.kind === "mcp" && typeof n.line === "string" ? n.line : (n.kind === "workflow" ? "Background workflow " : "Background agent ") + String(n.id || "") + (/<status>killed<\/status>/.test(String(n.text || "")) ? " was stopped." : n.ok ? " finished." : " failed.") }); }
       const alone = !((typeof text === "string" && text.trim()) || (typeof shell === "string" && shell.trim()));
-      convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
+      convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.every((n) => n.kind === "mcp") ? (hn.length === 1 ? "an MCP task ended while you were idle." : hn.length + " MCP tasks ended while you were idle.") : hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
     }
   }
   // ANOTHER CHAT STOPPED THIS CHAT'S LAST TURN (stop_chat, 2026-12-14): Coder is told so, once, and that it was not the owner's
@@ -6220,11 +6226,15 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (`jobOver`: the job has given its result, so a call a group started waiting for its verdict does not start after it:
   // coder-parallel.mjs.)
   let jobOver = false;
+  // (The launch lines of forks the owner started while this job ran (/btw's Fork, liveFork below): pushed at the next step, or
+  // as the job gives its result.)
+  const liveLaunch = [];
+  const takeLiveLaunch = () => { for (const t of liveLaunch.splice(0)) convo.push({ role: "user", appNote: true, content: t }); };
   // (After Claude Code's auto-compact, the Worker drops the Rewind marks of what was summarized: every one before this job's
   // end, as the whole conversation was.)
   // (What fills the conversation as the job ends, for the page's /context: usageNow, made once the job's limits are known.)
   const ctxUsage = () => { try { return usageNow(); } catch { return null; } };
-  const end = (status, extra = {}) => ((jobOver = true), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
+  const end = (status, extra = {}) => ((jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
   // sessions: the owner's No without words is its deny with "interrupt", which aborts the turn; their Stop aborts it as
   // "remote-cancel". Its executor keeps what each call of the reply had returned by then, gives a call still running its
@@ -6570,6 +6580,23 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const got = await agentToolCall({ id: "subtask-" + randomUUID().slice(0, 8), name: "agent", args: { description: st.name, prompt: st.task, subagent_type: "fork", run_in_background: true } }, kit);
     for (const u of got.usage || []) usage.push(u);
   }
+  // (/btw's "Fork to a helper" WHILE CODER WORKS, 2026-12-15: the reference's `f` "Start[s] a forked subagent that inherits the
+  // parent conversation plus this question and answer ... You stay in the current session", while the main turn goes on. The
+  // machine's /forknow calls this: the fork starts at once, from the conversation as it is now (forkMessages answers a call
+  // still running as not run in the fork), in the background, as the owner's /subtask; its launch line reaches Coder at the
+  // next step, never between a step's call and its result; its result comes back as any helper's.)
+  if (!isSubHere() && !github && typeof deps.liveFork === "function") {
+    deps.liveFork(async (forkText) => {
+      const st = subtaskOf("/subtask " + String(forkText || ""));
+      if (jobOver) return { ok: false, notRunning: true };
+      if (!st || !st.task) return { ok: false, why: SUBTASK_USAGE };
+      const kit = agentKit((out) => liveLaunch.push("<command-name>/subtask</command-name>\n" + String(out) + "\n(Note from Coder's app: while you worked, the owner started this fork from a side question (/btw); it works on its own in the background and its result comes back when it finishes. Go on with what you were doing; do not do its task yourself.)"));
+      kit.ownerFork = true;
+      const got = await agentToolCall({ id: "subtask-" + randomUUID().slice(0, 8), name: "agent", args: { description: st.name, prompt: st.task, subagent_type: "fork", run_in_background: true } }, kit);
+      for (const u of got.usage || []) usage.push(u);
+      return { ok: true, name: st.name };
+    });
+  }
   try {
   while (true) {
     // (A round taken up again after its job paused: no new answer from Grok; its calls go on from the one that waited.)
@@ -6871,6 +6898,24 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the repo's setup script FAILED before this job (" + why + "). Its last output:\n" + String(setupFailed.output || "(none)").slice(-1500) + "\nBefore you finish, tell the owner in a few lines which command failed and its exit code. Never stand in for what it failed to set up with made-up results.)" });
       continue;
     }
+    // AN MCP TASK STILL RUNNING WHEN CODER ANSWERS (2026-12-15, the owner approved it; the reference's mcp.md: "When the job ends,
+    // the transcript says so and Claude gets the result ... If Claude is idle when the result arrives, Claude starts on it
+    // unprompted"): in Coder's own chat, on a machine that keeps them (deps.helpersAfter, as for helpers), the turn ends and the
+    // machine follows the task; its end wakes the chat, which goes on with the result. Other background connector calls are
+    // still waited for, below.
+    if (!calls.length && mcpBg.size && typeof deps.helpersAfter === "function" && !isSubHere() && asHelper !== true && ![...mcpBg.values()].some((b) => b.done)) {
+      const going = [...mcpBg.entries()].filter(([, b]) => b.task);
+      for (const [id] of going) mcpBg.delete(id);
+      if (going.length) {
+        try {
+          deps.helpersAfter(going.map(([id, b]) => ({ id, b: { kind: "mcp", promise: b.promise, entry: { description: b.task.server + "/" + b.task.tool + " (MCP task " + b.task.taskId + ")", name: b.label } }, note: () => {
+            const text = scrub(String((b.r && b.r.text) || ""));
+            const ok = !(b.r && b.r.isError);
+            return { id, kind: "mcp", ok, usage: [], line: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed"), text: taskEndLine(b.task.taskId, b.task.server, b.task.tool, ok ? "completed" : "failed") + " " + id + " (" + b.label + "):\n" + CONNECTOR_DATA + (text.length > CONNECTOR_INLINE_MAX ? text.slice(0, CONNECTOR_INLINE_MAX) + "\n…(cut: the answer was " + text.length.toLocaleString("en-US") + " characters)" : text) };
+          } })));
+        } catch { for (const [id, b] of going) mcpBg.set(id, b); }
+      }
+    }
     // A CONNECTOR CALL STILL RUNNING IN THE BACKGROUND: its answer is waited for and given to Coder before the turn ends.
     if (!calls.length && mcpBg.size) {
       const left = timerMs(maxMs - (now() - started)); // (setTimeout past 2^31-1 ms fires at once: a local turn has no limit)
@@ -6906,7 +6951,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       clearTimeout(waitT); mainWake = null;
       const notes = takeAgentNotes();
       const msgs = mainInbox.length > 0 && !isSubHere();
-      if (notes.length || msgs) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } await pushAgentNotes(notes); takeMainInbox(); continue; }
+      if (notes.length || msgs) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } await pushAgentNotes(notes); takeLiveLaunch(); takeMainInbox(); continue; }
     }
     // A BACKGROUND HELPER WAKES WHEN ITS LAST BACKGROUND COMMAND ENDS (batch 7, 2026-12-09; the reference fixed "background
     // subagents not woken when their last background Bash finishes"): one that answers while commands it started itself still
@@ -10826,7 +10871,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A HELPER'S HANDED-BACK REPORT: its own message after the round's results, kept through a compaction as an unread agent
     // note is. 2026-12-09.)
     for (const h of handedReports.splice(0)) { emit({ type: "note", text: "Report from " + String(h.from).split(" (")[0] + " (handed back)." }); convo.push({ role: "user", appNote: true, agentNote: true, content: handbackMessage(h.from, h.report) }); }
-    { const an = takeAgentNotes(); if (an.length) await pushAgentNotes(an); takeMainInbox(); }
+    { const an = takeAgentNotes(); if (an.length) await pushAgentNotes(an); takeLiveLaunch(); takeMainInbox(); }
     // (A SKILL FILE CHANGED WHILE CODER WORKS, the reference's live change detection: its ConfigChange hooks (source "skills")
     // run first, and a block keeps the skills as they were ("To block the ... skill reload that follows a change, have your
     // ConfigChange hook exit with code 2"); else the skills are read again and listed anew. 2026-12-09.)

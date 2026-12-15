@@ -31,6 +31,7 @@ import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, renameS
 import { join, dirname, resolve, basename, relative, isAbsolute } from "node:path";
 import { frontMatter, boolOf } from "./coder-skills.mjs";
 import { isSummary } from "./coder-compact.mjs";
+import { createHash } from "node:crypto";
 
 export const OUTPUT_STYLE_DIR = ".coder/output-styles";
 export const OUTPUT_STYLE_FILE_MAX = 64 * 1024, OUTPUT_STYLES_MAX = 100;
@@ -222,6 +223,34 @@ export function styledSystem(system, st) {
 export function styleChangeNote(st) {
   if (!st || !st.text) return "(Note from Coder's app, not the owner: the owner switched the output style to Default. From this message on, stop following the earlier output style's instructions and answer as HOW YOU TALK in your instructions says.)";
   return "(Note from Coder's app, not the owner: the owner switched the output style to " + st.name + ". From this message on, follow it in place of any earlier output style.)\n\n" + styleSection(st);
+}
+/**
+ * A STYLE'S TEXT AS IT IS NOW (2026-12-15, the owner approved it: a style file edited mid-chat reaches Coder from the next
+ * message, as a switch does; the reference reads style files only when it starts). Its name, and a short hash of its text and
+ * keep-coding-instructions; "" for Default.
+ */
+export function styleKey(st) {
+  if (!st || !st.text) return "";
+  return String(st.name) + "#" + createHash("sha256").update(String(st.text) + "\u0000" + (st.keepCoding === true ? "1" : "0")).digest("hex").slice(0, 16);
+}
+/** The message that tells Coder the style's file changed: the style's whole text again, from this message on. */
+export function styleEditedNote(st) {
+  return "(Note from Coder's app, not the owner: the output style " + st.name + " was edited. From this message on, follow it as it is now, in place of its earlier text.)\n\n" + styleSection(st);
+}
+/**
+ * The style's text the conversation was given last (`styleKey`, recorded with the prompt or a switch): its key, or null when
+ * the conversation never recorded one (a chat from before 2026-12-15: only a switch of name is noticed there).
+ */
+export function conversationStyleKey(messages) {
+  let at = null;
+  let sawSystem = false;
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m || typeof m !== "object") continue;
+    if (isSummary(m)) { at = null; sawSystem = false; }
+    if (typeof m.styleNow === "string") at = typeof m.styleKey === "string" ? m.styleKey : null;
+    else if (!sawSystem && typeof m.systemSent === "string" && m.systemSent) { sawSystem = true; at = typeof m.styleKey === "string" ? m.styleKey : null; }
+  }
+  return at;
 }
 /** The style the conversation follows now: the newest switch's (`styleNow`), else the one its system prompt was recorded with (`styleSent`), "" for Default. */
 export function conversationStyle(messages) {

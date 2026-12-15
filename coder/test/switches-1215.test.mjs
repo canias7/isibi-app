@@ -132,16 +132,15 @@ const SHOT = process.env.SWITCH_SHOT || "";
 const shot = async (p, n, el) => { if (!SHOT) return; mkdirSync(SHOT, { recursive: true }); await p.waitForTimeout(200); await (el || p).screenshot({ path: join(SHOT, n) }); };
 
 // ── The rule in the code: every checkbox written into the page is a switch, or one of the named tick boxes. ──
-// The tick boxes kept on purpose (2026-12-15), each with why: picking items from a list, or a one-off confirmation.
+// The tick boxes kept on purpose (2026-12-15): only paused Gloopy's Vault confirmations. The last others (a connector's parts,
+// imports, the answers of a question with several, a connector's question with several, the feedback report's "Add the
+// conversation") became switches the same day (owner: "on and off switch better").
 const TICK_BOXES = [
-  [/data-part="/, "a connector's parts to add: picking from a list"],
   [/id="cdSignSave"/, "Gloopy's sign-in card: save this sign-in to the Vault, a one-off confirmation (paused)"],
   [/id="cdPaySave"/, "Gloopy's payment card: save this card to the Vault, a one-off confirmation (paused)"],
-  [/data-fb-tr="/, "a feedback report: add this conversation to this report, a one-off choice"],
-  [/data-imp="/, "importing connectors: picking which ones from a list"],
-  [/class="cd-el-pick"><input type="checkbox"/, "a connector's question with several answers: picking from a list"],
-  [/q\.multi \? 'checkbox'/, "a question card with several answers: picking from a list"],
 ];
+// A question's choices are radios for one answer and switches for several: the checkbox branch carries the switch.
+const MULTI_SWITCH = /q\.multi \? ' class="cd-switch" role="switch"'/;
 const SRC = ["coder.js", "coder-plugins.js", "page-share.js", "app.js", "auth.js", "coder-perm.js"].filter((f) => existsSync(PUB + f)).map((f) => [f, readFileSync(PUB + f, "utf8")]);
 
 test("SW1 code: every checkbox on the page is a switch (class cd-switch or a switch's own look, and role=switch) unless it is one of the named tick boxes", () => {
@@ -155,6 +154,7 @@ test("SW1 code: every checkbox on the page is a switch (class cd-switch or a swi
       for (const m of l.matchAll(re)) {
         const at = m[0], near = l.slice(Math.max(0, m.index - 160), m.index + 400);
         if (TICK_BOXES.some(([r]) => r.test(near))) continue;
+        if (/'checkbox' : 'radio'/.test(at) && MULTI_SWITCH.test(near)) { switches++; continue; }
         if (/role="switch"|setAttribute\('role', 'switch'\)|\? 'class="cd-switch" role="switch" '/.test(at)) { switches++; continue; }
         bad.push(f + ":" + (i + 1) + ": " + at.slice(0, 120));
       }

@@ -84,6 +84,7 @@ import { skillOverridesFrom, budgetFractionFrom, descCharsFrom, DESC_CHARS_DEFAU
 import { withRunSkills } from "./coder-run-skills.mjs";
 import { withMoreSkills } from "./coder-more-skills.mjs";
 import { cleanTurnStyle } from "./coder-output-styles.mjs";
+import { isDebugCommand, startDebugLog, turnDebugLog } from "./coder-debuglog.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
 import { worktreeBindStore } from "./coder-worktree.mjs";
@@ -1098,10 +1099,11 @@ export function helpersAdd(project, list, now = Date.now, events = null) {
     if (!h || !h.b || !h.b.entry || typeof h.note !== "function") continue;
     const key = "h" + (++helperN);
     const e = h.b.entry;
-    const row = { key, project, id: String(h.id || ""), kind: h.b.kind === "workflow" ? "workflow" : "agent", desc: String(e.description || e.name || h.id || "").slice(0, 200), at: now(), b: h.b, end: null, note: null, told: false, events: Array.isArray(events) ? events : null, from: Array.isArray(events) ? events.length : 0 };
+    const row = { key, project, id: String(h.id || ""), kind: h.b.kind === "workflow" ? "workflow" : h.b.kind === "mcp" ? "mcp" : "agent", desc: String(e.description || e.name || h.id || "").slice(0, 200), at: now(), b: h.b, end: null, note: null, told: false, events: Array.isArray(events) ? events : null, from: Array.isArray(events) ? events.length : 0 };
     HELPERS.set(key, row);
     rows.push(row);
     Promise.resolve(h.b.promise).catch(() => {}).then(() => {
+      if (row.end) return; // (an MCP task the owner stopped following: stopHelper)
       let n = null;
       try { n = h.note(); } catch { n = null; }
       row.note = n || { id: row.id, kind: row.kind, ok: false, usage: [], text: "<task-notification>\n<task-id>" + row.id + "</task-id>\n<status>failed</status>\n</task-notification>" };
@@ -1328,6 +1330,9 @@ export function takeHelperNews(project) {
 export function stopHelper(project, key) {
   const r = HELPERS.get(String(key || ""));
   if (!r || r.project !== project || r.end) return false;
+  // (AN MCP TASK the machine follows (2026-12-15): Stop stops following it, and Coder doesn't get its result, as the
+  // reference's "If you stop it, Claude doesn't get the result, and the server may still finish the work".)
+  if (r.kind === "mcp") { r.end = { at: Date.now(), status: "killed" }; r.told = true; r.note = null; return true; }
   r.b.entry.stopReq = true;
   // (Claude Code: "A subagent you stopped yourself ... doesn't auto-resume. If Claude sends it a message, the message is
   // refused and Claude is told the agent was cancelled." coder-agents.mjs send_message. 2026-11-30.)
@@ -7699,8 +7704,23 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const pluginMons = LOCAL && pluginMonitorsAllowed({ github: body.github === true, gloopy }) && Array.isArray(body.pluginMonitors) ? body.pluginMonitors.filter((p) => p && typeof p === "object" && pluginPathOk(String(p.root || ""))).slice(0, 30) : [];
       const monStart = (trigger) => (!pluginMons.length ? Promise.resolve([]) : startPluginMonitors(project, pluginMons, trigger, { run: (command, env) => execIn(dir, command, 1, { bgDir, kill: false, home, room: t.room, box: t.box, prefix: "", extraEnv: env, ...(t.cwd && t.cwd !== home0 ? { start: t.cwd } : {}) }), cwd: t.cwd, home, bgDir, noReap: t.noReap === true, note: (text) => t.events.push({ at: Date.now(), type: "note", text, warn: true }) }).catch(() => []));
       void monStart("always");
+      // THE CHAT'S DEBUG LOG (coder-debuglog.mjs, 2026-12-15, the reference's /debug): a local chat's /debug turns it on, and every
+      // turn of that chat then writes its model requests, steps, errors and connector failures to ~/.coder/debug/<chat>.txt on
+      // this computer, the person's secret-looking variables' values hidden.
+      let dbg = null;
+      if (LOCAL && !gloopy && LOCAL.home) {
+        try {
+          if (isDebugCommand(body.text)) startDebugLog(LOCAL.home, project);
+          dbg = turnDebugLog(LOCAL.home, project, { secrets: Object.entries(LOCAL_ENV || {}).filter(([k, v]) => typeof v === "string" && secretVar(k, v)).map(([, v]) => v) });
+          if (dbg) {
+            dbg.line("turn", "start · " + (body.wake === true ? "wake" : isDebugCommand(body.text) ? "/debug" : "message") + " · mode " + t.mode);
+            for (const f of Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : []) dbg.line("connector", String((f && (f.name || f.server)) || "a connector") + " failed: " + String((f && (f.why || f.error)) || "").slice(0, 400));
+          }
+        } catch { dbg = null; }
+      }
+      t.dbg = dbg;
       const turnDeps = {
-        send: timedSend(t.timing, via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars))),
+        send: timedSend(t.timing, ((f) => (dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
         // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
         // local-checkpoints.mjs, for /rewind's Restore code. Not on a Coder machine, whose checkpoints are its commits.)
@@ -7709,6 +7729,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         draft: (text) => { t.drafting = text ? { at: Date.now(), text: String(text).slice(-200_000) } : null; },
         // (The turn's running workflows, for the chat block's Skip and the background list's Stop: /wfctl. 2026-11-30.)
         wfLive: (t.wfLive = t.wfLive instanceof Map ? t.wfLive : new Map()),
+        // (/btw's Fork while this turn runs: the job's way to start a fork now, for /forknow. 2026-12-15.)
+        ...(gloopy ? {} : { liveFork: (fn) => { t.liveFork = typeof fn === "function" ? fn : null; } }),
         // (A helper the chat waits for, which the person may move to the background: /bgmove, by its step's id. 2026-12-07.)
         agentMove: (id, fn) => { const m = (t.agentMovers = t.agentMovers instanceof Map ? t.agentMovers : new Map()); m.set(String(id), fn); return () => { if (m.get(String(id)) === fn) m.delete(String(id)); }; },
         // (And the chat's mcp_tool hooks call its connectors' tools the same way: connectorHookCaller. Fix round 4, CL4.)
@@ -8324,7 +8346,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // THE ANSWER SHOWN ENDS THE WAIT (the owner, 2026-11-18: "do it claude code way"; a one-line answer kept the chat busy
         // ~12 s more while the next-message suggestion was asked for; Claude Code makes it "a short background request"):
         // once Coder's answer is out, the page is told the job has answered, and the suggestion comes after it.
-        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (e && e.type === "done" && !gloopy) t.answerDone = true; },
+        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (dbg) dbg.event(e); if (e && e.type === "done" && !gloopy) t.answerDone = true; },
         // THE NEXT-MESSAGE SUGGESTION IN THE BACKGROUND (2026-12-14; Claude Code's "a short background request" after it responds):
         // in a local chat the turn ends without waiting for it. It is made here and, when it comes, added to the ended turn's
         // steps, where the page looks for it (/state `suggesting`). A new turn of this chat cuts it off (its request aborted)
@@ -8410,6 +8432,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             // (Messages from other chats it never read go back to its inbox first, so the end's `untold` counts them and they
             // wake it; and the chats waiting for its idle hear of it now, once: notify_when_idle.)
             if (!gloopy) chatTurnEnded(project, t, result);
+            if (t.dbg) t.dbg.end(result && result.status);
             t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing } };
             // WHAT A GLOOPY TURN LEFT WAITING FOR THE OWNER (a browser step's OK, a sign-in, or a card), for /gloopy/approve,
             // /gloopy/signin or /gloopy/card; and no request of Gloopy's goes on unchecked once its turn is over.
@@ -8762,6 +8785,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       // THE OWNER MOVES THE RUNNING COMMAND TO THE BACKGROUND (the page's "Run in background", Claude Code's Ctrl+B): Coder
       // gets "Command was manually backgrounded by user" and goes on.
+      // /btw's "FORK TO A HELPER" WHILE CODER WORKS (2026-12-15, the reference's `f` on a side question: the fork starts now,
+      // beside the running turn, from the conversation as it is). Not running: { notRunning }, and the page sends it as a turn.
+      if (url.pathname === "/forknow" && req.method === "POST") {
+        const text = typeof body.text === "string" ? body.text.slice(0, QUEUE_TEXT_MAX) : "";
+        if (!text.trim()) return send(400, { ok: false, why: "no task" });
+        if (!t || !t.running || t.result || t.answerDone || typeof t.liveFork !== "function") return send(200, { ok: false, notRunning: true });
+        const r = await Promise.resolve(t.liveFork(text)).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
+        return send(200, r && typeof r === "object" ? r : { ok: false });
+      }
       if (url.pathname === "/bgmove" && req.method === "POST") {
         if (t && t.noBg) return send(200, { ok: false, why: "background commands are off in this chat's environment (CODER_DISABLE_BACKGROUND_TASKS)" });
         // (A HELPER THE CHAT WAITS FOR, 2026-12-07: its step's "Run in background" names it (`agent`); Ctrl+B with no name moves

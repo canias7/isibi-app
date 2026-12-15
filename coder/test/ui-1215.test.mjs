@@ -311,12 +311,13 @@ test("P2 Ctrl+O switches the transcript view: Verbose opens every step with its 
     // A click still folds one.
     await p.click(".cd-sf-row:nth-child(1) .cd-sf-rh");
     await p.waitForFunction(() => !document.querySelector(".cd-sf-row").classList.contains("is-open"));
-    // Nothing goes in the browser's storage (the view is kept per chat while the page is open).
-    assert.equal(await p.evaluate(() => Object.keys(localStorage).some((k) => /view/i.test(k))), false);
+    // The choice is kept on this device for every chat (2026-12-15): `cd.tview` in the browser's storage.
+    assert.equal(await p.evaluate(() => localStorage.getItem("cd.tview")), "verbose");
     await p.keyboard.press("Control+o");
     await p.waitForSelector(".cd-sf:not(.is-open)");
     assert.equal(await p.$(".cd-sf-in"), null);
     assert.match(await p.textContent(".cd-keyhint"), /Transcript view: Normal/);
+    assert.equal(await p.evaluate(() => localStorage.getItem("cd.tview")), null, "Normal is the default: nothing kept");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

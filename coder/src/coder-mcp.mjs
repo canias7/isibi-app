@@ -1018,6 +1018,17 @@ export function clientDoc(env) {
   return { client_id: clientDocUrl(env), client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: [redirectUri(env)], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
 }
 
+/**
+ * THE DESKTOP APP'S CLIENT DOCUMENT (local connectors' sign-ins, container/local-mcp-oauth.mjs): the same idea for sign-ins
+ * that come back to this computer. Its id is the address it was read at; the answer comes to a loopback address whose port
+ * changes each time, which RFC 8252 lets the sign-in server accept for any port.
+ */
+export const LOCAL_CLIENT_DOC_PATH = "/api/coder/connectors/local-client.json";
+export function localClientDoc(origin, env) {
+  const base = /^https:\/\/[^/]+$/i.test(String(origin || "")) ? String(origin) : String((env && env.APP_ORIGIN) || "https://gofarther.dev").replace(/\/+$/, "");
+  return { client_id: base + LOCAL_CLIENT_DOC_PATH, client_name: CLIENT.name, client_uri: String((env && env.APP_ORIGIN) || "https://gofarther.dev"), redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", application_type: "native" };
+}
+
 /** Coder as a client of that sign-in server: its client document where supported, else registered on the fly (RFC 7591). */
 export async function register(where, redirect, { fetchFn = fetch, env = null } = {}) {
   if (where.cimd && env) return { id: clientDocUrl(env), secret: "" };

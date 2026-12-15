@@ -3033,21 +3033,60 @@ Built the way Claude Code does them, with Coder's names.
   system prompt a chat starts with; a change mid-chat reaches the model as a
   note in the conversation from the next message (`styleChangeNote`,
   `conversationStyle`), so the recorded system prompt (and the cache) stays.
-  Not for helpers, GitHub jobs or Gloopy.
+  Not for helpers, GitHub jobs or Gloopy. Since 2026-12-15 an edit of the
+  style's file is noticed too (the reference reads style files only at start):
+  each prompt and switch records `styleKey` (name and a hash of the text), and
+  when the next message's key differs for the same name, `styleEditedNote`
+  sends the new text as a note. Chats saved before keys were recorded get no
+  edit note (`conversationStyleKey` is null).
 - */btw fork* (`btwFork` in `public/coder.js`). The /btw box has "Fork to a
   helper" (key `f`): the question and answer become a background helper via
-  `/subtask`. While Coder is busy it waits in the queue.
+  `/subtask`. While Coder is busy in a local chat it starts at once
+  (2026-12-15): the page calls the runner's `/forknow`, which hands the task to
+  the running job's `deps.liveFork` starter; the fork launches in the
+  background and its launch line joins the conversation after the current
+  round (`takeLiveLaunch`). If the job has just ended (`notRunning`), the page
+  falls back to queueing `/subtask` as before.
 - */btw about a helper*: with a helper's view open, /btw answers from that
   helper's transcript (`btwHelperRequest` in `src/coder-summary.mjs`; the btw
   route keeps a thread per helper).
-- *Helper names* (`container/coder-agents.mjs`): a finished helper's name can be
-  given to a new one; the name then reaches the newest. A send_message by name
-  from someone who knew the earlier one is refused with both ids
-  (`nameMovedNote`). A running helper's name stays taken (Claude Code allows it).
+- *Helper names* (`container/coder-agents.mjs`): a helper's name can be given
+  to a new one, finished or still running (2026-12-15, as Claude Code); the name
+  then reaches the newest, and the older one is reached by its id. A
+  send_message by name from someone who knew the earlier one is refused with
+  both ids (`nameMovedNote`). Only "main" is never given.
 - *New commands*: bundled skills /fewer-permission-prompts, /update-config,
   /debug and /dataviz (`container/coder-more-skills.mjs`), and /list-agents
   (alias /peers): this chat's helpers and this computer's other open chats
   (runner `/state?agents=1`).
+- */debug's log* (`container/coder-debuglog.mjs`, 2026-12-15): a local chat's
+  /debug turns on its debug log at `~/.coder/debug/<chat id>.txt` on the
+  computer, and every later turn of that chat writes its start and end, each
+  model request's time and tokens, each step's tool, exit and time (a failed
+  step's first 300 characters), errors, warnings and connector failures. Every
+  line goes through `redact` (coder-mcperr.mjs) and the person's secret-looking
+  variables' values are hidden; no message text. A line is at most 2,000
+  characters; past 1 MB the file moves to `<chat id>.1.txt`; the folder keeps
+  the newest 40 logs. Deleting the file turns it off.
+- *MCP tasks wake an idle chat* (2026-12-15): an MCP task still running when
+  Coder answers is handed to the runner like a background helper
+  (`deps.helpersAfter`, kind `mcp`); the turn ends, and when the task ends the
+  runner's helper news wakes the chat with "MCP task <id> (<server>/<tool>)
+  completed." and the result. Stop on its row stops following it (no cancel is
+  sent to the server; its result is dropped).
+- *Local connectors sign in with CIMD* (2026-12-15): when a sign-in server
+  says `client_id_metadata_document_supported`, `startSignIn` uses Go Farther's
+  local client document as the client id (`localClientDocUrl(via)`, the
+  Worker's `/api/coder/connectors/local-client.json`, served by
+  `localClientDoc` with loopback redirect URIs and no secret); otherwise it
+  registers on the fly as before. A connector's own `oauth.clientId` still wins.
+- *The last tick boxes are switches* (2026-12-15): connector parts, imports,
+  multi-answer questions (Coder's card, the connector question card and Remote
+  Control's), and feedback's "include this conversation". Only the
+  sign-in and payment pop-ups' "save" boxes stay tick boxes
+  (`test/switches-1215.test.mjs`).
+- *Normal/Verbose is remembered* (2026-12-15): Ctrl+O's view is one choice for
+  every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it).
 
 ## Web pages ask once for each new site; a read outside the folders asks (2026-12-14)
 

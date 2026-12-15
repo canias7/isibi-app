@@ -9,8 +9,9 @@
 // contrast with a bundled script, and applies mark, interaction, and accessibility rules. Uses a brand-neutral placeholder
 // palette that you replace with your own". Like the reference's bundled skills they are prompts handed to Coder, with
 // Coder's own names: .coder/settings.json, .coder/settings.local.json, ~/.coder/settings.json and the transcripts Coder keeps
-// under ~/.coder/projects/. Coder keeps no separate debug log, so /debug reads what Coder does keep (the settings files, the
-// chat's transcript, /status and /mcp's facts) instead of turning one on: a difference from the reference, said in its text.
+// under ~/.coder/projects/. /debug turns on the chat's debug log on this computer, ~/.coder/debug/<chat id>.txt (since
+// 2026-12-15, coder-debuglog.mjs; the runner makes it when the message is /debug), and reads it with what else Coder keeps (the
+// settings files, the chat's transcript, /mcp's facts).
 // A repository's skill of the same name replaces the bundled one; disableBundledSkills turns them off with the others.
 import { skillFrom } from "./coder-skills.mjs";
 
@@ -48,19 +49,20 @@ For the model, effort, theme and the other choices on Coder's Settings page, tel
 
 const DEBUG = `---
 name: debug
-description: Troubleshoot a problem in this chat from what Coder keeps, its settings files, transcript and connectors. Describe the issue to focus the analysis.
+description: Turn on this chat's debug log and troubleshoot a problem from it, with the settings files, transcript and connectors. Describe the issue to focus the analysis.
 argument-hint: "[description]"
 disable-model-invocation: true
 ---
 Troubleshoot what is going wrong in this chat. The owner says: $ARGUMENTS
 
-Coder keeps no separate debug log, so work from what it does keep:
-1. The settings that apply, in order: ~/.coder/settings.json, then .coder/settings.json and .coder/settings.local.json at the repository root. Read each that exists; check it is valid JSON and that its keys are ones Coder reads (permissions, env, hooks, outputStyle, language, defaultMode, sandbox and the rest). A misspelled key is ignored without an error, so look for near misses.
-2. The instructions: CODER.md in the repository (and in the folders above it), ~/.coder/CODER.md, .coder/rules/, and the skills, helpers and commands in .coder/skills, .coder/agents and .coder/commands (and the same under ~/.coder). Look for broken frontmatter and duplicate names.
-3. Connectors: .mcp.json at the repository root and the servers in the settings files. A server that fails to start or lists no tools is shown by /mcp.
-4. This chat's transcript: ~/.coder/projects/<this project's folder>/<chat id>.transcript/<chat id>.jsonl (helpers' under subagents/). Search it with grep for the errors, refused steps and hook messages around the problem; read only the parts you need.
-5. Hooks: a hook that blocks or fails says so in the transcript; check its command runs by hand.
-Then say what is wrong, the evidence (file and line, or the transcript's lines), and the fix. Change nothing until the owner agrees, unless the fix is plainly what they asked for.`;
+Debug logging is now on for this chat, from this message on (it is off until /debug). Coder writes this chat's log on this computer at ~/.coder/debug/\${CLAUDE_SESSION_ID}.txt: when each turn starts and ends, each model request's time and tokens, each step's tool, exit code and time, errors, warnings and connector failures. Secrets are hidden in it; it holds no message text, and of a step's output only a failed step's first lines. A long log continues in a new file and its earlier part is in ~/.coder/debug/\${CLAUDE_SESSION_ID}.1.txt. Deleting the file turns logging off again.
+1. The log: read it with tail and grep (errors, slow steps, failed connectors, failed model requests). If it only has its first line, logging just started: say what to do to reproduce the problem (send the message or run the step again), then read the log once more after that.
+2. The settings that apply, in order: ~/.coder/settings.json, then .coder/settings.json and .coder/settings.local.json at the repository root. Read each that exists; check it is valid JSON and that its keys are ones Coder reads (permissions, env, hooks, outputStyle, language, defaultMode, sandbox and the rest). A misspelled key is ignored without an error, so look for near misses.
+3. The instructions: CODER.md in the repository (and in the folders above it), ~/.coder/CODER.md, .coder/rules/, and the skills, helpers and commands in .coder/skills, .coder/agents and .coder/commands (and the same under ~/.coder). Look for broken frontmatter and duplicate names.
+4. Connectors: .mcp.json at the repository root and the servers in the settings files. A server that fails to start or lists no tools is shown by /mcp, and its failure is in the log.
+5. This chat's transcript: ~/.coder/projects/<this project's folder>/\${CLAUDE_SESSION_ID}.transcript/\${CLAUDE_SESSION_ID}.jsonl (helpers' under subagents/). Search it with grep for the errors, refused steps and hook messages around the problem; read only the parts you need.
+6. Hooks: a hook that blocks or fails says so in the transcript; check its command runs by hand.
+Then say what is wrong, the evidence (the log's or the file's lines), and the fix. Change nothing until the owner agrees, unless the fix is plainly what they asked for.`;
 
 const DATAVIZ = `---
 name: dataviz
