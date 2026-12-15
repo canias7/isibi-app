@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Three permission fixes from testing the desktop app
+
+Found while testing Settings, Permissions in the desktop app today. Branch `helper-permfix-1215` (not merged, not deployed).
+- **Commands that change files outside the chat's folder ask in Auto too.** "Changing files outside this chat's folders" was
+  on Ask, yet in an Auto chat `touch /tmp/outside-perm.txt` and `touch /root/outside-perm2.txt` ran with no card (in Manual
+  the same command asked). Why: in Auto, Coder's command check said "fine" before it ever looked at where the command
+  writes, and the safety checker then let it through. Now that check comes first, in every mode: Ask shows the card (in
+  Auto too), Never refuses, and no command row on Always allow, and not the safety checker, can skip it. This covers `>`
+  and `>>`, tee, touch, cp, mv, mkdir, chmod and the others, `~/…` paths, a `cd` out of the folder before a write, and a
+  link inside the folder that leads out. Bypass still asks nothing, and nor does a command that runs inside your sandbox
+  (when it is on): the sandbox itself stops its writes outside. Writing inside the chat's folder, or in its own
+  scratch folder, runs as before. (Write and Edit outside already asked in Auto; checked again, they still do.)
+- **The Write card asks one question.** It said "Make this file in this chat's folder?" and then "Do you want to make this
+  edit to perm-ask.txt?". Now it is only the reference app's own question: "Do you want to create perm-ask.txt?" for a new
+  file, "Do you want to make this edit to perm-ask.txt?" for a change. Outside the folder it adds where: "Do you want to
+  create notes.txt outside this chat's folder (~/Desktop/notes.txt)?".
+- **A waiting card stays with its chat.** A card waiting in a chat covered Settings (and Schedule, Plugins, Pages, Memory)
+  and blocked every click there. Now the card shows only while its chat is on screen. The chat keeps waiting, and its row
+  in the sidebar shows a small blue dot, "Waiting for you", in place of the orange "working" dot. Go back to the chat and
+  the card is there. (Settings hides the sidebar, so on Settings nothing shows the dot; Back to app shows the card again.)
+- Tests: `coder/test/permfix-1215.test.mjs`; older tests that checked the old card questions are updated. Screenshots: the
+  Write card with its one question, Settings, Permissions open and clickable while a chat waits, and Schedule with the
+  chat's blue dot.
 ## 2026-12-15: Four more fixes from testing the desktop app
 
 Found while trying the desktop app live today. Fixed on the branch `helper-livefix2-1215`; not deployed, not merged.

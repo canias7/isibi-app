@@ -2250,7 +2250,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // EACH THING THAT ASKS, WITH ITS PART AND ITS REASON in Claude Code's words (see PARSE_ERROR …): `needs` no allow rule
   // approves; a part in `parts` asks unless one of the owner's allow rules covers it (`partWhy`: its own reason).
   const needs = [], partWhy = new Map();
-  const needFor = (c, why, safety = false) => needs.push({ c, why, safety });
+  const needFor = (c, why, safety = false, outside = "") => needs.push({ c, why, safety, ...(outside ? { outside } : {}) });
   // WHY A COMMAND'S CHANGE ASKS (changePaths; the owner, 2026-12-14): `{ why, safety }`, or null when every path it may change
   // is inside the working folders (or the chat's scratch folder or plan file, or opened by one of the owner's Edit rules).
   const changeWhy = (c, prog) => {
@@ -2268,7 +2268,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
       const pw = pathWhy(a.full);
       if (pw.why === "protected") return { why: sensitiveWhy(pw.to || a.full, pw.to ? a.full : ""), safety: true };
       if (pw.why === "outside" && !pw.to && editOk(a.full)) continue;
-      if (pw.why === "outside") return { why: pw.to ? linkOutWhy(a.full, pw.to) : needsWhy(prog + " in", a.full, workdirs) };
+      if (pw.why === "outside") return { why: pw.to ? linkOutWhy(a.full, pw.to) : needsWhy(prog + " in", a.full, workdirs), outside: pw.to || a.full };
       if (pw.why === "lost") return { why: "This command changes " + a.full + ", a link that can't be followed." };
       if (pw.why) return { why: VAR_UNCHECKED };
     }
@@ -2301,9 +2301,12 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // for the command approve its redirect anywhere, `echo x > /etc/passwd` under Bash(echo *). A redirect inside the project
   // asks there whatever rule matches, as Claude Code's RZt; a tee's target is a part an allow rule may approve.)
   const cloudWrites = [];
+  // (A write after a cd out of the working folders: where it lands is outside them, for the outside-folder check of the
+  // Permissions page's "Changing files outside this chat's folders", outsideWriteOf. 2026-12-15.)
+  const cdOutTo = (() => { if (!cdCompound) return ""; for (const c of cdCmds) { const cw = readWords(c.words) || []; if (!cw[0] || basename(cw[0].text) !== "cd") continue; const to = cdTarget(cw, c.dir === undefined ? cwd : c.dir, "", cmdHome); if (to && !insideWork(to, workdirs) && !inScratch(to)) return to; } return ""; })();
   for (const x of read.writes) {
     if (!editsOk && !cloudDefault) { needFor(x.cmd, "This command writes " + x.raw + ", and Plan mode changes no files."); continue; }
-    if (cdCompound) { needFor(x.cmd, x.via === "tee" ? CD_WRITE_WHY : CD_REDIRECT_WHY); continue; }
+    if (cdCompound) { needFor(x.cmd, x.via === "tee" ? CD_WRITE_WHY : CD_REDIRECT_WHY, false, cdOutTo && (!/^[/~]/.test(String(x.raw || "")) || !insideWork(x.path, workdirs)) ? cdOutTo : ""); continue; }
     if (x.glob) { needFor(x.cmd, SHELL_EXPANSION); continue; }
     if (x.tildeUser) { needFor(x.cmd, TILDE_WHY); continue; }
     if (x.expand || !x.path) { needFor(x.cmd, VAR_UNCHECKED); continue; }
@@ -2313,7 +2316,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     const pw = pathWhy(x.path);
     if (pw.why === "protected") needFor(x.cmd, sensitiveWhy(pw.to || x.path, pw.to ? x.path : ""), true);
     else if (pw.why === "outside" && !String(x.raw || "").startsWith("~") && editOk(x.path)) continue;
-    else if (pw.why === "outside") needFor(x.cmd, pw.to ? linkOutWhy(x.path, pw.to) : needsWhy(x.via === "tee" ? "tee in" : "Output redirection to", x.path, workdirs));
+    else if (pw.why === "outside") needFor(x.cmd, pw.to ? linkOutWhy(x.path, pw.to) : needsWhy(x.via === "tee" ? "tee in" : "Output redirection to", x.path, workdirs), false, pw.to || x.path);
     else if (pw.why === "lost") needFor(x.cmd, "This command writes " + x.raw + ", a link that can't be followed.");
     else if (pw.why) needFor(x.cmd, VAR_UNCHECKED);
     else if (x.tilde) needFor(x.cmd, tildeTargetWhy(x.via === "tee" ? "tee in" : "Output redirection to", x.path));
@@ -2381,7 +2384,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
           const hit = fc.paths.map((p) => p.replace(/\/\*$/, "")).filter((p) => !isPlan(p)).map((p) => ({ p, pw: pathWhy(p) })).find((x) => x.pw.why === "protected");
           if (hit) { needFor(c, sensitiveWhy(hit.pw.to || hit.p, hit.pw.to ? hit.p : ""), true); parts.push(c); continue; }
         }
-        needFor(c, CD_WRITE_WHY);
+        needFor(c, CD_WRITE_WHY, false, cdOutTo);
         continue;
       }
       const odd = pathArgs(c, { cwd, home: cmdHome }).find((a) => a.computed || a.tildeUser || a.dotdot);
@@ -2390,7 +2393,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
       if (!fc.sure && (readWords(c.words, { wrappers: true }) || []).slice(1).some((x) => x.tilde && !x.expand && !x.subst && !tildeOther(x) && !homed(x))) { needFor(c, VAR_UNCHECKED); continue; }
       // (One Coder can't fully read, `touch -- /x`, `touch /x/a*`, `cp --parents /x/a docs/`: each path it names is still
       // checked, and one outside the working folders, or a protected one, asks. 2026-12-14.)
-      if (!fc.sure) { const cw = changeWhy(c, uname || name); if (cw) { needFor(c, cw.why, !!cw.safety); if (cw.safety) parts.push(c); continue; } }
+      if (!fc.sure) { const cw = changeWhy(c, uname || name); if (cw) { needFor(c, cw.why, !!cw.safety, cw.outside || ""); if (cw.safety) parts.push(c); continue; } }
       if (fc.sure) {
         const bare = fc.paths.map((p) => p.replace(/\/\*$/, "")).filter((p) => !inScratch(p) && !isPlan(p));
         // (Only the scratch folder: Accept edits' own, as inside the project; otherwise a part as any command is.)
@@ -2405,7 +2408,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
         // where it leads: Claude Code's "Allow rules: apply only when both the requested path and the file it resolves to
         // match").
         const k = ways.findIndex((pw, j) => pw.why && !(pw.why === "outside" && editOk(bare[j])));
-        if (k >= 0) { const pw = ways[k]; needFor(c, pw.to ? linkOutWhy(bare[k], pw.to) : pw.why === "outside" ? needsWhy((uname || name) + " in", bare[k], workdirs) : pw.why === "lost" ? "This command changes " + bare[k] + ", a link that can't be followed." : VAR_UNCHECKED); continue; }
+        if (k >= 0) { const pw = ways[k]; needFor(c, pw.to ? linkOutWhy(bare[k], pw.to) : pw.why === "outside" ? needsWhy((uname || name) + " in", bare[k], workdirs) : pw.why === "lost" ? "This command changes " + bare[k] + ", a link that can't be followed." : VAR_UNCHECKED, false, pw.why === "outside" ? pw.to || bare[k] : ""); continue; }
         // Inside: Accept edits' own (repository acceptEdits); in Claude Code's "default", asked unless a rule approves it.
         if (editsOk && !mv) continue;
         if (!partWhy.has(c) && bare.length && !bare.every((p) => editOk(p))) partWhy.set(c, inWhy((uname || name) + " in", bare.find((p) => !editOk(p)), workdirs));
@@ -2418,7 +2421,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     // tar -C, unzip -d, curl -o …; or one of them run by a wrapper in another folder, `env -C DIR touch x`): a path it
     // changes outside the working folders, or a protected one, asks whatever rule matches, the Permissions page's Always
     // allow too. Inside, it is as before: a part a rule may approve. (The owner, 2026-12-14.)
-    { const cw = changeWhy(c, uname || name); if (cw) { needFor(c, cw.why, !!cw.safety); if (cw.safety) parts.push(c); continue; } }
+    { const cw = changeWhy(c, uname || name); if (cw) { needFor(c, cw.why, !!cw.safety, cw.outside || ""); if (cw.safety) parts.push(c); continue; } }
     // THE PATHS IT READS, whatever reads them (read-only or not, past its wrappers: Claude Code's path check runs before the
     // rules too; Bash docs pass 9: `nohup cat /etc/passwd` and `awk 1 /etc/passwd` ran under Bash(cat *) and Bash(awk *)).
     // A READ OF A PATH OUTSIDE THE PROJECT ASKS (the live side-by-side, 2026-11-10: Claude Code 2.1.322 asked for
@@ -2504,7 +2507,25 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     const all = [...(outOnly ? needs.flatMap((n) => n.outRead) : []), ...s];
     if (all.length && all.every((x) => typeof x === "string" && x.length && x.length <= RULE_MAX + 10) && new Set(all).size <= 5) suggest = [...new Set(all)];
   }
-  return { verdict: "ask", why, suggest, ...(safety ? { safety: true } : {}) };
+  // (A change outside the working folders among them: its reason and where, for outsideWriteOf.)
+  const outW = needs.find((n) => n.outside);
+  return { verdict: "ask", why, suggest, ...(safety ? { safety: true } : {}), ...(outW ? { outsideWrite: { why: outW.why, path: outW.outside } } : {}) };
+}
+/**
+ * WHETHER A BASH COMMAND CHANGES A FILE OUTSIDE THE CHAT'S FOLDERS (Settings, Permissions, Special permissions, "Changing
+ * files outside this chat's folders"; the owner, 2026-12-15: it "asks in Manual and in Auto to start, as it always asked;
+ * Never refuses"). The same path checks bashDecision makes before any rule (redirections and tee, the file commands, the
+ * programs that change files, a write after a cd out, a link that leads out), with no rule but the owner's own Edit rules
+ * (which open a path outside, as in Manual), so no command row's Always allow and no mode lets it through:
+ * `{ why, path }` (Claude Code's words for the path, and where it lands), or null. The chat's scratch folder and plan file
+ * stay its own. `opts` as bashDecision's; its `mode` and `rules` are set here.
+ */
+export function outsideWriteOf(command, opts = {}) {
+  const own = withoutPageRules((opts && opts.rules) || {});
+  const edits = (Array.isArray(own.allow) ? own.allow : []).filter((x) => /^Edit(\(|$)/.test(String(x).trim()));
+  let d = null;
+  try { d = bashDecision(command, { ...opts, mode: "acceptEdits", byCommand: true, rules: { allow: edits, ask: [], deny: [] } }); } catch { d = null; }
+  return d && d.verdict === "ask" && d.outsideWrite ? d.outsideWrite : null;
 }
 /**
  * WHAT THE OWNER'S RULES SAY OF ONE OF CODER'S FILE TOOLS on one full path (Bash docs, the owner, 2026-11-10: "yea do all 4";

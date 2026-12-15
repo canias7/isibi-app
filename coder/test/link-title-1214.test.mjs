@@ -114,24 +114,26 @@ async function openPage(browser, card) {
   return { page, errors, ctx };
 }
 
-test("LT3 the page: outside says outside and names the landing place; inside keeps today's question", { skip: !chromium && "playwright not installed" }, async () => {
+test("LT3 the page: outside says outside and names the landing place; inside asks the reference app's one question", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   const typed = "/Users/ana/work/notes/desk/notes.txt", lands = "/Users/ana/Desktop/notes.txt";
   const why = typed + " resolves through a symlink to " + lands + ", which is outside the allowed working directories";
   const cases = [
-    [{ type: "permission", pid: "pw1", tool: "write", path: typed, why, out: true, lands }, "Make this file outside this chat's folder (~/Desktop/notes.txt)?"],
-    [{ type: "permission", pid: "pe1", tool: "edit", path: typed, why, out: true, lands }, "Change this file outside this chat's folder (~/Desktop/notes.txt)?"],
-    [{ type: "permission", pid: "pn1", tool: "notebook_edit", path: typed, why, out: true, lands: "C:\\Users\\ana\\Desktop\\a.ipynb" }, "Change this notebook outside this chat's folder (~\\Desktop\\a.ipynb)?"],
-    [{ type: "permission", pid: "pw2", tool: "write", path: typed, why, out: true, lands: "/opt/shared/notes.txt" }, "Make this file outside this chat's folder (/opt/shared/notes.txt)?"],
-    [{ type: "permission", pid: "pw3", tool: "write", path: typed, why: typed + " is a link that can't be followed", out: true }, "Make this file outside this chat's folder?"],
-    [{ type: "permission", pid: "pi1", tool: "write", path: "notes.txt", why: "Do you want to create notes.txt?" }, "Make this file in this chat's folder?"],
-    [{ type: "permission", pid: "pi2", tool: "edit", path: "notes.txt", why: "Do you want to make this edit to notes.txt?", change: { kind: "update", lines: ["@@ -1 +1 @@", "-a", "+b"] } }, "Change this file in this chat's folder?"],
+    [{ type: "permission", pid: "pw1", tool: "write", path: typed, why, out: true, lands }, "Do you want to create notes.txt outside this chat's folder (~/Desktop/notes.txt)?"],
+    [{ type: "permission", pid: "pe1", tool: "edit", path: typed, why, out: true, lands }, "Do you want to make this edit to notes.txt outside this chat's folder (~/Desktop/notes.txt)?"],
+    [{ type: "permission", pid: "pn1", tool: "notebook_edit", path: typed, why, out: true, lands: "C:\\Users\\ana\\Desktop\\a.ipynb" }, "Do you want to make this edit to notes.txt outside this chat's folder (~\\Desktop\\a.ipynb)?"],
+    [{ type: "permission", pid: "pw2", tool: "write", path: typed, why, out: true, lands: "/opt/shared/notes.txt" }, "Do you want to create notes.txt outside this chat's folder (/opt/shared/notes.txt)?"],
+    [{ type: "permission", pid: "pw3", tool: "write", path: typed, why: typed + " is a link that can't be followed", out: true }, "Do you want to create notes.txt outside this chat's folder?"],
+    [{ type: "permission", pid: "pi1", tool: "write", path: "notes.txt", why: "Do you want to create notes.txt?" }, "Do you want to create notes.txt?"],
+    [{ type: "permission", pid: "pi2", tool: "edit", path: "notes.txt", why: "Do you want to make this edit to notes.txt?", change: { kind: "update", lines: ["@@ -1 +1 @@", "-a", "+b"] } }, "Do you want to make this edit to notes.txt?"],
   ];
   try {
     for (const [card, q] of cases) {
       const { page, errors, ctx } = await openPage(browser, card);
       const l = page.locator('.cd-pl.is-live[data-perm="' + card.pid + '"]');
       assert.equal(await l.locator(".cd-pl-q").innerText(), q, card.pid);
+      // (One question on the card, 2026-12-15 permfix-1215: the runner's same question is not repeated under it.)
+      assert.equal((await l.innerText()).split("Do you want").length - 1, 1, card.pid);
       if (card.pid === "pw1") {
         assert.match(await l.locator(".cd-pl-t").innerText(), /^Create notes\.txt/);
         assert.match(await l.innerText(), /resolves through a symlink to \/Users\/ana\/Desktop\/notes\.txt/);

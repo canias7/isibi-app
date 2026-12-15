@@ -666,8 +666,9 @@ test("CD382n (round 5) a command that writes the chat's own plan file, in a plan
   assert.equal(P.readBlockWhy("cat " + MEM, { cwd: ROOT, workdirs: [ROOT], home: HOME, ownDirs: [MEM] }), "", "the read block lets it be read (Coder's loop names it)");
   // Coder's loop passes the chat's plan file to these checks.
   const agent = read("container/coder-agent.mjs");
-  // (Five since 2026-12-15: the Permissions page's check of what Any other command on Never covers, row by row.)
-  assert.equal((agent.match(/scratch: \[SCRATCH\], planFile: planPath\(\)/g) || []).length, 5);
+  // (Five since 2026-12-15: the Permissions page's check of what Any other command on Never covers, row by row; six with the
+  // outside-folder check of "Changing files outside this chat's folders", permfix-1215.)
+  assert.equal((agent.match(/scratch: \[SCRATCH\], planFile: planPath\(\)/g) || []).length, 6);
   assert.match(agent, /commandAsk\(command, deps, where0, \{ real: [^\n]*, planFile: planPath\(\) \}\)/);
   assert.equal((agent.match(/SCRATCH, \.\.\.\(planPath\(\) \? \[planPath\(\)\] : \[\]\), \.\.\.\(typeof deps\.memFile === "string" && deps\.memFile \? \[deps\.memFile, pathPosix\.dirname\(deps\.memFile\)\] : \[\]\)\]/g) || []).length, 2);
   // In Coder's loop, with its plan file in .claude/plans: the command runs with no card; another file there gets the card.
