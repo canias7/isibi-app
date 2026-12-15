@@ -263,6 +263,7 @@ test("CD377 a step auto mode's checker blocked shows why under it, as Claude Cod
   // All of the checker's blocks (bash, web_fetch, a WebSocket watch, CD385c, and web_search since 2026-11-14, a helper's task since 2026-12-07) send it in this shape.
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   // (Marked as never run since Bash docs pass 9, part F: `ran: false`. And a block at auto mode's limit that is the 20th refusal
-  // in a row under denyInsteadOfPrompting, refusedAtLimit: round 6's flow follow-up.)
-  assert.equal(agent.match(/emit\(\{ type: "result", id: c\.id, code: -1, ran: false, output: blockedShown\(v\.rule, v\.reason\) \}\)/g).length, 6);
+  // in a row under denyInsteadOfPrompting, refusedAtLimit: round 6's flow follow-up. And a change to a guard hook's script in
+  // Auto, safety item 3 of 2026-12-15.)
+  assert.equal(agent.match(/emit\(\{ type: "result", id: c\.id, code: -1, ran: false, output: blockedShown\(v\.rule, v\.reason\) \}\)/g).length, 7);
 });

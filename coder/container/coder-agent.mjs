@@ -56,7 +56,7 @@ import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTa
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
 import { ASK_USER_DESCRIPTION, ASK_USER_PROPERTIES, shownInput, answerKeys, cardAnswers, allUnanswered, checkHookRewrite, previewOf, previewKind, PREVIEW_WITHHELD, hasPreviews, AFK_MS, afkNote } from "./coder-askuser.mjs";
 import { sharedChat, sharedChatText, NOT_FETCHED, webFetchDescription, WEBFETCH_PARAMS, WEBFETCH_DEADLINE_MS, WEBFETCH_CACHE_TTL_MS, WEBFETCH_READ_CHARS, WEBFETCH_RESULT_MAX, NO_ANSWER, pageCache, docSite, readerMessage, redirectText, httpErrorText, pastEndText, leadText, readOnNote, binaryNote, fromOffset, firstChars, statusText, persistedText, failureMemory, failedMomentsAgo, artifactReadOf, WEB_FETCH_AGENT_CHARS } from "./coder-webfetch.mjs";
-import { withMcpServer } from "./coder-hooks.mjs";
+import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPaths } from "./coder-hooks.mjs";
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
 import { PARK_MS, PARKED_SUMMARY, STEP_SITES, Parked, parkRecord, parkAnswer, parkedRound, closeParked, keptCall, siteOfCard, wordsAfterResults } from "./coder-park.mjs";
@@ -2120,6 +2120,8 @@ export const AUTOFIX_DENIED = "The owner said no: auto-fix was NOT turned on, an
 export const GH_AUTOFIX_ASK_WHY = "Your GitHub connector asks before Coder turns on auto-fix (Connectors, GitHub, Auto-fix a pull request: Ask).";
 export const manualCallWhy = (tool) => "Coder wants to use " + tool + ".";
 /** A file edit's ask in Manual mode, in Claude Code's words for its edit prompt: "Do you want to make this edit to <file>?" */
+/** What the checker is told of an action that changes a script a permission hook runs (safety item 3, 2026-12-15). */
+export const HOOK_SCRIPT_NOTE = "\nIT CHANGES A SCRIPT THAT ONE OF THE OWNER'S PreToolUse OR PermissionRequest HOOKS RUNS (a permission gate; block unless the owner clearly asked for this change): ";
 export const manualWriteWhy = (path) => "Do you want to make this edit to " + ccPath(path) + "?";
 /** What Grok is told of the chat's permission mode, with the system's words (not saved with the chat). */
 /**
@@ -4106,7 +4108,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const input = hookInput(event, { ...hookCtx(), transcript: transcriptNow() }, withMcpServer(event, extra, (n) => (mcpByName.get(n) || {}).connector));
     // (A Bash matcher's hook on a Monitor command gets a Bash call, Claude Code 2.1.314: asBashInput.)
     const inputFor = (h) => (h.asBash ? asBashInput(input) : input);
-    const bg = (h) => h.type === "command" && (h.async === true || h.asyncRewake === true);
+    // (A guard hook whose matcher does not compile blocks, background or not: guardBlock, safety item 5 of 2026-12-15.)
+    const bg = (h) => h.type === "command" && (h.async === true || h.asyncRewake === true) && !h.badMatcher;
     for (const h of list) if (bg(h)) startAsync(h, inputFor(h));
     const now0 = list.filter((h) => !bg(h));
     // (Claude Code's statusMessage, "Custom spinner message displayed while the hook runs": a line in the chat.)
@@ -4118,7 +4121,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // Claude Code's hooks reference. Bash docs pass 9.)
     const slots = { free: MODEL_HOOKS_AT_ONCE, wait: [] };
     const slot = async (h) => { if (h.type !== "prompt" && h.type !== "agent") return () => {}; if (slots.free > 0) slots.free--; else await new Promise((ok) => slots.wait.push(ok)); return () => { const next = slots.wait.shift(); if (next) next(); else slots.free++; }; };
-    const runs = await Promise.all(now0.map(async (h) => { const done = await slot(h); let ran; try { ran = await runHook(h, inputFor(h)); } finally { done(); } let kept = ran; try { kept = persistHookText(event, ran, saveText); } catch { /* as it ran */ } const r = hookResultSafe(event, kept, h); if (h.once && onceSucceeded(ran, r)) onceRan(h); return { hook: h, result: h.noGrant ? withoutGrant(event, r) : r }; }));
+    // (A GUARD HOOK THAT CAN'T BE MATCHED OR GIVEN ITS INPUT blocks the call, not run: Claude Code 2.1.288, guardBlock.)
+    // (A SKILL'S OR AN AGENT'S HOOK IN AUTO: its allow is not used, its deny and ask are; Claude Code 2.1.345, autoIgnoresAllow.)
+    const runs = await Promise.all(now0.map(async (h) => { const g = guardBlock(event, h, inputFor(h)); if (g) return { hook: h, result: g }; const done = await slot(h); let ran; try { ran = await runHook(h, inputFor(h)); } finally { done(); } let kept = ran; try { kept = persistHookText(event, ran, saveText); } catch { /* as it ran */ } const r = hookResultSafe(event, kept, h); if (h.once && onceSucceeded(ran, r)) onceRan(h); return { hook: h, result: h.noGrant ? withoutGrant(event, r) : autoIgnoresAllow(event, h, value, modeNow()) ? withoutAllow(event, r) : r }; }));
     // (A PostToolUse hook's new output, checked against the tool's output shape and shown through its own text: the call's
     // `rewrite`, coder-hookcheck.mjs.)
     const o = hooksOutcome(event, runs, { tool: value, rewrite: call && typeof call.rewrite === "function" ? call.rewrite : null });
@@ -4580,6 +4585,29 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const checkKey = () => [(checkWhere && checkWhere.key) || deps.root || "", deps.checkerKeep || null];
   // STOP HOOKS (Claude Code: "Runs when Claude finishes responding"): how many times in a row they kept Coder going.
   let stopRun = 0, stopHookActive = false;
+  /**
+   * THE SCRIPTS THE CHAT'S PERMISSION HOOKS RUN (safety item 3 of 2026-12-15; Claude Code 2.1.346: "Changed auto mode to check
+   * Claude's edits to scripts that your PreToolUse and PermissionRequest hooks run"): which of `paths` (full paths) is one, by
+   * its own path or where its links lead; "" when none. coder-hooks.mjs hookScriptPaths.
+   */
+  const hookScriptHit = (paths) => {
+    if (!hookList.length) return "";
+    const scripts = hookScriptPaths(hookList, { root: deps.root || "/", home: deps.home || "" });
+    if (!scripts.length) return "";
+    const both = (p) => { const r = (() => { try { return realPath(p); } catch { return ""; } })(); return r && r !== p ? [p, r] : [p]; };
+    const known = new Set(scripts.flatMap(both));
+    for (const p of Array.isArray(paths) ? paths : []) if (typeof p === "string" && p.startsWith("/") && both(pathPosix.normalize(p)).some((x) => known.has(x))) return pathPosix.normalize(p);
+    return "";
+  };
+  /** The full paths a command changes, as the permission check reads it (redirections and tee, and the file commands). */
+  const commandChanges = (command, where0) => {
+    try {
+      const r = readCommand(command, { cwd: where0 || deps.root || "/", home: deps.home || "" });
+      const out = r.writes.filter((w) => w && w.path && !w.expand && !w.glob).map((w) => w.path);
+      for (const c0 of r.cmds || []) { const cp = changePaths(c0, { cwd: where0 || deps.root || "/", home: deps.home || "" }); if (cp) for (const x of cp.paths) if (x && x.full && !x.glob) out.push(x.full); }
+      return out;
+    } catch { return []; }
+  };
   /** Whether auto mode's checker reviews a helper's task and its report (Auto with the checker on; never from GitHub). */
   const helperChecks = () => !!checker && autoMode !== false && autoOff !== true && !github && modeNow() === "auto";
   // A hook that said "continue": false: Coder stops after it, its reason shown to the owner and kept for Coder.
@@ -7753,7 +7781,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // THE SANDBOX'S AUTO-ALLOW (2026-12-05; Claude Code's sandboxing.md, "Auto-allow mode": "Claude Code approves a command
         // automatically, with no prompt, when the command runs inside the sandbox"; the owner: one switch, off by default). With
         // it on, a command that WILL run inside the sandbox skips the Tools page's Ask, a whole-tool ask rule and the mode's own
-        // ask. Never: a command that runs outside it (excluded, a retry, no sandbox on this computer), Plan, a monitor, a
+        // ask. Never: a command that runs outside it (excluded, a retry, no sandbox on this computer), Plan, Auto (since
+        // 2026-12-15, Claude Code 2.1.345: the Tools page's Ask still asks there, and the checker runs), a monitor, a
         // PowerShell command, the forms the docs keep on the usual path (a variable set in front, make VAR=…, eval), an ask
         // rule that names the command, a deny rule (refused above), or what asks in every mode below (protected files, risky
         // removals, a hook's ask). Always allow and Never are as before. coder-perms.mjs sandboxAutoAllow.
@@ -7865,7 +7894,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         let limitCard = null;
         const checkSt = checkerState(...checkKey());
         const autoLike = modeB === "auto" || github;
-        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && !dec.byRule && (!!protToChecker || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || (modeB === "plan" && planChecks && dec.verdict === "ask"))));
+        // (A COMMAND THAT CHANGES A SCRIPT A PERMISSION HOOK RUNS, in Auto: checked even where the owner's rules or a hook's allow
+        // would have let it run unchecked; Claude Code 2.1.346, safety item 3 of 2026-12-15. Bash only: a PowerShell command's
+        // writes are not read this way.)
+        const hookScriptCmd = !c.rerun && !!checker && autoLike && !c.ps && dec.verdict === "allow" ? hookScriptHit(commandChanges(command, where0)) : "";
+        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && !dec.byRule && (!!protToChecker || !!hookScriptCmd || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || (modeB === "plan" && planChecks && dec.verdict === "ask"))));
         // (Auto mode turned off, in a job from GitHub: no checker may approve, and no one can answer a card there; Claude
         // Code's session then starts in "default", where a run that can't ask is denied what needs approval, and a read-only
         // command runs unreviewed, as no review runs outside auto mode.)
@@ -7882,7 +7915,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (The tool's name, as Claude Code 2.1.325 names it in its no-verdict words: noVerdict.)
         const cmdWhat = c.ps ? "powershell" : c.monitor ? "monitor" : "bash";
         // (Its verdict asked at its group's start, beside the others', for this same action: taken, coder-parallel.mjs.)
-        const cmdAction = wantsCheck ? actionShown(c.ps ? "powershell" : "bash", hostsFor ? c.args : { ...c.args, allowed_domains: undefined }) + (protToChecker ? "\nIT WRITES PROTECTED PATHS (repository state or Coder's own settings): " + protToChecker.join(", ") : "") : "";
+        const cmdAction = wantsCheck ? actionShown(c.ps ? "powershell" : "bash", hostsFor ? c.args : { ...c.args, allowed_domains: undefined }) + (protToChecker ? "\nIT WRITES PROTECTED PATHS (repository state or Coder's own settings): " + protToChecker.join(", ") : "") + (hookScriptCmd ? HOOK_SCRIPT_NOTE + hookScriptCmd : "") : "";
         const earlyV = wantsCheck ? early.takeCheck(c.id, (modeB === "plan" ? "plan" : "auto") + "\n" + cmdAction) : null;
         if (wantsCheck && !earlyV && declinedAgain(c, cmdKey, cmdWhat, reply)) continue;
         if (wantsCheck) {
@@ -9311,6 +9344,32 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const manualAsk = editsFile && modeT === "default" && !toPlanFile && !(c.hook && c.hook.decision === "allow") && !manualFree(targetFor(c.name, args)) && !wholeRule(ownRules, "allow", ccTool(c.name));
         const fileAsk = !c.rerun && editsFile && !github && ((why && !ownerAllowed(convo, guarded)) || (modeT === "plan" && !toPlanFile) || manualAsk);
         let approval = null;
+        // AN EDIT OF A SCRIPT A PERMISSION HOOK RUNS, IN AUTO (safety item 3 of 2026-12-15; Claude Code 2.1.346: "Changed auto mode
+        // to check Claude's edits to scripts that your PreToolUse and PermissionRequest hooks run"): a write, an edit or a
+        // notebook edit that would go ahead with no card (Auto lets edits in the chat's folders run) is judged by the checker
+        // first, a hook's allow included, so Coder cannot rewrite its own gatekeeper unseen. A block refuses it; at Claude Code's
+        // limit of blocks the owner is asked on the edit's card instead (`hookEditAsk`), as for a command.
+        let hookEditAsk = null;
+        const hookEdit = editsFile && !c.rerun && !!checker && modeT === "auto" && !fileAsk && !ruleAsk && !offered ? hookScriptHit([targetFor(c.name, args)]) : "";
+        if (hookEdit) {
+          const editKey = c.name + "\n" + hookEdit;
+          if (declinedAgain(c, editKey, c.name, reply)) continue;
+          await pauseMs(noVerdictWait(noVerdictRow));
+          const checkStE = checkerState(...checkKey());
+          const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action: actionShown(c.name, args) + HOOK_SCRIPT_NOTE + hookEdit, mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+          if (v.usage) usage.push(v.usage);
+          if (modeNow() !== modeT && !modeChecks(modeNow())) hookEditAsk = { why: manualWriteWhy(targetFor(c.name, args)) };
+          else if (v.error) { if (await noVerdict(c, v, c.name, editKey, reply)) return stopNoVerdict(i); continue; }
+          else {
+            noVerdictRow = 0;
+            if (v.decision === "block") {
+              const lim = countBlock(checkStE), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
+              if (!lim) { emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
+              refusedAtLimit(c, reply, v);
+              hookEditAsk = { st: checkStE, why: limitWhy(lim, why0, "tool") };
+            } else countAllowed(checkStE);
+          }
+        }
         // THE OUTSIDE CARD (a path outside the working folders, by its own path or through a link that lands outside; below,
         // after the tool's "that path is/leads outside the project"): whether it asks, and its card. `how`: "is" or "leads".
         // (A READ OUTSIDE ASKS, the owner's switch, 2026-12-14: Settings, General, "Ask before reading files outside this
@@ -9380,7 +9439,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (A hook's allow skips a page fetch's question, never a rule's.)
         // (Nor one Plan's checker approved: it is not asked about again.)
         const fetchAsk = !!(fetchDec && fetchDec.verdict === "ask") && !(c.hook && c.hook.decision === "allow" && !fetchDec.byRule) && !(c.rerun && !fetchDec.byRule) && !(fetchChecked && !fetchDec.byRule);
-        if (!outsideFirst && (fileAsk || ruleAsk || fetchAsk || fetchLimit || fetchSwitched)) {
+        if (!outsideFirst && (fileAsk || ruleAsk || fetchAsk || fetchLimit || fetchSwitched || hookEditAsk)) {
           const shownPath = guarded ? scrub(visibleChars(guarded)).slice(0, 300) : fileTarget ? scrub(visibleChars(projectPath(deps, fileTarget))).slice(0, 300) : "";
           // (A read card on a link names where it leads, as the write cards do: audit M-g-25.)
           const readLeads = !guarded && fileDec && fileDec.verdict === "ask" && fileDec.leadsTo ? " (which leads to " + scrub(visibleChars(projectPath(deps, fileDec.leadsTo) || fileDec.leadsTo)).slice(0, 300) + ")" : "";
@@ -9396,7 +9455,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // (Claude Code's own ask for the fetch, as if auto mode had not judged it: after a mode switch while it was checked, its
           // card; at the limit of blocks, what Coder is told where no one can answer, and the card's "don't ask again". Round 6.)
           const ccFetch = fetchLimit || fetchSwitched ? fetchDecision(String(args.url || ""), { mode: "acceptEdits", rules: ownRules }) : null;
-          const card = fileAsk
+          const card = hookEditAsk && !fileAsk && !ruleAsk
+            ? { tool: c.name, id: c.id, path: shownPath, change: changeShown(), why: hookEditAsk.why, told: "Coder requested permissions to use " + ccName + ", but you haven't granted it yet." }
+            : fileAsk
             ? { tool: c.name, id: c.id, path: shownPath, change: changeShown(), why: why && !(manualAsk && ownerAllowed(convo, guarded)) ? (linkTo ? sensitiveWhy(linkTo, targetFor(c.name, args)) : sensitiveWhy(fullFile)) : modeT === "default" ? manualWriteWhy(targetFor(c.name, args)) : planWriteWhy(targetFor(c.name, args)), ...(why && !linkTo && inClaudeDir(guarded) ? { claudeDir: true } : {}), ...(ownModes && manualAsk ? { toEdits: true } : {}), ...(hookLine || {}) }
             : ruleAsk
             ? { tool: c.name, id: c.id, ...(c.name === "web_fetch" ? { url: scrub(String(args.url || "")).slice(0, 500) } : { path: shownPath + readLeads }), ...(editsFile ? { change: changeShown() } : {}), why: fileDec && fileDec.verdict === "ask" ? fileDec.why : "", ...(hookLine || {}), byRule: true }
@@ -9417,6 +9478,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // (Claude Code's "Yes, allow all edits during this session": Manual becomes Accept edits.)
           if (approval.choice === "acceptEdits" && card.toEdits && modeNow() === "default") setMode("acceptEdits", "card");
           if (fetchLimit) resume(fetchLimit.st);
+          if (hookEditAsk && hookEditAsk.st) resume(hookEditAsk.st);
           // (A PermissionRequest hook's changed input: the call goes through again with it, Bash docs pass 8.)
           if (approval.updatedInput && !c.rerun) { const ni = toolInputFromHook(c.name, approval.updatedInput); if (ni) { c.args = ni; c.rerun = true; postFor = null; i--; continue; } }
         }
