@@ -1355,6 +1355,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cx-trust { color: #83827e }
 #gfApp .cx-adv2 { color: #a1a09e }
 #gfApp .cx-addweb .cd-sure-row .cx-btn-dark, #gfApp .cx-lmadd .cd-sure-row .cx-btn-dark { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
+#gfApp .cx-addweb .cx-scopehelp, #gfApp .cx-lmadd .cx-scopehelp { color: #83827e }
 #gfApp .cx-lmadd .cx-lm-porthelp, #gfApp .cx-lmsign .cx-lm-pastehelp { color: #83827e }
 #gfApp .cx-lmsign .cx-lab { color: #ecebeb }
 #gfApp .cx-lmsign .cx-linkb { color: #ecebeb }

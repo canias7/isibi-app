@@ -253,7 +253,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - Some sign you in on the service's own page; others take a key. Sign-ins and keys stay sealed on Coder's server: they never reach the chat's computer, and Coder never sees them.
 
-- A local web connector signs in on this computer, and its sign-in stays there (~/.coder/mcp-auth.json); it is refreshed by itself. For a server that only lets approved apps sign in (Slack, for example), put your own app's Client ID and secret under Advanced, or type /mcp add --client-id <id> --client-secret <name> <address>; the secret is asked for in a box and kept on this computer, not in the settings file. Sign-in port sets the port of the redirect URL, http://localhost:PORT/callback, for a server that accepts only one.
+- A local web connector signs in on this computer, and its sign-in stays there (~/.coder/mcp-auth.json); it is refreshed by itself. For a server that only lets approved apps sign in (Slack, for example), put your own app's Client ID and secret under Advanced, or type /mcp add --client-id <id> --client-secret <name> <address>; the secret is asked for in a box and kept on this computer, not in the settings file. Sign-in port sets the port of the redirect URL, http://localhost:PORT/callback, for a server that accepts only one. Scopes (in both Add pop-ups) limits the permissions asked for when you sign in to the ones you list, separated by spaces.
 
 - If the browser shows a connection error after you sign in, copy the whole address from its address bar into the box of the sign-in pop-up. A server that needs more permissions says which, and asks you to sign in again.
 

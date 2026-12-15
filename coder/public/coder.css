@@ -2666,6 +2666,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-lmadd, #gfApp .cx-lmsign { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
 #gfApp .cx-lmadd .cx-lm-oauth .cd-sure-in + .cd-sure-in { margin-top: 8px; }
 #gfApp .cx-lmadd .cx-lm-oauth .cx-cb { margin: 6px 0 8px; }
+#gfApp .cx-addweb .cx-scopehelp, #gfApp .cx-lmadd .cx-scopehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #8b8a86; }
 #gfApp .cx-lmadd .cx-lm-porthelp, #gfApp .cx-lmsign .cx-lm-pastehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: #8b8a86; }
 #gfApp .cx-lmsign, #gfApp .cx-lmsecret { max-width: 460px; width: 100%; padding: 22px 24px 18px; }
 #gfApp .cx-lmsign .cd-sure-title, #gfApp .cx-lmsecret .cd-sure-title { font-size: 17px; margin-bottom: 6px; }

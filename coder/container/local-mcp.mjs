@@ -379,7 +379,13 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // ("MCP server needs you to sign in again", Claude Code's errors.md: `MCP server "<name>" needs you to sign in again` and
   // `needs additional permissions (scope: "<scope>")`, the server then needing authentication in /mcp.)
   const signAgainWhy = (name) => "MCP server \"" + name + "\" needs you to sign in again. Use Sign in in /mcp or on the Connectors page.";
-  const morePermsWhy = (row, scope) => "MCP server \"" + row.name + "\" needs additional permissions" + (scope ? " (scope: \"" + scope + "\")" : "") + ". Sign in again from /mcp or the Connectors page" + (scope && row.config.oauth && row.config.oauth.scopes ? ", after adding that scope to its oauth.scopes" : "") + ".";
+  // (Pinned scopes, oauth.scopes: Claude Code "requests the pinned scopes rather than the scope the server named, so if you
+  // authenticate again without adding it, the token you get still lacks it": a named scope they leave out is said so.)
+  const pinnedOf = (row) => { const p = row.config.oauth && row.config.oauth.scopes; return Array.isArray(p) ? p.map(String) : typeof p === "string" ? p.split(/\s+/).filter(Boolean) : null; };
+  const morePermsWhy = (row, scope) => {
+    const pin = pinnedOf(row), left = pin && scope ? scope.split(/\s+/).filter((x) => x && !pin.includes(x)) : [];
+    return "MCP server \"" + row.name + "\" needs additional permissions" + (scope ? " (scope: \"" + scope + "\")" : "") + (left.length ? ". Its pinned scopes (oauth.scopes) leave out \"" + left.join(" ") + "\": add it there, then sign in again from /mcp or the Connectors page." : ". Sign in again from /mcp or the Connectors page.");
+  };
   /** A tool call refused for its sign-in: the message, and the server marked as needing sign-in. null for any other answer. */
   function authRefused(r, out) {
     if (!out || !out.isError || !(r.row.type === "http" || r.row.type === "sse") || hasAuthHeader(r.row.config) || r.row.config.headersHelper) return null;
@@ -611,7 +617,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
           ...(l && l.session && l.session.toolsFailed ? { toolsFailed: String(l.session.toolsFailed).slice(0, 300) } : {}),
           ...(l && l.session && Array.isArray(l.session.skipped) && l.session.skipped.length ? { skipped: l.session.skipped.slice(0, 50) } : {}),
           signedIn: web && !!auths.get(endpointOf(r.config)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope),
-          ...(web && r.config.oauth && r.config.oauth.clientId ? { ownClient: true } : {}), ...(web && r.config.oauth && Number(r.config.oauth.callbackPort) > 0 ? { callbackPort: Number(r.config.oauth.callbackPort) } : {}) };
+          ...(web && r.config.oauth && r.config.oauth.clientId ? { ownClient: true } : {}), ...(web && r.config.oauth && typeof r.config.oauth.scopes === "string" && r.config.oauth.scopes.trim() ? { scopes: r.config.oauth.scopes.trim() } : {}), ...(web && r.config.oauth && Number(r.config.oauth.callbackPort) > 0 ? { callbackPort: Number(r.config.oauth.callbackPort) } : {}) };
       });
       // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)
       const conn = new Map();

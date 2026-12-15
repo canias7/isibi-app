@@ -44,15 +44,25 @@ export function fileFor(scope, { home = "", folder = "" } = {}) {
 // HTTP and SSE transports"): saved in the config's `oauth` object, as `claude mcp add-json` takes them. The client secret is
 // never in the config: local-mcp.mjs keeps it in ~/.coder/mcp-auth.json.)
 export const PORT_WHY = "The sign-in port is a number from 1 to 65535.";
-export function oauthOf({ clientId, callbackPort } = {}) {
+// (`scopes`, 2026-12-15: Claude Code's oauth.scopes, "a single space-separated string" (RFC 6749 §3.3), requested in place of
+// the discovered ones. Claude Code's `mcp add` has no flag for it, so neither has `/mcp add`; the pop-up has a field.)
+export const SCOPES_WHY = "Scopes are words separated by spaces, with no quotes or backslashes.";
+export function cleanScopes(raw) {
+  const w = String(raw ?? "").trim().split(/\s+/).filter(Boolean);
+  if (w.some((x) => !/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/.test(x)) || w.length > 50) return null;
+  return w.join(" ");
+}
+export function oauthOf({ clientId, callbackPort, scopes } = {}) {
   const cid = String(clientId ?? "").trim();
   if (cid && !/^[\x21-\x7e]{1,300}$/.test(cid)) return { error: "A Client ID is one word, with no spaces." };
   const raw = String(callbackPort ?? "").trim();
   const port = raw ? Number(raw) : 0;
   if (raw && !(/^\d+$/.test(raw) && port >= 1 && port <= 65535)) return { error: PORT_WHY };
-  return { oauth: { ...(cid ? { clientId: cid } : {}), ...(port ? { callbackPort: port } : {}) } };
+  const sc = cleanScopes(scopes);
+  if (sc === null) return { error: SCOPES_WHY };
+  return { oauth: { ...(cid ? { clientId: cid } : {}), ...(port ? { callbackPort: port } : {}), ...(sc ? { scopes: sc } : {}) } };
 }
-export function checkServer({ name, kind, url, command, args, keys, transport, clientId, callbackPort } = {}) {
+export function checkServer({ name, kind, url, command, args, keys, transport, clientId, callbackPort, scopes } = {}) {
   const n = String(name || "").trim();
   if (!NAME_RE.test(n)) return { error: "A name uses letters, digits, - and _ only (up to 48)." };
   if (RESERVED_NAMES.some((r) => r.toLowerCase() === n.toLowerCase())) return { error: "\"" + n + "\" is a reserved name: pick another." };
@@ -63,14 +73,14 @@ export function checkServer({ name, kind, url, command, args, keys, transport, c
     if (!ok) return { error: "The web address must start with https:// (or http:// for one on this computer)." };
     const headers = {};
     for (const [h, v] of Object.entries(k)) { if (!HEADER_RE.test(h)) return { error: "\"" + h + "\" is not a header name." }; headers[h] = String(v); }
-    const oa = oauthOf({ clientId, callbackPort });
+    const oa = oauthOf({ clientId, callbackPort, scopes });
     if (oa.error) return oa;
     return { config: { type: transport === "sse" ? "sse" : "http", url: u, ...(Object.keys(headers).length ? { headers } : {}), ...(Object.keys(oa.oauth).length ? { oauth: oa.oauth } : {}) } };
   }
   if (kind === "computer") {
     const c = String(command || "").trim();
     if (!c) return { error: "Type the command that starts the server." };
-    if (String(clientId ?? "").trim() || String(callbackPort ?? "").trim()) return { error: "Your own OAuth client and the sign-in port are for a web address only." };
+    if (String(clientId ?? "").trim() || String(callbackPort ?? "").trim() || String(scopes ?? "").trim()) return { error: "Your own OAuth client and the sign-in port are for a web address only." };
     const a = Array.isArray(args) ? args.map(String) : [];
     const env = {};
     for (const [e, v] of Object.entries(k)) { if (!KEY_RE.test(e)) return { error: "\"" + e + "\" is not a variable name." }; env[e] = String(v); }

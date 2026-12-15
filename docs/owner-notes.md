@@ -22,11 +22,15 @@ Five of the 13 local connector gaps are built, all about signing in to a web con
   `offline_access` when the server offers it, so a refresh token comes back; if a tool needs more permissions, the chat
   says which ("needs additional permissions (scope: …)") and the connector shows Sign in again.
 - **Finding the sign-in**: the server's own pointer in its 401 answer (`WWW-Authenticate`) is followed first.
+- **Scopes** (added the same day, you approved it): a Scopes field under Advanced, in both Add pop-ups (local and web
+  connectors). When it's filled, only those permissions are asked for at sign-in (plus `offline_access` when offered). If a
+  tool later needs one that isn't in the list, the message says to add it and sign in again. Claude Code's `mcp add` has no
+  flag for this, so `/mcp add` has none either.
 - **Paste the address**: signing in now opens a small pop-up. If the browser shows a connection error after you sign in,
   paste the address from its address bar there and the sign-in finishes.
 - Not tested live yet (needs the desktop app with a real server). Tests: `coder/test/loauth-1215.test.mjs` (fake sign-in
   server and MCP server, and the page in Chromium). Screenshots: `docs/screens/loauth-1215-add-advanced-light.png`,
-  `docs/screens/loauth-1215-paste-light.png`.
+  `docs/screens/loauth-1215-paste-light.png`, `docs/screens/loauth-1215-web-scopes-light.png`.
 
 ## 2026-12-14 (overnight): Full check of Claude Code's docs, and what else happened today
 

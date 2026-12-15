@@ -3074,7 +3074,8 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
   `signin` / `signout` (OAuth with discovery, dynamic registration and PKCE, answered on `http://localhost:<port>/callback`;
   tokens in `~/.coder/mcp-auth.json`, mode 600, refreshed when they run out), plus the old approve/reject/enable/disable/reconnect.
 - Since 2026-12-15 (Claude Code's `--client-id`, `--client-secret`, `--callback-port`): `add` also takes `clientId`,
-  `clientSecret` and `callbackPort` (or those flags in `/mcp add`). The ID and port go in the config's `oauth` object; the secret
+  `clientSecret`, `callbackPort` (or those flags in `/mcp add`) and `scopes` (pinned, as `oauth.scopes`; no flag, as in Claude
+  Code; web connectors take `scopes` too, kept on the connector). The ID and port go in the config's `oauth` object; the secret
   only in `~/.coder/mcp-auth.json` (key `client-secret <endpoint>`), kept through `signout`, gone with `remove`. A 401 to a stored
   token refreshes it and retries the request once (no refresh token: once without it, and the token is dropped if that works);
   `offline_access` is added when the sign-in server lists it; a 403 `insufficient_scope` gives "needs additional permissions

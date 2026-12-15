@@ -11,6 +11,9 @@
 //      permissions" message and the server needing sign-in again
 //  LO8 discovery from a 401's WWW-Authenticate resource_metadata, before the well-known addresses
 //  LO9 the browser's address pasted when its redirect fails: checked against the sign-in's state, then finished
+//  LO13 pinned scopes (Claude Code's oauth.scopes, "Restrict OAuth scopes"): a Scopes field for local and web connectors,
+//      asked for in place of the discovered ones (plus offline_access when offered); a 403 for a scope they leave out says to
+//      add it
 //  LO10-LO12 real Chromium: the Add local connector pop-up's new fields under Advanced, the sign-in pop-up's paste box, and
 //      `/mcp add … --client-secret` asking in a masked box. Screenshots (light) to docs/screens/ with LOAUTH_SHOTS=1.
 // No paid calls: no model is asked; the sign-in server and the MCP server are faked; the browser's answer is a real request to
@@ -342,7 +345,7 @@ test("LO7e a 403 insufficient_scope on a tool call: \"needs additional permissio
     assert.equal(statusOf(mcp, "srv").status, "connected");
     const out = await mcp.call(mcp.tools().find((x) => x.tool === "write_thing").name, {});
     assert.equal(out.isError, true);
-    assert.equal(out.text, "error: MCP server \"srv\" needs additional permissions (scope: \"write\"). Sign in again from /mcp or the Connectors page, after adding that scope to its oauth.scopes.");
+    assert.equal(out.text, "error: MCP server \"srv\" needs additional permissions (scope: \"write\"). Its pinned scopes (oauth.scopes) leave out \"write\": add it there, then sign in again from /mcp or the Connectors page.");
     const s = statusOf(mcp, "srv");
     assert.equal(s.status, "needs authentication"); assert.match(s.why, /needs additional permissions \(scope: "write"\)/);
     assert.equal(w.log.filter((x) => x[0] === "token").length, 0, "no silent refresh for a missing scope");
@@ -413,6 +416,48 @@ test("LO9 the browser's address pasted: another path or another sign-in's state 
   } finally { await mcp.close(); c.done(); }
 });
 
+// ── LO13 PINNED SCOPES ──────────────────────────────────────────────────────────────────────────────
+
+test("LO13 pinned scopes: saved as oauth.scopes, asked for in place of the discovered ones (offline_access added when offered), for web connectors too; a 403 names a scope they leave out", async () => {
+  assert.deepEqual(M.checkServer({ name: "s", kind: "web", url: "https://x.dev/mcp", scopes: " a   b:c " }).config.oauth, { scopes: "a b:c" });
+  assert.match(M.checkServer({ name: "s", kind: "web", url: "https://x.dev/mcp", scopes: "a \"b\"" }).error, /words separated by spaces/);
+  assert.match(M.checkServer({ name: "s", kind: "computer", command: "node", scopes: "a" }).error, /web address only/);
+  const c = computer();
+  const w = world({ asScopes: ["read", "admin", "offline_access"], prmScopes: ["read", "admin"] });
+  const mcp = L.makeLocalMcp({ home: c.home, folder: c.folder, choicesFile: c.choicesFile, fetchFn: w.fetchFn });
+  try {
+    assert.ok((await mcp.act({ action: "add", name: "srv", kind: "web", url: "https://srv.dev/mcp", scope: "user", scopes: "read" })).ok);
+    assert.deepEqual(coderJson(c).mcpServers.srv.oauth, { scopes: "read" });
+    assert.equal(statusOf(mcp, "srv").scopes, "read");
+    const r = await mcp.act({ action: "signin", server: "srv" });
+    assert.equal(new URL(r.signIn).searchParams.get("scope"), "read offline_access", "pinned, not the server's read admin");
+  } finally { await mcp.close(); c.done(); }
+  // A 403 for a scope already pinned: just sign in again.
+  const c2 = computer();
+  const w2 = world({ good: ["live"] });
+  addSrv(c2, { oauth: { scopes: "read write" } });
+  const store = stored(c2, { access_token: "live", refresh_token: "r" });
+  const mcp2 = L.makeLocalMcp({ home: c2.home, folder: c2.folder, choicesFile: c2.choicesFile, fetchFn: w2.fetchFn, auth: store });
+  try {
+    await mcp2.sync();
+    const out = await mcp2.call(mcp2.tools().find((x) => x.tool === "write_thing").name, {});
+    assert.equal(out.text, "error: MCP server \"srv\" needs additional permissions (scope: \"write\"). Sign in again from /mcp or the Connectors page.");
+  } finally { await mcp2.close(); c2.done(); }
+  // Web connectors (the Worker): the same pinned scopes and words.
+  const W = await import("../src/coder-mcp.mjs");
+  const meta = async (u) => String(u).includes("protected-resource") ? Response.json({ resource: "https://m.dev/mcp", authorization_servers: ["https://a.dev"], scopes_supported: ["read", "admin"] }) : String(u).includes("authorization-server") ? Response.json({ authorization_endpoint: "https://a.dev/a", token_endpoint: "https://a.dev/t", scopes_supported: ["read", "admin", "offline_access"] }) : new Response("", { status: 404 });
+  assert.equal((await W.discover("https://m.dev/mcp", "", { fetchFn: meta, scopes: "read" })).scopes, "read offline_access");
+  assert.equal((await W.discover("https://m.dev/mcp", "", { fetchFn: meta })).scopes, "read admin offline_access", "unpinned as before");
+  assert.equal(W.cleanScopes(" a  b "), "a b");
+  assert.equal(W.scopeWhy({ scopes: "read" }, "write"), "needs additional permissions (scope: \"write\"), which its pinned Scopes leave out: remove it and add it again with that scope in Scopes, then sign in");
+  assert.equal(W.scopeWhy({}, ""), "needs more permissions: reconnect it to give them");
+  assert.equal(new W.NeedsSignIn("Bearer error=\"insufficient_scope\", scope=\"files:write\"").needed, "files:write");
+  const routes = readFileSync(join(here, "..", "src", "coder-routes.mjs"), "utf8");
+  assert.match(routes, /scopes: typeof body\.scopes === "string" \? body\.scopes : ""/);
+  const mcpSrc = readFileSync(join(here, "..", "src", "coder-mcp.mjs"), "utf8");
+  assert.match(mcpSrc, /discover\(connector\.url, wwwAuth, \{ fetchFn, scopes: connector\.scopes \|\| "" \}\)/);
+});
+
 // ── THE PAGE IN REAL CHROMIUM ──────────────────────────────────────────────────────────────────────
 let chromium = null;
 try { chromium = require("playwright").chromium; } catch { chromium = null; }
@@ -456,7 +501,7 @@ function runnerFor(mcp) {
 async function site(browser, runner) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", deviceScaleFactor: 2, colorScheme: "light", userAgent: "Mozilla/5.0 GoFartherDesktop/1.0 Chrome" });
   await ctx.addInitScript(BRIDGE);
-  const errors = [];
+  const errors = [], posts = [];
   await ctx.exposeBinding("__runner", (_s, o) => runner(o));
   const chat = { meta: chatOf("local-shop1"), events: [{ at: 10, type: "user", text: "Fix the cart" }, { at: 11, type: "done", text: "Fixed the cart total." }] };
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -467,6 +512,7 @@ async function site(browser, runner) {
       if (u.pathname === "/api/coder/projects/local-shop1") return j({ ok: true, project: chat.meta, events: chat.events, messages: [], queue: [] });
       if (u.pathname === "/api/coder/projects/local-shop1/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
       if (u.pathname === "/api/coder/projects/local-shop1/local-save") return j({ ok: true, project: chat.meta });
+      if (m === "POST" && u.pathname === "/api/coder/connectors") { const b = JSON.parse(req.postData() || "{}"); posts.push(b); return j({ connector: { id: "c1", name: "acme", url: b.url, auth: "none", status: "auth", tools: [], ...(b.scopes ? { scopes: b.scopes } : {}) } }); }
       const API = {
         "GET /api/coder/github": { connected: false },
         "GET /api/coder/projects": { cloudPaused: true, projects: [{ ...chat.meta }] },
@@ -485,7 +531,7 @@ async function site(browser, runner) {
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
-  return { ctx, p, errors };
+  return { ctx, p, errors, posts };
 }
 const withBrowser = async (f) => { const b = await chromium.launch(); try { await f(b); } finally { await b.close(); } };
 const shot = async (p, name, sel) => { if (!process.env.LOAUTH_SHOTS) return; mkdirSync(SHOTS, { recursive: true }); const el = sel ? await p.$(sel) : null; await (el || p).screenshot({ path: join(SHOTS, name) }); };
@@ -499,7 +545,7 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
   const run = runnerFor(mcp);
   try {
     await withBrowser(async (browser) => {
-      const { ctx, p, errors } = await site(browser, run.handler);
+      const { ctx, p, errors, posts } = await site(browser, run.handler);
       await openChat(p); await toConnectors(p);
       await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]');
       await p.waitForSelector(".cx-lmadd");
@@ -511,6 +557,8 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
       assert.equal(await p.textContent("#lmCb"), "http://localhost:PORT/callback");
       await p.fill("#lmName", "slack");
       await p.fill("#lmCid", "my-app"); await p.fill("#lmCsec", "s3cret"); await p.fill("#lmPort", "8080");
+      assert.ok(await p.isVisible("#lmScopes"));
+      await p.fill("#lmScopes", "channels:read  chat:write");
       assert.equal(await p.textContent("#lmCb"), "http://localhost:8080/callback");
       const text = await p.textContent(".cx-lmadd");
       assert.doesNotMatch(text, /Claude|Anthropic/);
@@ -523,7 +571,7 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
       await p.click(".cx-lmadd [type=submit]");
       await p.waitForFunction(() => !document.querySelector(".cx-lmadd"));
       const cj = coderJson(c).projects[c.folder].mcpServers.slack;
-      assert.deepEqual(cj, { type: "http", url: "https://srv.dev/mcp", oauth: { clientId: "my-app", callbackPort: 8080 } });
+      assert.deepEqual(cj, { type: "http", url: "https://srv.dev/mcp", oauth: { clientId: "my-app", callbackPort: 8080, scopes: "channels:read chat:write" } });
       assert.equal(authJson(c)["client-secret " + EP].client_secret, "s3cret");
       const sent = run.calls.find(([m, , b]) => m === "POST" && b && b.action === "add")[2];
       assert.equal(sent.clientId, "my-app"); assert.equal(sent.callbackPort, "8080");
@@ -534,9 +582,27 @@ test("LO10 Add local connector, Advanced: your own OAuth client and the sign-in 
       await p.waitForSelector(".cx-lmadd .cx-addnote:has-text('1 to 65535')");
       await p.keyboard.press("Escape");
       // Its detail says so.
-      await p.click('.cx-one .cx-row[data-lrow]:has-text("slack") .cx-name');
+      // (The list is drawn again every few seconds while it settles: clicked in the page, not waited on as "stable".)
+      await p.waitForSelector('.cx-one .cx-row[data-lrow]:has-text("slack")');
+      await p.evaluate(() => [...document.querySelectorAll(".cx-one .cx-row[data-lrow]")].find((r) => /slack/.test(r.textContent)).querySelector(".cx-name").click());
       await p.waitForSelector("text=your own OAuth client");
       assert.match(await p.textContent(".cx-in"), /sign-in port 8080/);
+      assert.match(await p.textContent(".cx-in"), /scopes: channels:read chat:write/);
+      // The web pop-up has the same Scopes field (LO13).
+      await p.evaluate(() => document.querySelector('.cx-in [data-act="back"]').click());
+      await p.waitForSelector(".cx-add");
+      await p.evaluate(() => document.querySelector(".cx-add").click());
+      await p.waitForSelector('.cx-addmenu [data-act="addweb"]');
+      await p.evaluate(() => document.querySelector('.cx-addmenu [data-act="addweb"]').click());
+      await p.waitForSelector(".cx-addweb");
+      await p.fill("#cxUrl", "https://mcp.acme.dev/mcp");
+      await p.click(".cx-addweb .cx-adv2 summary");
+      assert.match(await p.textContent(".cx-addweb .cx-adv2 summary"), /scopes/);
+      await p.fill("#cxScopes", "read write");
+      await shot(p, "loauth-1215-web-scopes-light.png", ".cx-addweb");
+      await p.click(".cx-addweb [type=submit]");
+      await p.waitForFunction(() => !document.querySelector(".cx-addweb"));
+      assert.equal(posts[0].scopes, "read write");
       assert.deepEqual(errors, []);
       await ctx.close();
     });

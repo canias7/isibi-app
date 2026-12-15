@@ -101,7 +101,7 @@ connectors (the ones on the person's computer: `coder/container/coder-agentmcp.m
 --client-secret`; the secret in `~/.coder/mcp-auth.json` only), fixed sign-in port (`http://localhost:PORT/callback`,
 `--callback-port`), refresh-and-retry on a 401 plus `offline_access` plus the "needs additional permissions" message on a 403
 `insufficient_scope`, discovery from `WWW-Authenticate`'s `resource_metadata`, and the paste-the-address box on the new
-sign-in pop-up (`local-mcp-oauth.mjs`, `local-mcp.mjs`, `local-mcp-manage.mjs`, `coder.js`; tests
+sign-in pop-up; also pinned Scopes (Claude Code's `oauth.scopes`) for local and web connectors (`local-mcp-oauth.mjs`, `local-mcp.mjs`, `local-mcp-manage.mjs`, `coder.js`; tests
 `coder/test/loauth-1215.test.mjs`). Items 1 to 4 and 10 to 13 are a separate job.
 
 Smaller ones also seen: no GET notification stream, no `add-json` or `ws` in `/mcp add`, no timeout field in the local

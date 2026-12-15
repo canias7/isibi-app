@@ -2202,7 +2202,7 @@
         (['connected', 'failed', 'connecting', 'needs authentication'].includes(x.status) ? '<button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>' : '') +
         (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
         '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
-        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + (x.ownClient ? ' · your own OAuth client' : '') + (x.callbackPort ? ' · sign-in port ' + esc(String(x.callbackPort)) : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
+        '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + (x.ownClient ? ' · your own OAuth client' : '') + (x.scopes ? ' · scopes: ' + esc(x.scopes) : '') + (x.callbackPort ? ' · sign-in port ' + esc(String(x.callbackPort)) : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
         (x.why && x.status !== 'connected' ? '<div class="cx-warnbox">' + esc(x.why) + '</div>' : '') +
         (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox">' + esc(x.toolsFailed) + '</div>' : '') +
         mcpSkippedHTML(x, 'cx-warnbox') +
@@ -2238,7 +2238,7 @@
         (c.changes.removed.length ? '<br>Removed: ' + c.changes.removed.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
         '<br><button type="button" class="cx-btn" data-act="seen" data-id="' + esc(c.id) + '">Mark as seen</button></div>' : '') +
       (c.about ? '<p class="cx-desc">' + esc(c.about) + '</p>' : '') +
-      '<p class="cx-url">' + esc(c.url) + (c.auth === 'oauth' ? ' · signed in' : c.auth === 'key' ? ' · with a key' : '') + (c.ownClient ? ' · your own OAuth client' : '') + (c.status !== 'ok' ? ' · <span class="cx-bad">' + esc(c.status === 'auth' ? 'needs sign-in' : (c.error || 'not working')) + '</span>' : '') + '</p>' +
+      '<p class="cx-url">' + esc(c.url) + (c.auth === 'oauth' ? ' · signed in' : c.auth === 'key' ? ' · with a key' : '') + (c.ownClient ? ' · your own OAuth client' : '') + (c.scopes ? ' · scopes: ' + esc(c.scopes) : '') + (c.status !== 'ok' ? ' · <span class="cx-bad">' + esc(c.status === 'auth' ? 'needs sign-in' : (c.error || 'not working')) + '</span>' : '') + '</p>' +
       (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
       (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option><option value="allow">All: Always allow</option><option value="ask">All: Needs approval</option><option value="block">All: Blocked</option></select></div><p class="cx-desc">Choose when Coder may use these tools. Always allow: it uses them freely. Needs approval: it asks you first. In Plan mode nothing changes until you approve the plan. Blocked: never offered.</p>' +
         group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
@@ -2345,13 +2345,15 @@
       box.innerHTML = '<div class="cd-sure-title">Add custom connector</div><div class="cd-sure-text">Connect Coder to a tool that isn’t in the list, like your company’s own software or a server you’re building.</div>' +
         '<label class="cx-lab" for="cxUrl">Server URL</label><input class="cd-sure-in" id="cxUrl" placeholder="https://mcp.example.com/mcp" required autocomplete="off" inputmode="url">' +
         CX_TRUST +
-        '<details class="cx-adv2"><summary>Advanced: name, sign-in, your own OAuth client ' + CX_CHEV + '</summary>' +
+        '<details class="cx-adv2"><summary>Advanced: name, sign-in, your own OAuth client, scopes ' + CX_CHEV + '</summary>' +
         '<label class="cx-lab" for="cxName">Name</label><input class="cd-sure-in" id="cxName" placeholder="From the address if left empty" maxlength="40" autocomplete="off">' +
         // (Sign-in only, no API keys: owner, 2026-11-11.) WHEN TO SIGN IN (the reference app's "Sign in now" or "Sign in when needed").
         '<div class="cx-when"><label><input type="radio" name="cxWhen" value="now" checked> Sign in now</label><label><input type="radio" name="cxWhen" value="later"> Sign in when needed</label></div>' +
         // YOUR OWN OAUTH CLIENT (the reference app's "Use your own OAuth client"), for apps that don't let Go Farther register itself.
         '<p>Your own OAuth client, for apps that only let approved apps sign in (Google, Microsoft, Slack, Zoom): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb">' + esc(cb) + '</code>' +
-        '<input class="cd-sure-in" id="cxCid" placeholder="Client ID" autocomplete="off"><input class="cd-sure-in" id="cxCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off"></details>' +
+        '<input class="cd-sure-in" id="cxCid" placeholder="Client ID" autocomplete="off"><input class="cd-sure-in" id="cxCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off">' +
+        // SCOPES (2026-12-15; the reference app's oauth.scopes, "Restrict OAuth scopes"): the only ones asked for at sign-in.
+        '<label class="cx-lab" for="cxScopes">Scopes</label><input class="cd-sure-in cx-mono" id="cxScopes" placeholder="Any the server asks for if left empty" autocomplete="off" spellcheck="false"><p class="cx-scopehelp">Separated by spaces, e.g. <code>channels:read chat:write</code>. Only these are asked for when you sign in.</p></details>' +
         '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Continue</button></div>';
       wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
       const end = () => wrap.remove();
@@ -2362,7 +2364,7 @@
       box.onsubmit = async (e) => {
         e.preventDefault();
         const btn = box.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Connecting…';
-        const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: box.querySelector('#cxName').value.trim(), url: box.querySelector('#cxUrl').value.trim(), later: (box.querySelector('input[name=cxWhen]:checked') || {}).value === 'later', clientId: box.querySelector('#cxCid').value, clientSecret: box.querySelector('#cxCsec').value }) });
+        const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: box.querySelector('#cxName').value.trim(), url: box.querySelector('#cxUrl').value.trim(), later: (box.querySelector('input[name=cxWhen]:checked') || {}).value === 'later', clientId: box.querySelector('#cxCid').value, clientSecret: box.querySelector('#cxCsec').value, ...(box.querySelector('#cxScopes').value.trim() ? { scopes: box.querySelector('#cxScopes').value.trim() } : {}) }) });
         if (x.status !== 200) { btn.disabled = false; btn.textContent = 'Continue'; box.querySelector('.cx-addnote').textContent = (x.data && x.data.error) || 'It could not be connected.'; return; }
         end(); done(x);
       };
@@ -7682,6 +7684,7 @@
       // --callback-port, for web servers only): the ID and port saved with the connector, the secret kept apart on this computer.
       '<div class="cx-lm-oauth"><label class="cx-lab" for="lmCid">Your own OAuth client</label><p>For servers that only let approved apps sign in (Slack, for example): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb" id="lmCb">' + esc(MCP_REDIRECT('')) + '</code>' +
       '<input class="cd-sure-in" id="lmCid" placeholder="Client ID" autocomplete="off" spellcheck="false"><input class="cd-sure-in" id="lmCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off">' +
+      '<label class="cx-lab" for="lmScopes">Scopes</label><input class="cd-sure-in cx-mono" id="lmScopes" placeholder="Any the server asks for if left empty" autocomplete="off" spellcheck="false"><p class="cx-scopehelp">Separated by spaces, e.g. <code>channels:read chat:write</code>. Only these are asked for when you sign in.</p>' +
       '<label class="cx-lab" for="lmPort">Sign-in port</label><input class="cd-sure-in" id="lmPort" inputmode="numeric" maxlength="5" placeholder="Any free port if left empty" autocomplete="off"><p class="cx-lm-porthelp">Set it when the server only accepts one redirect URL. The secret is kept in ~/.coder/mcp-auth.json on this computer, not in the settings file.</p></div>' +
       '<label class="cx-lab" for="lmScope">Save for</label><select class="cd-sure-in" id="lmScope">' + MCP_SAVE_FOR.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join('') + '</select></details>' +
       '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
@@ -7712,7 +7715,7 @@
       for (const line of box.querySelector('#lmKeys').value.split(/\r?\n/)) { const m = kind === 'web' ? /^\s*([^:=\s]+)\s*[:=]\s*(.*)$/.exec(line) : /^\s*([^=\s]+)\s*=(.*)$/.exec(line); if (m) keys[m[1]] = m[2].trim(); }
       // (Only the ones typed are sent.)
       const own = {};
-      if (kind === 'web') { const cid = box.querySelector('#lmCid').value.trim(), sec = box.querySelector('#lmCsec').value, port = box.querySelector('#lmPort').value.trim(); if (cid) own.clientId = cid; if (sec) own.clientSecret = sec; if (port) own.callbackPort = port; }
+      if (kind === 'web') { const cid = box.querySelector('#lmCid').value.trim(), sec = box.querySelector('#lmCsec').value, port = box.querySelector('#lmPort').value.trim(), sc = box.querySelector('#lmScopes').value.trim(); if (cid) own.clientId = cid; if (sec) own.clientSecret = sec; if (port) own.callbackPort = port; if (sc) own.scopes = sc; }
       const body = { action: 'add', name, kind, scope: box.querySelector('#lmScope').value, keys, ...(kind === 'web' ? { url: value, ...own } : mcpSplitCommand(value)) };
       const x = await mcpAsk(p, 'POST', body);
       if (!x || x.status !== 200) { btn.disabled = false; btn.textContent = 'Add'; note.textContent = (x && x.body && (x.body.why || x.body.error)) || 'The desktop app did not answer.'; return; }

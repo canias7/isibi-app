@@ -203,7 +203,7 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
 
 /** What the page is shown of a connector: never its sign-in. */
 export function connectorOut(c) {
-  return { id: c.id, name: c.name, url: c.url, about: c.about || aboutOf(c.url), custom: !aboutOf(c.url), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, about: c.about || aboutOf(c.url), custom: !aboutOf(c.url), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -281,6 +281,8 @@ export class NeedsSignIn extends Error {
     this.header = String(header || "");
     // Claude Code: a 403 insufficient_scope gives "a needs additional permissions message".
     this.scope = /error="?insufficient_scope/i.test(this.header);
+    const m = /scope="([^"]*)"/i.exec(this.header);
+    this.needed = this.scope && m ? m[1].trim() : "";
   }
 }
 const transient = (e) => Object.assign(e, { transient: true });
@@ -951,8 +953,19 @@ const getMeta = async (u, fetchFn) => {
 /** RFC 8414 / 9728's well-known address for an issuer or resource with a path: the path goes after the well-known part. */
 const wellKnown = (base, name) => { const u = new URL(base); const path = u.pathname.replace(/\/+$/, ""); return u.origin + "/.well-known/" + name + (path && path !== "/" ? path : ""); };
 
+/** A 403 insufficient_scope's words: with pinned scopes that lack the one named, add it (Claude Code: "If that scope isn't in your pinned oauth.scopes, add it, then … authenticate the server again"). */
+export function scopeWhy(c, needed) {
+  const want = String(needed || "").split(/\s+/).filter(Boolean);
+  const missing = c && c.scopes ? want.filter((x) => !c.scopes.split(" ").includes(x)) : [];
+  if (missing.length) return "needs additional permissions (scope: \"" + missing.join(" ") + "\"), which its pinned Scopes leave out: remove it and add it again with that scope in Scopes, then sign in";
+  return "needs more permissions" + (want.length ? " (scope: \"" + want.join(" ") + "\")" : "") + ": reconnect it to give them";
+}
+
 /** Where to sign in for this MCP server: its authorization server's metadata. */
-export async function discover(url, wwwAuth, { fetchFn = fetch } = {}) {
+// (`scopes`, 2026-12-15: the connector's pinned scopes, Claude Code's oauth.scopes ("Restrict OAuth scopes"): a space-separated
+// list requested in place of the discovered ones, with offline_access added when the sign-in server lists it.)
+export const cleanScopes = (raw) => String(raw || "").split(/\s+/).filter((x) => /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/.test(x)).slice(0, 50).join(" ");
+export async function discover(url, wwwAuth, { fetchFn = fetch, scopes: pinned = "" } = {}) {
   const m = /resource_metadata="([^"]+)"/i.exec(String(wwwAuth || ""));
   let prm = m ? await getMeta(m[1], fetchFn) : null;
   if (!prm) prm = await getMeta(wellKnown(url, "oauth-protected-resource"), fetchFn);
@@ -964,7 +977,8 @@ export async function discover(url, wwwAuth, { fetchFn = fetch } = {}) {
   if (!as || !as.authorization_endpoint || !as.token_endpoint) throw new Error("this MCP server's sign-in could not be found; it may need a key instead");
   // (Claude Code: "If the authorization server advertises offline_access in scopes_supported, Claude Code appends it", so a
   // refresh token comes back and the connector stays signed in.)
-  const scopes = prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [];
+  const pin = cleanScopes(pinned);
+  const scopes = pin ? pin.split(" ") : prm && Array.isArray(prm.scopes_supported) ? prm.scopes_supported.map(String) : [];
   if (Array.isArray(as.scopes_supported) && as.scopes_supported.includes("offline_access") && scopes.length && !scopes.includes("offline_access")) scopes.push("offline_access");
   // (2026-12-09, OAuth hardening: the token address must be https, and the issuer is kept for the answer's `iss` check.)
   if (!/^https:\/\//i.test(String(as.token_endpoint))) throw new Error("this MCP server's token address is not https, so Go Farther will not sign in to it");
@@ -1011,7 +1025,7 @@ export async function pkce() {
 
 /** Starts a sign-in: keeps what the callback needs (sealed), and gives the address to send the person to. */
 export async function startSignIn(env, bucket, { uid, connector, wwwAuth, nonce, fetchFn = fetch, now = Date.now() }) {
-  const where = await discover(connector.url, wwwAuth, { fetchFn });
+  const where = await discover(connector.url, wwwAuth, { fetchFn, scopes: connector.scopes || "" });
   const redirect = redirectUri(env);
   // YOUR OWN OAUTH CLIENT (Claude's custom connector option "Use your own OAuth client"): for a sign-in server that doesn't
   // let apps register themselves (Google, Microsoft, Slack, Zoom), the Client ID and secret of an app the owner registered
@@ -1199,7 +1213,7 @@ async function keptSession(bucket, uid, c, token, steps, opts, { fresh = false }
  * Adds (or re-checks) a connector: with a key, or none, its tools are read now; a server that asks to sign in gives
  * { signIn: address } for the page to open.
  */
-export async function addConnector(env, bucket, uid, { name, url, key = "", id = "", nonce = "", later = false, clientId = "", clientSecret = "", fetchFn = fetch, now = Date.now() }) {
+export async function addConnector(env, bucket, uid, { name, url, key = "", id = "", nonce = "", later = false, clientId = "", clientSecret = "", scopes = "", fetchFn = fetch, now = Date.now() }) {
   const list = await readConnectors(bucket, uid);
   let c = id ? list.find((x) => x.id === id) : null;
   if (id && !c) throw new Error("no such connector");
@@ -1212,6 +1226,9 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     c = { id: "c" + rand(9).replace(/[^A-Za-z0-9]/g, "x").toLowerCase(), name: cleanName(name, clean), url: clean, auth: "none", tools: [], status: "auth", at: now };
     list.push(c);
   }
+  const pinned = cleanScopes(scopes);
+  if (String(scopes || "").trim() && pinned !== String(scopes).trim().split(/\s+/).join(" ")) throw new Error("scopes are words separated by spaces, with no quotes or backslashes");
+  if (pinned) c.scopes = pinned;
   const cid = String(clientId || "").trim();
   if (cid) {
     if (!/^[\x21-\x7e]{1,300}$/.test(cid) || String(clientSecret || "").length > 1000) throw new Error("that Client ID or secret doesn't look right");
@@ -1250,7 +1267,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     // A new one that does not work is not kept.
     if (!id) throw e instanceof NeedsSignIn ? new Error("the MCP server refused that key") : e;
     c.status = e instanceof NeedsSignIn ? "auth" : "error";
-    c.error = e instanceof NeedsSignIn ? (e.scope ? "needs more permissions: reconnect it to give them" : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : String(e.message || e).slice(0, 200);
+    c.error = e instanceof NeedsSignIn ? (e.scope ? scopeWhy(c, e.needed) : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : String(e.message || e).slice(0, 200);
     await writeConnectors(bucket, uid, list);
     return { connector: c };
   }
@@ -1353,7 +1370,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
     }
     if (e instanceof NeedsSignIn) {
       c.status = "auth"; await writeConnectors(bucket, uid, list);
-      return { text: "error: the " + c.name + " connector " + (e.scope ? "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them" : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
+      return { text: "error: the " + c.name + " connector " + (e.scope ? (c.scopes && e.needed && !e.needed.split(/\s+/).every((x) => c.scopes.split(" ").includes(x)) ? scopeWhy(c, e.needed) : "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them") : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
     return { text: "error: " + String(e.message || e).slice(0, 300), isError: true };
