@@ -50,12 +50,14 @@ const BRIDGE = `(() => { if (window.top !== window) return; window.__calls = [];
       return { status: 200, body: { ok: true } }; } } }; })();`;
 
 const CHATS = [["local-a", "Auth fix"], ["local-b", "Docs page"], ["local-c", "Cart bug"]];
+const TITLES = {}; // (SV9: longer names, set per test)
 const proj = (id, title) => ({ id, name: "app", repo: "", title, base: "", branch: "", where: "local", kind: "folder", computer: "vm", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" });
 
-async function site({ W = 1400, H = 820 } = {}) {
+async function site({ W = 1400, H = 820, extra = "" } = {}) {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
   await ctx.addInitScript(BRIDGE);
+  if (extra) await ctx.addInitScript(extra);
   await ctx.addInitScript(() => { try { localStorage.removeItem("gf_theme"); } catch (e) { /* none */ } });
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -65,7 +67,7 @@ async function site({ W = 1400, H = 820 } = {}) {
       const j = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
       const one = /^\/api\/coder\/projects\/(local-[abc])(\/.*)?$/.exec(u.pathname);
       if (one) {
-        const p = proj(one[1], CHATS.find(([i]) => i === one[1])[1]);
+        const p = proj(one[1], (TITLES[one[1]]) || CHATS.find(([i]) => i === one[1])[1]);
         if (!one[2]) return j({ project: p, events: [{ type: "user", text: "Earlier question in " + p.title, at: Date.now() - 120000 }, { type: "done", text: "Earlier answer in " + p.title, at: Date.now() - 110000 }], messages: [], queue: [] });
         if (one[2] === "/local-save") return j({ ok: true, project: p });
         if (one[2] === "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
@@ -316,4 +318,112 @@ test("SV8 the code: the pane only at /pane inside the same address; app text nam
   for (const s of block.match(/'[^'\n]*'/g) || []) assert.doesNotMatch(s, /Claude|Anthropic/, s);
   assert.match(CSS, /\.gf-shell\.gf-split-r > #gfApp, \.gf-shell\.gf-split-l > #gfSplit \{ opacity: \.55; \}/);
   assert.match(CSS, /html\.gf-pane \.gf-sidewrap/);
+});
+
+// THE CHAT'S BAR IN SPLIT VIEW (owner-approved 2026-12-15): at a 1280px window the left bar cut the name to "Use yo…" and
+// "Open in" to "Ope", and the right bar put "Open in" on a second line. Each pane's bar is one line now, nothing in it runs
+// out of it, "Open in ▾" is whole; the words "Remote Control" go in split view (the switch stays); when there is still no
+// room the four pane icons fold into "⋯". A single chat's bar is exactly as it was.
+const REMOTE = `(() => { if (window.top !== window) return; window.gofartherDesktop.remote = { settings: async () => ({ never: false }), list: async () => [],
+  save: async () => ({ ok: true }), sync: async () => ({ ok: true }), connect: async () => ({ ok: true }), disconnect: async () => ({ ok: true }) }; })();`;
+/** The bar's layout in a page or the pane's frame: whether it fits on one line, and where each of its parts is. */
+const barOf = (fr) => fr.evaluate(() => {
+  const hd = document.querySelector("#gfApp .cd > .cd-head"), r = hd.getBoundingClientRect();
+  const kids = [...hd.children].filter((k) => getComputedStyle(k).display !== "none" && k.getBoundingClientRect().width > 0);
+  const box = (el) => { if (!el || getComputedStyle(el).display === "none") return null; const b = el.getBoundingClientRect(); return b.width ? { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), w: Math.round(b.width) } : null; };
+  const oi = document.getElementById("cdOpenIn"), title = document.getElementById("cdTitleBar"), rc = document.querySelector("#gfApp .cd-head .cd-rc-sw-wrap");
+  const mid = kids.map((k) => { const b = k.getBoundingClientRect(); return (b.top + b.bottom) / 2; });
+  const pl = parseFloat(getComputedStyle(hd).paddingLeft) || 0, pr = parseFloat(getComputedStyle(hd).paddingRight) || 0;
+  return {
+    over: hd.scrollWidth - hd.clientWidth, height: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right),
+    oneRow: Math.max(...mid) - Math.min(...mid) < 4,
+    outside: kids.filter((k) => { const b = k.getBoundingClientRect(); return b.left < r.left + pl - 0.5 || b.right > r.right - pr + 0.5; }).map((k) => k.id || k.className),
+    openIn: box(oi), openInText: oi ? oi.textContent : "", openInCut: oi ? oi.scrollWidth - oi.clientWidth : -1,
+    title: box(title), titleCut: title ? title.scrollWidth > title.clientWidth : false, titleFont: title ? parseFloat(getComputedStyle(title).fontSize) : 0,
+    rc: box(rc && rc.querySelector(".cd-rc-sw")), rcWords: box(rc && rc.querySelector("span")), rcTip: rc ? rc.getAttribute("title") : "",
+    fold: hd.classList.contains("cd-head-fold"), more: box(document.getElementById("cdHeadMore")),
+    icons: ["cdTermBtn", "cdChgBtn", "cdBrBtn", "cdFlBtn"].map((id) => !!box(document.getElementById(id))),
+    parts: kids.map((k) => [k.id || k.className, Math.round(k.getBoundingClientRect().left), Math.round(k.getBoundingClientRect().width)]),
+  };
+});
+function fits(b, where) {
+  assert.ok(b.over <= 1, where + ": the bar runs over by " + b.over + "px");
+  assert.ok(b.oneRow, where + ": the bar is on more than one line");
+  assert.ok(b.height < 64, where + ": the bar is " + b.height + "px tall");
+  assert.deepEqual(b.outside, [], where + ": parts outside the bar's inside edges");
+  assert.ok(b.openIn, where + ": Open in shows");
+  assert.equal(b.openInText.trim(), "Open in ▾", where);
+  assert.ok(b.openInCut <= 0, where + ": Open in is cut");
+  assert.ok(b.openIn.r <= b.right, where + ": Open in is inside the bar");
+  assert.ok(b.title && b.title.w >= b.titleFont * 4.5, where + ": the name keeps a sensible width (" + (b.title && b.title.w) + "px)");
+  if (b.fold) { assert.ok(b.more, where + ": folded, the ⋯ button shows"); assert.deepEqual(b.icons, [false, false, false, false], where); }
+  else { assert.equal(b.more, null, where + ": no ⋯ when there is room"); assert.deepEqual(b.icons, [true, true, true, true], where); }
+}
+for (const W of [1280, 1000]) {
+  test("SV9 split view at " + W + "px wide: both bars on one line, nothing cut, Open in whole; the words Remote Control go, the switch stays", skip, async () => {
+    TITLES["local-a"] = "Use your own words for the sign-in page and its errors"; TITLES["local-b"] = "Write the docs page for the new pricing plans";
+    const { browser, p, errors } = await site({ W, extra: REMOTE });
+    try {
+      await p.waitForSelector("#gfApp #cdRcToggle");
+      await p.click(row("local-b"), { modifiers: ["Alt"] });
+      await waitPane(p, "local-b");
+      const f = pane(p);
+      await f.waitForSelector("#cdOpenIn");
+      await p.waitForTimeout(400);
+      const L = await barOf(p), R = await barOf(f);
+      fits(L, "left at " + W); fits(R, "right at " + W);
+      assert.ok(L.titleCut, "the long name gives way with …");
+      assert.ok(L.rc, "the Remote Control switch stays"); assert.equal(L.rcWords, null, "its words go in split view"); assert.equal(L.rcTip, "Remote Control");
+      await shot(p, "9-split-bar-" + W + ".png");
+      // Folded: "⋯" opens the four panes' menu; Terminal from it opens the terminal.
+      for (const [fr, b, side] of [[p, L, "left"], [f, R, "right"]]) {
+        if (!b.fold) continue;
+        await fr.click("#gfApp #cdHeadMore");
+        await fr.waitForSelector("#gfApp .cd-head-more .cd-desk-menu");
+        assert.deepEqual(await fr.$$eval("#gfApp .cd-head-more .cd-desk-menu [role=menuitem] span", (n) => n.map((x) => x.textContent)), ["Terminal", "Changes", "Browser", "Files"], side);
+        fits(await barOf(fr), side + " with ⋯ open");
+        if (side === "left") await shot(p, "9-split-bar-" + W + "-more-open.png");
+        await fr.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+        await fr.waitForSelector("#gfApp .cd-head-more .cd-desk-menu", { state: "detached" });
+      }
+      assert.deepEqual(errors, []);
+    } finally { delete TITLES["local-a"]; delete TITLES["local-b"]; await browser.close(); }
+  });
+}
+
+test("SV10 a single chat's bar is exactly as it was: before split view and after it closes; the words Remote Control show, no ⋯", skip, async () => {
+  TITLES["local-a"] = "Use your own words for the sign-in page and its errors";
+  const { browser, p, errors } = await site({ W: 1280, extra: REMOTE });
+  try {
+    await p.waitForSelector("#gfApp #cdRcToggle");
+    await p.waitForTimeout(300);
+    const before = await barOf(p);
+    assert.ok(before.rcWords, "the words Remote Control show");
+    assert.equal(before.more, null); assert.equal(before.fold, false); assert.deepEqual(before.icons, [true, true, true, true]);
+    assert.ok(before.over <= 1 && before.oneRow);
+    await p.click(row("local-b"), { modifiers: ["Alt"] });
+    await waitPane(p, "local-b");
+    await p.waitForTimeout(300);
+    await p.click("#gfApp #cdLog");
+    await p.keyboard.press("Control+Alt+w");
+    await p.waitForFunction(() => !document.getElementById("gfSplit"));
+    await p.waitForTimeout(400);
+    const back = await p.evaluate(() => window.CoderView._state.project.id);
+    assert.equal(back, "local-b", "the right chat took the whole window");
+    // The same chat again, so the name is the same as before.
+    await p.click(row("local-a"));
+    await p.waitForFunction(() => window.CoderView._state.project && window.CoderView._state.project.id === "local-a" && window.CoderView._state.phase === "chat");
+    await p.waitForTimeout(400);
+    const after = await barOf(p);
+    assert.deepEqual(after.parts, before.parts, "the single chat's bar is laid out as before");
+    assert.ok(after.rcWords);
+    assert.deepEqual(errors, []);
+  } finally { delete TITLES["local-a"]; await browser.close(); }
+});
+
+test("SV11 the code: the split bar's rules are scoped to split view; the fold is drawn only in split view", () => {
+  assert.match(CSS, /#gfApp \.cd-head > \.cd-desk-wrap\.cd-head-more \{ display: none; \}/);
+  assert.match(CSS, /\.gf-shell\.gf-split > #gfApp \.cd-head \.cd-rc-sw-wrap > span, html\.gf-pane #gfApp \.cd-head \.cd-rc-sw-wrap > span \{ display: none; \}/);
+  assert.match(PAGE, /S\.headFold && splitHere\(\) \? ' cd-head-fold'/);
+  assert.match(PAGE, /function splitHere\(\) \{ return !GLOOPY && \(PANE \|\| !!S\.split\); \}/);
 });
