@@ -1185,8 +1185,10 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   assert.match(h, /<p class="cd-perm-q">Would you like to proceed\?<\/p>/);
   // (Since 2026-12-08, the reference app's three choices in its own words: test/exitplan-1208.test.mjs.)
   // (2026-12-11, mockup 41-two: two choices only.)
-  assert.match(h, /data-perm-choice="acceptEdits"><kbd>1<\/kbd><span>Yes, and use Auto<\/span>/);
-  assert.match(h, /data-perm-choice="no"><kbd>2<\/kbd><span>No, keep planning<\/span>/);
+  // (2026-12-15, Manual back, the owner: Auto, Manual (sent as acceptEdits, the card's old word for it) and No.)
+  assert.match(h, /data-perm-choice="auto"><kbd>1<\/kbd><span>Yes, and use Auto<\/span>/);
+  assert.match(h, /data-perm-choice="acceptEdits"><kbd>2<\/kbd><span>Yes, and use Manual<\/span>/);
+  assert.match(h, /data-perm-choice="no"><kbd>3<\/kbd><span>No, keep planning<\/span>/);
   assert.doesNotMatch(h, /manually approve/);
   assert.match(h, /<p class="cd-plan-keys">Ctrl\+Shift\+M to approve with Auto · Esc to keep planning · Ctrl\+G to edit the plan in your editor<\/p>/);
   assert.match(h, /placeholder="Tell Coder what to change"/);
@@ -1213,5 +1215,5 @@ test("Coder has only Auto and Plan (2026-11-29): an approved plan says Auto, the
   assert.ok(src.includes("Needs approval: it asks you first. In Plan mode nothing changes until you approve the plan."));
   assert.ok(!src.includes("in Accept edits and Plan mode"));
   const docs = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8");
-  assert.ok(!docs.includes("<b>Accept edits</b>") && docs.includes("Coder goes ahead in Auto."));
+  assert.ok(!docs.includes("<b>Accept edits</b>") && docs.includes("Coder goes ahead in Auto or in Manual, as you pick on the card.")); // (Manual back, 2026-12-15)
 });

@@ -53,7 +53,8 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const authJs = (signedIn = true) => "window.Auth = { isSignedIn: () => " + signedIn + ", accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 const CID = "11111111-2222-4333-8444-555555555555", FOLDER = "/Users/ana/shop";
 const LINK = "https://gofarther.test/page/AbCdEfGhIjKlMnOpQrStUv";
-const chatOf = (id, more = {}) => ({ id, name: "shop", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle", ...more });
+// (These chats were put in Manual: since 2026-12-15 a chat whose mode was never picked opens in Auto, where a write runs.)
+const chatOf = (id, more = {}) => ({ id, name: "shop", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: FOLDER, mode: "default", localModeSet: true, turn: 1, at: Date.now(), status: "idle", ...more });
 
 // The desktop app's bridge: every call to a chat's runner, and every call to the scheduler, goes to the test (window.__runner,
 // window.__sched). Notifications are kept in window.__notes.

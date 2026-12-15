@@ -24,14 +24,16 @@ async function once(c, mode, rules) {
     ask: async (pid) => { cards.push(pid); return { choice: "yes" }; },
   }, { text: "go", mode, rules, checker: true, checkWhere: { key: "pm-" + Math.random() } });
   const told = String((r.messages.find((m) => m.role === "tool") || {}).content || "");
-  return { card: cards.length > 0, denied: /has been denied/.test(told) };
+  return { card: cards.length > 0, denied: /has been denied|^Not run: this command isn't one of the commands named/.test(told) };
 }
 // Each tool with a call that gets as far as its permission check here.
 const CALLS = [
   ["read", "read", { path: "a.txt" }],
   ["write", "write", { path: "a.txt", content: "x" }], ["edit", "edit", { path: "a.txt", old_string: "hello", new_string: "bye" }],
   ["notebookedit", "notebook_edit", { notebook_path: "a.ipynb", new_source: "x", cell_id: "1" }],
-  ["bash", "bash", { command: "ls" }], ["bash", "bash", { command: "pwd && ls" }], ["bash", "bash", { command: "npm install left-pad" }],
+  // (Since 2026-12-15 commands follow the Bash commands rows: "npm, pnpm, yarn", "Any other command"; a command that only
+  // looks, like ls, always runs, so it is not here. Installing packages is a risky row: Ask or Never, below.)
+  ["cmd:bash:npm", "bash", { command: "npm run build" }], ["cmd:bash:other", "bash", { command: "pwd && make all" }], ["cmd:bash:other", "bash", { command: "make all" }],
   ["monitor", "monitor", { command: "tail -f x.log", description: "d" }], ["taskstop", "stop_job", { task_id: "j1" }],
   ["webfetch", "web_fetch", { url: "https://example.com/", prompt: "x" }], ["workflow", "workflow", { script: "x" }],
   ["croncreate", "cron_create", { cron: "0 * * * *", prompt: "check" }], ["remotetrigger", "remote_trigger", { action: "list" }],
@@ -42,7 +44,8 @@ const CALLS = [
 const PLAN_CHANGES = new Set(["write", "edit", "notebookedit", "undo"]);
 const ok = (got, want, what) => assert.deepEqual(got, want, what);
 // (Monitor's commands follow Bash's row too, so both are set alike here.)
-const pick = (row, v) => applyToolChoices(EMPTY, row === "monitor" ? { monitor: v, bash: v } : { [row]: v });
+// (A command row is saved in the Manual list, v 2; Plan and Manual use that list.)
+const pick = (row, v) => applyToolChoices(EMPTY, row === "monitor" ? { monitor: v, bash: v } : row.startsWith("cmd:") ? { v: 2, [row]: v } : { [row]: v });
 
 // (Read's row is locked at Always allow since 2026-12-09: a saved Ask or Never for it changes nothing.)
 test("PM read (locked): a saved Ask or Never still runs it with no card, Plan on and off", async () => {
@@ -73,32 +76,34 @@ test("PM starting values: tools that look start at Always allow, tools that chan
   for (const r of ALL_ROWS) assert.ok(["Always allow", "Ask", "Never"].includes(r.defText), r.id);
 });
 
-test("PM with nothing saved, the starting values decide: ls asks, Read runs, in both Plan states", async () => {
+test("PM with nothing saved, the starting values decide: another command asks, ls and Read run, in both Plan states", async () => {
   const start = applyToolChoices(EMPTY, null, { starting: true });
   for (const m of PLAN) {
-    assert.equal((await once(call("bash", { command: "ls" }), m, start)).card, true, "ls " + m);
+    assert.equal((await once(call("bash", { command: "make all" }), m, start)).card, true, "make " + m);
+    assert.equal((await once(call("bash", { command: "ls" }), m, start)).card, false, "ls only looks " + m);
     assert.equal((await once(call("read", { path: "a.txt" }), m, start)).card, false, "read " + m);
   }
   assert.equal((await once(call("write", { path: "a.txt", content: "x" }), "default", start)).card, true);
   // A saved choice stays as it is.
   const saved = applyToolChoices(EMPTY, { bash: "allow" }, { starting: true });
-  assert.equal((await once(call("bash", { command: "ls" }), "default", saved)).card, false);
+  assert.equal((await once(call("bash", { command: "make all" }), "default", saved)).card, false);
 });
 
-test("PM old modes (Auto, Accept edits, Manual) work as Plan off, and Auto's checker is not asked", async () => {
+test("PM old modes (Auto, Accept edits, Manual) work as Plan off in a chat that is not local, and Auto's checker is not asked", async () => {
+  // (A chat on the paused cloud machine keeps this; a local chat has Manual, Plan and Auto since 2026-12-15:
+  // permissions-1215.test.mjs. "make all" is a command no row names, so it asks; ls only looks and always runs.)
   const start = applyToolChoices(EMPTY, null, { starting: true });
   checkerCalls = 0;
   for (const old of ["auto", "acceptEdits", "default", "bypassPermissions", ""]) {
-    assert.equal((await once(call("bash", { command: "ls" }), old, start)).card, true, old);
+    assert.equal((await once(call("bash", { command: "make all" }), old, start)).card, true, old);
     assert.equal((await once(call("write", { path: "a.txt", content: "x" }), old, applyToolChoices(EMPTY, { write: "allow" }))).card, false, old);
   }
   assert.equal(checkerCalls, 0);
 });
 
 test("PM written rules come first over the Tools page", async () => {
-  const r = applyToolChoices({ allow: ["Bash(ls)"], ask: [], deny: [] }, { bash: "ask" });
-  assert.ok(r.toolChoices.aside.includes("bash"));
-  assert.equal((await once(call("bash", { command: "ls" }), "default", r)).card, false);
+  const r = applyToolChoices({ allow: ["Bash(make all)"], ask: [], deny: [] }, { v: 2, "cmd:bash:other": "ask" });
+  assert.equal((await once(call("bash", { command: "make all" }), "default", r)).card, false);
   const d = applyToolChoices({ allow: [], ask: [], deny: ["Read"] }, { read: "allow" });
   assert.equal((await once(call("read", { path: "a.txt" }), "default", d)).denied, true);
 });
@@ -110,20 +115,25 @@ test("PM applying twice changes nothing; the Worker sends every row, a GitHub jo
   const { toolsPageFor } = await import("../src/coder-routes.mjs");
   const bk = { get: async () => ({ text: async () => JSON.stringify({ bash: "allow" }), json: async () => ({ bash: "allow" }) }) };
   const full = await toolsPageFor(bk, "u1");
-  assert.equal(full.bash, "allow"); assert.equal(full.write, "ask"); assert.equal(full.read, "allow");
-  assert.deepEqual(await toolsPageFor(bk, "u1", true), { bash: "allow" });
-  assert.ok(changeToolChoice({}, "bash", "allow").choices.bash === "allow");
+  // (Since 2026-12-15 an old Bash choice is moved to the command rows: Always allow for each ordinary row, but the Manual
+  // list's "mkdir, cp, mv" stays on Ask.)
+  assert.equal(full["cmd:bash:npm"], "allow"); assert.equal(full["auto:cmd:bash:npm"], "allow"); assert.equal(full["cmd:bash:files"], "ask");
+  assert.equal(full.write, "ask"); assert.equal(full.read, "allow");
+  // (A GitHub job gets only the saved choices, moved to the command rows as above, with no starting values.)
+  const gh = await toolsPageFor(bk, "u1", true);
+  assert.equal(gh["cmd:bash:npm"], "allow"); assert.equal(gh.write, undefined); assert.equal(gh.v, 2);
+  assert.ok(changeToolChoice({ v: 2 }, "cmd:bash:npm", "allow").choices["cmd:bash:npm"] === "allow");
   assert.ok(TOOL_ROWS.length > 30 && GITHUB_ROWS.length === 8);
 });
 
-test("PM Grep, Glob and LSP: Ask asks, Always allow and Never decide for that tool alone", async () => {
+test("PM LSP: Ask asks, Always allow and Never decide for that tool alone; Grep and Glob are automatic (2026-12-15)", async () => {
   const { fileToolDecision } = await import("../container/coder-perms.mjs");
   for (const [row, tool] of [["grep", "grep"], ["glob", "glob"], ["lsp", "lsp"]]) {
     const at = (v) => fileToolDecision(tool, "/work/shop", { rules: applyToolChoices(EMPTY, { [row]: v }), root: "/work/shop" }).verdict;
-    assert.equal(at("ask"), "ask", row);
+    // (Grep and Glob have no row since 2026-12-15, the owner: a choice saved for them before changes nothing.)
+    assert.equal(at("ask"), row === "lsp" ? "ask" : "", row);
     assert.equal(at("allow"), "", row);
-    // (Glob and Grep have no Never since 2026-12-08: their switch is the never, and a saved Never reads as Ask.)
-    assert.equal(at("deny"), row === "lsp" ? "deny" : "ask", row);
+    assert.equal(at("deny"), row === "lsp" ? "deny" : "", row);
   }
   // Read's Never refuses Read only, and Edit's Ask leaves Write to Write's row.
   assert.equal(fileToolDecision("grep", "/work/shop", { rules: applyToolChoices(EMPTY, { read: "deny" }), root: "/work/shop" }).verdict, "");

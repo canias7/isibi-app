@@ -52,6 +52,8 @@ Built from your decisions on the mockup. On the branch `helper-perms-1215`; not 
   "mkdir, cp, mv" in the Manual list, which starts on Ask (a copy or move can overwrite a file). So in Manual, cp, mv and
   mkdir ask until you set that row to Always allow. chown, chgrp, dd and the other risky commands are risky rows now: Ask in
   Manual and Never in Auto to start, whatever the old Bash row said.
+- **Plan never changes things on the safety checker's word**: in Plan, a command your Manual list asks about now shows
+  its card; before, the checker could let it run in Plan when nothing on the page named it.
 - **Scheduled tasks**: a new task made on the Schedule page starts on Auto, like a new chat; one made by Coder from a chat
   starts on Manual unless Coder or you pick another mode on its card.
 - Tests: `coder/test/permissions-1215.test.mjs` and `coder/test/sched-mode-1215.test.mjs`, older tests updated where they

@@ -515,34 +515,38 @@ test("MV1 Coder's machine, for real: a command moved as the turn ends says so (e
     assert.deepEqual([r.background, r.byTurnEnd, r.byUser, r.timedOut], [true, true, undefined, false]);
     assert.match(String(r.output), /started/);
   } finally { try { process.kill(-r.pid, "SIGKILL"); } catch { /* gone */ } }
-  // The whole job on a machine.
-  const http = await import("node:http");
-  const root = mkdtempSync(join(tmpdir(), "f6-root-")), mem = mkdtempSync(join(tmpdir(), "f6-mem-")), git = mkdtempSync(join(tmpdir(), "f6-git-")), bgr = mkdtempSync(join(tmpdir(), "f6-bgr-"));
+  // The whole job on a machine. (A local chat since 2026-12-15: Settings' "Refuse instead of asking" was removed, and the
+  // computer's own settings file's permissions.denyInsteadOfPrompting is what still refuses instead of asking; it lets the
+  // checker's 20 refusals end the turn here, with no one to answer.)
+  const RUN = await import("../container/coder-local.mjs");
+  const top = mkdtempSync(join(tmpdir(), "f6-mvl-"));
+  const home = join(top, "home"), root = join(top, "proj");
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(root);
+  writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify({ permissions: { denyInsteadOfPrompting: true } }));
+  const roots = Object.fromEntries(["memRoot", "gitRoot", "bgRoot"].map((k) => { const d = join(top, k); mkdirSync(d); return [k, d]; }));
   const d = Array.from({ length: 20 }, (_, k) => call("bash", { command: "cat f" + k + ".txt" }, "d" + k));
   const steps = [say("", [...d, call("bash", { command: "echo started; sleep 30" }, "s1")]), say("never")];
   let n = 0;
   const send = async (req) => {
     const sys = String((req.messages[0] && req.messages[0].content) || "");
     if (CHECKER.test(sys)) { const action = String(req.messages[1].content).split("THE ACTION TO JUDGE:\n")[1] || ""; return { message: { role: "assistant", content: /sleep 30/.test(action) ? '{"decision":"allow"}' : "I can't help with that." }, usage: { in: 1, out: 1 } }; }
+    if (!(Array.isArray(req.tools) && req.tools.some((t) => (t.name || (t.function && t.function.name)) === "bash"))) return { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } };
     return steps[Math.min(n++, steps.length - 1)];
   };
-  const srv = http.createServer(S.createApp({ root, memRoot: mem, gitRoot: git, bgRoot: bgr, send, checker: true }));
-  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
-  const base = "http://127.0.0.1:" + srv.address().port;
-  const post = (path, b) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+  const lr = await RUN.makeLocalRunner({ folder: root, send, home, login: {}, env: { PATH: process.env.PATH, HOME: home, SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux", ...roots });
   try {
-    assert.equal((await post("/turn", { project: "shop-mv", text: "go", messages: [], mode: "auto", prefs: { denyInstead: true }, rules: { allow: ["Bash(echo:*)", "Bash(sleep:*)"], deny: [], ask: [] } })).status, 200);
-    let st; for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=shop-mv&since=0")).json(); if (st.result) break; await wait(50); }
+    assert.equal((await lr.call("POST", "/turn", { project: "local-mv", text: "go", messages: [], mode: "auto", rules: { allow: ["Bash(echo:*)", "Bash(sleep:*)"], deny: [], ask: [] } })).status, 200);
+    let st; for (let i = 0; i < 400; i++) { st = (await lr.call("GET", "/state?project=local-mv&since=0")).body; if (st && st.result) break; await wait(50); }
     assert.ok(st.result, "the job ended");
     const told = (id) => (st.result.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content;
     assert.equal(told("d19"), A.refusedStreakTold("bash"));
-    assert.match(told("s1"), /^(started\n)?Command running in background with ID: job1\. Output is being written to: [^ ]+\. You will be notified when it completes\. If it is still running after 30m in the background, it will be stopped and you will be notified\. It is running now: do not start a second copy while it runs\. If it is no longer needed, stop it with stop_job\. To check interim output, use read on that file path\.$/);
+    assert.match(told("s1"), /^(started\n)?Command running in background with ID: job1\. Output is being written to: [^ ]+\. You will be notified when it completes\./); // (a local chat's has no 30-minute limit)
     assert.ok(st.result.background.some((b) => b.id === "job1"), "it goes on in the background");
     assert.equal(n, 1, "Grok is not asked again");
   } finally {
-    await post("/bgstop", { project: "shop-mv", id: "job1" }).catch(() => {});
-    await new Promise((ok) => srv.close(ok));
-    S.usePrefs({});
+    await lr.call("POST", "/bgstop", { project: "local-mv", id: "job1" }).catch(() => {});
+    try { await lr.close(); } catch { /* closed */ }
+    rmSync(top, { recursive: true, force: true });
   }
 });
 

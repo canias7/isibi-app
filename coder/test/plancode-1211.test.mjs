@@ -233,7 +233,7 @@ test("PC1-PC3 the plan card's two choices and counter; grey code blocks that wra
     await send(p, "Plan the fix");
     await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
     // PC1
-    assert.deepEqual(await p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent)), ["Yes, and use Auto", "No, keep planning"]);
+    assert.deepEqual(await p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent)), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]); // (Manual back, 2026-12-15)
     assert.doesNotMatch(await p.textContent(".cd-plan.is-live"), /manually approve/);
     assert.match(await p.textContent(".cd-plan.is-live .cd-perm-q"), /Would you like to proceed\?/);
     assert.equal(await p.getAttribute(".cd-plan.is-live [data-perm-note]", "placeholder"), "Tell Coder what to change");

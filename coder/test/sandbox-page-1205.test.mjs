@@ -15,7 +15,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, rowChoices, rowDefault, changeToolChoice } from "../container/coder-toolchoices.mjs";
+// (The Permissions page of 2026-12-15 gets each row with what it offers and starts on in each list, as the Worker sends it.)
+const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
+const toolStore = { choices: {}, posts: [] };
 
 const require = createRequire(import.meta.url);
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
@@ -128,7 +131,10 @@ async function site(browser, o = {}) {
       const P = "/api/coder/projects/local-shop1";
       if (m === "POST" && u.pathname === P + "/local-save") return j({ ok: true, project: meta });
       if (u.pathname === P + "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
-      if (u.pathname === "/api/coder/tool-choices") return j({ ok: true, rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: [], choices: {} });
+      if (u.pathname === "/api/coder/tool-choices") {
+        if (m === "POST") { const b = JSON.parse(req.postData() || "{}"); const r = changeToolChoice(toolStore.choices, b.id, b.value, b.list || "manual"); if (!r.error) { toolStore.choices = r.choices; toolStore.posts.push(b); } }
+        return j({ ok: true, rows: SHOWN_TOOL_ROWS.map(forLists), groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), github: [], lists: LISTS, choices: toolStore.choices });
+      }
       if (u.pathname.startsWith(P + "/")) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
       const API = {
         "GET /api/coder/github": { connected: true, login: "ana" },
@@ -443,7 +449,7 @@ test("SP6 the same switches in Settings, and the Tools page's Bash row says when
     assert.equal(await until(p, () => (document.querySelector("#cdSbxChip") || {}).textContent || false), "Sandboxed", "the chat is marked from the Settings change too");
     // The Tools page: the Bash row's extra line, and only that row's.
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-    assert.deepEqual(await until(p, () => { const n = [...document.querySelectorAll(".cd-tools .cd-tl-sbx")]; return n.length ? n.map((x) => [x.closest(".cd-tl-row").dataset.tool, x.textContent]) : false; }), [["bash", "Sandboxed commands run without asking, except in Auto and Plan"]]);
+    assert.deepEqual(await until(p, () => { const n = [...document.querySelectorAll(".cd-tools .cd-tl-sbx")]; return n.length ? n.map((x) => [x.closest(".cd-tl-row").dataset.tool, x.textContent]) : false; }), [["cmd:bash:other", "Sandboxed commands run without asking, except in Auto and Plan"]]); // (on "Any other command" since 2026-12-15)
     await shot("12-tools-bash-row");
     await p.click(".cd-set-back");
     // Turned back to "ask as usual": the line goes.
@@ -452,7 +458,7 @@ test("SP6 the same switches in Settings, and the Tools page's Bash row says when
     await p.waitForFunction(() => /Saved: on, Coder asks as usual/.test((document.querySelector(".cd-sbx-saved") || {}).textContent || ""));
     await p.keyboard.press("Escape");
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-    await p.waitForFunction(() => !!document.querySelector('.cd-tools .cd-tl-row[data-tool="bash"]'));
+    await p.waitForFunction(() => !!document.querySelector('.cd-tools .cd-tl-row[data-tool="cmd:bash:other"]'));
     await p.waitForTimeout(300);
     assert.equal(await p.evaluate(() => document.querySelectorAll(".cd-tools .cd-tl-sbx").length), 0);
     assert.deepEqual(errors, []);
@@ -569,22 +575,24 @@ test("SP-cred the Config tab lists the credential locations hidden by default, e
   } finally { await browser.close(); }
 });
 
-test("SP-hookcheck the Permissions page's Auto switch: on by default, a click saves it off", skip, async () => {
+test("SP-hookcheck the Permissions page's Editing safety hook scripts row (2026-12-15, it took the old Auto switch's place): Ask to start, Ask or Never only, a pick is saved", skip, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of [false, true]) {
+      toolStore.choices = {}; toolStore.posts = [];
       const { p, errors, shot, close } = await site(browser, { dark });
       await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-      assert.equal(await until(p, () => { const x = document.querySelector("#cdTlHookCheck"); return x ? String(x.checked) : false; }), "true");
-      await p.$eval(".cd-tl-hookcheck", (x) => x.scrollIntoView({ block: "center" }));
+      const sel = '.cd-tl-row[data-tool="special:hookScripts"] select';
+      assert.equal(await until(p, (q) => { const x = document.querySelector(q); return x ? x.value : false; }, sel), "ask");
+      assert.deepEqual(await p.$$eval(sel + " option", (o) => o.map((x) => x.value)), ["ask", "deny"]);
+      assert.equal(await p.$("#cdTlHookCheck"), null, "the old switch is gone");
+      await p.$eval(sel, (x) => x.closest(".cd-tl-row").scrollIntoView({ block: "center" }));
       await shot("17-permissions-hook-scripts");
       if (!dark) {
-        const posted = p.waitForRequest((r) => r.url().endsWith("/api/coder/settings") && r.method() === "POST");
-        await p.click("#cdTlHookCheck");
-        assert.deepEqual(JSON.parse((await posted).postData()), { prefs: { hookScriptCheck: false } });
-        await p.waitForFunction(() => /Check edits to safety hook scripts in Auto, Off/.test((document.querySelector(".cd-tl-saved") || {}).textContent || ""));
-        assert.equal(await p.evaluate(() => document.querySelector("#cdTlHookCheck").checked), false);
-        await shot("18-permissions-hook-scripts-off");
+        await p.selectOption(sel, "deny");
+        await p.waitForFunction(() => /Editing safety hook scripts/.test((document.querySelector(".cd-tl-saved") || {}).textContent || ""));
+        assert.deepEqual(toolStore.posts.map((b) => [b.id, b.value]), [["special:hookScripts", "deny"]]);
+        await shot("18-permissions-hook-scripts-never");
       }
       assert.deepEqual(errors, []);
       await close();
