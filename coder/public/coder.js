@@ -6787,10 +6787,14 @@
   // folder for every other chat (a folder chat, or a no-folder chat's scratch folder).
   const whereIcon = (x) => { const k = rowKind(x), gh = !!k && k.kind === 'github'; return '<span class="gf-where gf-where-' + (gh ? 'github' : 'folder') + '" aria-hidden="true">' + (gh ? GH_MARK(14) : KIND_FOLDER) + '</span>'; };
   const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
+  // (A CHAT WAITING FOR YOUR YES, 2026-12-15: its ask shows only while the chat is on screen, so its row says it waits, a
+  // blue dot "Waiting for you" in place of the working one: the chat on screen by its own waiting card, any other local
+  // chat by what its runner last said, LT's `asking`.)
+  const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return !!permWaiting(); const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
   const row = (x) =>
       '<div class="gf-item' + (x.id === cur || (spl && x.id === spl.shown) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' + whereIcon(x) +
         (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + '</span>') +
-        (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
+        (x.removing ? '<em class="gf-removing">Removing…</em>' : chatWaits(x.id, cur) ? '<i class="gf-dot is-wait" title="Waiting for you"></i>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
@@ -9837,9 +9841,14 @@
       // this chat's folder?" over a reason saying it lands outside. Now the question says outside and names where it really
       // goes (`lands`, home as ~), as the reference app treats a link as the file it points to. A link that lands inside: unchanged.)
       const out = e.out === true, landsAt = typeof e.lands === 'string' && e.lands ? permHome(e.lands) : '';
-      const where = out ? 'outside this chat\'s folder' + (landsAt ? ' (' + landsAt + ')' : '') : 'in this chat\'s folder';
-      const ask = (verb === 'Create' ? 'Make this file ' : e.tool === 'notebook_edit' ? 'Change this notebook ' : 'Change this file ') + where + '?';
-      return { icon: PL_ICON.pencil, verb, obj: name, objTitle: path, mono: true, file: true, ask, count: n ? '+' + add + (del ? ' −' + del : '') + (n === 1 ? ' line' : ' lines') : '', detail: [why].filter(Boolean), more: 'changes' };
+      // (ONE QUESTION, live test 2026-12-15: the card asked "Make this file in this chat's folder?" and then the runner's own
+      // "Do you want to make this edit to perm-ask.txt?" under it. Now the question is the reference app's own, "Do you want to
+      // create <name>?" for a new file, "Do you want to make this edit to <name>?" for a change, with "outside this chat's
+      // folder (…)" added only when it lands outside; the runner's same question is not repeated under it.)
+      const where = out ? ' outside this chat\'s folder' + (landsAt ? ' (' + landsAt + ')' : '') : '';
+      const ask = (verb === 'Create' ? 'Do you want to create ' : 'Do you want to make this edit to ') + name + where + '?';
+      const sameQ = /^Do you want to (create|make this edit to) /.test(why);
+      return { icon: PL_ICON.pencil, verb, obj: name, objTitle: path, mono: true, file: true, ask, count: n ? '+' + add + (del ? ' −' + del : '') + (n === 1 ? ' line' : ' lines') : '', detail: [sameQ ? '' : why].filter(Boolean), more: 'changes' };
     }
     if (e.tool === 'web_fetch') { let host = ''; try { host = new URL(String(e.url)).host; } catch (er) { host = String(e.url || ''); } return { icon: PL_ICON.globe, verb: 'Fetch', obj: host, detail: [e.url, why].filter(Boolean) }; }
     if (e.tool === 'web_search') return { icon: PL_ICON.search, verb: 'Search the web for', obj: after(e.what), detail: [why].filter(Boolean) };
@@ -10100,7 +10109,8 @@
       // (Nothing behind the window takes the focus or a key while it is up: the focus goes back to the ask.)
       document.addEventListener('focusin', (ev) => {
         const w = S.root && S.root.querySelector('.cd-permmodal');
-        if (!w || !w.isConnected || w.contains(ev.target)) return;
+        // (Not while a page covers the chat and the window is not shown: Settings and the other pages take their own keys.)
+        if (!w || !w.isConnected || !w.getClientRects().length || w.contains(ev.target)) return;
         const c = w.querySelector('.cd-perm.is-live');
         if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ }
       }, true);
@@ -13052,6 +13062,8 @@
       const r = await ltCall(run.id, 'GET', '/state?project=' + encodeURIComponent(run.id) + '&since=' + since).catch(() => null);
       if (LT.get(run.id) !== run) return;
       const st = r && r.body, on = ltOn(run.id);
+      // (Whether its runner waits for an answer: the sidebar row's "Waiting for you", chatWaits.)
+      if (st && typeof st === 'object') { const was = !!run.asking; run.asking = !!st.asking; if (was !== run.asking && !on) drawSide(); }
       // (STEPS ALREADY TAKEN ARE NOT TAKEN AGAIN, audit 2026-12-12: Stop reads the last steps itself while a look may be on its
       // way; what that look brings from before the point already read is left out.)
       if (st && Array.isArray(st.events) && run.next > since) st.events = st.events.slice(run.next - since);

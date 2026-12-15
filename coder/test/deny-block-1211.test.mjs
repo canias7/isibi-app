@@ -107,7 +107,7 @@ test("DB1 a denied file ask leaves no card (2026-12-12, it was a window); the ne
     assert.equal(await p.locator('.cd-pl[data-perm="p1"]').count(), 0);
     // The pending one: question, Yes, No-and-tell, waiting.
     const w = p.locator('.cd-permmodal .cd-pl.is-live[data-perm="p2"]');
-    assert.equal(await w.locator(".cd-pl-q").innerText(), "Make this file in this chat's folder?");
+    assert.equal(await w.locator(".cd-pl-q").innerText(), "Do you want to create hello.txt?");
     assert.match(await w.locator(".cd-pl-wait").innerText(), /^Waiting for your approval$/);
     if (process.env.DENY_SHOT) await p.screenshot({ path: process.env.DENY_SHOT });
     assert.deepEqual(errors, []);
@@ -136,6 +136,7 @@ test("DB3 the page: the file ask's question replaces the path; a denied step's n
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.ok(js.includes("function deniedByYou(e, r)"));
   // (2026-12-14, link-title-1214: the question is built from its verb and where, "in" or "outside this chat's folder (…)".)
-  assert.ok(js.includes("'Make this file '") && js.includes("'in this chat\\'s folder'"));
+  // (2026-12-15, permfix-1215: one question, the reference app's "Do you want to create …?" / "… make this edit to …?".)
+  assert.ok(js.includes("'Do you want to create '") && js.includes("'Do you want to make this edit to '") && js.includes("' outside this chat\\'s folder'"));
   assert.ok(!/Claude|Anthropic/.test(js));
 });

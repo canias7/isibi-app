@@ -82,7 +82,7 @@ import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, 
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
-import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD } from "./coder-perms.mjs";
+import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
 import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
@@ -8089,6 +8089,20 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           const hs = hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0));
           if (hs && specialOf("hookScripts") === "deny") { refuse(hookScriptDeniedWhy(hs)); continue; }
           if (hs) ask = { kind: "hookscript", paths: [hs], allow: [allowRunText(command)], why: hookScriptAskWhy(hs), note: "it changes your hook script " + hs, github: hookScriptAskWhy(hs) };
+        }
+        // CHANGING FILES OUTSIDE THIS CHAT'S FOLDERS (Special permissions, the owner 2026-12-15: "asks in Manual and in Auto to
+        // start, as it always asked; Never refuses"). A command that writes, moves, copies onto or removes a file outside the
+        // working folders (by its own path, after a cd out, or through a link that leads out) is refused on Never and asked
+        // about on Ask, in every mode but bypass, before any command row's Always allow, the mode or the safety checker can let
+        // it run. (Live test 2026-12-15: in Auto, `touch /tmp/x` ran with no card, as Auto's command check returned before the
+        // path checks and the checker approved it.) The chat's scratch folder and plan file stay its own; an Edit rule the
+        // owner wrote for the path still opens it. One the mode already asks about keeps its own card.
+        if (!ask && !github && !c.rerun && !c.monitor && modeB !== "bypassPermissions" && specialOf("outsideWrite")) {
+          let ow = null;
+          if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !(p === SCRATCH || p.startsWith(SCRATCH + "/"))); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
+          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" });
+          if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, ow.path)); continue; }
+          if (ow && dec.verdict === "allow") ask = { kind: "outside", paths: [ow.path], allow: [allowRunText(command)], why: ow.why, note: "it changes " + ow.path + ", outside this chat's folders", github: ow.why };
         }
         if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;
         // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: always asked about first, Auto too, and no rule
