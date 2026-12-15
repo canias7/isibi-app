@@ -11,7 +11,7 @@ import * as RUN from "../container/coder-local.mjs";
 test("the runner and the desktop app allow /bgmove and /wfsave", () => {
   assert.ok(RUN.LOCAL_PATHS.has("/bgmove") && RUN.LOCAL_PATHS.has("/wfsave"));
   const app = readFileSync(new URL("../desktop/local.js", import.meta.url), "utf8");
-  assert.match(app, /"\/wfctl", "\/bgmove", "\/wfsave",/);
+  assert.match(app, /"\/wfctl", "\/bgmove", (?:"\/forknow", )?"\/wfsave",/);
 });
 
 test("the runner answers them itself: nothing running to move; no such workflow to save (both places)", async () => {

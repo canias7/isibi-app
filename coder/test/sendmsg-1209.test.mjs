@@ -74,7 +74,7 @@ test("4 the roster: running agents only, in the helper's first turn, not its sys
 test("5 a background agent's report fires UserPromptSubmit hooks in the chat (context or block)", () => {
   assert.match(SRC, /const pushAgentNotes = async \(notes\) => \{[\s\S]{0,200}runHooks\("UserPromptSubmit", ""/);
   assert.match(SRC, /const an = takeAgentNotes\(\); if \(an\.length\) await pushAgentNotes\(an\);/);
-  assert.match(SRC, /await pushAgentNotes\(notes\); takeMainInbox\(\); continue;/);
+  assert.match(SRC, /await pushAgentNotes\(notes\); (?:takeLiveLaunch\(\); )?takeMainInbox\(\); continue;/);
 });
 
 test("6 a stopped helper keeps its partial results, which reach the chat", async () => {
