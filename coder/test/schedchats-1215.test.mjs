@@ -58,7 +58,7 @@ function pageCron(now) {
     const esc = (s) => String(s); const draw = () => {};
     const setInterval = () => 1, clearInterval = () => {};
     ${PAGE.slice(from, to)}
-    return { LCRON, lcApply, lcStop, lcClock, chatTimerGroups };`);
+    return { LCRON, lcApply, lcStop, lcClock, chatTimerGroups, lcWords };`);
   return { ...fn(env, now), env };
 }
 
@@ -81,11 +81,13 @@ test("SCH2 the rows: the Worker's and the open app's local timers merged, groupe
   assert.deepEqual(shop.rows.map((r) => r.stop), [{ how: "local", sched: "cron", cronId: "a1b2c3d4" }, { how: "local", sched: "wake" }]);
   assert.deepEqual(bake.rows.map((r) => [r.kind, r.text, r.when, !!r.stop]), [["Goal", "All pages pass the accessibility check", "5m so far", true], ["Watching page", "Menu draft", "replies to comments", true], ["Watching page", "Old page", "replies paused", false]]);
   assert.deepEqual(bake.rows[1].stop, { how: "watch", pageId: "pabcdefghij" });
-  assert.match(only.rows[0].when, /^Every day at 09:00, once · next /);
+  assert.match(only.rows[0].when, /^Once · Dec 16, /, "a one-time timer: once, and when it fires (tomorrow 9:00 here)");
   // A server-kept cron and wake-up (a cloud chat's): Stop goes to the Worker.
   const sv = P.chatTimerGroups([{ id: "cl-1", title: "Cloud", crons: [{ id: "c0ffee01", prompt: "ping", when: "every hour", next: now + 60000, recurring: true }], wake: { at: now + 60000, reason: "CI" } }], [], now)[0];
   assert.deepEqual(sv.rows.map((r) => [r.kind, r.text, r.stop.how]), [["Timed prompt", "ping", "cron"], ["Loop", "/loop · CI", "wake"]]);
   assert.match(sv.rows[0].when, /^Every hour · next /);
+  const once = P.chatTimerGroups([{ id: "cl-2", crons: [{ id: "c0ffee02", prompt: "ping", when: "Dec 15 at 14:30 UTC", next: now + 60000, recurring: false }] }], [], now)[0];
+  assert.equal(once.rows[0].when, "Once · Dec 15, " + P.lcClock(now + 60000), "the Worker's one-time one: one time, this computer's clock");
   // Stop on a local one ends it in the open app, quietly (no line in whichever chat is open).
   P.lcStop("shop-a1", shop.rows[1].stop, true);
   assert.equal(P.LCRON.get("shop-a1").wake, null);
@@ -102,6 +104,31 @@ test("SCH2b the section's words and style: the approved text, no tick boxes, CSS
   assert.match(PAGE, /function loopLineHTML\(\)/);
   const sec = PAGE.slice(PAGE.indexOf("let ct = null, ctAsk"), PAGE.indexOf("const ctStop"));
   assert.doesNotMatch(sec, /checkbox|Claude|Anthropic/);
+});
+
+// THE TIME ON A CARD (2026-12-15, seen live: "Dec 15 at 14:30, once · next 2:29 PM", 24-hour and 12-hour mixed, a minute
+// apart): one time, in this computer's clock style, the moment it really fires.
+test("SCH4 a timer's time: one-time shows once and when it fires; recurring its words in the page's clock and its next run", () => {
+  const now = new Date(2026, 11, 15, 14, 20, 0).getTime();
+  const P = pageCron(now);
+  P.lcApply("shop-a1", { cronAdds: [{ id: "a1b2c3d4", cron: "30 14 15 12 *", prompt: "Tell me if the deploy finished", recurring: false }] }, "");
+  const c = P.LCRON.get("shop-a1").crons[0];
+  assert.ok(c.fire <= c.next && c.fire > c.next - 91000, "a one-time timer on :30 fires up to 90 seconds early");
+  const [row] = P.chatTimerGroups([], [], now)[0].rows;
+  assert.equal(row.when, "Once · Dec 15, " + P.lcClock(c.fire), "the moment it really fires, said once");
+  assert.doesNotMatch(row.when, /next|at 14:30/);
+  const clk = P.lcClock(new Date(2026, 11, 15, 14, 30).getTime());
+  if (/[AP]M/.test(clk)) assert.doesNotMatch(row.when, /14:/, "12-hour page: no 24-hour time");
+  // Recurring: what it repeats, in the same clock style, and its next run (the date only when not today).
+  P.lcApply("bake-b2", { cronAdds: [{ id: "0badc0de", cron: "0 9 * * *", prompt: "Morning summary", recurring: true, expires: now + 86400000 * 3 }] }, "");
+  const d = P.LCRON.get("bake-b2").crons[0];
+  const r2 = P.chatTimerGroups([], [], now).find((g) => g.id === "bake-b2").rows[0];
+  assert.equal(r2.when, "Every day at " + P.lcClock(new Date(2026, 0, 1, 9, 0).getTime()) + " · next Dec 16, " + P.lcClock(d.fire));
+  P.lcApply("tick-c3", { cronAdds: [{ id: "0badc0d1", cron: "*/10 * * * *", prompt: "check", recurring: true, expires: now + 86400000 }] }, "");
+  const t = P.LCRON.get("tick-c3").crons[0];
+  assert.equal(P.chatTimerGroups([], [], now).find((g) => g.id === "tick-c3").rows[0].when, "Every 10 minutes · next " + P.lcClock(t.fire));
+  // (What Coder reads when a timer runs is unchanged.)
+  assert.equal(P.lcWords(c), "Dec 15 at 14:30");
 });
 
 // THE BROWSER: the desktop bridge stubbed (sched-1215-page.mjs), /chat-timers and the Stop routes answered here.
@@ -190,6 +217,21 @@ test("SCH3b the browser: nothing scheduled shows the dashed box", { skip: !chrom
     const { p, errors } = await schedChatsPage(browser, { chats: [] });
     assert.equal((await p.textContent("#cdLscChats .cd-lsc-empty")).trim(), "Nothing scheduled from your chats");
     assert.equal(await p.$("#cdLscChats .cd-lsc-cr"), null);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("SCH4b the browser: a one-time timer's card reads once, in the page's clock; a recurring one its words and next run", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const now = Date.now(), at = now + 3 * 3600000;
+    const chats = [{ id: "local-run1", title: "Shop", where: "local", crons: [{ id: "c1a2b3c4", prompt: "Tell me if the deploy finished", when: "Dec 15 at 14:30", next: at, recurring: false }, { id: "c1a2b3c5", prompt: "Check the deploy and tell me if anything failed", when: "every 10 minutes", next: now + 11 * 60000, recurring: true }], wake: null, goal: null, watches: [] }];
+    const { p, errors } = await schedChatsPage(browser, { chats });
+    const whens = await p.$$eval("#cdLscChats .cd-lsc-cr-when", (els) => els.map((e) => e.textContent));
+    const want = await p.evaluate((t) => "Once · " + new Date(t).toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), at);
+    assert.equal(whens[0], want);
+    assert.doesNotMatch(whens[0], /next|14:30/);
+    assert.match(whens[1], /^Every 10 minutes · next \d{1,2}:\d{2}/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: One clear time on "From your chats" timers
+
+A one-time timed prompt's card read "Dec 15 at 14:30, once · next 2:29 PM": a 24-hour time and a 12-hour time for the
+same moment, a minute apart. Fixed on the branch `helper-timefix-1215`; not deployed, not merged.
+
+- **One-time timers** now say it once, in your computer's clock: "Once · Dec 15, 2:29 PM".
+- **Repeating timers** say what they repeat in the same clock style, then the next run: "Every day at 9:00 AM · next
+  Dec 16, 9:04 AM" (the date only when it is not today), "Every 10 minutes · next 1:59 PM".
+- **The time shown is when it really fires.** A one-time timer set on :00 or :30 goes off up to 90 seconds early (so not
+  every timer fires at the same second, as in the reference app), and a repeating one can run up to half its interval
+  (at most 30 minutes) late; the card
+  now shows that moment, which is why a 2:30 timer reads 2:29 PM.
+- What Coder itself is told when a timer runs is unchanged.
+- Tests: `coder/test/schedchats-1215.test.mjs` (SCH4, SCH4b in the browser). Screenshot taken at desktop size.
+
 ## 2026-12-15: "From your chats" on the Schedule page
 
 The timers and watched pages that left the chat's Background window today now live on the Schedule page, as in the approved
