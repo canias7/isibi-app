@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Output styles, /btw forks, helper names and five new commands
+
+Built the way Claude Code does them (branch `helper-skills-1215`, not merged or deployed yet):
+
+- **Output styles.** Type `/output-style` to pick how Coder talks: Default (Coder exactly as today, nothing in its
+  instructions changes), Explanatory (adds short "Insight" notes about the code) or Learning (also asks you to
+  write small pieces yourself, marked `TODO(human)`). `/output-style learning` switches by name. Settings > General
+  has the same choice. You can write your own as Markdown files in `.coder/output-styles/` or
+  `~/.coder/output-styles/`, and plugins can bring them. The choice is saved in the folder's
+  `.coder/settings.local.json`. A change mid-chat reaches Coder from your next message, as a note, so the start of
+  the chat stays the same (as Claude Code does, to keep its saved prompt).
+- **/btw → helper.** The /btw answer box has "Fork to a helper" (or press `f`): the question and answer become a
+  helper that keeps working in the background.
+- **/btw about a helper.** With a helper's view open, /btw answers about that helper's work.
+- **Helper names reused.** A finished helper's name can go to a new helper; the name then means the newest one. A
+  message sent by name to the old one is refused and says which id to use. (One difference: a helper that is still
+  running keeps its name to itself.)
+- **New commands:** /fewer-permission-prompts, /update-config, /debug, /dataviz, and /list-agents (also /peers),
+  which lists this chat's helpers and your other open chats on this computer.
+- Agent teams are noted in `docs/future-changes.md` as parked, as you asked.
+
 ## 2026-12-15: No mods in Coder
 
 You said you don't like mods (plugins that change how the app itself looks and behaves), so Coder won't have them.

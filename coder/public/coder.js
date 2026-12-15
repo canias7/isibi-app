@@ -1612,6 +1612,20 @@
     // THE ACCOUNT'S PLUGINS ON THIS COMPUTER (2026-12-09; the reference app's synced-plugins switch and "<name>@synced": false): in
     // the desktop app only, saved in ~/.coder/settings.json. All of them, then one switch per plugin on the account.
     let psync = null, psyncList = null;
+    // THE OUTPUT STYLE OF THE OPEN CHAT'S FOLDER (2026-12-15; the reference's /config "Output style" menu, which saves to the
+    // project's .claude/settings.local.json as /output-style does): the same list as /output-style, through the chat's runner.
+    let osv = null;
+    const osvChat = sbxProj && sbxProj.where === 'local' ? sbxChat : '';
+    const styleRows = () => {
+      if (!DESKTOP_LOCAL || !osvChat) return '';
+      const list = osv && Array.isArray(osv.styles) ? osv.styles : [];
+      const off = !osv || !list.length || osv.busy;
+      const fact = !osv ? 'Reading this folder’s output styles…' : !list.length ? (osv.why || 'The output styles could not be read on this computer.') : osv.forced ? 'A plugin turns on ' + osv.current + ' while it is enabled.' : '';
+      return '<div class="cd-set-head">Output style, for this chat’s folder</div>' +
+        '<label class="cd-set-row"><span><b>Output style</b><br>How Coder responds. Default is Coder’s usual way; Explanatory adds short Insight notes on its choices; Learning also leaves small pieces of code for you to write. Coder uses a new choice from your next message.</span>' +
+          '<select id="cdSetStyle" aria-label="Output style"' + (off ? ' disabled' : '') + '>' + (list.length ? list.map((x) => opt(esc(x.name), x.name, x.name === osv.current)).join('') : opt('', 'Default', true)) + '</select></label>' +
+        (fact ? '<p class="cd-set-fact" id="cdSetStyleFact">' + esc(fact) + '</p>' : '');
+    };
     const plugSyncSet = async (change) => {
       try { psync = await DESKTOP_LOCAL.setPluginSync(change); note = 'Saved on this computer. New messages use it.'; err = ''; localAccountChanged(); }
       catch (e) { err = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'Not saved. Try again.'; note = ''; }
@@ -1658,6 +1672,7 @@
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
         // FEEDBACK (the owner's own design, 2026-12-09): On, Coder drafts feedback and shows the card; Off, the chat has no
         // send_feedback tool at all.
+        styleRows() +
         '<div class="cd-set-head">Feedback</div>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetFbDraft"' + (fbOff ? '' : ' checked') + '><span><b>AI-drafted feedback</b><br>Coder drafts a feedback report when something goes wrong and shows it as a card for you to send. When off, Coder never drafts one; you can still write your own with /bug.</span></label>' +
         // HELPERS (the owner, 2026-12-07): how often Coder is reminded of its helpers still running in the background.
@@ -1751,6 +1766,7 @@
       $('cdSetNetReads').onchange = (e) => save('netReads', e.currentTarget.value);
       if ($('cdSetPlugSync')) $('cdSetPlugSync').onchange = (e) => plugSyncSet({ all: e.currentTarget.checked });
       box.querySelectorAll('[data-plug-sync]').forEach((b) => { b.onchange = () => plugSyncSet({ name: b.dataset.plugSync, on: b.checked }); });
+      if ($('cdSetStyle')) $('cdSetStyle').onchange = async (e) => { const v = e.currentTarget.value; osv = { ...(osv || {}), busy: true }; paint(); const r = await styleCall(osvChat, v); if (r.ok) { osv = r; note = 'Saved for this folder. Coder uses it from your next message.'; err = ''; } else { osv = { ...(osv || {}), busy: false }; err = r.why || 'Not saved. Try again.'; note = ''; } paint(); };
       if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
       if ($('cdSetSbxStrict')) $('cdSetSbxStrict').onchange = (e) => { const on = e.currentTarget.checked; sbxSet({ allowUnsandboxed: !on }, (c) => (c.allowUnsandboxed === false) === on); };
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
@@ -1772,6 +1788,7 @@
       Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
       call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
     }
+    if (DESKTOP_LOCAL && osvChat) styleCall(osvChat).then((d) => { osv = d; if (wrap.isConnected) paint(); }, () => { osv = { ok: false, why: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
     if (DESKTOP_LOCAL && !sbxNot) sbxGet(sbxProj).then((d) => { sbx = d; sbxAsked = true; if (d) sbxSee(sbxChat, sbxFrom(d)); if (wrap.isConnected) paint(); }, () => { sbxAsked = true; if (wrap.isConnected) paint(); });
   }
   // THE SETTINGS SCREEN'S OWN SECTIONS (owner's approved design, 2026-12-11): Profile, Appearance, and Tools & permissions,
@@ -3353,6 +3370,7 @@
     bangHintGone();
     // (THE /agents VIEW CLOSES when the next message or command is sent: live test 2026-12-02, it stayed open over the chat.)
     if (text && S.agentsView) S.agentsView = false;
+    if (text && S.styleView) S.styleView = null;
     // /voice [hold|tap|off], THE REFERENCE APP'S (2026-12-01): turns dictation on (with a microphone check) or off; in both tabs.
     if (/^\/voice(?:\s|$)/i.test(text)) { boxEmpty(); voiceCmd(text.replace(/^\/voice\s*/i, '')); return; }
     // /feedback (the drafts list, or a report you write) and /bug or /share (the report form): in any chat; nothing is sent to the AI.
@@ -7030,7 +7048,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used'], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -7047,6 +7065,11 @@
     { name: 'run', description: "Launch and drive this project's app to see a change working. Use when asked to run, start, or screenshot the app, or to confirm a change works in the real app (not just tests)." },
     { name: 'verify', description: 'Build and run the app to confirm a code change does what it should, without falling back to tests or type checks.' },
     { name: 'run-skill-generator', description: 'Teach /run and /verify how to build and launch this project, by recording a working recipe as a project skill.' },
+    // (The bundled /fewer-permission-prompts, /update-config, /debug and /dataviz, container/coder-more-skills.mjs, 2026-12-15.)
+    { name: 'fewer-permission-prompts', description: "Scan your transcripts for common read-only bash and connector tool calls, then add a prioritized allowlist to the project's .coder/settings.json to reduce permission prompts." },
+    { name: 'update-config', hint: '[request]', description: "Change Coder's settings files from a plain request, such as allowing a command, setting an environment variable or adding a hook. For the model and other options on the Settings page, use /config instead." },
+    { name: 'debug', hint: '[description]', description: 'Troubleshoot a problem in this chat from what Coder keeps, its settings files, transcript and connectors. Describe the issue to focus the analysis.' },
+    { name: 'dataviz', hint: '[request]', description: 'Design guidance for charts, graphs and dashboards. Pick the chart form for the data, assign color by role, check the palette for colorblind safety and contrast with a script, and apply mark, interaction and accessibility rules. Uses a brand-neutral placeholder palette to replace with your own.' },
     { name: 'workflow-authoring', description: 'The reference for writing workflow scripts for the workflow tool: the script API, resume behavior, quality patterns and worked examples. Load it before writing a workflow script, and before editing a saved one.' },
   ];
   // THE SKILLS PAGE'S LIST (2026-12-05): the chat's skills as the machine names them (with where each comes from), or the
@@ -8200,25 +8223,148 @@
   async function btwAsk(q) {
     if (!S.project) return;
     const id = S.project.id;
-    S.btw = { id, q, a: '', busy: !!q, err: '', thread: (S.btw && S.btw.id === id && S.btw.thread) || [] };
+    // (/btw ABOUT A HELPER, 2026-12-15; the reference: "With a subagent's transcript open, the assistant answers /btw from that transcript
+    // instead of the main conversation, so you can ask what the subagent did. A later /btw from that transcript sees only the
+    // side questions you asked from it": with a helper's transcript open in the background panel, the question goes with that
+    // transcript as this page shows it (btwHelper), and its thread is that helper's.)
+    const hp = btwHelper();
+    const scope = hp ? hp.key : '';
+    S.btw = { id, q, a: '', busy: !!q, err: '', thread: (S.btw && S.btw.id === id && (S.btw.scope || '') === scope && S.btw.thread) || [], scope, ...(hp ? { helperName: hp.name } : {}) };
     draw();
-    const r = q ? await call('/projects/' + encodeURIComponent(id) + '/btw', { method: 'POST', body: JSON.stringify({ question: q }) }) : await call('/projects/' + encodeURIComponent(id) + '/btw');
+    const r = q ? await call('/projects/' + encodeURIComponent(id) + '/btw', { method: 'POST', body: JSON.stringify({ question: q, ...(hp ? { helper: hp } : {}) }) }) : await call('/projects/' + encodeURIComponent(id) + '/btw' + (hp ? '?helper=' + encodeURIComponent(hp.key) : ''));
     if (!S.btw || S.btw.id !== id) return;
     if (r.status !== 200) { S.btw = { ...S.btw, busy: false, err: (r.data && r.data.error) || 'The side question could not be answered.' }; return draw(); }
     const thread = Array.isArray(r.data.thread) ? r.data.thread : [];
     const last = thread[thread.length - 1];
     if (!q && !last) { S.btw = { ...S.btw, busy: false, err: 'Usage: /btw <your side question>. It is answered from this chat, without tools, and is not added to it.' }; return draw(); }
-    S.btw = { id, q: q || last.q, a: q ? r.data.answer : last.a, busy: false, err: '', thread };
+    S.btw = { id, q: q || last.q, a: q ? r.data.answer : last.a, busy: false, err: '', thread, scope, ...(hp ? { helperName: hp.name } : {}) };
     draw();
+    // (The answer's keys, as the reference's overlay takes them (f forks it): the box takes the keyboard when nothing is being
+    // typed, so the f of a word being written is never taken.)
+    const box = S.root && S.root.querySelector('.cd-btw[data-btw-box]'), inp = document.activeElement;
+    if (box && (!inp || inp === document.body || ((inp.id === 'cdIn' || inp.id === 'cdNlIn') && !String(inp.value || '').trim()))) box.focus();
+  }
+  /** The helper whose transcript is open in the background panel, as /btw sends it: its key, name, task, steps and report; or null. */
+  function btwHelper() {
+    const o = S.bgPanel && S.bgPanel.tr && S.bgTr && S.bgTr.id === S.bgPanel.tr ? S.bgTr : null;
+    if (!o || !o.loaded || o.error || (o.helper && o.helper !== 'agent')) return null;
+    const key = String(o.id || '').slice(0, 80);
+    const h = /^ev:/.test(key) ? helperLines(S.events)[key.slice(3)] || null : null;
+    const res = h ? S.events.find((e) => e && e.type === 'result' && e.id === h.id) : null;
+    const steps = (Array.isArray(o.steps) ? o.steps : []).slice(-200).map((x) => ({ tool: String(x.tool || '').slice(0, 60), arg: String(x.arg || '').slice(0, 300), ...(x.refused ? { refused: String(x.refused).slice(0, 300) } : {}) }));
+    return { key, name: String((h && (h.name || h.description)) || '').slice(0, 120), prompt: String(o.prompt || '').slice(0, 20000), steps, report: String((res && res.output) || (h && h.summary) || '').slice(0, 20000) };
+  }
+  // /btw's FORK (2026-12-15; the reference's "f: Start a forked subagent that inherits the parent conversation plus this question
+  // and answer, so it can continue with full tool access. You stay in the current session and find the fork in the panel"):
+  // the button and the f key start a background fork of this chat, as /subtask does, its task the side question with its
+  // answer. While Coder works, it starts when the turn ends.
+  const BTW_FORK_NOTE = 'This continues a side question asked with /btw. Its answer, given from the conversation without tools, was:';
+  const btwForkTask = (b) => String(b.q || '').trim() + '\n\n(' + BTW_FORK_NOTE + '\n' + String(b.a || '').trim() + '\nContinue from here with full tool access.)';
+  function btwFork() {
+    const b = S.btw, p = S.project;
+    if (!b || b.busy || b.err || !b.a || !p || b.id !== p.id || b.scope) return;
+    const text = '/subtask ' + btwForkTask(b);
+    S.btw = null;
+    if (p.where === 'local') {
+      if (S.running) { S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, solo: true }]; note('/btw · The helper starts when Coder’s current turn ends.'); return; }
+      localSend(text, { typed: true });
+      return;
+    }
+    send(text);
   }
   function btwHTML() {
     const b = S.btw;
     if (GLOOPY || !b || !S.project || b.id !== S.project.id) return '';
     const older = (b.thread || []).filter((x) => !(x.q === b.q && x.a === b.a)).slice(-5);
-    return '<div class="cd-btw" role="dialog" aria-label="Side question"><div class="cd-btw-h"><b>/btw</b><span>Side question · not added to the chat</span><button type="button" class="cd-btw-x" data-btw-close="1" aria-label="Close">×</button></div>' +
+    // (A helper's /btw says whose transcript it answers from, and has no Fork: the reference's fork is of the main conversation.)
+    const sub = b.scope ? 'About helper ' + (b.helperName || 'transcript') + ' · not added to the chat' : 'Side question · not added to the chat';
+    const fork = b.scope ? '' : '<button type="button" class="cd-btw-copy cd-btw-fork" data-btw-fork="1" title="Start a background helper that inherits this chat plus this question and answer, with full tool access (f)">Fork to a helper <kbd>f</kbd></button>';
+    return '<div class="cd-btw" role="dialog" aria-label="Side question" tabindex="-1" data-btw-box="1"><div class="cd-btw-h"><b>/btw</b><span>' + esc(sub) + '</span><button type="button" class="cd-btw-x" data-btw-close="1" aria-label="Close">×</button></div>' +
       (older.length ? '<div class="cd-btw-old">' + older.map((x) => '<p>' + esc(x.q) + '</p>').join('') + '</div>' : '') +
       (b.q ? '<p class="cd-btw-q">' + esc(b.q) + '</p>' : '') +
-      (b.busy ? '<p class="cd-btw-a cd-btw-wait">Answering…</p>' : b.err ? '<p class="cd-btw-a cd-btw-err">' + esc(b.err) + '</p>' : '<div class="cd-btw-a">' + prose(b.a) + '</div>' + '<button type="button" class="cd-btw-copy" data-btw-copy="1">Copy</button>') + '</div>';
+      (b.busy ? '<p class="cd-btw-a cd-btw-wait">Answering…</p>' : b.err ? '<p class="cd-btw-a cd-btw-err">' + esc(b.err) + '</p>' : '<div class="cd-btw-a">' + prose(b.a) + '</div>' + '<div class="cd-btw-acts"><button type="button" class="cd-btw-copy" data-btw-copy="1">Copy</button>' + fork + '</div>') + '</div>';
+  }
+  // /output-style [style] (2026-12-15; the reference's "List output styles or switch to one": alone it "lists the styles you can
+  // pick and marks the current one"; with a name it switches, ignoring case, and the choice is saved to the folder's
+  // .coder/settings.local.json; Coder uses it from the next message). No AI call: the chat's runner reads the style files and
+  // saves the pick (container/coder-output-styles.mjs). The picker is the same list as Settings, General's Output style.
+  const STYLE_ONLY_LOCAL = '/output-style works in a chat on this computer, in the desktop app.';
+  async function styleCall(chat, save) {
+    const ask = () => (save ? localCall('POST', '/state?styles=save&project=' + encodeURIComponent(chat), { style: save }, chat) : localCall('GET', '/state?styles=1&project=' + encodeURIComponent(chat), null, chat)).catch(() => null);
+    let r = await ask();
+    if (r && r.body && r.body.notRunning) { const pr = (S.projects || []).find((x) => x.id === chat) || S.project; try { await localRunner(pr); r = await ask(); } catch (er) { r = null; } }
+    return r && r.status === 200 && r.body ? r.body : { ok: false, why: 'The output styles could not be read on this computer.' };
+  }
+  const styleSavedText = (r) => 'Output style set to ' + r.saved + '. Coder uses it from your next message' + (r.forced ? ', but a plugin forces ' + r.current + ' while it is on' : '') + '. Saved for this folder in .coder/settings.local.json.';
+  async function outputStyleCmd(arg) {
+    const p = S.project;
+    if (!p || p.where !== 'local' || !DESKTOP_LOCAL || !localHere(p)) return note(STYLE_ONLY_LOCAL);
+    const want = String(arg || '').trim();
+    if (!want) { S.styleView = { id: p.id, loading: true }; draw(); const r = await styleCall(p.id); if (!S.styleView || S.styleView.id !== p.id) return; S.styleView = { id: p.id, ...r }; draw(); return; }
+    const r = await styleCall(p.id, want);
+    if (!r.ok) return note('/output-style · ' + (r.why || 'The output style could not be changed.'));
+    note('/output-style · ' + styleSavedText(r));
+  }
+  async function stylePick(name) {
+    const v = S.styleView, p = S.project;
+    if (!v || !p || v.id !== p.id || v.busy) return;
+    S.styleView = { ...v, busy: true }; draw();
+    const r = await styleCall(p.id, name);
+    if (!S.styleView || S.styleView.id !== p.id) return;
+    if (!r.ok) { S.styleView = { ...v, busy: false, why: r.why || 'The output style could not be changed.' }; return draw(); }
+    S.styleView = null; note('/output-style · ' + styleSavedText(r));
+  }
+  const STYLE_SOURCE = { 'built-in': 'Built-in', project: 'This project (.coder/output-styles/)', user: 'Yours (~/.coder/output-styles/)', plugin: 'Plugin' };
+  function styleViewHTML() {
+    const v = S.styleView;
+    if (GLOOPY || !v || !S.project || v.id !== S.project.id) return '';
+    const head = '<div class="cd-btw cd-osv" role="dialog" aria-label="Output style"><div class="cd-btw-h"><b>/output-style</b><span>How Coder responds in this folder’s chats</span><button type="button" class="cd-btw-x" data-osv-close="1" aria-label="Close">×</button></div>';
+    if (v.loading) return head + '<p class="cd-btw-a cd-btw-wait">Reading the styles…</p></div>';
+    if (v.ok === false && !Array.isArray(v.styles)) return head + '<p class="cd-btw-a cd-btw-err">' + esc(v.why || 'The output styles could not be read.') + '</p></div>';
+    const list = Array.isArray(v.styles) ? v.styles : [];
+    const row = (st) => { const on = st.name === v.current; return '<button type="button" class="cd-osv-row' + (on ? ' is-on' : '') + '" data-osv-pick="' + esc(st.name) + '"' + (v.busy ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '"><span class="cd-osv-main"><b>' + esc(st.name) + '</b>' + (st.description ? '<span>' + esc(st.description) + '</span>' : '') + '<em>' + esc(STYLE_SOURCE[st.source] || st.source || '') + '</em></span>' + (on ? '<span class="cd-osv-on" aria-label="current">✓ Current</span>' : '') + '</button>'; };
+    return head + list.map(row).join('') +
+      (v.missing ? '<p class="cd-btw-a cd-btw-err">Your settings name a style that is not here, ' + esc(v.missing) + ', so Coder uses Default.</p>' : '') +
+      (v.forced ? '<p class="cd-agv-tip">A plugin turns on ' + esc(v.current) + ' while it is enabled; it overrides the choice below.</p>' : '') +
+      (v.why ? '<p class="cd-btw-a cd-btw-err">' + esc(v.why) + '</p>' : '') +
+      '<p class="cd-agv-tip">Saved for this folder in .coder/settings.local.json; Coder uses it from your next message. Add your own as .md files in .coder/output-styles/ or ~/.coder/output-styles/.</p></div>';
+  }
+  // /list-agents (/peers) (2026-12-15; the reference's "List the subagents, agent team teammates, and other sessions
+  // it can message, with the name to use for each"; "The first line, when present, is this session's own name"): this chat's
+  // own name from its runner, its helpers (those running, then the ones that finished and that Coder can still resume), and the
+  // owner's other open chats on this computer, in the rows Coder's list_agents gives (container/coder-chatmsg.mjs chatRows). No
+  // AI call. Coder has no agent teams, so there are no teammate rows.
+  async function listAgentsCmd() {
+    const p = S.project;
+    if (!p || p.where !== 'local' || !DESKTOP_LOCAL || !localHere(p)) return note('/list-agents works in a chat on this computer, in the desktop app.');
+    const ask = () => localCall('GET', '/state?agents=1&project=' + encodeURIComponent(p.id), null, p.id).catch(() => null);
+    let r = await ask();
+    if (r && r.body && r.body.notRunning) { try { await localRunner(p); r = await ask(); } catch (er) { r = null; } }
+    const b = r && r.status === 200 && r.body && r.body.ok ? r.body : null;
+    note(listAgentsText(b, listAgentsHelpers()));
+  }
+  /** This chat's helpers for /list-agents: running ones, then finished ones kept for resuming; each once, by its agent id. */
+  function listAgentsHelpers() {
+    const rows = [], seen = new Set();
+    for (const h of Object.values(helperLines(S.events))) {
+      if (!h || helperState(h) !== 'running') continue;
+      const k = String(h.agentId || h.id); if (seen.has(k)) continue; seen.add(k);
+      rows.push({ id: String(h.agentId || ''), name: String(h.name || ''), type: String(h.agentType || 'general-purpose'), status: 'running', desc: String(h.description || '') });
+    }
+    for (const e of bgEarlierList()) {
+      const k = String(e.agentId || e.id); if (seen.has(k)) continue; seen.add(k);
+      rows.push({ id: String(e.id || ''), name: String(e.name || ''), type: String(e.type || 'general-purpose'), status: String(e.status || 'completed'), desc: String(e.desc || '') });
+    }
+    return rows;
+  }
+  function listAgentsText(b, helpers) {
+    const lines = ['/list-agents'];
+    if (b && b.self) lines.push(String(b.self));
+    lines.push('', 'Helpers in this chat:');
+    lines.push(...(helpers.length ? helpers.map((h) => '- ' + (h.name ? h.name + ' (' + h.id + ')' : h.id) + ' · ' + h.type + ' · ' + h.status + (h.desc ? ' · ' + h.desc : '')) : ['(none)']));
+    lines.push('', 'Your other open chats on this computer:');
+    lines.push(...(!b ? ['(the desktop app did not answer)'] : Array.isArray(b.chats) && b.chats.length ? b.chats.map(String) : ['(none open now)']));
+    return lines.join('\n');
   }
   function mentionHTML() {
     const list = mentionMatches();
@@ -8696,6 +8842,15 @@
     draw(); bgOutTick();
   }
   // (Escape closes the background panel, or goes back from a transcript to the list.)
+  // (/btw's keys while its answer shows and nothing is being typed: f forks it into a helper, Esc closes it. btwFork, 2026-12-15.)
+  document.addEventListener('keydown', (e) => {
+    const b = S.btw;
+    if (!b || b.busy || !S.project || b.id !== S.project.id || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    const a = document.activeElement, inBox = !!(a && a.closest && a.closest('[data-btw-box]'));
+    if (!inBox && a && a !== document.body) return;
+    if (e.key === 'f' || e.key === 'F') { if (b.err || !b.a || b.scope) return; e.preventDefault(); btwFork(); }
+    else if (e.key === 'Escape' && inBox) { e.preventDefault(); S.btw = null; draw(); }
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.bgPanel) { if (S.bgPanel.tr) openBgPanel(); else closeBgPanel(); } });
   // While the chat is open and waits for the owner, its list is asked for now and then; a turn started to tell Coder (one
   // ended) is then followed like any.
@@ -10305,7 +10460,7 @@
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
-    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
+    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
       turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div>' +
         '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
@@ -10985,7 +11140,7 @@
   // so `/mcp` typed in a local chat went to the AI as words and the MCP window, the only place with Approve for a project's
   // .mcp.json servers, never opened. And /resume (/continue), the reference's "Resume a conversation by ID or name, or open
   // the session picker": here the chats are the list on the left, so it says that instead of going to the AI as words.)
-  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|usage|todos|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|plugin|plugins|mcp|resume|continue)(?:\s|$)/i;
+  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|usage|todos|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|plugin|plugins|mcp|resume|continue|output-style|list-agents|peers)(?:\s|$)/i;
   const LOCAL_RESUME_NOTE = '/resume · Your chats are in the list on the left, newest first: pick one to go on with it.';
   // TYPED NAMES FOR WHAT IS A BUTTON OR A PAGE (the owner, 2026-12-06: "ok start on that"), with the reference app's names:
   // /config (and /settings) opens Settings, /skills the Skills page, /hooks the hooks box in Settings (/artifacts
@@ -11162,6 +11317,9 @@
       if (window.CoderPluginsUI && /^\/plugins?(?:\s|$)/i.test(t)) { boxEmpty(); window.CoderPluginsUI.command(t.replace(/^\/plugins?\s*/i, ''), note); return; }
       if (/^\/sandbox(?:\s|$)/i.test(t)) { boxEmpty(); sandboxCmd(t.replace(/^\/sandbox\s*/i, '')); return; }
       if (/^\/(resume|continue)(?:\s|$)/i.test(t)) { boxEmpty(); note(LOCAL_RESUME_NOTE); return; }
+      // (/output-style and /list-agents (/peers), 2026-12-15: answered on this computer, no AI call. outputStyleCmd, listAgentsCmd.)
+      if (/^\/output-style(?:\s|$)/i.test(t)) { boxEmpty(); outputStyleCmd(t.replace(/^\/output-style\s*/i, '')); return; }
+      if (/^\/(list-agents|peers)$/i.test(t)) { boxEmpty(); listAgentsCmd(); return; }
       if (/^\/goal(?:\s|$)/i.test(t)) { boxEmpty(); goalCmd(t.replace(/^\/goal\s*/i, '')); return; }
       if (/^\/add-dir(?:\s|$)/i.test(t)) { boxEmpty(); localAddDir(t.replace(/^\/add-dir\s*/i, '')); return; }
       // (/loop runs through the scheduling tools since 2026-12-07, as the reference's: a turn of its own; /loop off stops it.)
@@ -11260,7 +11418,8 @@
     const left = (S.localQ || []).filter((q) => q.id === id && !(q.qid && read.has(q.qid)));
     // (What goes out next: a "!" command alone, or the messages up to the next command; the rest wait for the turn after.
     // As a cloud chat's queue did, nextQueued in src/coder-routes.mjs.)
-    const cut = left.findIndex((q) => q.shell);
+    // (And a helper started from /btw's Fork, `solo`, 2026-12-15: its /subtask goes out by itself, never joined to other words.)
+    const cut = left.findIndex((q) => q.shell || q.solo);
     const now = cut === 0 ? left.slice(0, 1) : cut < 0 ? left : left.slice(0, cut);
     S.localQ = (S.localQ || []).filter((q) => q.id !== id).concat(left.slice(now.length));
     return { text: now.map((q) => q.text).join('\n\n'), items: now };
@@ -15484,6 +15643,9 @@
     document.querySelectorAll('[data-agv-edit]').forEach((b) => { b.onclick = () => agentsAsk(agentsEditPrompt(b.dataset.agvEdit)); });
     document.querySelectorAll('[data-agv-del]').forEach((b) => { b.onclick = () => agentsAsk(agentsDeletePrompt(b.dataset.agvDel)); });
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
+    on('[data-btw-fork]', 'click', () => btwFork());
+    on('[data-osv-close]', 'click', () => { S.styleView = null; draw(); });
+    document.querySelectorAll('[data-osv-pick]').forEach((b) => { b.onclick = () => stylePick(b.dataset.osvPick); });
     // (A MESSAGE FROM ANOTHER CHAT: its sender's name opens that chat. 2026-12-14.)
     on('[data-peer-chat]', 'click', (e) => { const id = e.currentTarget.dataset.peerChat; if (id && (S.projects || []).some((q) => q.id === id)) openProject(id); });
     on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.resource) return pickMention({ resource: e.currentTarget.dataset.resource }); if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); if (e.currentTarget.dataset.mchat) { const c = chatMentions(S.mention ? S.mention.q : '').find((x) => x.chat === e.currentTarget.dataset.mchat); return c ? pickMention(c) : undefined; } const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });

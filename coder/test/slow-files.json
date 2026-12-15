@@ -85,6 +85,7 @@
   "timeout-detached.test.mjs": 9,
   "local-live-fixes-1203.test.mjs": 9,
   "skills-reach-1206.test.mjs": 9,
+  "skills-1215.test.mjs": 10,
   "cwd.test.mjs": 9,
   "batch-local-1204.test.mjs": 9,
   "local-fixes-1203.test.mjs": 8,

@@ -1346,8 +1346,8 @@ them"). Tests: `test/pass6.test.mjs` (CD387 to CD398).
   replace the Coder-Chat trailer and the pull request's "Made with Coder" line:
   `attributionFrom`, `commitMarks`, `madeWith`), `language` ("Always respond in
   …" in Coder's instructions) and `maxEffortLevel` (caps the chat's effort:
-  `capEffort`). Not `effortLevel` (waits for the owner: it could raise spending)
-  and not `outputStyle` (Coder has no named styles).
+  `capEffort`). Not `effortLevel` (waits for the owner: it could raise spending).
+  `outputStyle` is read since 2026-12-15 (see "Output styles" below).
 - *The credit line on a local chat's commits* (2026-12-05; Claude Code's
   `attribution`). Coder makes no commit itself on the person's computer: its
   instructions tell the model what to end a commit message and a pull request's
@@ -2990,6 +2990,41 @@ the tools we have done in the coder"); its numbers are checked against the code
 
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
+
+## Output styles, /btw forks, helper names and new commands (2026-12-15)
+
+Built the way Claude Code does them, with Coder's names.
+
+- *Output styles* (`container/coder-output-styles.mjs`). `/output-style` opens a
+  picker; `/output-style <name>` switches. The choice is saved as `outputStyle`
+  in the chat folder's `.coder/settings.local.json` (read in the order
+  `.coder/settings.local.json` > `.coder/settings.json` > `~/.coder/settings.json`).
+  Settings > General has the same picker for the open chat's folder. "Default"
+  is Coder's behaviour exactly: the system prompt is unchanged. Built in:
+  Explanatory and Learning. Custom styles are Markdown files in
+  `.coder/output-styles/` (any folder up to the repository root, nearest wins)
+  or `~/.coder/output-styles/`, with Claude Code's frontmatter (`name`,
+  `description`, `keep-coding-instructions`; a plugin's `force-for-plugin`).
+  Plugins add styles from `output-styles/` or the manifest's `outputStyles`,
+  named `<plugin>:<name>`. Caching as Claude Code: the style is part of the
+  system prompt a chat starts with; a change mid-chat reaches the model as a
+  note in the conversation from the next message (`styleChangeNote`,
+  `conversationStyle`), so the recorded system prompt (and the cache) stays.
+  Not for helpers, GitHub jobs or Gloopy.
+- */btw fork* (`btwFork` in `public/coder.js`). The /btw box has "Fork to a
+  helper" (key `f`): the question and answer become a background helper via
+  `/subtask`. While Coder is busy it waits in the queue.
+- */btw about a helper*: with a helper's view open, /btw answers from that
+  helper's transcript (`btwHelperRequest` in `src/coder-summary.mjs`; the btw
+  route keeps a thread per helper).
+- *Helper names* (`container/coder-agents.mjs`): a finished helper's name can be
+  given to a new one; the name then reaches the newest. A send_message by name
+  from someone who knew the earlier one is refused with both ids
+  (`nameMovedNote`). A running helper's name stays taken (Claude Code allows it).
+- *New commands*: bundled skills /fewer-permission-prompts, /update-config,
+  /debug and /dataviz (`container/coder-more-skills.mjs`), and /list-agents
+  (alias /peers): this chat's helpers and this computer's other open chats
+  (runner `/state?agents=1`).
 
 ## Web pages ask once for each new site; a read outside the folders asks (2026-12-14)
 

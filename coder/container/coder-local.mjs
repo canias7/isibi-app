@@ -27,6 +27,7 @@ import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
 import { envCaller } from "./coder-servercall.mjs";
+import { readOutputStyles, findStyle, saveOutputStyle, outputStylesView, activeOutputStyle, styleForTurn } from "./coder-output-styles.mjs";
 import { GIT_PATHS, localGit, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
@@ -895,6 +896,24 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // loaded again now, in the background; the next turn uses it. Asked as /state?reload=1, which every installed desktop
       // app passes on.)
       if (p === "/state" && /[?&]reload=1(?:&|$)/.test(String(path || ""))) { accountChanged(); return { status: 200, body: { ok: true, reloading: true } }; }
+      // (/output-style AND SETTINGS, GENERAL'S "Output style", 2026-12-15: the styles this chat can pick and the one in use
+      // (GET /state?styles=1), or the owner's pick saved to the folder's .coder/settings.local.json (POST /state?styles=save,
+      // { style }), as the reference's command and menus save it. No turn and no model call. Asked through /state, which every
+      // installed desktop app passes on.)
+      { const sq = p === "/state" ? /[?&]styles=(1|save)(?:&|$)/.exec(String(path || "")) : null;
+        if (sq) {
+          readPlugins();
+          const pl = [...plugins.pluginFiles, ...synced.pluginFiles];
+          if (sq[1] === "save") {
+            const want = String((body && body.style) || "").trim();
+            const list = readOutputStyles({ folder: real, home: realHome, plugins: pl });
+            const hit = findStyle(list, want, { anyCase: true });
+            if (!hit) return { status: 200, body: { ok: false, why: "No output style is called " + want.slice(0, 100) + ". Type /output-style to see them." } };
+            const r = saveOutputStyle({ folder: real, name: hit === list[0] ? "default" : hit.name });
+            return { status: 200, body: r.ok ? { ...outputStylesView({ folder: real, home: realHome, plugins: pl }), saved: hit.name, file: r.file } : { ok: false, why: r.said } };
+          }
+          return { status: 200, body: outputStylesView({ folder: real, home: realHome, plugins: pl }) };
+        } }
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
       if (p === "/files" || (p === "/state" && /[?&]files=1(?:&|$)/.test(String(path || "")))) return { status: 200, body: { ok: true, ...localFileList(real, { env: cmdEnv }) } };
@@ -961,6 +980,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
         b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String).slice(0, 20) : [], ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
+        // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
+        try { b.outputStyle = styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }
         // (A MESSAGE THAT IS ONE OF THIS COMPUTER'S SERVERS' PROMPTS, /<server>:<prompt> or /mcp__<server>__<prompt>: the
         // prompt's messages are the turn's words, the person's own shown, as the account's connectors' prompts are. 2026-12-09.)
         if (typeof body.text === "string" && body.text.trim().startsWith("/") && typeof mcp.runPrompt === "function") {

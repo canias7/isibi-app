@@ -3,6 +3,17 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Agent teams — parked (owner, 2026-12-15: 'note it for now')
+
+**Status:** parked; nothing built.
+
+Claude Code's agent teams: one chat leads, and starts several teammates that each run as their own full session.
+They share a task list, claim tasks from it, and message each other directly (not only through the lead); the lead
+puts the results together. It suits work that splits into parts that can be done at the same time (review from
+several angles, a bug with competing guesses). Unlike helpers, each teammate keeps its own whole conversation, so
+**each teammate costs extra Grok calls** on top of the lead's, for every turn it takes. Coder has helpers and
+chat-to-chat messages already; a team would need the owner's word on spending first.
+
 ## Full check of Claude Code's docs: what Coder is missing (2026-12-14, overnight)
 
 **Status:** the owner asked for a check of "the entire docs" (plugins, skills, all of it) before going to sleep on

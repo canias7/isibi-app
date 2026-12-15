@@ -352,3 +352,33 @@ Your chats open on this computer can talk to each other. One chat's Coder can li
 ### The limit on messages
 
 - When your chats keep answering each other, a chat stops sending after a number of messages, until you type in it. Set the number in Settings, General: "Messages a chat can send to other chats before waiting for you". The default is 100; it can be 1 to 100,000.
+
+### Listing them with /list-agents
+
+- Type /list-agents (or /peers) to see this chat's helpers and your other chats open on this computer, each with busy or idle. It uses no Grok.
+
+## Output styles and side questions
+
+An output style changes how Coder talks to you. Default is Coder as it always is.
+
+### Choosing a style
+
+- Type /output-style to pick one from a list, or /output-style learning to switch by name. Settings, General has the same choice for the open chat's folder.
+
+- Built in: Default; Explanatory, which adds short insights about the code and why it is built that way; and Learning, which also asks you to write small pieces yourself, marked TODO(human).
+
+- The choice is saved in the folder's .coder/settings.local.json as outputStyle. A change reaches Coder from your next message.
+
+### Your own styles
+
+- A style is a Markdown file in .coder/output-styles/ in your project, or ~/.coder/output-styles/ for every project. The file's text is the instructions.
+
+- At the top it can have name, description and keep-coding-instructions: true (keep Coder's coding instructions; without it a style replaces them).
+
+- Plugins can bring styles too; they show as plugin:name.
+
+### Side questions with /btw
+
+- /btw asks a quick question without adding it to the chat. With a helper's view open, it answers about that helper's work.
+
+- In the answer box, Fork to a helper (or the f key) turns the question and answer into a helper that keeps working on it in the background.

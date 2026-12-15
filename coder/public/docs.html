@@ -69,6 +69,11 @@
       <a class="dc-sub" href="#oc-mention">Mentioning a chat with @</a>
       <a class="dc-sub" href="#oc-tools">Reading, renaming and stopping a chat</a>
       <a class="dc-sub" href="#oc-limit">The limit on messages</a>
+      <a class="dc-sub" href="#oc-list">Listing them with /list-agents</a>
+      <a href="#styles">Output styles and side questions</a>
+      <a class="dc-sub" href="#style-pick">Choosing a style</a>
+      <a class="dc-sub" href="#style-files">Your own styles</a>
+      <a class="dc-sub" href="#btw-fork">Side questions with /btw</a>
     </nav>
     <main class="dc-main">
       <h1>Coder docs</h1>
@@ -388,6 +393,36 @@
         <h3 id="oc-limit">The limit on messages</h3>
         <ul>
           <li>When your chats keep answering each other, a chat stops sending after a number of messages, until you type in it. Set the number in Settings, General: "Messages a chat can send to other chats before waiting for you". The default is 100; it can be 1 to 100,000.</li>
+        </ul>
+
+        <h3 id="oc-list">Listing them with /list-agents</h3>
+        <ul>
+          <li>Type <code>/list-agents</code> (or <code>/peers</code>) to see this chat's helpers and your other chats open on this computer, each with busy or idle. It uses no Grok.</li>
+        </ul>
+      </section>
+
+      <section id="styles">
+        <h2>Output styles and side questions</h2>
+        <p class="dc-lead">An output style changes how Coder talks to you. Default is Coder as it always is.</p>
+
+        <h3 id="style-pick">Choosing a style</h3>
+        <ul>
+          <li>Type <code>/output-style</code> to pick one from a list, or <code>/output-style learning</code> to switch by name. Settings, General has the same choice for the open chat's folder.</li>
+          <li>Built in: <b>Default</b>; <b>Explanatory</b>, which adds short insights about the code and why it is built that way; and <b>Learning</b>, which also asks you to write small pieces yourself, marked <code>TODO(human)</code>.</li>
+          <li>The choice is saved in the folder's <code>.coder/settings.local.json</code> as <code>outputStyle</code>. A change reaches Coder from your next message.</li>
+        </ul>
+
+        <h3 id="style-files">Your own styles</h3>
+        <ul>
+          <li>A style is a Markdown file in <code>.coder/output-styles/</code> in your project, or <code>~/.coder/output-styles/</code> for every project. The file's text is the instructions.</li>
+          <li>At the top it can have <code>name</code>, <code>description</code> and <code>keep-coding-instructions: true</code> (keep Coder's coding instructions; without it a style replaces them).</li>
+          <li>Plugins can bring styles too; they show as <code>plugin:name</code>.</li>
+        </ul>
+
+        <h3 id="btw-fork">Side questions with /btw</h3>
+        <ul>
+          <li><code>/btw</code> asks a quick question without adding it to the chat. With a helper's view open, it answers about that helper's work.</li>
+          <li>In the answer box, <b>Fork to a helper</b> (or the <code>f</code> key) turns the question and answer into a helper that keeps working on it in the background.</li>
         </ul>
       </section>
     </main>

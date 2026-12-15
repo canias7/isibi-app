@@ -1858,6 +1858,43 @@ export function newAgentId(k = null) {
 }
 
 /**
+ * A FINISHED HELPER'S NAME GIVEN AGAIN (2026-12-15, the owner approved it; the sub-agents docs: "`SendMessage` checks that a
+ * name still refers to the same agent it reached earlier in the conversation. If a newer agent has taken the name, such as a
+ * re-spawned background agent that reused it, Claude Code refuses the send rather than delivering it to the wrong agent, and
+ * the error reports which agent the name now reaches so Claude can retarget. To reach the earlier agent while it's still
+ * running, Claude addresses it by the agent ID"; "After one message by ID, the subagent's name works again, unless a newer
+ * agent has taken that name"). A new helper may take the name of one that has finished; a name a running helper holds stays
+ * refused (Coder's own check, kept: the owner approved reuse of a finished helper's name). The name then reaches the newest
+ * helper that has it. Each caller (the chat, or one helper) remembers which agent each name reached for it by
+ * send_message, in this job; starting a helper is not reaching it (the reference's check is SendMessage's).
+ */
+export const nameHeldByRunning = (agents, name) => name === "main" || [...(agents instanceof Map ? agents.values() : [])].some((a) => a && a.name === name && a.status === "running");
+export const nameHeldNote = (name) => "error: an agent named \u201c" + name + "\u201d is still running: send_message continues it. Give the new agent another name, or wait until that one finishes";
+/** The newest helper with this name (the one started last), or null. */
+export function newestNamed(agents, name) {
+  let hit = null;
+  if (name) for (const a of agents instanceof Map ? agents.values() : []) if (a && a.name === name) hit = a;
+  return hit;
+}
+function namesSeen(k) {
+  const m = k && k.agents;
+  if (!(m instanceof Map)) return new Map();
+  if (!(m.namesSeen instanceof Map)) Object.defineProperty(m, "namesSeen", { value: new Map(), enumerable: false });
+  const who = k.isSub ? "agent:" + String((k.self && k.self.id) || "") : "main";
+  if (!m.namesSeen.has(who)) m.namesSeen.set(who, new Map());
+  return m.namesSeen.get(who);
+}
+/** The caller reached (or started) this helper: its name now means this helper for the caller. */
+export function sawName(k, a) { if (a && a.name && a.id) namesSeen(k).set(a.name, a.id); }
+/** The helper this caller reached by `name` before, when a newer one has taken the name since; else null. */
+export function nameMovedFrom(k, a) {
+  if (!a || !a.name) return null;
+  const was = namesSeen(k).get(a.name);
+  return was && was !== a.id ? was : null;
+}
+export const nameMovedNote = (name, a, was) => "error: not sent. The name \u201c" + name + "\u201d now reaches a newer agent, " + a.id + " (" + (a.type || "general-purpose") + ", " + (a.status || "running") + (a.description ? ": " + oneLine(a.description, 80) : "") + "), not " + was + ", the one you reached by that name before. To message the newer one, send again with to: \"" + a.id + "\"; to reach the earlier one, use its id, to: \"" + was + "\".";
+
+/**
  * AN AGENT CALL, STARTED (its checks, the cap, then its run under way): { entry } | { error }. coder-agent.mjs starts each
  * agent call of one message this way at once (Claude Code runs a message's agent calls side by side), and each call's turn
  * takes its result (agentToolCall, k.early).
@@ -1898,7 +1935,7 @@ export async function startAgent(c, k) {
   const mdl = resolveAgentModel({ model: args.model, effort: args.effort }, def, k.chat || {}, { env: k.env, type, nested: !!k.isSub });
   if (mdl.error) return { error: "error: " + mdl.error };
   const name = oneLine(args.name, 40);
-  if (name && (name === "main" || [...k.agents.values()].some((a) => a.name === name))) return { error: "error: an agent named “" + name + "” already exists: send_message continues it" };
+  if (name && nameHeldByRunning(k.agents, name)) return { error: nameHeldNote(name) };
   // (THE LIMIT AT ONCE: REFUSED, NOT QUEUED, 2026-12-14. Checked and the slot taken in one go, with nothing awaited between,
   // so the agent calls of one message, started side by side, can't all pass the check. A skill's own fork (context: fork) is
   // not an agent call of Coder's, so it is not refused; it takes a slot.)
@@ -1983,7 +2020,7 @@ async function startFork(c, k, args, prompt, description) {
   if (typeof k.forkOf !== "function") return { error: "error: this conversation can't be forked here" };
   if (args.isolation !== undefined && args.isolation !== "worktree") return { error: "error: isolation is \"worktree\"" };
   const name = oneLine(args.name, 40);
-  if (name && (name === "main" || [...k.agents.values()].some((a) => a.name === name))) return { error: "error: an agent named “" + name + "” already exists: send_message continues it" };
+  if (name && nameHeldByRunning(k.agents, name)) return { error: nameHeldNote(name) };
   let snap = null;
   try { snap = k.forkOf(c && c.id); } catch { snap = null; }
   if (!snap || typeof snap.system !== "string" || !Array.isArray(snap.tools)) return { error: "error: this conversation can't be forked here" };
@@ -2204,12 +2241,16 @@ export async function agentToolCall(c, k) {
     // (ITS OWN ID IN A LATER MESSAGE TOO, 2026-12-14: Claude Code's id "is unchanged when the subagent is resumed". A kept
     // helper is earlier-N in the map; the random id it ran under (its agentId) reaches it as well. Old agent-N ids, which
     // several kept helpers can share, are not looked up this way: they answer as before.)
-    const a = upward ? null : k.agents.get(to) || [...k.agents.values()].find((x) => x.name === to) || (/^a[0-9a-f]{16}$/.test(to) ? [...k.agents.values()].find((x) => x.earlier && x.agentId === to) : null);
+    // (A NAME REACHES THE NEWEST HELPER WITH IT; one reached by an older helper's name before is refused, nameMovedFrom. 2026-12-15.)
+    const byId = upward ? null : k.agents.get(to) || (/^a[0-9a-f]{16}$/.test(to) ? [...k.agents.values()].find((x) => x.earlier && x.agentId === to) : null) || null;
+    const a = upward ? null : byId || newestNamed(k.agents, to);
+    if (a && !byId) { const was = nameMovedFrom(k, a); if (was) return no(nameMovedNote(to, a, was)); }
     // (notify_when_idle is for the owner's chats only: to anything else the whole call is refused, the message too.)
     if (notifyIdle && (upward || a || !k.chats)) return no("error: notify_when_idle works only for the owner's other chats on this computer, from the main chat; nothing was sent");
     if (!upward && !a && k.chats && typeof k.chats.send === "function") return sendToChat(c, k, { to, message, summary, notifyIdle, say, no, usage });
     if (!upward && !a) return no("error: no agent is called " + to + " (list_agents shows them). Coder has no agent teams or other sessions to message.");
     if (a && a.ownerStopped) return no("error: the owner stopped agent " + to + ", so it was cancelled and does not resume");
+    if (a) sawName(k, a);
     // (AUTO MODE CHECKS EVERY MESSAGE BEFORE IT IS DELIVERED (2026-12-09): a blocked one is not delivered.)
     let msgOut = message;
     if (typeof k.reviewMessage === "function") {

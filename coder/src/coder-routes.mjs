@@ -3628,20 +3628,33 @@ export async function handleCoder(request, env, ctx, deps) {
   // with no tools and no job, even while Coder works; the question and its answer go in the chat's own side thread
   // (btw.json, the newest BTW_KEEP), never in its messages or what the chat shows. GET: the thread, newest last.
   if (action === "btw" && (request.method === "POST" || request.method === "GET")) {
+    const BTW_HELPER_THREADS = 10;
     if (meta.kind === "gloopy") return json({ error: "not found" }, 404);
+    // (/btw ABOUT A HELPER, 2026-12-15: a side question asked with a helper's transcript open goes with that transcript, which
+    // the page sends, and has its own thread, marked `h` with the helper's key: "A later /btw from that transcript sees only
+    // the side questions you asked from it". The main thread is the ones with no `h`. Each thread keeps its newest BTW_KEEP.)
     const kept = await getJson(bucket, keyOf(uid, id, "btw.json"), []);
-    const thread = Array.isArray(kept) ? kept.filter((x) => x && typeof x.q === "string" && typeof x.a === "string").slice(-BTW_KEEP) : [];
-    if (request.method === "GET") return json({ ok: true, thread });
+    const all = Array.isArray(kept) ? kept.filter((x) => x && typeof x.q === "string" && typeof x.a === "string") : [];
+    const scopeOf = (v) => (typeof v === "string" && /^[\w:.-]{1,80}$/.test(v) ? v : "");
+    const threadOf = (h) => all.filter((x) => (x.h || "") === h).slice(-BTW_KEEP).map(({ h: _h, ...x }) => x);
+    if (request.method === "GET") return json({ ok: true, thread: threadOf(scopeOf(new URL(request.url).searchParams.get("helper"))) });
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const q = String(body.question || "").trim();
     if (!q) return json({ error: "Type your side question after /btw, like /btw what was that file called?" }, 400);
     if (q.length > BTW_QUESTION_MAX) return json({ error: "The side question is over " + BTW_QUESTION_MAX + " characters." }, 413);
-    const msgs = await getJson(bucket, keyOf(uid, id, "messages.json"), []);
-    const a = typeof deps.sideAnswer === "function" ? await deps.sideAnswer(msgs, thread, q) : await sideAnswer(env, msgs, thread, q, { fetchFn });
+    const helper = body.helper && typeof body.helper === "object" && !Array.isArray(body.helper) && scopeOf(body.helper.key) ? body.helper : null;
+    const scope = helper ? scopeOf(helper.key) : "";
+    const thread = threadOf(scope);
+    const msgs = helper ? [] : await getJson(bucket, keyOf(uid, id, "messages.json"), []);
+    const a = typeof deps.sideAnswer === "function" ? await deps.sideAnswer(msgs, thread, q, helper ? { helper } : undefined) : await sideAnswer(env, msgs, thread, q, { fetchFn, ...(helper ? { helper } : {}) });
     if (!a) return json({ error: "The side question could not be answered. Try again in a minute." }, 502);
-    const next = [...thread, { q: q.slice(0, BTW_QUESTION_MAX), a: a.slice(0, 20000), at: Date.now() }].slice(-BTW_KEEP);
+    const row = { q: q.slice(0, BTW_QUESTION_MAX), a: a.slice(0, 20000), at: Date.now(), ...(scope ? { h: scope } : {}) };
+    // (The main thread always, and the helpers' threads asked from most recently, BTW_HELPER_THREADS of them.)
+    const rows = [...all, row];
+    const helpersNewest = [...new Set(rows.filter((x) => x.h).map((x) => x.h).reverse())].slice(0, BTW_HELPER_THREADS);
+    const next = ["", ...helpersNewest].flatMap((h) => rows.filter((x) => (x.h || "") === h).slice(-BTW_KEEP)).sort((x, y) => (Number(x.at) || 0) - (Number(y.at) || 0));
     await putJson(bucket, keyOf(uid, id, "btw.json"), next);
-    return json({ ok: true, answer: a, thread: next });
+    return json({ ok: true, answer: a, thread: next.filter((x) => (x.h || "") === scope).slice(-BTW_KEEP).map(({ h: _h, ...x }) => x) });
   }
 
   // ARCHIVE A CHAT, AS CLAUDE CODE ON THE WEB ARCHIVES A SESSION (round 6, 2026-11-21): only a mark on the chat. It leaves

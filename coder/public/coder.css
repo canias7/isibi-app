@@ -1532,6 +1532,18 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-btw-err{color:#b3261e}
 #gfApp .cd-btw-wait{color:#6b665e}
 #gfApp .cd-btw-copy{margin-top:6px;border:1px solid #e0dbd2;background:#faf8f4;border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer}
+#gfApp .cd-btw:focus{outline:none}
+#gfApp .cd-btw-acts{display:flex;gap:6px;flex-wrap:wrap}
+#gfApp .cd-btw-fork kbd{margin-left:4px;padding:0 4px;border:1px solid #e0dbd2;border-radius:4px;background:#fff;font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#6b665e}
+#gfApp .cd-btw.cd-osv{max-height:62vh}
+#gfApp .cd-osv-row{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;padding:8px 6px;border:0;border-top:1px solid #f0ece5;background:none;cursor:pointer;border-radius:8px;font:inherit;color:inherit}
+#gfApp .cd-osv-row:hover{background:#faf8f4}
+#gfApp .cd-osv-row.is-on{background:#f4f1ea}
+#gfApp .cd-osv-row:disabled{cursor:default;opacity:.7}
+#gfApp .cd-osv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
+#gfApp .cd-osv-main span{color:#2a2723}
+#gfApp .cd-osv-main em{font-style:normal;color:#8a847a;font-size:12px}
+#gfApp .cd-osv-on{flex:none;font-size:12px;color:#2a2723;font-weight:600;margin-top:2px}
 /* SEND NOW ON A WAITING MESSAGE, LIKE THE REFERENCE APP ON THE WEB (audit M-d-12, 2026-11-22), Coder only. */
 
 
