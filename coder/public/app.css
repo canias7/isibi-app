@@ -207,6 +207,20 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-shell.gf-split-r > #gfApp, .gf-shell.gf-split-l > #gfSplit { opacity: .55; }
 .gf-shell.gf-split > #gfSplit { flex: 1 1 0; min-width: 0; display: flex; border-left: 1px solid #e6e2db; background: #faf9f7; transition: opacity .12s ease; }
 #gfSplit .gf-splitframe { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #faf9f7; }
+/* THE CHAT'S BAR IN SPLIT VIEW (owner-approved 2026-12-15): one line in either pane (the left: #gfApp in the split shell; the
+   right: the page in its frame, html.gf-pane). The words "Remote Control" go (the switch stays, named on hover); the name
+   gives way with "…" but keeps about 9 characters; "Open in ▾" and the other buttons keep their size. When that is still too
+   wide, headFit (coder.js) folds in steps: .cd-head-fold puts the four pane icons in "⋯", .cd-head-fold2 Share too,
+   .cd-head-fold3 lets the name give way further. Outside split view none of this applies and "⋯" never shows. */
+.gf-shell.gf-split > #gfApp .cd > .cd-head, html.gf-pane #gfApp .cd > .cd-head { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding-left: 16px; padding-right: 16px; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head > *, html.gf-pane #gfApp .cd > .cd-head > * { flex: none; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head > .cd-title-bar, html.gf-pane #gfApp .cd > .cd-head > .cd-title-bar { flex: 0 1 auto; min-width: 9ch; max-width: 34ch; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold3 > .cd-title-bar, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold3 > .cd-title-bar { min-width: 4ch; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head > .cd-head-sp, html.gf-pane #gfApp .cd > .cd-head > .cd-head-sp { flex: 1 1 auto; min-width: 4px; }
+.gf-shell.gf-split > #gfApp .cd-head .cd-rc-sw-wrap > span, html.gf-pane #gfApp .cd-head .cd-rc-sw-wrap > span { display: none; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold > .cd-term-btn, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold > .cd-term-btn { display: none; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold2 > .cd-share-btn, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold2 > .cd-share-btn { display: none; }
+.gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold > .cd-desk-wrap.cd-head-more, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold > .cd-desk-wrap.cd-head-more { display: inline-flex; }
 .gf-chatctx { position: fixed; z-index: 90; background: #fff; border: 1px solid #e0dbd2; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px; min-width: 150px; font-size: 13px; }
 .gf-chatctx-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; text-align: left; border: 0; background: none; color: #1f1e1d; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
 .gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #f3efe8; outline: none; }

@@ -3596,15 +3596,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 html.gf-pane .gf-sidewrap, html.gf-pane .gf-scrim, html.gf-pane #gfApp .cd-menu { display: none !important; }
 html.gf-pane #gfApp .cd-head-min:not(:has(> :not(.cd-menu))) { display: none; }
 html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
-/* THE CHAT'S BAR IN SPLIT VIEW (owner-approved 2026-12-15): one line in either pane, at any window split view is offered at.
-   The words "Remote Control" go (the switch stays, named on hover); the name gives way with "…" but keeps about 9 characters;
-   "Open in ▾" and the other buttons keep their size; when that is still too wide, headFit (coder.js) adds .cd-head-fold and
-   the four pane icons fold into "⋯". Outside split view "⋯" never shows. */
+/* THE CHAT'S BAR IN SPLIT VIEW (owner-approved 2026-12-15): its "⋯" button, hidden outside split view; the split view
+   rules themselves are in app.css (they start at the split shell). */
 #gfApp .cd-head > .cd-desk-wrap.cd-head-more { display: none; }
-.gf-shell.gf-split > #gfApp .cd > .cd-head, html.gf-pane #gfApp .cd > .cd-head { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding-left: 16px; padding-right: 16px; }
-.gf-shell.gf-split > #gfApp .cd > .cd-head > *, html.gf-pane #gfApp .cd > .cd-head > * { flex: none; }
-.gf-shell.gf-split > #gfApp .cd > .cd-head > .cd-title-bar, html.gf-pane #gfApp .cd > .cd-head > .cd-title-bar { flex: 0 1 auto; min-width: 9ch; max-width: 34ch; }
-.gf-shell.gf-split > #gfApp .cd > .cd-head > .cd-head-sp, html.gf-pane #gfApp .cd > .cd-head > .cd-head-sp { flex: 1 1 auto; min-width: 4px; }
-.gf-shell.gf-split > #gfApp .cd-head .cd-rc-sw-wrap > span, html.gf-pane #gfApp .cd-head .cd-rc-sw-wrap > span { display: none; }
-.gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold > .cd-term-btn, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold > .cd-term-btn { display: none; }
-.gf-shell.gf-split > #gfApp .cd > .cd-head.cd-head-fold > .cd-desk-wrap.cd-head-more, html.gf-pane #gfApp .cd > .cd-head.cd-head-fold > .cd-desk-wrap.cd-head-more { display: inline-flex; }
+#gfApp .cd-head .cd-hbtn.cd-more-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
+#gfApp .cd-head .cd-hbtn.cd-more-btn svg { width: 16px; height: 16px; }

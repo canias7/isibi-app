@@ -38,6 +38,11 @@ The fix you approved. On the branch `helper-splitbar-1215`; not deployed, not me
 - **A single chat looks exactly as before:** no "⋯", the words "Remote Control" show.
 - Tests: split view at 1280 and 1000 wide, both panes (one line, nothing cut, "Open in" whole, "⋯" menu works), and the
   single chat's bar unchanged before and after split view.
+- **Fix after the live deploy's tests failed (same day, branch `helper-splitbar-fix-1215`):** on the cloud test machine the
+  fonts are wider, so at 1000px "Open in" still ran past the edge. The bar now folds in steps, only as far as needed:
+  first the four icons into "⋯", then Share too (it becomes the first item of the "⋯" menu), then the name gets shorter.
+  The "⋯" button no longer counts as one of the pane icons, and the split view rules moved to the split view's own style
+  sheet. Tested also with much wider fonts.
 
 ## 2026-12-15: The Background window
 

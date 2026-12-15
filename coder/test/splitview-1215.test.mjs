@@ -359,10 +359,13 @@ function fits(b, where) {
   if (b.fold) { assert.ok(b.more, where + ": folded, the ⋯ button shows"); assert.deepEqual(b.icons, [false, false, false, false], where); }
   else { assert.equal(b.more, null, where + ": no ⋯ when there is room"); assert.deepEqual(b.icons, [true, true, true, true], where); }
 }
-for (const W of [1280, 1000]) {
-  test("SV9 split view at " + W + "px wide: both bars on one line, nothing cut, Open in whole; the words Remote Control go, the switch stays", skip, async () => {
+// (WIDE: the computer's fonts much wider than here, as on the test machine in the cloud: the bar still fits, folding further.)
+const WIDE = `(() => { const add = () => { const st = document.createElement("style"); st.textContent = "#gfApp .cd-head, #gfApp .cd-head * { font-family: monospace !important; letter-spacing: .6px !important; }"; document.head.append(st); };
+  document.addEventListener("DOMContentLoaded", add); })();`;
+for (const [W, wide] of [[1280, false], [1000, false], [1000, true], [1280, true]]) {
+  test("SV9 split view at " + W + "px wide" + (wide ? ", with much wider fonts" : "") + ": both bars on one line, nothing cut, Open in whole; the words Remote Control go, the switch stays", skip, async () => {
     TITLES["local-a"] = "Use your own words for the sign-in page and its errors"; TITLES["local-b"] = "Write the docs page for the new pricing plans";
-    const { browser, p, errors } = await site({ W, extra: REMOTE });
+    const { browser, p, errors } = await site({ W, extra: REMOTE + (wide ? WIDE : "") });
     try {
       await p.waitForSelector("#gfApp #cdRcToggle");
       await p.click(row("local-b"), { modifiers: ["Alt"] });
@@ -372,17 +375,19 @@ for (const W of [1280, 1000]) {
       await p.waitForTimeout(400);
       const L = await barOf(p), R = await barOf(f);
       fits(L, "left at " + W); fits(R, "right at " + W);
-      assert.ok(L.titleCut, "the long name gives way with …");
+      assert.ok(L.titleCut || /…$/.test(await p.textContent("#gfApp #cdTitleBar")), "the long name gives way with …");
       assert.ok(L.rc, "the Remote Control switch stays"); assert.equal(L.rcWords, null, "its words go in split view"); assert.equal(L.rcTip, "Remote Control");
-      await shot(p, "9-split-bar-" + W + ".png");
+      await shot(p, "9-split-bar-" + W + (wide ? "-wide" : "") + ".png");
       // Folded: "⋯" opens the four panes' menu; Terminal from it opens the terminal.
       for (const [fr, b, side] of [[p, L, "left"], [f, R, "right"]]) {
         if (!b.fold) continue;
         await fr.click("#gfApp #cdHeadMore");
         await fr.waitForSelector("#gfApp .cd-head-more .cd-desk-menu");
-        assert.deepEqual(await fr.$$eval("#gfApp .cd-head-more .cd-desk-menu [role=menuitem] span", (n) => n.map((x) => x.textContent)), ["Terminal", "Changes", "Browser", "Files"], side);
+        const items = await fr.$$eval("#gfApp .cd-head-more .cd-desk-menu [role=menuitem] span", (n) => n.map((x) => x.textContent));
+        const shareFolded = await fr.evaluate(() => getComputedStyle(document.getElementById("cdShare")).display === "none");
+        assert.deepEqual(items, (shareFolded ? ["Share"] : []).concat(["Terminal", "Changes", "Browser", "Files"]), side);
         fits(await barOf(fr), side + " with ⋯ open");
-        if (side === "left") await shot(p, "9-split-bar-" + W + "-more-open.png");
+        if (side === "left") await shot(p, "9-split-bar-" + W + (wide ? "-wide" : "") + "-more-open.png");
         await fr.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
         await fr.waitForSelector("#gfApp .cd-head-more .cd-desk-menu", { state: "detached" });
       }
@@ -424,6 +429,9 @@ test("SV10 a single chat's bar is exactly as it was: before split view and after
 test("SV11 the code: the split bar's rules are scoped to split view; the fold is drawn only in split view", () => {
   assert.match(CSS, /#gfApp \.cd-head > \.cd-desk-wrap\.cd-head-more \{ display: none; \}/);
   assert.match(CSS, /\.gf-shell\.gf-split > #gfApp \.cd-head \.cd-rc-sw-wrap > span, html\.gf-pane #gfApp \.cd-head \.cd-rc-sw-wrap > span \{ display: none; \}/);
-  assert.match(PAGE, /S\.headFold && splitHere\(\) \? ' cd-head-fold'/);
+  assert.match(PAGE, /'<div class="cd-head' \+ headFoldCls\(S\.headFold\) \+ '">'/);
+  assert.match(PAGE, /function headFoldCls\(n\) \{ return n && splitHere\(\) \?/);
+  // (The ⋯ button is not one of the pane icons: CF1's order of .cd-term-btn stays >_ · Changes · globe · Files.)
+  assert.match(PAGE, /class="cd-hbtn cd-more-btn" data-desk="menu-more"/);
   assert.match(PAGE, /function splitHere\(\) \{ return !GLOOPY && \(PANE \|\| !!S\.split\); \}/);
 });

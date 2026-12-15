@@ -6637,7 +6637,7 @@
     const p = S.project;
     const title = p ? (p.title || 'New chat') : '';
     // (IN SPLIT VIEW, owner-approved 2026-12-15: when the bar has no room, headFit folds the four pane icons into "⋯".)
-    return '<div class="cd-head' + (S.headFold && splitHere() ? ' cd-head-fold' : '') + '">' +
+    return '<div class="cd-head' + headFoldCls(S.headFold) + '">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
       (p ? (S.renaming
@@ -14343,8 +14343,8 @@
       // (No ⋮ menu any more, owner 2026-12-11: Terminal, Browser and the side panel each have their own button; shortcuts are in their hover titles.)
       // "⋯", ONLY IN SPLIT VIEW WHEN THE BAR HAS NO ROOM (owner-approved 2026-12-15, headFit): the four icons above fold into
       // it; hidden otherwise, so a single chat's bar is as it was.
-      '<span class="cd-desk-wrap cd-head-more"><button type="button" class="cd-hbtn cd-term-btn" data-desk="menu-more" id="cdHeadMore" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">' + SIDE_ICON.more.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
-      (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['changes', 'Changes', (MAC ? '⌘⇧D' : 'Ctrl+Shift+D'), D.chg && D.chg.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open], ['files', 'Files', (MAC ? '⌘⇧F' : 'Ctrl+Shift+F'), D.fl && D.fl.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('') + '</span>' : '') + '</span>' +
+      '<span class="cd-desk-wrap cd-head-more"><button type="button" class="cd-hbtn cd-more-btn" data-desk="menu-more" id="cdHeadMore" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">' + SIDE_ICON.more.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
+      (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (S.headFold >= 2 && splitHere() ? '<button type="button" role="menuitem" data-desk="share"><span>Share</span></button>' : '') + [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['changes', 'Changes', (MAC ? '⌘⇧D' : 'Ctrl+Shift+D'), D.chg && D.chg.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open], ['files', 'Files', (MAC ? '⌘⇧F' : 'Ctrl+Shift+F'), D.fl && D.fl.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('') + '</span>' : '') + '</span>' +
       // OPEN IN ▾ LAST, after the globe (owner, 2026-12-11).
       '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
       (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
@@ -15156,6 +15156,7 @@
       if (a === 'term') { D.menu = ''; if (t.closest('.cd-rpanel') && D.term && D.term.open) { if (D.term.min) { D.term.min = false; deskLayout(); } return draw(); } return deskTerm(); }
       if (a === 'changes') { D.menu = ''; return deskChanges(t.closest('.cd-sf-files') ? true : undefined); }
       if (a === 'files') { D.menu = ''; return deskFiles(); }
+      if (a === 'share') { D.menu = ''; draw(); const sb = document.getElementById('cdShare'); if (sb) sb.click(); return; }
       if (a === 'browser') { D.menu = ''; if (t.closest('.cd-rpanel') && D.br && D.br.open) return draw(); return deskBrowser(); }
       if (/^pv-/.test(a)) return deskPreview(a, t.dataset.deskName || '');
     }, true);
@@ -16609,19 +16610,25 @@
   // that is still not enough the four pane icons (terminal, changes, browser, files) fold into "⋯". "Open in ▾" stays whole.
   // A single chat's bar is as it was.
   function splitHere() { return !GLOOPY && (PANE || !!S.split); }
+  // (Folding goes in steps, as far as needed: 1 the four pane icons into "⋯", 2 Share too, 3 the name gives way further. So
+  // the bar fits whatever the fonts' widths on the computer.)
+  const HEAD_FOLDS = ['cd-head-fold', 'cd-head-fold2', 'cd-head-fold3'];
+  function headFoldCls(n) { return n && splitHere() ? ' ' + HEAD_FOLDS.slice(0, n).join(' ') : ''; }
   function headFit() {
     const root = S.root; if (!root || !root.isConnected || GLOOPY) return;
     const hd = root.querySelector('.cd > .cd-head:not(.cd-head-min)');
-    let fold = false;
+    let fold = 0;
     if (hd && splitHere() && hd.clientWidth > 0) {
-      const was = hd.classList.contains('cd-head-fold');
-      if (was) hd.classList.remove('cd-head-fold');
+      const had = HEAD_FOLDS.filter((c) => hd.classList.contains(c));
       // (Measured against the bar's inside edge: a part that runs into its padding has no room either.)
-      const end = hd.getBoundingClientRect().right - (parseFloat(getComputedStyle(hd).paddingRight) || 0);
-      fold = hd.scrollWidth > hd.clientWidth + 1 || [...hd.children].some((k) => { const b = k.getBoundingClientRect(); return b.width > 0 && b.right > end + 0.5; });
-      if (was) hd.classList.add('cd-head-fold');
+      const over = () => { const end = hd.getBoundingClientRect().right - (parseFloat(getComputedStyle(hd).paddingRight) || 0);
+        return hd.scrollWidth > hd.clientWidth + 1 || [...hd.children].some((k) => { const b = k.getBoundingClientRect(); return b.width > 0 && b.right > end + 0.5; }); };
+      hd.classList.remove(...HEAD_FOLDS);
+      while (fold < HEAD_FOLDS.length && over()) hd.classList.add(HEAD_FOLDS[fold++]);
+      hd.classList.remove(...HEAD_FOLDS); hd.classList.add(...had);
     }
-    if (fold === !!S.headFold && (!hd || hd.classList.contains('cd-head-fold') === (fold && splitHere()))) return;
+    const want = headFoldCls(fold).trim().split(' ').filter(Boolean);
+    if (fold === (S.headFold || 0) && (!hd || (HEAD_FOLDS.every((c) => hd.classList.contains(c) === want.includes(c))))) return;
     S.headFold = fold;
     if (!fold && S.desk && S.desk.menu === 'more') S.desk.menu = '';
     draw();
