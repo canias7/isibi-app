@@ -8097,7 +8097,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // it run. (Live test 2026-12-15: in Auto, `touch /tmp/x` ran with no card, as Auto's command check returned before the
         // path checks and the checker approved it.) The chat's scratch folder and plan file stay its own; an Edit rule the
         // owner wrote for the path still opens it. One the mode already asks about keeps its own card.
-        if (!ask && !github && !c.rerun && !c.monitor && modeB !== "bypassPermissions" && specialOf("outsideWrite")) {
+        // (Not for a command that runs inside the owner's sandbox: the sandbox itself holds its writes to the folders it allows,
+        // as the reference app's sandboxed commands are; one that runs outside it, a retry or an excluded one, is checked.)
+        if (!ask && !github && !c.rerun && !c.monitor && modeB !== "bypassPermissions" && !(sbx && sbx.on && sbx.sandboxed === true) && specialOf("outsideWrite")) {
           let ow = null;
           if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !(p === SCRATCH || p.startsWith(SCRATCH + "/"))); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
           else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" });
