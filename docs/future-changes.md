@@ -10,17 +10,20 @@ under "Built".
 ("Claude Code's way / our way"), safety items first. Connectors are in the entry below this one.
 
 ### Safety (permissions, hooks, sandbox)
-1. **Auto and the sandbox.** Claude Code (2.1.345): in auto mode `sandbox.autoAllowBashIfSandboxed` no longer approves
+**Built (2026-12-15):** items 1 to 5 below, Claude Code's way (branch `helper-safety-1215`,
+`coder/test/safety-1215.test.mjs`). The smaller ones after them are not built.
+
+1. **Built.** **Auto and the sandbox.** Claude Code (2.1.345): in auto mode `sandbox.autoAllowBashIfSandboxed` no longer approves
    commands, and an ask rule on Bash still asks. Coder: in Auto, the sandbox switch turns the Tools page's Ask for
    Bash into an allow (`coder-perms.mjs` `sandboxAutoAllow`; `coder-agent.mjs` `sbxAuto`). This also goes against the
    owner's rule "Auto follows your Tools page exactly".
-2. **Hook approvals in Auto.** Claude Code (2.1.345): an "allow" from a hook declared in a skill, command or agent's
+2. **Built.** **Hook approvals in Auto.** Claude Code (2.1.345): an "allow" from a hook declared in a skill, command or agent's
    frontmatter is ignored in auto mode; the checker still looks. Coder obeys any hook's allow.
-3. **Edits to permission-hook scripts.** Claude Code (2.1.346) sends them to the checker in auto mode. Coder: none.
-4. **Credential folders hidden in the sandbox by default** (`~/.ssh` except public files, `~/.aws`, `~/.config/gcloud`,
+3. **Built.** **Edits to permission-hook scripts.** Claude Code (2.1.346) sends them to the checker in auto mode. Coder: none.
+4. **Built.** **Credential folders hidden in the sandbox by default** (`~/.ssh` except public files, `~/.aws`, `~/.config/gcloud`,
    `~/.azure`, `~/.gnupg` and more; opt-out `sandbox.credentials.preset: "none"`). Coder: no default list. The sandbox
    is off by default in Coder.
-5. **A hook with a broken pattern.** Claude Code (2.1.288) blocks the call. Coder treats it as "no match", so the
+5. **Built.** **A hook with a broken pattern.** Claude Code (2.1.288) blocks the call. Coder treats it as "no match", so the
    guard never runs, and nothing tells the person (`coder-hooks.mjs` around line 241). Related: a matcher written as a
    list matches every tool.
 

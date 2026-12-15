@@ -9,6 +9,32 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Five safety fixes, now the same as Claude Code
+
+You said yes to matching Claude Code on the five safety items from last night's docs check. All five are built on
+the branch `helper-safety-1215`. Nothing is merged or deployed yet.
+
+1. **Auto and the sandbox.** In Auto, "run without asking when sandboxed" no longer lets commands skip the checks. If
+   Bash is on Ask on the Tools page, a card still shows. Otherwise the Auto checker still looks at the command. Manual
+   is unchanged. The Bash row's note now says "except in Auto and Plan".
+2. **Skill and agent hooks in Auto.** An "allow" from a hook written inside a skill or an agent is ignored in Auto, and
+   the Auto checker decides instead. Their "ask" and "block" still count. Your own hooks in Settings, and plugins'
+   hooks, can still approve.
+3. **Changing a hook's script in Auto.** When one of your guard hooks (PreToolUse or PermissionRequest) runs a script,
+   for example `scripts/guard.sh`, a change to that script goes to the Auto checker. This covers Write, Edit and
+   commands such as `echo ... > scripts/guard.sh`. If the checker says no, the change is not made.
+4. **Credential folders hidden in the sandbox.** With the sandbox on, commands can no longer read `~/.ssh`, `~/.aws`,
+   `~/.config/gcloud`, `~/.azure`, `~/.okta`, `~/.vault-token`, the Terraform credentials or `~/.gnupg`. In `~/.ssh`,
+   the public keys, `known_hosts` and `allowed_signers` can still be read. To turn this off, put
+   `"sandbox": {"credentials": {"preset": "none"}}` in your own settings file (a project's file can't turn it off). To
+   open just one location, list its exact path in `filesystem.allowRead`.
+5. **Hooks with a broken pattern.** A guard hook whose matcher is not a valid pattern now blocks the calls it would
+   check, instead of quietly never running. The chat says which setting is wrong, and Settings won't save one. A
+   matcher written as a list, such as `["Bash", "Edit"]`, is reported as wrong. For guard events, none of that file's
+   hooks load until it is fixed.
+
+Tests: `coder/test/safety-1215.test.mjs` (17 checks, run through the real local runner with a scripted model, with no
+AI cost).
 ## 2026-12-15: No mods in Coder
 
 You said you don't like mods (plugins that change how the app itself looks and behaves), so Coder won't have them.

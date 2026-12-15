@@ -8047,7 +8047,7 @@
       if (tab === 'mode') body =
         sw('radio', 'name="cdSbxMode" value="off"', mode === 'off', off, 'Off', 'Commands run on this computer without the sandbox.') +
         sw('radio', 'name="cdSbxMode" value="regular"', mode === 'regular', off, 'On, ask as usual', 'Commands run inside the sandbox. Coder still asks before each one your Permissions page sets to Ask.') +
-        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, SBX_AUTO_NAME, 'A command that runs inside the sandbox runs with no card. A command that runs outside it, a rule of yours that names a command, and Plan still ask.') +
+        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, SBX_AUTO_NAME, 'A command that runs inside the sandbox runs with no card. A command that runs outside it, one a rule of yours names, and any command in Plan or Auto still go through the usual checks.') +
         '<p class="cd-set-hint">Saved for this folder in <code>.coder/settings.local.json</code>; the next command uses it. Type <code>/sandbox test</code> to check the sandbox on this computer.</p>';
       else if (tab === 'over') body =
         '<p class="cd-set-fact">When a command fails inside the sandbox, Coder may ask to run it again outside it. You get a card first, unless Bash is set to Always allow on your Permissions page or one of your rules allows the command.</p>' +
@@ -9770,7 +9770,8 @@
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     // (THE SANDBOX'S "run without asking", 2026-12-05: while the open chat's folder has it on, the Bash row says so, since
-    // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens.)
+    // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens. Not in Auto or
+    // Plan, where Ask still asks: the reference app 2.1.345, safety item 1 of 2026-12-15.)
     const sbxAutoNow = () => { const st = sbxNow(); return !!(st && st.on && st.available && st.mode === 'auto'); };
     let sbxAuto = sbxAutoNow();
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
@@ -9789,7 +9790,7 @@
       const sw = t.switch === 'search', on = !sw || searchOn();
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
+          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking, except in Auto and Plan</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
         (sw ? '<label class="cx-switch cd-tl-sw" title="Glob and Grep: ' + (on ? 'on' : 'off') + '"><input type="checkbox" data-search-sw aria-label="Glob and Grep"' + (on ? ' checked' : '') + (busy === 'search' ? ' disabled' : '') + '><span></span></label>' : '') +
         // (A locked row, Read since 2026-12-09: always its fixed value, shown with no choice to make.)
         (t.fixed ? '<span class="cd-tl-pick cd-tl-locked is-' + esc(t.fixed) + '" title="' + esc(t.name) + ' is always allowed" aria-label="' + esc(t.name) + ': ' + NAMES[t.fixed] + ', locked"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> ' + NAMES[t.fixed] + '</span>' : !on ? '' : '<label class="cd-tl-pick is-' + now + '">' +

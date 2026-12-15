@@ -440,7 +440,7 @@ test("SP6 the same switches in Settings, and the Tools page's Bash row says when
     assert.equal(await until(p, () => (document.querySelector("#cdSbxChip") || {}).textContent || false), "Sandboxed", "the chat is marked from the Settings change too");
     // The Tools page: the Bash row's extra line, and only that row's.
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-    assert.deepEqual(await until(p, () => { const n = [...document.querySelectorAll(".cd-tools .cd-tl-sbx")]; return n.length ? n.map((x) => [x.closest(".cd-tl-row").dataset.tool, x.textContent]) : false; }), [["bash", "Sandboxed commands run without asking"]]);
+    assert.deepEqual(await until(p, () => { const n = [...document.querySelectorAll(".cd-tools .cd-tl-sbx")]; return n.length ? n.map((x) => [x.closest(".cd-tl-row").dataset.tool, x.textContent]) : false; }), [["bash", "Sandboxed commands run without asking, except in Auto and Plan"]]);
     await shot("12-tools-bash-row");
     await p.click(".cd-set-back");
     // Turned back to "ask as usual": the line goes.
