@@ -13,6 +13,7 @@
 // Its sign-in is OAuth 2.1 with PKCE, the server found from the MCP server's protected-resource metadata (RFC 9728), and
 // Coder registered as a client on the fly (RFC 7591).
 import { seal, unseal } from "./coder-github.mjs";
+import { CATALOG, CATALOG_NOT_YET } from "./coder-catalog.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootsResult, rootPaths, checkElicitRequest } from "../container/coder-elicit.mjs";
@@ -20,6 +21,9 @@ import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./c
 // (MCP 2026-07-28, as Claude Code 2.1.325 speaks it: its probe, envelope, headers and results. Round 6.)
 // (Skills over MCP, the io.modelcontextprotocol/skills extension: listed, verified and loaded. 2026-11-29.)
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
+// (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
+// characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
+import { errText, wordsOf, bodyWords, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
 import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
@@ -114,25 +118,12 @@ export async function setPerms(bucket, uid, id, { tool = "", group = "", perm })
 
 /**
  * CONNECTORS TO PICK FROM (the Discover tab): well-known MCP servers that sign in on their own (OAuth with the client
- * registered on the fly) over Streamable HTTP. Adding one is the same as typing its address.
+ * registered on the fly) over Streamable HTTP, one card per company. Adding one is the same as typing its address. The list
+ * is its own module since 2026-12-15 (283 servers, 256 companies): src/coder-catalog.mjs.
  */
-export const CATALOG = Object.freeze([
-  // The owner's list (2026-11-11), each address tried live that day: it asks to sign in and lets apps register on the fly.
-  { group: "Databases", name: "Neon", url: "https://mcp.neon.tech/mcp", about: "Manage Neon Postgres projects, branches and queries." },
-  { group: "Databases", name: "Supabase", url: "https://mcp.supabase.com/mcp", about: "Manage Supabase projects: run SQL, change tables, read logs and deploy edge functions." },
-  { group: "Hosting", name: "Cloudflare", url: "https://bindings.mcp.cloudflare.com/mcp", about: "Workers, KV, R2 and D1 in your Cloudflare account." },
-  { group: "Hosting", name: "Cloudflare Logs", url: "https://observability.mcp.cloudflare.com/mcp", about: "Your Cloudflare Workers' logs and analytics, for debugging." },
-  { group: "Hosting", name: "Railway", url: "https://mcp.railway.com", about: "Railway projects, services, deployments and variables." },
-  { group: "Email", name: "Resend", url: "https://mcp.resend.com/mcp", about: "Send email and manage domains, audiences and broadcasts in Resend." },
-  { group: "Monitoring and debugging", name: "Sentry", url: "https://mcp.sentry.dev/mcp", about: "Look into errors, issues and releases in Sentry." },
-  { group: "Project management", name: "Linear", url: "https://mcp.linear.app/mcp", about: "Find, create and update issues, projects and comments in Linear." },
-  { group: "Project management", name: "Notion", url: "https://mcp.notion.com/mcp", about: "Search, read and edit pages and databases in your Notion workspace." },
-  { group: "Security", name: "Vanta", url: "https://mcp.vanta.com/mcp", about: "Vanta's compliance tests, controls, vendors and documents." },
-  { group: "Finance", name: "Robinhood", url: "https://agent.robinhood.com/mcp/trading", askWrites: true, about: "Your Robinhood agentic account: positions, quotes and trades (trades ask you first)." },
-  { group: "Payments", name: "Stripe", url: "https://mcp.stripe.com", about: "Work with customers, payments, products and invoices in Stripe." },
-  { group: "Authentication", name: "Clerk", url: "https://mcp.clerk.com/mcp", about: "Clerk users, organizations and sign-in settings." },
-  { group: "Docs", name: "Cloudflare Docs", url: "https://docs.mcp.cloudflare.com/mcp", about: "Search Cloudflare's documentation (no sign-in)." },
-]);
+export { CATALOG };
+/** The catalog entry for a connector's address (the same server written two ways counts), or null. */
+export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null : null);
 /**
  * ON THE OWNER'S LIST BUT NOT CONNECTABLE YET (tried 2026-11-11): Postmark, Aikido and Redis have no official hosted MCP
  * server. (MongoDB signs in with Go Farther's client document; Render's server takes an API key.)
@@ -144,6 +135,8 @@ export const CATALOG_LATER = Object.freeze([
   { group: "Email", name: "Postmark", why: "no official hosted server yet" },
   { group: "Security", name: "Aikido", why: "no official hosted server yet" },
   { group: "Databases", name: "Redis", why: "no official hosted server yet" },
+  // (2026-12-15: the owner's 282 whose sign-in refused to register Go Farther: src/coder-catalog.mjs CATALOG_NOT_YET.)
+  ...CATALOG_NOT_YET,
 ]);
 /**
  * CLAUDE CODE'S SUGGESTED CONNECTORS, FOR A QUERY: the connectors that match what the owner wants, from the full catalog
@@ -158,20 +151,22 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
   const stem = (w) => w.replace(/(ies|es|s)$/, "");
   const score = (name, text) => {
     const n = String(name || "").toLowerCase(), t = String(text || "").toLowerCase();
-    return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : n.includes(w) ? 5 : 0) + (t.includes(stem(w)) ? 1 : 0), 0);
+    return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : n.includes(w) ? 5 : 0) + (t.includes(stem(w)) ? 1 : 0), 0) + (n.split(/[^a-z0-9]+/).filter(Boolean).slice(0, words.length).join(" ") === words.join(" ") ? 5 : 0);
   };
   const nameHit = (name) => words.some((w) => String(name || "").toLowerCase().includes(w));
   const aboutOfName = (c) => { const k = catalog.find((x) => x.url === c.url || x.name === c.name); return k ? k.group + " " + k.about : ""; };
   const ranked = (rows) => rows.map(([s, x]) => [s, x]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
   // (A name named wins: with "Linear" in the query, only connectors called Linear, not every one whose blurb says "issues".)
-  const anyName = owned.some((c) => nameHit(c.name)) || catalog.some((k) => nameHit(k.name));
+  const anyName = owned.some((c) => nameHit(c.name)) || catalog.some((k) => nameHit(k.name) || (k.company && nameHit(k.company)));
   const keep = (name, sc) => (anyName ? nameHit(name) : sc > 0);
   const ownedHit = ranked(owned.map((c) => [keep(c.name, 1) ? score(c.name, aboutOfName(c)) : 0, c]));
   const have = new Set(owned.flatMap((c) => [c.url, c.name].filter(Boolean)));
-  const catHit = ranked(catalog.filter((k) => !have.has(k.url) && !have.has(k.name)).map((k) => [keep(k.name, 1) ? score(k.name, k.group + " " + k.about) : 0, k]));
-  return { owned: ownedHit.map((c) => c.id), catalog: catHit.slice(0, 5).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group })), generic: false };
+  const catHit = ranked(catalog.filter((k) => !have.has(k.url) && !have.has(k.name)).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, k.group + " " + k.about) + (k.main ? 1 : 0) : 0, k]));
+  // (One per company, its best match: "cloudflare" offers Cloudflare, not its fifteen parts; "cloudflare logs" its Logs. 2026-12-15.)
+  const seenCo = new Set(), oneEach = catHit.filter((k) => { const co = k.company || k.name; if (seenCo.has(co)) return false; seenCo.add(co); return true; });
+  return { owned: ownedHit.map((c) => c.id), catalog: oneEach.slice(0, 5).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group, ...(k.logo ? { logo: k.logo } : {}) })), generic: false };
 }
-const aboutOf = (url) => { const k = CATALOG.find((x) => x.url === url); return k ? k.about : ""; };
+const aboutOf = (url) => { const k = catalogEntryOf(url); return k ? k.about : ""; };
 
 /**
  * TOOL CHANGES (Claude's custom connector warning: "Monitor changes in tool behavior: Server developers may update tool
@@ -203,7 +198,8 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
 
 /** What the page is shown of a connector: never its sign-in. */
 export function connectorOut(c) {
-  return { id: c.id, name: c.name, url: c.url, about: c.about || aboutOf(c.url), custom: !aboutOf(c.url), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  const k = catalogEntryOf(c.url);
+  return { id: c.id, name: c.name, url: c.url, about: c.about || (k ? k.about : ""), custom: !k, ...(k && k.logo ? { logo: k.logo } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -232,8 +228,12 @@ export function cleanName(raw, url) {
 /** A connector's name as it is typed: in tool names, /prompt commands and @resources ("My Notion" → "my_notion"). */
 export const slug = (s, n = 20) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, n) || "x";
 export function toolName(connectorName, tool) {
+  return fullToolName(connectorName, tool).slice(0, 64);
+}
+/** The name uncut (2026-12-15): a tool whose name is over Grok's 64 characters is left out by toolsFor, never cut. */
+export function fullToolName(connectorName, tool) {
   const slug = (s, n) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, n) || "x";
-  return ("mcp__" + slug(connectorName, 20) + "__" + slug(tool, 64)).slice(0, 64);
+  return "mcp__" + slug(connectorName, 20) + "__" + slug(tool, 1000);
 }
 
 /**
@@ -246,8 +246,11 @@ export function toolName(connectorName, tool) {
  * "needs_auth" (waiting for its sign-in). A connector whose last check failed gives its tools marked `failed`: Coder's
  * chats leave them out (Claude Code's failed servers offer no tools), Gloopy keeps them as before.
  */
+// (`left`, 2026-12-15: the tools left out because their full name is over Grok's 64 characters, [{ name, tool, why }]; Claude
+// Code leaves such a tool out and says why, errors.md "MCP tool name over 128 characters". Before, the name was cut, and
+// two cut names could be the same.)
 export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {}) {
-  const tools = [], map = {}, gone = {}, later = [];
+  const tools = [], map = {}, gone = {}, later = [], left = [];
   const used = new Set();
   const nameFor = (c, t) => { let name = toolName(c.name, t.name); for (let k = 2; used.has(name); k++) name = toolName(c.name + k, t.name); used.add(name); return name; };
   for (const c of list) {
@@ -257,6 +260,8 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {})
     for (const t of c.tools) {
       const tw = why || (permOf(c, t) === "block" ? "denied" : toolsOff.includes(c.id + ":" + t.name) ? "unclassified" : "");
       if (tw) { later.push([c, t, tw]); continue; }
+      const full = fullToolName(c.name, t.name);
+      if (full.length > TOOL_NAME_MAX) { if (left.length < 50) left.push({ name: c.name, tool: String(t.name).slice(0, 100), why: longNameWhy(full) }); continue; }
       const name = nameFor(c, t);
       map[name] = { id: c.id, tool: t.name };
       const params = t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} };
@@ -270,7 +275,7 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {})
   }
   // (Named after the ones offered, so theirs are as they always were.)
   for (const [c, t, w] of later) gone[nameFor(c, t)] = w;
-  return { tools, map, gone };
+  return { tools, map, gone, left };
 }
 
 // ── THE MCP CONVERSATION ──────────────────────────────────────────────────────────────────────────────────────────
@@ -320,7 +325,7 @@ export async function readAnswer(res, id, { onChunk = null, signal = null, onMes
   if (onMessage) for (const x of msgs) if (x && typeof x.method === "string") onMessage(x);
   if (!m) throw new Error("the MCP server gave no answer");
   // (Its JSON-RPC code kept with it: a 2026-07-28 server's HeaderMismatch has its call made again, callTool.)
-  if (m.error) throw Object.assign(new Error("the MCP server said: " + String(m.error.message || "error").slice(0, 300)), { rpcCode: m.error.code });
+  if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(m.error.message || "error")), { rpcCode: m.error.code });
   return m.result;
 }
 
@@ -414,7 +419,7 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
     reader = next.body.getReader(); dec = new TextDecoder(); resumed = true;
   }
   if (!found) throw new Error("the MCP server gave no answer");
-  if (found.error) throw Object.assign(new Error("the MCP server said: " + String(found.error.message || "error").slice(0, 300)), { rpcCode: found.error.code });
+  if (found.error) throw Object.assign(new Error("the MCP server said: " + errText(found.error.message || "error")), { rpcCode: found.error.code });
   return found.result;
 }
 
@@ -512,15 +517,18 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
       const text = await res.text().catch(() => "");
       let j = null;
       try { j = JSON.parse(text); } catch { j = null; }
-      if (j && typeof j === "object" && j.jsonrpc === "2.0" && j.id === msg.id && j.error && typeof j.error === "object" && Number.isSafeInteger(j.error.code) && typeof j.error.message === "string") { done(); throw mark(Object.assign(new Error("the MCP server said: " + j.error.message.slice(0, 300)), { rpcCode: j.error.code }), method, withSession); }
+      if (j && typeof j === "object" && j.jsonrpc === "2.0" && j.id === msg.id && j.error && typeof j.error === "object" && Number.isSafeInteger(j.error.code) && typeof j.error.message === "string") { done(); throw mark(Object.assign(new Error("the MCP server said: " + errText(j.error.message)), { rpcCode: j.error.code }), method, withSession); }
       done();
-      throw mark(Object.assign(new Error("the MCP server answered 400"), { status: 400, body: text.slice(0, 16_384) }), method, withSession);
+      const w400 = wordsOf(text.slice(0, 16_384));
+      throw mark(Object.assign(new Error("the MCP server answered 400" + (w400 ? ": " + errText(w400) : "")), { status: 400, body: text.slice(0, 16_384) }), method, withSession);
     }
     if (!res.ok && !(notify && res.status === 202)) {
       done();
       // (A 4xx's body, read for what Claude Code reads in it: a session that expired, an era error. Round 6 follow-up.)
-      const body = res.status >= 400 && res.status < 500 ? await res.text().catch(() => "") : "";
-      const e = Object.assign(new Error("the MCP server answered " + res.status), { status: res.status, first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
+      // (And its own words in the error, 2026-12-15, a 5xx's too: Claude Code shows the server's text with the status.)
+      const body = await res.text().catch(() => "");
+      const words = wordsOf(body.slice(0, 64 * 1024));
+      const e = Object.assign(new Error("the MCP server answered " + res.status + (words ? ": " + errText(words) : "")), { status: res.status, first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
       throw mark(res.status >= 500 ? transient(e) : e, method, withSession);
     }
     // (No session on a 2026-07-28 one: its revision has none.)
@@ -713,7 +721,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
   try { res = await fetchFn(url, { method: "GET", headers: { accept: "text/event-stream", ...auth }, signal: ctl.signal }); }
   catch { throw new Error("the MCP server could not be reached"); }
   if (res.status === 401 || res.status === 403) throw new NeedsSignIn(res.headers.get("www-authenticate"));
-  if (!res.ok || !res.body) throw new Error("the MCP server answered " + res.status);
+  if (!res.ok || !res.body) { const w = res.ok ? "" : await bodyWords(res); throw new Error("the MCP server answered " + res.status + (w ? ": " + errText(w) : "")); }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "";
   /** The next event (type and data) from the stream. */
@@ -748,7 +756,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
       const msg = { jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id: ++id }) };
       const r = await fetchFn(endpoint.href, { method: "POST", headers: sent(), body: JSON.stringify(msg) });
       if (r.status === 401 || r.status === 403) throw new NeedsSignIn(r.headers.get("www-authenticate"));
-      if (!r.ok) throw new Error("the MCP server answered " + r.status);
+      if (!r.ok) { const w = await bodyWords(r); throw new Error("the MCP server answered " + r.status + (w ? ": " + errText(w) : "")); }
       if (notify) return null;
       const call = method === "tools/call";
       const ms = call ? idleMs || CALL_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
@@ -767,7 +775,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
           if (!m) continue;
           if (typeof m.method === "string") { talk.message(m, ctx); continue; }
           if (m.id !== msg.id) continue;
-          if (m.error) throw new Error("the MCP server said: " + String(m.error.message || "error").slice(0, 300));
+          if (m.error) throw new Error("the MCP server said: " + errText(m.error.message || "error"));
           return m.result;
         }
       };
@@ -919,10 +927,11 @@ export function resultText(r) {
   for (const p of (r && Array.isArray(r.content) ? r.content : [])) {
     if (!p) continue;
     if (p.type === "text") parts.push(String(p.text || ""));
-    // PICTURES (Claude Code: PNG, JPEG, GIF and WebP are seen "inline in the conversation"): PNG and JPEG are passed on
-    // for Grok to see; others are named.
+    // PICTURES (Claude Code: PNG, JPEG, GIF and WebP are seen "inline in the conversation"): all four are passed on (Coder's
+    // machine saves each original to a file and shows Grok a copy it takes, a GIF's first frame: coder-agent.mjs
+    // connectorPictures, 2026-12-15); others are named.
     else if (p.type === "image" && typeof p.data === "string") {
-      const ok = /^image\/(png|jpeg)$/.test(String(p.mimeType || "")) && p.data.length <= PIC_B64_MAX && /^[A-Za-z0-9+/=\s]+$/.test(p.data.slice(0, 200)) && images.length < PICS_MAX;
+      const ok = /^image\/(png|jpeg|gif|webp)$/.test(String(p.mimeType || "")) && p.data.length <= PIC_B64_MAX && /^[A-Za-z0-9+/=\s]+$/.test(p.data.slice(0, 200)) && images.length < PICS_MAX;
       if (ok) { images.push({ type: p.mimeType, data: p.data.replace(/\s+/g, "") }); parts.push("[picture " + images.length + ", shown to you]"); }
       else parts.push("[a picture (" + String(p.mimeType || "unknown type").slice(0, 40) + ") not shown]");
     }
@@ -1229,6 +1238,10 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   const pinned = cleanScopes(scopes);
   if (String(scopes || "").trim() && pinned !== String(scopes).trim().split(/\s+/).join(" ")) throw new Error("scopes are words separated by spaces, with no quotes or backslashes");
   if (pinned) c.scopes = pinned;
+  // (A server that lists its tools with no sign-in, the catalog's worksBeforeSignIn: it connects at once, and when a tool call
+  // later gets a 401 it is marked "Needs sign-in". Its Sign in then has to open the sign-in, though the list still works
+  // without one. 2026-12-15.)
+  const wantsSignIn = !!id && c.status === "auth" && c.auth !== "key";
   const cid = String(clientId || "").trim();
   if (cid) {
     if (!/^[\x21-\x7e]{1,300}$/.test(cid) || String(clientSecret || "").length > 1000) throw new Error("that Client ID or secret doesn't look right");
@@ -1253,6 +1266,11 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     }
     c.status = "ok"; c.error = "";
     await writeConnectors(bucket, uid, list);
+    if (wantsSignIn && !token && !k && !later) {
+      let signIn = "";
+      try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: "", nonce, fetchFn, now }); } catch { signIn = ""; }
+      if (signIn) return { connector: c, signIn };
+    }
     return { connector: c };
   } catch (e) {
     // (A connector that signs in with a key, Render's, never opens a sign-in: a new key is asked for instead.)
@@ -1267,7 +1285,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     // A new one that does not work is not kept.
     if (!id) throw e instanceof NeedsSignIn ? new Error("the MCP server refused that key") : e;
     c.status = e instanceof NeedsSignIn ? "auth" : "error";
-    c.error = e instanceof NeedsSignIn ? (e.scope ? scopeWhy(c, e.needed) : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : String(e.message || e).slice(0, 200);
+    c.error = e instanceof NeedsSignIn ? (e.scope ? scopeWhy(c, e.needed) : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : errText(e.message || e);
     await writeConnectors(bucket, uid, list);
     return { connector: c };
   }
@@ -1373,7 +1391,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
       return { text: "error: the " + c.name + " connector " + (e.scope ? (c.scopes && e.needed && !e.needed.split(/\s+/).every((x) => c.scopes.split(" ").includes(x)) ? scopeWhy(c, e.needed) : "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them") : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
-    return { text: "error: " + String(e.message || e).slice(0, 300), isError: true };
+    return { text: "error: " + errText(e.message || e), isError: true };
   }
 }
 
@@ -1456,9 +1474,9 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
     const waiting = mine.filter((c) => c.status === "auth" && on(c)).map((c) => c.name).slice(0, CONNECTORS_MAX);
     // Connectors on for this chat whose last check failed: no tools, and Coder is told with their errors (Claude Code's failed
     // MCP servers; 2026-11-14).
-    const failed = mine.filter((c) => c.status === "error" && on(c)).slice(0, 20).map((c) => ({ name: c.name, ...(c.error ? { error: String(c.error).slice(0, 300) } : {}) }));
+    const failed = mine.filter((c) => c.status === "error" && on(c)).slice(0, 20).map((c) => ({ name: c.name, ...(c.error ? { error: errText(c.error) } : {}) }));
     const ct = toolsFor(mine, off, toolsOff, { allOff });
-    const told = { ...(waiting.length ? { connectorsWaiting: waiting } : {}), ...(failed.length ? { connectorsFailed: failed } : {}), ...(Object.keys(ct.gone).length ? { connectorsGone: ct.gone } : {}) };
+    const told = { ...(waiting.length ? { connectorsWaiting: waiting } : {}), ...(failed.length ? { connectorsFailed: failed } : {}), ...(Object.keys(ct.gone).length ? { connectorsGone: ct.gone } : {}), ...(ct.left.length ? { connectorsLeftOut: ct.left } : {}) };
     // (Its skills, Skills over MCP: those of the connectors on for this chat, signed in and working, for the skill tool.)
     const skills = mine.filter((c) => on(c) && c.status !== "auth" && c.status !== "error" && Array.isArray(c.skills)).flatMap((c) => c.skills.slice(0, 100).map((s) => ({ connector: c.name, skill: s.name, uri: s.uri, description: s.description, version: s.version, ...(s.dynamic ? { dynamic: true } : { files: s.files }) })));
     if (skills.length) told.connectorSkills = skills;
@@ -1704,7 +1722,7 @@ export async function connectorWait(env, bucket, uid, id, turn, meta, body, { fe
   let pick = names.length ? mine.filter((c) => names.some((n) => serverMatch(c, n))) : mine.filter((c) => c.status === "auth" || c.status === "error");
   for (const c of pick.filter((x) => x.status === "error")) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
   if (pick.some((x) => x.status === "error")) { ({ all } = await chatConnectors(bucket, uid, meta)); pick = all.filter((c) => pick.some((p) => p.id === c.id)); }
-  const servers = pick.map((c) => ({ name: c.name, status: c.status === "auth" ? "needs-auth" : c.status === "error" ? "failed" : "connected", ...(c.status === "error" && c.error ? { error: String(c.error).slice(0, 200) } : {}) }));
+  const servers = pick.map((c) => ({ name: c.name, status: c.status === "auth" ? "needs-auth" : c.status === "error" ? "failed" : "connected", ...(c.status === "error" && c.error ? { error: errText(c.error) } : {}) }));
   const ready = servers.every((s) => s.status === "connected");
   if (!ready) return { ok: true, ready, servers };
   const job = await jobConnectors(bucket, uid, id, turn, meta, false);

@@ -1546,6 +1546,9 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
  */
 export function hooksForTurn(root, account, { github = false, several = false, trust = false, plugins = null } = {}) {
   const mine = hooksFrom(account && typeof account === "object" ? account : null, "settings");
+  // (MATCHERS THAT ARE WRONG, said in the chat once, with where they are: safety item 5 of 2026-12-15, Claude Code's "lists the
+  // entry as an invalid setting when you start an interactive session". `problems` on the list returned.)
+  const said = mine.matcherProblems.map((t) => "your hooks in Settings: " + t);
   // (THE OWNER'S INSTALLED PLUGINS' HOOKS, Claude Code's "Plugin hooks run from the moment the plugin loads": they join the
   // owner's own, each marked with its plugin; disableAllHooks turns them off with the rest. 2026-11-23, src/coder-plugins.mjs.)
   for (const p of Array.isArray(plugins) ? plugins.slice(0, 30) : []) {
@@ -1553,7 +1556,9 @@ export function hooksForTurn(root, account, { github = false, several = false, t
     // (A marketplace plugin's hooks get its folder, its data folder and its options: CLAUDE_PLUGIN_ROOT, CLAUDE_PLUGIN_DATA and
     // CLAUDE_PLUGIN_OPTION_<KEY>, as Claude Code's plugins reference gives them. 2026-11-28.)
     const where = pluginPathOk(p.root) && pluginPathOk(p.data) ? { pluginRoot: p.root, pluginData: p.data, ...(p.options && typeof p.options === "object" && !Array.isArray(p.options) ? { pluginOptions: p.options } : {}) } : {};
-    for (const h of hooksFrom({ hooks: p.hooks }, "plugin").list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...where });
+    const pr = hooksFrom({ hooks: p.hooks }, "plugin");
+    for (const t of pr.matcherProblems) said.push("the plugin " + p.plugin.slice(0, 64) + "'s hooks: " + t);
+    for (const h of pr.list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...where });
   }
   const repo = { list: [], disabled: false, httpUrls: null, httpEnvVars: null };
   const offIn = {}; // each file's own disableAllHooks, when it sets one
@@ -1572,6 +1577,7 @@ export function hooksForTurn(root, account, { github = false, several = false, t
         readSync(fd, buf, 0, st.size, 0);
         const j = JSON.parse(buf.toString("utf8"));
         const r = hooksFrom(j, "project");
+        for (const t of r.matcherProblems) said.push(".coder/" + f + ": " + t);
         repo.list.push(...r.list);
         if (j && typeof j === "object" && typeof j.disableAllHooks === "boolean") offIn[f] = j.disableAllHooks;
         if (r.httpUrls) repo.httpUrls = [...(repo.httpUrls || []), ...r.httpUrls];
@@ -1582,15 +1588,19 @@ export function hooksForTurn(root, account, { github = false, several = false, t
   const mineOff = account && typeof account === "object" && typeof account.disableAllHooks === "boolean" ? account.disableAllHooks : null;
   const repoOff = "settings.local.json" in offIn ? offIn["settings.local.json"] : "settings.json" in offIn ? offIn["settings.json"] : null;
   const off = trust === true ? (repoOff !== null ? repoOff : mineOff === true) : mineOff === true;
-  if (off) return [];
+  if (off) return withProblems([], []);
   // (Not trusted, and the repository turns hooks off: only its own go.)
   if (trust !== true && repoOff === true) repo.list.length = 0;
   // THE HTTP HOOK ALLOWLISTS (Claude Code: "Arrays merge across settings files"; unset: any address, each hook's own
   // allowedEnvVars), on each HTTP hook.
   const merge = (a, b) => (a || b ? [...new Set([...(a || []), ...(b || [])])] : null);
   const urls = merge(mine.httpUrls, repo.httpUrls), vars = merge(mine.httpEnvVars, repo.httpEnvVars);
-  return [...mine.list, ...repo.list].map((h) => (h.type === "http" ? { ...h, ...(urls ? { urlsAllowed: urls } : {}), ...(vars ? { envAllowed: vars } : {}) } : h));
+  return withProblems([...mine.list, ...repo.list].map((h) => (h.type === "http" ? { ...h, ...(urls ? { urlsAllowed: urls } : {}), ...(vars ? { envAllowed: vars } : {}) } : h)), said.slice(0, 20));
 }
+/** A list of hooks with its wrong matchers' sentences as `problems` (not enumerable: the list stays a plain list of hooks). */
+const withProblems = (list, problems) => Object.defineProperty(list, "problems", { value: problems, enumerable: false });
+/** What a chat was last told of its hooks' wrong matchers (said again only when that changes). */
+const HOOK_PROBLEMS_SAID = new Map();
 /**
  * A REPOSITORY'S OWN SETTINGS FILES, as Claude Code's project settings (.claude/settings.json, then .claude/settings.local.json):
  * read as plain files inside the project, never through a link, at most 1 MB each, as the hooks are (hooksForTurn): [{ file, json }].
@@ -2892,7 +2902,7 @@ export function sandboxNote(plan, cfg, { folder = "", ps = false } = {}) {
     ? "Running outside the sandbox is turned off by the owner (strict sandbox mode): the bash tool's dangerouslyDisableSandbox input is ignored, and every command stays inside. When a command fails because of the sandbox, say what was blocked and tell the owner they can change what is allowed with /sandbox; do not look for a way around it."
     : "Always run commands inside the sandbox first. Set the bash tool's dangerouslyDisableSandbox to true only when the owner asks you to run something outside the sandbox, or when a command has just failed and its result shows the sandbox caused it: \"Operation not permitted\" or \"Read-only file system\" on a path outside the folders above, a site named as blocked, \"Could not resolve host\", or a refused socket. A command can fail for many other reasons (a missing file, wrong arguments, a network that is down): those are not a reason to leave the sandbox. When the sandbox did cause it, run the same command again with dangerouslyDisableSandbox: true and say in a few words what was blocked; the owner may be asked to approve it, and they can change what is allowed with /sandbox. Decide for each command on its own: one run outside the sandbox does not mean the next one should be.");
   L.push("Do not suggest adding private places such as ~/.ssh, shell startup files or files that hold passwords and keys to what the sandbox allows.");
-  if (plan.mode === "auto") L.push("The owner also chose to let sandboxed commands run without a card. A command that runs outside the sandbox, one in Plan mode, and one a permission rule names still ask as usual.");
+  if (plan.mode === "auto") L.push("The owner also chose to let sandboxed commands run without a card. A command that runs outside the sandbox, one in Plan or Auto mode, and one a permission rule names still go through the usual checks.");
   return L.join(" ");
 }
 /** A site as the sandbox's lists name it: lower case, no brackets, no trailing dot. */
@@ -7665,6 +7675,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       t.timing.began = Date.now();
       const { notices, lost, stalls } = backgroundNews();
       const turnHooks = hooksForTurn(cfgDir, body.hooks, { github: body.github === true, several: extraRepos(body).length > 0, trust: !!(body.rules && body.rules.trust === true), plugins: body.pluginHooks });
+      { const ps = Array.isArray(turnHooks.problems) ? turnHooks.problems : [], key = ps.join("\n"); if (key && HOOK_PROBLEMS_SAID.get(project) !== key) t.events.push({ at: Date.now(), type: "note", warn: true, text: "Hook settings that are not valid: " + ps.join("; ") + "." }); if (key || HOOK_PROBLEMS_SAID.has(project)) HOOK_PROBLEMS_SAID.set(project, key); }
       // (The job's first look at the hooks is these, so a settings file Coder edits mid-job is a change: its ConfigChange hooks run
       // and the new hooks apply. 2026-11-27, the live test: the first edit was taken as the first look, and nothing fired.)
       t.hooksNext = turnHooks;
@@ -7813,11 +7824,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // starts, stopped when it ends; coder-agentmcp.mjs speaks MCP over its stdin and stdout). Run as the AI's commands run:
         // inside the chat's admin sandbox as dev when there is one, else in the room as the AI's user; never without the
         // sandbox when it is down. -> a child process with piped stdin and stdout, or null.
+        // A LOCAL CHAT'S HELPER'S OWN SERVERS AND CONNECTORS THAT CONNECT MID-MESSAGE (2026-12-15): a helper's inline server is
+        // connected as the chat's own are (local-mcp.mjs connectInlineServer), and the chat's connector tools are looked at again
+        // before each request of the turn, so one that connected meanwhile is offered at once (coder-agent.mjs lateConnectors).
+        ...(lm && typeof lm.connectInlineServer === "function" ? { agentMcpConnect: (n, c) => lm.connectInlineServer(n, c) } : {}),
+        ...(lm ? { connectorsNow: () => lm.tools() } : {}),
         spawnStdio: ({ command: line, env: extra = {} }) => {
           if (t.boxDown || typeof line !== "string" || !line) return null;
           const pre = commandBase(home, dir);
           const env = { ...pre, ...(net.limited ? proxyEnv : {}), ...(extra || {}), PATH: pre.PATH, HOME: pre.HOME, ...(t.box ? { CODER_SANDBOX: "1" } : {}) };
-          const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "ignore"] };
+          // (Its error output piped and read, coder-agentmcp.mjs connectStdio: said when it fails to start. 2026-12-15.)
+          const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "pipe"] };
           // (A local chat's: as the person, on their computer, with no other user to run as. 2026-12-02.)
           // (On Windows: Git Bash when it was found, else cmd, which is always there. 2026-12-05.)
           if (LOCAL && WIN) return t.direct ? spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "\"" + line + "\""], { ...o, detached: false, windowsHide: true, windowsVerbatimArguments: true }) : spawn(t.shell || "bash", ["-c", "exec " + line], { ...o, detached: false, windowsHide: true });

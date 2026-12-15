@@ -162,7 +162,7 @@ test("TS3 the model is told which connector tools were left out and why", async 
   assert.match(AGENT, /piece\("s:CONNECTOR TOOLS LEFT OUT"/);
   assert.match(read("container/coder-local.mjs"), /connectorsLeftOut: typeof mcp\.leftOut === "function" \? mcp\.leftOut\(\) : \[\]/);
   assert.match(SERVER, /connectorsLeftOut: Array\.isArray\(body\.connectorsLeftOut\)/);
-  assert.match(PAGE, /Left out \(the model cannot use their schema\): /);
+  assert.match(PAGE, /Left out \(the model cannot use them\): /);
 });
 
 test("TS2 verified: select: finds a connector tool by its bare name", async () => {
@@ -464,7 +464,7 @@ test("M2 and TS3 on the page: /mcp shows 'Connected · tools fetch failed' with 
   assert.match(rows[0], /Connected · tools fetch failed/);
   assert.match(rows[0], /tools\/list failed: Internal error/);
   assert.match(rows[1], /Connected · 3 tools/);
-  assert.match(rows[1], /Left out \(the model cannot use their schema\): upload \(its input schema's type is "array", not "object"\)/);
+  assert.match(rows[1], /Left out \(the model cannot use them\): upload \(its input schema's type is "array", not "object"\)/);
   await shot(p, "m2-tools-fetch-failed.png", ".cd-mcp");
   assert.doesNotMatch(await p.textContent("body"), /Claude|Anthropic/);
   assert.deepEqual(errors, []);

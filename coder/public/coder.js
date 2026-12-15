@@ -2051,9 +2051,11 @@
   const PERM_WORDS = { allow: 'Always allow', ask: 'Ask', block: 'Never' };
   // THE APPS' OWN LOGOS (the owner, 2026-11-15: "they dont have the actual logos"): Simple Icons' (CC0), served from
   // /logos; a connector without one keeps its letter.
+  // (Since 2026-12-15 every company in Discover has its logo: the catalog's `logo`, src/coder-catalog.mjs, also given with an
+  // added connector whose address is a catalog one. The names below are for the rest, as before.)
   const CX_LOGOS = ['neon', 'supabase', 'cloudflare', 'railway', 'resend', 'sentry', 'linear', 'notion', 'robinhood', 'stripe', 'clerk', 'render', 'redis'];
-  const cxLogo = (name) => { const w = String(name || '').trim().toLowerCase().split(/\s+/)[0]; return CX_LOGOS.includes(w) ? w : ''; };
-  const cxBadge = (name) => { const lg = cxLogo(name); if (lg) return '<span class="cx-badge cx-logo"><img src="/logos/' + lg + '.svg" alt="" width="18" height="18"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
+  const cxLogo = (name) => { const w = String(name || '').trim().toLowerCase().split(/\s+/)[0]; return CX_LOGOS.includes(w) ? w + '.svg' : ''; };
+  const cxBadge = (name, logo) => { const lg = /^[a-z0-9-]+\.(svg|png)$/.test(String(logo || '')) ? logo : cxLogo(name); if (lg) return '<span class="cx-badge cx-logo"><img src="/logos/' + lg + '" alt="" width="18" height="18" loading="lazy"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
   // THE BUILT-IN GITHUB CONNECTOR (the owner, 2026-11-24, approved mockup): Coder's GitHub tools as a connector, "github",
   // the way the reference app gets GitHub through its GitHub MCP server. Its row is there once GitHub is signed in; its tools'
   // choices are kept with the Tools page's (/tool-choices, ids "github:<tool>"; container/coder-toolchoices.mjs GITHUB_ROWS).
@@ -2081,7 +2083,7 @@
     const catalog = r.data.catalog || [];
     const cb = r.data.callback || '';
     const later = r.data.later || [];
-    const st = { tab: 'yours', q: '', open: '', note: note || '', busy: '', shut: {}, allOff: r.data.allOff === true };
+    const st = { tab: 'yours', q: '', open: '', note: note || '', busy: '', shut: {}, allOff: r.data.allOff === true, grp: '', card: '', ticks: {}, cards: null };
     // THIS COMPUTER'S CONNECTORS (2026-12-09): in the desktop app, the MCP servers a chat on this computer runs, for the folder
     // of the open chat (or the latest chat here), read from its runner: local-mcp.mjs.
     st.lm = { p: DESKTOP_LOCAL ? mcpTarget() : null, servers: null, err: '' };
@@ -2118,8 +2120,53 @@
       return '<span class="pgx-st pgx-warn" title="' + esc(c.error || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
     };
     const typeCell = (c) => '<span class="cx-type">Web</span>' + (c.custom ? '<span class="cx-pill">Custom</span>' : '');
+    // DISCOVER, ONE CARD PER COMPANY (owner, 2026-12-15: "add the 282. make sure they have their logos ... we have like 3
+    // different connectors for Cloudflare. It's only supposed to be one"): the catalog's servers by company, each with its logo;
+    // a search over name, group and what it does; group chips with counts. A company with several servers (Cloudflare,
+    // Cloudinary, Vanta's regions) is one card: Connect opens it, its main part ticked, and each part ticked is its own connector.
+    const dCards = () => {
+      if (st.cards) return st.cards;
+      const by = new Map();
+      for (const k of catalog) { const co = k.company || k.name; if (!by.has(co)) by.set(co, { co, group: k.group || '', parts: [] }); by.get(co).parts.push(k); }
+      st.cards = [...by.values()].map((c) => ({ ...c, main: c.parts.find((k) => k.main) || c.parts[0], logo: (c.parts.find((k) => k.logo) || {}).logo || '',
+        hay: (c.co + ' ' + c.group + ' ' + c.parts.map((k) => k.name + ' ' + (k.part || '') + ' ' + k.about).join(' ')).toLowerCase() }));
+      return st.cards;
+    };
+    const dAdded = () => new Set(list.map((c) => cxUrlKey(c.url)));
+    const dShown = () => {
+      const have = dAdded(), words = st.q.toLowerCase().split(/\s+/).filter(Boolean);
+      return dCards().filter((c) => c.parts.some((k) => !have.has(cxUrlKey(k.url))) && words.every((w) => c.hay.includes(w)));
+    };
+    const dTicks = (c) => { if (!st.ticks[c.co]) st.ticks[c.co] = new Set([c.main.url]); return st.ticks[c.co]; };
+    const dChips = () => {
+      if (st.tab !== 'discover') return '';
+      const shown = dShown(), n = {};
+      for (const c of shown) n[c.group] = (n[c.group] || 0) + 1;
+      const groups = [...new Set(dCards().map((c) => c.group))].filter((g) => n[g]);
+      if (st.grp && !n[st.grp]) st.grp = '';
+      const chip = (g, label, k) => '<button type="button" class="cx-chip' + (st.grp === g ? ' on' : '') + '" data-grp="' + esc(g) + '" aria-pressed="' + (st.grp === g) + '">' + esc(label) + ' <span>' + k + '</span></button>';
+      return '<div class="cx-chips" role="group" aria-label="Groups">' + chip('', 'All', shown.length) + groups.map((g) => chip(g, g, n[g])).join('') + '</div>';
+    };
+    const discoverRows = () => {
+      const have = dAdded();
+      const shown = dShown().filter((c) => !st.grp || c.group === st.grp);
+      const n = {};
+      for (const c of shown) n[c.group] = (n[c.group] || 0) + 1;
+      return shown.map((c, i) => {
+        const multi = c.parts.length > 1, open = multi && st.card === c.co;
+        const head = i === 0 || shown[i - 1].group !== c.group ? '<div class="cx-group-h">' + esc(c.group) + ' <span class="cx-gn">' + n[c.group] + '</span></div>' : '';
+        const btn = multi
+          ? '<button type="button" class="cx-btn cx-btn-dark" data-act="card" data-co="' + esc(c.co) + '" aria-expanded="' + open + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.co ? 'Connecting…' : 'Connect') + '</button>'
+          : '<button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(c.main.url) + '" data-name="' + esc(c.main.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.main.url ? 'Connecting…' : 'Connect') + '</button>';
+        const row = '<div class="cx-row' + (multi ? ' cx-click cx-card' + (open ? ' cx-card-open' : '') : '') + '"' + (multi ? ' data-card="' + esc(c.co) + '" tabindex="0"' : '') + '><div class="cx-name">' + cxBadge(c.co, c.logo) + '<span><span>' + esc(c.co) + (multi ? '<span class="cx-nparts">' + c.parts.length + ' parts</span>' : '') + '</span><span class="cx-about">' + esc(c.main.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol">' + btn + '</div></div>';
+        if (!open) return head + row;
+        const ticks = dTicks(c), picked = c.parts.filter((k) => ticks.has(k.url) && !have.has(cxUrlKey(k.url))).length;
+        const parts = c.parts.map((k) => { const got = have.has(cxUrlKey(k.url)); return '<label class="cx-part' + (got ? ' cx-part-got' : '') + '"><input type="checkbox" data-part="' + esc(k.url) + '"' + (got || ticks.has(k.url) ? ' checked' : '') + (got ? ' disabled' : '') + '><span><span class="cx-ptop"><b>' + esc(k.part || k.name) + '</b>' + (k.main ? '<span class="cx-pill">Main</span>' : '') + (got ? '<span class="cx-pill">Added</span>' : '') + '</span><span class="cx-about">' + esc(k.about) + '</span></span></label>'; }).join('');
+        return head + row + '<div class="cx-partbox" role="group" aria-label="' + esc(c.co) + ': which parts to add">' + parts +
+          '<div class="cx-partgo"><span class="cx-about">Each part is its own connector with its own sign-in.</span><button type="button" class="cx-btn" data-act="cardshut">Cancel</button><button type="button" class="cx-btn cx-btn-dark" data-act="parts" data-co="' + esc(c.co) + '"' + (picked && !st.busy ? '' : ' disabled') + '>' + (picked > 1 ? 'Connect ' + picked : 'Connect') + '</button></div></div>';
+      }).join('');
+    };
     const listView = () => {
-      const added = new Set(list.map((c) => c.url));
       const ghIn = !!(S.github && S.github.connected);
       // ONE LIST (owner-approved mockup, 2026-12-14): GitHub, the account's web connectors and this computer's connectors for
       // the open local chat, in one table: Connector | Type (Web or Local) | Status, each with its button.
@@ -2128,10 +2175,10 @@
       const lrows = st.tab === 'yours' ? lmRows().map((x, i) => [x, i]).filter(([x]) => match({ name: x.name, url: x.shown || '' })).map(([x, i]) => '<div class="cx-row cx-click cx-lrow" data-lrow="' + i + '" tabindex="0"><div class="cx-name">' + cxBadge(x.name) + '<span><span>' + esc(x.name) + '</span><span class="cx-about">' + esc(lmWhere(x)) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Local</span></div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + lmStatus(x, i) + '</div></div>').join('') : '';
       const lnote = st.tab === 'yours' && st.lm.p ? (st.lm.err ? '<div class="cx-empty cx-lmnote">' + esc(st.lm.err) + '</div>' : !st.lm.servers ? '<div class="cx-empty cx-lmnote">Reading this computer’s connectors…</div>' : '') : '';
       const rows = ghRow + (st.tab === 'yours'
-        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
-        : catalog.filter((k) => !added.has(k.url) && match(k)).map((k, i, all) => (i === 0 || all[i - 1].group !== k.group ? '<div class="cx-group-h">' + esc(k.group || '') + '</div>' : '') + '<div class="cx-row"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol"><button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(k.url) + '" data-name="' + esc(k.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === k.url ? 'Connecting…' : 'Connect') + '</button></div></div>').join(''));
-      const soon = st.tab === 'discover' ? later.filter(match).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
-      const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
+        ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name, c.logo) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
+        : discoverRows());
+      const soon = st.tab === 'discover' ? later.filter((k) => match(k) && (!st.grp || k.group === st.grp)).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name, k.logo) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
+      const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : (st.q ? 'No connector in Discover matches “' + st.q + '”. + Add takes any MCP server’s address.' : 'Nothing more to add here. + Add takes any MCP server’s address.');
       if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0) + lmRows().length);
       return (hub ? '' : '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
         '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>') +
@@ -2140,7 +2187,7 @@
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
         '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
-        (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
+        (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') + dChips() +
         '<div class="cx-table cx-one"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (soon || lnote ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + lnote + (soon ? '<div class="cx-group-h">Coming later</div>' + soon : '') + '</div>';
     };
     // THE + ADD MENU (2026-12-14): a custom (web) connector, one on this computer, or import from another app's settings. The
@@ -2161,12 +2208,15 @@
     const lmWhere = (x) => x.scope === 'user' ? 'All your projects' : 'For chats in ' + lmFolder() + (x.scope === 'project' ? ', shared' : '');
     const lmStatus = (x, i) => {
       const man = '<button type="button" class="cx-btn" data-act="lopen" data-li="' + i + '">Manage</button>';
+      // (CONNECTED, BUT ITS TOOLS DIDN'T LOAD, 2026-12-15; the reference app's "Connected · tools fetch failed": said here too,
+      // with Reconnect, where it read "Running" with no tools.)
+      if (x.status === 'connected' && x.toolsFailed) return '<span class="pgx-st pgx-warn" title="' + esc(String(x.toolsFailed).slice(0, 600)) + '">Connected, tools didn’t load</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
       if (x.status === 'connected') return '<span class="pgx-st pgx-ok">' + (x.kind === 'web' ? 'Connected' : 'Running') + '</span>' + man;
       if (x.status === 'needs authentication') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>';
       if (x.status === 'pending') return '<span class="pgx-st pgx-off">Waiting for approval</span>' + man;
       if (x.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + man;
       if (x.status === 'connecting') return '<span class="pgx-st pgx-off">Connecting…</span>' + man;
-      return '<span class="pgx-st pgx-warn" title="' + esc(x.why || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
+      return '<span class="pgx-st pgx-warn" title="' + esc(mcpWhyTitle(x.why)) + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
     };
     const lmLoad = async (tries = 0) => {
       // (The page opened at its own address reads the chats and this computer a moment later: looked for again.)
@@ -2203,8 +2253,8 @@
         (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
         '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
         '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + (x.ownClient ? ' · your own OAuth client' : '') + (x.scopes ? ' · scopes: ' + esc(x.scopes) : '') + (x.callbackPort ? ' · sign-in port ' + esc(String(x.callbackPort)) : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
-        (x.why && x.status !== 'connected' ? '<div class="cx-warnbox">' + esc(x.why) + '</div>' : '') +
-        (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox">' + esc(x.toolsFailed) + '</div>' : '') +
+        (x.why && x.status !== 'connected' ? mcpWhyHTML(x.why, 'cx-warnbox') : '') +
+        (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox"><b>Connected, but its tools didn’t load.</b> ' + esc(x.toolsFailed) + '</div>' : '') +
         mcpSkippedHTML(x, 'cx-warnbox') +
         (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cx-warnbox">' + esc(w) + '</div>').join('') : '') +
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
@@ -2223,7 +2273,7 @@
         (shut ? '' : tools.map((t) => permRow(c, t)).join('')) + '</div>';
     };
     const detailView = (c) => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-      '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(c.name) + '<span>' + esc(c.name) + '</span></div><div class="cx-dacts">' +
+      '<div class="cx-dhead"><div class="cx-name cx-dname">' + cxBadge(c.name, c.logo) + '<span>' + esc(c.name) + '</span></div><div class="cx-dacts">' +
       '<button type="button" class="cx-btn" data-act="toggle" data-id="' + esc(c.id) + '">' + (c.disabled ? 'Turn on' : 'Turn off') + '</button>' +
       (c.disabled ? '' : '<button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">' + (c.status === 'ok' ? 'Check again' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
       '<button type="button" class="cx-btn" data-act="remove" data-id="' + esc(c.id) + '">Disconnect</button></div></div>' +
@@ -2299,8 +2349,11 @@
       page.querySelectorAll('[data-lrow]').forEach((b) => { const x = lmRows()[Number(b.getAttribute('data-lrow'))]; const go = (e) => { if (e.target.closest('button') || !x) return; st.open = 'local:' + x.name; st.note = ''; paint(); page.scrollTop = 0; }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
       const q = page.querySelector('#cxQ');
       if (q) { q.oninput = () => { st.q = q.value; paint(); }; if (qFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
-      page.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { st.tab = b.getAttribute('data-tab'); st.note = ''; paint(); }; });
+      page.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { st.tab = b.getAttribute('data-tab'); st.note = ''; st.card = ''; paint(); }; });
       page.querySelectorAll('[data-row]').forEach((b) => { const go = (e) => { if (e.target.closest('button')) return; st.open = b.getAttribute('data-row'); st.note = ''; paint(); page.scrollTop = 0; }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
+      page.querySelectorAll('[data-grp]').forEach((b) => { b.onclick = () => { st.grp = b.getAttribute('data-grp'); st.card = ''; paint(); const on = page.querySelector('.cx-chip.on'), row = page.querySelector('.cx-chips'); if (on && row) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 40); }; });
+      page.querySelectorAll('[data-card]').forEach((b) => { const go = (e) => { if (e.target.closest('button')) return; const co = b.getAttribute('data-card'); st.card = st.card === co ? '' : co; paint(); }; b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter') go(e); }; });
+      page.querySelectorAll('[data-part]').forEach((x) => { x.onchange = () => { const c = dCards().find((y) => y.co === st.card); if (!c) return; const t = dTicks(c); if (x.checked) t.add(x.getAttribute('data-part')); else t.delete(x.getAttribute('data-part')); paint(); }; });
       page.querySelectorAll('[data-shut]').forEach((b) => { b.onclick = () => { const g = b.getAttribute('data-shut'); st.shut[g] = !st.shut[g]; paint(); }; });
       page.querySelectorAll('[data-perm]').forEach((b) => { b.onclick = () => perm(c, { tool: b.getAttribute('data-tool'), perm: b.getAttribute('data-perm') }); });
       page.querySelectorAll('.cx-gsel').forEach((sel) => { sel.onchange = () => { if (sel.value) perm(c, { group: sel.getAttribute('data-group'), perm: sel.value }); }; });
@@ -2415,6 +2468,26 @@
       // (GitHub, built in: disconnected through the GitHub sign-in's own Disconnect, which asks first.)
       if (what === 'ghon') { st.busy = 'github'; st.note = ''; paint(); if (!(await connectGithub())) { st.busy = ''; st.note = S.error || 'GitHub could not be opened. Try again.'; S.error = ''; } return paint(); }
       if (what === 'ghoff') { await disconnectGithub(); if (!(S.github && S.github.connected)) { st.open = ''; st.note = 'GitHub was disconnected.'; } return paint(); }
+      if (what === 'card') { const co = b.getAttribute('data-co'); st.card = st.card === co ? '' : co; return paint(); }
+      if (what === 'cardshut') { st.card = ''; return paint(); }
+      if (what === 'parts') {
+        // (The ticked parts, each its own connector: the others kept on the list for a sign-in later, then the main one (or the
+        // last ticked) signs in now, as one Connect does.)
+        const c = dCards().find((y) => y.co === b.getAttribute('data-co'));
+        if (!c) return;
+        const have = dAdded(), ticks = dTicks(c);
+        const pick = c.parts.filter((k) => ticks.has(k.url) && !have.has(cxUrlKey(k.url))).sort((x, y) => (x.main ? 1 : 0) - (y.main ? 1 : 0));
+        if (!pick.length) return;
+        st.busy = c.co; st.note = ''; paint();
+        for (const k of pick.slice(0, -1)) {
+          const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: k.name, url: k.url, later: true }) });
+          if (x.status !== 200) { st.busy = ''; st.note = k.name + ': ' + ((x.data && x.data.error) || 'it could not be added.'); return paint(); }
+          list = [...list.filter((y) => y.id !== x.data.connector.id), x.data.connector];
+        }
+        const last = pick[pick.length - 1];
+        st.card = '';
+        return done(await call('/connectors', { method: 'POST', body: JSON.stringify({ name: last.name, url: last.url }) }));
+      }
       if (what === 'connect') {
         const k = catalog.find((y) => y.url === b.getAttribute('data-url'));
         // A server that takes a key (Render): asked for in a box, never shown again.
@@ -7507,7 +7580,15 @@
   // CONNECTED, BUT ITS TOOLS COULD NOT BE READ (batch 8 M2, 2026-12-09; the reference app's "connected · tools fetch failed").
   const MCP_TOOLS_FAILED = 'tools fetch failed';
   // (Batch 8 TS3: the tools left out because the model's API would refuse their schema, each with why.)
-  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use their schema): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
+  // (2026-12-15: and those whose full name is over the model's 64 characters, left out rather than cut.)
+  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use them): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
+  // WHY A CONNECTOR FAILED, WITH WHAT IT PRINTED (2026-12-15; the reference app's /mcp says why a command connector failed to
+  // start): the reason, then the end of the command's error output in its own box, as it printed it (credentials hidden by
+  // the runner, container/coder-mcperr.mjs).
+  const MCP_PRINTED = '\n\nWhat it printed:\n';
+  const mcpWhyHTML = (why, cls) => { const w = String(why || ''), k = w.indexOf(MCP_PRINTED); return k < 0 ? '<div class="' + cls + '">' + esc(w) + '</div>' : '<div class="' + cls + '">' + esc(w.slice(0, k)) + '<div class="cx-printed-h">What it printed</div><pre class="cx-printed">' + esc(w.slice(k + MCP_PRINTED.length)) + '</pre></div>'; };
+  /** The "Not working" label's tooltip: the reason, and the last lines the command printed. */
+  const mcpWhyTitle = (why) => { const w = String(why || 'Not working'), k = w.indexOf(MCP_PRINTED); return k < 0 ? w.slice(0, 600) : w.slice(0, Math.min(k, 300)) + '\n\n' + w.slice(k + 2).split('\n').slice(-8).join('\n').slice(-500); };
   const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'], hidden: ['⊘', 'Hidden: using the one on this computer'], 'needs authentication': ['!', 'Needs sign-in'] };
   const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
   // ADDING AND MANAGING THIS COMPUTER'S CONNECTORS (2026-12-09; the reference app's `mcp add`, its scopes and /mcp): the
@@ -7809,7 +7890,7 @@
       const all = acts + more;
       return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + (MCP_KIND[x.kind] ? ' · ' + MCP_KIND[x.kind] : '') + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? (x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's')) : '') + '</span></div>'
         + (x.shown ? '<code class="cd-mcp-cmd">' + esc(x.shown) + '</code>' : '')
-        + (x.why && x.status !== 'connected' ? '<div class="cd-mcp-why">' + esc(x.why) + '</div>' : '')
+        + (x.why && x.status !== 'connected' ? mcpWhyHTML(x.why, 'cd-mcp-why') : '')
         + (x.status === 'connected' && x.toolsFailed ? '<div class="cd-mcp-why">' + esc(x.toolsFailed) + '</div>' : '')
         + mcpSkippedHTML(x, 'cd-mcp-why')
         + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">⚠ ' + esc(w) + '</div>').join('') : '')
@@ -8132,7 +8213,7 @@
       if (tab === 'mode') body =
         sw('radio', 'name="cdSbxMode" value="off"', mode === 'off', off, 'Off', 'Commands run on this computer without the sandbox.') +
         sw('radio', 'name="cdSbxMode" value="regular"', mode === 'regular', off, 'On, ask as usual', 'Commands run inside the sandbox. Coder still asks before each one your Permissions page sets to Ask.') +
-        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, SBX_AUTO_NAME, 'A command that runs inside the sandbox runs with no card. A command that runs outside it, a rule of yours that names a command, and Plan still ask.') +
+        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, SBX_AUTO_NAME, 'A command that runs inside the sandbox runs with no card. A command that runs outside it, one a rule of yours names, and any command in Plan or Auto still go through the usual checks.') +
         '<p class="cd-set-hint">Saved for this folder in <code>.coder/settings.local.json</code>; the next command uses it. Type <code>/sandbox test</code> to check the sandbox on this computer.</p>';
       else if (tab === 'over') body =
         '<p class="cd-set-fact">When a command fails inside the sandbox, Coder may ask to run it again outside it. You get a card first, unless Bash is set to Always allow on your Permissions page or one of your rules allows the command.</p>' +
@@ -9611,10 +9692,10 @@
     const list = all && sg && !sg.generic ? (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean) : all;
     const extra = sg && !sg.generic ? (sg.catalog || []) : [];
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
-    const extraRows = extra.map((k) => '<div class="cd-sg-row" data-sg-state="connect">' + cxBadge(k.name) + '<div class="cd-sg-name"><b>' + esc(k.name) + '</b></div><button type="button" class="cd-sg-btn" data-sg-act="add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(k.name) + '">Connect</button></div>').join('');
+    const extraRows = extra.map((k) => '<div class="cd-sg-row" data-sg-state="connect">' + cxBadge(k.name, k.logo) + '<div class="cd-sg-name"><b>' + esc(k.name) + '</b></div><button type="button" class="cd-sg-btn" data-sg-act="add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(k.name) + '">Connect</button></div>').join('');
     const rows = list === null || list === undefined || sg === null ? '<div class="cd-sg-wait">Loading your connectors…</div>' : (!list.length && !extra.length ? '<div class="cd-sg-wait">No connector matches “' + esc(q) + '”.</div>' : '') + list.map((c) => {
       const st = sgState(c);
-      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(c.name) + '<div class="cd-sg-name"><b>' + esc(c.name) + '</b>' +
+      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(c.name, c.logo) + '<div class="cd-sg-name"><b>' + esc(c.name) + '</b>' +
         (st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(c.name) + ' right now. It may need to be reconnected.</span>' : '') + '</div>' +
         (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + st + '" data-sg-id="' + esc(c.id) + '">' + btn[st] + '</button>') + '</div>';
     }).join('') + (list === null || list === undefined || sg === null ? '' : extraRows);
@@ -9855,7 +9936,8 @@
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     // (THE SANDBOX'S "run without asking", 2026-12-05: while the open chat's folder has it on, the Bash row says so, since
-    // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens.)
+    // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens. Not in Auto or
+    // Plan, where Ask still asks: the reference app 2.1.345, safety item 1 of 2026-12-15.)
     const sbxAutoNow = () => { const st = sbxNow(); return !!(st && st.on && st.available && st.mode === 'auto'); };
     let sbxAuto = sbxAutoNow();
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
@@ -9874,7 +9956,7 @@
       const sw = t.switch === 'search', on = !sw || searchOn();
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
+          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking, except in Auto and Plan</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
         (sw ? '<label class="cx-switch cd-tl-sw" title="Glob and Grep: ' + (on ? 'on' : 'off') + '"><input type="checkbox" data-search-sw aria-label="Glob and Grep"' + (on ? ' checked' : '') + (busy === 'search' ? ' disabled' : '') + '><span></span></label>' : '') +
         // (A locked row, Read since 2026-12-09: always its fixed value, shown with no choice to make.)
         (t.fixed ? '<span class="cd-tl-pick cd-tl-locked is-' + esc(t.fixed) + '" title="' + esc(t.name) + ' is always allowed" aria-label="' + esc(t.name) + ': ' + NAMES[t.fixed] + ', locked"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> ' + NAMES[t.fixed] + '</span>' : !on ? '' : '<label class="cd-tl-pick is-' + now + '">' +
