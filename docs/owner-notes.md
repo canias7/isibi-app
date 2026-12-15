@@ -18,7 +18,8 @@ Found while testing Settings, Permissions in the desktop app today. Branch `help
   writes, and the safety checker then let it through. Now that check comes first, in every mode: Ask shows the card (in
   Auto too), Never refuses, and no command row on Always allow, and not the safety checker, can skip it. This covers `>`
   and `>>`, tee, touch, cp, mv, mkdir, chmod and the others, `~/…` paths, a `cd` out of the folder before a write, and a
-  link inside the folder that leads out. Bypass still asks nothing. Writing inside the chat's folder, or in its own
+  link inside the folder that leads out. Bypass still asks nothing, and nor does a command that runs inside your sandbox
+  (when it is on): the sandbox itself stops its writes outside. Writing inside the chat's folder, or in its own
   scratch folder, runs as before. (Write and Edit outside already asked in Auto; checked again, they still do.)
 - **The Write card asks one question.** It said "Make this file in this chat's folder?" and then "Do you want to make this
   edit to perm-ask.txt?". Now it is only the reference app's own question: "Do you want to create perm-ask.txt?" for a new
