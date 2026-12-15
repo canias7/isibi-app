@@ -7,7 +7,7 @@
 //  LM3 the runner: add (from the form and from a typed line), the status's type ("web" / "computer") and where it is saved,
 //      per-tool Ask / Always allow / Never (Never leaves the tool out), Remove
 //  LM4 a folder's shared servers waiting for approval, read without starting them (?pending=1)
-//  LM5 sign-in for a web server: discovery, registration, PKCE, the browser's answer on 127.0.0.1, the token used as the
+//  LM5 sign-in for a web server: discovery, registration, PKCE, the browser's answer on localhost, the token used as the
 //      Authorization header, Clear sign-in
 //  LM6-LM8 real Chromium: the Connectors page's "On this computer" (Web / This computer, never the transport words), its Add
 //      form, tool permissions, Sign in opening the browser; /mcp's Add and /mcp add; the folder's question before the first
@@ -152,7 +152,7 @@ test("LM4 a folder's shared servers waiting for approval are read without starti
   } finally { await mcp.close(); c.done(); }
 });
 
-/** The browser's visit to the sign-in's callback (plain http to 127.0.0.1, no proxy). */
+/** The browser's visit to the sign-in's callback (plain http to localhost, no proxy). */
 const visit = (u) => new Promise((ok, no) => { request(u, (res) => { res.resume(); res.on("end", () => ok(res.statusCode)); }).on("error", no).end(); });
 
 test("LM5 sign-in: discovery, registration, PKCE, the browser's answer, the token as Authorization; Clear sign-in", async () => {
@@ -181,7 +181,8 @@ test("LM5 sign-in: discovery, registration, PKCE, the browser's answer, the toke
     assert.equal(au.searchParams.get("client_id"), "cid-1"); assert.equal(au.searchParams.get("code_challenge_method"), "S256");
     assert.equal(au.searchParams.get("scope"), "read"); assert.equal(au.searchParams.get("resource"), "https://sec.dev/mcp");
     const redirect = au.searchParams.get("redirect_uri");
-    assert.match(redirect, /^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+    // (2026-12-15: http://localhost:<port>/callback, as Claude Code's redirect; loauth-1215.test.mjs.)
+    assert.match(redirect, /^http:\/\/localhost:\d+\/callback$/);
     assert.deepEqual(asked[0][1].redirect_uris, [redirect]);
     assert.equal(mcp.status().find((x) => x.name === "sec").signingIn, true);
     assert.equal(await visit(redirect + "?code=abc&state=" + au.searchParams.get("state")), 200);
@@ -346,6 +347,8 @@ test("LM6 the Connectors page: this computer's connectors in the one list (Local
           await p.click('.cx-one .cx-row[data-lrow] [data-act="lsignin"]');
           await p.waitForFunction(() => window.__opened.length > 0);
           assert.match(await p.evaluate(() => window.__opened[0]), /^https:\/\/notion\.dev\/authorize/);
+          // (2026-12-15: the sign-in pop-up with its paste box, closed here; loauth-1215.test.mjs tries it.)
+          await p.waitForSelector(".cx-lmsign"); await p.click(".cx-lmsign .cd-sure-no"); await p.waitForFunction(() => !document.querySelector(".cx-lmsign"));
           // Add local connector: a command, shared (name, save for and keys under Advanced).
           await p.click(".cx-add"); await p.click('.cx-addmenu [data-act="addlocal"]');
           await p.waitForSelector(".cx-lmadd");

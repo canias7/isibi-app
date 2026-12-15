@@ -31,7 +31,7 @@ import { connectInline } from "./coder-agentmcp.mjs";
 import { negotiateOn, probeMsFor, taskEndLine } from "./coder-mcp-client.mjs";
 import { errText, secretsOf } from "./coder-mcperr.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN, importableServers, importServers } from "./local-mcp-manage.mjs";
-import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear } from "./local-mcp-oauth.mjs";
+import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear, insufficientScopeOf } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
 import { chooseTools, connectorEnv, missingCommand, missingMessage, notFound } from "./local-tools.mjs";
 
@@ -342,6 +342,69 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     return { headers: { ...h.headers } };
   }
   const withHelper = (row, h) => (h && h.headers ? { ...row, config: { ...row.config, headers: { ...obj(row.config.headers), ...h.headers } } } : row);
+  // STAYING SIGNED IN (2026-12-15; Claude Code's mcp.md "Authenticate with remote MCP servers"): a signed-in web server's
+  // requests carry its newest token (refreshed when it runs out). "When an OAuth server you already signed in to rejects your
+  // stored token with 401 Unauthorized": with a refresh token, "it refreshes the token, reconnects, and retries the request
+  // once"; without one, "it connects once without the token. If the server answers, its tools work while you're signed out,
+  // and the rejected token is deleted." Each 401 or 403's WWW-Authenticate is kept: its resource_metadata leads the next
+  // sign-in, and a 403 insufficient_scope gives the "needs additional permissions" message. An Authorization header in the
+  // configuration (or from its headersHelper) is sent as it is, never replaced.
+  const authSeen = new Map(); // server key -> { www, scope: { scope } | null, expired }
+  const seenOf = (key) => { let x = authSeen.get(key); if (!x) authSeen.set(key, (x = { www: "", scope: null, expired: false })); return x; };
+  const hasAuthIn = (h) => !!h && typeof h === "object" && Object.keys(h).some((k) => k.toLowerCase() === "authorization");
+  const withBearer = (h, tok) => { const out = {}; for (const [k, v] of Object.entries(obj(h))) if (k.toLowerCase() !== "authorization") out[k] = v; if (tok) out.Authorization = "Bearer " + tok; return out; };
+  function fetchFor(row) {
+    if (!(row.type === "http" || row.type === "sse")) return fetchFn;
+    const ep = endpointOf(row.config);
+    return async (url, init = {}) => {
+      const seen = seenOf(row.key);
+      const note = (res) => {
+        if (res && (res.status === 401 || res.status === 403)) {
+          const w = (res.headers && res.headers.get("www-authenticate")) || "";
+          if (w) seen.www = w;
+          if (res.status === 403) { const sc = insufficientScopeOf(w); if (sc) seen.scope = sc; }
+        }
+        return res;
+      };
+      const h0 = obj(init.headers);
+      if (hasAuthIn(h0)) return note(await fetchFn(url, init));
+      const send = (tok) => fetchFn(url, { ...init, headers: withBearer(h0, tok) });
+      const tok = await tokenFor(ep, auths, fetchFn, now()).catch(() => "");
+      let res = note(await send(tok));
+      if (res.status !== 401 || !tok) return res;
+      try { if (res.body && typeof res.body.cancel === "function") await res.body.cancel(); } catch { /* read or gone */ }
+      const rec = auths.get(ep);
+      if (rec && rec.refresh_token) {
+        // (Another request may have refreshed it meanwhile: that newer token first.)
+        const fresh = rec.access_token && rec.access_token !== tok ? rec.access_token : await tokenFor(ep, auths, fetchFn, now(), { force: true }).catch(() => "");
+        if (fresh) res = note(await send(fresh));
+      } else if (rec) {
+        res = note(await send(""));
+        if (res.ok) auths.clear(ep);
+      }
+      if (res.status === 401) seen.expired = true;
+      return res;
+    };
+  }
+  // ("MCP server needs you to sign in again", Claude Code's errors.md: `MCP server "<name>" needs you to sign in again` and
+  // `needs additional permissions (scope: "<scope>")`, the server then needing authentication in /mcp.)
+  const signAgainWhy = (name) => "MCP server \"" + name + "\" needs you to sign in again. Use Sign in in /mcp or on the Connectors page.";
+  // (Pinned scopes, oauth.scopes: Claude Code "requests the pinned scopes rather than the scope the server named, so if you
+  // authenticate again without adding it, the token you get still lacks it": a named scope they leave out is said so.)
+  const pinnedOf = (row) => { const p = row.config.oauth && row.config.oauth.scopes; return Array.isArray(p) ? p.map(String) : typeof p === "string" ? p.split(/\s+/).filter(Boolean) : null; };
+  const morePermsWhy = (row, scope) => {
+    const pin = pinnedOf(row), left = pin && scope ? scope.split(/\s+/).filter((x) => x && !pin.includes(x)) : [];
+    return "MCP server \"" + row.name + "\" needs additional permissions" + (scope ? " (scope: \"" + scope + "\")" : "") + (left.length ? ". Its pinned scopes (oauth.scopes) leave out \"" + left.join(" ") + "\": add it there, then sign in again from /mcp or the Connectors page." : ". Sign in again from /mcp or the Connectors page.");
+  };
+  /** A tool call refused for its sign-in: the message, and the server marked as needing sign-in. null for any other answer. */
+  function authRefused(r, out) {
+    if (!out || !out.isError || !(r.row.type === "http" || r.row.type === "sse") || hasAuthHeader(r.row.config) || r.row.config.headersHelper) return null;
+    const t = String(out.text || ""), seen = seenOf(r.row.key);
+    const why = /HTTP 403\b/.test(t) && seen.scope ? morePermsWhy(r.row, seen.scope.scope) : /HTTP 401\b/.test(t) ? signAgainWhy(r.row.name) : "";
+    if (!why) return null;
+    r.auth = true; r.error = why;
+    return { text: "error: " + why, isError: true };
+  }
   // (A plugin's connector that failed is not tried again for 15 minutes, in any chat on this computer; /mcp's Reconnect tries
   // it now. ~/.coder/plugins/connector-failures.json. 2026-12-09.)
   const failF = home ? join(home, ".coder", "plugins", "connector-failures.json") : "";
@@ -361,11 +424,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       return null;
     }
     // (A web server signed in from the Connectors page or /mcp: its token as the Authorization header, unless its
-    // configuration sets one itself.)
-    if ((row.type === "http" || row.type === "sse") && !hasAuthHeader(row.config)) {
-      const tok = await tokenFor(endpointOf(row.config), auths, fetchFn).catch(() => "");
-      if (tok) row = { ...row, config: { ...row.config, headers: { ...obj(row.config.headers), Authorization: "Bearer " + tok } }, signedIn: true };
-    }
+    // configuration sets one itself; put on each request by fetchFor, so a refreshed token does not reconnect it. 2026-12-15.)
+    if ((row.type === "http" || row.type === "sse") && !hasAuthHeader(row.config) && auths.get(endpointOf(row.config))) row = { ...row, signedIn: true };
     // (The signature is the configuration as written, so a helper's fresh output alone does not reconnect.)
     const sig = JSON.stringify([row.type, row.config, row.timeout]);
     const base = row;
@@ -383,7 +443,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const missing = row.type === "stdio" ? missingCommand(row.config.command, { env: connectorEnvNow(), platform, cwd: folder, ...(exists ? { exists } : {}) }) : "";
       if (missing) s = { error: missing, missing: true };
       for (let i = 0; !missing; i++) {
-        try { s = await connectInline(row.name, row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key, ...ownOpts() }); }
+        const seen = seenOf(row.key); seen.scope = null; seen.expired = false;
+        try { s = await connectInline(row.name, row.config, { fetchFn: fetchFor(row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key, ...ownOpts() }); }
         catch (e) { s = { error: String((e && e.message) || e) }; }
         // (A 401 or 403 with a headersHelper: run it again and try once more.)
         if (s.error && help && help.headers && authError(s.error) && !rec.helperRetried && live.get(row.key) === rec) {
@@ -401,7 +462,13 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       if (s.error && s.printed) s.error += "\n\nWhat it printed:\n" + s.printed;
       if (s.error && row.scope === "plugin") setFail(row.key, now());
       else if (!s.error && row.scope === "plugin" && fails()[row.key]) setFail(row.key, 0);
-      if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers); return; }
+      if (s.error) {
+        rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers);
+        const seen = seenOf(row.key);
+        if (rec.auth && seen.scope) rec.error = morePermsWhy(row, seen.scope.scope);
+        else if (rec.auth && row.signedIn && seen.expired) rec.error = signAgainWhy(row.name);
+        return;
+      }
       rec.session = s;
       watch(rec, s);
     })().finally(() => { rec.connecting = null; });
@@ -439,7 +506,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const late = idle ? new Promise((ok) => { timer = setTimeout(() => { if (!asTask) ok({ text: "error: the MCP server " + r.row.name + " gave no answer for " + Math.round(idle / 1000) + " seconds", isError: true }); }, idle); }) : null;
       return Promise.race([o ? sess.call(t.orig, args, o) : sess.call(t.orig, args), ...(late ? [late] : [])]).finally(() => clearTimeout(timer));
     };
+    const seen = seenOf(r.row.key); seen.scope = null; seen.expired = false;
     let out = await once(r.session);
+    const refused = authRefused(r, out);
+    if (refused) return refused;
     if (!out || !out.lost) return out;
     if (r.row.type === "stdio") { const pr = r.session && typeof r.session.stderrText === "function" ? String(r.session.stderrText() || "").trim() : ""; r.error = "the server stopped; use Reconnect in /mcp" + (pr ? "\n\nWhat it printed:\n" + errText(pr, secretsOf(r.row.config)) : ""); r.tools = []; try { await r.session.close(); } catch { /* gone */ } r.session = null; return out; }
     try { await r.session.close(); } catch { /* gone */ }
@@ -447,10 +517,10 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     for (let i = 0; i < LOST_TRIES; i++) {
       await wait(BACKOFF_MS * 2 ** i);
       if (live.get(r.row.key) !== r) return out;
-      let s; try { s = await connectInline(r.row.name, r.row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key, ...ownOpts() }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+      let s; try { s = await connectInline(r.row.name, r.row.config, { fetchFn: fetchFor(r.row), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key, ...ownOpts() }); } catch (e) { s = { error: String((e && e.message) || e) }; }
       if (!s.error) {
         r.session = s; r.pending = false; r.error = ""; watch(r, s);
-        if (safeAgain(t, out)) return once(s);
+        if (safeAgain(t, out)) { const again = await once(s); return authRefused(r, again) || again; }
         return { text: "error: connection closed before the tool call was answered. The connection to " + r.row.name + " was made again, but " + t.tool + " is not marked safe to call twice, so it was not sent again: it may or may not have run. Check before calling it again.", isError: true };
       }
       if (authError(s.error) && !hasAuthHeader(r.row.config)) { r.auth = true; r.error = s.error; break; }
@@ -662,7 +732,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
           prompts: l && l.session && Array.isArray(l.session.prompts) ? l.session.prompts.slice(0, 50).map((x) => ({ name: x.name, description: x.description, command: "/" + r.key + ":" + x.name })) : [],
           ...(l && l.session && l.session.toolsFailed ? { toolsFailed: errText(l.session.toolsFailed) } : {}),
           ...(l && l.session && Array.isArray(l.session.skipped) && l.session.skipped.length ? { skipped: l.session.skipped.slice(0, 50) } : {}),
-          signedIn: web && !!auths.get(endpointOf(r.config)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope) };
+          signedIn: web && !!auths.get(endpointOf(r.config)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope),
+          ...(web && r.config.oauth && r.config.oauth.clientId ? { ownClient: true } : {}), ...(web && r.config.oauth && typeof r.config.oauth.scopes === "string" && r.config.oauth.scopes.trim() ? { scopes: r.config.oauth.scopes.trim() } : {}), ...(web && r.config.oauth && Number(r.config.oauth.callbackPort) > 0 ? { callbackPort: Number(r.config.oauth.callbackPort) } : {}) };
       });
       // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)
       const conn = new Map();
@@ -681,14 +752,22 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       // ADD (the Connectors page's form, /mcp's Add and `/mcp add …`, 2026-12-09): the scope's file written, then read again.
       // A server the person adds to the shared .mcp.json themselves is approved for them here.
       if (a === "add") {
-        const p = typeof body.line === "string" ? parseMcpAdd(body.line) : { ...body, args: typeof body.argsLine === "string" ? words(body.argsLine) : body.args };
+        const typed = typeof body.line === "string";
+        const p = typed ? parseMcpAdd(body.line) : { ...body, args: typeof body.argsLine === "string" ? words(body.argsLine) : body.args };
         if (p.error) return { ok: false, why: p.error };
         const ck = checkServer(p);
         if (ck.error) return { ok: false, why: ck.error };
+        // (YOUR OWN OAUTH CLIENT'S SECRET, 2026-12-15; Claude Code: "The client secret is stored securely in your system keychain
+        // (macOS) or a credentials file, not in your config", "You can set the client secret only when you add the server", and
+        // MCP_CLIENT_SECRET "to skip the interactive prompt": kept in ~/.coder/mcp-auth.json by the server's endpoint.)
+        const secret = typed ? (p.clientSecret === true ? (typeof body.clientSecret === "string" && body.clientSecret) || String(env.MCP_CLIENT_SECRET || "") : "") : typeof body.clientSecret === "string" ? body.clientSecret : "";
+        if (typed && p.clientSecret === true && !secret) return { ok: false, why: "--client-secret: type the client secret in the box that opens (or set MCP_CLIENT_SECRET)." };
+        if (secret && !(ck.config.oauth && ck.config.oauth.clientId)) return { ok: false, why: "A client secret goes with its Client ID: type the Client ID too." };
         const scope = String(p.scope || "local");
         const n = String(p.name).trim();
         const w = addServer({ home, folder, scope, name: n, config: ck.config });
         if (!w.ok) return w;
+        if (ck.config.oauth && ck.config.oauth.clientId) { try { auths.setSecret(endpointOf(expandConfig(ck.config, env).config), secret); } catch (e) { return { ok: false, why: "It was saved, but its client secret could not be: " + String((e && e.message) || e) }; } }
         if (scope === "project") { c.rejected = c.rejected.filter((y) => y !== n); if (!c.approved.includes(n)) c.approved.push(n); writeChoices(choicesFile, c); }
         let timer = null;
         const synced = this.sync().catch(() => null);
@@ -736,6 +815,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         for (const k of ["approved", "rejected", "disabled", "enabled"]) c[k] = drop(c[k], r.name);
         delete c.tools[r.name];
         await revokeAndClear(endpointOf(r.config), auths, fetchFn).catch(() => auths.clear(endpointOf(r.config)));
+        try { auths.clearSecret(endpointOf(r.config)); } catch { /* the file is gone */ }
         await closeKey(r.key);
       } else if (a === "tool") {
         // (One tool's Ask, Always allow or Never; tool "*" every tool of the server.)
@@ -749,11 +829,21 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         const r = named[0];
         if (name === "all" || !(r.type === "http" || r.type === "sse")) return { ok: false, why: "Only a web connector signs in." };
         let s;
-        try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: auths, fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+        try { s = await signIn({ serverUrl: String(r.config.url), name: r.name, endpoint: endpointOf(r.config), store: auths, fetchFn, oauth: r.config.oauth && typeof r.config.oauth === "object" ? r.config.oauth : null, wwwAuth: seenOf(r.key).www }); } catch (e) { s = { error: String((e && e.message) || e) }; }
         if (!s || s.error) return { ok: false, why: (s && s.error) || "The sign-in could not be started." };
-        signing.set(r.name, true);
-        Promise.resolve(s.finished).then(async (f) => { signing.delete(r.name); if (f && f.ok) { await closeKey(r.key); await this.sync().catch(() => null); } }, () => signing.delete(r.name));
-        return { ok: true, signIn: s.url };
+        const job = { paste: typeof s.paste === "function" ? s.paste : null, cancel: typeof s.cancel === "function" ? s.cancel : null, after: null };
+        signing.set(r.name, job);
+        job.after = Promise.resolve(s.finished).then(async (f) => { if (signing.get(r.name) === job) signing.delete(r.name); if (f && f.ok) { await closeKey(r.key); await this.sync().catch(() => null); } return f; }, () => { if (signing.get(r.name) === job) signing.delete(r.name); return { ok: false, why: "the sign-in did not finish" }; });
+        return { ok: true, signIn: s.url, ...(s.redirect ? { redirect: s.redirect } : {}) };
+      } else if (a === "signin-paste") {
+        // (THE BROWSER'S ADDRESS, PASTED, 2026-12-15; Claude Code: "If the browser redirect fails with a connection error after
+        // authenticating, paste the full callback URL from your browser's address bar into the URL prompt".)
+        const job = signing.get(named[0].name);
+        if (!job || !job.paste) return { ok: false, why: "No sign-in to " + named[0].name + " is waiting. Use Sign in to start one." };
+        const f = await job.paste(String(body.url || ""));
+        if (!f || !f.ok) return { ok: false, why: f && f.why && /^[A-Z]/.test(String(f.why)) ? String(f.why) : "The sign-in did not finish" + (f && f.why ? ": " + f.why : ".") };
+        await job.after;
+        return { ok: true };
       } else if (a === "signout") {
         // (Clear sign-in.)
         for (const r of named) { await revokeAndClear(endpointOf(r.config), auths, fetchFn).catch(() => auths.clear(endpointOf(r.config))); await closeKey(r.key); }
@@ -793,20 +883,19 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const { config: ex } = expandConfig(cfg, env);
       const t = Number(cfg.timeout);
       const row = { name, key: serverKey(name), scope: "agent", type, config: ex, timeout: Number.isFinite(t) && t >= 1000 ? t : 0 };
-      if ((type === "http" || type === "sse") && !hasAuthHeader(ex)) {
-        const tok = await tokenFor(endpointOf(ex), auths, fetchFn).catch(() => "");
-        if (tok) row.config = { ...ex, headers: { ...obj(ex.headers), Authorization: "Bearer " + tok } };
-      }
+      // (The owner's sign-in to the same address goes with each request through fetchFor, as a configured server's does, so a
+      // helper's own server is refreshed and retried on a 401 too. 2026-12-15. Its sign-in notes kept apart from a configured
+      // server of the same name's.)
       const missing = type === "stdio" ? missingCommand(row.config.command, { env: connectorEnvNow(), platform, cwd: folder, ...(exists ? { exists } : {}) }) : "";
       if (missing) return { error: missing };
       let s;
-      try { s = await connectInline(name, row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key, ...ownOpts() }); }
+      try { s = await connectInline(name, row.config, { fetchFn: fetchFor({ ...row, key: "agent_" + row.key }), spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key, ...ownOpts() }); }
       catch (e) { s = { error: String((e && e.message) || e) }; }
       if (s.error && type === "stdio") s = { ...s, error: startError(s.error, String(row.config.command || "")) };
       else if (s.error && authError(s.error)) s = { ...s, error: s.error + " (sign in to " + String(row.config.url || "") + " on the Connectors page, or in /mcp, with a connector at the same address)" };
       return s;
     },
-    async close() { for (const k of [...live.keys()]) await closeKey(k); },
+    async close() { for (const job of signing.values()) { try { if (job && job.cancel) job.cancel(); } catch { /* ended */ } } for (const k of [...live.keys()]) await closeKey(k); },
   };
 }
 

@@ -368,3 +368,11 @@ test("LM9 the client's pieces: the probe's bound, the verdicts, a result's kinds
   assert.equal(C.taskable({ tasks: {} }, { taskSupport: "optional" }), true);
   assert.equal(C.taskable({}, { taskSupport: "optional" }), false);
 });
+
+test("LM10 a helper's own servers (an agent file's inline mcpServers) and the chat's own go through the sign-in's fetchFor, so the probe, the SSE fallback and the server's requests all get its refresh-and-retry on a 401", () => {
+  const src = readFileSync(new URL("../container/local-mcp.mjs", import.meta.url), "utf8");
+  assert.match(src, /connectInline\(name, row\.config, \{ fetchFn: fetchFor\(\{ \.\.\.row, key: "agent_" \+ row\.key \}\)/);
+  assert.equal((src.match(/fetchFn: fetchFor\(/g) || []).length, 3);
+  const am = readFileSync(new URL("../container/coder-agentmcp.mjs", import.meta.url), "utf8");
+  assert.match(am, /connectSse\(name, \{ \.\.\.config, type: "sse" \}, \{ fetchFn,/);
+});

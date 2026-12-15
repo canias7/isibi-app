@@ -392,7 +392,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
      * Installs `<name>@<marketplace>` and the plugins it depends on (`dependencies`, then `optionalDependencies`, which may
      * fail). → { ok, id, version, autoInstalled: [ids], skipped, warnings } or { error }.
      */
-    async installPlugin(id, { requiredBy = "", range = "", optional = false, _seen = new Set() } = {}) {
+    async installPlugin(id, { requiredBy = "", range = "", optional = false, parentOn = true, keepSwitch = false, _seen = new Set() } = {}) {
       const [name0, mkName] = String(id).split("@");
       if (!mkName) return { error: "Name the marketplace: <plugin>@<marketplace>" };
       if (_seen.has(id)) return { error: "Dependency cycle at " + id };
@@ -421,7 +421,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
         if (range && !satisfies(e.version, range)) return { error: "Requires \"" + fullId + "\" " + range + ", installed " + (e.version || "unknown") };
         const all = installed(); const ent = (Array.isArray(all.plugins[fullId]) ? all.plugins[fullId] : [all.plugins[fullId]])[0];
         if (ent.autoInstalled && !(ent.requiredBy || []).includes(requiredBy)) { ent.requiredBy = [...(ent.requiredBy || []), requiredBy]; all.plugins[fullId] = [ent]; writeJson(installedF, all); }
-        if (enabledMap()[fullId] !== true) setEnabled(fullId, true);
+        if (parentOn && enabledMap()[fullId] !== true) setEnabled(fullId, true);
         return { ok: true, id: fullId, version: e.version, autoInstalled: [], already: true };
       }
       // (Fetch the plugin's files.)
@@ -460,7 +460,15 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       const all = installed();
       all.plugins[fullId] = [{ scope: "user", installPath: dest, version, installedAt: new Date(now()).toISOString(), ...(commit ? { gitCommitSha: commit } : {}), ...(requiredBy ? { autoInstalled: true, requiredBy: [requiredBy] } : {}), ...(copied.skipped.length ? { skipped: copied.skipped } : {}), ...(entry.lspServers !== undefined ? { lspServers: entry.lspServers } : {}) }];
       writeJson(installedF, all);
-      setEnabled(fullId, true);
+      // (defaultEnabled, manifest-reference.md "defaultEnabled", 2026-12-15: "Whether the plugin starts enabled when the user
+      // hasn't set it in enabledPlugins. Defaults to true. The same field in the marketplace entry overrides this one"; "When a
+      // user installs a marketplace plugin and it starts enabled, the marketplace plugins it depends on also start enabled, even
+      // when those plugins set this field to false"; "Once a user's enabledPlugins entry is written, it persists across plugin
+      // updates". Off by default means no entry is written: the plugin is installed and stays off until it is turned on.)
+      const defOn = typeof entry.defaultEnabled === "boolean" ? entry.defaultEnabled : manifest.defaultEnabled !== false;
+      const was = enabledMap()[fullId];
+      const startsOn = keepSwitch && typeof was === "boolean" ? was : (requiredBy && parentOn) || defOn || was === true;
+      if (startsOn && was !== true) setEnabled(fullId, true);
       if (name !== name0) warnings.push("\"" + name0 + "\" is now \"" + name + "\"");
       // (Dependencies: the same marketplace unless named; a needed one that fails undoes this install.)
       const auto = [];
@@ -475,12 +483,12 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
             api.removePlugin(fullId, { force: true });
             return { error: msg };
           }
-          const r = await api.installPlugin(dName + "@" + dMk, { requiredBy: fullId, range: typeof d === "object" ? String(obj(d).version || "") : "", optional: opt, _seen });
+          const r = await api.installPlugin(dName + "@" + dMk, { requiredBy: fullId, range: typeof d === "object" ? String(obj(d).version || "") : "", optional: opt, parentOn: startsOn, _seen });
           if (r.error) { if (opt) { warnings.push("Optional dependency " + dName + ": " + r.error); continue; } api.removePlugin(fullId, { force: true }); return { error: "Dependency " + dName + "@" + dMk + ": " + r.error }; }
           if (!r.already) auto.push(r.id, ...(r.autoInstalled || []));
         }
       }
-      return { ok: true, id: fullId, version, autoInstalled: auto, skipped: copied.skipped, warnings, ...(optional ? { optional: true } : {}) };
+      return { ok: true, id: fullId, version, autoInstalled: auto, skipped: copied.skipped, warnings, ...(optional ? { optional: true } : {}), ...(startsOn ? {} : { enabled: false }) };
     },
     /** Which installed plugins need `id` (their dependencies name it). */
     dependentsOf(id) {
@@ -542,7 +550,7 @@ export function makeLocalPlugins({ home, coderVersion = "0.0.0", run = defaultRu
       const was = installed();
       delete was.plugins[id];
       writeJson(installedF, was);
-      const r = await api.installPlugin((rn && rn.name ? rn.name : n) + "@" + mk, { ...(e.autoInstalled && e.requiredBy && e.requiredBy[0] ? { requiredBy: e.requiredBy[0] } : {}) });
+      const r = await api.installPlugin((rn && rn.name ? rn.name : n) + "@" + mk, { keepSwitch: true, ...(e.autoInstalled && e.requiredBy && e.requiredBy[0] ? { requiredBy: e.requiredBy[0] } : {}) });
       if (r.error) { const back = installed(); back.plugins[id] = had; writeJson(installedF, back); return r; }
       if (r.id !== id) { setEnabled(id, null); }
       if (e.installPath && e.installPath !== installed().plugins[r.id][0].installPath && String(e.installPath).startsWith(join(base, "cache") + sep)) rmSync(e.installPath, { recursive: true, force: true });

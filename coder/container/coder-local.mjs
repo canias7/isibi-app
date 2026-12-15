@@ -912,6 +912,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         let issues = [];
         try { issues = [...skillIssues(real, { home: realHome }), ...(plugins.skillIssues || [])].map(skillIssueText).filter(Boolean); } catch { issues = []; }
         for (const f of Array.isArray(plugins.failed) ? plugins.failed : []) issues.push("Plugin " + f.plugin + " could not be loaded (" + f.why + "), so its skills are not available.");
+        for (const f of Array.isArray(plugins.pluginIssues) ? plugins.pluginIssues : []) issues.push("Plugin " + f.plugin + ": " + f.text);
         return { status: 200, body: { ok: true, skills: skillEventList(list, real, undefined, { home: realHome }).slice(0, 200), ...(issues.length ? { issues: issues.slice(0, 50) } : {}) } };
       }
       // (THE SANDBOX PANEL'S THREE ROUTES, 2026-12-05: sandboxCall. Also asked as /state?sandbox=1, =save and =test, which a

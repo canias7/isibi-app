@@ -3071,8 +3071,16 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
 
 - `add` (`{ name, kind: "web"|"computer", url | command + argsLine, scope, keys }` or `{ line }` for `/mcp add`),
   `remove`, `tool` (`{ server, tool | "*", perm: allow|ask|block }`, kept in the project's `mcp-choices.json`),
-  `signin` / `signout` (OAuth with discovery, dynamic registration and PKCE, answered on `http://127.0.0.1:<port>/callback`;
+  `signin` / `signout` (OAuth with discovery, dynamic registration and PKCE, answered on `http://localhost:<port>/callback`;
   tokens in `~/.coder/mcp-auth.json`, mode 600, refreshed when they run out), plus the old approve/reject/enable/disable/reconnect.
+- Since 2026-12-15 (Claude Code's `--client-id`, `--client-secret`, `--callback-port`): `add` also takes `clientId`,
+  `clientSecret`, `callbackPort` (or those flags in `/mcp add`) and `scopes` (pinned, as `oauth.scopes`; no flag, as in Claude
+  Code; web connectors take `scopes` too, kept on the connector). The ID and port go in the config's `oauth` object; the secret
+  only in `~/.coder/mcp-auth.json` (key `client-secret <endpoint>`), kept through `signout`, gone with `remove`. A 401 to a stored
+  token refreshes it and retries the request once (no refresh token: once without it, and the token is dropped if that works);
+  `offline_access` is added when the sign-in server lists it; a 403 `insufficient_scope` gives "needs additional permissions
+  (scope: …)"; a 401's `WWW-Authenticate` `resource_metadata` leads discovery. `signin-paste` (`{ server, url }`) finishes a
+  waiting sign-in with the browser's address when its redirect fails (the page's sign-in pop-up). Tests: `test/loauth-1215.test.mjs`.
 - `GET /mcp?pending=1`: the folder's shared servers still waiting for approval, without starting them; the page asks
   Use / Don't use once before a local chat's first message.
 - Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).

@@ -32,14 +32,14 @@ Smaller ones: the Interrupt hook event; `model` in hook input; InstructionsLoade
 inline `-c` scripts; model-made security reviews of the turn and of commits (paid Grok calls, owner's word first).
 
 ### Plugins
-1. **Most of our own marketplace can't be installed.** 261 of its 316 plugins are `url` or `git-subdir` sources,
+1. **Built 2026-12-15.** **Most of our own marketplace can't be installed.** 261 of its 316 plugins are `url` or `git-subdir` sources,
    which the account installer doesn't take (`src/coder-marketplace.mjs` `entryDownload`), and `github` ones ignore
    their pinned commit.
-2. **`defaultEnabled: false` is ignored** on the computer (the plugin is switched on anyway).
-3. **Manifest rules differ:** `commands`/`agents` keys should replace the default folders, subfolders should give
+2. **Built 2026-12-15.** **`defaultEnabled: false` is ignored** on the computer (the plugin is switched on anyway).
+3. **Built 2026-12-15.** **Manifest rules differ:** `commands`/`agents` keys should replace the default folders, subfolders should give
    `plugin:folder:name`, inline commands in `plugin.json` should be read, and a folder for `agents` should be refused.
-4. **Dependencies aren't checked when plugins load:** a plugin whose dependency is missing or off still loads.
-5. **Bug:** a mod's `hooks.json` (`{"modules": [...]}`) is read as a hook event named "modules".
+4. **Built 2026-12-15.** **Dependencies aren't checked when plugins load:** a plugin whose dependency is missing or off still loads.
+5. **Built 2026-12-15.** **Bug:** a mod's `hooks.json` (`{"modules": [...]}`) is read as a hook event named "modules".
 Open question for the owner: should `/plugin install` in the desktop app use the computer's own installer (it already
 handles `url` and `git-subdir`, but nothing on the page calls it)?
 Smaller ones: cross-marketplace dependency allowlist, version tags, `engines` fallback, `/reload-plugins`, clearer
@@ -103,6 +103,13 @@ connectors (the ones on the person's computer: `coder/container/coder-agentmcp.m
 11. **Plugin servers' `${user_config.*}`.** Claude Code fills them in. Coder starts the server without them.
 12. **Newer protocol (2026-07-28) and MCP tasks.** Claude Code has both. Coder's local side is fixed at 2025-06-18.
 13. **Tool names keep their case.** Coder lowercases local tool names.
+
+**Built (2026-12-15): items 5 to 9.** Own OAuth client (Client ID and secret under Advanced, `/mcp add --client-id
+--client-secret`; the secret in `~/.coder/mcp-auth.json` only), fixed sign-in port (`http://localhost:PORT/callback`,
+`--callback-port`), refresh-and-retry on a 401 plus `offline_access` plus the "needs additional permissions" message on a 403
+`insufficient_scope`, discovery from `WWW-Authenticate`'s `resource_metadata`, and the paste-the-address box on the new
+sign-in pop-up; also pinned Scopes (Claude Code's `oauth.scopes`) for local and web connectors (`local-mcp-oauth.mjs`, `local-mcp.mjs`, `local-mcp-manage.mjs`, `coder.js`; tests
+`coder/test/loauth-1215.test.mjs`). Items 1 to 4 and 10 to 13 are a separate job.
 
 Smaller ones also seen: no GET notification stream, no `add-json` or `ws` in `/mcp add`, no timeout field in the local
 form, tokens revoked on removal (Claude Code only deletes them), no "needs sign-in" startup notice, no "Server message"

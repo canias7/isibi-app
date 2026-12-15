@@ -29,6 +29,70 @@ Connectors on your own computer (the ones under /mcp in a local chat) now do wha
 Tests: `coder/test/lmcp-1215.test.mjs` (stand-in servers, no paid calls). Not tried in the browser yet: that needs a
 deploy, which is your call.
 
+## 2026-12-15: Plugins now match Claude Code on five points
+
+Built the five plugin items from last night's docs check. Not merged or deployed yet (branch `helper-plugins-1215`).
+- **Our marketplace installs now:** plugins whose source is a git address (`url`) or a folder of a git repository
+  (`git-subdir`) install from your account, and pinned commits are respected. 315 of the 316 plugins in our own
+  marketplace can now be fetched (before: 55, and not at their pinned commit). The one left, Xcode, runs a command on
+  your computer, and the install says so. A git address on another site (not github.com) gets an error naming that site.
+  Before, only the first 200 plugins of a marketplace were even read; now up to 1,000 are.
+- **"Starts off" plugins:** a plugin whose maker set it to start off is installed on the computer but stays off until
+  you turn it on, and an update no longer flips your own on/off choice back.
+- **Commands and helpers in plugins:** commands in subfolders get names like `plugin:db:migrate`; a plugin's own list of
+  commands or helpers replaces the default folder (with Claude Code's "Default … folder is ignored" note); commands
+  written right inside `plugin.json` work; a folder given as a helper is refused with a note.
+- **Missing pieces:** a plugin whose required plugin is missing, off or the wrong version stays off, with Claude Code's
+  message, instead of loading half-working.
+- **Mods:** a plugin's mod file is no longer mistaken for hooks; only real hooks are read, and the mod part is ignored.
+Tested with automated tests (no paid calls, downloads faked). Not tried in the browser yet.
+
+## 2026-12-15: Local connectors: signing in now works like Claude Code (gaps 5 to 9)
+
+Five of the 13 local connector gaps are built, all about signing in to a web connector on this computer:
+- **Your own OAuth client** (for servers like Slack that don't let apps register themselves): Add local connector, under
+  Advanced, now has Client ID and Client secret; `/mcp add --client-id … --client-secret …` does the same and asks for the
+  secret in a hidden box. The ID is saved with the connector; the secret is kept only in `~/.coder/mcp-auth.json` on the
+  computer, never in the settings file. Before, the sign-in just stopped with "does not let Go Farther register".
+- **Sign-in port**: a field under Advanced (and `--callback-port`) for servers that accept only one redirect URL. The
+  redirect is now `http://localhost:PORT/callback`, the same form Claude Code uses (it was 127.0.0.1).
+- **Staying signed in**: if the server rejects the token, Coder refreshes it and tries once more; it asks for
+  `offline_access` when the server offers it, so a refresh token comes back; if a tool needs more permissions, the chat
+  says which ("needs additional permissions (scope: …)") and the connector shows Sign in again.
+- **Finding the sign-in**: the server's own pointer in its 401 answer (`WWW-Authenticate`) is followed first.
+- **Scopes** (added the same day, you approved it): a Scopes field under Advanced, in both Add pop-ups (local and web
+  connectors). When it's filled, only those permissions are asked for at sign-in (plus `offline_access` when offered). If a
+  tool later needs one that isn't in the list, the message says to add it and sign in again. Claude Code's `mcp add` has no
+  flag for this, so `/mcp add` has none either.
+- **Paste the address**: signing in now opens a small pop-up. If the browser shows a connection error after you sign in,
+  paste the address from its address bar there and the sign-in finishes.
+- Not tested live yet (needs the desktop app with a real server). Tests: `coder/test/loauth-1215.test.mjs` (fake sign-in
+  server and MCP server, and the page in Chromium). Screenshots: `docs/screens/loauth-1215-add-advanced-light.png`,
+  `docs/screens/loauth-1215-paste-light.png`, `docs/screens/loauth-1215-web-scopes-light.png`.
+
+## 2026-12-15: Discover has the new connectors, one card per company, with logos
+
+You said "add the 282, make sure they have their logos" and that Cloudflare should be one connector, not three. Discover
+(Plugins, Connectors) now lists every server from the list, by company:
+
+- **One card per company.** Cloudflare is one card. Its main part is Cloudflare's server for the whole Cloudflare API
+  (workers, DNS, storage, zones, security and more), which is ticked when you press Connect; the other 15 Cloudflare
+  servers (Logs, Builds, Radar, Docs …) are there to tick too. Cloudinary, Vanta (US, EU, Australia), Amplitude (US, EU),
+  Plaid, Parallel and Pipeboard's ad servers work the same way. Each part you tick is its own connector with its own sign-in.
+- **Logos for nearly all.** 111 companies use Simple Icons' logo, 144 their own site icon (saved once into the app, never
+  loaded from their sites). Only Leonardo.Ai shows a letter: its site blocks downloads. All logos together are about 590 KB.
+  Your added connectors also show the logo when their address is a catalog one.
+- **Search and groups.** A search box (name, group, what it does) and group buttons with counts.
+- **Before adding, each server was tried again** with Coder's own sign-in code. All 283 still asked to sign in, but 33
+  refused to register Go Farther as an app: 24 only accept apps that sign in on the computer itself (Square, Intercom,
+  Dropbox, Plane, Buffer, CircleCI …), and 9 let no new app register (Figma, Salesforce, Gong, ZoomInfo, Salesloft, Sprout
+  Social, PitchBook, LSEG, Harness). They show under "Coming later" with the reason, so 250 servers from 222 companies can
+  be connected now.
+- **A server that lists its tools before sign-in** (Convex, Clerk, Context7 and a few more) connects at once; when one of
+  its tools needs a sign-in, it shows "Needs sign-in", and Sign in now opens the sign-in (before, it would never have).
+
+The list is in `coder/src/coder-catalog.mjs`. Tests: `coder/test/catalog-1215.test.mjs`.
+
 ## 2026-12-15: Connector fixes (six of the gaps, plus pictures)
 
 Six connector fixes you approved, each matching how Claude Code does it. Built and tested here; not deployed yet.

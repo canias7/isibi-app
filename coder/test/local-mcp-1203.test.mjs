@@ -74,7 +74,7 @@ test("MW5: permission rules name MCP tools without regard to case", () => {
   assert.equal(parseRule("mcp__My*").tool, "mcp__my*");
 });
 
-test("MW6: plugin.json's own component paths add to the default folders, inside the plugin only", () => {
+test("MW6: plugin.json's own component paths, inside the plugin only; commands and agents replace their default folders (Claude Code's rule, 2026-12-15)", () => {
   const root = mkdtempSync(join(tmpdir(), "mw6-"));
   try {
     mkdirSync(join(root, ".claude-plugin")); mkdirSync(join(root, "extra-cmds")); mkdirSync(join(root, "more", "s1"), { recursive: true }); mkdirSync(join(root, "commands"));
@@ -86,7 +86,9 @@ test("MW6: plugin.json's own component paths add to the default folders, inside 
     writeFileSync(join(root, "h.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "true" }] }] } }));
     writeFileSync(join(root, "servers.json"), JSON.stringify({ mcpServers: { s: { command: "node" } } }));
     const p = P.readPlugin(root, "pp@m", root);
-    assert.deepEqual(p.skills.map((s) => s.name).sort(), ["pp:one", "pp:s1", "pp:two"]);
+    assert.deepEqual(p.skills.map((s) => s.name).sort(), ["pp:s1", "pp:two"]);
+    assert.ok(p.issues.includes("Default commands/ folder is ignored because the manifest sets \"commands\""), p.issues.join("|"));
+    assert.ok(p.issues.includes("commands path escapes plugin directory: ../outside.md"), p.issues.join("|"));
     assert.deepEqual(p.agents.map((a) => a.file), ["a1.md"]);
     assert.ok(p.hooks.Stop.length === 1);
     assert.ok(p.servers.s);
