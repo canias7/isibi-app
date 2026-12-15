@@ -231,6 +231,10 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Hooks are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.
 
+- Safety hook scripts in Auto. When one of your hooks that runs before a tool (PreToolUse) or before a question (PermissionRequest) runs a script, such as scripts/guard.sh, Auto's safety check looks at any change to that script first: a Write, an Edit, or a command that writes it (in bash or PowerShell). If the check says no, the change is not made. This is on by default; turn it off on the Permissions page, under Auto, "Check edits to safety hook scripts in Auto", and such a change follows your Permissions page like any other file. Only your own setting counts: a project's files can't turn it off.
+
+- A hook whose pattern (its matcher) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.
+
 ### Where commands run
 
 - On your own computer, in the chat's folder, through the desktop app: with your own tools, your shell and your git.

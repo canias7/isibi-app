@@ -100,6 +100,7 @@ const bridge = (o) => `(() => { window.__calls = []; const O = ${JSON.stringify(
         if (typeof b.enabled === 'boolean') cfg.enabled = b.enabled;
         if (typeof b.autoAllow === 'boolean') cfg.autoAllow = b.autoAllow;
         if (typeof b.allowUnsandboxed === 'boolean' && !O.userStrict) cfg.allowUnsandboxed = b.allowUnsandboxed;
+        if (b.credPreset === 'none' || b.credPreset === 'standard') { cfg.credPreset = b.credPreset; cfg.credHidden = b.credPreset === 'none' ? [] : ((O.cfg && O.cfg.credHidden) || []); cfg.credOpen = b.credPreset === 'none' ? [] : ((O.cfg && O.cfg.credOpen) || []); }
         if (Array.isArray(b.allowedDomains)) cfg.allowedDomains = [...new Set([...(O.fixedSites || []), ...b.allowedDomains])];
         return { status: 200, body: { ok: true } }; }
       if (path === '/sandbox/test') { if (O.testAsNotes) { for (const l of ${JSON.stringify(TEST_LINES)}) push({ type: 'note', text: l }); return { status: 200, body: { ok: true } }; } return { status: 200, body: { ok: true, lines: ${JSON.stringify(TEST_LINES)} } }; }
@@ -135,7 +136,9 @@ async function site(browser, o = {}) {
         "GET /api/coder/projects": { projects: [{ id: "local-shop1", title: "Fix the cart", repo: "", where: "local", computer: "Ana’s MacBook", computerId: CID, at: Date.now() }, ...(o.web ? [{ id: "cloud1", title: "An older chat", repo: "ana/shop", at: Date.now() - 5000 }] : [])] },
         "GET /api/coder/projects/cloud1": { project: { id: "cloud1", name: "shop", repo: "ana/shop", title: "An older chat", base: "main", branch: "coder/older", mode: "default", turn: 1, at: Date.now(), status: "idle" }, events: [{ type: "user", text: "Hello" }, { type: "done", text: "Hi." }], messages: [], queue: [] },
         ["GET " + P]: { project: meta, events: [{ type: "user", text: "Fix the cart" }, { type: "done", text: "Fixed the cart total in cart.js." }], messages: [{ role: "user", content: "Fix the cart" }, { role: "assistant", content: "Fixed." }], queue: [] },
-        "GET /api/coder/settings": { prefs: {} },
+        "GET /api/coder/settings": { prefs: o.prefs || {} },
+        // (A save answers with what was saved, as the Worker does: the Permissions page's Auto switch, 2026-12-15.)
+        "POST /api/coder/settings": { prefs: { ...(o.prefs || {}), ...((() => { try { return JSON.parse(req.postData() || "{}").prefs; } catch { return {}; } })() || {}) } },
         "GET /api/coder/connectors": { connectors: [] },
       };
       return j(API[m + " " + u.pathname] || {});
@@ -530,6 +533,61 @@ test("SP8 dark mode: the panel, the mark, the cards, the step's marks and the se
     if (SHOTS) {
       s = await site(browser, { dark: true, platform: "win32" }); await openPanel(s.p); await s.shot("05-panel-windows"); await s.close();
       s = await site(browser, { dark: true, platform: "linux", cfg: { enabled: true }, check: { ok: false, kind: null, why: "bubblewrap (bwrap) is not installed", deps: [{ name: "bubblewrap", found: false, needed: true }, { name: "socat", found: true, needed: true }] } }); await openPanel(s.p); await s.shot("06-panel-cannot-start"); await s.close();
+    }
+  } finally { await browser.close(); }
+});
+
+// ── THE SAFETY FOLLOW-UPS (the owner, 2026-12-15) ───────────────────────────────────────────────────────────────────────
+const CRED = ["/Users/ana/.ssh", "/Users/ana/.aws", "/Users/ana/.config/gcloud", "/Users/ana/.azure", "/Users/ana/.okta", "/Users/ana/.vault-token", "/Users/ana/.terraform.d/credentials.tfrc.json", "/Users/ana/.terraformrc", "/Users/ana/.gnupg"];
+test("SP-cred the Config tab lists the credential locations hidden by default, each marked default; the switch saves the preset", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const cfg = { enabled: true, denyRead: ["/Users/ana/secrets"], credPreset: "standard", credHidden: CRED, credOpen: ["/Users/ana/.ssh/known_hosts", "/Users/ana/.ssh/allowed_signers", "/Users/ana/.ssh/id_ed25519.pub"] };
+    for (const dark of [false, true]) {
+      const { p, errors, shot, close } = await site(browser, { cfg, dark });
+      await openPanel(p);
+      await tab(p, "config");
+      const rows = await until(p, () => { const l = document.querySelector('.cd-sbx [data-sbx-list="hidden-from-commands"]'); return l ? [...l.querySelectorAll("li")].map((x) => x.textContent.trim()) : false; });
+      assert.deepEqual(rows, ["/Users/ana/secrets", ...CRED.map((x) => x + " default")]);
+      assert.match(await panelText(p), /Still readable in ~\/\.ssh: public keys/);
+      assert.equal(await p.evaluate(() => document.querySelector("#cdSbxCred").checked), true);
+      await p.$eval(".cd-sbx [data-sbx-list=\"hidden-from-commands\"] li:nth-child(4)", (x) => x.scrollIntoView({ block: "start" }));
+      await shot("15-hidden-credentials");
+      if (dark) { assert.deepEqual(errors, []); await close(); continue; }
+      await p.click("#cdSbxCred");
+      await p.waitForFunction(() => /Saved: common credential folders readable by commands/.test((document.querySelector(".cd-sbx-saved") || {}).textContent || ""));
+      assert.equal((await calls(p, "POST", "/sandbox")).at(-1).credPreset, "none");
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.cd-sbx [data-sbx-list="hidden-from-commands"] li')].map((x) => x.textContent.trim())), ["/Users/ana/secrets"]);
+      assert.equal(await p.evaluate(() => document.querySelector("#cdSbxCred").checked), false);
+      await shot("16-hidden-credentials-off");
+      await p.click("#cdSbxCred");
+      await p.waitForFunction(() => /Saved: common credential folders hidden from commands/.test((document.querySelector(".cd-sbx-saved") || {}).textContent || ""));
+      assert.equal((await calls(p, "POST", "/sandbox")).at(-1).credPreset, "standard");
+      assert.deepEqual(errors, []);
+      await close();
+    }
+  } finally { await browser.close(); }
+});
+
+test("SP-hookcheck the Permissions page's Auto switch: on by default, a click saves it off", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const dark of [false, true]) {
+      const { p, errors, shot, close } = await site(browser, { dark });
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
+      assert.equal(await until(p, () => { const x = document.querySelector("#cdTlHookCheck"); return x ? String(x.checked) : false; }), "true");
+      await p.$eval(".cd-tl-hookcheck", (x) => x.scrollIntoView({ block: "center" }));
+      await shot("17-permissions-hook-scripts");
+      if (!dark) {
+        const posted = p.waitForRequest((r) => r.url().endsWith("/api/coder/settings") && r.method() === "POST");
+        await p.click("#cdTlHookCheck");
+        assert.deepEqual(JSON.parse((await posted).postData()), { prefs: { hookScriptCheck: false } });
+        await p.waitForFunction(() => /Check edits to safety hook scripts in Auto, Off/.test((document.querySelector(".cd-tl-saved") || {}).textContent || ""));
+        assert.equal(await p.evaluate(() => document.querySelector("#cdTlHookCheck").checked), false);
+        await shot("18-permissions-hook-scripts-off");
+      }
+      assert.deepEqual(errors, []);
+      await close();
     }
   } finally { await browser.close(); }
 });

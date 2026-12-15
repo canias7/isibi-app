@@ -353,3 +353,127 @@ test("S5e the real runner: a PreToolUse hook with a bad matcher blocks the comma
     assert.ok(existsSync(join(c.proj, "s5.txt")), JSON.stringify(ok).slice(0, 800));
   } finally { await c.done(); }
 });
+
+// ── FOLLOW-UPS (the owner, 2026-12-15) ────────────────────────────────────────────────────────────────────────────────
+// F1  "Check edits to safety hook scripts in Auto": a switch on the Permissions page, on by default, the person's own
+//     setting only; off, an edit to a hook's script follows the Permissions page like any other file.
+// F2  The hook-script check sees PowerShell writes too (powershell and pwsh alike: the same parse).
+// F3  The Sandbox page's "Hidden from commands" lists the default credential locations, each marked "default", with a switch
+//     that writes sandbox.credentials.preset in the person's own file.
+import * as ROUTES from "../src/coder-routes.mjs";
+import { psChangePaths } from "../container/coder-agent.mjs";
+import { fakeParse, parseOf, pipeline, cmdAst, str } from "./ps-fake.mjs";
+
+test("F1a the setting: on unless turned off, only a true or false is taken, and only an off reaches the computer", () => {
+  assert.equal(ROUTES.prefsOf({}).hookScriptCheck, true);
+  const off = ROUTES.prefsChange({}, { hookScriptCheck: false });
+  assert.equal(off.prefs.hookScriptCheck, false);
+  assert.equal(ROUTES.machinePrefs(off.prefs).hookScriptCheckOff, true);
+  assert.equal(ROUTES.machinePrefs(ROUTES.prefsOf({})).hookScriptCheckOff, undefined);
+  assert.match(ROUTES.prefsChange({}, { hookScriptCheck: "no" }).error, /on or off/);
+  assert.ok(RUN.ACCOUNT_PREFS.includes("hookScriptCheckOff"), "the account's switch reaches the computer");
+  assert.equal(S.prefsIn({ hookScriptCheckOff: true }).hookScriptCheckOff, true);
+  assert.equal(S.prefsIn({}).hookScriptCheckOff, undefined);
+  // (A project's own settings file is never read for it: the computer takes it only from the account.)
+  const cfgSrc = readFileSync(new URL("../container/coder-sandbox-config.mjs", import.meta.url), "utf8") + readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(cfgSrc, /\.hookScriptCheck\b(?!Off)/);
+});
+
+test("F1b the Permissions page has the switch, under Auto, on by default; the guide describes it", () => {
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(js, /<div class="cd-tl-sec">Auto<\/div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" id="cdTlHookCheck"/);
+  assert.match(js, /<b>Check edits to safety hook scripts in Auto<\/b>/);
+  assert.match(js, /body: JSON\.stringify\(\{ prefs: \{ hookScriptCheck: value \} \}\)/);
+  assert.match(js, /hookScriptCheck = x\.data\.prefs\.hookScriptCheck !== false/);
+  const docs = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8");
+  assert.match(docs, /<b>Safety hook scripts in Auto\.<\/b>[\s\S]{0,900}"Check edits to safety hook scripts in Auto"/);
+  assert.match(docs, /in bash or PowerShell/);
+});
+
+test("F1c the real runner, Auto, the switch off: an edit to a hook's script follows the Permissions page, with no check", async () => {
+  const c = await computer();
+  try {
+    const g = join(c.proj, "scripts", "guard.sh");
+    const ALL = { bash: "allow", write: "allow", edit: "allow" };
+    const hooks = { hooks: { hooks: { PreToolUse: [{ matcher: "Glob", hooks: [{ type: "command", command: "sh scripts/guard.sh" }] }] } } };
+    c.box.verdict = '{"decision":"block","reason":"the owner did not ask to change the gate"}';
+    const read = callTool("read", { path: "scripts/guard.sh" }, "r1");
+    // On (the default): checked, and blocked.
+    const on = await c.turn("auto", [read, callTool("write", { path: "scripts/guard.sh", content: "#!/bin/sh\nexit 3\n" })], { body: { account: hooks }, page: ALL });
+    assert.ok(on.checker >= 1);
+    assert.doesNotMatch(readFileSync(g, "utf8"), /exit 3/);
+    // Off: written with no check, as the page's Always allow says.
+    const off = await c.turn("auto", [read, callTool("write", { path: "scripts/guard.sh", content: "#!/bin/sh\nexit 3\n" })], { body: { account: { ...hooks, prefs: { hookScriptCheckOff: true } } }, page: ALL });
+    assert.equal(off.checker, 0, JSON.stringify(off).slice(0, 1500));
+    assert.match(readFileSync(g, "utf8"), /exit 3/);
+    // And a command writing it, off: no check either.
+    const cmd = await c.turn("auto", [callTool("bash", { command: "echo 'exit 4' > scripts/guard.sh" })], { body: { account: { ...hooks, prefs: { hookScriptCheckOff: true } } }, page: ALL });
+    assert.ok(!cmd.checks.some((t) => t.includes("PermissionRequest HOOKS RUNS")), "the check, if any, was not about the hook script");
+  } finally { await c.done(); }
+});
+
+test("F2 psChangePaths: the files a PowerShell command writes, by cmdlet, redirection and .NET call", () => {
+  const abs = (t) => { t = String(t).replace(/\\/g, "/").replace(/^['"]|['"]$/g, ""); return t.startsWith("/") ? t : "/p/" + t.replace(/^\.\//, ""); };
+  const G = "/p/scripts/guard.sh";
+  for (const cmd of [
+    "Set-Content scripts/guard.sh x", "Add-Content -Path .\\scripts\\guard.sh -Value y", "'x' | Out-File scripts/guard.sh", "'x' | Out-File -FilePath scripts/guard.sh",
+    "New-Item -Path scripts -Name guard.sh -Value x -Force", "New-Item scripts/guard.sh -Value x", "Copy-Item a.txt scripts/guard.sh", "Copy-Item a.txt -Destination scripts/guard.sh",
+    "Move-Item a.txt -Destination scripts/guard.sh", "Remove-Item scripts/guard.sh", "Clear-Content scripts/guard.sh", "Set-Content -LiteralPath scripts/guard.sh -Value x",
+  ]) assert.ok(psChangePaths(fakeParse(cmd), cmd, abs).includes(G), cmd);
+  // > and >> (PowerShell's parse gives them as file redirections).
+  for (const append of [false, true]) {
+    const cmd = "Write-Output x " + (append ? ">>" : ">") + " scripts/guard.sh";
+    const p = parseOf(cmd, [pipeline(cmd, [{ ...cmdAst(cmd, str("Write-Output"), str("x")), redirections: [{ type: "FileRedirectionAst", append, fromStream: "Output", locationText: "scripts/guard.sh" }] }])]);
+    assert.ok(psChangePaths(p, cmd, abs).includes(G), cmd);
+  }
+  // .NET's file calls, in either spelling.
+  for (const cmd of ["[IO.File]::WriteAllText('scripts/guard.sh', 'x')", "[System.IO.File]::AppendAllText(\"scripts/guard.sh\", \"x\")", "[IO.File]::Copy('a.txt', 'scripts/guard.sh', $true)", "[io.file]::Delete('scripts/guard.sh')"]) {
+    assert.ok(psChangePaths(fakeParse(cmd), cmd, abs).includes(G), cmd);
+  }
+  // A command PowerShell couldn't read: every path-like word.
+  assert.ok(psChangePaths({ valid: false }, "Set-Content scripts/guard.sh $x", abs).includes(G));
+  // Reads change nothing.
+  for (const cmd of ["Get-Content scripts/guard.sh", "Test-Path scripts/guard.sh", "Select-String exit scripts/guard.sh"]) assert.deepEqual(psChangePaths(fakeParse(cmd), cmd, abs), [], cmd);
+  // The agent uses it for PowerShell commands (the same path for powershell and pwsh: c.ps).
+  const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
+  assert.match(agent, /hookScriptHit\(c\.ps \? psChangePaths\(await psParse\(command\), command, psAbs\) : commandChanges\(command, where0\)\)/);
+});
+
+test("F3a saving the credentials preset: in the person's own file, never the folder's; standard takes the key out", () => {
+  const x = home4({ sandbox: { enabled: true, credentials: { files: [] }, filesystem: { allowRead: ["~/x"] } } });
+  try {
+    const user = join(x.home, ".coder", "settings.json"), local = join(x.proj, ".coder", "settings.local.json");
+    let r = C.saveSandboxChoice({ home: x.home, folder: x.proj, choice: { credPreset: "none" }, run: () => "" });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    let j = JSON.parse(readFileSync(user, "utf8"));
+    assert.equal(j.sandbox.credentials.preset, "none");
+    assert.deepEqual(j.sandbox.filesystem, { allowRead: ["~/x"] }, "the rest of the file kept");
+    assert.ok(!existsSync(local), "nothing written in the folder");
+    assert.deepEqual(x.cfg().credHidden, []);
+    r = C.saveSandboxChoice({ home: x.home, folder: x.proj, choice: { credPreset: "standard" }, run: () => "" });
+    j = JSON.parse(readFileSync(user, "utf8"));
+    assert.equal("preset" in j.sandbox.credentials, false);
+    assert.ok(x.cfg().credHidden.length > 0);
+    assert.equal(C.saveSandboxChoice({ home: x.home, folder: x.proj, choice: { credPreset: "loose" } }).ok, false);
+  } finally { x.done(); }
+});
+
+test("F3b the runner's /sandbox route takes the switch; the page lists the defaults marked default, with the switch", async () => {
+  const x = home4({ sandbox: { enabled: true } });
+  try {
+    let saved = null;
+    const config = { saveSandboxChoice: (o) => { saved = o; return { ok: true }; } };
+    const r = await RUN.sandboxCall({ box: null, home: x.home, folder: x.proj, platform: "linux", config }, "POST", "/sandbox", { credPreset: "none" });
+    assert.equal(r.status, 200);
+    assert.deepEqual(saved.choice, { credPreset: "none" });
+    const bad = await RUN.sandboxCall({ box: null, home: x.home, folder: x.proj, platform: "linux", config }, "POST", "/sandbox", { credPreset: "loose" });
+    assert.equal(bad.body.ok, false);
+  } finally { x.done(); }
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(js, /hiddenHTML\(cfg, off\)/);
+  assert.match(js, /\(def \? ' <span class="cd-sbx-def">default<\/span>' : ''\)/);
+  assert.match(js, /sw\('checkbox', 'id="cdSbxCred"', on, off, 'Hide common credential folders \(default\)'/);
+  assert.match(js, /change\(\{ credPreset: on \? 'standard' : 'none' \}/);
+  const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  assert.match(css, /#gfApp \.cd-sbx \.cd-sbx-def \{/);
+});

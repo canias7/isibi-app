@@ -617,7 +617,46 @@ export const CANT_CHANGE = "Sandbox settings can't be changed here. Higher-prior
  * `choice`: { enabled?, autoAllow?, allowUnsandboxed? } (true or false each), and allowedDomains? (the whole list of allowed
  * sites this file is to hold). → { ok: true, file, gitignore } or { ok: false, said } with the file left as it was.
  */
+/**
+ * SAVES sandbox.credentials.preset IN THE PERSON'S OWN FILE (~/.coder/settings.json): "none" leaves the common credential
+ * locations readable; "standard", the default, is saved by taking the key out (an emptied `credentials` block goes with it).
+ */
+export function saveCredPreset({ home = homedir(), preset } = {}) {
+  if (preset !== "standard" && preset !== "none") return { ok: false, said: "Sandbox settings not changed: the credentials preset is \"standard\" or \"none\"." };
+  const file = join(String(home), ".coder", "settings.json");
+  const no = (why) => ({ ok: false, said: "Sandbox settings not changed: " + file + " couldn't be updated (" + why + ")." });
+  const was = readSettings(file);
+  if (was.error) return no("Invalid JSON syntax in settings file: " + was.error);
+  const j = isObj(was.json) ? was.json : {};
+  if (j.sandbox !== undefined && !isObj(j.sandbox)) return no("\"sandbox\" is not a block of settings");
+  const sb = { ...(j.sandbox || {}) };
+  if (sb.credentials !== undefined && !isObj(sb.credentials)) return no("\"sandbox.credentials\" is not a block of settings");
+  const cr = { ...(sb.credentials || {}) };
+  if (preset === "none") cr.preset = "none"; else delete cr.preset;
+  if (Object.keys(cr).length) sb.credentials = cr; else delete sb.credentials;
+  const out = { ...j }; if (Object.keys(sb).length) out.sandbox = sb; else delete out.sandbox;
+  const tmpFile = file + ".coder-" + process.pid + "-" + Date.now() + ".tmp";
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    try { accessSync(file, constants.W_OK); } catch (e) { if (e && e.code !== "ENOENT") throw e; }
+    writeFileSync(tmpFile, JSON.stringify(out, null, 2) + "\n");
+    renameSync(tmpFile, file);
+  } catch (e) {
+    try { unlinkSync(tmpFile); } catch { /* none was made */ }
+    return no(String((e && e.code) || (e && e.message) || e).slice(0, 80));
+  }
+  return { ok: true, file };
+}
 export function saveSandboxChoice({ folder, home = homedir(), choice, env = process.env, run = execFileSync } = {}) {
+  // (THE COMMON CREDENTIAL LOCATIONS, hidden or not: sandbox.credentials.preset, which counts only from the person's own
+  // file, so it is saved there, never in the folder's. Safety item 4 of 2026-12-15, the owner's follow-up.)
+  if (isObj(choice) && choice.credPreset !== undefined) {
+    const r = saveCredPreset({ home, preset: choice.credPreset });
+    if (!r.ok) return r;
+    const rest = { ...choice }; delete rest.credPreset;
+    if (!Object.keys(rest).length) return r;
+    choice = rest;
+  }
   const file = join(resolve(String(folder || ".")), ".coder", "settings.local.json");
   const no = (why, fix) => ({ ok: false, said: "Sandbox settings not changed: " + file + " couldn't be updated (" + why + "). " + fix });
   if (!isObj(choice)) return { ok: false, said: "Sandbox settings not changed: nothing to save." };

@@ -103,6 +103,7 @@ export async function sandboxCall({ box = null, home = "", folder = "", platform
   const b = body && typeof body === "object" && !Array.isArray(body) ? body : {};
   const choice = {};
   for (const k of ["enabled", "autoAllow", "allowUnsandboxed"]) if (typeof b[k] === "boolean") choice[k] = b[k];
+  if (b.credPreset === "standard" || b.credPreset === "none") choice.credPreset = b.credPreset;
   if (Array.isArray(b.allowedDomains)) choice.allowedDomains = [...new Set(b.allowedDomains.filter((d) => typeof d === "string" && d.trim() && d.length <= 255).map((d) => d.trim().toLowerCase()))].slice(0, 200);
   if (!Object.keys(choice).length) return { status: 200, body: { ok: false, said: "Sandbox settings not changed: nothing to change was sent." } };
   // (A SAVED ENVIRONMENT'S NETWORK ACCESS, Limited or None, 2026-12-14: the sandbox can't be turned off, nor its sites changed,
@@ -339,7 +340,7 @@ export function withUserRules(rules, settings) {
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
 // (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "chatSendMax"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
