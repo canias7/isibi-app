@@ -3520,7 +3520,8 @@
     S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
-    if (!GLOOPY) { await splitTake(id); if (seq !== S.openSeq) return; }
+    // (Only when split view is on: a single chat opens exactly as before.)
+    if (!GLOOPY && splitPeer()) { await splitTake(id); if (seq !== S.openSeq) return; }
     const r = await call('/projects/' + encodeURIComponent(id));
     // (Another chat was clicked meanwhile: this late answer is dropped, so a quick switch never shows the chat clicked before.
     // The frontend audit of 2026-11-24.)
