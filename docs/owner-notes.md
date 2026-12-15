@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Questions with several answers use round circles, like the single-answer card
+
+You sent the single-answer card and said "bro like this". So a question where you can pick more than one answer now
+looks the same as one where you pick one: round circles that fill with a dark dot when picked, no square tick boxes, no
+switches. You can still pick several answers, and clicking a picked one un-picks it. Everything else stays: "Choose any",
+Add notes, Other with its box, Skip and Submit, the keyboard. Done on all three: Coder's own question card, the same card
+on Remote Control (its single-answer circles are now dark too, so both kinds match) and a connector's question. Dark mode
+matches as well. On the branch `helper-qround-1215`; not deployed, not merged. Screenshots: the card with two answers
+picked, next to a single-answer card. Tests: `coder/test/qcard-1211.test.mjs` (QC4) and
+`coder/test/switches-1215.test.mjs` (SW1b).
+
 ## 2026-12-15: Question cards have tick boxes again
 
 You said "the questions dont need switches lol, it was for the settings". So a question where you can pick more than one

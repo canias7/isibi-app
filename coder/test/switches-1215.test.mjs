@@ -134,8 +134,9 @@ const shot = async (p, n, el) => { if (!SHOT) return; mkdirSync(SHOT, { recursiv
 // ── The rule in the code: every checkbox written into the page is a switch, or one of the named tick boxes. ──
 // The tick boxes kept on purpose (2026-12-15): paused Gloopy's Vault confirmations, and the question cards. A connector's
 // parts, imports and the feedback report's "Add the conversation" became switches the same day (owner: "on and off switch
-// better"). The question cards went back to tick boxes the same day (owner: "the questions dont need switches lol, it was for
-// the settings"): the answers you pick in a question are choices, not settings.
+// better"). The question cards went back to checkboxes the same day (owner: "the questions dont need switches lol, it was for
+// the settings"): the answers you pick in a question are choices, not settings. Since the same afternoon they are drawn as
+// round markers like the single-answer card (owner: "bro like this"), still checkboxes underneath (SW1b).
 const TICK_BOXES = [
   [/id="cdSignSave"/, "Gloopy's sign-in card: save this sign-in to the Vault, a one-off confirmation (paused)"],
   [/id="cdPaySave"/, "Gloopy's payment card: save this card to the Vault, a one-off confirmation (paused)"],
@@ -165,9 +166,9 @@ test("SW1 code: every checkbox on the page is a switch (class cd-switch or a swi
   assert.ok(switches >= 30, "the switches are found (" + switches + ")");
 });
 
-test("SW1b code: the question cards keep tick boxes for several answers (owner, 2026-12-15: \"the questions dont need switches\")", () => {
+test("SW1b code: the question cards keep checkboxes for several answers, drawn as round markers like the single-answer card (owner, 2026-12-15: \"the questions dont need switches\", \"bro like this\")", () => {
   const js = readFileSync(PUB + "coder.js", "utf8");
-  // Coder's own card: radios for one answer, plain tick boxes for several.
+  // Coder's own card: radios for one answer, checkboxes for several (a multi-select for screen readers).
   assert.match(js, /const kind = q\.multi \? 'checkbox' : 'radio', name = 'cdq' \+ i \+ '-' \+ k;/);
   assert.match(js, /'<label class="cd-ask-row"><input type="' \+ kind \+ '" name="' \+ name \+ '"/);
   assert.match(js, /'<label class="cd-ask-row cd-ask-other"><input type="' \+ kind \+ '" name="' \+ name \+ '"/);
@@ -181,6 +182,12 @@ test("SW1b code: the question cards keep tick boxes for several answers (owner, 
   assert.doesNotMatch(js, /cd-el-pick"><input type="checkbox" class="cd-switch"/);
   const css = readFileSync(PUB + "coder.css", "utf8");
   assert.doesNotMatch(css, /\.cd-ask-row > input\.cd-switch|\.cd-rcv-opt > input\.cd-switch/);
+  // Drawn as the radio's round marker, not a square tick box: on all three cards, in light and dark.
+  assert.match(css, /#gfApp \.cd-ask-row > input\[type="checkbox"\], :is\(#gfApp, body\) \.cd-rcv-opt > input\[type="checkbox"\], #gfApp \.cd-el-pick > input\[type="checkbox"\] \{ -webkit-appearance: none; appearance: none; box-sizing: border-box; border-radius: 50%; border: 1px solid #767676; background: #fff;/);
+  assert.match(css, /#gfApp \.cd-ask-row > input\[type="checkbox"\] \{ width: 17px; height: 17px;/, "the single-answer card's size");
+  assert.match(css, /:checked \{ border-color: #1f1e1d; background: #1f1e1d; box-shadow: inset 0 0 0 2\.5px #fff; \}/, "picked: a dark ring and a dark dot");
+  assert.match(css, /@media \(--gf-dark\) \{\n  #gfApp \.cd-ask-row > input\[type="checkbox"\][^\n]*\{ border-color: #818181; background: #3b3b3b; \}/, "dark: like the browser's dark radio");
+  assert.match(readFileSync(PUB + "coder-dark.css", "utf8"), /\.cd-ask-row > input\[type="checkbox"\]:checked[^\n]*\{ border-color: #ecebeb; background: #ecebeb; box-shadow: inset 0 0 0 2\.5px #3b3b3b; \}/);
 });
 
 test("SW2 code: the settings' on/off rows use the shared switch: the Permissions page's Check every Always allow command, the Sandbox page, Settings General, voice, Remote Control, connectors, plugins and the share box", () => {

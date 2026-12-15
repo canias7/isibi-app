@@ -2333,7 +2333,8 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   // (Picks by the options' places since 2026-11-14, so an option with an empty label shifts none: test/askuser.test.mjs.)
   assert.match(ui, /S\.ask = \{ chat: chatId, at: i, qs, answers: qs\.map\(\(\) => \(\{ picked: \[\], other: '', notes: '' \}\)\) \}/, "nothing starts chosen (owner, 2026-12-07), and the choices are kept across redraws");
-  // (Several answers are tick boxes, not switches: owner, 2026-12-15, "the questions dont need switches"; test/switches-1215.test.mjs SW1b.)
+  // (Several answers are checkboxes, not switches, drawn as round markers like one answer's radios: owner, 2026-12-15, "the
+  // questions dont need switches", "bro like this"; test/switches-1215.test.mjs SW1b, test/qcard-1211.test.mjs QC4.)
   assert.match(ui, /<input type="' \+ kind \+ '" name="' \+ name \+ '" value="' \+ n \+ '"/);
   assert.match(ui, /<b>' \+ esc\(o\.label\) \+ '<\/b>' \+ \(o\.description \? '<small>' \+ esc\(o\.description\) \+ '<\/small>' : ''\)/);
   assert.match(ui, /<b>Other<\/b>' \+ \(live \? '<span class="cd-ask-box"><textarea class="cd-ask-in" rows="1" placeholder="Type your own answer"/); // (its own box with a count: qcard-1211)

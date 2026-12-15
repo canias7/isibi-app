@@ -3082,10 +3082,13 @@ Built the way Claude Code does them, with Coder's names.
   registers on the fly as before. A connector's own `oauth.clientId` still wins.
 - *The last tick boxes are switches* (2026-12-15): connector parts, imports
   and feedback's "include this conversation". Tick boxes stay on the sign-in
-  and payment pop-ups' "save" boxes and on the question cards with several
-  answers (Coder's card, the connector question card and Remote Control's):
-  the owner, the same day, "the questions dont need switches lol, it was for
-  the settings" (`test/switches-1215.test.mjs` SW1b, `test/qcard-1211.test.mjs` QC4).
+  and payment pop-ups' "save" boxes. The question cards with several answers
+  (Coder's card, the connector question card and Remote Control's) are not
+  switches either (the owner, the same day, "the questions dont need switches
+  lol, it was for the settings"): they keep checkboxes underneath but draw
+  them as the single-answer card's round marker, a dark dot when picked
+  (owner, 2026-12-15, "bro like this"; `test/switches-1215.test.mjs` SW1b,
+  `test/qcard-1211.test.mjs` QC4).
 - *Normal/Verbose is remembered* (2026-12-15): Ctrl+O's view is one choice for
   every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it).
 

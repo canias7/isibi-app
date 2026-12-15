@@ -88,7 +88,7 @@ test("CD198 the card: each question with its header chip and its choices (the re
   // THE CARD'S PARTS.
   assert.match(ui, /'<div class="cd-ask-one" data-q="' \+ k \+ '"><div class="cd-ask-q">' \+ \(q\.header \? '<span class="cd-ask-h">' \+ esc\(q\.header\) \+ '<\/span>' : ''\)/);
   assert.match(ui, /\(q\.multi \? '<span class="cd-ask-multi">Choose any<\/span>' : ''\)/);
-  assert.match(ui, /const kind = q\.multi \? 'checkbox' : 'radio', name = 'cdq' \+ i \+ '-' \+ k;/, "each question its own group of choices (several answers: tick boxes, owner 2026-12-15: \"the questions dont need switches\")");
+  assert.match(ui, /const kind = q\.multi \? 'checkbox' : 'radio', name = 'cdq' \+ i \+ '-' \+ k;/, "each question its own group of choices (several answers: checkboxes drawn as round markers, owner 2026-12-15: \"the questions dont need switches\", \"bro like this\")");
   assert.match(ui, /send\(many \? 'I skipped your questions\. Decide for yourself and go on\.' : 'I skipped your question\. Decide for yourself and go on\.'\)/);
   assert.match(ui, /const askOf = \(el\) => \{ const one = el\.closest\('\.cd-ask-one'\); return S\.ask && one \? S\.ask\.answers\[Number\(one\.dataset\.q\)\] : null; \};/);
   const css = readFileSync(HERE("public/coder.css"), "utf8");

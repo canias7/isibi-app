@@ -20,8 +20,9 @@ deleted (the old file is in git history).
 - Always show UI changes as screenshots in the chat. The owner directs the
   design: don't restyle beyond what's asked. Offer options as screenshots.
 - On/off settings are switches, never tick boxes (2026-12-15). Tick boxes only for picking items from a list
-  or a one-off confirmation. Question cards keep tick boxes for their answers (2026-12-15, "the questions dont need
-  switches lol, it was for the settings").
+  or a one-off confirmation. Question cards are not switches (2026-12-15, "the questions dont need switches lol, it was
+  for the settings"); a question with several answers uses round markers like the single-answer card, a dark dot when
+  picked (owner, 2026-12-15, "bro like this").
 - Never write GitHub's skip-CI marker anywhere.
 - Every change ships with tests, an owner-notes entry and a push.
 - **Test everything in the browser (2026-11-08, "we need to test everything in

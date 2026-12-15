@@ -107,31 +107,70 @@ test("QC2 in the browser: Add notes only under the picked option, it moves, grow
   } finally { await browser.close(); }
 });
 
-// TICK BOXES ON A QUESTION WITH SEVERAL ANSWERS (owner, 2026-12-15: "the questions dont need switches lol, it was for the
-// settings"): the answers you pick are choices, not settings, so the card keeps plain tick boxes (no switch).
-// QTICK_SHOT=<file> saves the card (light, scale 2).
-test("QC4 in the browser: a question with several answers shows tick boxes, not switches, and sends the picks", { skip: !chromium && "playwright not installed" }, async () => {
-  const M = { type: "question", pid: "pm", questions: [{ header: "Pages", text: "Which pages should the bakery site have?", multi: true, options: [
-    { label: "Menu", description: "Breads, cakes and pastries with prices." },
-    { label: "Order online", description: "Pick up times and a simple basket." },
-    { label: "Our story", description: "The bakers, the shop and how it started." },
-    { label: "Visit us", description: "Address, map and opening hours." }] }], at };
+// ROUND MARKERS ON A QUESTION WITH SEVERAL ANSWERS (owner, 2026-12-15, showing the single-answer card: "bro like this"): the
+// multi-answer card looks like the single-answer one, the same round marker that fills with a dark dot when picked; no
+// square tick boxes, no switches. Underneath they are still checkboxes: several picks, a multi-select for screen readers.
+// QROUND_SHOTS=<folder> saves the multi-answer card with two answers picked and a single-answer card beside it (light and
+// dark, scale 2).
+const M = { type: "question", pid: "pm", questions: [{ header: "Pages", text: "Which pages should the bakery site have?", multi: true, options: [
+  { label: "Menu", description: "Breads, cakes and pastries with prices." },
+  { label: "Order online", description: "Pick up times and a simple basket." },
+  { label: "Our story", description: "The bakers, the shop and how it started." },
+  { label: "Visit us", description: "Address, map and opening hours." }] }], at };
+const RSHOTS = process.env.QROUND_SHOTS || "";
+
+test("QC4 in the browser: a question with several answers draws round markers like the single-answer card, picks two and sends [0,3]", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
-    const { page, st, errors, ctx } = await openPage(browser, [M], { scale: process.env.QTICK_SHOT ? 2 : 0 });
-    const card = page.locator(".cd-ask.is-live");
-    await card.waitFor();
-    assert.equal(await card.locator('input[type="checkbox"]').count(), 5, "four options and Other");
-    assert.equal(await card.locator("input.cd-switch, input[role=switch]").count(), 0, "no switches on a question card");
-    assert.equal(await card.locator('input[type="checkbox"]').first().evaluate((x) => getComputedStyle(x).appearance), "auto", "the browser's own tick box");
-    await card.locator('input[value="0"]').check();
-    await card.locator('input[value="3"]').check();
-    if (process.env.QTICK_SHOT) { mkdirSync(path.dirname(process.env.QTICK_SHOT), { recursive: true }); await page.setViewportSize({ width: 1100, height: 1300 }); await card.screenshot({ path: process.env.QTICK_SHOT }); }
-    await card.locator(".cd-ask-go").click();
-    for (let t = 0; t < 50 && !st.answers.length; t++) await new Promise((r) => setTimeout(r, 100));
-    assert.equal(st.answers.length, 1);
-    assert.deepEqual(st.answers[0].answers[0].options, [0, 3]);
-    assert.deepEqual(errors, []);
-    await ctx.close();
+    for (const dark of RSHOTS ? [false, true] : [false]) {
+      const { page, st, errors, ctx } = await openPage(browser, [M], { dark, scale: RSHOTS ? 2 : 0 });
+      const card = page.locator(".cd-ask.is-live");
+      await card.waitFor();
+      assert.equal(await card.locator(".cd-ask-multi").innerText(), "Choose any");
+      assert.equal(await card.locator('[role="group"]').count(), 1, "a group, not a radiogroup");
+      const boxes = card.locator('input[type="checkbox"]');
+      assert.equal(await boxes.count(), 5, "four options and Other, still checkboxes for screen readers");
+      assert.equal(await card.locator('input[type="radio"], input.cd-switch, input[role=switch]').count(), 0, "no radios underneath, no switches");
+      const look = (n) => boxes.nth(n).evaluate((x) => { const c = getComputedStyle(x), r = x.getBoundingClientRect(); return { app: c.appearance, round: c.borderTopLeftRadius, w: Math.round(r.width), h: Math.round(r.height), bg: c.backgroundColor, ring: c.borderTopColor }; });
+      const off = await look(0);
+      assert.equal(off.app, "none", "drawn by the page, not the browser's square tick box");
+      assert.equal(off.round, "50%", "round");
+      assert.deepEqual([off.w, off.h], [17, 17], "the single-answer card's size");
+      await boxes.nth(0).check();
+      await card.locator('.cd-ask-row:has(input[value="3"])').click();
+      await card.locator('.cd-ask-row:has(input[value="1"])').click();
+      await card.locator('.cd-ask-row:has(input[value="1"])').click(); // a picked row clicked again is un-picked
+      assert.deepEqual(await boxes.evaluateAll((xs) => xs.map((x) => x.checked)), [true, false, false, true, false]);
+      const on = await look(0);
+      assert.notEqual(on.bg, off.bg, "the picked marker fills with the dot");
+      assert.notEqual(on.ring, off.ring, "and its ring darkens");
+      if (!dark) assert.equal(on.bg, "rgb(31, 30, 29)");
+      // The keyboard: Space toggles the focused answer, as before.
+      await boxes.nth(2).focus();
+      await page.keyboard.press("Space");
+      assert.equal(await boxes.nth(2).isChecked(), true);
+      await page.keyboard.press("Space");
+      assert.equal(await boxes.nth(2).isChecked(), false);
+      assert.equal(await card.locator(".cd-ask-note").count(), 1, "Add notes under a picked option, as before");
+      if (RSHOTS) {
+        mkdirSync(RSHOTS, { recursive: true });
+        await page.setViewportSize({ width: 1100, height: 1300 });
+        await page.locator(":focus").evaluate((x) => x.blur());
+        await card.screenshot({ path: path.join(RSHOTS, "multi-two-picked" + (dark ? "-dark" : "") + ".png") });
+        const one = await openPage(browser, [Q], { dark, scale: 2 });
+        const c1 = one.page.locator(".cd-ask.is-live");
+        await c1.locator('input[value="0"]').check();
+        await one.page.setViewportSize({ width: 1100, height: 1300 });
+        await one.page.locator(":focus").evaluate((x) => x.blur()).catch(() => {});
+        await c1.screenshot({ path: path.join(RSHOTS, "single-picked" + (dark ? "-dark" : "") + ".png") });
+        await one.ctx.close();
+      }
+      await card.locator(".cd-ask-go").click();
+      for (let t = 0; t < 50 && !st.answers.length; t++) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(st.answers.length, 1);
+      assert.deepEqual(st.answers[0].answers[0].options, [0, 3]);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
   } finally { await browser.close(); }
 });
