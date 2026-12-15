@@ -70,7 +70,7 @@ const withVars = (text, root, data, opts = null) => withUserConfig(String(text |
  * becomes a placeholder"; its changelog: "not using the option's declared default"): the value saved under pluginConfigs in
  * ~/.coder/settings.json (or ~/.claude/settings.json), else the option's `default`. → { KEY: text }. 2026-12-09.
  */
-export function pluginOptionValues(home, id, manifest) {
+export function pluginOptionValues(home, id, manifest, { raw = false } = {}) {
   const decl = manifest && manifest.userConfig && typeof manifest.userConfig === "object" && !Array.isArray(manifest.userConfig) ? manifest.userConfig : {};
   const saved = {};
   for (const f of [join(String(home || ""), ".claude", "settings.json"), join(String(home || ""), ".coder", "settings.json")]) {
@@ -81,10 +81,30 @@ export function pluginOptionValues(home, id, manifest) {
   const out = {};
   for (const [k, d] of Object.entries(decl).slice(0, 100)) {
     if (!/^[A-Za-z_]\w*$/.test(k) || !d || typeof d !== "object") continue;
-    if (d.sensitive === true) { out[k] = "[sensitive option " + k + "]"; continue; }
+    // (`raw`: an MCP server's configuration, where the reference substitutes every value, sensitive ones too. 2026-12-15.)
+    if (d.sensitive === true && !raw) { out[k] = "[sensitive option " + k + "]"; continue; }
     const v = Object.prototype.hasOwnProperty.call(saved, k) ? saved[k] : d.default;
     if (v === undefined || v === null) continue;
     out[k] = Array.isArray(v) ? v.map(String).join(",") : String(v);
+  }
+  return out;
+}
+/**
+ * A PLUGIN'S MCP SERVERS WITH ITS userConfig VALUES (the reference's manifest docs: "${user_config.KEY}" is substituted in MCP
+ * server configs; an optional option left blank must not stop the server, so an unset one is ""), in command, args, env, url,
+ * headers and cwd. A headersHelper is left as written: one that names a user_config value is refused where the servers are
+ * read (local-mcp.mjs readServers), as the reference refuses it. 2026-12-15.
+ */
+export function withServerOptions(servers, values) {
+  const sub = (v) => (typeof v === "string" ? v.replace(/\$\{user_config\.([A-Za-z_]\w*)\}/g, (all, k) => (Object.prototype.hasOwnProperty.call(values, k) ? values[k] : "")) : v);
+  const out = {};
+  for (const [name, c] of Object.entries(servers || {})) {
+    if (!c || typeof c !== "object" || Array.isArray(c)) { out[name] = c; continue; }
+    const x = { ...c };
+    for (const k of ["command", "url", "cwd"]) if (typeof x[k] === "string") x[k] = sub(x[k]);
+    if (Array.isArray(x.args)) x.args = x.args.map(sub);
+    for (const k of ["env", "headers"]) if (x[k] && typeof x[k] === "object" && !Array.isArray(x[k])) x[k] = Object.fromEntries(Object.entries(x[k]).map(([a, b]) => [a, sub(b)]));
+    out[name] = x;
   }
   return out;
 }
@@ -245,7 +265,7 @@ export function readPlugin(home, id, root) {
   const servers = { ...obj((readJson(join(root, ".mcp.json")) || {}).mcpServers) };
   if (manifest.mcpServers && typeof manifest.mcpServers === "object" && !Array.isArray(manifest.mcpServers)) Object.assign(servers, manifest.mcpServers);
   else for (const f of manifestPaths(root, manifest.mcpServers)) { const j = readJson(f) || {}; Object.assign(servers, obj(j.mcpServers || j)); }
-  p.servers = servers;
+  p.servers = withServerOptions(servers, pluginOptionValues(home, id, manifest, { raw: true }));
   // (Monitors: experimental.monitors, else a top-level monitors, else monitors/monitors.json. coder-pluginmonitors.mjs, 2026-12-09.)
   const mon = pluginMonitorsOf(root, manifest, readJson, ns);
   p.monitors = mon.monitors;

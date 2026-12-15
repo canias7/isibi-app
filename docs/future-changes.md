@@ -76,7 +76,11 @@ which don't apply to Coder.
 ## Local connectors: 13 gaps found against Claude Code's docs (2026-12-14)
 
 **Status:** found by a full check of Claude Code's connector docs and changelog on 2026-12-14. The owner said "note it"
-before going to sleep; nothing is built yet. Web (account) connectors already match closely; these are all about local
+before going to sleep. **Built on 2026-12-15 (branch `helper-lmcp-1215`, not yet merged or live): 1, 2, 3, 4, 10, 11,
+12 and 13.** The sign-in items 5 to 9 are a separate change. Left as Claude Code differs: a finished MCP task is told
+before the chat's turn ends (Coder's background connector calls), not by waking an idle chat; a server's own request
+on a 2026-07-28 web stream is dropped, as the account's connectors do; a plugin's sensitive option is read from
+`pluginConfigs` in settings.json (Coder has no keychain store for it). Web (account) connectors already match closely; these are all about local
 connectors (the ones on the person's computer: `coder/container/coder-agentmcp.mjs`, `local-mcp.mjs`,
 `local-mcp-oauth.mjs`, `local-mcp-manage.mjs`). Suggested order: 4 first (safety).
 

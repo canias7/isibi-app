@@ -20,7 +20,7 @@
 import { codeModeOn } from "./coder-codemode.mjs";
 import { applyToolChoices } from "./coder-toolchoices.mjs";
 import http from "node:http";
-import { setMcpTokensPref } from "./coder-resources.mjs";
+import { setMcpTokensPref, withLocalResources } from "./coder-resources.mjs";
 import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut, memoryFilesBase } from "./memory-files.mjs";
 import os from "node:os";
 import { spawn, spawnSync, execFile } from "node:child_process";
@@ -7670,6 +7670,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const connectors = lm ? connectorTools(lm.tools()) : via ? connectorTools(body.connectors) : [];
     // (With the chat's working folders, a server's roots: Claude Code's roots/list. Round 5. Gloopy's calls as before.)
     const mcpCall = !connectors.length ? null : lm ? (name, args, o) => lm.call(name, args, o) : connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots });
+    // (A LOCAL CHAT'S OWN SERVERS' ROOTS, 2026-12-15: the chat's working folders, the project's first and the added ones after,
+    // are what roots/list answers; when they change, each server is told, notifications/roots/list_changed.)
+    const rootsToLm = () => { if (lm && typeof lm.setRoots === "function") { try { lm.setRoots([...workRoots]); } catch { /* as they were */ } } };
+    rootsToLm();
+    // (A local chat's own servers' resources, with the account's: list_mcp_resources and read_mcp_resource. 2026-12-15.)
+    const lmResources = lm && typeof lm.resources === "function" ? lm : null;
     t.timing.ready = Date.now();
     setPhase(t, "ready");
     if (t.cold) t.events.push(startupEvent(t.timing));
@@ -7709,7 +7715,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // credential (coder-local.mjs localVia; the Worker's handleLocalEnv). It was never given, as `via` is a cloud job's pass,
         // so publishing a page, a page's data and comments, a connector's resources and the plugin list all answered
         // "Coder's server could not be reached" without a request leaving the computer.)
-        ...(via ? { envApi: envCaller(via) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: localServer } : {}),
+        ...(via ? { envApi: envCaller(via) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: lmResources ? withLocalResources(localServer, lmResources) : localServer } : {}),
         // PUSH NOW (push_branch, pull_request: pushMidTurn), never for a read-only chat (its work stays here).
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.
         // (Not in a local chat: there the person's own git makes and removes worktrees, by the commands' own scripts. 2026-12-03.)
@@ -7863,7 +7869,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
         exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
-          if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) workRoots.push(rp); }
+          if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) { workRoots.push(rp); rootsToLm(); } }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
           // and the owner's hooks still run, as Claude Code's hooks run outside its sandbox.
           if (t.boxDown && !tool && !hook) return { code: -1, notStarted: true, output: boxDownTold(t.boxDown) };
@@ -8146,6 +8152,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const got = await extraDirsOf(paths, home || DEV_HOME, { seen: t.seen });
           const dirs = got.filter((d) => !workRoots.includes(d));
           for (const d of dirs) { workRoots.push(d); addDirs.push(d); otherRoots.push(d); }
+          if (dirs.length) rootsToLm();
           return { dirs, missing: got.missing };
         },
         removeWorkdirs: async (paths) => {
@@ -8160,6 +8167,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             for (const l of [workRoots, otherRoots, repoOnlyDirs]) { const j = l.indexOf(d); if (j >= 0) l.splice(j, 1); }
             dirs.push(d);
           }
+          if (dirs.length) rootsToLm();
           return { dirs, kept };
         },
         // CODER'S OWN FOLDERS A READ MAY REACH under the read block (a background command's log, a long output's file).
