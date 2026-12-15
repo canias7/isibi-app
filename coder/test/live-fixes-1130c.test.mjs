@@ -92,23 +92,27 @@ async function openCoder(browser, { project: extra = {}, events, bg } = {}) {
   return { page: p, errors };
 }
 
-test("LC2b in Chromium: nothing running, one finished since the last message: the blue link reads \"1 finished task\" and opens Finished 1", { skip }, async () => {
+// (Since 2026-12-15 the link reads "0 running tasks" then, and the finished one is under Show: Finished. bgwin-1215.)
+test("LC2b in Chromium: nothing running, one finished: the blue link reads \"0 running tasks\" and Show: Finished lists it", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const now = Date.now();
     const finished = [{ id: "job3", desc: "sleep 30 && echo hi", command: "sleep 30 && echo hi", at: now - 60_000, ended: "completed", endedAt: now - 20_000 }];
     const { page: p, errors } = await openCoder(browser, { project: { finished } });
     await p.waitForSelector("#gfApp .cd-bglink", { timeout: 15000 });
-    assert.equal((await p.textContent("#gfApp .cd-bglink")).trim(), "1 finished task");
+    assert.equal((await p.textContent("#gfApp .cd-bglink")).trim(), "0 running tasks");
     assert.equal(await p.$$eval("#gfApp .cd-bgline", (l) => l.length), 1, "the link only, nothing else");
     mkdirSync(SHOTS, { recursive: true });
     await p.screenshot({ path: path.join(SHOTS, "live-1130c-fix-finished-link.png") });
     await p.click("#gfApp .cd-bglink");
     await p.waitForSelector("#gfApp .cd-bgp");
     await p.waitForTimeout(300);
-    const secs = await p.$$eval("#gfApp .cd-bgp-sec", (l) => l.map((x) => x.textContent.trim()));
-    assert.ok(secs.some((s) => /^Finished 1/.test(s)), JSON.stringify(secs));
-    assert.match(await p.textContent("#gfApp .cd-bgp"), /Completed/);
+    await p.click("#gfApp [data-bg-kind=commands]");
+    await p.click("#gfApp [data-bg-showmenu]");
+    await p.click('#gfApp [data-bg-show="finished"]');
+    await p.waitForSelector("#gfApp .cd-bgw-list .cd-bgp-card");
+    assert.match(await p.textContent('#gfApp [data-bg-kind="commands"]'), /Commands1/);
+    assert.match(await p.textContent("#gfApp .cd-bgw-list"), /Completed/);
     await p.screenshot({ path: path.join(SHOTS, "live-1130c-fix-finished-panel.png") });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

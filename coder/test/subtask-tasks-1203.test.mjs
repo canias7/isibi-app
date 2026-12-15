@@ -75,7 +75,8 @@ test("ST5 nested helpers as a tree: children under their parent, each row with d
   assert.deepEqual(bgTree([{ id: "x", evId: "k", parentEv: "gone" }]).map((r) => r._depth), [0]);
   assert.match(PAGE, /' <span class="cd-bgp-more">\(\+' \+ b\._more \+ '\)<\/span>'/);
   assert.match(PAGE, /data-bg-back="1">main<\/button>/);
-  assert.match(PAGE, /concat\(chatHelperRows\(\), schedRows\(\)\)/);
+  // (Since 2026-12-15 the chat's scheduled rows are parked, not in the Background window: bgwin-1215.)
+  assert.match(PAGE, /\.concat\(chatHelperRows\(\)\);/);
 });
 
 test("ST6 a nested helper's line names its parent's line (taggedEmit's parent), the tree's link", () => {

@@ -83,6 +83,8 @@ test("LB7 an old cloud task's Runs with names its repository only when it has on
 });
 
 // I. No empty "Running" header when nothing runs.
+// (Since 2026-12-15 the Background window has no Running or Finished headings at all: "Show: Running" picks. bgwin-1215.)
 test("LB8 the background panel shows Running only when something runs", () => {
-  assert.match(page, /\(running\.filter\(\(b\) => b\.sched !== 'watch'\)\.length \? bgSecHTML\('run', 'Running', running\.filter\(\(b\) => b\.sched !== 'watch'\)\) : ''\)/);
+  assert.equal(page.includes("bgSecHTML("), false, "no section headings");
+  assert.match(page, /show === 'running' \? runH : show === 'finished' \? finH : runH \+ finH/);
 });

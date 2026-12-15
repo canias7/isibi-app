@@ -478,7 +478,8 @@ test("LP5 a page deleted on the Pages page is no longer watched by its chat and 
   // While the page exists: its card, and the chat watches it (no pill under the box since 2026-12-11).
   await p.waitForSelector(".cd-pagecard [data-page-win]");
   assert.equal(await p.locator(".cd-pagepill").count(), 0);
-  assert.match(await p.textContent(".cd-bglink"), /^1 running task$/);
+  // (Since 2026-12-15 a watched page is parked: not in the running count. bgwin-1215.)
+  assert.match(await p.textContent(".cd-bglink"), /^0 running tasks$/);
   assert.equal(await p.locator(".cd-pagecard [data-page-win]").count(), 1);
   // Deleted on the Pages page.
   await p.click("#cdSidePages");
@@ -491,7 +492,7 @@ test("LP5 a page deleted on the Pages page is no longer watched by its chat and 
   await p.click(".cd-page-back"); await first(p);
   const gone = async (why) => {
     assert.equal(await p.locator(".cd-pagepill").count(), 0, why + ": no pill");
-    assert.equal(await p.locator(".cd-bglink").count(), 0, why + ": no running task");
+    assert.equal((await p.textContent(".cd-bglink")).trim(), "0 running tasks", why + ": no running task");
     assert.match(await p.textContent(".cd-pagecard"), /LIVETEST hi.*Deleted · its link no longer works/, why);
     assert.equal(await p.locator(".cd-pagecard button, .cd-pagecard iframe").count(), 0, why + ": nothing to open");
   };
@@ -527,23 +528,19 @@ test("LP6 a running loop shows whenever its chat is open: the line over the box 
   assert.equal(await p.locator(".cd-loopline").count(), 0, "the other chat has no loop");
   await openChat(p, "local-shop1", "tick");
   assert.match(await line(), /Looping every minute/);
-  assert.match(await p.textContent(".cd-bglink"), /^1 running task$/);
+  // (Since 2026-12-15 a loop is parked: not in the running count or the Background window; its line over the box stays.)
+  assert.match(await p.textContent(".cd-bglink"), /^0 running tasks$/);
   await shot(p, "5a-loop-line");
-  await p.click(".cd-bglink");
-  await p.waitForSelector(".cd-bgp-card");
-  assert.match(await p.textContent(".cd-bgp-card"), /say tick.*Scheduled.*every minute · next run/);
-  await shot(p, "5b-loop-in-tasks");
-  await p.click(".cd-bgp-x");
   await send(p, "/loop off");
   await p.waitForFunction(() => !document.querySelector(".cd-loopline"));
-  assert.equal(await p.locator(".cd-bglink").count(), 0);
+  assert.equal((await p.textContent(".cd-bglink")).trim(), "0 running tasks");
   assert.deepEqual(errors, []);
 }));
 
 // ── LP6b: A LOCAL CHAT'S SCHEDULED TASKS IN /tasks (local-cron-1207) ─────────────────────────────────────────────────────────
 // What cron_create and schedule_wakeup scheduled shows in /tasks, each with its next run and a Stop that asks first; Esc on an
 // empty box cancels a pending wake-up ("Pending wakeup cancelled"). LOCAL_CRON_SHOT=1 saves docs/screens/local-cron-1207.png.
-test("LP6b a local chat's scheduled tasks and its loop wake-up are in /tasks with their next run; Stop asks and cancels one; Esc on an empty box cancels the wake-up", skip, () => withBrowser(async (browser) => {
+test("LP6b a local chat's scheduled tasks and its loop wake-up are parked, not in /tasks; Esc on an empty box cancels the wake-up", skip, () => withBrowser(async (browser) => {
   const one = new Date(Date.now() + 3 * 3600000);
   const R = stubRunner((body) => [{ type: "done", text: "Scheduled both." }], (body) => (/remind me/.test(String(body.text || "")) ? { cronAdds: [
     { id: "7c1e9a42", cron: "7 * * * *", prompt: "Check whether the nightly build passed", recurring: true, durable: false, expires: Date.now() + 30 * 86400000 },
@@ -555,21 +552,14 @@ test("LP6b a local chat's scheduled tasks and its loop wake-up are in /tasks wit
   assert.ok(await waitFor(() => R.turns.length === 1));
   assert.deepEqual(R.turns[0].schedule.crons, [], "the chat's tasks go with the turn");
   await idle(p);
-  await p.waitForFunction(() => /3 running tasks/.test((document.querySelector(".cd-bglink") || {}).textContent || ""));
+  // (Since 2026-12-15 a local chat's scheduled tasks and wake-up are parked: not in the Background window or its count.
+  // Their row builder and Stop (lcRows, lcStop) are kept. bgwin-1215.)
+  await p.waitForSelector(".cd-bglink");
+  assert.match(await p.textContent(".cd-bglink"), /^0 running tasks$/);
   await p.click(".cd-bglink");
-  await p.waitForSelector(".cd-bgp-card");
-  const cards = async () => (await p.locator(".cd-bgp-card").allTextContents()).map((t) => t.replace(/\s+/g, " "));
-  const c = await cards();
-  assert.ok(c.some((t) => /Check whether the nightly build passed.*Scheduled.*every hour at :07 · next run \d{1,2}:\d\d/.test(t)), c.join(" | "));
-  assert.ok(c.some((t) => /Push the release branch.*Scheduled.*once · next run \d{1,2}:\d\d/.test(t)), c.join(" | "));
-  assert.ok(c.some((t) => /\(wake\)|waiting on CI.*Loop wake-up.*wakes \d{1,2}:\d\d/.test(t)), c.join(" | "));
-  if (process.env.LOCAL_CRON_SHOT) await p.locator(".cd-bgp").screenshot({ path: fileURLToPath(new URL("../../docs/screens/local-cron-1207.png", import.meta.url)) });
-  await shot(p, "6b-local-crons-in-tasks", ".cd-bgp");
-  // Stop asks first, then cancels the one-shot; the next turn no longer carries it.
-  await p.click('[data-bg-x="cron:3f0b5d18"]');
-  await p.click('[data-bg-xyes="cron:3f0b5d18"]');
-  await p.waitForFunction(() => document.body.textContent.includes("Cancelled job 3f0b5d18."));
-  await p.waitForFunction(() => !document.querySelector('[data-bg-x="cron:3f0b5d18"]'));
+  await p.waitForSelector(".cd-bgw-win");
+  const txt = (await p.textContent(".cd-bgp")).replace(/\s+/g, " ");
+  assert.ok(!/nightly build|Push the release branch|waiting on CI/.test(txt), txt);
   await p.click(".cd-bgp-x");
   // Esc on an empty box: the pending wake-up is cancelled.
   await p.focus("#cdIn");
@@ -577,7 +567,7 @@ test("LP6b a local chat's scheduled tasks and its loop wake-up are in /tasks wit
   await p.waitForFunction(() => document.body.textContent.includes("Pending wakeup cancelled"));
   await send(p, "thanks");
   assert.ok(await waitFor(() => R.turns.length === 2));
-  assert.deepEqual(R.turns[1].schedule.crons.map((x) => x.id), ["7c1e9a42"]);
+  assert.deepEqual(R.turns[1].schedule.crons.map((x) => x.id).sort(), ["3f0b5d18", "7c1e9a42"]);
   assert.equal(R.turns[1].schedule.wake, null);
   assert.deepEqual(errors, []);
 }));

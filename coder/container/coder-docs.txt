@@ -185,6 +185,16 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - One whose output passes 5 GB is stopped.
 
+### The Background window
+
+- Above the message box, a blue link says how many things run in the background of this chat, for example 2 running tasks (or 0 running tasks). Click it, or type /tasks, to open the Background window.
+
+- On the left are the kinds, each with a count: Helpers, Forks, Workflows (with the agents inside each), Commands, Monitors and Connectors. Pick one to see its items on the right. Only this chat's work is shown.
+
+- Show: Running at the top right picks Running, Finished or All; the counts follow it, and this browser remembers your choice. Helpers that finished earlier in this chat are under Finished.
+
+- Each item has its kind and time, a round Stop button while it runs, and, where there is one, View transcript, View output or Message. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.
+
 ### Your own commands with !
 
 - Start a message with ! to run a command yourself, such as ! npm test. It runs right away, as you typed it, with no question first. What it printed shows in the chat, and Coder answers it.

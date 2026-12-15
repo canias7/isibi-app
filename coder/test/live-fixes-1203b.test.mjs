@@ -82,9 +82,11 @@ test("LF4 a finished nested helper hangs under its parent in /tasks' earlier row
   const rows = new Function("S", "helperLines", "helperState", "bgEarlierList", src + "\nreturn earlierTreeRows;")(S, helperLines, (h) => h.status, () => earlier)();
   assert.deepEqual(rows.map((r) => [r.id, r._depth, r._more]), [["earlier-2", 0, 0], ["earlier-1", 0, 2], ["ev:agent-1-c2", 1, 1], ["ev:agent-1-agent-1-c3", 2, 0]]);
   // (The panel draws them with it, and opening one shows its path, siblings and children from them.)
-  assert.match(PAGE, /bgSecHTML\('earlier', 'Earlier in this session ' \+ bgEarlierList\(\)\.length, earlierTreeRows\(\)\)/);
+  // (Since 2026-12-15 under Finished of Helpers (or Forks) in the Background window: bgwin-1215.)
+  assert.match(PAGE, /const earlier = earlierTreeRows\(\)\.map\(\(p\) => \{ if \(!p\._depth\) top = p\.agentType === 'fork' \? 'forks' : 'helpers'; return \{ p, k: top \}; \}\);/);
+  assert.match(PAGE, /old\.map\(bgEarlierCardHTML\)/);
   assert.match(PAGE, /const rows = bgTree\(bgLive\(\)\.map\(bgEvIdOf\)\.concat\(chatHelperRows\(\)\)\)\.concat\(earlierTreeRows\(\)\);/);
-  assert.match(cut("  function bgEarlierCardHTML(p) {", "  function bgSecHTML("), /\(\+' \+ p\._more \+ '\)/);
+  assert.match(cut("  function bgEarlierCardHTML(p) {", "  // THE \"BACKGROUND\" WINDOW"), /\(\+' \+ p\._more \+ '\)/);
 });
 
 test("LF4b the machine keeps a finished helper's agent id with its earlier row, and the page is given it", () => {

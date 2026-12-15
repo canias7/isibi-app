@@ -9,6 +9,34 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: The Background window
+
+Built from your drawing, with filter option B. On the branch `helper-bgwin-1215`; not deployed, not merged.
+- **The link is always there** in a chat, above the message box: "0 running tasks", "1 running task", "3 running tasks".
+  It counts only what really runs in this chat. (The old "N finished tasks" and "N earlier helpers" links are gone: those
+  are under Show: Finished now.)
+- **Clicking it** (or typing /tasks) opens a window called "Background". On the left, six kinds, each with a count:
+  Helpers, Forks, Workflows, Commands, Monitors, Connectors. A 0 is pale grey, any other number dark and bold. It opens on
+  the first kind with something running, or Helpers.
+- **The count** next to each kind is how many of that kind the Show choice lets through (so with "Running" it is the
+  running ones, with "All" everything).
+- **On the right**, the picked kind's cards as before: name, kind and time, the round Stop while it runs (with the same
+  "Stop this?" question where there was one), View transcript, View output, Message. View transcript and Message now
+  have a proper gap. A workflow lists the agents inside it under its card. "Stop all" sits top left when two or more
+  helpers or workflows run.
+- **"Show: Running ▾"** at the top right, with Running, Finished and All (the picked one bold on a light grey row, no tick
+  marks). Running is the default, and the browser remembers your choice. Helpers that finished earlier in the chat are
+  under Finished.
+- **An empty kind** says so quietly in the middle ("No monitors running in this chat"), with a lighter line saying what that
+  kind is.
+- **Only what really runs** (your change, "Only one to six"): the chat's scheduled prompts, /loop and its wake-up, /goal
+  and the pages it watches are no longer in the window or the count. Their code is kept, parked, until you decide where
+  they go.
+- **Phone:** the window comes up from the bottom; the kinds become round buttons above the cards.
+- **Keyboard:** Esc closes the menu, then the window; the kinds are buttons you can Tab to; the menu works with the arrow
+  keys and Enter. Dark mode works.
+- Tests: `coder/test/bgwin-1215.test.mjs` (7 tests, with a real browser run), and the older background tests updated.
+
 ## 2026-12-15: Release notes for desktop 0.1.53
 
 The "What's new" card for 0.1.52 now lists today's big changes: the Permissions page, Manual mode, split view, /debug and the remembered view, plus the speed and safety fixes. The 0.1.52 build failed on Windows: one test used a folder path that only works on Mac and Linux. That test is fixed, and the notes moved to 0.1.53, the number the next build gets (each build takes the next number).

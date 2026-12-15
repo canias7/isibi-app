@@ -3671,7 +3671,7 @@
     // /workflows (the reference app's: "list running and completed workflows, then select one to open its progress view. When the
     // session has only one run, /workflows skips the list and opens that run"): the Background tasks panel, or the one run's
     // progress. No AI call. 2026-12-01.
-    if (!GLOOPY && /^\/workflows\s*$/i.test(text)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
+    if (!GLOOPY && /^\/workflows\s*$/i.test(text)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined, 'workflows'); return; }
     if (!GLOOPY && /^\/(model|effort)(?:\s|$)/i.test(text)) { boxEmpty(); const r = pickCmd(text, MODELS, S.pick); if (r.pick) { if (r.pick.model !== (S.pick && S.pick.model)) S.modelVia = 'command'; S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
     // AN UNKNOWN COMMAND, AS IN THE REFERENCE APP (its docs: "Enter submits your text as typed and reports Unknown command"): the box
     // empties and the chat says "Unknown command: /name", with a "Did you mean" when one is close; nothing goes to the AI.
@@ -8893,12 +8893,15 @@
   // a sheet from the bottom on a phone), Running and Finished, each card with its kind and time, a round Stop while it runs,
   // and "View transcript" for a helper or workflow (its prompt and its tool calls). background-helpers-1130.
   // (And the chat's workflow runs still going: the reference app's task panel lists a running workflow, in the same one count. 2026-11-30.)
+  // (Since 2026-12-15 the link is always there in a chat, "0 running tasks" too, and it opens the "Background" window: six kinds
+  // on the left (Helpers, Forks, Workflows, Commands, Monitors, Connectors), cards on the right, "Show: Running ▾" for Running, Finished or All. bgWinHTML; bgwin-1215.)
   const wfRunning = () => [...wfLatest().view.values()].filter((v) => v && v.status === 'running');
-  const wfRows = () => wfRunning().map((v) => ({ id: 'wf:' + String(v.runId || ''), wfRun: String(v.runId || ''), helper: 'workflow', desc: 'Workflow · ' + String(v.name || v.runId || ''), at: Number(v.at) || 0, agentsRunning: Array.isArray(v.agents) ? v.agents.filter((a) => a.status === 'running').length : 0, paused: v.paused === true, large: v.large === true }));
+  const wfRows = () => wfRunning().map((v) => ({ id: 'wf:' + String(v.runId || ''), wfRun: String(v.runId || ''), helper: 'workflow', desc: 'Workflow · ' + String(v.name || v.runId || ''), at: Number(v.at) || 0, agentsRunning: Array.isArray(v.agents) ? v.agents.filter((a) => a.status === 'running').length : 0, agents: Array.isArray(v.agents) ? v.agents.filter((a) => a && a.label).slice(0, 20).map((a) => ({ label: String(a.label), status: String(a.status || '') })) : [], paused: v.paused === true, large: v.large === true }));
   // THIS CHAT'S SCHEDULED TASKS, LOOP WAKE-UP AND GOAL IN THE PANEL (the reference app's changelog: "Added this session's
   // scheduled tasks, /loop wakeups, the goal and this conversation's forks to /tasks; x stops one after asking", and "the
   // /tasks header and the footer's background count [are] one number covering ... scheduled tasks"). Coder has no forks of a
   // chat. The crons and wake-up come from GET /schedules?chat=<id>; Stop asks first. background-1201d.
+  // (PARKED 2026-12-15: no longer in the Background window or its count, owner "Only one to six"; kept for where the owner puts them next.)
   const schedRows = () => {
     const c = S.chatSched && S.project && S.chatSched.chat === S.project.id ? S.chatSched : null, out = [];
     if (c) {
@@ -9100,6 +9103,8 @@
   // (WHICH HELPER STARTED A COMMAND, batch 7 2026-12-09: the reference's /tasks names the subagent behind each background
   // command; a command the chat itself started has no `by`.)
   const bgByWords = (by) => 'started by ' + String(by || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  // (THE AGENTS INSIDE A WORKFLOW, the Background window, 2026-12-15: each of its agents under its card, with its state.)
+  const bgWfAgentsHTML = (b) => (Array.isArray(b.agents) && b.agents.length ? '<div class="cd-bgp-agents">' + b.agents.map((a) => '<div class="cd-bgp-agent"><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-agent-n">' + esc(a.label) + '</span>' + (a.status ? '<span class="cd-bgp-when">' + esc(a.status === 'done' || a.status === 'cached' ? 'Completed' : a.status.charAt(0).toUpperCase() + a.status.slice(1)) + '</span>' : '') + '</div>').join('') + '</div>' : '');
   function bgCardHTML(b) {
     if (b.sched) {
       const asking = S.bgAsk === b.id;
@@ -9113,7 +9118,7 @@
       '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(b.model + (b.effort ? ' · ' + b.effort : '')) + '</span>' : '') + (b.by && !bgIsHelper(b) ? '<span class="cd-bgp-type cd-bgp-by">' + esc(bgByWords(b.by)) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
-      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div><button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
+      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div>' + bgWfAgentsHTML(b) + '<button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
       (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
   }
   // EARLIER IN THIS SESSION (the reference app's changelog: "an 'Earlier in this session' row to /tasks that lists finished
@@ -9133,10 +9138,51 @@
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">Helper</span><span class="cd-bgp-type">' + esc(p.id) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-etr="' + esc(p.id) + '">View transcript</button> <button type="button" class="cd-bgp-link" data-bg-emsg="' + esc(p.id) + '">Message</button></div></div>';
   }
-  function bgSecHTML(key, label, rows) {
-    const shut = !!(S.bgShut && S.bgShut[key]);
-    return '<button type="button" class="cd-bgp-sec" data-bg-sec="' + key + '" aria-expanded="' + (shut ? 'false' : 'true') + '">' + label + ' <span class="cd-bgp-caret' + (shut ? ' shut' : '') + '" aria-hidden="true">&#8964;</span></button>' +
-      (shut ? '' : rows.map(key === 'earlier' ? bgEarlierCardHTML : bgCardHTML).join(''));
+  // THE "BACKGROUND" WINDOW (owner, 2026-12-15, from his drawing; filter option B): the kinds on the left, each with its count
+  // (the items of that kind the "Show" choice lets through), and the picked kind's cards on the right; "Show: Running ▾" at its
+  // top right picks Running, Finished or All, kept in this browser. Only this chat. On a phone the kinds wrap as round buttons
+  // above the cards. bgwin-1215.
+  const BG_KINDS = [
+    { id: 'helpers', name: 'Helpers', noun: 'helpers', hint: 'Helpers are sub-agents this chat starts: Explore, Plan, general-purpose or your own.' },
+    { id: 'forks', name: 'Forks', noun: 'forks', hint: 'A fork of this chat, started with /fork, /subtask or from a /btw answer, works here while you keep chatting.' },
+    { id: 'workflows', name: 'Workflows', noun: 'workflows', hint: 'A workflow runs several agents together; each one shows under it.' },
+    { id: 'commands', name: 'Commands', noun: 'commands', hint: 'Commands this chat runs in the background, like a dev server or a long test run.' },
+    { id: 'monitors', name: 'Monitors', noun: 'monitors', hint: 'A monitor watches a command’s output and tells the chat when something happens.' },
+    { id: 'connectors', name: 'Connectors', noun: 'connector tasks', hint: 'Long tasks a connector is doing for this chat.' },
+  ];
+  // (Six kinds, only what really runs: owner, 2026-12-15, "Only one to six". Scheduled and watched pages are parked: schedRows.)
+  const BG_SHOWS = [['running', 'Running'], ['finished', 'Finished'], ['all', 'All']];
+  const bgKindOf = (b) => (b.sched ? 'parked' : b.wfRun || b.helper === 'workflow' ? 'workflows' : b.helper === 'agent' ? (b.agentType === 'fork' ? 'forks' : 'helpers') : b.helper === 'mcp' ? 'connectors' : b.monitor === true ? 'monitors' : 'commands');
+  // (The Show choice, remembered in this browser; Running when nothing is kept or the browser keeps nothing.)
+  function bgShowNow() {
+    if (!S.bgShow) { let v = ''; try { v = localStorage.getItem('gf_bg_show') || ''; } catch (e) { v = ''; } S.bgShow = BG_SHOWS.some((x) => x[0] === v) ? v : 'running'; }
+    return S.bgShow;
+  }
+  function bgShowSet(v) { if (!BG_SHOWS.some((x) => x[0] === v)) return; S.bgShow = v; try { localStorage.setItem('gf_bg_show', v); } catch (e) { /* kept for this visit only */ } }
+  function bgWinHTML(list) {
+    const show = bgShowNow();
+    // (Earlier in this session: finished helpers the machine keeps, under Finished of Helpers, or of Forks for a fork.)
+    let top = 'helpers';
+    const earlier = earlierTreeRows().map((p) => { if (!p._depth) top = p.agentType === 'fork' ? 'forks' : 'helpers'; return { p, k: top }; });
+    const per = {};
+    for (const k of BG_KINDS) {
+      const run = bgTree(list.filter((b) => !b.ended && bgKindOf(b) === k.id)), done = list.filter((b) => b.ended && bgKindOf(b) === k.id), old = earlier.filter((x) => x.k === k.id).map((x) => x.p);
+      const runH = run.map(bgCardHTML).join(''), finH = done.map(bgCardHTML).join('') + old.map(bgEarlierCardHTML).join('');
+      per[k.id] = { run, n: show === 'running' ? run.length : show === 'finished' ? done.length + old.length : run.length + done.length + old.length, html: show === 'running' ? runH : show === 'finished' ? finH : runH + finH };
+    }
+    let kind = BG_KINDS.some((x) => x.id === S.bgKind) ? S.bgKind : '';
+    if (!kind) { const f = BG_KINDS.find((x) => per[x.id].run.length); kind = S.bgKind = f ? f.id : 'helpers'; }
+    const k = BG_KINDS.find((x) => x.id === kind), mine = per[kind];
+    const nav = BG_KINDS.map((x) => '<button type="button" class="cd-bgw-kind' + (x.id === kind ? ' on' : '') + '" data-bg-kind="' + x.id + '" aria-pressed="' + (x.id === kind ? 'true' : 'false') + '"><span class="cd-bgw-kname">' + x.name + '</span><span class="cd-bgw-n' + (per[x.id].n ? ' some' : '') + '">' + per[x.id].n + '</span></button>').join('');
+    // (Stop all, for the running helpers and workflows: on Helpers, Forks and Workflows, from two of them.)
+    const all = ['helpers', 'forks', 'workflows'].includes(kind) && bgStopAllOf(bgTree(list.filter((b) => !b.ended))).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all</button>' : '';
+    const word = (BG_SHOWS.find((x) => x[0] === show) || BG_SHOWS[0])[1];
+    const menu = S.bgMenu ? '<div class="cd-bgw-menu" role="menu" aria-label="Show">' + BG_SHOWS.map(([id, w]) => '<button type="button" role="menuitemradio" aria-checked="' + (id === show ? 'true' : 'false') + '" class="cd-bgw-mi' + (id === show ? ' on' : '') + '" data-bg-show="' + id + '">' + w + '</button>').join('') + '</div>' : '';
+    const empty = show === 'running' ? k.run || 'No ' + k.noun + ' running in this chat' : show === 'finished' ? 'No finished ' + k.noun + ' in this chat' : 'Nothing in ' + k.name + ' in this chat';
+    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background</div></div>' +
+      '<div class="cd-bgw-body"><nav class="cd-bgw-nav" aria-label="Kinds">' + nav + '</nav><div class="cd-bgw-list" data-bg-for="' + kind + '">' +
+      '<div class="cd-bgw-bar">' + all + '<div class="cd-bgw-dd"><button type="button" class="cd-bgw-showb' + (S.bgMenu ? ' open' : '') + '" data-bg-showmenu="1" aria-haspopup="menu" aria-expanded="' + (S.bgMenu ? 'true' : 'false') + '">Show: <b>' + word + '</b> <span class="cd-bgw-car" aria-hidden="true">&#9662;</span></button>' + menu + '</div></div>' +
+      (mine.html || '<div class="cd-bgw-empty"><div class="cd-bgw-empty-t">' + empty + '</div><div class="cd-bgw-empty-h">' + esc(k.hint) + '</div></div>') + '</div></div>';
   }
   // (The workflow filter's order and names, as the machine's WORKFLOW_FILTERS: all, running, done, failed.)
   const WF_FILTERS = ['all', 'running', 'done', 'failed'], WF_FILTER_NAMES = { all: 'All', running: 'Running', done: 'Done', failed: 'Failed' };
@@ -9170,7 +9216,7 @@
         (o.helper === 'workflow' && o.run ? '<div class="cd-bgp-wfbar"><button type="button" class="cd-bgp-link" data-wf-filter="1">Filter: ' + esc(WF_FILTER_NAMES[S.wfFilter || 'all']) + '</button> ' + wfSaveButtons(o.run) + '</div>' : '') +
         '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (wfSteps(o).length ? wfSteps(o).map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
     }
-    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + (title === 'Workflow' ? '' : bgTreeNavHTML(S.bgPanel.tr)) + body + '</div>';
+    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to Background">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + (title === 'Workflow' ? '' : bgTreeNavHTML(S.bgPanel.tr)) + body + '</div>';
   }
   // A CHAT THAT WATCHES 25 PAGES (pages A, 2026-12-07; the reference drops the oldest on its own, "made room for a newer
   // watch"; the owner chose to be asked): the question the server left on the chat's record, with Yes and No.
@@ -9194,26 +9240,21 @@
     // (Live retest 1130c: a finished row wins over a stale running one with the same id, and the list saved with the chat
     // stands in until the machine is asked.)
     const fin = bgFinishedList();
-    const live = bgLive().map(bgEvIdOf).filter((b) => !fin.some((f) => f.id === b.id)).concat(chatHelperRows(), schedRows());
+    // (ONLY WHAT REALLY RUNS, owner 2026-12-15: the chat's scheduled prompts, /loop wake-up, /goal and watched pages are not in
+    // the Background window or its count any more. schedRows, loadChatSched and stopSched are parked, not deleted: the owner
+    // decides where they go next.)
+    const live = bgLive().map(bgEvIdOf).filter((b) => !fin.some((f) => f.id === b.id)).concat(chatHelperRows());
     // (One helper, one row: the machine's ended row and the chat's finished one of the same helper counted once, so the link's
     // "N finished tasks" and the panel's "Finished N" agree. Live test 2026-12-02 b.)
     const list = bgOnce([...live, ...fin]);
-    const running = bgTree(list.filter((b) => !b.ended)), done = list.filter((b) => b.ended);
-    // (Nothing running but some finished since the owner's last message: the same blue link, "N finished tasks", opens the
-    // panel, as the reference app keeps finished tasks viewable. It goes at the next message. Live retest 1130c.)
-    const fresh0 = done.filter((b) => (Number(b.endedAt) || Date.now()) > (Number(S.bgSentAt) || 0)).length;
-    let h = running.length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>'
-      : fresh0 ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + fresh0 + ' finished task' + (fresh0 === 1 ? '' : 's') + '</button></div>' : bgEarlierList().length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + bgEarlierList().length + ' earlier helper' + (bgEarlierList().length === 1 ? '' : 's') + '</button></div>' : '';
+    const running = bgTree(list.filter((b) => !b.ended));
+    // (THE LINK IS ALWAYS THERE IN A CHAT, owner 2026-12-15: "0 running tasks" too; it counts only what runs in this chat.)
+    let h = S.project ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
-      const inner = S.bgPanel.tr ? bgTrHTML()
-        : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div>' + (bgStopAllOf(running).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all</button>' : '') + '</div><div class="cd-bgp-body">' +
-          // ("WATCHING PAGES" APART, pages A 2026-12-07; artifacts.md: "/tasks groups the watches [the reference app] started on its own
-          // under the System tasks row": each watched page with its own Stop.)
-          (list.length ? (running.filter((b) => b.sched !== 'watch').length ? bgSecHTML('run', 'Running', running.filter((b) => b.sched !== 'watch')) : '') + (running.some((b) => b.sched === 'watch') ? bgSecHTML('watch', 'Watching pages ' + running.filter((b) => b.sched === 'watch').length, running.filter((b) => b.sched === 'watch')) : '') + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : bgEarlierList().length ? '' : '<div class="cd-bgp-note">No background tasks.</div>') +
-          (bgEarlierList().length ? bgSecHTML('earlier', 'Earlier in this session ' + bgEarlierList().length, earlierTreeRows()) : '') + '</div>';
+      const inner = S.bgPanel.tr ? bgTrHTML() : bgWinHTML(list);
       // (It slides up on a phone only as it opens, not at each redraw.)
       const fresh = S.bgPanelNew === true; S.bgPanelNew = false;
-      h += '<div class="cd-bgp-back" data-bg-close="1"></div><div class="cd-bgp' + (fresh ? ' cd-bgp-in' : '') + '" role="dialog" aria-modal="true" aria-label="Background tasks">' + inner + '</div>';
+      h += '<div class="cd-bgp-back" data-bg-close="1"></div><div class="cd-bgp cd-bgw' + (S.bgPanel.tr ? '' : ' cd-bgw-win') + (fresh ? ' cd-bgp-in' : '') + '" role="dialog" aria-modal="true" aria-label="Background">' + inner + '</div>';
     }
     return h;
   }
@@ -9246,10 +9287,25 @@
   }
   // (Its clocks tick every second while it is open: live retest 1130c, where a timer stood at 53s because nothing redrew it.)
   function bgClockTick() { if (!S.bgPanel) { clearInterval(S.bgClockT); S.bgClockT = 0; return; } document.querySelectorAll('.cd-bgp-when[data-bg-at]').forEach((el) => { el.textContent = bgClock({ at: Number(el.dataset.bgAt) }); }); }
-  function openBgPanel(tr) { if (!S.bgClockT) S.bgClockT = setInterval(bgClockTick, 1000); stopBgTr(); if (!S.bgPanel) S.bgPanelNew = true; S.bgPanel = tr ? { tr } : {}; if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else { bgFinishedNow(); if (S.project) loadChatSched(S.project.id); } draw(); }
+  // (kind: the kind the Background window opens on; without it, a fresh window opens on the first kind with something
+  // running, else Helpers, and coming back from a transcript keeps the kind that was picked. The picked kind takes the
+  // keyboard as it opens.)
+  function openBgPanel(tr, kind) {
+    if (!S.bgClockT) S.bgClockT = setInterval(bgClockTick, 1000);
+    stopBgTr(); const fresh = !S.bgPanel;
+    if (fresh) { S.bgPanelNew = true; S.bgKind = ''; }
+    if (kind) S.bgKind = kind;
+    S.bgMenu = false; S.bgPanel = tr ? { tr } : {};
+    if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else { bgFinishedNow(); if (S.project) loadChatSched(S.project.id); }
+    draw();
+    if (!tr) bgFocus('.cd-bgw-kind.on');
+  }
+  const bgFocus = (sel) => { const el = S.root && S.root.querySelector('.cd-bgp ' + sel); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable now */ } };
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
   async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (r.data.project) S.project = r.data.project; if (!S.running) draw(); }
-  function closeBgPanel() { stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; draw(); }
+  function closeBgPanel() { stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; S.bgMenu = false; draw(); }
+  // (The Show menu: arrow keys, Home and End move between its choices, Enter picks one, Esc or a click elsewhere closes it.)
+  function bgMenuClose(back) { if (!S.bgMenu) return; S.bgMenu = false; draw(); if (back) bgFocus('[data-bg-showmenu]'); }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like the reference app's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was
   // told it; ask Coder to read it for the rest).
@@ -9291,6 +9347,21 @@
     if (e.key === 'f' || e.key === 'F') { if (b.err || !b.a || b.scope) return; e.preventDefault(); btwFork(); }
     else if (e.key === 'Escape' && inBox) { e.preventDefault(); S.btw = null; draw(); }
   });
+  document.addEventListener('click', (e) => {
+    if (!S.bgMenu || (e.target && e.target.closest && e.target.closest('.cd-bgw-dd'))) return;
+    S.bgMenu = false;
+    const m = S.root && S.root.querySelector('.cd-bgw-menu'); if (m) m.remove();
+    const b = S.root && S.root.querySelector('[data-bg-showmenu]'); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('open'); }
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (!S.bgMenu || !S.bgPanel) return;
+    const items = S.root ? [...S.root.querySelectorAll('.cd-bgw-mi')] : [], at = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); bgMenuClose(true); return; }
+    if (e.key === 'Tab') { bgMenuClose(false); return; }
+    const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at <= 0 ? items.length - 1 : at - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+    if (to < 0 || !items.length) return;
+    e.preventDefault(); items[to].focus();
+  }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.bgPanel) { if (S.bgPanel.tr) openBgPanel(); else closeBgPanel(); } });
   // While the chat is open and waits for the owner, its list is asked for now and then; a turn started to tell Coder (one
   // ended) is then followed like any.
@@ -11922,7 +11993,7 @@
       if (/^\/usage$/i.test(t)) { boxEmpty(); usageCmd(); return; }
       if (/^\/todos$/i.test(t)) { boxEmpty(); todosCmd(); return; }
       if (/^\/(tasks|bashes)$/i.test(t)) { boxEmpty(); openBgPanel(); return; }
-      if (/^\/workflows$/i.test(t)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
+      if (/^\/workflows$/i.test(t)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined, 'workflows'); return; }
       if (/^\/status$/i.test(t)) { boxEmpty(); statusCmd(); return; }
     }
     // (Your own file named like a built-in command runs as your skill, sent as typed: ownShadows. 2026-12-09.)
@@ -15714,7 +15785,10 @@
     on('[data-bg-back]', 'click', () => openBgPanel());
     on('[data-bg-tr]', 'click', (e) => openBgPanel(e.currentTarget.dataset.bgTr));
     on('[data-bg-more]', 'click', () => { if (S.bgTr) { S.bgTr.more = !S.bgTr.more; draw(); } });
-    on('[data-bg-sec]', 'click', (e) => { const k = e.currentTarget.dataset.bgSec; S.bgShut = { ...(S.bgShut || {}), [k]: !(S.bgShut && S.bgShut[k]) }; draw(); });
+    // (The Background window: a kind on the left, the Show button and its menu. bgwin-1215.)
+    on('[data-bg-kind]', 'click', (e) => { const k = e.currentTarget.dataset.bgKind; S.bgKind = k; S.bgMenu = false; draw(); bgFocus('[data-bg-kind="' + k + '"]'); });
+    on('[data-bg-showmenu]', 'click', () => { S.bgMenu = !S.bgMenu; draw(); bgFocus(S.bgMenu ? '.cd-bgw-mi.on' : '[data-bg-showmenu]'); });
+    on('[data-bg-show]', 'click', (e) => { bgShowSet(e.currentTarget.dataset.bgShow); S.bgMenu = false; draw(); bgFocus('[data-bg-showmenu]'); });
     on('[data-unqueue-local]', 'click', (e) => {
       const lid = e.currentTarget.dataset.unqueueLocal, it = (S.localQ || []).find((q) => q.shell && (q.lid || '') === lid);
       if (!it) return;

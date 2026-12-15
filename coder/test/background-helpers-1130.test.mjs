@@ -122,33 +122,32 @@ function bgHTMLWith(list, st = {}) {
 }
 const LIST = () => [{ id: "job1", desc: "npm run dev", at: Date.now() - 396000 }, { id: "job2", desc: "tail -f server.log", at: Date.now(), monitor: true }, { id: "h1", desc: "Check the payment tests", helper: "agent", at: Date.now() - 134000 }, { id: "h2", desc: "Review", helper: "workflow", at: Date.now(), ended: "failed" }];
 
-test("BH5 the status line: only a blue link, \"N running tasks\", counting commands, monitors, helpers and workflows; none at 0", () => {
-  const html = bgHTMLWith(LIST());
+test("BH5 the status line: only a blue link, \"N running tasks\", counting commands, monitors, helpers and workflows; \"0 running tasks\" too (2026-12-15)", () => {
+  const html = bgHTMLWith(LIST(), { project: { id: "p1" } });
   assert.equal(html, '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">3 running tasks</button></div>');
-  assert.match(bgHTMLWith([{ id: "h1", helper: "agent", at: 1 }]), />1 running task</);
-  assert.equal(bgHTMLWith([]), "");
-  // (Live retest 1130c: nothing running but one finished since the last message: the link reads "1 finished task".)
-  assert.match(bgHTMLWith([{ id: "h2", helper: "agent", ended: "failed" }]), />1 finished task</, "nothing running: the finished link");
-  assert.equal(bgHTMLWith([{ id: "h2", helper: "agent", ended: "failed" }], { bgSentAt: Date.now() + 1000 }), "", "after the next message: no line");
+  assert.match(bgHTMLWith([{ id: "h1", helper: "agent", at: 1 }], { project: { id: "p1" } }), />1 running task</);
+  assert.match(bgHTMLWith([], { project: { id: "p1" } }), />0 running tasks</);
+  assert.equal(bgHTMLWith([]), "", "no chat open: no link");
+  // (Since 2026-12-15 the link always counts what runs; finished ones are under Show: Finished in the window. bgwin-1215.)
+  assert.match(bgHTMLWith([{ id: "h2", helper: "agent", ended: "failed" }], { project: { id: "p1" } }), />0 running tasks</);
 });
 
-test("BH5b the panel: Running and Finished, cards with icon, name, type and time or status; Stop while running; View transcript for helpers", () => {
-  const html = bgHTMLWith(LIST(), { bgPanel: {} });
-  assert.match(html, /role="dialog"[^>]*aria-label="Background tasks"/);
-  assert.match(html, /data-bg-close="1" aria-label="Close">&#10005;<\/button><div class="cd-bgp-title">Background tasks<\/div>/);
-  assert.match(html, /data-bg-sec="run" aria-expanded="true">Running <span/);
-  assert.match(html, /data-bg-sec="fin" aria-expanded="true">Finished 1 <span/);
-  const cards = html.split('<div class="cd-bgp-card">').slice(1);
-  assert.equal(cards.length, 4);
-  assert.match(cards[0], /&gt;_<\/span>[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Shell<\/span><span class="cd-bgp-when"[^>]*>6m 36s<\/span>/);
-  assert.match(cards[1], /cd-bgp-type">Monitor</);
-  assert.match(cards[2], /&#9671;<\/span>[\s\S]*cd-bgp-type">Helper<\/span><span class="cd-bgp-when"[^>]*>2m 14s<\/span>[\s\S]*data-bg-tr="h1">View transcript/);
-  for (const c of cards.slice(0, 3)) assert.match(c, /class="cd-bgp-stop" data-bg-stop="/);
-  assert.match(cards[3], /cd-bgp-type">Workflow<\/span><span class="cd-bgp-when">Failed</);
-  assert.ok(!cards[3].includes("data-bg-stop") && cards[3].includes("View transcript"));
-  assert.ok(!cards[0].includes("View transcript"));
-  assert.match(cards[0], /data-bg-out="job1" aria-expanded="false">View output</);
-  assert.equal(bgHTMLWith(LIST(), { bgPanel: {}, bgShut: { run: true } }).split('<div class="cd-bgp-card">').length - 1, 1, "a folded section shows no cards");
+test("BH5b the Background window: each kind's cards with icon, name, type and time or status; Stop while running; View transcript for helpers", () => {
+  const html = bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "all" });
+  assert.match(html, /role="dialog"[^>]*aria-label="Background"/);
+  assert.match(html, /data-bg-close="1" aria-label="Close">&#10005;<\/button><div class="cd-bgp-title">Background<\/div>/);
+  assert.doesNotMatch(html, /data-bg-sec=/, "no Running or Finished headings: the Show menu instead");
+  const cardsOf = (kind) => bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "all", bgKind: kind }).split('<div class="cd-bgp-card">').slice(1);
+  const cmd = cardsOf("commands"), mon = cardsOf("monitors"), hel = cardsOf("helpers"), wf = cardsOf("workflows");
+  assert.match(cmd[0], /&gt;_<\/span>[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Shell<\/span><span class="cd-bgp-when"[^>]*>6m 36s<\/span>/);
+  assert.match(mon[0], /cd-bgp-type">Monitor</);
+  assert.match(hel[0], /&#9671;<\/span>[\s\S]*cd-bgp-type">Helper<\/span><span class="cd-bgp-when"[^>]*>2m 14s<\/span>[\s\S]*data-bg-tr="h1">View transcript/);
+  for (const c of [cmd[0], mon[0], hel[0]]) assert.match(c, /class="cd-bgp-stop" data-bg-stop="/);
+  assert.match(wf[0], /cd-bgp-type">Workflow<\/span><span class="cd-bgp-when">Failed</);
+  assert.ok(!wf[0].includes("data-bg-stop") && wf[0].includes("View transcript"));
+  assert.ok(!cmd[0].includes("View transcript"));
+  assert.match(cmd[0], /data-bg-out="job1" aria-expanded="false">View output</);
+  assert.equal(bgHTMLWith(LIST(), { project: { id: "p1" }, bgPanel: {}, bgShow: "running", bgKind: "workflows" }).split('<div class="cd-bgp-card">').length - 1, 0, "Show: Running leaves the failed workflow out");
 });
 
 test("BH5c the transcript: titled Helper or Workflow; the prompt with Show more / Show less; Tool calls (N), a tool and its argument a line", () => {
@@ -165,6 +164,7 @@ test("BH5c the transcript: titled Helper or Workflow; the prompt with Show more 
   assert.match(bgHTMLWith(LIST(), { bgPanel: { tr: "h2" }, bgTr: { ...tr, id: "h2", helper: "workflow" } }), /cd-bgp-title">Workflow</);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /#gfApp \.cd-bgp \{[^}]*width: 460px/);
+  assert.match(css, /#gfApp \.cd-bgp\.cd-bgw \{ width: 760px; \}/, "the Background window is wider: bgwin-1215");
   assert.match(css, /#gfApp \.cd-bgp-card \{[^}]*background: #f0eee8/);
   assert.match(css, /@media \(max-width: 640px\) \{\n  #gfApp \.cd-bgp \{[^}]*bottom: 0;/);
 });

@@ -26,37 +26,39 @@ function bgHTMLWith(list, st = {}) {
 const P = { id: "p1" };
 const SCHED = { chat: "p1", crons: [{ id: "c1", prompt: "check the deploy", humanSchedule: "Every 5 minutes", nextFireAt: Date.now() + 60000 }], wake: { at: Date.now() + 120000, reason: "keep checking CI" } };
 
-test("BG1201d-a the count covers the chat's scheduled prompts, its loop wake-up and its goal", () => {
-  assert.match(bgHTMLWith([], { project: P, chatSched: SCHED }), />2 running tasks</);
-  assert.match(bgHTMLWith([{ id: "job1", desc: "dev", at: 1 }], { project: { ...P, goal: { condition: "tests pass", at: 1 } }, chatSched: SCHED }), />4 running tasks</);
-  assert.equal(bgHTMLWith([], { project: P, chatSched: { ...SCHED, chat: "other" } }), "", "another chat's schedules are not counted");
+// (OWNER, 2026-12-15, "Only one to six": the chat's scheduled prompts, loop wake-up and goal are parked: not in the
+// Background window or its count. Their row builder and Stop are kept. bgwin-1215.)
+test("BG1201d-a the count no longer covers the chat's scheduled prompts, its loop wake-up and its goal (parked)", () => {
+  assert.match(bgHTMLWith([], { project: P, chatSched: SCHED }), />0 running tasks</);
+  assert.match(bgHTMLWith([{ id: "job1", desc: "dev", at: 1 }], { project: { ...P, goal: { condition: "tests pass", at: 1 } }, chatSched: SCHED }), />1 running task</);
+  assert.match(bgHTMLWith([], { project: P, chatSched: { ...SCHED, chat: "other" } }), />0 running tasks</, "another chat's schedules are not counted");
 });
 
-test("BG1201d-b the panel lists them as Scheduled, Loop wake-up and Goal, each with Stop", () => {
-  const html = bgHTMLWith([], { project: { ...P, goal: { condition: "tests pass", at: 1 } }, chatSched: SCHED, bgPanel: {} });
-  for (const w of ["Scheduled", "Loop wake-up", "Goal", "check the deploy", "keep checking CI", "tests pass", "Every 5 minutes"]) assert.ok(html.includes(w), w);
-  assert.equal((html.match(/data-bg-x="/g) || []).length, 3);
+test("BG1201d-b they are not in the Background window (parked)", () => {
+  const html = bgHTMLWith([], { project: { ...P, goal: { condition: "tests pass", at: 1 } }, chatSched: SCHED, bgPanel: {}, bgShow: "all" });
+  for (const w of ["Loop wake-up", "check the deploy", "keep checking CI", "tests pass", "Every 5 minutes", 'data-bg-kind="scheduled"']) assert.ok(!html.includes(w), w);
+  assert.equal((html.match(/data-bg-x="/g) || []).length, 0);
   assert.ok(!html.includes("data-bg-stopall"), "Stop all stays for helpers and workflows only");
 });
 
-test("BG1201d-c Stop asks first: Stop this? Yes / No", () => {
-  const html = bgHTMLWith([], { project: P, chatSched: SCHED, bgPanel: {}, bgAsk: "cron:c1" });
-  assert.match(html, /Stop this\? <button[^>]*data-bg-xyes="cron:c1">Yes<\/button> <button[^>]*data-bg-xno="1">No<\/button>/);
-  assert.equal((html.match(/data-bg-x="/g) || []).length, 1, "the asking row's Stop gives way to the question");
+test("BG1201d-c their Stop that asks first is kept in the page, parked", () => {
+  assert.match(page, /'<div class="cd-bgp-note">Stop this\? <button type="button" class="cd-bgp-link" data-bg-xyes="' \+ esc\(b\.id\) \+ '">Yes<\/button> <button type="button" class="cd-bgp-link" data-bg-xno="1">No<\/button><\/div>'/);
+  assert.match(page, /async function stopSched\(rowId\)/);
   assert.match(page, /JSON\.stringify\(row\.sched === 'wake' \? \{ stopWake: true \} : \{ cancel: row\.cronId \}\)/);
   assert.match(page, /'\/goal', \{ method: 'POST', body: JSON\.stringify\(\{ clear: true \}\) \}\); if \(r && r\.status === 200/);
 });
 
 test("BG1201d-d Earlier in this session: listed in the panel with View transcript and Message, and a link when nothing runs", () => {
   const earlier = [{ id: "earlier-1", name: "", desc: "Find the bug", prompt: "look", status: "done" }, { id: "earlier-2", name: "rev", desc: "Review", status: "done" }];
-  const html = bgHTMLWith([], { project: P, bgEarlier: earlier, bgEarlierFor: "p1", bgPanel: {} });
-  assert.match(html, /Earlier in this session 2/);
+  // (Since 2026-12-15: under Finished of Helpers in the Background window. bgwin-1215.)
+  const html = bgHTMLWith([], { project: P, bgEarlier: earlier, bgEarlierFor: "p1", bgPanel: {}, bgShow: "finished" });
+  assert.match(html, /data-bg-kind="helpers"[^>]*><span class="cd-bgw-kname">Helpers<\/span><span class="cd-bgw-n some">2</);
   assert.ok(html.indexOf("earlier-2") < html.indexOf("earlier-1"), "newest first");
   assert.match(html, /data-bg-etr="earlier-1">View transcript/);
   assert.match(html, /data-bg-emsg="earlier-1">Message/);
-  assert.ok(!html.includes("No background tasks."));
-  assert.match(bgHTMLWith([], { project: P, bgEarlier: earlier, bgEarlierFor: "p1" }), />2 earlier helpers</);
-  assert.equal(bgHTMLWith([], { project: P, bgEarlier: earlier, bgEarlierFor: "p9" }), "", "another chat's are not shown");
+  assert.ok(!html.includes("No finished helpers"));
+  assert.match(bgHTMLWith([], { project: P, bgEarlier: earlier, bgEarlierFor: "p1" }), />0 running tasks</);
+  assert.ok(!bgHTMLWith([], { project: P, bgEarlier: earlier, bgEarlierFor: "p9", bgPanel: {}, bgShow: "all" }).includes("earlier-1"), "another chat's are not shown");
   assert.match(page, /S\.draft = 'Send a message to helper ' \+ id \+ ': '/);
 });
 
@@ -126,7 +128,7 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = screensDir(); // (docs/screens only with UPDATE_SCREENS=1: test/shots.mjs)
 
-test("BG1201d-i the page: the count, the panel's Scheduled, Loop wake-up and Goal rows, Stop's question, Earlier in this session and Message", { skip: !chromium && "playwright not installed" }, async () => {
+test("BG1201d-i the page: the count without the parked scheduled rows, earlier helpers under Finished, View transcript and Message", { skip: !chromium && "playwright not installed" }, async () => {
   const ORIGIN = "https://gofarther.test", at = Date.now();
   const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at, goal: { condition: "all tests pass", at: at - 300000 } };
   const posts = [];
@@ -163,20 +165,21 @@ test("BG1201d-i the page: the count, the panel's Scheduled, Loop wake-up and Goa
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     mkdirSync(SHOTS, { recursive: true });
     const shot = (n) => page.screenshot({ path: path.join(SHOTS, "background-1201d-" + n + ".png") });
-    await page.waitForFunction(() => /3 running tasks/.test(document.body.textContent), null, { timeout: 15000 });
+    // (Since 2026-12-15 the chat's scheduled prompts, wake-up and goal are parked: not counted, not in the Background window;
+    // the earlier helpers are under Finished of Helpers. bgwin-1215.)
+    await page.waitForFunction(() => /0 running tasks/.test(document.body.textContent), null, { timeout: 15000 });
     await shot("count");
     await page.click(".cd-bglink");
-    await page.waitForSelector(".cd-bgp [data-bg-x]");
-    await page.waitForFunction(() => /Earlier in this session 2/.test(document.querySelector(".cd-bgp-body").textContent));
-    const body = await page.textContent(".cd-bgp-body");
-    for (const w of ["Scheduled", "Loop wake-up", "Goal", "Every 10 minutes", "keep checking the CI run", "all tests pass", "Review the TODOs"]) assert.ok(body.includes(w), w);
+    await page.waitForSelector(".cd-bgw-win");
+    assert.equal(await page.getAttribute(".cd-bgw-kind.on", "data-bg-kind"), "helpers");
+    await page.waitForTimeout(300);
+    const body = await page.textContent(".cd-bgp");
+    for (const w of ["Loop wake-up", "Every 10 minutes", "keep checking the CI run", "all tests pass"]) assert.ok(!body.includes(w), w);
     await shot("panel");
-    await page.click('[data-bg-x="cron:c-7"]');
-    await page.waitForSelector("[data-bg-xyes]");
-    await shot("ask");
-    await page.click("[data-bg-xyes]");
-    await page.waitForFunction(() => !document.querySelector('[data-bg-x="cron:c-7"]') && !document.querySelector("[data-bg-xyes]"));
-    assert.ok(posts.some((p) => p.startsWith("POST /api/coder/schedules?chat=c1") && p.includes('"cancel":"c-7"')), posts.join("\n"));
+    await page.click('[data-bg-kind="helpers"]');
+    await page.click("[data-bg-showmenu]");
+    await page.click('[data-bg-show="finished"]');
+    await page.waitForFunction(() => /Review the TODOs/.test(document.querySelector(".cd-bgw-list").textContent));
     await page.click('[data-bg-etr="earlier-1"]');
     await page.waitForSelector(".cd-bgp-prompt");
     assert.ok((await page.textContent(".cd-bgp-body")).includes("rounding bug"));

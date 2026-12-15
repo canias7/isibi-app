@@ -315,23 +315,21 @@ test("PA-B2 in the browser: Settings has the quiet-watch row (3.5 hours by defau
   } finally { await browser.close(); }
 });
 
-test("PA-B3 in the browser: /tasks lists the watched pages in their own section, each with Stop", skip, async () => {
+// (OWNER, 2026-12-15, "Only one to six": the pages a chat watches are parked, not in the Background window or its count; their
+// row builder and Stop that pauses replies stay in the page. bgwin-1215.)
+test("PA-B3 in the browser: /tasks no longer lists the watched pages (parked); their Stop is kept in the page", skip, async () => {
   const browser = await chromium.launch();
   try {
     const st = { turn: 0, title: "", watches: [{ owner: "u1", id: "pmenu000001", title: "Lunch menu", at: Date.now() - 60000 }, { owner: "u1", id: "pprice00001", title: "Pricing draft", at: Date.now() - 3600000 }] };
-    const { p, errors, api } = await site(browser, st);
+    const { p, errors } = await site(browser, st);
     await cmd(p, "/tasks");
-    await p.waitForSelector("[data-bg-sec=watch]");
-    assert.match(await p.textContent("[data-bg-sec=watch]"), /Watching pages 2/);
-    const names = await p.$$eval(".cd-bgp-card .cd-bgp-name", (l) => l.map((x) => x.textContent));
-    assert.ok(names.includes("Lunch menu") && names.includes("Pricing draft"));
-    assert.equal(await p.$$eval("[data-bg-x^='watch:']", (l) => l.length), 2, "a Stop per page");
-    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "pages-a-1207-tasks.png") });
-    await p.click("[data-bg-x='watch:pmenu000001']");
-    await p.click("[data-bg-xyes='watch:pmenu000001']");
-    await p.waitForFunction(() => true);
+    await p.waitForSelector(".cd-bgw-win");
     await new Promise((ok) => setTimeout(ok, 400));
-    assert.ok(api.some(([m, u, b]) => m === "POST" && u === "/api/coder/pages" && /"pauseReplies":"pmenu000001"/.test(b)));
+    const txt = await p.textContent(".cd-bgp");
+    assert.ok(!txt.includes("Lunch menu") && !txt.includes("Pricing draft"));
+    assert.equal(await p.$$eval("[data-bg-kind=pages], [data-bg-x^='watch:']", (l) => l.length), 0);
+    const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+    assert.match(src, /if \(row\.sched === 'watch'\) r = await call\('\/pages', \{ method: 'POST', body: JSON\.stringify\(\{ pauseReplies: row\.pageId, on: true \}\) \}\);/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

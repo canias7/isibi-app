@@ -129,9 +129,13 @@ test("LF2 finished shells and monitors are kept (newest 50) and listed under Fin
   assert.match(routes, /finishedMerge\(st\.finished, now\.finished\)/);
   assert.match(server, /background: bgRowsOf\(project\), untold: untoldOf\(project\)\.length \+ helperNewsOf\(project\)\.length, finished: finishedOf\(project\),/);
   // The panel: nothing running, but finished ones: "Finished 3" and no "No background tasks".
-  const html = bgHTMLWith([{ id: "h2", helper: "agent", desc: "Find the cart", ended: "failed" }], { bgPanel: {}, bgFinished: [{ id: "job1", desc: "sleep 120", ended: "stopped" }, { id: "job2", desc: "tail -f log", monitor: true, ended: "completed" }] });
-  assert.ok(!html.includes("No background tasks"));
-  assert.match(html, /data-bg-sec="fin" aria-expanded="true">Finished 3 </);
+  // (Since 2026-12-15: the Background window's Show: Finished, each under its kind. bgwin-1215.)
+  const st = { project: { id: "p1" }, bgPanel: {}, bgShow: "finished", bgFinished: [{ id: "job1", desc: "sleep 120", ended: "stopped" }, { id: "job2", desc: "tail -f log", monitor: true, ended: "completed" }] };
+  const one = (kind) => bgHTMLWith([{ id: "h2", helper: "agent", desc: "Find the cart", ended: "failed" }], { ...st, bgKind: kind });
+  let html = one("helpers");
+  assert.match(html, /Find the cart/);
+  assert.match(html, /cd-bgw-n some">1<\/span><\/button><button type="button" class="cd-bgw-kind" data-bg-kind="forks"/);
+  html = one("commands") + one("monitors");
   assert.match(html, /sleep 120[\s\S]*cd-bgp-type">Shell<\/span><span class="cd-bgp-when">Stopped</);
   assert.match(html, /tail -f log[\s\S]*cd-bgp-type">Monitor<\/span><span class="cd-bgp-when">Completed</);
   assert.ok(!/data-bg-stop="job1"/.test(html), "no Stop on a finished one");

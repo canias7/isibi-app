@@ -29,7 +29,7 @@ function bgHTMLWith(list, wfs = [], extra = {}) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // eslint-disable-next-line no-new-func
   const f = new Function("S", "esc", "bgOutHTML", "WFS", "const wfLatest = () => ({ view: new Map(WFS.map((v) => [v.runId, v])) });\n" + page.slice(start, end) + "\nreturn bgHTML();");
-  return f({ background: list, ...extra }, esc, () => "", wfs);
+  return f({ project: { id: "p1" }, background: list, ...extra }, esc, () => "", wfs);
 }
 
 // (The list above the message box became the owner's design on 2026-11-30, "N running tasks" and its panel:
@@ -37,7 +37,8 @@ function bgHTMLWith(list, wfs = [], extra = {}) {
 test("BG1130c one count for commands and monitors", () => {
   assert.match(bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }, { id: "job2", desc: "watch log", at: Date.now(), monitor: true }]), />2 running tasks<\/button>/);
   assert.match(bgHTMLWith([{ id: "job1", desc: "a", at: Date.now() }]), />1 running task<\/button>/);
-  assert.equal(bgHTMLWith([]), "");
+  // (Since 2026-12-15 the link is always there in a chat: "0 running tasks". bgwin-1215.)
+  assert.match(bgHTMLWith([]), />0 running tasks<\/button>/);
 });
 
 // (The chat's running workflows are in the same count and listed in the panel, with a Stop that stops the run. 2026-11-30.)
@@ -46,10 +47,11 @@ test("BG1130d workflows are counted and listed in the panel", () => {
   // (While the chat's turn runs; once it is over, only while the machine still runs it: live-bugs-1202b.)
   assert.match(bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }], [wf], { running: true }), />2 running tasks<\/button>/);
   assert.match(bgHTMLWith([], [wf], { running: true }), />1 running task<\/button>/);
-  assert.equal(bgHTMLWith([], [wf]), "", "turn over and the machine has no such run: it ended");
-  assert.equal(bgHTMLWith([], [{ ...wf, status: "done" }], { running: true }), "");
+  assert.match(bgHTMLWith([], [wf]), />0 running tasks</, "turn over and the machine has no such run: it ended");
+  assert.match(bgHTMLWith([], [{ ...wf, status: "done" }], { running: true }), />0 running tasks</);
   const open = bgHTMLWith([], [wf], { bgPanel: {}, running: true });
   assert.match(open, /Workflow · audit-routes/);
   assert.match(open, /data-wf-stop="wf-3"/);
   assert.match(open, /1 agent running/);
+  assert.match(open, /cd-bgw-kind on" data-bg-kind="workflows"/, "the Background window opens on Workflows");
 });
