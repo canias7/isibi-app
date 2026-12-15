@@ -6635,7 +6635,8 @@
     if (GLOOPY) return gloopyHeadHTML();
     const p = S.project;
     const title = p ? (p.title || 'New chat') : '';
-    return '<div class="cd-head">' +
+    // (IN SPLIT VIEW, owner-approved 2026-12-15: when the bar has no room, headFit folds the four pane icons into "⋯".)
+    return '<div class="cd-head' + (S.headFold && splitHere() ? ' cd-head-fold' : '') + '">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
       (p ? (S.renaming
@@ -6662,7 +6663,7 @@
       '<span class="cd-head-sp" aria-hidden="true"></span>' +
       envPillHTML(p) +
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
-      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<label class="cd-rc-sw-wrap"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
+      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) ? '<label class="cd-rc-sw-wrap" title="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
     '</div>' +
@@ -14340,6 +14341,10 @@
       // FILES, after the globe (owner, 2026-12-11, mockups 48A, 48B): the folder as a tree, one file whole below it. View only.
       '<button type="button" class="cd-hbtn cd-term-btn cd-fl-btn' + (D.fl && D.fl.open ? ' is-sel' : '') + '" data-desk="files" id="cdFlBtn" aria-label="Files" title="Files (' + (MAC ? 'Cmd' : 'Ctrl') + '+Shift+F)" aria-pressed="' + !!(D.fl && D.fl.open) + '">' + SIDE_ICON.folder.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
       // (No ⋮ menu any more, owner 2026-12-11: Terminal, Browser and the side panel each have their own button; shortcuts are in their hover titles.)
+      // "⋯", ONLY IN SPLIT VIEW WHEN THE BAR HAS NO ROOM (owner-approved 2026-12-15, headFit): the four icons above fold into
+      // it; hidden otherwise, so a single chat's bar is as it was.
+      '<span class="cd-desk-wrap cd-head-more"><button type="button" class="cd-hbtn cd-term-btn" data-desk="menu-more" id="cdHeadMore" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">' + SIDE_ICON.more.replace(/width="18" height="18"/, 'width="16" height="16"') + '</button>' +
+      (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['changes', 'Changes', (MAC ? '⌘⇧D' : 'Ctrl+Shift+D'), D.chg && D.chg.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open], ['files', 'Files', (MAC ? '⌘⇧F' : 'Ctrl+Shift+F'), D.fl && D.fl.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('') + '</span>' : '') + '</span>' +
       // OPEN IN ▾ LAST, after the globe (owner, 2026-12-11).
       '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
       (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
@@ -15496,6 +15501,7 @@
     drawSide();
     wireKept = kept.filter((k) => k && k.isConnected && root.contains(k));
     try { wire(root); } finally { wireKept = []; }
+    if (!GLOOPY) { if (!S.headRO && typeof ResizeObserver === 'function') { S.headRO = new ResizeObserver(() => headFit()); S.headRO.observe(root); } if (splitHere() || S.headFold) headFit(); }
     { const rpEl = root.querySelector('.cd-rpanel'), hd = root.querySelector('.cd > .cd-head'); if (rpEl && hd) rpEl.style.top = (hd.offsetTop + hd.offsetHeight) + 'px'; }
     const keyPid = keyKept ? String(keyKept.dataset.secretPid || '') : '';
     const keyNew = /^p[0-9a-z]{2,24}$/.test(keyPid) ? root.querySelector('.cd-secret-key[data-secret-pid="' + keyPid + '"]') : null;
@@ -16597,6 +16603,30 @@
   // screen twice). Ctrl+Alt+W (Cmd+Ctrl+W on a Mac) takes the focused chat out of split view. A chat's running turn is followed
   // by one page at a time: the page that opens it takes it over from the other (splitTake, as after a reload: localAttach).
   const SPLIT_MIN_W = 1000;
+  // THE CHAT'S BAR IN SPLIT VIEW (owner-approved 2026-12-15: at a 1280px window the left bar cut the name to "Use yo…" and
+  // "Open in" to "Ope", and the right one put "Open in" on a second line). In either pane the bar stays one line: the words
+  // "Remote Control" go (the switch stays, its name on hover), the name gives way with "…" down to a sensible width, and when
+  // that is still not enough the four pane icons (terminal, changes, browser, files) fold into "⋯". "Open in ▾" stays whole.
+  // A single chat's bar is as it was.
+  function splitHere() { return !GLOOPY && (PANE || !!S.split); }
+  function headFit() {
+    const root = S.root; if (!root || !root.isConnected || GLOOPY) return;
+    const hd = root.querySelector('.cd > .cd-head:not(.cd-head-min)');
+    let fold = false;
+    if (hd && splitHere() && hd.clientWidth > 0) {
+      const was = hd.classList.contains('cd-head-fold');
+      if (was) hd.classList.remove('cd-head-fold');
+      // (Measured against the bar's inside edge: a part that runs into its padding has no room either.)
+      const end = hd.getBoundingClientRect().right - (parseFloat(getComputedStyle(hd).paddingRight) || 0);
+      fold = hd.scrollWidth > hd.clientWidth + 1 || [...hd.children].some((k) => { const b = k.getBoundingClientRect(); return b.width > 0 && b.right > end + 0.5; });
+      if (was) hd.classList.add('cd-head-fold');
+    }
+    if (fold === !!S.headFold && (!hd || hd.classList.contains('cd-head-fold') === (fold && splitHere()))) return;
+    S.headFold = fold;
+    if (!fold && S.desk && S.desk.menu === 'more') S.desk.menu = '';
+    draw();
+  }
+  if (typeof window !== 'undefined' && !GLOOPY) window.addEventListener('resize', () => headFit());
   const splitWait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const splitOffered = () => !GLOOPY && !PANE && !!DESKTOP_LOCAL && !IN_PHONE_APP && typeof window !== 'undefined' && window.innerWidth >= SPLIT_MIN_W;
   /** The other pane's page (its view.split), or null when there is none. */

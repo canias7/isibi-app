@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Split view's top bars fit
+
+The fix you approved. On the branch `helper-splitbar-1215`; not deployed, not merged.
+- **The problem:** in split view on a 1280px window, the left chat's bar cut its name to "Use yo…" and "Open in" to "Ope";
+  the right chat's bar put "Open in ▾" on a second line.
+- **Now, in split view only,** each pane's bar is one line: the words "Remote Control" are hidden (the switch stays, and
+  says "Remote Control" when you point at it); the chat's name gives way with "…" but always keeps about 9 letters; the
+  bar's sides are a little tighter. When that is still not enough room (a 1000px window), the four icons (terminal,
+  changes, browser, files) fold into one "⋯" button whose menu lists them with their shortcuts. "Open in ▾" is always whole.
+- **A single chat looks exactly as before:** no "⋯", the words "Remote Control" show.
+- Tests: split view at 1280 and 1000 wide, both panes (one line, nothing cut, "Open in" whole, "⋯" menu works), and the
+  single chat's bar unchanged before and after split view.
+
 ## 2026-12-15: The Background window
 
 Built from your drawing, with filter option B. On the branch `helper-bgwin-1215`; not deployed, not merged.
