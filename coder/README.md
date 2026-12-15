@@ -2685,6 +2685,18 @@ and Delete still work). The stored records are kept as they are: `coder/<uid>/tr
 `coder/trigger-due/`, `coder/trigger-hooks/`, `coder/trigger-gh/`, and each chat's
 `crons.json` with `coder/cron-due/`. Scheduling now is the desktop app's (`desktop/scheduled.js`).
 
+THE SCHEDULE PAGE'S TASKS FROM A CHAT (2026-12-15): `list_scheduled_tasks`, `create_scheduled_task` and
+`update_scheduled_task` (`container/coder-schedtasks.mjs`, held back for `tool_search`; Tools page rows under
+Scheduling: List allows, Create and Change ask). A call goes from the runner (`server.mjs` `chatTools().sched`) to the
+desktop app as a `sched` peer message (`desktop/local.js`), which hands it to `desktop/scheduled.js` `fromChat` with the
+chat's own folder; that checks it all again (trusted folder, 5-field cron with no once-an-hour limit, `fireAt` in the
+future) and makes the task in the `default` mode. No delete from a chat. The same day: a task's `worktree` (Edit form,
+Git folders only; the run's chat starts with `worktree: true`), its `allowed` list (a run's "Always allow" kept with the
+task, `sched:allow`/`sched:revoke`, given to later runs but never to a stranger's GitHub-event run), `completed` for a
+one-time task that ran ("Include completed" on the page), and Keep computer awake (`desktop/awake.js`,
+powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
+`desktop/test/sched-1215.test.mjs`.
+
 SCHEDULING (2026-11-23): Claude Code's CronCreate, CronDelete, CronList, ScheduleWakeup
 and RemoteTrigger as `cron_create`, `cron_delete`, `cron_list`, `schedule_wakeup` (upfront)
 and `remote_trigger` (the other four held back for `tool_search`); hooks and rules see

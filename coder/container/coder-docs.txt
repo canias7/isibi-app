@@ -360,3 +360,35 @@ Your chats open on this computer can talk to each other. One chat's Coder can li
 ### The limit on messages
 
 - When your chats keep answering each other, a chat stops sending after a number of messages, until you type in it. Set the number in Settings, General: "Messages a chat can send to other chats before waiting for you". The default is 100; it can be 1 to 100,000.
+
+## Scheduled tasks
+
+The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake.
+
+### Asking Coder
+
+- In any local chat, describe what you want: "set up a daily code review every morning at 9am" makes a task that repeats; "remind me at 3pm tomorrow to check the deploy" makes a task that runs once and then turns itself off.
+
+- Coder can also list your tasks ("show me my scheduled tasks"), change one, and pause or resume one ("pause my dependency-audit task"). It can't delete a task: do that on the Schedule page.
+
+- It uses list_scheduled_tasks, create_scheduled_task and update_scheduled_task. Each has its own row on the Permissions page: seeing your tasks is allowed; creating or changing one asks you first.
+
+- Coder isn't held to the once-an-hour limit of the form, and a new task runs in the chat's folder unless you name another trusted folder.
+
+- These are not the chat's own timers (cron_create, /loop), which repeat a prompt inside the open chat and end when the app closes.
+
+### A task's options
+
+- Worktree, in a task's Edit form: each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
+
+- Always allowed, on a task's page: what you approved with Always allow during its runs. Later runs don't ask again; Remove takes one back. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
+
+- Include completed: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.
+
+### Keeping the computer awake
+
+- If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep.
+
+### Finished chats
+
+- The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.

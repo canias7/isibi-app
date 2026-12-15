@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Scheduled tasks from a chat, new task options, and "Chat finished" every time
+
+Three items from the 2026-12-14 check, built the way Claude Code does them (on a branch, not deployed yet):
+- **Ask Coder to schedule things.** In any local chat you can now say "set up a daily code review every morning at
+  9am" or "remind me at 3pm tomorrow to check the deploy", and Coder makes the task on the Schedule page. It can also
+  list your tasks, change them, pause them and resume them. It can't delete one (you do that on the page). Making or
+  changing a task asks you first; you can change that on the Permissions page (Scheduling).
+- **New task options on the Schedule page:**
+  - a **Worktree** switch in the Edit form, so each run works in its own copy of a Git folder;
+  - an **Always allowed** list on each task's page: when a run asks and you choose Always allow, it is kept with that
+    task, and each one has a Remove button;
+  - **Include completed** in the list's filter menu, to show one-time tasks that already ran;
+  - **Keep computer awake** in Settings, General: while the app is open, the computer doesn't fall asleep when idle,
+    so tasks run on time (closing the lid still sleeps it).
+- **"Coder finished" notifications** in the desktop app now come for every chat that finishes while you aren't looking
+  at it, not only jobs of 3 minutes or more. The same switch turns them off.
+
 ## 2026-12-15: Local connectors catch up with Claude Code (8 of the 13 gaps)
 
 Connectors on your own computer (the ones under /mcp in a local chat) now do what Claude Code's do, on the branch

@@ -52,11 +52,14 @@ built-in `/debug`, `/fewer-permission-prompts`, `/update-config`, `/dataviz`; a 
 **Two questions open since 2026-11-20:** output styles (`/output-style`) and agent teams.
 
 ### Everything else
-1. The AI can't list, create, edit or pause Schedule-page tasks from a chat.
-2. Schedule tasks: no Worktree option, no "Keep computer awake", no panel of each task's saved approvals, no "Include
-   completed" view.
-3. "Chat finished" notifications fire only for jobs of 3 minutes or more; Claude Code notifies whenever you aren't
-   looking at that chat.
+1. ~~The AI can't list, create, edit or pause Schedule-page tasks from a chat.~~ **Built (2026-12-15):**
+   `list_scheduled_tasks`, `create_scheduled_task` and `update_scheduled_task` (create and change ask first, on the
+   Tools page's Scheduling rows).
+2. ~~Schedule tasks: no Worktree option, no "Keep computer awake", no panel of each task's saved approvals, no "Include
+   completed" view.~~ **Built (2026-12-15):** all four (Keep computer awake is in Settings, General, Desktop app).
+3. ~~"Chat finished" notifications fire only for jobs of 3 minutes or more; Claude Code notifies whenever you aren't
+   looking at that chat.~~ **Built (2026-12-15):** the desktop app now tells you every time (browser push still keeps
+   the 3-minute rule).
 4. Missing desktop shortcuts: Cmd+/, Cmd+W, Ctrl+Tab, Cmd+Shift+] and [, Cmd+;, Ctrl+O, Cmd+Shift+I, Cmd+Shift+E,
    Cmd+Shift+S, Cmd+Ctrl+W.
 5. No Normal/Verbose view modes (Ctrl+O). A "Thinking" view would have nothing to show: Coder never gets Grok's
