@@ -32,14 +32,14 @@ Smaller ones: the Interrupt hook event; `model` in hook input; InstructionsLoade
 inline `-c` scripts; model-made security reviews of the turn and of commits (paid Grok calls, owner's word first).
 
 ### Plugins
-1. **Most of our own marketplace can't be installed.** 261 of its 316 plugins are `url` or `git-subdir` sources,
+1. **Built 2026-12-15.** **Most of our own marketplace can't be installed.** 261 of its 316 plugins are `url` or `git-subdir` sources,
    which the account installer doesn't take (`src/coder-marketplace.mjs` `entryDownload`), and `github` ones ignore
    their pinned commit.
-2. **`defaultEnabled: false` is ignored** on the computer (the plugin is switched on anyway).
-3. **Manifest rules differ:** `commands`/`agents` keys should replace the default folders, subfolders should give
+2. **Built 2026-12-15.** **`defaultEnabled: false` is ignored** on the computer (the plugin is switched on anyway).
+3. **Built 2026-12-15.** **Manifest rules differ:** `commands`/`agents` keys should replace the default folders, subfolders should give
    `plugin:folder:name`, inline commands in `plugin.json` should be read, and a folder for `agents` should be refused.
-4. **Dependencies aren't checked when plugins load:** a plugin whose dependency is missing or off still loads.
-5. **Bug:** a mod's `hooks.json` (`{"modules": [...]}`) is read as a hook event named "modules".
+4. **Built 2026-12-15.** **Dependencies aren't checked when plugins load:** a plugin whose dependency is missing or off still loads.
+5. **Built 2026-12-15.** **Bug:** a mod's `hooks.json` (`{"modules": [...]}`) is read as a hook event named "modules".
 Open question for the owner: should `/plugin install` in the desktop app use the computer's own installer (it already
 handles `url` and `git-subdir`, but nothing on the page calls it)?
 Smaller ones: cross-marketplace dependency allowlist, version tags, `engines` fallback, `/reload-plugins`, clearer

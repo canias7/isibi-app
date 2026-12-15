@@ -274,16 +274,20 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
     const sub = r.split("/").slice(0, -1).join(":");
     plugin.agents.push({ file: clip(r.split("/").pop(), 120), text: clip(await text(e), 20_000), ...(sub ? { sub: clip(sub, 120) } : {}) });
   }
-  // HOOKS: hooks/hooks.json, then the manifest's, merged event by event.
+  // HOOKS: hooks/hooks.json, then the manifest's, merged event by event. A hooks FILE wraps its events in a top-level
+  // "hooks" key ("a file that contains only the event map, without that wrapper, fails to load"); an inline object is the
+  // event map itself (manifest-reference.md "hooks"). So a mod's hooks.json, { "modules": [...] }, gives only what it has
+  // under "hooks": Coder runs no mods (owner, 2026-12-15). 2026-12-15.
   const hookParts = [];
+  const fromFile = (j, label) => { if (j && typeof j.hooks === "object" && j.hooks && !Array.isArray(j.hooks)) hookParts.push(j.hooks); else if (!(j && Array.isArray(j.modules))) skipped.push(label); };
   const hf = find("hooks/hooks.json");
-  if (hf) { try { hookParts.push(JSON.parse(await text(hf))); } catch { skipped.push("hooks/hooks.json"); } }
+  if (hf) { try { fromFile(JSON.parse(await text(hf)), "hooks/hooks.json"); } catch { skipped.push("hooks/hooks.json"); } }
   for (const h of asList(manifest.hooks)) {
-    if (typeof h === "string") { const q = insidePath(h); const e = q && find(q); if (!e) { skipped.push("hooks: " + clip(h, 80)); continue; } if (q === "hooks/hooks.json") continue; try { hookParts.push(JSON.parse(await text(e))); } catch { skipped.push("hooks: " + clip(h, 80)); } }
-    else if (h && typeof h === "object") hookParts.push(h);
+    if (typeof h === "string") { const q = insidePath(h); const e = q && find(q); if (!e) { skipped.push("hooks: " + clip(h, 80)); continue; } if (q === "hooks/hooks.json") continue; try { fromFile(JSON.parse(await text(e)), "hooks: " + clip(h, 80)); } catch { skipped.push("hooks: " + clip(h, 80)); } }
+    else if (h && typeof h === "object") hookParts.push(h.hooks && typeof h.hooks === "object" && !Array.isArray(h.hooks) ? h.hooks : h);
   }
   const hooks = {};
-  for (const part of hookParts) { const m = part && typeof part.hooks === "object" && part.hooks ? part.hooks : part; for (const [ev, groups] of Object.entries(m || {})) if (Array.isArray(groups)) hooks[ev] = [...(hooks[ev] || []), ...groups]; }
+  for (const m of hookParts) { for (const [ev, groups] of Object.entries(m || {})) if (Array.isArray(groups)) hooks[ev] = [...(hooks[ev] || []), ...groups]; }
   if (Object.keys(hooks).length) plugin.hooks = hooks;
   // MCP SERVERS: .mcp.json, then the manifest's; a later name replaces an earlier one.
   const servers = {};
@@ -382,6 +386,8 @@ export function entryLspOf(p) {
   let t; try { t = JSON.stringify(v); } catch { return {}; }
   return t.length <= 20_000 ? { lspServers: JSON.parse(t) } : {};
 }
+/** The most plugins one marketplace.json lists that Coder reads (our own lists 316). */
+export const MARKETPLACE_PLUGINS_MAX = 1000;
 /** A marketplace.json read and checked: { name, owner, plugins: [{ name, description, category, source }] } or { error }. */
 export function readMarketplace(text) {
   let j; try { j = JSON.parse(text); } catch { return { error: "marketplace.json is not valid JSON" }; }
@@ -389,7 +395,7 @@ export function readMarketplace(text) {
   const name = String(j.name || "").trim();
   if (!NAME_RE.test(name)) return { error: "marketplace.json needs a name (letters, digits, -, _ and ., at most 64)" };
   if (!Array.isArray(j.plugins)) return { error: "marketplace.json needs a plugins list" };
-  const plugins = j.plugins.slice(0, 200).filter((p) => p && NAME_RE.test(String(p.name || "")) && (typeof p.source === "string" || (p.source && typeof p.source === "object"))).map((p) => ({ name: String(p.name).toLowerCase(), description: clip(p.description, 300), category: clip(p.category, 40), source: typeof p.source === "string" ? clip(p.source, 300) : JSON.parse(JSON.stringify(p.source)), ...(typeof p.version === "string" && p.version.trim() ? { version: clip(p.version.trim(), 64) } : {}), ...(typeof p.defaultEnabled === "boolean" ? { defaultEnabled: p.defaultEnabled } : {}), ...(typeof p.homepage === "string" && /^https?:\/\//.test(p.homepage) ? { homepage: clip(p.homepage, 300) } : {}),
+  const plugins = j.plugins.slice(0, MARKETPLACE_PLUGINS_MAX).filter((p) => p && NAME_RE.test(String(p.name || "")) && (typeof p.source === "string" || (p.source && typeof p.source === "object"))).map((p) => ({ name: String(p.name).toLowerCase(), description: clip(p.description, 300), category: clip(p.category, 40), source: typeof p.source === "string" ? clip(p.source, 300) : JSON.parse(JSON.stringify(p.source)), ...(typeof p.version === "string" && p.version.trim() ? { version: clip(p.version.trim(), 64) } : {}), ...(typeof p.defaultEnabled === "boolean" ? { defaultEnabled: p.defaultEnabled } : {}), ...(typeof p.homepage === "string" && /^https?:\/\//.test(p.homepage) ? { homepage: clip(p.homepage, 300) } : {}),
     ...(typeof p.repository === "string" && /^https:\/\//.test(p.repository) ? { repository: clip(p.repository, 300) } : {}), ...(typeof p.displayName === "string" && p.displayName.trim() ? { displayName: clip(p.displayName.trim(), 80) } : {}),
     ...(typeof p.lastUpdated === "string" && !Number.isNaN(Date.parse(p.lastUpdated)) ? { lastUpdated: clip(p.lastUpdated, 40) } : {}), ...(Object.keys(declaredOf(p)).length ? { declared: declaredOf(p) } : {}), ...entryLspOf(p) }));
   return { name: name.toLowerCase(), owner: clip(j.owner && j.owner.name, 100), plugins };
@@ -425,7 +431,31 @@ export async function fetchMarketplace(raw, { fetchFn = fetch } = {}) {
   return { ok: true, marketplace: { ...mk, source: src } };
 }
 
-/** The download that holds one marketplace entry's plugin: { url, root?, sha256? } or { error }. */
+/**
+ * A PLUGIN'S GIT REPOSITORY ON GITHUB (plugins/marketplace-reference.md "Plugin sources", 2026-12-15): a `url` or `git-subdir`
+ * source names a git URL (`https://`, `http://`, `git@`, `ssh://`; `git-subdir` also takes `owner/repo`). Coder runs on
+ * Cloudflare and has no git, so a repository on github.com is fetched as GitHub's archive at the pinned commit (the same files
+ * a clone gives); any other host is refused by name. → { repo } or { error }.
+ */
+export function ghRepoOf(url, { shorthand = false } = {}) {
+  const u = String(url || "").trim();
+  if (shorthand && /^[\w-]{1,39}\/[\w.-]{1,100}$/.test(u)) return { repo: u.replace(/\.git$/, "") };
+  const m = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[/:]([\w-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?\/?$/i.exec(u);
+  if (m) return { repo: m[1] + "/" + m[2] };
+  const host = (/^(?:[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?|[^@/:]+@)([^/:]+)/i.exec(u) || [])[1] || "";
+  if (!host || /^file:/i.test(u) || /^github\.com$/i.test(host)) return { error: "its git URL (" + clip(u, 80) + ") is not a full git URL Coder can download: give https://github.com/owner/repo" + (shorthand ? " or owner/repo" : "") };
+  return { error: "its git repository is on " + clip(host, 80) + ", and Coder can download plugins only from github.com (it has no git to clone from other hosts)" };
+}
+const SHA_RE = /^[0-9a-f]{40}$/;
+/** The folder inside a repository a `path` names, or null when it leaves the repository. */
+const subPath = (p) => { const r = String(p || "").replace(/^\.?\/+|\/+$/g, ""); return r.split("/").some((x) => x === "..") || r.includes("\\") ? null : r; };
+
+/**
+ * The download that holds one marketplace entry's plugin: { url, root?, top?, sha?, sha256? } or { error }. A relative path
+ * (in a GitHub-hosted marketplace), `github`, `url` and `git-subdir` on github.com come as GitHub's archive at `sha` when the
+ * entry pins one (Claude Code checks out `sha` when both `ref` and `sha` are set), else at `ref`, else the default branch;
+ * `archive` comes from its own URL with its `sha256` pin.
+ */
 export function entryDownload(mk, entry) {
   const s = entry.source;
   if (typeof s === "string") {
@@ -434,9 +464,19 @@ export function entryDownload(mk, entry) {
     if (rel.split("/").some((x) => x === "..")) return { error: "its marketplace entry path does not stay inside the marketplace directory" };
     return { url: ghZip(mk.source.repo, mk.source.ref), root: rel, top: true };
   }
-  if (s.source === "github" && /^[\w-]{1,39}\/[\w.-]{1,100}$/.test(String(s.repo || ""))) return { url: ghZip(s.repo, s.ref || ""), root: String(s.path || "").replace(/^\.?\/+|\/+$/g, ""), top: true };
+  if (s.source === "github" || s.source === "url" || s.source === "git-subdir") {
+    const gh = s.source === "github" ? (/^[\w-]{1,39}\/[\w.-]{1,100}$/.test(String(s.repo || "")) ? { repo: String(s.repo) } : { error: "its github source needs repo as owner/repo" }) : ghRepoOf(s.url, { shorthand: s.source === "git-subdir" });
+    if (gh.error) return gh;
+    if (s.sha !== undefined && !SHA_RE.test(String(s.sha))) return { error: "sha must be a full 40-character lowercase commit SHA" };
+    const root = subPath(s.path);
+    if (root === null) return { error: "its path does not stay inside the repository" };
+    if (s.source === "git-subdir" && !root) return { error: "its git-subdir source needs a path" };
+    const sha = s.sha ? String(s.sha) : "";
+    return { url: ghZip(gh.repo, sha || String(s.ref || "")), root, top: true, ...(sha ? { sha } : {}) };
+  }
   if (s.source === "archive" && typeof s.url === "string") return { url: s.url, ...(typeof s.sha256 === "string" ? { sha256: s.sha256.toLowerCase() } : {}) };
-  return { error: "its source (" + clip(s.source, 20) + ") is not one Coder can download: a relative path, github or archive" };
+  if (s.source === "command") return { error: "its source (command) runs a command on your computer, which Coder doesn't do for a plugin installed to your account" };
+  return { error: "its source (" + clip(s.source, 20) + ") is not one Coder can download: a relative path, github, url, git-subdir or archive" };
 }
 
 /**
@@ -455,6 +495,8 @@ export async function downloadPlugin(mk, entry, { fetchFn = fetch } = {}) {
     const entries = zipEntries(got.bytes);
     if (entries.error) return { error: "Plugin " + entry.name + ": " + entries.error };
     const top = (entries[0] && entries[0].name.split("/")[0]) || "";
+    const commit = zipCommit(got.bytes);
+    if (d.sha && commit && commit !== d.sha) return { error: "Plugin " + entry.name + ": The checked-out commit " + commit + " is not the pinned " + d.sha };
     root = top + "/" + (d.root ? d.root + "/" : "");
   }
   const r = await pluginFromZip(got.bytes, { ...(root !== undefined ? { root } : {}), name: entry.name });
