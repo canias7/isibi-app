@@ -108,6 +108,15 @@ ipcMain.handle("route:status", allowed(() => route.status()));
 // chose "Use my security key": your key, plugged into this computer, signs that very request for that page's site only.
 const keys = makeKeys({ BrowserWindow, session, parent: () => win });
 ipcMain.handle("key:get", allowed((o) => keys.get(o)));
+// WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): the card once after the app's own version went up (app.getVersion(),
+// never the agent's over-the-air version), saved as seen when the page shows it; every bundled version's notes for
+// "See all updates" and /changelog.
+const { makeWhatsNew, NOTES_DIR } = require("./whats-new");
+let whatsNewCtl = null;
+const whatsNew = () => whatsNewCtl || (whatsNewCtl = makeWhatsNew({ file: path.join(app.getPath("userData"), "whats-new.json"), version: app.getVersion(), dir: NOTES_DIR }));
+ipcMain.handle("news:pending", allowed(() => whatsNew().pending()));
+ipcMain.handle("news:shown", allowed(() => whatsNew().shown()));
+ipcMain.handle("news:all", allowed(() => whatsNew().all()));
 // LOCAL MODE, PHASE 1 (2026-11-30; folders.js, docs/local-mode-plan.md): the page learns it is in the app and on which
 // computer, lists the folders you chose here, opens the system's folder dialog, and marks a chosen folder trusted. Nothing
 // runs in a folder yet (phase 2).

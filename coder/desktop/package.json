@@ -109,6 +109,8 @@
       "tool-path.js",
       "updater.js",
       "plugin-sync.js",
+      "whats-new.js",
+      "release-notes/*.md",
       "package.json"
     ],
     "mac": {

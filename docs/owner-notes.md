@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: A "What's new" card after the desktop app updates
+
+Built to mockup A, a bit bigger as you asked. Branch `helper-whatsnew-1215` (not merged, not deployed).
+
+- **After the app updates,** the first time it opens it shows a card in the middle of the dimmed page: "Version 0.1.52",
+  "What's new in Coder", "The app updated while it was closed. Here's what changed.", then the Fixed and New lists, a ✕,
+  "See all updates" and a black Got it. Escape, ✕, Got it or a click outside close it. It shows once; not on a first
+  install, and never for the AI part's own quiet updates (only when the app itself got a new version). Only in the
+  desktop app, never in a plain browser. A long list scrolls inside the card; it fits a small or narrow window.
+- **"See all updates"** opens the same card listing every version's notes, newest first. **/changelog** (also
+  /release-notes) opens it from the message box, in the desktop app.
+- **The notes live in the repository,** one file per version: `coder/desktop/release-notes/0.1.52.md`, with lines
+  starting "Fixed:" or "New:". The build puts them in the app. **Before you press "build desktop apps" with publish,**
+  the file for that version must be there (the version is 0.1.<the run's number>; the next is 0.1.52 if no other build
+  runs first). If it is missing, the publish stops at once and says which file to add.
+- The notes written for 0.1.52: twice-as-fast follow-ups, the chat free as soon as the answer shows, commands that reach
+  outside the folder asking first, sensitive files asking in Auto too, plugin/connector/skill changes reaching open
+  chats at once, and this card with /changelog.
+- Tests: `coder/desktop/test/whats-new-1215.test.mjs` and `coder/test/whatsnew-1215.test.mjs`.
+
 ## 2026-12-15: Scheduled tasks from a chat, new task options, and "Chat finished" every time
 
 Three items from the 2026-12-14 check, built the way Claude Code does them (on a branch, not deployed yet):
