@@ -821,8 +821,8 @@ test("LS15 the chat shows Claude Code's row for every note: \"Found N new diagno
   const body = ui.slice(ui.indexOf("  function diagnosticsHTML(e, i) {"), ui.indexOf("\n  }\n", ui.indexOf("  function diagnosticsHTML(e, i) {")) + 4);
   const S = { open: {} };
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const make = new Function("S", "esc", body + "\nreturn diagnosticsHTML;");
-  const draw = make(S, esc);
+  const make = new Function("S", "esc", "vOpen", body + "\nreturn diagnosticsHTML;");
+  const draw = make(S, esc, (k) => !!S.open[k]); // (vOpen: the Verbose view, 2026-12-15)
   const e = { type: "diagnostics", files: [{ path: "src/a.ts", problems: [{ severity: "error", line: 2, column: 5, message: "Type 'string' is not <assignable>", code: "2322", source: "typescript" }, { severity: "warning", line: 3, column: 1, message: "unused", code: "", source: "" }] }, { path: "b.py", problems: [{ severity: "hint", line: 1, column: 1, message: "h", code: "", source: "Pyright" }] }] };
   assert.match(draw(e, 7), /^<div class="cd-probs"><button type="button" class="cd-probs-row" data-problems="diag:7">Found 3 new diagnostic issues in 2 files<span>Show<\/span><\/button><\/div>$/);
   assert.match(draw({ files: [{ path: "x.py", problems: [{ severity: "error", line: 1, column: 1, message: "m" }] }] }, 1), />Found 1 new diagnostic issue in 1 file</);

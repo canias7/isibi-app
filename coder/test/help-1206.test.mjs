@@ -36,7 +36,7 @@ test("H2 the window's commands come from the / list's own pool (slashPool), in o
 });
 
 test("H3 every shortcut listed is one the page handles", () => {
-  const keys = PAGE.slice(PAGE.indexOf("  function helpKeys() {"), PAGE.indexOf("  function showHelp() {"));
+  const keys = PAGE.slice(PAGE.indexOf("  function helpKeys() {"), PAGE.indexOf("  function showHelp(opt) {"));
   const has = [
     ["Shift+M", "(e.key === 'M' || e.key === 'm')) { e.preventDefault(); setChatMode("],
     ["Ctrl+B", "(e.key !== 'b' && e.key !== 'B')) return;"],
@@ -52,7 +52,7 @@ test("H3 every shortcut listed is one the page handles", () => {
     ["dismiss", "fbAct(ev.key === '1' ? 'review'"],
   ];
   for (const [said, code] of has) { assert.ok(keys.includes(said), said); assert.ok(PAGE.includes(code), code); }
-  const win = keys + PAGE.slice(PAGE.indexOf("  function showHelp() {"), PAGE.indexOf("  // ── THE SANDBOX (2026-12-05;"));
+  const win = keys + PAGE.slice(PAGE.indexOf("  function showHelp(opt) {"), PAGE.indexOf("  // ── THE SANDBOX (2026-12-05;"));
   assert.equal(/Claude|Anthropic|\.coder/.test(win), false);
   assert.ok(CSS.includes("#gfApp .cd-help {"));
 });

@@ -288,7 +288,7 @@ test("P1 Ctrl+/ shows the keyboard shortcuts (the new ones among them), again cl
   } finally { await browser.close(); }
 });
 
-test("P2 Ctrl+O switches the transcript view: Verbose opens every step with its input and whole output; Normal is the folded chat again; kept per chat", skip, async () => {
+test("P2 Ctrl+O switches the transcript view: Verbose opens every step with its input and whole output; Normal is the folded chat again", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
@@ -311,13 +311,12 @@ test("P2 Ctrl+O switches the transcript view: Verbose opens every step with its 
     // A click still folds one.
     await p.click(".cd-sf-row:nth-child(1) .cd-sf-rh");
     await p.waitForFunction(() => !document.querySelector(".cd-sf-row").classList.contains("is-open"));
-    // The view is kept for the chat (this computer) after a reload.
-    assert.equal(await p.evaluate(() => localStorage.getItem("gf_coder_tview")), JSON.stringify({ "local-shop1": "verbose" }));
+    // Nothing goes in the browser's storage (the view is kept per chat while the page is open).
+    assert.equal(await p.evaluate(() => Object.keys(localStorage).some((k) => /view/i.test(k))), false);
     await p.keyboard.press("Control+o");
     await p.waitForSelector(".cd-sf:not(.is-open)");
     assert.equal(await p.$(".cd-sf-in"), null);
     assert.match(await p.textContent(".cd-keyhint"), /Transcript view: Normal/);
-    assert.equal(await p.evaluate(() => localStorage.getItem("gf_coder_tview")), "{}");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

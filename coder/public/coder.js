@@ -4334,9 +4334,9 @@
   // summaries, with full text responses", Verbose "Every tool call, file read, and intermediate step [it] takes"; "To cycle
   // through the modes, press Ctrl+O"). Normal is the chat as it was. In Verbose every steps line, step row and output starts
   // open, with the step's full input and its whole output; a click still folds one. No Thinking mode: Grok's reasoning text
-  // never reaches Coder. Kept per chat on this computer.
-  const TVIEWS = ['normal', 'verbose'], TVIEW_KEY = 'gf_coder_tview', TVIEW_NAME = { normal: 'Normal', verbose: 'Verbose' };
-  function tviewMap() { if (!S.tviews) { try { const m = JSON.parse(localStorage.getItem(TVIEW_KEY) || '{}'); S.tviews = m && typeof m === 'object' ? m : {}; } catch (e) { S.tviews = {}; } } return S.tviews; }
+  // never reaches Coder. Kept per chat while the page is open (nothing in the browser's storage).
+  const TVIEWS = ['normal', 'verbose'], TVIEW_NAME = { normal: 'Normal', verbose: 'Verbose' };
+  function tviewMap() { if (!S.tviews) S.tviews = {}; return S.tviews; }
   function tview() { const id = S.project && S.project.id; return !GLOOPY && id && tviewMap()[id] === 'verbose' ? 'verbose' : 'normal'; }
   /** Whether a fold is open: as clicked, and in Verbose open until it is clicked shut. */
   function vOpen(k) { return tview() === 'verbose' ? S.open[k] !== false : !!S.open[k]; }
@@ -4346,7 +4346,6 @@
     if (GLOOPY || S.phase !== 'chat' || !S.project || !S.project.id) return false;
     const m = tviewMap(), next = TVIEWS[(TVIEWS.indexOf(tview()) + 1) % TVIEWS.length];
     if (next === 'normal') delete m[S.project.id]; else m[S.project.id] = next;
-    try { localStorage.setItem(TVIEW_KEY, JSON.stringify(m)); } catch (e) { /* kept for this page only */ }
     S.open = {};
     draw();
     keyHint('Transcript view: ' + TVIEW_NAME[next] + ' (Ctrl+O to switch)');

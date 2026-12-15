@@ -63,7 +63,7 @@ test("LF2b startFork keeps each tool once, whatever the snapshot holds", async (
 test("LF3 a fork's line in the chat says Fork (the panel already did); a helper's says Helper", () => {
   const src = cut("  function hlLineHTML(", "  function helperLineHTML(") + cut("  function helperLineHTML(", "  function wfLineHTML(");
   // (A finished helper's steps line, 2026-12-11 mockup 39, reads the chat's events: none here.)
-  const f = new Function("esc", "hlTime", "helperState", "helperRow", "S", "bashSearch", "noColor", src + "\nreturn helperLineHTML;")(esc, hlTime, () => "done", () => null, { events: [], open: {} }, () => null, (x) => x);
+  const f = new Function("esc", "hlTime", "helperState", "helperRow", "S", "bashSearch", "noColor", "vOpen", src + "\nreturn helperLineHTML;")(esc, hlTime, () => "done", () => null, { events: [], open: {} }, () => null, (x) => x, () => false); // (vOpen: the Verbose view, 2026-12-15)
   assert.match(f({ id: "subtask-1", agentType: "fork", description: "draft tests", toolUses: 2, ms: 1000 }), /<span class="cd-hl-k">Fork<\/span>/);
   assert.match(f({ id: "c1", agentType: "general-purpose", description: "look", toolUses: 1 }), /<span class="cd-hl-k">Helper<\/span>/);
 });

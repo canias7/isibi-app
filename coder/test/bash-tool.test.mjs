@@ -214,7 +214,7 @@ test("CD275 bash on the page: a command's description is its step's title and th
   assert.match(ui, /const rej = state === 'bad' \? rejectedStep\(e, r\) : null;/);
   assert.match(ui, /const desc = !rej && !e\.tool && typeof e\.desc === 'string' && e\.desc\.trim\(\) \? e\.desc\.trim\(\) : '';/);
   assert.match(ui, /\(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">'/);
-  assert.match(ui, /\(open && r && !\(rej && REJ_FILE\.test\(String\(e\.tool \|\| ''\)\)\) \? \(desc \|\| [^?]*\? '<pre class="cd-cmd-in">\$ ' \+ seeAll\(e\.command\) \+ '<\/pre>' : ''\)/);
+  assert.match(ui, /\(open && r && !\(rej && REJ_FILE\.test\(String\(e\.tool \|\| ''\)\)\) \? stepInputHTML\(e\) \+ \(desc \|\| [^?]*\? '<pre class="cd-cmd-in">\$ ' \+ seeAll\(e\.command\) \+ '<\/pre>' : ''\)/); // (stepInputHTML: the Verbose view, 2026-12-15, ui-1215.test.mjs)
   assert.match(ui, /r\.code === 0 \|\| r\.ok === true \? 'ok' : 'bad'/);
   assert.match(ui, /else if \(e\.type === 'runask'\) \{/);
   assert.match(ui, /send\(x\.allow\)/);
