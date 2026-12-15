@@ -19,7 +19,7 @@ You approved these from the docs check; each is built the way Claude Code does i
   Cmd+Shift+S lets you click an element in the Browser pane and puts it in the message box. To make room, the desktop
   app's "Close window" moved to Cmd+Shift+W (Ctrl+Shift+W on Windows). Cmd+Ctrl+W is left out: Coder has no split view.
 - **Normal and Verbose view** (Ctrl+O): Normal is the chat as it was. Verbose opens every step with what it was given and
-  its whole output. Remembered per chat on this computer.
+  its whole output. Kept per chat while the page is open.
 - **REVIEW.md:** `/code-review` now follows the `REVIEW.md` at the top of the repository (taken from the main branch, not
   the one being reviewed), and the ones in folders where files changed.
 - **ultrathink:** writing the word in a message runs just that turn at Extra high, then goes back. The word shows in
