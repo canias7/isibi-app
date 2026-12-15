@@ -2179,6 +2179,19 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lsc-sched { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 #gfApp .cd-lsc-open { margin: -8px 0 14px; }
 #gfApp .cd-sc-sec code { font-size: 12.5px; overflow-wrap: anywhere; }
+/* 2026-12-15: the list's sort icon and its Include completed menu; a task's Worktree switch; its Always allowed list. */
+#gfApp .cd-lsc-bar { position: relative; display: flex; justify-content: flex-end; margin-bottom: -4px; }
+#gfApp .cd-lsc-sort { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: #6b6964; cursor: pointer; }
+#gfApp .cd-lsc-sort:hover, #gfApp .cd-lsc-sort.is-open { background: #f1eee8; border-color: #e6e2da; color: #1f1e1d; }
+#gfApp .cd-lsc-menu { position: absolute; top: 32px; right: 0; z-index: 5; min-width: 190px; padding: 6px; background: #fff; border: 1px solid #e6e2da; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+#gfApp .cd-lsc-mi { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; font-size: 13.5px; color: #1f1e1d; cursor: pointer; }
+#gfApp .cd-lsc-mi:hover { background: #f5f3ef; }
+#gfApp .cd-lsc-wt { flex-wrap: wrap; justify-content: flex-start; cursor: pointer; }
+#gfApp .cd-lsc-wt .cd-sc-flab { min-width: 64px; }
+#gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
+#gfApp .cd-lsc-allow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#gfApp .cd-lsc-allow li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#gfApp .cd-lsc-allow code { min-width: 0; overflow-wrap: anywhere; }
 #gfApp .cd-sc-ri { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 14px; color: #1f1e1d; min-width: 0; }
 #gfApp .cd-sc-ri span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-sc-ri i { flex: none; width: 24px; height: 24px; border-radius: 7px; background: #f0eee8; display: grid; place-items: center; color: #55534f; }

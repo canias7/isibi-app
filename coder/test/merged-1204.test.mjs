@@ -407,7 +407,8 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.equal(/localCall\('POST', '\/turn', \{/.test(PAGE), false, "no body made by hand");
   // (A review's level may come first, /code-review's findings card, 2026-12-09.)
   assert.match(PAGE, /const body = ltBody\(p, st, \{ (?:\.\.\.\(turn && turn\.review [^\n]*?\), )?text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
-  assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,900}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
+  // (1400, not 900, since 2026-12-15: ltBody also adds a scheduled run's task approvals, sched-1215.)
+  assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,1400}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
   // What is saved: as the steps come and at the end, both through the two "kept" helpers.
   // (2026-12-13: steps sent before with no answer seen go again marked `again`, so they are never stored twice.)
   assert.match(PAGE, /JSON\.stringify\(\{ partial: true, events: localEvsKept\(part\), title: firstTitle\(run\.text\), \.\.\.\(again \? \{ again: true \} : \{\}\) \}\)/);
@@ -423,7 +424,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.match(PAGE, /const left = localQueueLeft\(id\); if \(left\) localSend\(left, \{ auto: true, typed: true \}\);/);
   // The code check's fixes live inside the turn the app follows: rules saved as their steps come, for the turn's own chat;
   // a runner that died says so (not when Stop was pressed); a chat that is not on screen is sent in its task's mode.
-  assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(run\.id, 'allow', e\.rule\);/);
+  assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveRuleOf\(run\.id, e\.rule\);/); // (saveRuleOf, 2026-12-15: sched-1215)
   assert.match(PAGE, /if \(st && st\.notRunning\) \{ if \(run\.stopping\) return; const ev = \{ at: Date\.now\(\), type: 'error', text: localGoneText\(st\.error\) \};/);
   assert.match(PAGE, /mode: on \? chatMode\(\) : chatPlanKept\(p\) \? 'plan' : schedModeOf\(p\) \|\| 'default',/);
   assert.match(PAGE, /return on && ltOn\(chat\) \? localStop\(true\) : ltStopAway\(chat\);/);

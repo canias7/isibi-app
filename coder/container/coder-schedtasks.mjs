@@ -1,0 +1,89 @@
+// THE SCHEDULE PAGE'S TASKS, FROM A LOCAL CHAT (the owner's approved list, 2026-12-15; the reference app's
+// desktop-scheduled-tasks.md):
+//   - "You can also create a task by describing what you want in any local Desktop session. For example, "set up a daily code
+//     review that runs every morning at 9am" creates a recurring task. A request like "remind me at 3pm tomorrow to check the
+//     deploy" creates a one-time task that disables itself after it fires."
+//   - "Ask Claude: list, create, edit, and pause tasks by asking Claude in a local Desktop session."
+//   - "Claude isn't held to the once-per-hour limit and can set a single run at a future time."
+//   - "Let a task update itself: for a task to change its own schedule or prompt with the `update_scheduled_task` MCP tool".
+// The reference app's own tool names: list_scheduled_tasks, create_scheduled_task and update_scheduled_task (its docs name the
+// last; the other two are its scheduled-tasks server's). There is no delete tool: a task is deleted on the Schedule page.
+//
+// Each call goes from the chat's runner to the desktop app (server.mjs chatTools().sched, desktop/local.js peer "sched"), which
+// keeps the tasks (desktop/scheduled.js fromChat) and checks everything again: the folder must be trusted, a cron is five fields
+// in the owner's local time, a one-time run is in the future. These are Schedule-page tasks, not this chat's own timers
+// (cron_create): each run starts a NEW chat in the task's folder, while the desktop app is open and the computer awake.
+// Permissions: each has its own Tools page row; the two that change things start at Ask (coder-toolchoices.mjs).
+
+export const SCHED_TASK_TOOL_NAMES = Object.freeze(["list_scheduled_tasks", "create_scheduled_task", "update_scheduled_task"]);
+
+const WHERE = "The Schedule page's tasks on this computer: each run starts a NEW chat in the task's folder, with the task's instructions, while the desktop app is open and the computer is awake (a run missed while it was closed or asleep is caught up once, at the next start or wake). They are not this chat's own timers (cron_create).";
+const WHEN = {
+  cronExpression: { type: "string", description: "A recurring schedule: a standard 5-field cron (minute hour day-of-month month day-of-week) in the owner's local time, numbers only (Sunday is 0), e.g. \"0 9 * * 1-5\" for 9:00 every weekday. No once-an-hour limit. Each run starts a few minutes after its time, always by the same amount for a task." },
+  fireAt: { type: "string", description: "One run at a future time instead of a cron, ISO 8601: \"2026-12-16T15:00:00\" is the owner's local time; with an offset or Z it is that exact moment. The task turns itself off after that run." },
+};
+export const LIST_SCHEDULED_TASKS_TOOL = Object.freeze({ type: "function", function: {
+  name: "list_scheduled_tasks",
+  description: "Lists the owner's scheduled tasks on this computer (the Schedule page): each one's taskId, description, schedule, whether it is active, paused or done, its next run, its folder, whether each run gets its own worktree, and its last run. " + WHERE + " Read-only.",
+  parameters: { type: "object", properties: {} },
+} });
+export const CREATE_SCHEDULED_TASK_TOOL = Object.freeze({ type: "function", function: {
+  name: "create_scheduled_task",
+  description: "Creates a scheduled task on the owner's Schedule page. " + WHERE + " Use it when the owner asks for work to run on a schedule or once later in a new chat (\"set up a daily code review every morning at 9am\", \"remind me at 3pm tomorrow to check the deploy\"); for something to repeat inside THIS chat while it stays open, use cron_create. Give cronExpression for a recurring task, fireAt for one run at a future time, or neither for a task that runs only when the owner clicks Run now. Write prompt as complete instructions for a fresh chat that knows nothing of this conversation. It runs in this chat's folder unless folder names another folder the owner trusts. A new task's runs ask before each tool the owner's Permissions page sets to Ask; nobody may be there to answer, so tell the owner to click Run now once on the Schedule page and approve what it asks (those approvals are kept for the task). Never say a task was made unless this tool said so.",
+  parameters: { type: "object", properties: {
+    taskId: { type: "string", description: "The task's name in lowercase-kebab-case, unique among the owner's tasks, e.g. \"daily-code-review\"" },
+    prompt: { type: "string", description: "What Coder should do on each run: complete, standalone instructions" },
+    description: { type: "string", description: "One line on what the task does (optional; the first line of prompt otherwise)" },
+    ...WHEN,
+    folder: { type: "string", description: "The folder each run works in: a folder the owner trusts. Leave it out for this chat's folder." },
+    worktree: { type: "boolean", description: "true: each run works in its own isolated Git worktree of the folder (the folder must be a Git repository). Default false: runs work in the folder as it is, uncommitted changes included." },
+  }, required: ["taskId", "prompt"] },
+} });
+export const UPDATE_SCHEDULED_TASK_TOOL = Object.freeze({ type: "function", function: {
+  name: "update_scheduled_task",
+  description: "Changes one of the owner's scheduled tasks on the Schedule page (list_scheduled_tasks shows them): its prompt, description, schedule (cronExpression, fireAt, or an empty cronExpression for Run now only), folder or worktree, or pauses it (enabled: false) and resumes it (enabled: true; runs missed while it was paused are not caught up). Only what you give changes. " + WHERE + " A task's run may call it to change its own schedule or prompt. Use it only when the owner asks. There is no delete: the owner deletes a task on the Schedule page.",
+  parameters: { type: "object", properties: {
+    taskId: { type: "string", description: "The task's name, as list_scheduled_tasks shows it" },
+    prompt: { type: "string" },
+    description: { type: "string" },
+    ...WHEN,
+    folder: { type: "string", description: "Another folder the owner trusts" },
+    worktree: { type: "boolean" },
+    enabled: { type: "boolean", description: "false pauses the task; true resumes it" },
+  }, required: ["taskId"] },
+} });
+export const SCHED_TASK_TOOLS = Object.freeze([LIST_SCHEDULED_TASKS_TOOL, CREATE_SCHEDULED_TASK_TOOL, UPDATE_SCHEDULED_TASK_TOOL]);
+
+const oneLine = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+/** The Tools page Ask card's line, in plain words. */
+export const SCHED_TASK_ASK_WHAT = Object.freeze({
+  list_scheduled_tasks: () => "See your scheduled tasks",
+  create_scheduled_task: (a) => "Create the scheduled task “" + oneLine(a.taskId, 60) + "”" + (oneLine(a.fireAt, 40) ? ", once at " + oneLine(a.fireAt, 40) : oneLine(a.cronExpression, 60) ? ", on " + oneLine(a.cronExpression, 60) : ", run by hand") + (oneLine(a.prompt, 120) ? ": " + oneLine(a.prompt, 120) : ""),
+  update_scheduled_task: (a) => (a.enabled === false && Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled").length === 0 ? "Pause" : a.enabled === true && Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled").length === 0 ? "Resume" : "Change") + " the scheduled task “" + oneLine(a.taskId, 60) + "”",
+});
+/** The step's verb in the chat. */
+export const schedTaskVerb = (name, a = {}) => (name === "list_scheduled_tasks" ? "Listed scheduled tasks" : name === "create_scheduled_task" ? "Created a scheduled task" : a.enabled === false ? "Paused a scheduled task" : a.enabled === true ? "Resumed a scheduled task" : "Changed a scheduled task");
+
+/** What the call sends to the desktop app: only the arguments these tools have. */
+export function schedTaskArgs(name, a) {
+  const x = a && typeof a === "object" && !Array.isArray(a) ? a : {};
+  const keep = name === "create_scheduled_task" ? ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree"] : name === "update_scheduled_task" ? ["taskId", "prompt", "description", "cronExpression", "fireAt", "folder", "worktree", "enabled"] : [];
+  const out = {};
+  for (const k of keep) if (x[k] !== undefined && x[k] !== null) out[k] = typeof x[k] === "string" ? x[k].slice(0, 20_001) : x[k];
+  return out;
+}
+
+/**
+ * One call: `sched(op, args)` reaches the desktop app (chatTools().sched) → { ok, text } | { error }. → the tool's answer, and
+ * whether it failed.
+ */
+export async function schedTaskCall(name, args, sched) {
+  if (!SCHED_TASK_TOOL_NAMES.includes(name)) return { text: "error: unknown tool " + name, failed: true };
+  if (typeof sched !== "function") return { text: "error: scheduled tasks are kept by the desktop app, so " + name + " works only in a local chat on this computer; nothing was done", failed: true };
+  const op = name === "list_scheduled_tasks" ? "list" : name === "create_scheduled_task" ? "create" : "update";
+  let r = null;
+  try { r = await sched(op, schedTaskArgs(name, args)); } catch { r = null; }
+  if (!r || typeof r !== "object") return { text: "Not done: the desktop app did not answer.", failed: true };
+  if (r.error || r.ok === false) return { text: "error: " + String(r.error || r.why || "not done").slice(0, 500) + (op === "list" ? "" : " Nothing was changed."), failed: true };
+  return { text: String(r.text || "ok").slice(0, 20_000) + (op === "create" ? "\nIt shows on the Schedule page (sidebar, Schedule)." : ""), failed: false };
+}
