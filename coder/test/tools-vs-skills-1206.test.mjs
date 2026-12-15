@@ -44,7 +44,7 @@ const ROW_TOOL = {
   croncreate: "cron_create", cronlist: "cron_list", crondelete: "cron_delete", schedulewakeup: "schedule_wakeup",
   suggestconnectors: "suggest_connectors", renamechat: "rename_chat",
   // (Added 2026-12-14, the owner: read, rename and stop another chat, each with its own row.)
-  readchat: "read_chat", renamepeerchat: "rename_peer_chat", stopchat: "stop_chat",
+  readchat: "read_chat", renamepeerchat: "rename_peer_chat", stopchat: "stop_chat", opensplitview: "open_in_split_view",
   // (Added 2026-12-15: the Schedule page's tasks from a chat, sched-1215.)
   listscheduledtasks: "list_scheduled_tasks", createscheduledtask: "create_scheduled_task", updatescheduledtask: "update_scheduled_task",
   "connector-files": "list_mcp_resources",
@@ -89,7 +89,7 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
   // A saved choice on a hidden or GitHub row is kept as it was (nothing dropped).
   // (Since 2026-12-15 saved choices are moved to the two lists, v 2: the Auto list starts from them, Ask as Always allow.)
   assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask", "auto:skill": "allow", "auto:save-skill": "deny", v: 2 });
-  assert.equal(TOOL_ROWS.length, 59);
+  assert.equal(TOOL_ROWS.length, 60);
   assert.equal(SHOWN_TOOL_ROWS.find((r) => r.id === "skill").group, "Loading skills");
   assert.ok(!SHOWN_TOOL_GROUPS.includes("Skills"));
 });

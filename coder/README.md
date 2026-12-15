@@ -2690,6 +2690,17 @@ and Delete still work). The stored records are kept as they are: `coder/<uid>/tr
 `coder/trigger-due/`, `coder/trigger-hooks/`, `coder/trigger-gh/`, and each chat's
 `crons.json` with `coder/cron-due/`. Scheduling now is the desktop app's (`desktop/scheduled.js`).
 
+ANOTHER CHAT IN SPLIT VIEW FROM A CHAT (2026-12-15, Claude Code's "Open auth-fix in split view", its
+`mcp__ccd_window__open_session_in`): `open_in_split_view` (`container/coder-splitview.mjs`, held back for `tool_search`; local
+chats' main conversation only; Permissions row "Open in split view" under Helpers: Ask in Manual, Always allow in Auto). The
+runner asks the page that follows the turn through a `splitview` step with an `sid`, answered by `/answer` choice `splitview`
+(`server.mjs` keeps it for `deps.splitAck`): `list` before the card (this computer's chats from the sidebar, not archived,
+not this one, and whether split view can open: `noapp` or `narrow` under 1000 pixels), matched by `matchSplitChat` (id, exact
+title ignoring case and dashes, part of a title, every word; several or none is an error listing titles), then the card
+"Open <title> in split view?", then `open` (`splitAskAnswer` in `public/coder.js` calls `splitOpen`; from the second pane,
+the window's pane). A chat whose record has `from` equal to this chat skips the row's Ask unless in Plan (`splitSkipsCard`);
+nothing sets `from` yet. Tests: `test/splittool-1215.test.mjs`.
+
 THE SCHEDULE PAGE'S TASKS FROM A CHAT (2026-12-15): `list_scheduled_tasks`, `create_scheduled_task` and
 `update_scheduled_task` (`container/coder-schedtasks.mjs`, held back for `tool_search`; Tools page rows under
 Scheduling: List allows, Create and Change ask). A call goes from the runner (`server.mjs` `chatTools().sched`) to the

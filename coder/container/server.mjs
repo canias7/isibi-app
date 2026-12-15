@@ -101,6 +101,8 @@ import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runI
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
 import { chatRows } from "./coder-chatmsg.mjs";
 import { makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote } from "./coder-chatmsg.mjs";
+// (Open in split view's answers from the page, 2026-12-15.)
+import { SPLIT_SID, splitAckValue } from "./coder-splitview.mjs";
 
 const RAW_OUTPUT_MAX = 1024 * 1024;
 /** The owner's own command in Gloopy's terminal (2026-11-12) is ended after this many seconds. */
@@ -8301,6 +8303,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             await new Promise((ok) => setTimeout(ok, 100));
           }
         },
+        // (OPEN IN SPLIT VIEW'S QUESTION TO THE PAGE, 2026-12-15: its answer, /answer choice "splitview"; null when no page answered
+        // in `ms`. coder-splitview.mjs.)
+        splitAck: async (sid, { ms = 5000 } = {}) => {
+          const end = Date.now() + Math.max(0, Number(ms) || 0);
+          for (;;) {
+            const m = t.splitAcks, a = m && m.get(String(sid));
+            if (a) { m.delete(String(sid)); return a; }
+            if (t.stop || Date.now() >= end) return null;
+            await new Promise((ok) => setTimeout(ok, 100));
+          }
+        },
         ask: async (pid, { until = 0, chat = false, park = 0, gone = null } = {}) => {
           t.asking = String(pid);
           (t.askingAll || (t.askingAll = new Set())).add(String(pid));
@@ -8750,6 +8763,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // takes the turn up again. coder-park.mjs.)
       if (url.pathname === "/answer" && req.method === "POST") {
         const pid = String(body.pid || ""), choice = String(body.choice || "");
+        // (THE PAGE'S ANSWER FOR OPEN IN SPLIT VIEW, 2026-12-15: the chats and whether split view can open, or whether it opened;
+        // read by deps.splitAck. coder-splitview.mjs.)
+        if (choice === "splitview") {
+          if (!SPLIT_SID.test(pid)) return send(400, { ok: false, why: "bad answer" });
+          if (!t || !t.running) return send(200, { ok: false, why: "That turn is over." });
+          (t.splitAcks || (t.splitAcks = new Map())).set(pid, splitAckValue(body.value));
+          return send(200, { ok: true });
+        }
         // (THE PAGE'S WORD ON A NOTIFY, 2026-12-09: shown, or why not; read by deps.notifyAck. Claude Code's PushNotificationOutput.)
         if (choice === "notified") {
           if (!/^n[0-9a-z]{4,30}$/.test(pid)) return send(400, { ok: false, why: "bad answer" });

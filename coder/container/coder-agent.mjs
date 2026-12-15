@@ -53,6 +53,8 @@ import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as e
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
 // THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
+// ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
+import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat } from "./coder-splitview.mjs";
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
@@ -1894,6 +1896,8 @@ export const CODER_TOOLS = Object.freeze([
   ...CRON_TOOLS,
   // (The Schedule page's tasks, from a local chat: coder-schedtasks.mjs, 2026-12-15. Held back until tool_search loads them.)
   ...SCHED_TASK_TOOLS,
+  // (Another chat in split view, from a local chat: coder-splitview.mjs, 2026-12-15. Held back until tool_search loads it.)
+  OPEN_IN_SPLIT_VIEW_TOOL,
   // CLAUDE CODE'S ReportFindings (upfront, as in Claude Code), EnterWorktree, ExitWorktree and SendFeedback (no
   // EndConversation: removed on purpose, the owner, 2026-12-08)
   // (held back until tool_search loads them, as Claude Code defers them): coder-worktree.mjs, 2026-11-23.
@@ -2154,6 +2158,8 @@ export const RULE_ASK_WHAT = Object.freeze({
   stop_chat: (a) => "Stop " + String(a.to || "another chat").slice(0, 120) + "?",
   // (The Schedule page's tasks, 2026-12-15: coder-schedtasks.mjs.)
   ...SCHED_TASK_ASK_WHAT,
+  // (Another chat in split view, 2026-12-15: the owner's "Open <title> in split view?"; the chat's own title once the page named it.)
+  [SPLIT_TOOL_NAME]: (a) => splitAskWhat(a.chat),
 });
 export const MANUAL_ASKS = Object.freeze(Object.setPrototypeOf({
   ...PLAN_ASKS,
@@ -2281,7 +2287,8 @@ export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !==
 export const LOCAL_GH_TOOLS = Object.freeze(["push_branch", "pull_request", "pull", "pr_read", "pr_update", "review", "pr_comments", "auto_fix"]);
 export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(deps && deps.localGh && LOCAL_GH_TOOLS.includes(name));
 /** Whether a tool is off in this chat for being a local GitHub workspace's only (pull, on a cloud machine). */
-export const cloudGhOff = (name, isLocal) => !isLocal && name === "pull";
+// (open_in_split_view too, 2026-12-15: only a local chat in the desktop app has a window to open a chat in.)
+export const cloudGhOff = (name, isLocal) => !isLocal && (name === "pull" || name === SPLIT_TOOL_NAME);
 /** The scheduling tools a local chat has (CODER_DISABLE_CRON: cron_create and schedule_wakeup go; cron_list and cron_delete stay while tasks are held). */
 export const LOCAL_CRON_TOOLS = Object.freeze(CRON_TOOL_NAMES.filter((n) => n !== "remote_trigger"));
 export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat, as session-scoped tasks: 5-field cron in the owner's local time, recurring or one-shot. They live only while the desktop app is open (closing it ends them) and each run is a new message here, sent between turns. schedule_wakeup paces a self-paced /loop. For work that should start a NEW chat on a schedule or once later, even with this chat closed, use create_scheduled_task (the Schedule page's tasks; list_scheduled_tasks and update_scheduled_task list, change, pause and resume them). Never say something was scheduled unless a tool said so.";
@@ -7813,15 +7820,23 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // choice is Ask does: live, 2026-11-25, turning it on showed no card. Claude Code's subscribe_pr_activity is an MCP tool
         // that asks unless allowed. Always allow on its row or an allow rule lets it through; turning it off
         // never asks.)
+        // (OPEN IN SPLIT VIEW, 2026-12-15: the page names the chat first, so the card says which one and a wrong or unclear name,
+        // or a window that can't show split view, is said before any card; a chat started from this one skips the row's Ask
+        // unless this chat is in Plan. coder-splitview.mjs.)
+        if (c.name === SPLIT_TOOL_NAME && !c.split) {
+          const f = await splitFind(splitAsker({ emit, ack: deps.splitAck, local: isLocal && !subagent }), c.args);
+          if (f.error) { emit({ type: "bash", id: c.id, tool: "splitview", verb: "Split view", command: scrub(String((c.args && c.args.chat) || "")).slice(0, 120) }); emit({ type: "result", id: c.id, code: 1, output: f.error }); reply(f.error); continue; }
+          c.split = f.chat; c.splitNoCard = splitSkipsCard({ mode: modeNow(), fromThis: f.fromThis });
+        }
         const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
+        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || ((pickedFor(picked.ask, c.name) && !c.splitNoCard) || ghDefaultAsk ? cc : "");
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested
           // permissions to use <tool>, but you haven't granted it yet.".)
           // (A connector tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers it; any other
           // connector tool: an allow with a changed input does not, as the rule still asks about it: hookYesIgnored.)
-          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...(c.name === "create_scheduled_task" && schedTaskMode(c.args && c.args.mode) ? { schedMode: schedTaskMode(c.args && c.args.mode) } : {}), ...workflowRawScript(c), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          const ruleCard = { tool: c.name, id: c.id, what: scrub(c.name === SPLIT_TOOL_NAME && c.split ? splitAskWhat(c.split.title) : PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : RULE_ASK_WHAT[c.name] ? RULE_ASK_WHAT[c.name](c.args || {}) : "Use " + shownTool(cc)).slice(0, 300), ...(c.name === "create_scheduled_task" && schedTaskMode(c.args && c.args.mode) ? { schedMode: schedTaskMode(c.args && c.args.mode) } : {}), ...workflowRawScript(c), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
@@ -10205,6 +10220,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const got = await schedTaskCall(c.name, c.args, sched);
         emit({ type: "bash", id: c.id, tool: "schedule", verb: schedTaskVerb(c.name, c.args || {}), command: plain(String((c.args && c.args.taskId) || (c.name === "list_scheduled_tasks" ? "the Schedule page" : ""))).slice(0, 200), ...(c.name !== "list_scheduled_tasks" && !got.failed ? { schedTasks: true } : {}) });
         emit({ type: "result", id: c.id, code: got.failed ? 1 : 0, output: got.text.slice(0, 2000) });
+        reply(got.text);
+      } else if (c.name === SPLIT_TOOL_NAME) {
+        // OPEN ANOTHER CHAT IN SPLIT VIEW (2026-12-15; coder-splitview.mjs): allowed, so the page opens the chat named above.
+        if (!c.split) { reply("error: open_in_split_view works only in a local chat's main conversation, in the desktop app; nothing was opened."); continue; }
+        emit({ type: "bash", id: c.id, tool: "splitview", verb: "Opened in split view", command: scrub(String(c.split.title || "")).slice(0, 120) });
+        const got = await splitOpenNow(splitAsker({ emit, ack: deps.splitAck, local: isLocal && !subagent }), c.split);
+        emit({ type: "result", id: c.id, code: got.ok ? 0 : 1, output: got.text, ...(got.label ? { label: scrub(got.label).slice(0, 200) } : {}) });
         reply(got.text);
       } else if (c.name === "report_findings") {
         // CLAUDE CODE'S ReportFindings (2026-11-23): the findings as a list card in the chat, kept with it.
