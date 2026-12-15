@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: desktop app 0.1.54
+
+The owner asked for a new desktop build. Release notes for 0.1.54 list today's changes: the Background window, opening a chat in split view from the chat, the Schedule page's "From your chats", round markers on multi-answer questions and the tidier split top bar.
+
 ## 2026-12-15: One clear time on "From your chats" timers
 
 A one-time timed prompt's card read "Dec 15 at 14:30, once · next 2:29 PM": a 24-hour time and a 12-hour time for the

@@ -110,8 +110,8 @@ test("WN9 the build bundles the notes, the repository's notes are well formed, a
   const all = readdirSync(NOTES_DIR).filter((n) => n.endsWith(".md"));
   assert.ok(all.length >= 1);
   for (const n of all) assert.equal(checkNotes(NOTES_DIR, n.slice(0, -3)), null, n);
-  assert.ok(existsSync(join(NOTES_DIR, "0.1.53.md")));
-  const n52 = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.53");
+  assert.ok(existsSync(join(NOTES_DIR, "0.1.54.md")));
+  const n52 = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.54");
   assert.ok(n52.fixed.length + n52.new.length >= 4 && n52.fixed.length + n52.new.length <= 6);
   for (const t of [...n52.fixed, ...n52.new]) assert.doesNotMatch(t, /Claude|Anthropic|\p{Extended_Pictographic}/u);
   const pre = read("preload.js");
