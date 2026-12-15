@@ -102,6 +102,7 @@
       "term-preload.js",
       "envs.js",
       "scheduled.js",
+      "awake.js",
       "offline.html",
       "ripgrep.js",
       "git-path.js",

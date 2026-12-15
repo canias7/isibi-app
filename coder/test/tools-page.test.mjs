@@ -84,7 +84,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
     assert.deepEqual(await page.$$eval(".cd-tools .cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
     const names = await page.$$eval(".cd-tools .cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
-    assert.equal(names.length, 48); // (Agent left the page 2026-12-11.) // (Connector files shown since 2026-12-09; REPL since 2026-12-09.)
+    assert.equal(names.length, 51); // (The Schedule page's three task tools since 2026-12-15.) // (Agent left the page 2026-12-11.) // (Connector files shown since 2026-12-09; REPL since 2026-12-09.)
     for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
     assert.ok(!names.includes("Agent"), "Agent is always allowed, no row (2026-12-11)");
     assert.ok(names.includes("Connector files"), "Connector files shown since 2026-12-09");

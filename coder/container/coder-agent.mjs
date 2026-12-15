@@ -50,6 +50,8 @@ import { envNet, envNetNote, webRefusal, fetchAsk as envFetchAsk, searchAsk as e
 // (Claude Code's task list: its TaskCreate, TaskGet, TaskList and TaskUpdate, in place of Coder's todo; the owner, 2026-11-14.)
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
+// THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
+import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb } from "./coder-schedtasks.mjs";
 import { worktreeHookPath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf } from "./coder-hookevents.mjs";
 import { TASK_TOOLS, isTaskTool, checkTaskInput, readTasks, emptyTasks, createTask, findTask, deleteTask, updateTask, listTasks, createdText, createdFacts, getText, getFacts, updateText, listText, taskReminderDue, taskReminderNote, pageItems, TODO_WRITE_TOOL, TODO_WRITE_RESULT, checkTodoInput, readTodos, todoItems, todoReminderDue, todoReminderNote } from "./coder-tasks.mjs";
 import { GOAL_JUDGE, GOAL_MAX, GOAL_IDLE_MAX, goalAsk, goalNotMetNote } from "./coder-goal.mjs";
@@ -1813,6 +1815,8 @@ export const CODER_TOOLS = Object.freeze([
   // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23; coder-schedule.mjs): schedule_wakeup upfront; cron_create, cron_delete,
   // cron_list and remote_trigger held back until tool_search loads them. Every run is a paid model call, so all are capped.
   ...CRON_TOOLS,
+  // (The Schedule page's tasks, from a local chat: coder-schedtasks.mjs, 2026-12-15. Held back until tool_search loads them.)
+  ...SCHED_TASK_TOOLS,
   // CLAUDE CODE'S ReportFindings (upfront, as in Claude Code), EnterWorktree, ExitWorktree and SendFeedback (no
   // EndConversation: removed on purpose, the owner, 2026-12-08)
   // (held back until tool_search loads them, as Claude Code defers them): coder-worktree.mjs, 2026-11-23.
@@ -2070,6 +2074,8 @@ export const RULE_ASK_WHAT = Object.freeze({
   read_chat: (a) => "Read chat " + String(a.to || "another chat").slice(0, 120) + "’s recent messages",
   rename_peer_chat: (a) => "Rename chat " + String(a.to || "another chat").slice(0, 120) + " to “" + String(a.title || "").slice(0, 80) + "”",
   stop_chat: (a) => "Stop " + String(a.to || "another chat").slice(0, 120) + "?",
+  // (The Schedule page's tasks, 2026-12-15: coder-schedtasks.mjs.)
+  ...SCHED_TASK_ASK_WHAT,
 });
 export const MANUAL_ASKS = Object.freeze(Object.setPrototypeOf({
   ...PLAN_ASKS,
@@ -2198,7 +2204,7 @@ export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(
 export const cloudGhOff = (name, isLocal) => !isLocal && name === "pull";
 /** The scheduling tools a local chat has (CODER_DISABLE_CRON: cron_create and schedule_wakeup go; cron_list and cron_delete stay while tasks are held). */
 export const LOCAL_CRON_TOOLS = Object.freeze(CRON_TOOL_NAMES.filter((n) => n !== "remote_trigger"));
-export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat, as session-scoped tasks: 5-field cron in the owner's local time, recurring or one-shot. They live only while the desktop app is open (closing it ends them) and each run is a new message here, sent between turns. schedule_wakeup paces a self-paced /loop. For work that should start a NEW chat on a schedule, even with this chat closed, point the owner to the Schedule page. Never say something was scheduled unless a tool said so.";
+export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat, as session-scoped tasks: 5-field cron in the owner's local time, recurring or one-shot. They live only while the desktop app is open (closing it ends them) and each run is a new message here, sent between turns. schedule_wakeup paces a self-paced /loop. For work that should start a NEW chat on a schedule or once later, even with this chat closed, use create_scheduled_task (the Schedule page's tasks; list_scheduled_tasks and update_scheduled_task list, change, pause and resume them). Never say something was scheduled unless a tool said so.";
 /**
  * A HELPER'S LIMITS (2026-12-04). On Coder's machines: 40 steps and 10 minutes (and never past the job's own time). In a local
  * chat: none, as the chat itself has none there (a unit of /batch installs, tests, pushes and opens a pull request); only a
@@ -9820,6 +9826,15 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           emit({ type: "result", id: c.id, code: said.startsWith("Error") ? 1 : 0, output: said.slice(0, 2000) });
         }
         reply(said);
+      } else if (SCHED_TASK_TOOL_NAMES.includes(c.name)) {
+        // THE SCHEDULE PAGE'S TASKS (2026-12-15; coder-schedtasks.mjs): kept by the desktop app, reached through it. This chat
+        // only (a helper's call is refused, as read_chat's is); never from GitHub.
+        if (github) { reply("error: scheduled tasks are set from a local chat in the desktop app, not from GitHub"); continue; }
+        const sched = !subagent && deps.chats && typeof deps.chats.sched === "function" ? deps.chats.sched : null;
+        const got = await schedTaskCall(c.name, c.args, sched);
+        emit({ type: "bash", id: c.id, tool: "schedule", verb: schedTaskVerb(c.name, c.args || {}), command: plain(String((c.args && c.args.taskId) || (c.name === "list_scheduled_tasks" ? "the Schedule page" : ""))).slice(0, 200), ...(c.name !== "list_scheduled_tasks" && !got.failed ? { schedTasks: true } : {}) });
+        emit({ type: "result", id: c.id, code: got.failed ? 1 : 0, output: got.text.slice(0, 2000) });
+        reply(got.text);
       } else if (c.name === "report_findings") {
         // CLAUDE CODE'S ReportFindings (2026-11-23): the findings as a list card in the chat, kept with it.
         const v = checkReportFindings(c.args);

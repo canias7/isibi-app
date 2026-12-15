@@ -228,7 +228,7 @@ test("WF3 verified: a 'don't ask again' WebFetch(domain:) rule is saved per fold
   const b = await R.rulesScope({ where: "local", folder: "/Users/ana/other", computerId: "abc" });
   assert.match(a, /^local-abc\/[0-9a-f]{32}$/);
   assert.notEqual(a, b);
-  assert.match(PAGE, /if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(/);
+  assert.match(PAGE, /if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveRuleOf\(/); // (saveRuleOf, 2026-12-15: saveLocalRule for any chat but a scheduled task's run, sched-1215)
   const P = await import("../container/coder-perms.mjs");
   assert.deepEqual(P.fetchDecision("https://news.example.org/a", { mode: "default" }).suggest, ["WebFetch(domain:news.example.org)"]);
 });

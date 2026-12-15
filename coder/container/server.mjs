@@ -1275,6 +1275,9 @@ export function chatTools(project, t) {
     mentionNote: async (text) => { const names = chatMentionsOf(text); return names.length ? chatMentionNote(names, await peers()) : ""; },
     // (ANOTHER CHAT STOPPED THIS ONE'S LAST TURN, 2026-12-14: the note for the next turn, then cleared; "" when none.)
     stopNote: () => { const m = CHAT_META.get(project); if (!m || !m.stoppedBy) return ""; const s = m.stoppedBy; delete m.stoppedBy; return stoppedByChatNote(s); },
+    // (THE SCHEDULE PAGE'S TASKS, 2026-12-15: list_scheduled_tasks, create_scheduled_task, update_scheduled_task, answered by the
+    // desktop app with this chat's folder: desktop/local.js peer "sched", scheduled.js fromChat. → { ok, text } | { error }.)
+    sched: async (op, args) => CHAT_PEER("sched", { op: String(op || ""), args: args && typeof args === "object" ? args : {} }),
     // (READ, RENAME AND STOP ANOTHER CHAT, 2026-12-14: read_chat, rename_peer_chat, stop_chat. Each → { status, ..., peer }.)
     other: async (op, { to, title = "" }) => {
       const r = resolveChat(await peers(), to);

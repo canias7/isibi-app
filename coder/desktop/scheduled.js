@@ -17,6 +17,9 @@
 //     older" and "shows a notification when a catch-up run starts".
 //   - History: every run and every skipped one, with why: "your computer was asleep, the previous run was still in progress,
 //     or other scheduled tasks were already running".
+//   - (2026-12-15, the owner's approved list:) a task's Worktree switch ("give each run its own isolated Git worktree"; only when
+//     its folder is a Git repository), its "Always allowed" list (the approvals its runs saved, each revocable), and the tasks a
+//     chat makes, lists, edits, pauses and resumes itself ("Ask Claude: list, create, edit, and pause tasks"): fromChat.
 "use strict";
 
 const fs = require("node:fs");
@@ -51,6 +54,12 @@ const HISTORY_KEEP = 200;
 const NEEDS_WHY = "Needs your answer";
 /** How long after the whole minute the check runs: a timer may fire a moment early, and a check just before the minute would miss it. */
 const TICK_PAD_MS = 25;
+/** A task's saved approvals ("Always allowed"): at most this many, each a permission rule of at most RULE_MAX characters. */
+const ALLOWED_MAX = 100, RULE_MAX = 500;
+/** Whether `folder` is a Git repository (its .git folder, or the .git file of a worktree): the Worktree switch needs one. */
+function isGitFolder(folder, exists = fs.existsSync) { return typeof folder === "string" && !!folder && exists(path.join(folder, ".git")); }
+/** A rule as a run's card saved it, checked: one line, not empty, not too long. "" when it isn't one. */
+function cleanRule(r) { const x = typeof r === "string" ? r.trim() : ""; return x && x.length <= RULE_MAX && !/[\r\n\u0000]/.test(x) ? x : ""; }
 const SKIP_WHY = { asleep: "Your computer was asleep or the app was closed", busy: "The previous run was still in progress", full: "Other scheduled tasks were already running", page: "The app's window was not ready to start it" };
 
 /** "Desktop converts it to lowercase kebab-case and uses it as the task's folder name on disk". */
@@ -146,6 +155,69 @@ function checkSchedule(s, { fromForm = true, now = Date.now() } = {}) {
   return { schedule: out };
 }
 
+// ── A CHAT'S OWN TOOLS (2026-12-15) ──────────────────────────────────────────────────────────────────────────────────────
+const TASK_ID = /^[a-z0-9][a-z0-9-]{0,59}$/;
+/**
+ * What a chat's create_scheduled_task or update_scheduled_task asks, as the page's own create and edit take it. A task's
+ * schedule from the chat: `cronExpression` (five fields, local time, no once-an-hour limit) or `fireAt` (one run at a future
+ * time, ISO 8601), neither for a Manual task (Run now only). → { create } | { name, edit, enabled } | { error }.
+ */
+function fromChatArgs(op, a, { folder = "", now = Date.now() } = {}) {
+  const name = kebab(a.taskId);
+  if (!name || !TASK_ID.test(name)) return { error: "Give taskId: the task's name in lowercase-kebab-case, like daily-code-review." };
+  const has = (k) => a[k] !== undefined && a[k] !== null;
+  if (has("cronExpression") && String(a.cronExpression).trim() && has("fireAt") && String(a.fireAt).trim()) return { error: "Give cronExpression or fireAt, not both." };
+  let schedule = null;
+  if (has("fireAt") && String(a.fireAt).trim()) {
+    const at = Date.parse(String(a.fireAt));
+    if (!Number.isFinite(at)) return { error: "fireAt is not a time: write it as ISO 8601, like 2026-12-16T15:00:00 (the owner's local time) or with its offset." };
+    if (!(at > now)) return { error: "fireAt must be in the future." };
+    schedule = { kind: "once", at };
+  } else if (has("cronExpression")) {
+    const cron = String(a.cronExpression).trim();
+    schedule = cron ? { kind: "custom", cron } : { kind: "manual" };
+  }
+  const text = (k, max) => (has(k) ? String(a[k]).slice(0, max) : undefined);
+  if (has("worktree") && typeof a.worktree !== "boolean") return { error: "worktree is true or false." };
+  if (op === "create") {
+    const prompt = text("prompt", 20001);
+    if (!prompt || !prompt.trim()) return { error: "Give prompt: what Coder should do when the task runs." };
+    return { create: { name, prompt, description: text("description", 300) || "", folder: String(a.folder || folder || ""), schedule: schedule || { kind: "manual" }, mode: "default", byCoder: true, byChat: true, ...(a.worktree === true ? { worktree: true } : {}) } };
+  }
+  if (op !== "update") return { error: "Unknown scheduled task step." };
+  if (has("enabled") && typeof a.enabled !== "boolean") return { error: "enabled is true (active) or false (paused)." };
+  const edit = {};
+  if (has("prompt")) { if (!String(a.prompt).trim()) return { error: "prompt can't be empty." }; edit.prompt = text("prompt", 20001); }
+  if (has("description")) edit.description = text("description", 300);
+  if (schedule) edit.schedule = schedule;
+  if (has("folder") && String(a.folder)) edit.folder = String(a.folder);
+  if (typeof a.worktree === "boolean") edit.worktree = a.worktree;
+  const any = Object.keys(edit).length > 0;
+  if (!any && typeof a.enabled !== "boolean") return { error: "Nothing to change: give prompt, description, cronExpression, fireAt, folder, worktree or enabled." };
+  return { name, edit: any ? edit : null, ...(typeof a.enabled === "boolean" ? { enabled: a.enabled } : {}) };
+}
+const hm = (s) => String((s && s.time) || "09:00");
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** A schedule in words, for the chat. */
+function whenWords(s, at) {
+  if (!s) return "";
+  if (s.kind === "hourly") return "every hour at :" + String(s.minute || 0).padStart(2, "0");
+  if (s.kind === "daily") return "every day at " + hm(s);
+  if (s.kind === "weekdays") return "weekdays at " + hm(s);
+  if (s.kind === "weekly") return "every " + DAYS[s.day] + " at " + hm(s);
+  if (s.kind === "manual") return "manual (runs only when the owner clicks Run now)";
+  if (s.kind === "custom") return "cron " + s.cron + " (local time)";
+  if (s.kind === "once") return "once at " + at(s.at);
+  if (s.kind === "github") return "on GitHub events (" + (s.events || []).join(", ") + ") in " + s.repo;
+  return s.kind;
+}
+/** The tasks as a chat reads them: one line each, with how it runs, its state and next run. */
+function chatListText(list) {
+  const at = (ms) => { const d = new Date(ms); const p2 = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + " " + p2(d.getHours()) + ":" + p2(d.getMinutes()) + " local time"; };
+  if (!list.length) return "No scheduled tasks on this computer yet.";
+  return list.map((t) => "- " + t.name + ": " + (t.description || "").replace(/\s+/g, " ").slice(0, 160) + " · " + whenWords(t.schedule, at) + " · " + (t.enabled ? "active" : t.completed ? "done (it ran once)" : "paused") + (t.enabled && t.nextRunAt ? " · next run " + at(t.nextRunAt) : "") + (t.running ? " · running now" : "") + " · folder " + t.folder + (t.worktree ? " · each run in its own worktree" : "") + (t.history && t.history[0] ? " · last run " + at(t.history[0].scheduledFor || t.history[0].at) + " (" + t.history[0].status + ")" : "")).join("\n");
+}
+
 // ── SKILL.md ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 const yq = (s) => JSON.stringify(String(s || "").replace(/\s+/g, " ").trim());
 function skillText({ name, description, prompt }) { return "---\nname: " + yq(name) + "\ndescription: " + yq(description) + "\n---\n\n" + String(prompt || "").trim() + "\n"; }
@@ -161,7 +233,7 @@ function readSkill(text) {
  * THE SCHEDULER. `dataFile`: the task list; `home`: where ~/.coder/scheduled-tasks/ is; `deliver(run)`: hands a run to the page
  * (true when the page took it); `notify(title, body)`: a catch-up run's notification; `isTrusted(folder)`.
  */
-function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {}, isTrusted = () => true, now = () => Date.now() }) {
+function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {}, isTrusted = () => true, now = () => Date.now(), isGit = isGitFolder, changed = () => {} }) {
   const tasksDir = path.join(home, ".coder", "scheduled-tasks");
   let tasks = [];
   try { const j = JSON.parse(fs.readFileSync(dataFile, "utf8")); if (Array.isArray(j.tasks)) tasks = j.tasks.filter((t) => t && typeof t.name === "string"); } catch { tasks = []; }
@@ -182,7 +254,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const n = nextCron(cron, Math.max(from - jitterMs(t.name), t.lastFor || 0));
     return n === null ? null : n + jitterMs(t.name);
   };
-  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "" });
+  // (`completed`: a one-time task that already ran, hidden from the page's list until "Include completed" is ticked. 2026-12-15.)
+  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: Array.isArray(t.allowed) ? t.allowed.slice() : [], completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}) });
 
   function fields(o, old = null) {
     const description = String((o && o.description) || (old && old.description) || "").trim().slice(0, 300);
@@ -198,7 +271,12 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const model = typeof (o && o.model) === "string" ? o.model.slice(0, 100) : "";
     // (An edit that names no effort keeps the task's own.)
     const effort = EFFORTS.includes(o && o.effort) ? o.effort : (o && o.effort === "") || !old ? "" : old.effort || "";
-    return { description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model, effort };
+    // (THE WORKTREE SWITCH, 2026-12-15: "available when the task's folder is a Git repository". An edit that doesn't name it
+    // keeps the task's own; a folder that is no repository turns it off.)
+    const wantWt = typeof (o && o.worktree) === "boolean" ? o.worktree : !!(old && old.worktree === true);
+    if (wantWt && typeof (o && o.worktree) === "boolean" && !isGit(folder)) return { error: "Worktree needs a folder that is a Git repository." };
+    const worktree = wantWt && isGit(folder);
+    return { description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model, effort, worktree };
   }
 
   const api = {
@@ -211,9 +289,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (find(name)) return { error: "A task named " + name + " already exists. Names must be unique." };
       const f = fields(o);
       if (f.error) return f;
-      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [] };
+      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [], ...(f.worktree ? { worktree: true } : {}), ...(o && o.byChat === true ? { byChat: true } : {}) };
       try { writeSkill(t, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
-      tasks.push(t); save();
+      tasks.push(t); save(); changed();
       return { ok: true, task: view(t) };
     },
     edit(name, o) {
@@ -221,16 +299,63 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (!t) return { error: "No such task." };
       const f = fields({ ...o, prompt: o && typeof o.prompt === "string" ? o.prompt : promptOf(t) }, t);
       if (f.error) return f;
-      const changed = JSON.stringify(f.schedule) !== JSON.stringify(t.schedule);
-      Object.assign(t, { description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort });
-      if (changed) { t.lastFor = now(); t.fired = false; t.ended = ""; if (t.schedule.kind === "once") t.enabled = true; }
-      writeSkill(t, f.prompt); save();
+      const moved = JSON.stringify(f.schedule) !== JSON.stringify(t.schedule);
+      Object.assign(t, { description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, worktree: f.worktree });
+      if (moved) { t.lastFor = now(); t.fired = false; t.ended = ""; if (t.schedule.kind === "once") t.enabled = true; }
+      writeSkill(t, f.prompt); save(); changed();
       return { ok: true, task: view(t) };
     },
     /** Active or Paused. Resuming starts counting from now: what was missed while paused is not caught up. */
-    setEnabled(name, on) { const t = find(name); if (!t) return { error: "No such task." }; t.enabled = on === true; if (t.enabled) t.lastFor = now(); save(); return { ok: true, task: view(t) }; },
+    setEnabled(name, on) { const t = find(name); if (!t) return { error: "No such task." }; t.enabled = on === true; if (t.enabled) t.lastFor = now(); save(); changed(); return { ok: true, task: view(t) }; },
+    /**
+     * "ALWAYS ALLOWED" (2026-12-15; the reference app: "select 'always allow' for each one. Future runs skip most of those
+     * prompts. You can review and revoke these approvals from the task's detail page"): a rule a run's card saved is kept with
+     * its task (not the folder), handed to each later run, and listed on the task's page with Remove.
+     */
+    allow(name, rule) {
+      const t = find(name), r = cleanRule(rule);
+      if (!t) return { error: "No such task." };
+      if (!r) return { error: "That is not a rule." };
+      const list = Array.isArray(t.allowed) ? t.allowed : [];
+      if (!list.includes(r)) { if (list.length >= ALLOWED_MAX) return { error: "This task has " + ALLOWED_MAX + " saved approvals already. Remove some first." }; t.allowed = [...list, r]; save(); changed(); }
+      return { ok: true, task: view(t) };
+    },
+    revoke(name, rule) {
+      const t = find(name);
+      if (!t) return { error: "No such task." };
+      const list = Array.isArray(t.allowed) ? t.allowed : [];
+      if (!list.includes(String(rule || ""))) return { error: "That approval is not saved for this task." };
+      t.allowed = list.filter((x) => x !== String(rule)); save(); changed();
+      return { ok: true, task: view(t) };
+    },
+    /**
+     * A LOCAL CHAT'S OWN TOOLS FOR THESE TASKS (2026-12-15; the reference app: "You can also create a task by describing what
+     * you want in any local Desktop session", "Ask Claude: list, create, edit, and pause tasks", and "Claude isn't held to the
+     * once-per-hour limit and can set a single run at a future time"): list_scheduled_tasks, create_scheduled_task and
+     * update_scheduled_task, from the chat's runner through local.js. `folder`: the chat's own folder, a new task's unless it
+     * names another trusted one. No delete: the page's Delete only. → { ok, text, task? } | { error }.
+     */
+    fromChat({ op = "", folder = "", args = {} } = {}) {
+      if (op === "list") return { ok: true, text: chatListText(tasks.map(view)) };
+      const a = fromChatArgs(op, args && typeof args === "object" ? args : {}, { folder, now: now() });
+      if (a.error) return { error: a.error };
+      if (op === "create") {
+        const r = api.create(a.create);
+        return r.error ? { error: r.error } : { ok: true, task: r.task, text: "Created the scheduled task " + r.task.name + ". " + chatListText([r.task]).replace(/^- /, "") };
+      }
+      const t = find(a.name);
+      if (!t) return { error: "No scheduled task is named " + a.name + ". list_scheduled_tasks shows them." };
+      // (What the chat doesn't name stays as it is: the mode, model and effort the page set too. A once-run's time is kept as
+      // it was, past or not, unless the chat gives a new one.)
+      if (a.edit) { const r = api.edit(t.name, { description: t.description, folder: t.folder, schedule: t.schedule, mode: t.mode, model: t.model, effort: t.effort || "", ...a.edit, byCoder: true }); if (r.error) return { error: r.error }; }
+      if (typeof a.enabled === "boolean") api.setEnabled(t.name, a.enabled);
+      const v = view(t);
+      return { ok: true, task: v, text: "Updated the scheduled task " + v.name + ". " + chatListText([v]).replace(/^- /, "") };
+    },
+    /** Whether a folder is a Git repository, for the form's Worktree switch (a trusted folder only). */
+    isGit: (folder) => isTrusted(String(folder || "")) && isGit(String(folder || "")),
     /** Delete: off the list; its SKILL.md folder stays on disk. -> the chats it made, for the page to archive. */
-    remove(name) { const t = find(name); if (!t) return { error: "No such task." }; tasks = tasks.filter((x) => x !== t); running.delete(t.name); save(); return { ok: true, chats: (t.history || []).map((h) => h.chat).filter(Boolean), folder: path.join(tasksDir, t.name) }; },
+    remove(name) { const t = find(name); if (!t) return { error: "No such task." }; tasks = tasks.filter((x) => x !== t); running.delete(t.name); save(); changed(); return { ok: true, chats: (t.history || []).map((h) => h.chat).filter(Boolean), folder: path.join(tasksDir, t.name) }; },
     runNow(name) { const t = find(name); if (!t) return { error: "No such task." }; return start(t, { via: "run" }); },
     /** The GitHub-event tasks the page should tell the Worker about: [{ id, repo, events }] (the enabled ones). */
     githubTasks: () => tasks.filter((t) => t.enabled && t.schedule && t.schedule.kind === "github").map((t) => ({ id: t.name, repo: t.schedule.repo, events: t.schedule.events })),
@@ -281,7 +406,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const mode = stranger && !ASKING_MODES.includes(t.mode) ? "default" : t.mode;
     const prompt = promptOf(t) + (extra ? "\n\n" + fenceEvent(extra, stranger) : "");
     const id = crypto.randomBytes(8).toString("hex");
-    const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", catchUp, via, scheduledFor };
+    // (Its saved approvals go with it, but never to a run a stranger's text started: that one asks first, whatever was saved.)
+    const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: !stranger && Array.isArray(t.allowed) ? t.allowed.slice() : [] };
     running.set(t.name, { id, chat: "", at: now() });
     log(t, { id, status: "starting", scheduledFor, via, ...(catchUp ? { catchUp: true } : {}), ...(mode !== t.mode ? { why: STRANGER_WHY } : {}) });
     let took = false;
@@ -324,4 +450,4 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   return api;
 }
 
-module.exports = { fenceEvent, ASKING_MODES, STRANGER_WHY, GH_EVENTS, makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, MODES, EFFORTS, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };
+module.exports = { fromChatArgs, chatListText, isGitFolder, cleanRule, ALLOWED_MAX, fenceEvent, ASKING_MODES, STRANGER_WHY, GH_EVENTS, makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, MODES, EFFORTS, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };

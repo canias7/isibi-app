@@ -61,7 +61,9 @@ const scratchFor = (chat, platform = process.platform) => (platform !== "win32" 
 // that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
 // `envs` (envs.js, 2026-12-02): the saved local environments; a chat started from one works in its folders with its variables
 // and its Worktree default.
-function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
+// `onSched({ chat, folder, op, args })` (2026-12-15): a chat's list_scheduled_tasks, create_scheduled_task and update_scheduled_task,
+// answered by the Schedule page's tasks (scheduled.js fromChat); `folder` is the chat's own.
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onSched = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
   // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
   const procEnv = env;
   const runners = new Map();
@@ -145,7 +147,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}), ...toolsEnv(typeof tools === "function" ? tools() : tools) }, gitNow),
     });
-    const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo };
+    const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo, folder };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
     r.ready.catch(() => {}); // (Its failure is told to whoever waits on it: start, or a call.)
     // A RUNNER THAT NEVER SAYS IT IS READY (2026-12-13, the audit: nothing limited its start, so the chat's first message and
@@ -246,6 +248,12 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (!CHAT_ID.test(to) || to === from || !runners.has(to)) return { ok: false, status: "refused", why: "Not delivered: that chat is not open on this computer." };
       const got = await peerCall(to, "POST", "/peerin", { project: to, from, text: typeof args.text === "string" ? args.text : "", notify: args.notify === true, kind: args.kind === "notice" ? "notice" : "message", fromName: String(args.fromName || "").slice(0, 120) });
       return got || { ok: false, status: "refused", why: "Not delivered: that chat did not answer." };
+    }
+    // (THE SCHEDULE PAGE'S TASKS, 2026-12-15: list, create or update one, from this chat; never another chat's business.)
+    if (op === "sched") {
+      const r = runners.get(String(from || ""));
+      if (!r || typeof onSched !== "function") return { error: "The Schedule page's tasks can't be reached from this chat." };
+      try { return (await onSched({ chat: from, folder: r.folder, op: String(args.op || ""), args: args.args && typeof args.args === "object" ? args.args : {} })) || { error: "The desktop app did not answer." }; } catch (e) { return { error: String((e && e.message) || e).slice(0, 300) }; }
     }
     // (READ, RENAME OR STOP ANOTHER OPEN CHAT, 2026-12-14: read_chat, rename_peer_chat, stop_chat. Read wakes nothing there.)
     if (op === "read" || op === "rename" || op === "stop") {

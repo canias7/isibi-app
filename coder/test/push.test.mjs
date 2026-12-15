@@ -201,7 +201,8 @@ test("CD191 the desktop app (no web push in its window): while it is open it sho
   const run = { id: "a", repo: "ana/shop", title: "Fix the cart", status: "running" };
   const on = { decides: true, actions: true, openId: "", focused: false };
   assert.deepEqual(desktopNews([run], [{ ...run, status: "idle", ran: 4 * 60000 }], on), [{ id: "a", title: "Coder finished · Fix the cart", body: "Open the chat to see what it did." }]);
-  assert.deepEqual(desktopNews([run], [{ ...run, status: "idle", ran: 60000 }], on), [], "a short job: nothing");
+  // (Every finish since 2026-12-15, short jobs too: the owner's list, sched-1215; it was 3 minutes or more before.)
+  assert.deepEqual(desktopNews([run], [{ ...run, status: "idle", ran: 60000 }], on), [{ id: "a", title: "Coder finished · Fix the cart", body: "Open the chat to see what it did." }], "a short job too");
   assert.deepEqual(desktopNews([run], [{ ...run, status: "idle", waiting: "question", ran: 1000 }], on), [{ id: "a", title: "Coder needs your answer · Fix the cart", body: "Coder asked you something." }]);
   assert.deepEqual(desktopNews([run], [{ ...run, status: "idle", waiting: "secret" }], { ...on, actions: false }), [], "the switch is off");
   assert.deepEqual(desktopNews([run], [{ ...run, status: "idle", ran: 4 * 60000 }], { ...on, openId: "a", focused: true }), [], "the owner is looking at it");
