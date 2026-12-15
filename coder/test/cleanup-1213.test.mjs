@@ -30,12 +30,13 @@ test("CL2 dark: the running step's words keep their shape (no background shortha
   assert.match(DARK, /#gfApp \.cd-switch:checked::after, input\.cd-switch\[type="checkbox"\]:checked::after, \.cx-switch input:checked \+ span::after \{ background: #252525; \}/);
 });
 
-test("CL3 words: no Manual mode on the schedule form or in Remote Control's settings; Permissions, not the Tools page; no code names in General", () => {
+// (MANUAL IS BACK, the owner 2026-12-15: the schedule form offers Manual, Plan and Auto. This test held, from 2026-12-13,
+// that it offered no Manual; it now holds the new form and keeps the other checks.)
+test("CL3 words: the schedule form offers Manual, Plan and Auto; Remote Control's chats start in Auto; Permissions, not the Tools page; no code names in General", () => {
   const page = noComments(JS);
-  assert.match(page, /const LSC_FORM_MODES = \[\['default', 'Auto'\], \['plan', 'Plan'\]\];/, "the value sent is still 'default'");
-  assert.doesNotMatch(page, /\['default', 'Manual'\], \['plan', 'Plan'\]\];/);
+  assert.match(page, /const LSC_FORM_MODES = \[\['default', 'Manual'\], \['plan', 'Plan'\], \['auto', 'Auto'\]\];/, "Manual is still sent as 'default'");
   assert.match(page, /Chats with Remote Control on start in Auto\./);
-  assert.doesNotMatch(page, /start in Manual|chats in Manual|Manual: Coder asks|run in Manual/);
+  assert.doesNotMatch(page, /start in Manual|chats in Manual/);
   assert.doesNotMatch(page, /Tools page/, "the page is called Permissions");
   assert.doesNotMatch(page, /More, then Tools/);
   for (const code of ["(syncAccountPlugins)", "(showClearContextOnPlanAccept)", "(bashEditDiffEnabled)", "(skillListingMaxDescChars)", "(autoSubmit)", "CODER_MAX_MCP_OUTPUT_TOKENS on the computer"]) assert.equal(page.includes(code), false, code);

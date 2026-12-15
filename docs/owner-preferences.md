@@ -61,8 +61,9 @@ deleted (the old file is in git history).
 - Free while testing; only the owner's accounts (`CODER_USERS`).
 - Model: Grok 4.7 with its effort levels (Low, Medium, High, Extra high). Anything Grok doesn't have is out, or needs
   a Coder-side answer the owner approves.
-- The chat's mode menu has only Plan and Auto (2026-12-11). What Coder asks before using is set per tool in
-  Settings, Permissions (Ask, Always allow, Never).
+- The chat's mode menu is Manual, Plan and Auto again (owner, 2026-12-15; it had only Plan and Auto from 2026-12-11).
+  Auto is the default. Settings, Permissions keeps a Manual list (Always allow, Ask, Never) and an Auto list (Always
+  allow, Never); risky commands and the special permissions are Ask or Never only. Plan has no list of its own.
 - Coder has the full tool set (files, commands, search, web, browser, helpers, pages, memory, schedule, connectors);
   it finishes by answering in words. There is no tool that ends the conversation (removed on purpose, 2026-12-08).
 - Coder reads only its own names: `.coder/`, `~/.coder/`, `CODER.md` (2026-12-08: "switch to .coder"). `CLAUDE.md`

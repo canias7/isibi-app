@@ -9,7 +9,7 @@ test("AQ1 the AskUserQuestion row is not on the Tools page", () => {
 });
 
 test("AQ2 a saved Never or Ask for it is ignored: it stays Always allow", () => {
-  assert.deepEqual(cleanToolChoices({ askuserquestion: "deny" }), { askuserquestion: "allow" });
+  assert.deepEqual(cleanToolChoices({ askuserquestion: "deny" }), { askuserquestion: "allow", v: 2 });
   for (const v of ["deny", "ask"]) {
     const r = applyToolChoices({}, { askuserquestion: v }, { starting: true });
     assert.ok(r.allow.includes("AskUserQuestion"), v);

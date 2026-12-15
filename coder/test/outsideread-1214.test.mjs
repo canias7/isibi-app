@@ -84,7 +84,7 @@ test("OR1 the switch is on for a new account and for an existing one saved befor
   // Saved like the other General switches: a boolean, the rest kept.
   const off = R.prefsChange(old, { outsideReadsAsk: false });
   assert.equal(off.prefs.outsideReadsAsk, false);
-  assert.equal(off.prefs.bgHours, 8); assert.equal(off.prefs.denyInstead, true);
+  assert.equal(off.prefs.bgHours, 8); assert.equal(off.prefs.denyInstead, undefined, "Refuse instead of asking is gone (owner, 2026-12-15): not kept");
   assert.equal(R.prefsChange(off.prefs, { bgHours: 4 }).prefs.outsideReadsAsk, false, "another change keeps it off");
   assert.equal(R.prefsChange(off.prefs, { outsideReadsAsk: true }).prefs.outsideReadsAsk, true);
   assert.match(R.prefsChange({}, { outsideReadsAsk: "off" }).error, /on or off/);
@@ -184,21 +184,28 @@ test("OR7 a helper: the chat's choice goes with it, and its read outside never r
 
 test("OR8 off: reads outside run with no card (the 2026-12-09 behaviour), through a link too and in a scheduled turn; writes outside still ask", async () => {
   const c = await computer();
-  const never = async (card) => { if (card.tool !== "write") throw new Error("no read card expected: " + card.why); return { choice: "no" }; };
+  // ~/.ssh is one of the password and key folders: Manual asks for it on its own (owner, 2026-12-15), outside reads off or not.
+  const never = async (card) => { if (/password and key folders/.test(card.why || "")) return { choice: "yes" }; if (card.tool !== "write") throw new Error("no read card expected: " + card.why); return { choice: "no" }; };
   const calls = outsideCalls(c);
   const steps = [...calls.map(([n, a, id]) => say("", [call(n, a, id)])), say("", [call("read", { file_path: "link-out.txt" }, "k1")]), say("", [call("write", { file_path: join(c.out, "new.txt"), content: "x" }, "w1")]), say("never")];
-  const t = await loop(c.proj, steps, { home: c.home, opts: { outsideReadsAsk: false }, ask: never });
+  // (Off is now the Permissions page's Folders row on Always allow, the owner 2026-12-15: General's switch moved there.)
+  const off = pageRules({ "folder:outsideRead": "allow" });
+  const t = await loop(c.proj, steps, { home: c.home, rules: off, ask: never });
   for (const [, , id, want] of calls) assert.match(t.told(id), want, id);
   assert.match(t.told("k1"), /far away/);
-  assert.deepEqual(t.cards.map((x) => x.tool), ["write"], "only the write asks");
-  const alone = await loop(c.proj, [say("", [call("read", { file_path: join(c.out, "b.txt") }, "r1")]), say("Done.")], { home: c.home, ask: null, opts: { outsideReadsAsk: false }, deps: { scheduledTurn: true } });
+  assert.deepEqual(t.cards.map((x) => x.tool), ["read", "write"], "only the key folder and the write ask");
+  assert.match(t.cards[0].why, /\.ssh.*password and key folders/);
+  const alone = await loop(c.proj, [say("", [call("read", { file_path: join(c.out, "b.txt") }, "r1")]), say("Done.")], { home: c.home, ask: null, rules: off, deps: { scheduledTurn: true } });
   assert.match(alone.told("r1"), /far away/);
+  // (Where the page sends no lists, Coder's own tests and a job from GitHub, the old switch's answer still decides.)
+  const bare = await loop(c.proj, [say("", [call("read", { file_path: join(c.out, "b.txt") }, "r1")]), say("Done.")], { home: c.home, ask: null, rules: { allow: [] }, opts: { outsideReadsAsk: false }, deps: { scheduledTurn: true } });
+  assert.match(bare.told("r1"), /far away/);
 });
 
 // ── THE REAL LOCAL RUNNER, AS THE PAGE SENDS A TURN ─────────────────────────────────────────────────────────────────
 
 /** The real local runner with a scripted model; `account`: what the page sends from local-setup. */
-async function localRun(rounds, account) {
+async function localRun(rounds, account, page = {}) {
   const c = await computer();
   const CHAT = "outsideread" + Math.random().toString(36).slice(2, 8);
   let n = 0;
@@ -224,7 +231,7 @@ async function localRun(rounds, account) {
   const asked = [];
   let st = null;
   try {
-    await r.call("POST", "/turn", { project: CHAT, text: "go", messages: [], mode: "default", rules: { allow: [], toolsPage: TC.startingChoices() }, ...(account ? { account } : {}) });
+    await r.call("POST", "/turn", { project: CHAT, text: "go", messages: [], mode: "default", rules: { allow: [], toolsPage: { ...TC.startingChoices(), ...page } }, ...(account ? { account } : {}) });
     const until = Date.now() + 30000, seen = new Set();
     while (Date.now() < until && !(st && st.result)) {
       st = (await r.call("GET", "/state?project=" + CHAT + "&since=0")).body;
@@ -236,15 +243,23 @@ async function localRun(rounds, account) {
   return { asked, outputs, ...c, ended: !!(st && st.result) };
 }
 
-test("OR9 the real local runner: an account with the switch on (nothing sent) gets the card for ~/.ssh/id_rsa; with it off, the read runs", { timeout: 90000 }, async () => {
+test("OR9 the real local runner: an account with the switch on (nothing sent) gets the card for ~/.ssh/id_rsa; with it off, ~/.ssh still asks as a key folder and other reads run", { timeout: 90000 }, async () => {
   const rounds = [[{ id: "c1", name: "read", args: { file_path: "~/.ssh/id_rsa" } }]];
   // (What local-setup sends for an account that never touched the switch: machinePrefs gives no outsideReadsOff.)
   const on = await localRun(rounds, { prefs: {} });
   assert.equal(on.asked.length, 1);
   assert.equal(on.asked[0].why, "Coder wants to read " + join(on.home, ".ssh", "id_rsa") + ", which is outside the working folders.");
   assert.ok(![...on.outputs.values()].some((o) => /BEGIN KEY/.test(o)));
-  const off = await localRun(rounds, { prefs: { outsideReadsOff: true } });
-  assert.equal(off.asked.length, 0);
-  assert.match(off.outputs.get("c1") || "", /BEGIN KEY/);
+  // With it off, ~/.ssh still asks: it is one of the password and key folders, Ask in Manual (owner, 2026-12-15).
+  // (Off: the Folders row on Always allow, as the Worker moves a saved off over, coder-routes.mjs toolChoicesOf.)
+  const off = await localRun(rounds, { prefs: { outsideReadsOff: true } }, { "folder:outsideRead": "allow" });
+  assert.equal(off.asked.length, 1);
+  assert.equal(off.asked[0].why, "It reads or changes ~/.ssh, one of the password and key folders.");
+  assert.ok(!/BEGIN KEY/.test(off.outputs.get("c1") || ""));
   assert.ok(off.ended);
+  // ...and any other file outside runs with no card.
+  const desk = await localRun([[{ id: "c2", name: "read", args: { file_path: "~/Desktop/notes.txt" } }]], { prefs: { outsideReadsOff: true } }, { "folder:outsideRead": "allow" });
+  assert.equal(desk.asked.length, 0);
+  assert.match(desk.outputs.get("c2") || "", /desk notes/);
+  assert.ok(desk.ended);
 });

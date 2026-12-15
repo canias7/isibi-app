@@ -46,8 +46,9 @@ async function computer() {
     const project = "local-oc" + (++n);
     box.queue = [...calls.map(([name, args], k) => callTool(name, args, "c" + (k + 1))), say("Done.")];
     box.checker = 0;
-    const account = { prefs: { outsideReadsOff: true }, ...(hooks ? { hooks: { hooks } } : {}) };
-    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, rules: { allow: [], toolsPage: { ...startingChoices(), ...page } }, account });
+    // (Reads outside on Always allow: the Permissions page's Folders row since 2026-12-15, where General's switch went.)
+    const account = { ...(hooks ? { hooks: { hooks } } : {}) };
+    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, rules: { allow: [], toolsPage: { ...startingChoices(), "folder:outsideRead": "allow", ...page } }, account });
     assert.equal(t.status, 200, JSON.stringify(t.body));
     let st = null;
     const answered = [];
@@ -130,7 +131,9 @@ test("OC2 Manual and Plan, edit and notebook edit, and a path outside by its own
 test("OC3 a write through a link that lands inside keeps today's single normal card", async () => {
   const c = await computer();
   try {
-    for (const mode of ["auto", "default"]) {
+    // (Accept edits, not Auto, since 2026-12-15: the Auto list has no Ask, so Write's Ask is the Manual list's, which Manual,
+    // Accept edits and Plan use.)
+    for (const mode of ["acceptEdits", "default"]) {
       const no = await c.step(mode, ASK, [["write", { path: "linkdir-in/in.txt", content: "IN\n" }]], { answer: "no" });
       assert.equal(no.cards.length, 1, mode);
       assert.equal(no.cards[0].out, undefined, mode + ": not the outside card");

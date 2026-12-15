@@ -180,9 +180,15 @@ function fromChatArgs(op, a, { folder = "", now = Date.now() } = {}) {
   const text = (k, max) => (has(k) ? String(a[k]).slice(0, max) : undefined);
   if (has("worktree") && typeof a.worktree !== "boolean") return { error: "worktree is true or false." };
   if (op === "create") {
+    // (A TASK'S MODE FROM THE CHAT, the owner 2026-12-15: manual, plan or auto, never Bypass; none is Manual, as before. The same
+    // names as container/coder-schedtasks.mjs schedTaskMode.)
+    const mk = has("mode") && String(a.mode).trim() ? String(a.mode).trim().toLowerCase() : "manual";
+    const modes = { manual: "default", default: "default", plan: "plan", auto: "auto" };
+    const mode = Object.hasOwn(modes, mk) ? modes[mk] : "";
+    if (!mode) return { error: "mode is manual, plan or auto (a scheduled task never runs in Bypass permissions)." };
     const prompt = text("prompt", 20001);
     if (!prompt || !prompt.trim()) return { error: "Give prompt: what Coder should do when the task runs." };
-    return { create: { name, prompt, description: text("description", 300) || "", folder: String(a.folder || folder || ""), schedule: schedule || { kind: "manual" }, mode: "default", byCoder: true, byChat: true, ...(a.worktree === true ? { worktree: true } : {}) } };
+    return { create: { name, prompt, description: text("description", 300) || "", folder: String(a.folder || folder || ""), schedule: schedule || { kind: "manual" }, mode, byCoder: true, byChat: true, ...(a.worktree === true ? { worktree: true } : {}) } };
   }
   if (op !== "update") return { error: "Unknown scheduled task step." };
   if (has("enabled") && typeof a.enabled !== "boolean") return { error: "enabled is true (active) or false (paused)." };

@@ -20,66 +20,80 @@ test("TC1 the page's rows: every group and tool of the mockup, each with its exp
   assert.match(readFileSync(new URL("../container/coder-toolchoices.mjs", import.meta.url), "utf8"), /^(?![\s\S]*\bprocess\.)/, "no process in the Worker's copy");
 });
 
-test("TC2 storing: only known rows and the three values; Reset to default forgets the row", () => {
-  assert.deepEqual(cleanToolChoices({ bash: "deny", nope: "allow", read: "maybe" }), { bash: "deny" });
-  assert.deepEqual(changeToolChoice({}, "bash", "allow"), { choices: { bash: "allow" } });
-  assert.deepEqual(changeToolChoice({ bash: "allow", write: "ask" }, "bash", "default"), { choices: { write: "ask" } });
+// (THE TWO LISTS, 2026-12-15: the old Bash and PowerShell rows became their command rows, the choices carry a version mark
+// and an Auto list under "auto:". These tests were moved over to that; permissions-1215.test.mjs has the lists' own.)
+test("TC2 storing: only known rows and the three values; Reset to default forgets the row; Bash's row is its commands now", () => {
+  assert.deepEqual(cleanToolChoices({ write: "deny", nope: "allow", read: "maybe" }), { write: "deny", "auto:write": "deny", v: 2 });
+  assert.deepEqual(changeToolChoice({}, "write", "allow"), { choices: { v: 2, write: "allow" } });
+  assert.deepEqual(changeToolChoice({ v: 2, write: "allow", edit: "ask" }, "write", "default"), { choices: { v: 2, edit: "ask" } });
   // (Read is locked at Always allow since 2026-12-09: an old Ask reads as Always allow.)
-  assert.deepEqual(cleanToolChoices({ read: "ask" }), { read: "allow" });
+  assert.equal(cleanToolChoices({ read: "ask" }).read, "allow");
   assert.match(changeToolChoice({}, "rm-rf", "allow").error, /no tool/);
-  assert.match(changeToolChoice({}, "bash", "sometimes").error, /Ask, Always allow, Never/);
+  assert.match(changeToolChoice({}, "bash", "allow").error, /no tool/, "Bash is its command rows now");
+  assert.match(changeToolChoice({}, "write", "sometimes").error, /Ask, Always allow, Never/);
+  // (An old saved Bash Never: every command row that can change, in both lists.)
+  const old = cleanToolChoices({ bash: "deny" });
+  assert.equal(old["cmd:bash:npm"], "deny"); assert.equal(old["auto:cmd:bash:other"], "deny"); assert.ok(!("bash" in old));
 });
 
-test("TC3 a choice becomes the right rule; nothing chosen changes nothing", () => {
+test("TC3 a choice becomes the right rule in each list; nothing chosen changes nothing", () => {
   const rules = { allow: ["Bash(npm test)"], ask: [], deny: [] };
   assert.equal(applyToolChoices(rules, {}), rules, "no choices: the very same rules");
   assert.equal(applyToolChoices(rules, undefined), rules);
-  const m = applyToolChoices(EMPTY, { write: "allow", read: "ask", grep: "ask", "webfetch": "deny", edit: "deny", agent: "deny", "croncreate": "ask", "connector-tools": "ask", bash: "ask", powershell: "deny", "task-list": "allow", "endconversation": "deny" });
+  const m = applyToolChoices(EMPTY, { v: 2, write: "allow", read: "ask", "webfetch": "deny", edit: "deny", agent: "deny", "croncreate": "ask", "connector-tools": "ask", "task-list": "allow", "endconversation": "deny" });
   assert.ok(!TOOL_ROWS.some((r) => r.id === "endconversation"), "no EndConversation row (owner, 2026-12-08); an old saved choice for it is ignored");
   // (Read is locked at Always allow since 2026-12-09: a saved Ask for it is ignored.)
   assert.deepEqual(m.allow, ["Read", "Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]);
-  assert.deepEqual(m.ask, ["Grep"]);
-  assert.deepEqual(m.deny, ["Edit", "PowerShell", "WebFetch"]);
-  // (Agent: always allowed since 2026-12-11; a saved Never or Ask is ignored.) Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
-  assert.deepEqual(m.toolChoices, { allow: ["Agent"], ask: ["Bash", "CronCreate", "mcp__*"], deny: [], aside: [], ruled: ["Read", "Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Grep", "Edit", "PowerShell", "WebFetch"] });
+  assert.deepEqual(m.deny, ["Edit", "WebFetch"]);
+  // (The command rows' risky Ask rules are in the Manual list's ask rules; no rule is on the whole shell until Any other
+  // command is Always allow.)
+  assert.ok(m.ask.includes("Bash(sudo *)") && !m.allow.includes("Bash") && !m.ask.includes("Bash"));
+  // (Agent: always allowed since 2026-12-11; a saved Never or Ask is ignored.) Names Coder's rule reader has no rule for go to the machine by name.
+  assert.deepEqual([m.toolChoices.allow, m.toolChoices.ask, m.toolChoices.deny, m.toolChoices.aside, m.toolChoices.list], [["Agent"], ["CronCreate", "mcp__*"], [], [], "manual"]);
+  assert.deepEqual(m.toolChoices.ruled, ["Read", "Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Edit", "WebFetch"], "command rules are not page-made");
   for (const k of ["allow", "ask", "deny"]) for (const r of m[k]) assert.ok(parseRule(r), r);
-  // (EndConversation: Coder has none since 2026-12-08; an old saved choice makes no rule.)
   assert.ok(!m.deny.includes("EndConversation") && !m.toolChoices.deny.includes("EndConversation"));
   assert.deepEqual(toolChoiceSets(m).deny, new Set()); assert.ok(!toolChoiceSets(m).ask.has("Agent") && toolChoiceSets(m).allow.has("Agent"));
+  // (The Auto list: Always allow adds no rule for a tool, the safety checker decides; Never is still a deny rule.)
+  assert.ok(!m.forAuto.allow.includes("Write"));
+  assert.deepEqual(m.forAuto.deny.filter((x) => !/^(Bash|PowerShell)\(/.test(x)), [], "the Auto list is its own: nothing chosen there");
+  const a = applyToolChoices(EMPTY, { v: 2, "auto:edit": "deny", "auto:write": "allow" });
+  assert.deepEqual(a.forAuto.deny.filter((x) => !/^(Bash|PowerShell)\(/.test(x)), ["Edit"]);
+  assert.ok(!a.forAuto.allow.includes("Write"));
 });
 
 test("TC4 the owner's own rules and the repository's come first: a tool they name keeps its rules, and the choice is set aside", () => {
-  // The owner's allow rule for one command: Never for Bash doesn't override it.
-  let m = applyToolChoices({ allow: ["Bash(npm test *)"], ask: [], deny: [] }, { bash: "deny", write: "deny" });
-  assert.deepEqual([m.deny, m.toolChoices.aside], [["Write"], ["bash"]]);
+  // The owner's allow rule for one command: Any other command on Never doesn't override it.
+  let m = applyToolChoices({ allow: ["Bash(npm test *)"], ask: [], deny: [] }, { v: 2, "cmd:bash:other": "deny", write: "deny" });
+  assert.deepEqual([m.deny, m.toolChoices.otherDeny], [["Write"], ["Bash"]]);
   assert.equal(bashDecision("npm test", { mode: "acceptEdits", rules: m, cwd: "/w", workdirs: ["/w"] }).verdict, "allow");
   // The owner's ask rule beats Always allow.
   // (Since 2026-12-14 a rule on one site no longer sets WebFetch's row aside, as a site rule is what its own card saves:
   // Always allow still opens every other site, and the owner's ask rule still asks for its site, ask before allow. Before,
   // the row was set aside and every other site asked. A rule on the whole tool sets the row aside as before.)
-  m = applyToolChoices({ allow: [], ask: ["WebFetch(domain:example.com)"], deny: [] }, { "webfetch": "allow" });
+  m = applyToolChoices({ allow: [], ask: ["WebFetch(domain:example.com)"], deny: [] }, { v: 2, "webfetch": "allow" });
   assert.deepEqual([m.allow, m.toolChoices.aside], [["WebFetch"], []]);
   assert.equal(fetchDecision("https://example.com/x", { mode: "acceptEdits", rules: m }).verdict, "ask");
   assert.equal(fetchDecision("https://other.example/x", { mode: "acceptEdits", rules: m }).verdict, "allow");
-  m = applyToolChoices({ allow: [], ask: ["WebFetch"], deny: [] }, { "webfetch": "allow" });
+  m = applyToolChoices({ allow: [], ask: ["WebFetch"], deny: [] }, { v: 2, "webfetch": "allow" });
   assert.deepEqual([m.allow, m.toolChoices.aside], [[], ["webfetch"]]);
   assert.equal(fetchDecision("https://other.example/x", { mode: "acceptEdits", rules: m }).verdict, "ask");
   // A wildcard names it too.
-  assert.deepEqual(applyToolChoices({ allow: [], ask: [], deny: ["Web*"] }, { "websearch": "allow" }).toolChoices.aside, ["websearch"]);
+  assert.deepEqual(applyToolChoices({ allow: [], ask: [], deny: ["Web*"] }, { v: 2, "websearch": "allow" }).toolChoices.aside, ["websearch"]);
   // The repository's .claude/settings.json rules, merged on the machine (withRepoRules), come first too.
-  m = withRepoRules({ allow: [], ask: [], deny: [], toolsPage: { bash: "deny", lsp: "deny" } }, { allow: [], ask: ["Bash(git push *)"], deny: [] });
-  assert.deepEqual([m.deny, m.toolChoices.aside], [["LSP"], ["bash"]]);
-  assert.equal(bashDecision("git push origin x", { mode: "acceptEdits", rules: m, cwd: "/w", workdirs: ["/w"] }).verdict, "ask");
+  m = withRepoRules({ allow: [], ask: [], deny: [], toolsPage: { v: 2, "cmd:bash:git-push": "allow", lsp: "deny" } }, { allow: [], ask: ["Bash(git push *)"], deny: [] });
+  assert.ok(m.deny.includes("LSP"));
+  assert.equal(bashDecision("git push origin x", { mode: "acceptEdits", rules: m, cwd: "/w", workdirs: ["/w"] }).verdict, "ask", "the repository's ask rule beats the row's Always allow");
   // With no repository rules, the owner's choices still apply.
-  m = withRepoRules({ allow: [], ask: [], deny: [], toolsPage: { bash: "deny" } }, { allow: [], ask: [], deny: [] });
-  assert.deepEqual(m.deny, ["Bash"]);
+  m = withRepoRules({ allow: [], ask: [], deny: [], toolsPage: { v: 2, "cmd:bash:npm": "deny" } }, { allow: [], ask: [], deny: [] });
+  assert.ok(m.deny.includes("Bash(npm test *)"));
   assert.equal(bashDecision("npm test", { mode: "acceptEdits", rules: m, cwd: "/w", workdirs: ["/w"] }).verdict, "deny");
   assert.equal(withRepoRules({ allow: ["Bash(ls)"], ask: [], deny: [] }, { allow: [], ask: [], deny: [] }).toolChoices, undefined, "nothing chosen, nothing added");
 });
 
 test("TC5 Coder's safety checks still run: a Bash allow is dropped in Auto (the checker still checks), a protected file still asks", () => {
-  const m = applyToolChoices(EMPTY, { bash: "allow", edit: "allow", write: "allow" });
-  assert.deepEqual(m.allow, ["Write", "Edit", "Bash"]);
+  const m = applyToolChoices(EMPTY, { v: 2, "cmd:bash:other": "allow", edit: "allow", write: "allow" });
+  assert.deepEqual(m.allow.filter((x) => !x.includes("(")), ["Write", "Edit", "Bash"]);
   assert.equal(droppedInAuto("Bash"), true, "in Auto a whole-tool Bash allow is dropped, so the checker still runs");
   const d = fileToolDecision("edit", "/w/.git/config", { rules: m, root: "/w", cwd: "/w", mode: "acceptEdits" });
   assert.notEqual(d && d.verdict, "allow", "a protected path is never allowed by a rule: " + JSON.stringify(d));
@@ -106,20 +120,17 @@ async function job(steps, { mode = "auto", rules = null } = {}) {
   return { r, events, ran, cards, checks, told };
 }
 
-test("TC6 on Coder's loop: Bash's Ask asks before every command, one that only reads too (2026-11-28); the owner's rule for it comes first", async () => {
-  const ask = applyToolChoices(EMPTY, { bash: "ask" });
-  let t = await job([say("", [call("bash", { command: "ls -la" }, "b1")]), say("", [call("bash", { command: "npm install left-pad" }, "b2")]), say("ok")], { rules: ask });
-  assert.equal(t.cards.length, 2, "a card for ls too, and one for npm install");
-  assert.match(JSON.stringify(t.cards[0]), /ls -la/);
-  assert.match(JSON.stringify(t.cards[1]), /npm install left-pad/);
-  assert.match(JSON.stringify(t.cards[1]), /Permissions page/);
-  assert.deepEqual(t.ran, ["ls -la", "npm install left-pad"]);
-  // Not chosen: no card (Auto's checker decides, as before).
-  t = await job([say("", [call("bash", { command: "npm install left-pad" }, "b2")]), say("ok")], { rules: EMPTY });
-  assert.equal(t.cards.length, 0);
-  // The owner's own allow rule for the command: set aside, no card.
-  t = await job([say("", [call("bash", { command: "npm install left-pad" }, "b2")]), say("ok")], { rules: applyToolChoices({ allow: ["Bash(npm install *)"], ask: [], deny: [] }, { bash: "ask" }) });
-  assert.equal(t.cards.length, 0);
+test("TC6 on Coder's loop: a command row's Ask asks before its commands, a read-only one does not (the built-in list is locked); the owner's rule for it comes first", async () => {
+  const ask = applyToolChoices(EMPTY, { v: 2, "cmd:bash:other": "allow", "cmd:bash:npm": "ask", "auto:cmd:bash:npm": "allow" });
+  let t = await job([say("", [call("bash", { command: "ls -la" }, "b1")]), say("", [call("bash", { command: "npm run build" }, "b2")]), say("ok")], { rules: ask, mode: "default" });
+  assert.equal(t.cards.length, 1, "a card for npm run, none for ls: " + JSON.stringify(t.cards));
+  assert.match(JSON.stringify(t.cards[0]), /npm run build/);
+  assert.deepEqual(t.ran, ["ls -la", "npm run build"]);
+  // (The Auto list on a chat in Auto is the real local runner's: permissions-1215.test.mjs PM7 and PM17. This loop runs as a
+  // paused cloud chat, which has no Auto of its own.)
+  // The owner's own allow rule for the command: no card.
+  t = await job([say("", [call("bash", { command: "npm run build" }, "b2")]), say("ok")], { rules: applyToolChoices({ allow: ["Bash(npm run *)"], ask: [], deny: [] }, { v: 2, "cmd:bash:other": "allow", "cmd:bash:npm": "ask" }), mode: "default" });
+  assert.equal(t.cards.length, 0, "own rule: " + JSON.stringify(t.cards));
 });
 
 test("TC7 on Coder's loop: Never refuses a tool by its name (PushNotification), Ask puts a card first", async () => {
@@ -142,15 +153,20 @@ test("TC8 the Worker keeps the choices per owner (coder/<uid>/tools.json): GET t
   let r = await go("GET");
   let j = await r.json();
   assert.equal(r.status, 200);
-  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [51, 11, {}]);
+  assert.deepEqual([j.rows.length, j.groups.length, j.choices], [46, 11, { v: 2 }]);
+  assert.deepEqual(j.lists, ["manual", "auto"]);
+  assert.ok(j.commands.length > 20 && j.special.length === 4 && j.folders.length === 1);
   assert.equal([...m.keys()].filter((k) => !k.startsWith("coder/people/")).length, 0, "nothing stored until the owner picks something (the account itself is remembered for sharing pages: group B)");
-  r = await go("POST", { id: "bash", value: "deny" });
-  assert.deepEqual((await r.json()).choices, { bash: "deny" });
-  assert.deepEqual(JSON.parse(m.get("coder/" + uid + "/tools.json")), { bash: "deny" });
-  r = await go("POST", { id: "bash", value: "sometimes" });
+  r = await go("POST", { id: "cmd:bash:npm", value: "deny" });
+  assert.deepEqual((await r.json()).choices, { v: 2, "cmd:bash:npm": "deny" });
+  assert.deepEqual(JSON.parse(m.get("coder/" + uid + "/tools.json")), { v: 2, "cmd:bash:npm": "deny" });
+  r = await go("POST", { id: "cmd:bash:npm", value: "allow", list: "auto" });
+  assert.deepEqual((await r.json()).choices, { v: 2, "cmd:bash:npm": "deny", "auto:cmd:bash:npm": "allow" });
+  r = await go("POST", { id: "cmd:bash:npm", value: "sometimes" });
   assert.equal(r.status, 400);
-  r = await go("POST", { id: "bash", value: "default" });
-  assert.deepEqual((await r.json()).choices, {});
+  r = await go("POST", { id: "cmd:bash:npm", value: "default" });
+  r = await go("POST", { id: "cmd:bash:npm", value: "default", list: "auto" });
+  assert.deepEqual((await r.json()).choices, { v: 2 });
   // The turn sends them with the rules, as toolsPage (read by server.mjs withRepoRules).
   assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), / : 0, toolsPage: await toolsPageFor\(bucket, uid, body\.fromGithub === true\), /);
 });

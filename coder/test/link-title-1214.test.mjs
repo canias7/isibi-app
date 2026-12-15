@@ -37,7 +37,7 @@ test("LT1 a write and an edit through a link that lands outside send out and lan
   const step = async (calls) => {
     const project = "local-lt" + (++n);
     box.queue = [...calls.map(([name, args], i) => callTool(name, args, "c" + (i + 1))), say("Done.")];
-    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode: "default", rules: { allow: [], toolsPage: { ...startingChoices(), write: "allow", edit: "allow" } }, account: { prefs: { outsideReadsOff: true } } });
+    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode: "default", rules: { allow: [], toolsPage: { ...startingChoices(), write: "allow", edit: "allow", "folder:outsideRead": "allow" } } });
     assert.equal(t.status, 200, JSON.stringify(t.body));
     let st = null; const seen = [];
     for (let k = 0; k < 1600 && !(st && st.result); k++) {

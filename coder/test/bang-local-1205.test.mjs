@@ -208,7 +208,7 @@ test("BL4 in a local chat: \"!cmd\" and \"! cmd\" go to the runner as the turn's
     // No space after the "!".
     await send(p, "!echo bang-ok");
     await idle(p, 1, "It printed bang-ok.");
-    assert.deepEqual(await turns(p), [{ text: "", shell: "echo bang-ok", mode: "default" }]);
+    assert.deepEqual(await turns(p), [{ text: "", shell: "echo bang-ok", mode: "auto" }], "a new chat starts in Auto (the owner, 2026-12-15)");
     assert.equal(await until(p, () => { const b = [...document.querySelectorAll(".cd-bubble-shell")].pop(); return b ? b.textContent : false; }), "!echo bang-ok", "the message shows as the command, as it was typed (no space added, 2026-12-05), in the shell look");
     // Its step, folded like any finished step; opened, it says who ran it and what it printed.
     await p.click('.cd-group-head[data-group="fown1"]');
@@ -218,7 +218,7 @@ test("BL4 in a local chat: \"!cmd\" and \"! cmd\" go to the runner as the turn's
     // A space after it, and more than one word.
     await send(p, "!   touch ~/outside-bang-test.txt && echo bang-ok");
     await idle(p, 2, "It printed bang-ok.");
-    assert.deepEqual((await turns(p))[1], { text: "", shell: "touch ~/outside-bang-test.txt && echo bang-ok", mode: "default" });
+    assert.deepEqual((await turns(p))[1], { text: "", shell: "touch ~/outside-bang-test.txt && echo bang-ok", mode: "auto" });
     // A bare "!": nothing is sent, the page says what to do, the box keeps it.
     await send(p, "!");
     assert.equal(await until(p, () => { const e = document.querySelector(".cd-error, .cd-err, [role=alert]"); return /Write a command after !/.test(document.body.textContent) ? document.querySelector("#cdIn").value : false; }), "!");

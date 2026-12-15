@@ -31,6 +31,11 @@ test("SD1 a chat creates tasks: a cron with no once-an-hour limit, one run at a 
     assert.match(a.text, /^Created the scheduled task check-often\. check-often: Look at the logs\. · cron \*\/15 \* \* \* \* \(local time\) · active · next run /);
     const t = x.s.get("check-often");
     assert.equal(t.folder, x.plain); assert.equal(t.mode, "default"); assert.equal(t.byChat, true); assert.equal(t.worktree, false);
+    // (A TASK'S MODE FROM THE CHAT, the owner 2026-12-15: Manual (none given), Plan or Auto; never Bypass.)
+    assert.equal(x.s.fromChat({ op: "create", folder: x.plain, args: { taskId: "auto-one", prompt: "p", mode: "auto" } }).task.mode, "auto");
+    assert.equal(x.s.fromChat({ op: "create", folder: x.plain, args: { taskId: "plan-one", prompt: "p", mode: "plan" } }).task.mode, "plan");
+    assert.match(x.s.fromChat({ op: "create", folder: x.plain, args: { taskId: "bp-one", prompt: "p", mode: "bypassPermissions" } }).error, /never runs in Bypass permissions/);
+    assert.equal(x.s.get("bp-one"), null);
     // (The page's own form keeps its limit.)
     assert.match(x.s.create({ name: "form", prompt: "p", folder: x.plain, schedule: { kind: "custom", cron: "*/15 * * * *" } }).error, /once an hour/);
     const at = new Date(2026, 11, 15, 15, 0).getTime();

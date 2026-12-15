@@ -292,11 +292,13 @@ test("E3 the plan card's keys: the mode key approves into Auto, Esc keeps planni
   });
 });
 
-test("E1 the plan card's choices (2026-12-11, Manual gone): one Yes, \"Yes, and use Auto\", into Auto, sent as the Tools-page mode", skip, async () => {
+// (MANUAL IS BACK, the owner 2026-12-15: a local chat's plan continues in Auto or in Manual. From 2026-12-11 to then the card
+// had one Yes, "Yes, and use Auto", which went as 'default', the mode then called Auto.)
+test("E1 the plan card's choices (Manual back, 2026-12-15): Yes, and use Auto; Yes, and use Manual (sent as 'default'); No", skip, async () => {
   await withBrowser(async (browser) => {
     const t = await planChat(browser);
     try {
-      assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "No, keep planning"]);
+      assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]);
       assert.match(await t.p.textContent(".cd-plan.is-live .cd-plan-keys"), /Shift\+M to approve with Auto · Esc to keep planning · Ctrl\+G/);
       if (SHOT) { mkdirSync(dirname(SHOT), { recursive: true }); await t.p.locator(".cd-plan.is-live").screenshot({ path: SHOT }); }
       await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
@@ -305,7 +307,7 @@ test("E1 the plan card's choices (2026-12-11, Manual gone): one Yes, \"Yes, and 
       assert.deepEqual(t.modes, ["default"]);
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
       await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
-      assert.match(await modeShown(t.p), /Auto/);
+      assert.match(await modeShown(t.p), /Manual/);
       await send(t.p, "thanks");
       assert.ok(await waitFor(() => t.turnBodies.length === 2));
       assert.equal(t.turnBodies[1].mode, "default", "the next turn follows the Tools page");
@@ -314,11 +316,11 @@ test("E1 the plan card's choices (2026-12-11, Manual gone): one Yes, \"Yes, and 
   });
 });
 
-test("E1b with auto mode off in Settings the card is the same: Yes, and use Auto, and No", skip, async () => {
+test("E1b with auto mode off in Settings the card has no Auto: Yes, and use Manual, and No", skip, async () => {
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { prefs: { autoOff: true } });
     try {
-      assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "No, keep planning"]);
+      assert.deepEqual(await choices(t.p), ["Yes, and use Manual", "No, keep planning"]);
     } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
   });
 });
@@ -328,8 +330,10 @@ test("E2 showClearContextOnPlanAccept: off by default; on (Settings, or a .coder
     const t = await planChat(browser, { prefs: { showClearContextOnPlanAccept: true }, after: ["Implementing from the plan."] });
     try {
       const cs = await choices(t.p);
-      assert.equal(cs.length, 3);
+      // (Both clear-context choices now, Auto and Manual, then the two plain Yes and No: Manual back, 2026-12-15.)
+      assert.equal(cs.length, 5);
       assert.match(cs[0], /^Yes, clear context \(planning used \d+%\) and use Auto$/);
+      assert.match(cs[2], /^Yes, clear context \(planning used \d+%\) and use Manual$/);
       await t.p.click(".cd-plan.is-live [data-perm-choice=clearManual]");
       assert.ok(await waitFor(() => t.turnBodies.length === 2, 20000), "a new turn started");
       const b = t.turnBodies[1];

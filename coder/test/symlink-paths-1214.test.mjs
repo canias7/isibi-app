@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linkOutWhy } from "../container/coder-perms.mjs";
-import { startingChoices } from "../container/coder-toolchoices.mjs";
+import { startingChoices, CMD_ROWS } from "../container/coder-toolchoices.mjs";
 import { commandAsk, outsideWhy, outsideTold, runCoder } from "../container/coder-agent.mjs";
 import { realPath } from "../container/coder-bashcheck.mjs";
 import * as RUN from "../container/coder-local.mjs";
@@ -85,7 +85,7 @@ async function computer({ viaLink = false, git = false, worktree = false, worktr
     const list = typeof calls[0] === "string" ? [calls] : calls;
     box.queue = [...list.map(([name, args], i) => callTool(name, args, "c" + (i + 1))), say("Done.")];
     box.checker = 0;
-    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, allowBypass: true, rules: { allow: [], ...rules, toolsPage: { ...startingChoices(), search: "on", ...page } }, ...(readsOff ? { account: { prefs: { outsideReadsOff: true } } } : {}) });
+    const t = await r.call("POST", "/turn", { project, text: "go", messages: [], mode, allowBypass: true, searchTools: true, rules: { allow: [], ...rules, toolsPage: { ...startingChoices(), ...(readsOff ? { "folder:outsideRead": "allow" } : {}), ...page } } });
     assert.equal(t.status, 200, JSON.stringify(t.body));
     let st = null;
     const answered = [];
@@ -102,7 +102,10 @@ async function computer({ viaLink = false, git = false, worktree = false, worktr
   };
   return { top, home, proj, outside, extra, step, done: async () => { try { await r.close(); } catch { /* closed */ } rmSync(top, { recursive: true, force: true }); } };
 }
-const ALLOW = { write: "allow", edit: "allow", notebookedit: "allow", bash: "allow" };
+// (Glob and Grep: brought in by the turn's searchTools, as Claude Code's --tools names them; automatic since 2026-12-15, they
+// are not on Linux otherwise. Bash on Always allow: every ordinary command row and Any other command since 2026-12-15. Reads outside turned off:
+// the Permissions page's Folders row on Always allow, where General's switch went.)
+const ALLOW = { write: "allow", edit: "allow", notebookedit: "allow", ...Object.fromEntries(CMD_ROWS.filter((r) => r.shell === "Bash" && !r.risky && !r.fixed).map((r) => [r.id, "allow"])) };
 const ASKING = ["default", "acceptEdits", "auto"];
 const text = (f) => (existsSync(f) ? readFileSync(f, "utf8") : null);
 

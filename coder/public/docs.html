@@ -262,17 +262,21 @@
 
         <h3 id="bash-asks">When Coder asks first</h3>
         <ul>
-          <li>The mode under the message box decides (<code>Ctrl</code>/<code>&#8984;</code> + <code>Shift</code> + <code>M</code>, then 1 or 2):
+          <li>The mode under the message box decides (<code>Ctrl</code>/<code>&#8984;</code> + <code>Shift</code> + <code>M</code> goes Manual, Plan, Auto):
             <ul>
-              <li><b>Auto</b>: Coder goes ahead. A second AI checks each command, web fetch and web search before it runs; file changes, and steps your own allow rules or hooks approve, skip that check.</li>
-              <li><b>Plan</b>: Coder only looks around, then shows you its plan. Approve it, and Coder goes ahead in Auto.</li>
+              <li><b>Manual</b>: Coder follows your <b>Manual list</b> on the Permissions page: it asks before each action set to Ask.</li>
+              <li><b>Plan</b>: Coder only looks around, then shows you its plan. Approve it, and Coder goes ahead in Auto or in Manual, as you pick on the card.</li>
+              <li><b>Auto</b> (new chats start here): Coder follows your <b>Auto list</b>, Always allow or Never; the safety checker looks at what would run and stops what looks risky.</li>
             </ul>
           </li>
+          <li><b>Settings</b>, <b>Permissions</b>: a <b>Manual | Auto</b> switch at the top picks which list you are editing (it changes no chat). Then: <b>Tools</b>; <b>Bash commands</b> and <b>PowerShell commands</b>, one row per kind of command (git commit, npm, rm, docker…), with <b>Any other command</b> for the rest; <b>Connectors</b>, one choice per connector tool for every mode (a tool its maker marks always-confirm can't be Always allow); <b>Folders</b>; <b>Sandbox</b>; and <b>Special permissions</b>.</li>
+          <li>Risky commands (sudo, download-and-run, git push --force, git reset --hard, disk wiping, shutdown, scheduled jobs, changing who can open system files, installing packages) are <b>Ask</b> or <b>Never</b> only. Ask waits for you, in Auto too. They start on Ask in Manual and Never in Auto.</li>
+          <li><b>Special permissions</b>, Ask or Never only: the <b>Safety checker</b> (it now looks at anything that would run without you saying yes, in every mode; Ask shows you its reason, Never refuses), with a switch <b>Check every Always allow command</b> (on: every command row on Always allow is checked; off: only Any other command); <b>Password and key folders</b> (<code>~/.ssh</code>, <code>~/.aws</code>, <code>~/.config/gcloud</code>, <code>~/.azure</code>, <code>~/.okta</code>, <code>~/.vault-token</code>, Terraform credentials, <code>~/.gnupg</code>); <b>Changing files outside this chat's folders</b> (Ask in both lists to start, so Coder asks before it writes or edits anywhere else, in Auto too); <b>Editing safety hook scripts</b> (Ask in both lists to start); <b>Deleting important folders</b>. Commands that only look always run without a check.</li>
           <li>A question is a card under the step: <b>Yes</b>, <b>Yes, and don't ask again</b> for commands like it, <b>Yes, and switch to auto mode</b>, or <b>No</b> (you can add a note).</li>
           <li>A web page: Coder asks the first time it wants to open a site, once for each new site, and the card shows the whole address. <b>Allow</b> opens it that once; <b>Always</b> remembers the site for this folder (it becomes a rule like <code>WebFetch(domain:docs.example.com)</code>). Well-known documentation sites, and sites a rule of yours allows, open without asking; a site a rule denies is never opened; <b>Deny</b> on the card stops that step. In <b>Settings</b>, <b>Permissions</b>, the WebFetch row can be set to <b>Always allow</b> (any site, no question) or <b>Never</b>.</li>
           <li>A web search: Coder asks before it searches. <b>Allow</b> searches that once; <b>Always in this folder</b> stops the question in this folder (it becomes a <code>WebSearch</code> rule in your Permission rules); <b>Deny</b> stops that step. In <b>Settings</b>, <b>Permissions</b>, the WebSearch row can be set to <b>Always allow</b> (no question) or <b>Never</b>.</li>
-          <li>A file outside your folders asks first: reading, searching or listing anywhere outside the chat's folder and the folders you added, such as <code>~/.ssh</code> (Settings, General, "Ask before reading files outside this chat’s folders"; on unless you turn it off). Files inside the folder are read without asking, a <code>.env</code> too; to keep one from Coder, add a rule like <code>Read(.env)</code> set to Deny.</li>
-          <li>In every mode, Coder asks before a command writes to a protected file (such as one in <code>.git</code> or <code>.husky</code>), and before a very long command. A dangerous delete asks too. In Auto, it is refused at once.</li>
+          <li>Reading a file outside your folders follows <b>Folders</b>, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on <b>Ask</b> (Always allow and Never too); in Auto on <b>Always allow</b> (or Never). The password and key folders, such as <code>~/.ssh</code>, also follow their own special permission. Files inside the folder are read without asking, a <code>.env</code> too; to keep one from Coder, add a rule like <code>Read(.env)</code> set to Deny.</li>
+          <li>In every mode, Coder asks before a command writes to a protected file (such as one in <code>.git</code> or <code>.husky</code>), and before a very long command. A dangerous delete follows "Deleting important folders": Ask, or Never (refused at once; the Auto list starts there).</li>
         </ul>
 
         <h3 id="bash-rules">Permission rules</h3>
@@ -284,9 +288,9 @@
 
         <h3 id="bash-settings">Settings and hooks</h3>
         <ul>
-          <li>In <b>Settings</b> (the gear at the bottom of the sidebar), under <b>General</b>: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, refusing instead of asking, turning Auto mode off, and Auto mode's rules.</li>
+          <li>In <b>Settings</b> (the gear at the bottom of the sidebar), under <b>General</b>: how long a background command may run, whether stopping one also stops what it started, a warning for Coder when the disk or memory runs low, your hooks, turning Auto mode off, and Auto mode's rules.</li>
           <li><b>Hooks</b> are your own commands that run around Coder's steps (before a tool, after it, when a job starts or ends), written in settings format. One can stop a step, change it, or tell Coder something.</li>
-          <li><b>Safety hook scripts in Auto.</b> When one of your hooks that runs before a tool (<code>PreToolUse</code>) or before a question (<code>PermissionRequest</code>) runs a script, such as <code>scripts/guard.sh</code>, Auto's safety check looks at any change to that script first: a Write, an Edit, or a command that writes it (in bash or PowerShell). If the check says no, the change is not made. This is on by default; turn it off on the <b>Permissions</b> page, under <b>Auto</b>, "Check edits to safety hook scripts in Auto", and such a change follows your Permissions page like any other file. Only your own setting counts: a project's files can't turn it off.</li>
+          <li><b>Safety hook scripts.</b> When one of your hooks that runs before a tool (<code>PreToolUse</code>) or before a question (<code>PermissionRequest</code>) runs a script, such as <code>scripts/guard.sh</code>, any change to that script follows <b>Settings</b>, <b>Permissions</b>, <b>Special permissions</b>, "Editing safety hook scripts": a Write, an Edit, or a command that writes it (in bash or PowerShell). <b>Ask</b> (the start, in every mode): a card "Coder wants to change your hook script …. Allow?", even when the rest of the page would let the edit run. <b>Never</b>: refused. Only your own setting counts: a project's files can't change it.</li>
           <li>A hook whose pattern (its <code>matcher</code>) is not valid blocks the steps it would check, and the chat says which setting is wrong. Settings won't save one.</li>
         </ul>
 
@@ -445,6 +449,7 @@
           <li>Coder can also list your tasks ("show me my scheduled tasks"), change one, and pause or resume one ("pause my dependency-audit task"). It can't delete a task: do that on the Schedule page.</li>
           <li>It uses <code>list_scheduled_tasks</code>, <code>create_scheduled_task</code> and <code>update_scheduled_task</code>. Each has its own row on the Permissions page: seeing your tasks is allowed; creating or changing one asks you first.</li>
           <li>Coder isn't held to the once-an-hour limit of the form, and a new task runs in the chat's folder unless you name another trusted folder.</li>
+          <li>Coder can set a new task's mode to Manual, Plan or Auto (never Bypass permissions); if it doesn't, the task runs in Manual. The card that asks you to create the task shows the mode, and you can pick another before you click Create.</li>
           <li>These are not the chat's own timers (<code>cron_create</code>, <code>/loop</code>), which repeat a prompt inside the open chat and end when the app closes.</li>
         </ul>
 

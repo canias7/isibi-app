@@ -97,7 +97,8 @@ export function savedEffort(saved) {
  *   JSON they typed, in Claude Code's shape, checked when saved (hooksSetting); given to Coder's machine with each message.
  * - `autoMode`: the owner's rules for auto mode's checker (the owner, 2026-11-10: "yea do all of them"; Claude Code's
  *   `autoMode` block, which it reads only from the user's own settings), as JSON text, checked when saved (autoModeSetting);
- * - `denyInstead`: refuse a step that would ask, instead of asking (Claude Code's permissions.denyInsteadOfPrompting).
+ * - (`denyInstead`, "Refuse instead of asking", was REMOVED on 2026-12-15 by the owner, the setting and its behaviour: a saved
+ *   value is ignored and never sent. A settings file's own permissions.denyInsteadOfPrompting on the computer still counts.)
  * - `autoOff`: Auto mode turned off (Bash docs pass 6; Claude Code's disableAutoMode "disable": "Remove auto mode from the
  *   Shift+Tab cycle. Any session that would otherwise start in auto mode … starts in default instead"): chats start in Accept
  *   edits, Coder's nearest to Claude Code's default mode, and Auto is not offered (noAuto).
@@ -117,7 +118,6 @@ export function prefsOf(saved) {
     pageWatchHours: idleHoursOf(s),
     hooks: typeof s.hooks === "string" && hooksSetting(s.hooks).ok ? s.hooks : "",
     autoMode: typeof s.autoMode === "string" && autoModeSetting(s.autoMode).ok ? s.autoMode : "",
-    denyInstead: s.denyInstead === true,
     // ("Reading from network drives", owner 2026-12-09; Claude Code asks before a read of a network path): "ask" (default) or "allow".
     netReads: NET_READS_VALUES.includes(s.netReads) ? s.netReads : "ask",
     // ("Ask before reading files outside this chat's folders", the owner, 2026-12-14: "doing it without letting the user know
@@ -188,7 +188,7 @@ export function prefsChange(saved, body) {
   if ("hooks" in b) { if (typeof b.hooks !== "string") return { error: "The hooks are JSON text." }; const h = hooksSetting(b.hooks); if (!h.ok) return { error: h.error }; if (h.badMatcher) return { error: h.badMatcher }; }
   let warnings = [];
   if ("autoMode" in b) { if (typeof b.autoMode !== "string") return { error: "The auto mode rules are JSON text." }; const a = autoModeSetting(b.autoMode); if (!a.ok) return { error: a.error }; warnings = a.warnings; }
-  if ("denyInstead" in b && typeof b.denyInstead !== "boolean") return { error: "Refusing instead of asking is on or off." };
+  if ("denyInstead" in b) return { error: "Refuse instead of asking was removed: the Permissions page decides what asks." };
   if ("netReads" in b && !NET_READS_VALUES.includes(b.netReads)) return { error: "Reading from network drives is ask or allow." };
   if ("outsideReadsAsk" in b && typeof b.outsideReadsAsk !== "boolean") return { error: "Asking before reading files outside the chat's folders is on or off." };
   if ("hookScriptCheck" in b && typeof b.hookScriptCheck !== "boolean") return { error: "Checking edits to safety hook scripts in Auto is on or off." };
@@ -205,10 +205,10 @@ export function prefsChange(saved, body) {
   if ("skillListingMaxDescChars" in b && !(Number.isInteger(b.skillListingMaxDescChars) && b.skillListingMaxDescChars > 0 && b.skillListingMaxDescChars <= 100000)) return { error: "skillListingMaxDescChars is a whole number of characters from 1 to 100000." };
   if ("mcpOutputTokens" in b && !(Number.isInteger(b.mcpOutputTokens) && b.mcpOutputTokens >= 1000 && b.mcpOutputTokens <= 1000000)) return { error: "The largest connector answer is a whole number of tokens from 1,000 to 1,000,000." };
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
-  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens }, ...(warnings.length ? { warnings } : {}) };
+  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, netReads: "netReads" in b ? b.netReads : now.netReads, outsideReadsAsk: "outsideReadsAsk" in b ? b.outsideReadsAsk : now.outsideReadsAsk, hookScriptCheck: "hookScriptCheck" in b ? b.hookScriptCheck : now.hookScriptCheck, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, chatSendMax: "chatSendMax" in b ? b.chatSendMax : now.chatSendMax, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, codeMode: "codeMode" in b ? b.codeMode : now.codeMode, showClearContextOnPlanAccept: "showClearContextOnPlanAccept" in b ? b.showClearContextOnPlanAccept : now.showClearContextOnPlanAccept, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled, skillListingMaxDescChars: "skillListingMaxDescChars" in b ? b.skillListingMaxDescChars : now.skillListingMaxDescChars, mcpOutputTokens: "mcpOutputTokens" in b ? b.mcpOutputTokens : now.mcpOutputTokens }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
-export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.netReads === "allow" ? { netReads: "allow" } : {}), ...(p.outsideReadsAsk ? {} : { outsideReadsOff: true }), ...(p.hookScriptCheck ? {} : { hookScriptCheckOff: true }), ...(p.autoOff ? { autoOff: true } : {}), ...(p.chatSendMax !== CHAT_SEND_MAX_DEF ? { chatSendMax: p.chatSendMax } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.codeMode ? { codeMode: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}), ...(p.skillListingMaxDescChars !== 1536 ? { skillListingMaxDescChars: p.skillListingMaxDescChars } : {}), ...(p.mcpOutputTokens !== 25000 ? { mcpOutputTokens: p.mcpOutputTokens } : {}) }; };
+export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.netReads === "allow" ? { netReads: "allow" } : {}), ...(p.outsideReadsAsk ? {} : { outsideReadsOff: true }), ...(p.hookScriptCheck ? {} : { hookScriptCheckOff: true }), ...(p.autoOff ? { autoOff: true } : {}), ...(p.chatSendMax !== CHAT_SEND_MAX_DEF ? { chatSendMax: p.chatSendMax } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.codeMode ? { codeMode: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}), ...(p.skillListingMaxDescChars !== 1536 ? { skillListingMaxDescChars: p.skillListingMaxDescChars } : {}), ...(p.mcpOutputTokens !== 25000 ? { mcpOutputTokens: p.mcpOutputTokens } : {}) }; };
 /** The owner's auto mode rules as Coder's machine takes them (Claude Code's autoMode block), or null. */
 export const machineAutoMode = (saved) => { const a = autoModeSetting(prefsOf(saved).autoMode); return a.ok && a.value ? a.value : null; };
 /** The owner's hooks as Coder's machine takes them (`{ hooks, disableAllHooks }`), or null. */
@@ -244,7 +244,7 @@ export function rowSize(row) {
   const tools = Object.entries(TOOL_SIZES).filter(([name]) => (row.rules || []).some((r) => name === r || name.endsWith("__" + r))).map(([name, z]) => ({ name: name.replace(/^mcp__[^_]+(?:-[^_]+)*__/, ""), instructions: z.instructions, input: z.input }));
   return tools.length ? { tools } : null;
 }
-import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, GITHUB_ROWS, cleanToolChoices, changeToolChoice, startingChoices } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, GITHUB_ROWS, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, withOutsideReadsPref, LISTS, cleanToolChoices, changeToolChoice, startingChoices, rowDefault, rowChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
@@ -702,7 +702,19 @@ const rulesKey = (uid, repo) => ["coder", uid, "rules", String(repo).replace(/[^
 export const RULES_MAX = 200;
 /** THE TOOLS PAGE'S CHOICES (the owner, 2026-11-24): per owner, beside their other settings; only rows they changed. */
 const toolsKey = (uid) => ["coder", uid, "tools.json"].join("/");
-export async function toolChoicesOf(bucket, uid) { return cleanToolChoices(await getJson(bucket, toolsKey(uid), {})); }
+export async function toolChoicesOf(bucket, uid) {
+  const c = cleanToolChoices(await getJson(bucket, toolsKey(uid), {}));
+  // (GENERAL'S SWITCH MOVED ONTO THE PERMISSIONS PAGE, the owner 2026-12-15: "Ask before reading files outside this chat's
+  // folders" turned off becomes the Folders section's row "Reading files outside this chat's folders", Manual list, Always
+  // allow; once, and the switch's saved answer is then dropped, so the row alone decides from then on.)
+  const s = await getJson(bucket, settingsKey(uid), {});
+  if (!s || s.outsideReadsAsk !== false) return c;
+  const moved = withOutsideReadsPref(c, false);
+  await putJson(bucket, toolsKey(uid), moved);
+  const { outsideReadsAsk: _gone, ...rest } = s;
+  await putJson(bucket, settingsKey(uid), rest);
+  return moved;
+}
 /** What a turn is sent: every row's value, its starting one unless the owner saved another (2026-11-28); a job from GitHub,
  * where no one can answer a card, only the owner's saved choices, as before. */
 export async function toolsPageFor(bucket, uid, fromGithub = false) { const saved = await toolChoicesOf(bucket, uid); return fromGithub ? saved : { ...startingChoices(), ...saved }; }
@@ -2014,12 +2026,17 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "tool-choices") {
     // (Each row's tool names, shown under a row with several tools; their character counts are no longer shown (owner, 2026-12-07). Was: each row's characters of
     // instructions and input definition, from container/coder-toolsizes.mjs. Remove SHOW_TOOL_SIZES's use to take it off.)
-    const out = (choices) => json({ ok: true, rows: SHOW_TOOL_SIZES ? SHOWN_TOOL_ROWS.map((r) => ({ ...r, size: rowSize(r) })) : SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: GITHUB_ROWS, choices });
+    // (THE PERMISSIONS PAGE, 2026-12-15: the Manual and Auto lists. Each row says what each list offers and starts at,
+    // `offer` and `start`, so the page draws both from one answer: the tools, the Bash and PowerShell commands, the special
+    // permissions; the GitHub connector's rows are one value in every mode.)
+    const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
+    const tools = (SHOW_TOOL_SIZES ? SHOWN_TOOL_ROWS.map((r) => ({ ...r, size: rowSize(r) })) : SHOWN_TOOL_ROWS).map(forLists);
+    const out = (choices) => json({ ok: true, rows: tools, groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), github: GITHUB_ROWS, lists: LISTS, choices });
     if (request.method === "GET") return out(await toolChoicesOf(bucket, uid));
     if (request.method !== "POST") return json({ error: "Tools take GET or POST" }, 405);
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return json({ error: "Which tool, and which choice?" }, 400);
-    const r = changeToolChoice(await toolChoicesOf(bucket, uid), String(body.id || ""), String(body.value || ""));
+    const r = changeToolChoice(await toolChoicesOf(bucket, uid), String(body.id || ""), String(body.value || ""), body.list === undefined ? "manual" : String(body.list));
     if (r.error) return json({ error: r.error }, 400);
     await putJson(bucket, toolsKey(uid), r.choices);
     return out(r.choices);

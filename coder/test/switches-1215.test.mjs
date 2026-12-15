@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
+const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
+let pmChoices = {};
 
 const require = createRequire(import.meta.url);
 let chromium = null;
@@ -98,7 +100,7 @@ async function site(browser, W = 1280, H = 800) {
       const P = "/api/coder/projects/local-hk1";
       if (m === "POST" && u.pathname === P + "/local-save") return j({ ok: true, project: LOCALP });
       if (u.pathname === P + "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
-      if (u.pathname === "/api/coder/tool-choices") return j({ ok: true, rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: [], choices: {} });
+      if (u.pathname === "/api/coder/tool-choices") { if (m === "POST") { const b = JSON.parse(req.postData() || "{}"); const r = changeToolChoice(pmChoices, b.id, b.value, b.list); if (r.choices) pmChoices = r.choices; } return j({ ok: true, rows: SHOWN_TOOL_ROWS.map(forLists), groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), lists: LISTS, github: [], choices: pmChoices }); }
       if (u.pathname.startsWith(P + "/")) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
       const API = {
         "GET /api/coder/github": { connected: true, login: "ana" },
@@ -162,11 +164,14 @@ test("SW1 code: every checkbox on the page is a switch (class cd-switch or a swi
   assert.ok(switches >= 30, "the switches are found (" + switches + ")");
 });
 
-test("SW2 code: the settings' on/off rows use the shared switch: the Permissions page's Auto check, the Sandbox page, Settings General, voice, Remote Control, connectors, plugins and the share box", () => {
+test("SW2 code: the settings' on/off rows use the shared switch: the Permissions page's Check every Always allow command, the Sandbox page, Settings General, voice, Remote Control, connectors, plugins and the share box", () => {
   const js = readFileSync(PUB + "coder.js", "utf8"), pl = readFileSync(PUB + "coder-plugins.js", "utf8"), sh = readFileSync(PUB + "page-share.js", "utf8");
-  assert.match(js, /<label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" class="cd-switch" role="switch" id="cdTlHookCheck"/);
+  // (The Permissions page's switch since 2026-12-15: Check every Always allow command. Its Auto check of hook scripts became
+  // a special permission, Ask or Never, that day.)
+  assert.match(js, /<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmGuardAll"/);
+  assert.doesNotMatch(js, /cdTlHookCheck/);
   assert.match(js, /const sw = \(type, attrs, on, off, title, text\) => '<label class="cd-notify-sw"><input type="' \+ type \+ '" ' \+ \(type === 'checkbox' \? 'class="cd-switch" role="switch" ' : ''\)/);
-  for (const id of ["cdSetPlugSync", "cdSetSbxStrict", "cdSetOutsideReads", "cdSetStop", "cdSetFbDraft", "cdSetDeny", "cdSetPlanClear", "cdSetSuggest", "cdSetCodeMode", "cdSetEditDiff", "cdSetBrowser", "cxAllOff", "gsCardDefault", "gsCardForget", "cdLscDone", "cdLscWt", "cdSetAwake"])
+  for (const id of ["cdSetPlugSync", "cdSetSbxStrict", "cdSetStop", "cdSetFbDraft", "cdSetPlanClear", "cdSetSuggest", "cdSetCodeMode", "cdSetEditDiff", "cdSetBrowser", "cxAllOff", "gsCardDefault", "gsCardForget", "cdLscDone", "cdLscWt", "cdSetAwake"])
     assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"'), id);
   for (const k of ["enabled", "autoSubmit", "live"]) assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" data-voice-set="' + k + '"'));
   assert.match(js, /const row = \(id, on, title, text\) => '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="'/);
@@ -195,28 +200,28 @@ const allSwitches = (rows, where) => {
   for (const r of rows) { assert.equal(r.role, "switch", where + ": " + r.name); assert.equal(r.app, "none", where + ": " + r.name + " is drawn, not a tick box"); assert.equal(r.w, "36px", where + ": " + r.name); assert.equal(r.h, "20px", where + ": " + r.name); }
 };
 
-test("SW3 page: Permissions (Auto), the Sandbox page (Overrides, Config), Settings General and Connectors show switches only, they turn on and off by click and by Space, and nothing else changed", skip, async () => {
+test("SW3 page: Permissions (Special permissions), the Sandbox page (Overrides, Config), Settings General and Connectors show switches only, they turn on and off by click and by Space, and nothing else changed", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, 1280, 900);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-    // Permissions: the Auto section's check of edits to safety hook scripts.
+    // Permissions: Special permissions' Check every Always allow command (the page's only switch since 2026-12-15).
     await p.click("#gfGear");
     await p.click('.cd-set-item[data-set="permissions"]');
-    const hook = p.locator("#cdTlHookCheck");
-    await hook.waitFor({ timeout: 15000 });
-    allSwitches(await looks(p, ".cd-tl-hookcheck"), "Permissions, Auto");
-    assert.equal(await hook.isChecked(), true);
-    await hook.evaluate((el) => el.closest(".cd-tl-card").scrollIntoView({ block: "center" }));
-    await shot(p, "01-permissions-auto.png");
-    await hook.focus(); await p.keyboard.press("Space");
-    await p.waitForFunction(() => !document.querySelector("#cdTlHookCheck").checked && !document.querySelector("#cdTlHookCheck").disabled);
-    await shot(p, "01b-permissions-auto-off.png");
+    const guard = p.locator("#cdPmGuardAll");
+    await guard.waitFor({ timeout: 15000 });
+    allSwitches(await looks(p, ".cd-pm"), "Permissions");
+    assert.equal(await guard.isChecked(), true);
+    await guard.evaluate((el) => el.closest(".cd-tl-card").scrollIntoView({ block: "center" }));
+    await shot(p, "01-permissions-special.png");
+    await guard.focus(); await p.keyboard.press("Space");
+    await p.waitForFunction(() => !document.querySelector("#cdPmGuardAll").checked && !document.querySelector("#cdPmGuardAll").disabled);
+    await shot(p, "01b-permissions-special-off.png");
     // Settings, General.
     await p.click('.cd-set-item[data-set="settings"]');
     await p.waitForSelector("#cdSetStop");
     allSwitches(await looks(p, ".cd-settings"), "Settings, General");
-    await p.locator("#cdSetDeny").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await p.locator("#cdSetStop").evaluate((el) => el.scrollIntoView({ block: "center" }));
     await shot(p, "02-settings-general.png");
     await p.keyboard.press("Escape");
     // The Sandbox page.
