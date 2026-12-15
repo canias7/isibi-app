@@ -5,7 +5,7 @@
 //  B4  an output style file edited mid-chat reaches Coder from the next message, as a note
 //  B6  an MCP task that ends while the chat is idle wakes the chat with its result
 //  B9  local connectors sign in with Go Farther's client document (CIMD) where the server reads them, else register
-//  B10 the last tick boxes are switches (connector parts, imports, multi-answer questions, feedback's conversation)
+//  B10 the last tick boxes are switches (connector parts, imports, feedback's conversation); question cards keep tick boxes
 //  B11 Normal/Verbose view is one choice, remembered across chats and restarts
 // The model is stubbed and the servers are faked: no paid call is made.
 import { test } from "node:test";
@@ -239,7 +239,8 @@ test("B10 the last tick boxes are switches", () => {
     assert.match(tag, /cd-switch/, attr + " is a switch");
     assert.match(tag, /role="switch"/, attr);
   }
-  assert.match(PAGE, /sw = q\.multi \? ' class="cd-switch" role="switch"' : ''/, "multi-answer questions");
+  // A question's answers are choices, not settings: tick boxes again (owner, 2026-12-15: "the questions dont need switches").
+  assert.doesNotMatch(PAGE, /sw = q\.multi \? ' class="cd-switch" role="switch"' : ''/, "multi-answer questions keep tick boxes");
 });
 
 test("B11 the transcript view is one choice saved for the browser, not per chat", () => {

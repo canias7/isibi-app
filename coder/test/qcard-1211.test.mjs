@@ -106,3 +106,32 @@ test("QC2 in the browser: Add notes only under the picked option, it moves, grow
     await ctx.close();
   } finally { await browser.close(); }
 });
+
+// TICK BOXES ON A QUESTION WITH SEVERAL ANSWERS (owner, 2026-12-15: "the questions dont need switches lol, it was for the
+// settings"): the answers you pick are choices, not settings, so the card keeps plain tick boxes (no switch).
+// QTICK_SHOT=<file> saves the card (light, scale 2).
+test("QC4 in the browser: a question with several answers shows tick boxes, not switches, and sends the picks", { skip: !chromium && "playwright not installed" }, async () => {
+  const M = { type: "question", pid: "pm", questions: [{ header: "Pages", text: "Which pages should the bakery site have?", multi: true, options: [
+    { label: "Menu", description: "Breads, cakes and pastries with prices." },
+    { label: "Order online", description: "Pick up times and a simple basket." },
+    { label: "Our story", description: "The bakers, the shop and how it started." },
+    { label: "Visit us", description: "Address, map and opening hours." }] }], at };
+  const browser = await chromium.launch();
+  try {
+    const { page, st, errors, ctx } = await openPage(browser, [M], { scale: process.env.QTICK_SHOT ? 2 : 0 });
+    const card = page.locator(".cd-ask.is-live");
+    await card.waitFor();
+    assert.equal(await card.locator('input[type="checkbox"]').count(), 5, "four options and Other");
+    assert.equal(await card.locator("input.cd-switch, input[role=switch]").count(), 0, "no switches on a question card");
+    assert.equal(await card.locator('input[type="checkbox"]').first().evaluate((x) => getComputedStyle(x).appearance), "auto", "the browser's own tick box");
+    await card.locator('input[value="0"]').check();
+    await card.locator('input[value="3"]').check();
+    if (process.env.QTICK_SHOT) { mkdirSync(path.dirname(process.env.QTICK_SHOT), { recursive: true }); await page.setViewportSize({ width: 1100, height: 1300 }); await card.screenshot({ path: process.env.QTICK_SHOT }); }
+    await card.locator(".cd-ask-go").click();
+    for (let t = 0; t < 50 && !st.answers.length; t++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(st.answers.length, 1);
+    assert.deepEqual(st.answers[0].answers[0].options, [0, 3]);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await browser.close(); }
+});

@@ -3080,11 +3080,12 @@ Built the way Claude Code does them, with Coder's names.
   Worker's `/api/coder/connectors/local-client.json`, served by
   `localClientDoc` with loopback redirect URIs and no secret); otherwise it
   registers on the fly as before. A connector's own `oauth.clientId` still wins.
-- *The last tick boxes are switches* (2026-12-15): connector parts, imports,
-  multi-answer questions (Coder's card, the connector question card and Remote
-  Control's), and feedback's "include this conversation". Only the
-  sign-in and payment pop-ups' "save" boxes stay tick boxes
-  (`test/switches-1215.test.mjs`).
+- *The last tick boxes are switches* (2026-12-15): connector parts, imports
+  and feedback's "include this conversation". Tick boxes stay on the sign-in
+  and payment pop-ups' "save" boxes and on the question cards with several
+  answers (Coder's card, the connector question card and Remote Control's):
+  the owner, the same day, "the questions dont need switches lol, it was for
+  the settings" (`test/switches-1215.test.mjs` SW1b, `test/qcard-1211.test.mjs` QC4).
 - *Normal/Verbose is remembered* (2026-12-15): Ctrl+O's view is one choice for
   every chat, saved in the browser as `cd.tview` (Verbose; Normal removes it).
 

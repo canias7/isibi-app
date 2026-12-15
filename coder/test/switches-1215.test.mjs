@@ -132,15 +132,17 @@ const SHOT = process.env.SWITCH_SHOT || "";
 const shot = async (p, n, el) => { if (!SHOT) return; mkdirSync(SHOT, { recursive: true }); await p.waitForTimeout(200); await (el || p).screenshot({ path: join(SHOT, n) }); };
 
 // ── The rule in the code: every checkbox written into the page is a switch, or one of the named tick boxes. ──
-// The tick boxes kept on purpose (2026-12-15): only paused Gloopy's Vault confirmations. The last others (a connector's parts,
-// imports, the answers of a question with several, a connector's question with several, the feedback report's "Add the
-// conversation") became switches the same day (owner: "on and off switch better").
+// The tick boxes kept on purpose (2026-12-15): paused Gloopy's Vault confirmations, and the question cards. A connector's
+// parts, imports and the feedback report's "Add the conversation" became switches the same day (owner: "on and off switch
+// better"). The question cards went back to tick boxes the same day (owner: "the questions dont need switches lol, it was for
+// the settings"): the answers you pick in a question are choices, not settings.
 const TICK_BOXES = [
   [/id="cdSignSave"/, "Gloopy's sign-in card: save this sign-in to the Vault, a one-off confirmation (paused)"],
   [/id="cdPaySave"/, "Gloopy's payment card: save this card to the Vault, a one-off confirmation (paused)"],
+  [/name = 'cdq' \+ i/, "Coder's question card with several answers: choices you pick in an answer, not a setting"],
+  [/name="rcq' \+ k/, "Remote Control's copy of the question card with several answers: choices, not a setting"],
+  [/class="cd-el-pick"><input type="checkbox"/, "a connector's question with several answers: choices, not a setting"],
 ];
-// A question's choices are radios for one answer and switches for several: the checkbox branch carries the switch.
-const MULTI_SWITCH = /q\.multi \? ' class="cd-switch" role="switch"'/;
 const SRC = ["coder.js", "coder-plugins.js", "page-share.js", "app.js", "auth.js", "coder-perm.js"].filter((f) => existsSync(PUB + f)).map((f) => [f, readFileSync(PUB + f, "utf8")]);
 
 test("SW1 code: every checkbox on the page is a switch (class cd-switch or a switch's own look, and role=switch) unless it is one of the named tick boxes", () => {
@@ -154,7 +156,6 @@ test("SW1 code: every checkbox on the page is a switch (class cd-switch or a swi
       for (const m of l.matchAll(re)) {
         const at = m[0], near = l.slice(Math.max(0, m.index - 160), m.index + 400);
         if (TICK_BOXES.some(([r]) => r.test(near))) continue;
-        if (/'checkbox' : 'radio'/.test(at) && MULTI_SWITCH.test(near)) { switches++; continue; }
         if (/role="switch"|setAttribute\('role', 'switch'\)|\? 'class="cd-switch" role="switch" '/.test(at)) { switches++; continue; }
         bad.push(f + ":" + (i + 1) + ": " + at.slice(0, 120));
       }
@@ -162,6 +163,24 @@ test("SW1 code: every checkbox on the page is a switch (class cd-switch or a swi
   }
   assert.deepEqual(bad, [], "an on/off setting is a switch (class=\"cd-switch\" role=\"switch\"), never a tick box; if it really picks from a list, name it in TICK_BOXES");
   assert.ok(switches >= 30, "the switches are found (" + switches + ")");
+});
+
+test("SW1b code: the question cards keep tick boxes for several answers (owner, 2026-12-15: \"the questions dont need switches\")", () => {
+  const js = readFileSync(PUB + "coder.js", "utf8");
+  // Coder's own card: radios for one answer, plain tick boxes for several.
+  assert.match(js, /const kind = q\.multi \? 'checkbox' : 'radio', name = 'cdq' \+ i \+ '-' \+ k;/);
+  assert.match(js, /'<label class="cd-ask-row"><input type="' \+ kind \+ '" name="' \+ name \+ '"/);
+  assert.match(js, /'<label class="cd-ask-row cd-ask-other"><input type="' \+ kind \+ '" name="' \+ name \+ '"/);
+  // Remote Control's copy of the card.
+  assert.match(js, /'<label class="cd-rcv-opt"><input type="' \+ \(q\.multi \? 'checkbox' : 'radio'\) \+ '" name="rcq' \+ k \+ '"/);
+  // A connector's question with several answers.
+  assert.match(js, /'<label class="cd-el-pick"><input type="checkbox" value="' \+ esc\(v\) \+ '"/);
+  // None of them is a switch, and the switch's spacing rules for them are gone.
+  assert.doesNotMatch(js, /sw = q\.multi \? ' class="cd-switch"/);
+  assert.doesNotMatch(js, /\(q\.multi \? ' class="cd-switch" role="switch"' : ''\)/);
+  assert.doesNotMatch(js, /cd-el-pick"><input type="checkbox" class="cd-switch"/);
+  const css = readFileSync(PUB + "coder.css", "utf8");
+  assert.doesNotMatch(css, /\.cd-ask-row > input\.cd-switch|\.cd-rcv-opt > input\.cd-switch/);
 });
 
 test("SW2 code: the settings' on/off rows use the shared switch: the Permissions page's Check every Always allow command, the Sandbox page, Settings General, voice, Remote Control, connectors, plugins and the share box", () => {

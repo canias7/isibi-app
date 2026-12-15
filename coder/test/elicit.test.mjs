@@ -594,7 +594,7 @@ test("EL15 the page: the card names the connector that asks, shows its message a
   assert.match(html, /type="number" step="1" min="1" max="5" value="2"/);
   assert.match(html, /<input type="radio" name="cdEl1_4" value="true" data-el-name="ok" checked><span>Yes<\/span>/);
   assert.match(html, /<option value="web">Web team<\/option><option value="api">API team<\/option>/);
-  assert.match(html, /<input type="checkbox" class="cd-switch" role="switch" value="bug" data-el-name="tags"><span>bug<\/span>/); // (a switch since 2026-12-15)
+  assert.match(html, /<input type="checkbox" value="bug" data-el-name="tags"><span>bug<\/span>/); // (a tick box: a question's answers are not settings, 2026-12-15)
   assert.match(html, /<button type="button" class="cd-secret-no" data-el-decline>Decline<\/button><button type="button" class="cd-secret-save" data-el-accept>Submit<\/button>/);
   assert.match(html, /<div class="cd-ask-wait"><span class="cd-ask-need">Needs your input<\/span><span class="cd-ask-hint"> · answer above to continue<\/span><\/div>/);
   assert.doesNotMatch(html, /type="password"/);

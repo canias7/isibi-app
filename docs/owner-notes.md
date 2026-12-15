@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Question cards have tick boxes again
+
+You said "the questions dont need switches lol, it was for the settings". So a question where you can pick more than one
+answer shows tick boxes again, exactly as before this morning: Coder's own question card, the same card on Remote Control,
+and a connector's question with several answers. The settings keep their switches (a connector's parts, the Import list,
+feedback's "include this conversation"). On the branch `helper-qticks-1215`; not deployed, not merged.
+Screenshot: the card with two answers ticked. Tests: `coder/test/switches-1215.test.mjs` (SW1b) and
+`coder/test/qcard-1211.test.mjs` (QC4).
+
 ## 2026-12-15: Eleven small changes to match the reference (batch)
 
 On the branch `helper-batch-1215`; not deployed, not merged. 8 of the 11 are built; 3 are written up below for you to decide.
