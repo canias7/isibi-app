@@ -1168,7 +1168,8 @@
       '<div class="cd-sc-frow cd-sc-ffolder"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
       // (THE WORKTREE SWITCH, 2026-12-15; the reference app: "select Worktree in the task's Edit form after you create it. The
       // checkbox is available when the task's folder is a Git repository.")
-      (ed ? '<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>' : '') +
+      // (And in the NEW task's form too, the owner 2026-12-15, as the reference app's create form has it: off to start.)
+      ('<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>') +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', LSC_KINDS, s.kind) +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
@@ -1212,7 +1213,7 @@
       on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch(() => null); await load(); });
       on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, worktree: x.worktree === true, git: x.git === true, err: '', busy: false }; paint(); });
       // (Another folder: whether it is a Git repository, for the Worktree switch.)
-      on('#cdLscFolder', 'change', async () => { keepForm(); if (!form || !form.old) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
+      on('#cdLscFolder', 'change', async () => { keepForm(); if (!form) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
       on('[data-lsc-revoke]', 'click', async (e) => {
         const x = chosen(), rule = x && (x.allowed || [])[Number(e.currentTarget.getAttribute('data-lsc-revoke'))];
         if (!rule) return;
@@ -1244,7 +1245,7 @@
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
       on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]] }; paint(); });
-      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f && form.old) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
+      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
         if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
@@ -1255,7 +1256,7 @@
         // it was needed. The reference app's own dialog has no Description box: it fills it in "from your instructions",
         // to change later in Edit. Left empty here, it is the first line of the instructions.)
         if (!String(form.description).trim()) form.description = lscDescOf(form.prompt);
-        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, ...(form.old ? { worktree: !!(form.worktree && form.git) } : {}) };
+        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, worktree: !!(form.worktree && form.git) };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
         devSet(SCHED_EFFORT_KEY + r.task.name, EFFORT_NAME[form.effort] ? form.effort : '');
@@ -1274,7 +1275,7 @@
     const every = setInterval(fresh, LSC_LOOK_MS);
     lscRefresh = fresh;
     const nb = box && box.querySelector('#cdLscNew');
-    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: S.autoOff ? 'default' : 'auto', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, err: '', busy: false }; paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
+    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: S.autoOff ? 'default' : 'auto', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, worktree: false, git: false, err: '', busy: false }; if (form.folder) form.git = await lscIsGit(form.folder); paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
     if (nb) nb.addEventListener('click', openNew);
     await load();
     if (opts && opts.create) openNew();

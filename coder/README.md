@@ -2702,7 +2702,7 @@ Create button; the owner's pick goes back with the Yes as `/answer`'s `schedMode
 (`test/sched-mode-1215.test.mjs`). No delete from a chat. The same day: a task's `worktree` (Edit form,
 Git folders only; the run's chat starts with `worktree: true`), its `allowed` list (a run's "Always allow" kept with the
 task, `sched:allow`/`sched:revoke`, given to later runs but never to a stranger's GitHub-event run), `completed` for a
-one-time task that ran ("Include completed" on the page), and Keep computer awake (`desktop/awake.js`,
+one-time task that ran ("Include completed" on the page); the Worktree switch is in the new task's form too, off to start (`SC10`), and Keep computer awake (`desktop/awake.js`,
 powerSaveBlocker "prevent-app-suspension", Settings > General). Tests: `test/sched-1215.test.mjs`,
 `desktop/test/sched-1215.test.mjs`.
 

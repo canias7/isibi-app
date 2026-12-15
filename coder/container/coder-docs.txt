@@ -419,7 +419,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### A task's options
 
-- Worktree, in a task's Edit form: each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
+- Worktree, in the new task's form and in a task's Edit form (off to start): each run works in its own Git worktree instead of the folder as it is. Only when the folder is a Git repository.
 
 - Always allowed, on a task's page: what you approved with Always allow during its runs. Later runs don't ask again; Remove takes one back. Click Run now after making a task and answer what it asks, so its scheduled runs don't stop waiting for you.
 

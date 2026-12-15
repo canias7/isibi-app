@@ -39,6 +39,8 @@ Built from your decisions on the mockup. On the branch `helper-perms-1215`; not 
 - **A scheduled task made from a chat** can now be set by Coder to Manual, Plan or Auto (never Bypass). The card that asks
   you to create it shows "mode:" with the three choices, Coder's picked, and you can change it before clicking Create. If
   Coder gives no mode, the task runs in Manual, as before. Screenshot from the tests: the card with Auto picked.
+- **Schedule page, New task**: the Worktree switch is in the new task's form too (it was only in Edit), off to start,
+  available when the folder is a Git repository. Screenshot from the tests: the new task's form.
 - **A scheduled task's chat** now opens in the task's own mode (a Manual task, or an old one saved as Bypass, in Manual),
   not in Auto like a new chat.
 - Your old Tools page choices are kept as the Manual list; the Auto list starts from them (Never stays Never).

@@ -216,3 +216,29 @@ test("SC9 browser: Always allowed with Remove, the Edit form's Worktree switch, 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// (THE WORKTREE SWITCH IN THE NEW TASK'S FORM TOO, the owner 2026-12-15, as the reference app's create form has it: the same
+// switch and saved field as the Edit form's, off to start, available for a Git folder.)
+test("SC10 browser: the new task's form has the Worktree switch, off to start; on, it is saved with the new task", { skip: !chromium && "playwright not installed", timeout: 120000 }, async () => {
+  const { site15, openSchedule } = await import("./sched-1215-page.mjs");
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site15(browser);
+    await openSchedule(p);
+    await p.click("#cdLscNew");
+    await p.waitForSelector("#cdLscName");
+    const folder = await p.$eval("#cdLscFolder", (s) => s.value).catch(() => "");
+    if (!folder) { await p.selectOption("#cdLscFolder", { index: 1 }); }
+    await p.waitForFunction(() => { const w = document.querySelector("#cdLscWt"); return !!w && !w.disabled; }, null, { timeout: 10000 });
+    assert.equal(await p.locator("#cdLscWt").isChecked(), false, "off to start");
+    assert.match(await p.textContent("#cdLscWtHint"), /its own isolated Git worktree/);
+    if (process.env.SCHED_NEW_SHOT) await p.locator(".cd-sc-form").screenshot({ path: process.env.SCHED_NEW_SHOT });
+    await p.check("#cdLscWt");
+    await p.fill("#cdLscName", "nightly-tests"); await p.fill("#cdLscPrompt", "Run the tests.");
+    await p.click("[data-lsc-fgo]");
+    await p.waitForFunction(() => window.__sched.some((x) => x[0] === "create"), null, { timeout: 10000 });
+    const made = await p.evaluate(() => window.__sched.find((x) => x[0] === "create")[1]);
+    assert.equal(made.worktree, true, JSON.stringify(made));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
