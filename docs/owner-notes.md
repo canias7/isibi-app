@@ -11,6 +11,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-15: Three permission fixes from testing the desktop app
 
+(Deploy fix, same day: two older tests stopped the deploy. A card with no file path, only the runner's own question, now
+still names the file, as before; and the rule that hides the card over Settings is written in the form the page's style
+tests expect. Nothing behaves differently.)
+
 Found while testing Settings, Permissions in the desktop app today. Branch `helper-permfix-1215` (not merged, not deployed).
 - **Commands that change files outside the chat's folder ask in Auto too.** "Changing files outside this chat's folders" was
   on Ask, yet in an Auto chat `touch /tmp/outside-perm.txt` and `touch /root/outside-perm2.txt` ran with no card (in Manual

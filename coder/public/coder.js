@@ -9869,8 +9869,11 @@
       // create <name>?" for a new file, "Do you want to make this edit to <name>?" for a change, with "outside this chat's
       // folder (…)" added only when it lands outside; the runner's same question is not repeated under it.)
       const where = out ? ' outside this chat\'s folder' + (landsAt ? ' (' + landsAt + ')' : '') : '';
-      const ask = (verb === 'Create' ? 'Do you want to create ' : 'Do you want to make this edit to ') + name + where + '?';
-      const sameQ = /^Do you want to (create|make this edit to) /.test(why);
+      // (The runner's own question, when the card carries no change, says which: create or edit; it names the file when the card has no path;
+      // the page shows only the file's name, never the folder it is in. livefix3-1212 B9.)
+      const qm = /^Do you want to (create|make this edit to) (.+)\?$/.exec(why), sameQ = !!qm;
+      const qName = name || (qm ? qm[2].split(/[\\/]/).filter(Boolean).pop() || '' : '');
+      const ask = ((e.change || !qm ? verb === 'Create' : qm[1] === 'create') ? 'Do you want to create ' : 'Do you want to make this edit to ') + qName + where + '?';
       return { icon: PL_ICON.pencil, verb, obj: name, objTitle: path, mono: true, file: true, ask, count: n ? '+' + add + (del ? ' −' + del : '') + (n === 1 ? ' line' : ' lines') : '', detail: [sameQ ? '' : why].filter(Boolean), more: 'changes' };
     }
     if (e.tool === 'web_fetch') { let host = ''; try { host = new URL(String(e.url)).host; } catch (er) { host = String(e.url || ''); } return { icon: PL_ICON.globe, verb: 'Fetch', obj: host, detail: [e.url, why].filter(Boolean) }; }
