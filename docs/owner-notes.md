@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Release notes for desktop 0.1.52
+
+The "What's new" card for 0.1.52 now lists today's big changes: the Permissions page, Manual mode, split view, /debug and the remembered view, plus the speed and safety fixes. Then the 0.1.52 desktop build was started.
+
 ## 2026-12-15: Split view (two chats side by side)
 
 Built the way the reference desktop app does it. On the branch `helper-split-1215`; not deployed, not merged.
