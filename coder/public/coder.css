@@ -618,6 +618,26 @@
 .cx-warn { display: flex; }
 .cx-group-h { font-size: 12px; font-weight: 600; color: #8b8a86; text-transform: uppercase; letter-spacing: .04em; padding: 16px 6px 6px; border-bottom: 1px solid #e5e3dd; }
 .cx-soon { opacity: .6; }
+/* DISCOVER, ONE CARD PER COMPANY (2026-12-15): group chips with counts, a company's parts to tick. */
+.cx-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 12px; scrollbar-width: thin; }
+.cx-chip { flex: none; font: inherit; font-size: 13px; border: 1px solid #e5e3dd; background: #fff; color: #4b4a47; border-radius: 999px; padding: 4px 11px; cursor: pointer; white-space: nowrap; }
+.cx-chip span { color: #8b8a86; margin-left: 2px; }
+.cx-chip:hover { background: #f4f2ee; }
+.cx-chip.on { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
+.cx-chip.on span { color: #d9d6cf; }
+.cx-gn { font-weight: 500; color: #b0aea9; margin-left: 4px; }
+.cx-nparts { font-size: 11px; border: 1px solid #d9d6cf; border-radius: 999px; padding: 1px 7px; color: #6b6a68; margin-left: 8px; vertical-align: 1px; }
+.cx-card-open { background: #f4f2ee; }
+.cx-partbox { padding: 6px 6px 12px 48px; border-bottom: 1px solid #e5e3dd; background: #faf9f6; }
+.cx-part { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; font-size: 14px; cursor: pointer; }
+.cx-part input { margin: 3px 0 0; accent-color: #1f1e1d; flex: none; }
+.cx-part > span { display: flex; flex-direction: column; min-width: 0; }
+.cx-ptop { display: flex; align-items: center; flex-wrap: wrap; }
+.cx-part b { font-weight: 500; }
+.cx-part .cx-pill { margin-left: 6px; }
+.cx-part-got { cursor: default; color: #8b8a86; }
+.cx-partgo { display: flex; align-items: center; gap: 8px; padding-top: 8px; flex-wrap: wrap; }
+.cx-partgo .cx-about { flex: 1 1 200px; margin: 0; }
 .cx-empty { padding: 24px 6px; font-size: 14px; color: #8b8a86; }
 .cx-backb { font: inherit; font-size: 14px; font-weight: 500; border: 0; background: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-left: -8px; border-radius: 8px; color: #1f1e1d; }
 .cx-dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
@@ -711,6 +731,8 @@
   .cx-head .cx-tcol { display: none; }
   .cx-scol { justify-content: flex-end; }
   .cx-about { display: none; }
+  .cx-partbox { padding-left: 6px; }
+  .cx-part .cx-about { display: block; }
 }
 
 /* ITS BACKGROUND COMMANDS STILL RUNNING (tool 4, part 2), above the message box, each with a Stop. */
@@ -1515,6 +1537,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sg-wait, #gfApp .cd-sg-note { padding: 8px 16px; font-size: 13px; color: #6b6760; }
 #gfApp .cd-sg-more { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid #efece6; margin-top: 4px; background: none; padding: 10px 16px 6px; font: inherit; font-size: 13.5px; color: #6b6760; cursor: pointer; }
 #gfApp .cd-sg-more:hover { color: #1f1e1c; }
+/* (Dark: a logo keeps a light tile, so a black logo stays visible. 2026-12-15.) */
+@media (--gf-dark) { .cx-badge.cx-logo { background: #ecebe8; border-color: #4a4743; } }
 @media (--gf-dark) {
   #gfApp .cd-sg { background: #262624; border-color: #3a3936; }
   #gfApp .cd-sg-btn { background: #2f2e2b; border-color: #45433f; color: #eeece6; }
@@ -2661,7 +2685,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cx-adv2 .cx-when { margin-top: 12px; }
 #gfApp .cx-addweb .cd-sure-row, #gfApp .cx-lmadd .cd-sure-row { margin-top: 20px; }
 #gfApp .cx-addweb .cd-sure-row .cx-btn-dark, #gfApp .cx-lmadd .cd-sure-row .cx-btn-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
-@media (max-width: 600px) { #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) auto; } #gfApp .cx-one .cx-scol { justify-content: flex-end; } #gfApp .cx-one .cx-scol .cx-as { display: none; } }
+@media (max-width: 600px) { #gfApp .cx-one .cx-row { grid-template-columns: minmax(0, 1fr) auto auto; } #gfApp .cx-one .cx-scol { justify-content: flex-end; } #gfApp .cx-one .cx-scol .cx-as { display: none; } }
 /* /usage and folded no-op loop wake-ups (2026-12-09) */
 #gfApp .cd-usage-list { list-style: none; margin: 0 0 6px; padding: 0; line-height: 1.6; }
 #gfApp .cd-usage-list b { font-weight: 600; margin-right: 8px; }

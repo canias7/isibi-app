@@ -1,1 +1,6 @@
-Logos from Simple Icons (simpleicons.org), CC0 1.0. The brands' trademarks belong to their owners.
+Logos from Simple Icons (simpleicons.org), CC0 1.0, from the npm package simple-icons@16.38.1, each filled with its brand
+colour (a near-black or near-white one as #1f1e1d). The brands' trademarks belong to their owners.
+
+The PNG files (2026-12-15) are the companies' own site icons, for brands Simple Icons does not have: each fetched once from
+the company's own website (its apple-touch-icon, icon or favicon), trimmed and saved at 64 x 64 pixels. They are shown only
+to name the company's connector; the trademarks belong to their owners.
