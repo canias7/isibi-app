@@ -10,17 +10,20 @@ under "Built".
 ("Claude Code's way / our way"), safety items first. Connectors are in the entry below this one.
 
 ### Safety (permissions, hooks, sandbox)
-1. **Auto and the sandbox.** Claude Code (2.1.345): in auto mode `sandbox.autoAllowBashIfSandboxed` no longer approves
+**Built (2026-12-15):** items 1 to 5 below, Claude Code's way (branch `helper-safety-1215`,
+`coder/test/safety-1215.test.mjs`). The smaller ones after them are not built.
+
+1. **Built.** **Auto and the sandbox.** Claude Code (2.1.345): in auto mode `sandbox.autoAllowBashIfSandboxed` no longer approves
    commands, and an ask rule on Bash still asks. Coder: in Auto, the sandbox switch turns the Tools page's Ask for
    Bash into an allow (`coder-perms.mjs` `sandboxAutoAllow`; `coder-agent.mjs` `sbxAuto`). This also goes against the
    owner's rule "Auto follows your Tools page exactly".
-2. **Hook approvals in Auto.** Claude Code (2.1.345): an "allow" from a hook declared in a skill, command or agent's
+2. **Built.** **Hook approvals in Auto.** Claude Code (2.1.345): an "allow" from a hook declared in a skill, command or agent's
    frontmatter is ignored in auto mode; the checker still looks. Coder obeys any hook's allow.
-3. **Edits to permission-hook scripts.** Claude Code (2.1.346) sends them to the checker in auto mode. Coder: none.
-4. **Credential folders hidden in the sandbox by default** (`~/.ssh` except public files, `~/.aws`, `~/.config/gcloud`,
+3. **Built.** **Edits to permission-hook scripts.** Claude Code (2.1.346) sends them to the checker in auto mode. Coder: none.
+4. **Built.** **Credential folders hidden in the sandbox by default** (`~/.ssh` except public files, `~/.aws`, `~/.config/gcloud`,
    `~/.azure`, `~/.gnupg` and more; opt-out `sandbox.credentials.preset: "none"`). Coder: no default list. The sandbox
    is off by default in Coder.
-5. **A hook with a broken pattern.** Claude Code (2.1.288) blocks the call. Coder treats it as "no match", so the
+5. **Built.** **A hook with a broken pattern.** Claude Code (2.1.288) blocks the call. Coder treats it as "no match", so the
    guard never runs, and nothing tells the person (`coder-hooks.mjs` around line 241). Related: a matcher written as a
    list matches every tool.
 
@@ -103,7 +106,7 @@ connectors (the ones on the person's computer: `coder/container/coder-agentmcp.m
 
 Smaller ones also seen: no GET notification stream, no `add-json` or `ws` in `/mcp add`, no timeout field in the local
 form, tokens revoked on removal (Claude Code only deletes them), no "needs sign-in" startup notice, no "Server message"
-row, no `.mcpb` bundles, no channels, no skills from local servers, pictures PNG/JPEG only, local prompts not in the
+row, no `.mcpb` bundles, no channels, no skills from local servers, pictures PNG/JPEG only (done 2026-12-15: GIF and WebP too, and the original saved to a file), local prompts not in the
 command list (waiting on the owner's design call).
 
 Also seen while testing on 2026-12-14: a web-address local connector shows "Connected" and a command one "Running";
@@ -138,22 +141,12 @@ with the Data page type.
 
 **Built:** the Motion page type and `/motion` are in the code now (`coder/src/coder-page-types/motion.mjs`, `coder/container/coder-page-skills.mjs`).
 
-## Mods for Coder (2026-12-07)
+## Mods for Coder: dropped (2026-12-07; dropped 2026-12-15)
 
-**What it is (Claude Code's docs, "Mods overview"):** a mod is a plugin with its own code that runs inside the app and
-changes how it looks and behaves. It can draw new panels or a bar above the message box (with tabs, buttons, text
-fields), restyle what the app already draws, step into a tool call (pause it to ask you something, answer it without
-running the tool, or send a request to a different model), add instant `/commands` that run without the AI, and keep
-track of things across events. Mods work in Claude Code's terminal, its desktop app and the VS Code extension.
-Examples Anthropic shares: `token-weather` (a forecast of how full the AI's memory is), `blast-radius` (holds a risky
-command and shows what it would change, with Proceed / Cancel) and `replay-theater` (`/replay` steps through the last
-turn's edits). Claude Code's own `/diff` is a mod.
-
-**Coder today:** plugins with skills, helpers, hooks and connectors, but no mods: nothing an add-on can run inside
-Coder's window.
-
-**When built:** a mod should also be able to block a helper from starting, with the message the AI gets in Claude Code,
-"Subagent spawn denied by a plugin" (Agent tool review, item "different on purpose 12", 2026-12-07). A big job.
+**Decision (owner, 2026-12-15):** Coder will not have mods (plugins that run their own code inside the app to change how
+it looks or behaves). The owner: "I don't really like the mods thing that you can mod the app ... I don't like it."
+This is a deliberate difference from Claude Code. A plugin that contains a mod still installs; Coder uses its normal
+parts (skills, helpers, hooks, connectors) and ignores the mod part.
 
 ## Rewind: undo a helper's changes one by one (2026-12-07)
 

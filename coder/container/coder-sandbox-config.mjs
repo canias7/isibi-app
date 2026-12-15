@@ -318,6 +318,7 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
     weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false,
     sources: {}, listFrom: { allowedDomains: {} }, ignored: [], problems: [],
     maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
+    credPreset: "standard", credHidden: [], credOpen: [],
   };
   const problem = (key, said) => { if (!out.problems.some((p) => p.key === key && p.said === said)) out.problems.push({ key, said }); };
   const ignore = (key, from, why) => { if (!out.ignored.some((p) => p.key === key && p.from === from)) out.ignored.push({ key, from, why }); };
@@ -459,6 +460,14 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
         if (k === "files") addPath("denyRead", pathOf(e.path), { key, place, kind: "read", raw: e.path }); else out.denyEnv.push(e.name);
       }
     }
+    // (credentials.preset: "standard" hides the common credential locations, "none" leaves them readable; "User or managed".
+    // Safety item 4 of 2026-12-15.)
+    if (cr.preset !== undefined) {
+      const key = "sandbox.credentials.preset";
+      if (cr.preset !== "standard" && cr.preset !== "none") problem(key, key + " is set to " + shown(cr.preset) + " in " + place + ", which is neither \"standard\" nor \"none\", so the common credential locations stay hidden.");
+      else if (scope !== "user") ignore(key, scope, USER_ONLY);
+      else { out.credPreset = cr.preset; out.sources.credPreset = scope; }
+    }
     // (The rest of masking: "only from user settings, managed settings, and the --settings flag"; "A repository can't switch it on or supply a certificate authority".)
     for (const [k, v] of [["network.tlsTerminate", at(sb, "network.tlsTerminate")], ["credentials.allowPlaintextInject", cr.allowPlaintextInject], ["credentials.awsPairs", cr.awsPairs], ["credentials.sigv4", cr.sigv4]]) {
       if (v === undefined) continue;
@@ -534,6 +543,30 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
   // from every source" for allowNestedUserNamespaces.)
   if (scrub) for (const [name, key] of [["autoAllow", "sandbox.autoAllowBashIfSandboxed"], ["fsDisabled", "sandbox.filesystem.disabled"], ["allowNestedUserns", "sandbox.allowNestedUserNamespaces"]]) {
     if (out[name] === true) { ignore(key, out.sources[name], "the subprocess secret scrub is on"); out[name] = false; delete out.sources[name]; }
+  }
+  // CREDENTIALS HIDDEN BY DEFAULT (safety item 4 of 2026-12-15; Claude Code's sandbox-reference.md, "Credentials hidden by
+  // default", 2.1.341): sandboxed commands cannot read these unless sandbox.credentials.preset is "none" in the person's own
+  // file. A location is readable again when filesystem.allowRead lists its exact path ("To let sandboxed commands read one
+  // location again, add its exact path to filesystem.allowRead"), when the chat's folder is inside it, or when write access
+  // covers it ("A location is also readable if you start Claude Code inside it or grant write access to it, such as with
+  // filesystem.allowWrite or --add-dir"); not with the subprocess secret scrub on Linux ("The list doesn't apply ... on Linux
+  // and WSL2 if you set CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"). In ~/.ssh, known_hosts, allowed_signers and up to 100 *.pub files
+  // stay readable (`credOpen`). Claude Code's own sign-in token files have no Coder twin: the desktop app keeps its sign-in in
+  // memory, not in a file. Kept apart from denyRead (the engine joins them, coder-local-sandbox.mjs readRules), so the
+  // person's own lists stay as they wrote them.
+  if (out.credPreset === "standard" && !(scrub && platform !== "darwin" && platform !== "win32")) {
+    const h = resolve(String(home || homedir()));
+    const ssh = join(h, ".ssh");
+    const spots = [ssh, join(h, ".aws"), join(h, ".config", "gcloud"), join(h, ".azure"), join(h, ".okta"), join(h, ".vault-token"), join(h, ".terraform.d", "credentials.tfrc.json"), join(h, ".terraformrc"), join(h, ".gnupg")];
+    const inside = (p, d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/");
+    const writable = [folder, ...plainList(out.dirs), ...plainList(out.allowWrite)];
+    const opened = new Set(plainList(out.allowRead));
+    out.credHidden = spots.filter((p) => !inside(folder, p) && !writable.some((w) => inside(p, w)) && !opened.has(p));
+    if (out.credHidden.includes(ssh)) {
+      let pubs = [];
+      try { pubs = readdirSync(ssh).filter((n) => n.endsWith(".pub")).sort().slice(0, 100); } catch { pubs = []; }
+      out.credOpen = [join(ssh, "known_hosts"), join(ssh, "allowed_signers"), ...pubs.map((n) => join(ssh, n))];
+    }
   }
   const same = (x) => (typeof x === "string" ? x : "glob:" + x.glob);
   for (const k of ["excludedCommands", "allowWrite", "denyWrite", "denyRead", "allowRead", "allowedDomains", "deniedDomains", "denyEnv", "dirs", "allowUnixSockets", "allowMachLookup"]) {

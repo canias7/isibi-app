@@ -29,6 +29,63 @@ Connectors on your own computer (the ones under /mcp in a local chat) now do wha
 Tests: `coder/test/lmcp-1215.test.mjs` (stand-in servers, no paid calls). Not tried in the browser yet: that needs a
 deploy, which is your call.
 
+## 2026-12-15: Connector fixes (six of the gaps, plus pictures)
+
+Six connector fixes you approved, each matching how Claude Code does it. Built and tested here; not deployed yet.
+
+- **What a connector printed:** when a program connector on your computer fails to start, Coder now keeps the last
+  part of what it printed (passwords and keys hidden) and shows it under "Not working": on the connector's Manage page
+  and in /mcp, in a "What it printed" box. Before, you only saw "it stopped".
+- **"Connected, tools didn't load":** a connector that answers but can't give its list of tools now says exactly that
+  on the Connectors page, with Reconnect (it said Running before). Coder also asks for the list again up to 3 times
+  when the problem looks temporary (server error, dropped connection), and not for sign-in errors or timeouts.
+- **Better error text:** a connector's error keeps the server's own words (not just "answered 402"), with keys hidden;
+  very long errors keep their first and last 5,000 characters. For web connectors and ones on your computer.
+- **Long tool names:** a tool whose full name is over 64 characters is now left out and named, for you and the AI,
+  with why (before, its name was cut short and could clash with another). Grok's own limit isn't written anywhere, so
+  64 stays.
+- **A connector that finishes mid-message:** its tools are added to the message that's already running, and the AI is
+  told, instead of waiting for your next message.
+- **Helpers' own connectors:** a helper (agent file) that lists its own servers can now use any kind on your
+  computer: a web address (localhost too), one that needs sign-in (it reuses your sign-in for the same address) or a
+  command. They start with the helper and close when it finishes. Before, localhost addresses were refused.
+- **Pictures from connectors:** GIF and WebP are accepted too (a GIF is shown as its first frame), and the original
+  picture is saved to a file the AI can open.
+
+Screenshots: the Connectors list, a Manage page with "What it printed", one with "tools didn't load", and /mcp.
+
+## 2026-12-15: Five safety fixes, now the same as Claude Code
+
+You said yes to matching Claude Code on the five safety items from last night's docs check. All five are built on
+the branch `helper-safety-1215`. Nothing is merged or deployed yet.
+
+1. **Auto and the sandbox.** In Auto, "run without asking when sandboxed" no longer lets commands skip the checks. If
+   Bash is on Ask on the Tools page, a card still shows. Otherwise the Auto checker still looks at the command. Manual
+   is unchanged. The Bash row's note now says "except in Auto and Plan".
+2. **Skill and agent hooks in Auto.** An "allow" from a hook written inside a skill or an agent is ignored in Auto, and
+   the Auto checker decides instead. Their "ask" and "block" still count. Your own hooks in Settings, and plugins'
+   hooks, can still approve.
+3. **Changing a hook's script in Auto.** When one of your guard hooks (PreToolUse or PermissionRequest) runs a script,
+   for example `scripts/guard.sh`, a change to that script goes to the Auto checker. This covers Write, Edit and
+   commands such as `echo ... > scripts/guard.sh`. If the checker says no, the change is not made.
+4. **Credential folders hidden in the sandbox.** With the sandbox on, commands can no longer read `~/.ssh`, `~/.aws`,
+   `~/.config/gcloud`, `~/.azure`, `~/.okta`, `~/.vault-token`, the Terraform credentials or `~/.gnupg`. In `~/.ssh`,
+   the public keys, `known_hosts` and `allowed_signers` can still be read. To turn this off, put
+   `"sandbox": {"credentials": {"preset": "none"}}` in your own settings file (a project's file can't turn it off). To
+   open just one location, list its exact path in `filesystem.allowRead`.
+5. **Hooks with a broken pattern.** A guard hook whose matcher is not a valid pattern now blocks the calls it would
+   check, instead of quietly never running. The chat says which setting is wrong, and Settings won't save one. A
+   matcher written as a list, such as `["Bash", "Edit"]`, is reported as wrong. For guard events, none of that file's
+   hooks load until it is fixed.
+
+Tests: `coder/test/safety-1215.test.mjs` (17 checks, run through the real local runner with a scripted model, with no
+AI cost).
+## 2026-12-15: No mods in Coder
+
+You said you don't like mods (plugins that change how the app itself looks and behaves), so Coder won't have them.
+Coder never had them; the idea parked in `docs/future-changes.md` on 2026-12-07 is now marked dropped. A plugin that
+happens to contain a mod still installs, and Coder just ignores the mod part.
+
 ## 2026-12-14 (overnight): Full check of Claude Code's docs, and what else happened today
 
 While you slept, four checks read Claude Code's docs (plugins; skills, commands and helpers; permissions, hooks,

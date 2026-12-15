@@ -49,6 +49,10 @@ test("SC1 with no settings file every key has the reference app's default, and t
     sources: {}, listFrom: { allowedDomains: {} }, ignored: [], problems: [],
     // (Credential masking, 2026-12-07: "unset, so no credentials are protected"; tlsTerminate "unset"; allowPlaintextInject "false".)
     maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
+    // (Credentials hidden by default, 2026-12-15: sandbox.credentials.preset "standard"; safety-1215.test.mjs S4.)
+    credPreset: "standard",
+    credHidden: [".ssh", ".aws", ".config/gcloud", ".azure", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".terraformrc", ".gnupg"].map((p) => join(c.home, p)),
+    credOpen: [join(c.home, ".ssh", "known_hosts"), join(c.home, ".ssh", "allowed_signers")],
   });
   // The old name is the same function (the engine and SB1 use it).
   assert.deepEqual(SB.sandboxSettings({ home: c.home, folder: c.proj, platform: "linux" }), c.cfg());

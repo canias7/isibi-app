@@ -1881,7 +1881,8 @@ const wholeBashRule = (text) => { const x = typeof text === "string" ? parseRule
  *   - `sandboxed`: it WILL run inside the sandbox. Never an excluded command, an unsandboxed retry, or a computer where the
  *     sandbox cannot run ("A command goes through the regular permission flow when it runs outside the sandbox").
  *   - `autoAllow`: sandbox.autoAllowBashIfSandboxed, "Default: false".
- *   - not in Plan ("In plan mode, auto-allow doesn't widen approvals"); not a Monitor command ("Monitor tool commands aren't
+ *   - not in Plan ("In plan mode, auto-allow doesn't widen approvals"); not in Auto (2.1.345: "auto mode ... checks sandboxed
+ *     Bash commands like any other"); not a Monitor command ("Monitor tool commands aren't
  *     approved automatically, though they still run in the sandbox"); not a PowerShell command (the key and its docs name Bash
  *     only: kept on the usual path, the safer choice).
  *   - not one of the forms sandboxAutoAllowWhy names.
@@ -1897,6 +1898,11 @@ export function sandboxAutoAllow({ sandboxed = false, autoAllow = false, mode = 
   if (!sandboxed) return { skip: false, why: "the command does not run inside the sandbox" };
   if (autoAllow !== true) return { skip: false, why: "auto-allow is off" };
   if (normMode(mode) === "plan") return { skip: false, why: "Plan only plans" };
+  // (AUTO CHECKS IT LIKE ANY OTHER, safety item 1 of 2026-12-15; Claude Code 2.1.345: "Changed auto mode to check sandboxed
+  // Bash commands like any other: sandbox.autoAllowBashIfSandboxed no longer approves them, and an ask rule on all of Bash
+  // asks for them too"; permissions.md: "In auto mode, sandbox.autoAllowBashIfSandboxed doesn't approve commands, so a bare
+  // Bash ask rule applies to every Bash command". So in Auto the Tools page's Ask still shows its card, and the checker runs.)
+  if (normMode(mode) === "auto") return { skip: false, why: "Auto checks sandboxed commands like any other" };
   if (monitor) return { skip: false, why: "a monitor's command asks as usual" };
   if (ps) return { skip: false, why: "a PowerShell command asks as usual" };
   const form = sandboxAutoAllowWhy(command);

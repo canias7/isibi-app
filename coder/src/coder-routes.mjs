@@ -181,7 +181,7 @@ export function prefsChange(saved, body) {
   if ("memWarnGib" in b && !MEM_GIB.includes(Number(b.memWarnGib))) return { error: "The low-memory warning is one of " + MEM_GIB.join(", ") + " GB (0 is off)." };
   if ("checkinMin" in b && !CHECKIN_MIN.includes(Number(b.checkinMin))) return { error: "Checking on running helpers is every " + CHECKIN_MIN.join(", ") + " minutes." };
   if ("pageWatchHours" in b && !WATCH_IDLE_HOURS.includes(Number(b.pageWatchHours))) return { error: "A quiet page watch stops after " + WATCH_IDLE_HOURS.join(", ") + " hours." };
-  if ("hooks" in b) { if (typeof b.hooks !== "string") return { error: "The hooks are JSON text." }; const h = hooksSetting(b.hooks); if (!h.ok) return { error: h.error }; }
+  if ("hooks" in b) { if (typeof b.hooks !== "string") return { error: "The hooks are JSON text." }; const h = hooksSetting(b.hooks); if (!h.ok) return { error: h.error }; if (h.badMatcher) return { error: h.badMatcher }; }
   let warnings = [];
   if ("autoMode" in b) { if (typeof b.autoMode !== "string") return { error: "The auto mode rules are JSON text." }; const a = autoModeSetting(b.autoMode); if (!a.ok) return { error: a.error }; warnings = a.warnings; }
   if ("denyInstead" in b && typeof b.denyInstead !== "boolean") return { error: "Refusing instead of asking is on or off." };

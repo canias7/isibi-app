@@ -3078,6 +3078,20 @@ managed from the page, through the chat's runner (`POST /mcp` actions, so older 
 - Files: `container/local-mcp-manage.mjs` (files, checks, `/mcp add` parsing), `container/local-mcp-oauth.mjs` (sign-in).
 - The page says "Web" or "This computer", never the transport names. Tests: `test/local-mcp-1209.test.mjs`.
 
+**Connector fixes (2026-12-15).** `container/coder-mcperr.mjs` (pure; the Worker imports it too) holds the error rules:
+the server's own words kept (`bodyWords`, `httpError`: "tools/list got HTTP 503: <words>"), credentials hidden (`redact`,
+`secretsOf`), anything over 11,000 characters kept as its first and last 5,000 (`headTail`), and a stdio server's last
+8,000 characters of stderr (`stderrTail`), shown on Manage and in /mcp after "What it printed:". `tools/list` (and
+prompts/list) is asked again up to 3 times after a 5xx or a dropped connection (`DISCOVERY`, `discover` in
+`coder-agentmcp.mjs`), never after a 4xx or a timeout; a connected server whose list failed says "Connected, tools didn't
+load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_NAME_MAX`) is left out and named, never cut
+(local: `keep()` in `coder-agentmcp.mjs`; web: `toolsFor().left` in `src/coder-mcp.mjs`, told to the AI through
+`connectorsLeftOut`). A connector that finishes during a turn adds its tools to that turn (`lateConnectors` in
+`coder-agent.mjs`, from `deps.connectorsNow`). A helper's inline `mcpServers` in a local chat start through
+`localMcp.connectInlineServer` (any type, `${VAR}`, localhost, the stored sign-in for the same address) and close when
+the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
+`save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
+
 ## Remote Control (2026-12-10)
 
 Phase 1: a local chat can be watched and driven from the phone app (`coder/mobile`; the page shows remote chats only inside

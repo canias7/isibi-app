@@ -1362,7 +1362,7 @@ test("EL28 (round 6 follow-up) when the kept verdict goes, as Claude Code drops 
   // (One whose 400 says "Server not initialized" is a session that expired, sent again at once: EL30.)
   st.mode = "legacy";
   st.hook = ({ msg, modern }) => (modern && msg.method === "tools/call" ? new Response("Bad Request", { status: 400 }) : null);
-  assert.deepEqual(await M.callTool(env, b, "u1", a.connector.id, "t", {}, { fetchFn: s.fetchFn }), { text: "error: the MCP server answered 400", isError: true });
+  assert.deepEqual(await M.callTool(env, b, "u1", a.connector.id, "t", {}, { fetchFn: s.fetchFn }), { text: "error: the MCP server answered 400: Bad Request", isError: true }); // (2026-12-15: with the server's own words, cxfix-1215.)
   assert.equal(await verdict(b), undefined, "dropped");
   st.hook = null;
   assert.deepEqual(await M.callTool(env, b, "u1", a.connector.id, "t", {}, { fetchFn: s.fetchFn }), { text: "ok legacy", isError: false });
@@ -1448,7 +1448,7 @@ test("EL30 (round 6, follow-up 2) a session the server no longer knows, as Claud
   await M.refreshTools(env, b, "u1", { fetchFn: s.fetchFn, force: true });
   st.hook = ({ msg }) => (msg.method === "tools/call" ? new Response("Not Found", { status: 404 }) : null);
   s.take();
-  assert.deepEqual(await call(), { text: "error: the MCP server answered 404", isError: true });
+  assert.deepEqual(await call(), { text: "error: the MCP server answered 404: Not Found", isError: true });
   assert.deepEqual([s.take(), await verdict(b)], [["tools/call"], "modern"]);
   // An mcp_tool hook's call: not sent again; its next call connects anew (probed).
   st.mode = "legacy"; st.hook = null;
@@ -1459,7 +1459,7 @@ test("EL30 (round 6, follow-up 2) a session the server no longer knows, as Claud
   left = 1;
   st.hook = ({ msg }) => (msg.method === "tools/call" && left-- > 0 ? new Response("Session not found", { status: 404 }) : null);
   s.take();
-  assert.deepEqual(await hook(), { ok: false, body: "", error: "the MCP server answered 404" });
+  assert.deepEqual(await hook(), { ok: false, body: "", error: "the MCP server answered 404: Session not found" });
   assert.deepEqual([s.take(), await verdict(b)], [["initialize", "notifications/initialized", "tools/call"], undefined]);
   assert.deepEqual(await hook(), { ok: true, body: "ok legacy" });
   assert.deepEqual(s.take()[0], "server/discover");

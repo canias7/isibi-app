@@ -211,7 +211,7 @@ const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
  */
 export function fullConfig(cfg, extraDirs = []) {
   const c = {
-    enabled: false, failIfUnavailable: false, excludedCommands: [], fsDisabled: false, allowWrite: [], denyWrite: [], denyRead: [], allowRead: [], allowedDomains: [], deniedDomains: [], denyEnv: [], dirs: [],
+    enabled: false, failIfUnavailable: false, excludedCommands: [], fsDisabled: false, allowWrite: [], denyWrite: [], denyRead: [], allowRead: [], allowedDomains: [], deniedDomains: [], denyEnv: [], dirs: [], credHidden: [], credOpen: [],
     autoAllow: false, allowUnsandboxed: true, strictAllowlist: false, ignoreViolations: {}, allowLocalBinding: false, allowUnixSockets: [], allowAllUnixSockets: false, allowMachLookup: [],
     weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false, sources: {}, ignored: [], problems: [],
     maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
@@ -221,9 +221,13 @@ export function fullConfig(cfg, extraDirs = []) {
   return c;
 }
 
-/** Read rules in the order they apply: wider first, narrower last, so the narrower one wins (Seatbelt and bwrap: last match). */
+/**
+ * Read rules in the order they apply: wider first, narrower last, so the narrower one wins (Seatbelt and bwrap: last match).
+ * With the credential locations hidden by default (`credHidden`, and the files in them that stay readable, `credOpen`:
+ * coder-sandbox-config.mjs, safety item 4 of 2026-12-15).
+ */
 export function readRules(cfg) {
-  const rules = [...plain(cfg.denyRead).map((p) => ({ p, deny: true })), ...plain(cfg.allowRead).map((p) => ({ p, deny: false }))];
+  const rules = [...plain(cfg.denyRead).map((p) => ({ p, deny: true })), ...plain(cfg.credHidden).map((p) => ({ p, deny: true })), ...plain(cfg.allowRead).map((p) => ({ p, deny: false })), ...plain(cfg.credOpen).map((p) => ({ p, deny: false }))];
   return rules.sort((a, b) => a.p.length - b.p.length || (a.deny ? 1 : 0) - (b.deny ? 1 : 0));
 }
 
