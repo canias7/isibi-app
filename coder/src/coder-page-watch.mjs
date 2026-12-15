@@ -47,6 +47,8 @@ async function readIndex(bucket, uid) {
   const v = await getJson(bucket, indexKey(uid), {});
   return { chats: v && v.chats && typeof v.chats === "object" ? v.chats : {}, stopped: v && v.stopped && typeof v.stopped === "object" ? v.stopped : {} };
 }
+/** The account's watch list as kept (for the Schedule page's "From your chats": src/coder-chat-timers.mjs). */
+export const readWatchIndex = readIndex;
 const saveIndex = (bucket, uid, ix) => putJson(bucket, indexKey(uid), ix);
 
 /** A line in one chat (no turn): in its history when idle, else a notice for its next message (as lineInWatchers). */

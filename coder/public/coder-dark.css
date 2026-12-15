@@ -1144,6 +1144,17 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-sc-sub { color: #a1a09e }
 #gfApp .cd-sc-new { color: #212121; background: #e1e0df }
 #gfApp .cd-sc-new:hover { background: #d5d5d2 }
+#gfApp .cd-lsc-chats { border-top: 1px solid #4d4b46 }
+#gfApp .cd-lsc-chats-h { color: #ecebeb }
+#gfApp .cd-lsc-chats-sub { color: #85837f }
+#gfApp .cd-lsc-chatname { color: #a1a09e }
+#gfApp .cd-lsc-chatname:hover { color: #ecebeb }
+#gfApp .cd-lsc-cr { background: #252525; border: 1px solid #4d4b46; color: #ecebeb }
+#gfApp .cd-lsc-cr-kind { color: #a1a09e }
+#gfApp .cd-lsc-cr-when { color: #85837f }
+#gfApp .cd-lsc-cr.is-paused .cd-lsc-cr-text { color: #85837f }
+#gfApp .cd-lsc-cr .cd-bgp-note { color: #ecebeb }
+#gfApp .cd-lsc-empty { color: #85837f; border: 1px dashed #4d4b46 }
 #gfApp .cd-sc-in { color: #ecebeb; background: #252525; border: 1px solid #55534d }
 #gfApp .cd-sc-in:focus { outline: 2px solid #65625c }
 #gfApp .cd-sc-in:disabled { color: #a1a09e; background: #2b2b28 }

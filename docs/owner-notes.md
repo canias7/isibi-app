@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: "From your chats" on the Schedule page
+
+The timers and watched pages that left the chat's Background window today now live on the Schedule page, as in the approved
+mockup. On the branch `helper-schedchats-1215`; not deployed, not merged.
+
+- **Where.** Left column of the Schedule page, under its own tasks, after a line: "From your chats", with the grey line
+  "Timers and watched pages a chat set up while it worked. Stop one here or in its chat."
+- **What.** Every chat's, grouped by chat. The chat's name is a small grey link ("Shop ›") that opens the chat. Each row says
+  its kind (Timed prompt, Loop, Goal, Watching page), what it runs (one line) and when ("Every 10 minutes · next 2:31 PM",
+  "wakes 2:30 PM", "5m so far", "replies to comments" or "replies paused").
+- **Stop.** The round Stop turns into "Stop this? Yes No" in the row. Yes does what the chat's old Stop did: cancels the timed
+  prompt, ends the loop's wake-up, ends the goal, or pauses Coder's replies on the page. A page already paused has no Stop
+  (resume it from the Pages page, as before).
+- **Nothing there:** a dashed box, "Nothing scheduled from your chats".
+- **How it gets them.** One new call to Coder's server lists every chat's goal and watched pages at once; the timed prompts
+  and /loop wake-ups of chats on this computer are kept by the open app, so the page adds those itself. It reads them when
+  the page opens and after each Stop.
+- The chat still shows its own: the loop line over the box and the goal.
+
+Tests: `coder/test/schedchats-1215.test.mjs`. The users' guide (Scheduled tasks, "From your chats") says the same.
+
 ## 2026-12-15: Ask Coder to open a chat in split view
 
 As Claude Code's desktop app does ("Open auth-fix in split view."). On the branch `helper-splittool-1215`; not deployed, not merged.

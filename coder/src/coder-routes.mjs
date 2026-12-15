@@ -265,6 +265,7 @@ import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLO
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
+import { chatTimers } from "./coder-chat-timers.mjs";
 import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules, cloudTasksStopped } from "./coder-schedules.mjs";
 import { readSchedules, writeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, testText, LATE_MS } from "./gloopy-schedules.mjs";
 import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile, fileOf, filesForTurn, fileDownload, fileViewAddress, serveFileView, PREVIEW_TYPES, extOf, canPreview } from "./gloopy-files.mjs";
@@ -1839,6 +1840,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
   // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
   if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));
+  // "FROM YOUR CHATS" (owner-approved, 2026-12-15; src/coder-chat-timers.mjs): every chat's goal, watched pages and kept
+  // crons, for the Schedule page; a local chat's own timers are added there by the open app.
+  if (parts[0] === "chat-timers" && parts.length === 1 && request.method === "GET") return json(await chatTimers(bucket, uid, await listChats(bucket, uid)));
   // ── A CHAT'S PAGE WATCHES AND THE LOCAL CHATS' PAGE COMMENTS (pages A, 2026-12-07; src/coder-page-watch.mjs): quiet watches
   // stop first, after the Settings choice. GET /page-watches?chat=<id> for /tasks; GET /page-inbox?computer=<id> for the
   // desktop app, which starts each chat's turn with the comments it takes. ──
