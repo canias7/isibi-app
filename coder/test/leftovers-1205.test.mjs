@@ -21,7 +21,8 @@ test("LO1 the page's code: no bypass switch, mode, confirmation or flag; the run
   for (const bad of ["cdSetBypass", "Allow bypass permissions mode", "allowBypass", "coder.allowBypass", "localBypassOn", "setLocalBypass", "BYPASS_MODE", "'bypassPermissions'", "Use Bypass permissions"]) assert.equal(PAGE.includes(bad), false, bad);
   // No words a person reads name it (comments may say it left).
   assert.doesNotMatch(PAGE, /<b>[^<]*[Bb]ypass|only in Bypass permissions/);
-  assert.match(PAGE, /const LSC_MODES = \[\['default', 'Auto'\], \['acceptEdits', 'Accept edits'\], \['plan', 'Plan'\], \['auto', 'Auto \(old\)'\]\];/);
+  // (Manual is back, the owner 2026-12-15: 'default' is Manual again and 'auto' is Auto.)
+  assert.match(PAGE, /const LSC_MODES = \[\['default', 'Manual'\], \['acceptEdits', 'Accept edits'\], \['plan', 'Plan'\], \['auto', 'Auto'\]\];/);
   assert.match(PAGE, /On, the files a command changed show under its step, in Auto and in Plan\. Off, they are not shown\./);
   // Left alone on purpose: the runner refuses the mode unless a turn carries the flag, and the page never sends it now.
   assert.match(RUNNER, /info\.bypass = bypassAllowed\(body\.allowBypass, now\);/);
@@ -122,22 +123,21 @@ test("LO4 browser: Settings in the desktop app has no bypass switch, even on a c
   // (This computer had the old switch on: its saved choice is read by nothing now.)
   const { p, st } = await site(browser, { storage: { "coder.allowBypass": "1" } });
   await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
-  await p.waitForSelector(".cd-settings #cdSetDeny", { timeout: 10000 });
-  // The Permissions switches, one after the other, with no gap where the switch was.
-  await p.$eval("#cdSetDeny", (el) => el.closest("label").scrollIntoView({ block: "center" }));
+  // (2026-12-15: "Refuse instead of asking" is gone, the owner: the Permissions page decides what asks. Settings keeps a
+  // line pointing there, and the switches follow straight on.)
+  await p.waitForSelector(".cd-settings #cdSetPermsMoved", { timeout: 10000 });
+  await p.$eval("#cdSetPermsMoved", (el) => el.scrollIntoView({ block: "center" }));
   await shot(p, "1-settings-permissions");
   const labels = await p.$$eval(".cd-settings .cd-notify-sw", (ls) => ls.map((l) => (l.querySelector("b") || l).textContent.trim()));
-  const i = labels.indexOf("Refuse instead of asking");
-  assert.ok(i >= 0, labels.join(" | "));
-  assert.ok(["Prompt suggestions", "Offer to clear context when approving a plan"].includes(labels[i + 1]), "the next switch follows straight on: " + labels[i + 1]);
+  assert.equal(labels.includes("Refuse instead of asking"), false, labels.join(" | "));
+  assert.equal(await p.$("#cdSetDeny"), null);
   assert.equal(await p.$("#cdSetBypass"), null);
   const text = await p.textContent(".cd-settings");
   assert.doesNotMatch(text, /bypass/i);
   assert.match(text, /Show files commands change[\s\S]*in Auto and in Plan\. Off, they are not shown\./);
-  // No empty row between them: the two labels are neighbours in the page.
-  // (2026-12-09: the "Reading from network drives" choice, a new Permissions setting, sits right under it.)
-  assert.ok(["cdSetSuggest", "cdSetPlanClear", "cdSetNetReads"].includes(await p.$eval("#cdSetDeny", (el) => el.closest("label").nextElementSibling.querySelector("input, select").id)));
-  // The chat under it has its mode dropdown, Auto (2026-12-11: Manual is gone).
+  // No empty row: the next switch follows the Permissions line straight on.
+  assert.equal(await p.$eval("#cdSetPermsMoved", (el) => el.nextElementSibling.querySelector("input, select").id), "cdSetPlanClear");
+  // The chat under it has its mode dropdown, Auto (the default of Manual, Plan and Auto, the owner 2026-12-15).
   await p.keyboard.press("Escape");
   await p.waitForSelector(".cd-settings", { state: "detached" });
   assert.match(await p.textContent("#cdPlanSw"), /Auto/);
@@ -151,7 +151,7 @@ test("LO5 browser: a message from a local chat carries no bypass flag, whatever 
   await p.fill("#cdIn", "hello"); await p.press("#cdIn", "Enter");
   await p.waitForFunction(() => window.__turns.length === 1, null, { timeout: 15000 });
   const t = await p.evaluate(() => window.__turns[0]);
-  assert.equal(t.mode, "default");
+  assert.equal(t.mode, "auto"); // (a new chat starts in Auto, the owner 2026-12-15; never bypassPermissions)
   assert.equal("allowBypass" in t, false);
   assert.deepEqual(st.errors, []);
 }));

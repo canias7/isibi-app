@@ -178,7 +178,7 @@ test("LF8 + LF1 in the page: the trust dialog lists the folder's grants; a folde
   } finally { await browser.close(); }
 });
 
-test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the pill says Auto (Manual is gone, 2026-12-11) and the turn goes in the default mode, in Recents after its first message, no cloud-only requests", skip, async () => {
+test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the pill says Auto and the turn goes in Auto (the default of Manual, Plan and Auto, the owner 2026-12-15), in Recents after its first message, no cloud-only requests", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);
@@ -193,12 +193,12 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
     for (const sel of ["#cdEnv", "#cdChanges", "#cdAddRepo", "#cdEnvSel", ".cd-pick-env", ".cd-bb", ".cd-branch"]) assert.equal(await p.$(sel), null, sel);
     assert.equal(await p.$(".cd-head .cd-repo-bar"), null);
     // (Since 2026-12-03 a local chat has the full mode menu, Manual first: local-like-local-1203.test.mjs.)
-    assert.equal(await p.locator("#cdMode").count(), 0, "no four-mode menu (2026-12-04)"); assert.match(await p.textContent("#cdPlanSw span"), /Auto/); // (Manual is gone: the "Auto ▾" button, owner 2026-12-11)
+    assert.equal(await p.locator("#cdMode").count(), 0, "no four-mode menu (2026-12-04)"); assert.match(await p.textContent("#cdPlanSw span"), /Auto/); // (the "Auto ▾" button: Auto is the default, owner 2026-12-15)
     await shot(p, "3-new-local-chat");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
     await p.waitForSelector('.gf-item[data-chat="local-shop1"]', { timeout: 5000 });
     assert.match(await p.textContent('.gf-item[data-chat="local-shop1"]'), /list the files/i);
-    assert.deepEqual((await calls(p)).find((c) => c[2] === "/turn").slice(0, 4), ["call", "POST", "/turn", "default"]);
+    assert.deepEqual((await calls(p)).find((c) => c[2] === "/turn").slice(0, 4), ["call", "POST", "/turn", "auto"]);
     await shot(p, "4-in-recents");
     await new Promise((r) => setTimeout(r, 600));
     assert.deepEqual(api.filter((x) => CLOUD_ONLY.test(x[1]) && x[1].includes("local-shop1")), [], "no cloud-only request for a local chat");

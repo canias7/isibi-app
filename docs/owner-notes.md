@@ -48,6 +48,12 @@ Built from your decisions on the mockup. On the branch `helper-perms-1215`; not 
 - **A scheduled task's chat** now opens in the task's own mode (a Manual task, or an old one saved as Bypass, in Manual),
   not in Auto like a new chat.
 - Your old Tools page choices are kept as the Manual list; the Auto list starts from them (Never stays Never).
+- **If your old Bash row was "Always allow"**: every ordinary command row starts on Always allow, in both lists, except
+  "mkdir, cp, mv" in the Manual list, which starts on Ask (a copy or move can overwrite a file). So in Manual, cp, mv and
+  mkdir ask until you set that row to Always allow. chown, chgrp, dd and the other risky commands are risky rows now: Ask in
+  Manual and Never in Auto to start, whatever the old Bash row said.
+- **Scheduled tasks**: a new task made on the Schedule page starts on Auto, like a new chat; one made by Coder from a chat
+  starts on Manual unless Coder or you pick another mode on its card.
 - Tests: `coder/test/permissions-1215.test.mjs` and `coder/test/sched-mode-1215.test.mjs`, older tests updated where they
   pinned the old page or the old "Auto means Manual" names.
 

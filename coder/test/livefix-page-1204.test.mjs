@@ -257,7 +257,7 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
     await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
     assert.equal(turnBodies[0].mode, "plan");
     assert.match(await p.textContent(".cd-plan.is-live"), /Fix the cart total/);
-    assert.deepEqual(await p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent)), ["Yes, and use Auto", "No, keep planning"]);
+    assert.deepEqual(await p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent)), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]);
     await shot(p, "1a-plan-card");
 
     // KEEP PLANNING, no note: the card says Plan is still on, Coder is told so and goes on: it asks what to change.
@@ -286,7 +286,7 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
     assert.equal(existsSync(join(c.proj, "notes.txt")), false, "not written before the owner said yes");
     assert.deepEqual(modes, ["default"], "the runner was given the chat's mode, Manual, with the approval");
     assert.equal(await planOn(p), false);
-    assert.match(await p.textContent("#cdPlanSw span"), /Auto/);
+    assert.match(await p.textContent("#cdPlanSw span"), /Manual/); // ("Yes, and use Manual", Manual back, the owner 2026-12-15)
     // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
     await p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
     await shot(p, "2a-approved-manual");
@@ -345,7 +345,7 @@ test("LP2 the Plan switch stays on for its chat: after the turn ends, after leav
 
 // ── LP3: THE SCHEDULE FORM ────────────────────────────────────────────────────────────────────────────────────────────────
 const OLD_TASK = { name: "nightly-tests", description: "Run the tests", prompt: "Run npm test and fix what fails.", folder: FOLDER, schedule: { kind: "daily", time: "09:00" }, mode: "acceptEdits", model: "", enabled: true, history: [], nextRunAt: Date.now() + 3600000, file: "/Users/ana/.coder/scheduled-tasks/nightly-tests/SKILL.md" };
-test("LP3 the schedule form offers Manual or Plan (not five modes), says what a run nobody watches does and where to change what asks, and has an effort picker that is saved with the task; a task saved with another mode keeps it", skip, () => withBrowser(async (browser) => {
+test("LP3 the schedule form offers Manual, Plan or Auto (not five modes; the owner 2026-12-15), says what a run nobody watches does and where to change what asks, and has an effort picker that is saved with the task; a task saved with another mode keeps it", skip, () => withBrowser(async (browser) => {
   const R = stubRunner();
   const { p, errors, sched } = await site(browser, { runner: R.handler, tasks: [OLD_TASK], scale: SCALE });
   await first(p);
@@ -354,11 +354,15 @@ test("LP3 the schedule form offers Manual or Plan (not five modes), says what a 
   await p.click("#cdLscNew");
   await p.waitForSelector("#cdLscMode");
   const opts = (sel) => p.$$eval(sel + " option", (els) => els.map((e) => e.textContent));
-  assert.deepEqual(await opts("#cdLscMode"), ["Auto", "Plan"], "a local chat's two modes (Manual is not a name any more, 2026-12-13), no Accept edits or Bypass permissions");
+  assert.deepEqual(await opts("#cdLscMode"), ["Manual", "Plan", "Auto"], "a local chat's three modes (Manual back, the owner 2026-12-15), no Accept edits or Bypass permissions");
   assert.deepEqual(await opts("#cdLscEffort"), ["Low effort", "Medium effort", "High effort", "Extra high effort"], "the efforts a chat has under its box");
+  // (A new task starts in Auto, like a new chat, the owner 2026-12-15; Manual says what a run nobody watches does.)
+  assert.equal(await p.inputValue("#cdLscMode"), "auto");
+  assert.match(await p.textContent("#cdLscModeHint"), /Auto: Coder works on its own, following the Auto list on your Permissions page; the safety checker stops risky actions\. A row set to Ask still waits for you: not answered in 5 minutes, the run stops and History says “Needs your answer”/);
+  await p.selectOption("#cdLscMode", "default");
   const hint = await p.textContent("#cdLscModeHint");
   assert.match(hint, /A card not answered in 5 minutes stops the run, and History says “Needs your answer”/);
-  assert.match(hint, /set the tools it needs to Always allow on the Permissions page \(Settings, then Permissions\)/);
+  assert.match(hint, /pick Auto, or set what it needs to Always allow \(Settings, then Permissions\)/);
   await p.fill("#cdLscName", "morning-check"); await p.fill("#cdLscDesc", "Look at the build"); await p.fill("#cdLscPrompt", "Check the build and say what failed.");
   await p.selectOption("#cdLscFolder", FOLDER);
   await p.selectOption("#cdLscEffort", "high");
@@ -372,11 +376,11 @@ test("LP3 the schedule form offers Manual or Plan (not five modes), says what a 
   const made = sched.find((x) => x[0] === "create")[1];
   assert.deepEqual([made.name, made.mode, made.effort, made.model], ["morning-check", "default", "high", ""]);
   await p.waitForFunction(() => /High effort/.test((document.querySelector(".cd-sc-right") || {}).textContent || ""));
-  assert.match(await p.textContent(".cd-sc-right"), /Auto · Default · Grok 4\.7 · High effort/);
+  assert.match(await p.textContent(".cd-sc-right"), /Manual · Default · Grok 4\.7 · High effort/);
   // A task saved earlier in Accept edits: the form shows it as saved earlier, and saving keeps it.
   await p.click('[data-lsc-pick="nightly-tests"]'); await p.click("[data-lsc-edit]");
   await p.waitForSelector("#cdLscMode");
-  assert.deepEqual(await opts("#cdLscMode"), ["Auto", "Plan", "Accept edits (saved earlier)"]);
+  assert.deepEqual(await opts("#cdLscMode"), ["Manual", "Plan", "Auto", "Accept edits (saved earlier)"]);
   assert.equal(await p.inputValue("#cdLscMode"), "acceptEdits");
   assert.match(await p.textContent("#cdLscModeHint"), /Accept edits was saved with this task earlier and its runs still use it/);
   await shot(p, "3b-schedule-form-old-task", ".cd-sc-form");
@@ -447,7 +451,7 @@ test("LP4 a scheduled run does not take the screen: you stay on the Schedule pag
   assert.equal(await p.evaluate(() => window.CoderView._state.project.id), "local-shop1", "still where the owner was");
   // Opened from the sidebar, the run's chat shows what it did.
   await openChat(p, "local-run1", "All done here.");
-  assert.match(await p.textContent("#cdPlanSw span"), /Auto/);
+  assert.match(await p.textContent("#cdPlanSw span"), /Manual/); // (a Manual task's chat opens in Manual, 2026-12-15)
   // A Plan task's chat is in Plan, and its switch can leave it; an older task's Accept edits still goes as saved.
   await fire(p, { ...RUN1, id: "r2", mode: "plan", effort: "" });
   assert.ok(await waitFor(() => R.turns.some((x) => x.chat === "local-run2")));
@@ -587,9 +591,11 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
   await p.waitForSelector(".cd-tools .cd-tl-row");
   const tools = await p.textContent(".cd-tools");
-  assert.match(tools, /Each tool does what this page says\./);
-  assert.match(tools, /Your Permission rules come first/);
-  assert.doesNotMatch(tools, /In Auto|repository/);
+  // (The Permissions page of 2026-12-15, the owner: a Manual|Auto control picks the list being edited, and each list says
+  // what its choices do. The old "Each tool does what this page says" box went with it.)
+  assert.match(tools, /Only picks which list you’re editing\. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves\./);
+  assert.match(tools, /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\. Never: Coder can’t use it\./);
+  assert.doesNotMatch(tools, /repository/);
   assert.doesNotMatch(tools, /SendUserFile|your phone/);
   assert.match(tools, /PushNotification!?.*Send you a notification/);
   await shot(p, "6a-tools-page");

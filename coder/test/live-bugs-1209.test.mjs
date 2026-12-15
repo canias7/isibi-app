@@ -209,7 +209,7 @@ function computer() {
 const planFile = (req) => (/create your plan at (\S+) using the write tool/.exec(JSON.stringify(req.messages).replace(/\\\\/g, "\\")) || [])[1] || "";
 const PLAN = "# Fix the cart total\n\n1. Add, do not subtract, in cart.js\n2. Run the tests\n";
 /** The real local runner with a scripted model that writes its plan and asks for approval; later steps say `after`. */
-async function planChat(browser, { prefs = {}, files = null, after = ["Implementing the plan now."], noPlan = false, scale = 0 } = {}) {
+async function planChat(browser, { prefs = {}, files = null, after = ["Implementing the plan now."], noPlan = false, scale = 0, manual = false } = {}) {
   const c = computer();
   if (files) for (const [f, t] of Object.entries(files)) { mkdirSync(dirname(join(c.top, f)), { recursive: true }); writeFileSync(join(c.top, f), t); }
   const seen = [];
@@ -237,6 +237,8 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
   };
   const s = await site(browser, { runner, scale: scale || 1, prefs });
   await first(s.p);
+  // (manual: the chat is put in Manual first, 2026-12-15: a chat starts in Auto, where an edit does not ask.)
+  if (manual) { await s.p.evaluate(() => { document.querySelector('#cdPlanSw').click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="default"]'); if (r) r.click(); }); await s.p.waitForFunction(() => document.querySelector('#cdPlanSw').dataset.cur === 'default'); }
   if (!noPlan) await s.p.evaluate(() => { const b = document.querySelector('#cdPlanSw'); const w = b.dataset.cur === 'plan' ? 'default' : 'plan'; b.click(); const r = document.querySelector('[data-mdd="cdPlanSw"][data-sw="' + w + '"]'); if (r) r.click(); });
   await send(s.p, noPlan ? "Fix the cart total" : "Plan the fix for the cart total");
   if (!noPlan) await s.p.waitForSelector(".cd-plan.is-live", { timeout: 60000 });
@@ -250,14 +252,14 @@ const EDIT = () => callTool("edit", { file_path: "cart.js", old_string: "a - b",
 // (A slow first step after the approval, as a real model's is: the page's mode word reaches the runner before the edit.)
 const SLOW_READ = async () => { await sleep(1500); return READ(); };
 
-test("L1 (2026-12-11, Manual gone) \"Yes, and use Auto\": the switch shows Auto and the plan's edit follows the Tools page (Ask: a card)", skip, async () => {
+test("L1 (Manual back, 2026-12-15) \"Yes, and use Manual\": the switch shows Manual and the plan's edit follows the Permissions page's Manual list (Ask: a card)", skip, async () => {
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { after: [SLOW_READ, EDIT, "Implementing the plan now."] });
     try {
-      assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "No, keep planning"]);
+      assert.deepEqual(await choices(t.p), ["Yes, and use Auto", "Yes, and use Manual", "No, keep planning"]);
       await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]");
       await t.p.waitForSelector(".cd-perm.is-live:not(.cd-plan)", { timeout: 60000 });
-      assert.match(await modeShown(t.p), /Auto/);
+      assert.match(await modeShown(t.p), /Manual/);
       assert.match(await t.p.textContent(".cd-perm.is-live:not(.cd-plan)"), /Do you want to make this edit/);
       await t.p.click(".cd-perm.is-live:not(.cd-plan) [data-perm-choice=yes]");
       await t.p.waitForFunction(() => document.body.textContent.includes("Implementing the plan now."), null, { timeout: 60000 });
@@ -272,7 +274,7 @@ test("L1 (2026-12-11, Manual gone) \"Yes, and use Auto\": the switch shows Auto 
 
 test("L2 an edit waiting for its card: only the card, no \"waiting for you\" row, no \"Edited\" line; after Yes one Edited row", skip, async () => {
   await withBrowser(async (browser) => {
-    const t = await planChat(browser, { noPlan: true, scale: SHOT ? 2 : 1, after: [READ, EDIT, "Fixed the total."] });
+    const t = await planChat(browser, { noPlan: true, manual: true, scale: SHOT ? 2 : 1, after: [READ, EDIT, "Fixed the total."] });
     try {
       await t.p.waitForSelector(".cd-perm.is-live:not(.cd-plan)", { timeout: 60000 });
       await sleep(600);

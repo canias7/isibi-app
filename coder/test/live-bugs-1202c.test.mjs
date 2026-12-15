@@ -20,6 +20,9 @@ function fakeBucket() {
   return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : String(v)); }, async delete(k) { m.delete(k); },
     async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
+// (2026-12-15: the chat runs in Manual, and the commands that should ask change a file: echo, sleep and [ only look, and
+// Manual lets those run unasked, like Auto. A plain "Any other command" asks in Manual, so the card these tests wait on
+// still comes.)
 /** Coder's Worker with the real machine service (a chat with no repository) and a stand-in Grok. */
 async function rig(opts = {}) {
   const R = await import("../src/coder-routes.mjs");
@@ -35,7 +38,7 @@ async function rig(opts = {}) {
   const env = { CODER_ON: "on", CODER_USERS: "me@x.y", GITHUB_APP_CLIENT_ID: "Iv1.abc", GITHUB_APP_CLIENT_SECRET: "shh", GITHUB_APP_SLUG: "gofarther-coder", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUBLIC_URL: "https://coder.gofarther.dev", CODER_BUCKET: r.bucket };
   await saveConnection(env, r.bucket, uid, { access: "ghu_user" }, "ana");
   r.key = (f) => "coder/" + uid + "/" + id + "/" + f;
-  await r.bucket.put(r.key("meta.json"), JSON.stringify(R.noRepoChatMeta(id, { mode: "auto" })));
+  await r.bucket.put(r.key("meta.json"), JSON.stringify(R.noRepoChatMeta(id, { mode: opts.mode || "default" })));
   const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: uid, email: "me@x.y" }),
     container: () => ({ fetch: async (req) => { const u = new URL(req.url); const body = req.method === "POST" ? await req.clone().text() : undefined; if (req.method === "POST") r.toMachine.push({ p: u.pathname, body: JSON.parse(body || "null") }); if (r.slow && r.slow[u.pathname]) await sleep(r.slow[u.pathname]); return fetch(base + u.pathname + u.search, { method: req.method, headers: req.headers, body }); } }) };
   r.go = async (p, init = {}) => { const res = await R.handleCoder(new Request("https://gofarther.dev/api/coder/projects/" + id + p, { ...init, headers: { "content-type": "application/json" } }), env, {}, deps); return { status: res.status, data: await res.json().catch(() => null) }; };
@@ -77,7 +80,7 @@ test("LB2c-B2b a message sent while a background wake turn really starts is read
   // 1.5 second wait. On a slow machine it either had not ended by then, or ended while the turn was still going, and Coder was
   // then told inside the turn, so nothing was left to tell. 2026-12-05.)
   const go = join(await mkdtemp(join(tmpdir(), "lb2c-go-")), "go");
-  r.steps = [say("", [call("bash", { command: "until [ -f " + go + " ]; do sleep 0.05; done; echo hi", run_in_background: true }, "b1")]), say("Started."), say("It ended."), say("Hello back.")];
+  r.steps = [say("", [call("bash", { command: "until [ -f " + go + " ]; do sleep 0.05; done; touch " + go + "-seen; echo hi", run_in_background: true }, "b1")]), say("Started."), say("It ended."), say("Hello back.")];
   try {
     await r.post("/message", { text: "start it", mid: "m-aaaaaaaa1" });
     const st = await r.until((s) => s.events.some((e) => e.type === "permission"));
@@ -105,7 +108,7 @@ test("LB2c-B2c the Worker drains the line after any start that did not happen, b
 
 test("LB2c-B1 Ctrl+Enter (send now) while a permission card waits on the running job: the job stops, the card says so, and the queued message goes out at once", async () => {
   const r = await rig();
-  r.steps = [say("", [call("bash", { command: "echo one" }, "b1")]), say("Got your note.")];
+  r.steps = [say("", [call("bash", { command: "touch one" }, "b1")]), say("Got your note.")];
   try {
     await r.post("/message", { text: "run it", mid: "m-aaaaaaaa1" });
     await r.until((s) => s.events.some((e) => e.type === "permission"));
@@ -124,7 +127,7 @@ test("LB2c-B1 Ctrl+Enter (send now) while a permission card waits on the running
 
 test("LB2c-B1b Ctrl+Enter after the job paused on its permission card (not saved yet): the message closes the card and goes out once, never held for the card", async () => {
   const r = await rig({ parkMs: 300 });
-  r.steps = [say("", [call("bash", { command: "echo one" }, "b1")]), say("Got your note.")];
+  r.steps = [say("", [call("bash", { command: "touch one" }, "b1")]), say("Got your note.")];
   try {
     await r.post("/message", { text: "run it", mid: "m-aaaaaaaa1" });
     await sleep(120);
@@ -140,7 +143,7 @@ test("LB2c-B1b Ctrl+Enter after the job paused on its permission card (not saved
     assert.equal(r.meta().parked, null);
     assert.deepEqual(r.json("queue.json", []), []);
     // And with the chat already saved as waiting on the card: Ctrl+Enter sends what waits too.
-    r.steps = [say("", [call("bash", { command: "echo two" }, "b2")]), say("ok")];
+    r.steps = [say("", [call("bash", { command: "touch two" }, "b2")]), say("ok")];
     r.n = 0;
     await r.post("/message", { text: "run two", mid: "m-cccccccc3" });
     await sleep(120);

@@ -29,20 +29,22 @@ test("NCP2 picker: one card with Search repositories and thin rows; not connecte
   assert.match(CSS, /\.cd-nl-pfold svg \{[^}]*width: 34px/);
 });
 
-test("NCP3 mode: a dropdown with only Plan and Auto, no Manual", () => {
+test("NCP3 mode: a dropdown with Manual, Plan and Auto (Manual back, the owner 2026-12-15)", () => {
   const h = fn("localSwitchHTML");
   assert.match(h, /aria-haspopup="menu"/);
   assert.match(JS, /\['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'\]/);
-  assert.match(JS, /\['default', 'Auto', 'Works on its own, following your Permissions page'\]/);
+  // (Manual is back, the owner 2026-12-15: the menu offers Manual, Plan and Auto.)
+  assert.match(JS, /\['default', 'Manual', 'Asks before each action your Permissions page sets to Ask'\]/);
+  assert.match(JS, /\['auto', 'Auto', 'Works on its own; the safety checker stops risky/);
   assert.match(CSS, /\.cd-mdd \{[^}]*bottom: calc\(100% \+ 6px\)/);
-  assert.doesNotMatch(JS, /LOCAL_PLAN_TIP = 'Manual/);
+  assert.match(JS, /LOCAL_PLAN_TIP = 'Manual: Coder asks before each action/);
 });
 
-test("NCP4 Auto is sent as the Tools-page mode; old Manual / Auto chats open as Auto; the key toggles Plan and Auto", () => {
-  assert.match(fn("localChatMode"), /if \(m === 'auto'\) m = 'default';/);
-  assert.match(fn("nextLocalMode"), /cur === 'plan' \? 'default' : 'plan'/);
-  assert.match(JS, /await setChatMode\(plan \? 'plan' : 'default'\);/);
-  assert.match(JS, /localSwitchHTML\('cdNlPlan', plan \? 'plan' : 'default', 'Manual', LOCAL_PLAN_TIP\)/);
+test("NCP4 Manual, Plan and Auto (the owner 2026-12-15): an old Accept edits chat opens as Manual; the key goes Manual, Plan, Auto; the new-chat screen sends its picked mode", () => {
+  assert.match(fn("localChatMode"), /if \(m === 'acceptEdits'\) m = 'default';/);
+  assert.match(fn("nextLocalMode"), /cur === 'default' \? 'plan' : cur === 'plan' && !S\.autoOff \? 'auto' : 'default'/);
+  assert.match(JS, /await setChatMode\(plan \? 'plan' : nlMode\);/);
+  assert.match(JS, /localSwitchHTML\('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP\)/);
 });
 
 test("NCP5 one model and effort button opens a Model / Effort menu; no old selects", () => {
