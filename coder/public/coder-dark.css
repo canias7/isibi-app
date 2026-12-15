@@ -368,6 +368,17 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cx-pill { border: 1px solid #57554f; color: #a1a09e }
 .cx-ok { color: #ecebeb }
 .cx-group-h { color: #83827e; border-bottom: 1px solid #4d4b46 }
+.cx-chip { border: 1px solid #4d4b46; background: #252525; color: #c2c1be }
+.cx-chip span { color: #83827e }
+.cx-chip:hover { background: #2f2e2c }
+.cx-chip.on { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
+.cx-chip.on span { color: #8c8573 }
+.cx-gn { color: #85827a }
+.cx-nparts { border: 1px solid #57554f; color: #a1a09e }
+.cx-card-open { background: #2f2e2c }
+.cx-partbox { border-bottom: 1px solid #4d4b46; background: #2b2a28 }
+.cx-part input { accent-color: #ecebeb }
+.cx-part-got { color: #83827e }
 .cx-empty { color: #83827e }
 .cx-backb { color: #ecebeb }
 .cx-url { color: #83827e }
@@ -1729,6 +1740,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 .pgx-sw span::after { background: #252525 }
 .pgx-sw input:checked + span { background: #e3e1df }
 /* The hand-made dark rules, last. */
+/* coder.css */
+.cx-badge.cx-logo { background: #ecebe8; border-color: #4a4743; }
 /* coder.css */
 #gfApp .cd-sg { background: #262624; border-color: #3a3936; }
 #gfApp .cd-sg-btn { background: #2f2e2b; border-color: #45433f; color: #eeece6; }

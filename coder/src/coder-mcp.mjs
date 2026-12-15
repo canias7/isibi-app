@@ -13,6 +13,7 @@
 // Its sign-in is OAuth 2.1 with PKCE, the server found from the MCP server's protected-resource metadata (RFC 9728), and
 // Coder registered as a client on the fly (RFC 7591).
 import { seal, unseal } from "./coder-github.mjs";
+import { CATALOG, CATALOG_NOT_YET } from "./coder-catalog.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootsResult, rootPaths, checkElicitRequest } from "../container/coder-elicit.mjs";
@@ -117,25 +118,12 @@ export async function setPerms(bucket, uid, id, { tool = "", group = "", perm })
 
 /**
  * CONNECTORS TO PICK FROM (the Discover tab): well-known MCP servers that sign in on their own (OAuth with the client
- * registered on the fly) over Streamable HTTP. Adding one is the same as typing its address.
+ * registered on the fly) over Streamable HTTP, one card per company. Adding one is the same as typing its address. The list
+ * is its own module since 2026-12-15 (283 servers, 256 companies): src/coder-catalog.mjs.
  */
-export const CATALOG = Object.freeze([
-  // The owner's list (2026-11-11), each address tried live that day: it asks to sign in and lets apps register on the fly.
-  { group: "Databases", name: "Neon", url: "https://mcp.neon.tech/mcp", about: "Manage Neon Postgres projects, branches and queries." },
-  { group: "Databases", name: "Supabase", url: "https://mcp.supabase.com/mcp", about: "Manage Supabase projects: run SQL, change tables, read logs and deploy edge functions." },
-  { group: "Hosting", name: "Cloudflare", url: "https://bindings.mcp.cloudflare.com/mcp", about: "Workers, KV, R2 and D1 in your Cloudflare account." },
-  { group: "Hosting", name: "Cloudflare Logs", url: "https://observability.mcp.cloudflare.com/mcp", about: "Your Cloudflare Workers' logs and analytics, for debugging." },
-  { group: "Hosting", name: "Railway", url: "https://mcp.railway.com", about: "Railway projects, services, deployments and variables." },
-  { group: "Email", name: "Resend", url: "https://mcp.resend.com/mcp", about: "Send email and manage domains, audiences and broadcasts in Resend." },
-  { group: "Monitoring and debugging", name: "Sentry", url: "https://mcp.sentry.dev/mcp", about: "Look into errors, issues and releases in Sentry." },
-  { group: "Project management", name: "Linear", url: "https://mcp.linear.app/mcp", about: "Find, create and update issues, projects and comments in Linear." },
-  { group: "Project management", name: "Notion", url: "https://mcp.notion.com/mcp", about: "Search, read and edit pages and databases in your Notion workspace." },
-  { group: "Security", name: "Vanta", url: "https://mcp.vanta.com/mcp", about: "Vanta's compliance tests, controls, vendors and documents." },
-  { group: "Finance", name: "Robinhood", url: "https://agent.robinhood.com/mcp/trading", askWrites: true, about: "Your Robinhood agentic account: positions, quotes and trades (trades ask you first)." },
-  { group: "Payments", name: "Stripe", url: "https://mcp.stripe.com", about: "Work with customers, payments, products and invoices in Stripe." },
-  { group: "Authentication", name: "Clerk", url: "https://mcp.clerk.com/mcp", about: "Clerk users, organizations and sign-in settings." },
-  { group: "Docs", name: "Cloudflare Docs", url: "https://docs.mcp.cloudflare.com/mcp", about: "Search Cloudflare's documentation (no sign-in)." },
-]);
+export { CATALOG };
+/** The catalog entry for a connector's address (the same server written two ways counts), or null. */
+export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null : null);
 /**
  * ON THE OWNER'S LIST BUT NOT CONNECTABLE YET (tried 2026-11-11): Postmark, Aikido and Redis have no official hosted MCP
  * server. (MongoDB signs in with Go Farther's client document; Render's server takes an API key.)
@@ -147,6 +135,8 @@ export const CATALOG_LATER = Object.freeze([
   { group: "Email", name: "Postmark", why: "no official hosted server yet" },
   { group: "Security", name: "Aikido", why: "no official hosted server yet" },
   { group: "Databases", name: "Redis", why: "no official hosted server yet" },
+  // (2026-12-15: the owner's 282 whose sign-in refused to register Go Farther: src/coder-catalog.mjs CATALOG_NOT_YET.)
+  ...CATALOG_NOT_YET,
 ]);
 /**
  * CLAUDE CODE'S SUGGESTED CONNECTORS, FOR A QUERY: the connectors that match what the owner wants, from the full catalog
@@ -161,20 +151,22 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
   const stem = (w) => w.replace(/(ies|es|s)$/, "");
   const score = (name, text) => {
     const n = String(name || "").toLowerCase(), t = String(text || "").toLowerCase();
-    return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : n.includes(w) ? 5 : 0) + (t.includes(stem(w)) ? 1 : 0), 0);
+    return words.reduce((sum, w) => sum + (n.split(/[^a-z0-9]+/).includes(w) || n === w ? 10 : n.includes(w) ? 5 : 0) + (t.includes(stem(w)) ? 1 : 0), 0) + (n.split(/[^a-z0-9]+/).filter(Boolean).slice(0, words.length).join(" ") === words.join(" ") ? 5 : 0);
   };
   const nameHit = (name) => words.some((w) => String(name || "").toLowerCase().includes(w));
   const aboutOfName = (c) => { const k = catalog.find((x) => x.url === c.url || x.name === c.name); return k ? k.group + " " + k.about : ""; };
   const ranked = (rows) => rows.map(([s, x]) => [s, x]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
   // (A name named wins: with "Linear" in the query, only connectors called Linear, not every one whose blurb says "issues".)
-  const anyName = owned.some((c) => nameHit(c.name)) || catalog.some((k) => nameHit(k.name));
+  const anyName = owned.some((c) => nameHit(c.name)) || catalog.some((k) => nameHit(k.name) || (k.company && nameHit(k.company)));
   const keep = (name, sc) => (anyName ? nameHit(name) : sc > 0);
   const ownedHit = ranked(owned.map((c) => [keep(c.name, 1) ? score(c.name, aboutOfName(c)) : 0, c]));
   const have = new Set(owned.flatMap((c) => [c.url, c.name].filter(Boolean)));
-  const catHit = ranked(catalog.filter((k) => !have.has(k.url) && !have.has(k.name)).map((k) => [keep(k.name, 1) ? score(k.name, k.group + " " + k.about) : 0, k]));
-  return { owned: ownedHit.map((c) => c.id), catalog: catHit.slice(0, 5).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group })), generic: false };
+  const catHit = ranked(catalog.filter((k) => !have.has(k.url) && !have.has(k.name)).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, k.group + " " + k.about) + (k.main ? 1 : 0) : 0, k]));
+  // (One per company, its best match: "cloudflare" offers Cloudflare, not its fifteen parts; "cloudflare logs" its Logs. 2026-12-15.)
+  const seenCo = new Set(), oneEach = catHit.filter((k) => { const co = k.company || k.name; if (seenCo.has(co)) return false; seenCo.add(co); return true; });
+  return { owned: ownedHit.map((c) => c.id), catalog: oneEach.slice(0, 5).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group, ...(k.logo ? { logo: k.logo } : {}) })), generic: false };
 }
-const aboutOf = (url) => { const k = CATALOG.find((x) => x.url === url); return k ? k.about : ""; };
+const aboutOf = (url) => { const k = catalogEntryOf(url); return k ? k.about : ""; };
 
 /**
  * TOOL CHANGES (Claude's custom connector warning: "Monitor changes in tool behavior: Server developers may update tool
@@ -206,7 +198,8 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
 
 /** What the page is shown of a connector: never its sign-in. */
 export function connectorOut(c) {
-  return { id: c.id, name: c.name, url: c.url, about: c.about || aboutOf(c.url), custom: !aboutOf(c.url), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  const k = catalogEntryOf(c.url);
+  return { id: c.id, name: c.name, url: c.url, about: c.about || (k ? k.about : ""), custom: !k, ...(k && k.logo ? { logo: k.logo } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -1228,6 +1221,10 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     c = { id: "c" + rand(9).replace(/[^A-Za-z0-9]/g, "x").toLowerCase(), name: cleanName(name, clean), url: clean, auth: "none", tools: [], status: "auth", at: now };
     list.push(c);
   }
+  // (A server that lists its tools with no sign-in, the catalog's worksBeforeSignIn: it connects at once, and when a tool call
+  // later gets a 401 it is marked "Needs sign-in". Its Sign in then has to open the sign-in, though the list still works
+  // without one. 2026-12-15.)
+  const wantsSignIn = !!id && c.status === "auth" && c.auth !== "key";
   const cid = String(clientId || "").trim();
   if (cid) {
     if (!/^[\x21-\x7e]{1,300}$/.test(cid) || String(clientSecret || "").length > 1000) throw new Error("that Client ID or secret doesn't look right");
@@ -1252,6 +1249,11 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     }
     c.status = "ok"; c.error = "";
     await writeConnectors(bucket, uid, list);
+    if (wantsSignIn && !token && !k && !later) {
+      let signIn = "";
+      try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: "", nonce, fetchFn, now }); } catch { signIn = ""; }
+      if (signIn) return { connector: c, signIn };
+    }
     return { connector: c };
   } catch (e) {
     // (A connector that signs in with a key, Render's, never opens a sign-in: a new key is asked for instead.)

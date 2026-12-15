@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Discover has the new connectors, one card per company, with logos
+
+You said "add the 282, make sure they have their logos" and that Cloudflare should be one connector, not three. Discover
+(Plugins, Connectors) now lists every server from the list, by company:
+
+- **One card per company.** Cloudflare is one card. Its main part is Cloudflare's server for the whole Cloudflare API
+  (workers, DNS, storage, zones, security and more), which is ticked when you press Connect; the other 15 Cloudflare
+  servers (Logs, Builds, Radar, Docs …) are there to tick too. Cloudinary, Vanta (US, EU, Australia), Amplitude (US, EU),
+  Plaid, Parallel and Pipeboard's ad servers work the same way. Each part you tick is its own connector with its own sign-in.
+- **Logos for nearly all.** 111 companies use Simple Icons' logo, 144 their own site icon (saved once into the app, never
+  loaded from their sites). Only Leonardo.Ai shows a letter: its site blocks downloads. All logos together are about 590 KB.
+  Your added connectors also show the logo when their address is a catalog one.
+- **Search and groups.** A search box (name, group, what it does) and group buttons with counts.
+- **Before adding, each server was tried again** with Coder's own sign-in code. All 283 still asked to sign in, but 33
+  refused to register Go Farther as an app: 24 only accept apps that sign in on the computer itself (Square, Intercom,
+  Dropbox, Plane, Buffer, CircleCI …), and 9 let no new app register (Figma, Salesforce, Gong, ZoomInfo, Salesloft, Sprout
+  Social, PitchBook, LSEG, Harness). They show under "Coming later" with the reason, so 250 servers from 222 companies can
+  be connected now.
+- **A server that lists its tools before sign-in** (Convex, Clerk, Context7 and a few more) connects at once; when one of
+  its tools needs a sign-in, it shows "Needs sign-in", and Sign in now opens the sign-in (before, it would never have).
+
+The list is in `coder/src/coder-catalog.mjs`. Tests: `coder/test/catalog-1215.test.mjs`.
+
 ## 2026-12-15: Connector fixes (six of the gaps, plus pictures)
 
 Six connector fixes you approved, each matching how Claude Code does it. Built and tested here; not deployed yet.
