@@ -15,6 +15,7 @@ its "Download for Mac / Windows" buttons inside the app.
 | `offline.html` | The page shown when there is no internet |
 | `route.js` | Gloopy's browser through this computer (2026-11-11): the link to Gloopy's computer, each connection opened from here, never to a private or VPN address |
 | `updater.js` | Automatic updates (2026-12-03): checks GitHub Releases on launch, every four hours and from "Check for Updates…"; downloads when the page's "Download update" is clicked, then restarts |
+| `whats-new.js`, `release-notes/` | What's new after an update (2026-12-15): one notes file per version (`release-notes/<version>.md`, lines starting `Fixed:` or `New:`), bundled into the app; the page's card shows them once after the app's own version went up (never for the agent's over-the-air updates), and "See all updates" and `/changelog` list them all. Publishing stops if the version's file is missing (`node whats-new.js --check <version>`) |
 | `build/entitlements.mac.plist` | What a signed Mac app may do (JIT for Electron, the microphone for dictation) |
 | `preload.js` | What the page may ask of the app: only the link's start, stop, nudge and status (for gofarther.dev's own pages) |
 | `build/icon.png` | The GF icon (the Mac and Windows icons are made from it) |

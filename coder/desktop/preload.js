@@ -39,6 +39,13 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     install: () => ipcRenderer.invoke("update:install"),
     onStatus: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, s) => fn(JSON.parse(JSON.stringify(s))); ipcRenderer.on("update:status", h); return () => ipcRenderer.removeListener("update:status", h); },
   },
+  // WHAT'S NEW AFTER AN UPDATE (2026-12-15; whats-new.js): pending() is { version, fixed, new } once after the app's version
+  // went up (else null); shown() saves it as seen; all() is { version, versions: [{ version, fixed, new }] }, newest first.
+  whatsNew: {
+    pending: () => ipcRenderer.invoke("news:pending"),
+    shown: () => ipcRenderer.invoke("news:shown"),
+    all: () => ipcRenderer.invoke("news:all"),
+  },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
   remote: {
