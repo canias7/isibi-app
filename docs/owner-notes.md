@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Plugins now match Claude Code on five points
+
+Built the five plugin items from last night's docs check. Not merged or deployed yet (branch `helper-plugins-1215`).
+- **Our marketplace installs now:** plugins whose source is a git address (`url`) or a folder of a git repository
+  (`git-subdir`) install from your account, and pinned commits are respected. 315 of the 316 plugins in our own
+  marketplace can now be fetched (before: 55, and not at their pinned commit). The one left, Xcode, runs a command on
+  your computer, and the install says so. A git address on another site (not github.com) gets an error naming that site.
+  Before, only the first 200 plugins of a marketplace were even read; now up to 1,000 are.
+- **"Starts off" plugins:** a plugin whose maker set it to start off is installed on the computer but stays off until
+  you turn it on, and an update no longer flips your own on/off choice back.
+- **Commands and helpers in plugins:** commands in subfolders get names like `plugin:db:migrate`; a plugin's own list of
+  commands or helpers replaces the default folder (with Claude Code's "Default … folder is ignored" note); commands
+  written right inside `plugin.json` work; a folder given as a helper is refused with a note.
+- **Missing pieces:** a plugin whose required plugin is missing, off or the wrong version stays off, with Claude Code's
+  message, instead of loading half-working.
+- **Mods:** a plugin's mod file is no longer mistaken for hooks; only real hooks are read, and the mod part is ignored.
+Tested with automated tests (no paid calls, downloads faked). Not tried in the browser yet.
+
 ## 2026-12-15: No mods in Coder
 
 You said you don't like mods (plugins that change how the app itself looks and behaves), so Coder won't have them.
