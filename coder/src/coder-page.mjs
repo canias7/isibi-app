@@ -137,10 +137,13 @@ export function servePageWrapper() {
   return withPageHeaders(new Response(pageWrapperHtml(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }), { frameSelf: true });
 }
 
+export const SPLIT_PANE_PATH = "/pane";
 /** The page or one of its files, with the safety headers. */
 export async function servePage(request, env) {
   const path = new URL(request.url).pathname;
   if (path !== "/" && isAppPath(path)) return withPageHeaders(await env.ASSETS.fetch(new Request(new URL("/", request.url), request)));
+  // SPLIT VIEW'S SECOND PANE (2026-12-15): the app's page at /pane, which only gofarther.dev's own page may show in a frame.
+  if (path === SPLIT_PANE_PATH) return withPageHeaders(await env.ASSETS.fetch(new Request(new URL("/", request.url), request)), { frameSelf: true });
   let res = await env.ASSETS.fetch(request);
   if (res.status === 404) res = await env.ASSETS.fetch(new Request(new URL("/", request.url), request));
   // A module script (pdf.js for the PDF preview, public/vendor/pdfjs) must say it is JavaScript, or the browser (nosniff) refuses it.

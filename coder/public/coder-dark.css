@@ -1725,6 +1725,12 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-pl-smode-b { border: 1px solid #52504a; color: #ecebeb }
 #gfApp .cd-pl-smode-b:hover:not(:disabled), #gfApp .cd-pl-smode-b:focus-visible { background: #33322f }
 #gfApp .cd-pl-smode-b.is-on { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
+.gf-shell.gf-split > #gfSplit { border-left: 1px solid #4e4b46; background: #2b2a27 }
+#gfSplit .gf-splitframe { background: #2b2a27 }
+.gf-chatctx { background: #252525; border: 1px solid #53514c; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
+.gf-chatctx-item { color: #ecebeb }
+.gf-chatctx-item:hover, .gf-chatctx-item:focus-visible, .gf-chatctx-item[aria-expanded="true"] { background: #32302e }
+.gf-chatctx-arrow { color: #8d887f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
