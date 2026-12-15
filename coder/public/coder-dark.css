@@ -403,6 +403,7 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cx-pill-warn { color: #e3af8f; background: #2f2e2b }
 .cx-warnbox { color: #e8bca3; background: #2f2e2b; border: 1px solid #5e5b55 }
 .cx-warnbox code { background: #3a3936 }
+.cx-printed { color: #d7d5ce; background: #292926; border: 1px solid #5e5b55 }
 .cx-when { color: #ecebeb }
 .cx-switch span { background: #42413d }
 .cx-switch span::after { background: #252525; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) }

@@ -9,6 +9,31 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Connector fixes (six of the gaps, plus pictures)
+
+Six connector fixes you approved, each matching how Claude Code does it. Built and tested here; not deployed yet.
+
+- **What a connector printed:** when a program connector on your computer fails to start, Coder now keeps the last
+  part of what it printed (passwords and keys hidden) and shows it under "Not working": on the connector's Manage page
+  and in /mcp, in a "What it printed" box. Before, you only saw "it stopped".
+- **"Connected, tools didn't load":** a connector that answers but can't give its list of tools now says exactly that
+  on the Connectors page, with Reconnect (it said Running before). Coder also asks for the list again up to 3 times
+  when the problem looks temporary (server error, dropped connection), and not for sign-in errors or timeouts.
+- **Better error text:** a connector's error keeps the server's own words (not just "answered 402"), with keys hidden;
+  very long errors keep their first and last 5,000 characters. For web connectors and ones on your computer.
+- **Long tool names:** a tool whose full name is over 64 characters is now left out and named, for you and the AI,
+  with why (before, its name was cut short and could clash with another). Grok's own limit isn't written anywhere, so
+  64 stays.
+- **A connector that finishes mid-message:** its tools are added to the message that's already running, and the AI is
+  told, instead of waiting for your next message.
+- **Helpers' own connectors:** a helper (agent file) that lists its own servers can now use any kind on your
+  computer: a web address (localhost too), one that needs sign-in (it reuses your sign-in for the same address) or a
+  command. They start with the helper and close when it finishes. Before, localhost addresses were refused.
+- **Pictures from connectors:** GIF and WebP are accepted too (a GIF is shown as its first frame), and the original
+  picture is saved to a file the AI can open.
+
+Screenshots: the Connectors list, a Manage page with "What it printed", one with "tools didn't load", and /mcp.
+
 ## 2026-12-15: No mods in Coder
 
 You said you don't like mods (plugins that change how the app itself looks and behaves), so Coder won't have them.

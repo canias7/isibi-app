@@ -1,0 +1,112 @@
+// A CONNECTOR'S OWN WORDS WHEN IT FAILS (2026-12-15; the owner approved the connector fixes, "match Claude Code").
+//
+// Claude Code's MCP docs and changelog, read 2026-12-15:
+//   - "Error text longer than about 11,000 characters keeps only its first 5,000 and last 5,000 characters, with a marker
+//     between them that says how many characters were removed" (mcp.md, output limits). Coder cut connector errors to 200 or
+//     300 characters before they ever reached that rule: now they keep the same start and end.
+//   - A failed request shows the HTTP status with the server's own text, credentials redacted (changelog 2.1.219, 2.1.286),
+//     where Coder said only "got HTTP 401".
+//   - "Fixed /mcp not showing why a local (stdio) MCP server failed to start" (changelog 2.1.326): the end of what the server
+//     printed on its error output is kept, credentials hidden, and shown with the failure.
+//
+// No node: modules here: the Worker (src/coder-mcp.mjs) loads it too.
+import { scrub } from "./coder-checks.mjs";
+
+/** Claude Code's error limit: text over ERR_MAX characters keeps its first and last ERR_KEEP. */
+export const ERR_MAX = 11_000, ERR_KEEP = 5_000;
+/** The end of a command connector's error output kept (characters), and how much of a server's error body is read. */
+export const STDERR_KEEP = 8_000, BODY_READ_MAX = 64 * 1024;
+
+/** Text over ERR_MAX characters as its first and last ERR_KEEP, with how many characters were left out between them. */
+export function headTail(text, max = ERR_MAX, keep = ERR_KEEP) {
+  const t = String(text == null ? "" : text);
+  if (t.length <= max) return t;
+  return t.slice(0, keep) + "\n… [" + (t.length - 2 * keep).toLocaleString("en-US") + " characters left out] …\n" + t.slice(-keep);
+}
+
+// (Credentials as they show up in error text: a header line, a key=value pair, a JSON field, a web address with a login.)
+const CRED_WORDS = "authorization|proxy-authorization|x-api-key|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|secret|password|passwd|token|bearer|cookie|set-cookie|session[_-]?id";
+const HEADER_LINE = new RegExp("\\b(" + CRED_WORDS + ")(\\s*[:=]\\s*)(\"?)((?:(?:Bearer|Basic|Token)\\s+)?)([^\\s\"',;&]{4,})", "gi");
+// (A value that looks like a credential, not a plain word: "token: expired" stays readable.)
+const secretish = (v) => v.length >= 20 || (v.length >= 8 && /\d/.test(v) && /[A-Za-z]/.test(v));
+const JSON_FIELD = new RegExp("(\"(?:" + CRED_WORDS + ")\"\\s*:\\s*\")[^\"]{4,}(\")", "gi");
+const URL_LOGIN = /\b([a-z][a-z0-9+.-]*:\/\/)[^/\s@:]+(?::[^/\s@]*)?@/gi;
+
+/**
+ * Error text with credentials hidden: key-shaped values (scrub), credential headers and fields, a web address's login, and
+ * `values` (the connector's own secrets: its env values and header values, 6 characters or more) wherever they appear.
+ */
+export function redact(text, values = []) {
+  let t = scrub(String(text == null ? "" : text));
+  for (const v of (Array.isArray(values) ? values : []).map(String).filter((v) => v.length >= 6).sort((a, b) => b.length - a.length)) t = t.split(v).join("[hidden]");
+  return t.replace(JSON_FIELD, "$1[hidden]$2").replace(HEADER_LINE, (m, k, sep, q, pre, v) => (pre || secretish(v) ? k + sep + q + pre + "[hidden]" : m)).replace(URL_LOGIN, "$1[hidden]@");
+}
+
+/** A connector's secrets for `redact`: the values of its env and headers (what its config gives it). */
+export function secretsOf(config) {
+  const c = config && typeof config === "object" ? config : {};
+  const vals = [];
+  for (const k of ["env", "headers"]) for (const v of Object.values(c[k] && typeof c[k] === "object" ? c[k] : {})) if (typeof v === "string") vals.push(v.replace(/^(?:Bearer|Basic|Token)\s+/i, ""), v);
+  return vals.filter((v) => v.length >= 6);
+}
+
+/** Connector error text as it is shown and told: credentials hidden, then Claude Code's first and last 5,000 characters. */
+export const errText = (text, values = []) => headTail(redact(text, values));
+
+/**
+ * THE SERVER'S OWN WORDS IN A FAILED HTTP ANSWER: its JSON error's message (JSON-RPC's error.message, OAuth's
+ * error_description or error, a plain message or detail), else its text with tags taken out, on one line; "" when it said
+ * nothing. Read up to BODY_READ_MAX.
+ */
+export async function bodyWords(res) {
+  let raw = "";
+  try {
+    if (res && res.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      for (;;) { const { value, done } = await reader.read(); if (done) break; raw += dec.decode(value, { stream: true }); if (raw.length >= BODY_READ_MAX) { reader.cancel().catch(() => {}); break; } }
+    } else if (res && typeof res.text === "function") raw = await res.text();
+  } catch { /* nothing more */ }
+  return wordsOf(raw.slice(0, BODY_READ_MAX));
+}
+/** The words of a body already read (bodyWords). */
+export function wordsOf(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  try {
+    const j = JSON.parse(s);
+    const e = j && typeof j === "object" ? j.error : null;
+    const pick = e && typeof e === "object" ? e.message || e.description : typeof e === "string" ? (j.error_description ? e + ": " + j.error_description : e) : j && (j.message || j.detail || j.error_description);
+    if (typeof pick === "string" && pick.trim()) return pick.trim();
+  } catch { /* not JSON */ }
+  return s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** "tools/call got HTTP 500: <the server's words>" (the words left out when it said none). */
+export const httpError = (method, status, words) => method + " got HTTP " + status + (words ? ": " + words : "");
+
+/**
+ * THE END OF A COMMAND CONNECTOR'S ERROR OUTPUT: `add(chunk)` as it comes, `text()` the last STDERR_KEEP characters (a cut
+ * start says so). Always read, so a server that prints a lot is never stopped by a full pipe.
+ */
+export function stderrTail(keep = STDERR_KEEP) {
+  let buf = "", cut = false;
+  return {
+    add(d) { buf += String(d); if (buf.length > keep * 2) { buf = buf.slice(-keep); cut = true; } },
+    text() { const t = buf.length > keep ? buf.slice(-keep) : buf; return (cut || buf.length > keep ? "…" : "") + t.replace(/\s+$/, ""); },
+  };
+}
+
+/** A failure with what the server printed on its error output: "<why>\n\nWhat it printed:\n<tail>" (redacted). */
+export function withPrinted(why, printed, values = []) {
+  const p = String(printed || "").trim();
+  return p ? why + "\n\nWhat it printed:\n" + redact(p, values) : why;
+}
+
+/**
+ * A TOOL NAME TOO LONG FOR THE MODEL (Claude Code: "leaves an MCP tool out of the tools it sends to Claude when its full name
+ * is over 128 characters", errors.md "MCP tool name over 128 characters"; the server's other tools keep working). Grok's own
+ * limit is 64: the xAI function-calling docs give none, and Coder has always held tool names to 64 (OpenAI-style APIs'
+ * `^[a-zA-Z0-9_-]{1,64}$`), so 64 is kept, and a longer name is left out rather than cut (cut names could be the same).
+ */
+export const TOOL_NAME_MAX = 64;
+export const longNameWhy = (full) => "its full name " + full.slice(0, 80) + (full.length > 80 ? "…" : "") + " has " + full.length + " characters and Grok takes at most " + TOOL_NAME_MAX + ": give the server a shorter name, or ask its maker for a shorter tool name";

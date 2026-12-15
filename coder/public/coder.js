@@ -2161,12 +2161,15 @@
     const lmWhere = (x) => x.scope === 'user' ? 'All your projects' : 'For chats in ' + lmFolder() + (x.scope === 'project' ? ', shared' : '');
     const lmStatus = (x, i) => {
       const man = '<button type="button" class="cx-btn" data-act="lopen" data-li="' + i + '">Manage</button>';
+      // (CONNECTED, BUT ITS TOOLS DIDN'T LOAD, 2026-12-15; the reference app's "Connected · tools fetch failed": said here too,
+      // with Reconnect, where it read "Running" with no tools.)
+      if (x.status === 'connected' && x.toolsFailed) return '<span class="pgx-st pgx-warn" title="' + esc(String(x.toolsFailed).slice(0, 600)) + '">Connected, tools didn’t load</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
       if (x.status === 'connected') return '<span class="pgx-st pgx-ok">' + (x.kind === 'web' ? 'Connected' : 'Running') + '</span>' + man;
       if (x.status === 'needs authentication') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="lsignin" data-li="' + i + '">Sign in</button>';
       if (x.status === 'pending') return '<span class="pgx-st pgx-off">Waiting for approval</span>' + man;
       if (x.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + man;
       if (x.status === 'connecting') return '<span class="pgx-st pgx-off">Connecting…</span>' + man;
-      return '<span class="pgx-st pgx-warn" title="' + esc(x.why || 'Not working') + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
+      return '<span class="pgx-st pgx-warn" title="' + esc(mcpWhyTitle(x.why)) + '">Not working</span><button type="button" class="cx-btn" data-act="lreconnect" data-li="' + i + '">Reconnect</button>';
     };
     const lmLoad = async (tries = 0) => {
       // (The page opened at its own address reads the chats and this computer a moment later: looked for again.)
@@ -2203,8 +2206,8 @@
         (x.removable ? '<button type="button" class="cx-btn" data-act="lremove" data-li="' + i + '">Remove</button>' : '') + '</div></div>' +
         '<p class="cx-url"><span class="cx-type">' + esc(MCP_KIND[x.kind] || 'This computer') + '</span> · ' + esc(x.shown || '') + '</p>' +
         '<p class="cx-desc">Saved for: ' + esc(x.saved || '') + (x.signedIn ? ' · signed in' : '') + ' · ' + st0[0] + ' ' + esc(st0[1]) + (x.status === 'connected' && x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : '') + '</p>' +
-        (x.why && x.status !== 'connected' ? '<div class="cx-warnbox">' + esc(x.why) + '</div>' : '') +
-        (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox">' + esc(x.toolsFailed) + '</div>' : '') +
+        (x.why && x.status !== 'connected' ? mcpWhyHTML(x.why, 'cx-warnbox') : '') +
+        (x.status === 'connected' && x.toolsFailed ? '<div class="cx-warnbox"><b>Connected, but its tools didn’t load.</b> ' + esc(x.toolsFailed) + '</div>' : '') +
         mcpSkippedHTML(x, 'cx-warnbox') +
         (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cx-warnbox">' + esc(w) + '</div>').join('') : '') +
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
@@ -7505,7 +7508,15 @@
   // CONNECTED, BUT ITS TOOLS COULD NOT BE READ (batch 8 M2, 2026-12-09; the reference app's "connected · tools fetch failed").
   const MCP_TOOLS_FAILED = 'tools fetch failed';
   // (Batch 8 TS3: the tools left out because the model's API would refuse their schema, each with why.)
-  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use their schema): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
+  // (2026-12-15: and those whose full name is over the model's 64 characters, left out rather than cut.)
+  const mcpSkippedHTML = (x, cls) => (Array.isArray(x.skipped) && x.skipped.length ? '<div class="' + cls + '">Left out (the model cannot use them): ' + x.skipped.slice(0, 10).map((s) => esc(s.tool) + ' (' + esc(s.why) + ')').join('; ') + '</div>' : '');
+  // WHY A CONNECTOR FAILED, WITH WHAT IT PRINTED (2026-12-15; the reference app's /mcp says why a command connector failed to
+  // start): the reason, then the end of the command's error output in its own box, as it printed it (credentials hidden by
+  // the runner, container/coder-mcperr.mjs).
+  const MCP_PRINTED = '\n\nWhat it printed:\n';
+  const mcpWhyHTML = (why, cls) => { const w = String(why || ''), k = w.indexOf(MCP_PRINTED); return k < 0 ? '<div class="' + cls + '">' + esc(w) + '</div>' : '<div class="' + cls + '">' + esc(w.slice(0, k)) + '<div class="cx-printed-h">What it printed</div><pre class="cx-printed">' + esc(w.slice(k + MCP_PRINTED.length)) + '</pre></div>'; };
+  /** The "Not working" label's tooltip: the reason, and the last lines the command printed. */
+  const mcpWhyTitle = (why) => { const w = String(why || 'Not working'), k = w.indexOf(MCP_PRINTED); return k < 0 ? w.slice(0, 600) : w.slice(0, Math.min(k, 300)) + '\n\n' + w.slice(k + 2).split('\n').slice(-8).join('\n').slice(-500); };
   const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'], hidden: ['⊘', 'Hidden: using the one on this computer'], 'needs authentication': ['!', 'Needs sign-in'] };
   const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
   // ADDING AND MANAGING THIS COMPUTER'S CONNECTORS (2026-12-09; the reference app's `mcp add`, its scopes and /mcp): the
@@ -7725,7 +7736,7 @@
       const all = acts + more;
       return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + (MCP_KIND[x.kind] ? ' · ' + MCP_KIND[x.kind] : '') + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? (x.toolsFailed ? ' · ' + MCP_TOOLS_FAILED : ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's')) : '') + '</span></div>'
         + (x.shown ? '<code class="cd-mcp-cmd">' + esc(x.shown) + '</code>' : '')
-        + (x.why && x.status !== 'connected' ? '<div class="cd-mcp-why">' + esc(x.why) + '</div>' : '')
+        + (x.why && x.status !== 'connected' ? mcpWhyHTML(x.why, 'cd-mcp-why') : '')
         + (x.status === 'connected' && x.toolsFailed ? '<div class="cd-mcp-why">' + esc(x.toolsFailed) + '</div>' : '')
         + mcpSkippedHTML(x, 'cd-mcp-why')
         + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">⚠ ' + esc(w) + '</div>').join('') : '')

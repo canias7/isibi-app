@@ -416,9 +416,10 @@ test("MC14 (2026-11-11, Claude Code's MCP docs read in full) idle limit reset by
   assert.deepEqual(m.cleanSchema({ type: "object", allOf: [{ properties: { a: { type: "string" } }, required: ["a"] }], anyOf: [{ properties: { b: { type: "number" } }, required: ["b"] }] }), { type: "object", properties: { a: { type: "string" }, b: { type: "number" } }, required: ["a"] });
   assert.equal(m.cleanSchema({ type: "object", properties: { "bad name!": {} } }), null);
   // Pictures: PNG/JPEG passed on, others named.
-  const pic = m.resultText({ content: [{ type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }, { type: "image", mimeType: "image/gif", data: "R0lGOD" }] });
-  assert.deepEqual(pic.images, [{ type: "image/png", data: "iVBORw0KGgo=" }]);
-  assert.match(pic.text, /\[picture 1, shown to you\]\n\[a picture \(image\/gif\) not shown\]/);
+  // (2026-12-15: GIF and WebP are kept too, as Claude Code's; other kinds are named.)
+  const pic = m.resultText({ content: [{ type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }, { type: "image", mimeType: "image/gif", data: "R0lGOD" }, { type: "image", mimeType: "image/bmp", data: "Qk0=" }] });
+  assert.deepEqual(pic.images, [{ type: "image/png", data: "iVBORw0KGgo=" }, { type: "image/gif", data: "R0lGOD" }]);
+  assert.match(pic.text, /\[picture 1, shown to you\]\n\[picture 2, shown to you\]\n\[a picture \(image\/bmp\) not shown\]/);
   // The same server written two ways.
   assert.ok(m.sameServer("HTTPS://MCP.Example.com:443/mcp/", "https://mcp.example.com/mcp"));
   assert.ok(!m.sameServer("https://mcp.example.com/mcp", "https://mcp.example.com/other"));

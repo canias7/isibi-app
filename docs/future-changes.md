@@ -99,7 +99,7 @@ connectors (the ones on the person's computer: `coder/container/coder-agentmcp.m
 
 Smaller ones also seen: no GET notification stream, no `add-json` or `ws` in `/mcp add`, no timeout field in the local
 form, tokens revoked on removal (Claude Code only deletes them), no "needs sign-in" startup notice, no "Server message"
-row, no `.mcpb` bundles, no channels, no skills from local servers, pictures PNG/JPEG only, local prompts not in the
+row, no `.mcpb` bundles, no channels, no skills from local servers, pictures PNG/JPEG only (done 2026-12-15: GIF and WebP too, and the original saved to a file), local prompts not in the
 command list (waiting on the owner's design call).
 
 Also seen while testing on 2026-12-14: a web-address local connector shows "Connected" and a command one "Running";

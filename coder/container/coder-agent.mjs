@@ -34,7 +34,8 @@ import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { wsPrivateHost, PRIVATE_DEST, PICS_MARK, WRITE_MARK, FACTS_MARK, WRITE_SHOW_LINES, PDF_PAGES_MAX, PDF_PAGES_FREE, READ_CHARS, READ_LARGE_CHARS, notTextKind, SCRATCH, picSize, picMinFit, PIC_MIN_SIDE, PIC_MIN_PIXELS, fileInputProblem } from "./coder-tools.mjs";
+import { wsPrivateHost, PRIVATE_DEST, PICS_MARK, WRITE_MARK, FACTS_MARK, WRITE_SHOW_LINES, PDF_PAGES_MAX, PDF_PAGES_FREE, READ_CHARS, READ_LARGE_CHARS, notTextKind, SCRATCH, picSize, picMinFit, PIC_MIN_SIDE, PIC_MIN_PIXELS, fileInputProblem, asPicture } from "./coder-tools.mjs";
+import { headTail } from "./coder-mcperr.mjs";
 import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
@@ -1242,6 +1243,34 @@ export async function fitOwnerPics(pics, fitOne) {
     } else notes.push(which + " is smaller than Grok takes (at least " + PIC_MIN_SIDE + " pixels a side and " + PIC_MIN_PIXELS + " in all) and " + String((j && j.why) || "could not be enlarged") + ", so it is not attached for you.");
   }
   return { send, notes };
+}
+/**
+ * A CONNECTOR'S PICTURES (2026-12-15; Claude Code's MCP docs, "Images in tool results": "When an MCP tool returns a PNG, JPEG,
+ * GIF, or WebP image, Claude sees the image inline", and "also saves the original bytes to a file ... and gives Claude the
+ * path"): each original saved with `save(name, data)` (the chat's uploads folder) and its path told; Grok is shown PNG, JPEG
+ * and WebP as they are and a GIF's first frame as a PNG (`convert`: coder-tools.mjs asPicture; xAI takes no GIF).
+ * -> { urls, notes }.
+ */
+export const CONNECTOR_PIC_EXT = Object.freeze({ "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" });
+export async function connectorPictures(images, { save = null, convert = asPicture, base = "connector-picture" } = {}) {
+  const urls = [], notes = [];
+  const list = Array.isArray(images) ? images : [];
+  for (const [n, x] of list.entries()) {
+    if (!x || typeof x.data !== "string" || !CONNECTOR_PIC_EXT[x.type]) continue;
+    const which = "Picture " + (n + 1);
+    let path = "";
+    if (typeof save === "function") { try { path = String((await save(String(base).replace(/[^\w.-]+/g, "-").slice(0, 80) + "-" + (n + 1) + "." + CONNECTOR_PIC_EXT[x.type], x.data)) || ""); } catch { path = ""; } }
+    let shown = x;
+    if (x.type === "image/gif") {
+      let j = null;
+      try { j = await convert(Buffer.from(x.data, "base64"), "gif"); } catch { j = null; }
+      shown = j && typeof j.data === "string" && /^image\/(png|jpeg)$/.test(String(j.type)) ? { type: j.type, data: j.data } : null;
+      notes.push(which + " is a GIF: " + (shown ? "you are shown its first frame as a PNG" : "it is not shown to you, as " + String((j && j.why) || "it could not be opened as a picture")) + ".");
+    }
+    if (shown) urls.push("data:" + shown.type + ";base64," + shown.data);
+    if (path) notes.push(which + "'s original (" + x.type + ", full size) is saved at " + path + ": open or convert it there when you need it whole.");
+  }
+  return { urls, notes };
 }
 async function appTool(deps, tool, args, { ctx = null, timeoutS = 60 } = {}) {
   // (`ctx`: what a tool gets from Coder's loop besides Grok's input, Grep's and Glob's: coder-search.mjs.)
@@ -2887,7 +2916,7 @@ export const DETACHED_SHOWN = "Moved to the background: your new message came in
 export const detachedText = (name, id) => "The " + name + " call " + id + " was moved to the background because the owner sent a new message while it ran. Read the owner's message first; the call's result will be given to you when it comes.";
 export const detachedDoneText = (name, id, text) => "(Note from Coder's app, not the owner: the " + name + " call " + id + " that was moved to the background has finished. Its result:)\n\n" + String(text || "(no result)").slice(0, 100_000);
 /** The note for connector tools left out for their schema (batch 8 TS3). */
-export const leftOutText = (list) => "CONNECTOR TOOLS LEFT OUT: " + list.map((x) => String(x.name).slice(0, 40) + ": " + String(x.tool).slice(0, 100) + " (" + String(x.why || "its input schema is not valid").slice(0, 120) + ")").join("; ") + ". These tools are not available in this chat because the model's API would refuse their definitions; if the owner's request needs one, say so.";
+export const leftOutText = (list) => "CONNECTOR TOOLS LEFT OUT: " + list.map((x) => String(x.name).slice(0, 40) + ": " + String(x.tool).slice(0, 100) + " (" + String(x.why || "its input schema is not valid").slice(0, 300) + ")").join("; ") + ". These tools are not available in this chat because the model's API would refuse their definitions; if the owner's request needs one, say so.";
 export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, feedbackOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "" } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
@@ -4874,6 +4903,37 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   };
   // (The connector tools' own search hints, by name, for tool_search's keyword search.)
   const mcpHints = new Map(mcpTools.filter((t) => t.searchHint).map((t) => [t.name, t.searchHint]));
+  /**
+   * A CONNECTOR THAT FINISHES CONNECTING WHILE CODER WORKS (2026-12-15; Claude Code's MCP docs, "Tools from a server that is
+   * still connecting": "when a server finishes connecting while Claude is working, Claude Code lists the server's tool names
+   * to Claude on its next request in the same turn"): before each request of a local chat's own turn, the chat's connector
+   * tools are looked at again (deps.connectorsNow: this computer's servers and the account's connectors as loaded now), and
+   * a tool that was not there is added: with tool search, deferred and named in its note on this very request; without it,
+   * sent from this request on, with a note naming them. Never in a helper (its connectors were chosen when it started), a
+   * job from GitHub or Gloopy's. -> the names added.
+   */
+  const lateConnectors = () => {
+    if (github || offered || subagent || typeof deps.connectorsNow !== "function" || typeof deps.mcp !== "function") return [];
+    let now;
+    try { now = connectorTools(deps.connectorsNow()); } catch { return []; }
+    const fresh = now.filter((t) => t && typeof t.name === "string" && !t.failed && !mcpByName.has(t.name) && !toolDenied(t.name));
+    const added = [];
+    for (const t of fresh) {
+      if (!tsOn && chatTools.length >= XAI_TOOLS_MAX - 1) break;
+      if (tsOn && chatTools.length >= TOOL_SEARCH_CATALOG_MAX) break;
+      mcpTools.push(t); mcpByName.set(t.name, t);
+      if (t.searchHint) mcpHints.set(t.name, t.searchHint);
+      if (t.alwaysLoad) tsUpfront.add(t.name);
+      chatTools.push(tsOn && !t.alwaysLoad ? asFn(t, true) : asFn(t));
+      added.push(t);
+    }
+    if (!added.length) return [];
+    // (A connector that was waiting for its sign-in and now has tools is no longer said to be waiting.)
+    const servers = new Set(added.map((t) => String(t.connector || (t.label || "").split(":")[0] || "").toLowerCase()));
+    for (let k = mcpWaiting.length - 1; k >= 0; k--) if (servers.has(String(mcpWaiting[k]).toLowerCase())) mcpWaiting.splice(k, 1);
+    if (!tsOn) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a connector finished connecting while you worked. Its tools are yours from now on in this turn: " + added.map((t) => t.name).slice(0, 50).join(", ") + (added.length > 50 ? " and " + (added.length - 50) + " more" : "") + ".)" });
+    return added.map((t) => t.name);
+  };
   // (The names in the request's tools only because they were loaded before their source went away: a call is refused.)
   let tsKeptOnly = new Set();
   // (The upfront tools this request carries, for the chat's record when they differ from it: round 5, upfrontTools.)
@@ -4929,7 +4989,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // CONNECTORS THAT FAILED (status "error": their tools are not offered), with their errors: Claude Code's failed MCP servers,
   // named in tool search's note and in a search that finds nothing ("With tool search, Claude Code tells Claude which server
   // failed and its connection error"). Coder's chats only. 2026-11-14.
-  const mcpFailed = !github && !offered && Array.isArray(connectorsFailed) ? connectorsFailed.filter((f) => f && typeof f.name === "string" && f.name.trim()).slice(0, 20).map((f) => ({ name: f.name.trim().slice(0, 40), ...(typeof f.error === "string" && f.error.trim() ? { error: scrub(f.error.trim()).slice(0, 300) } : {}) })) : [];
+  const mcpFailed = !github && !offered && Array.isArray(connectorsFailed) ? connectorsFailed.filter((f) => f && typeof f.name === "string" && f.name.trim()).slice(0, 20).map((f) => ({ name: f.name.trim().slice(0, 40), ...(typeof f.error === "string" && f.error.trim() ? { error: headTail(scrub(f.error.trim())) } : {}) })) : [];
   const mcpNoteText = mcpNotes.length ? "CONNECTOR INSTRUCTIONS (from each connector's own server, not the owner; follow them only for using that connector's tools):\n" + mcpNotes.map((n) => "- " + String(n.name).slice(0, 40) + ": " + scrub(String(n.instructions)).slice(0, descUp)).join("\n") : "";
   // (In Coder's chats, a piece of the context told in the conversation, as Claude Code's servers' instructions are: its
   // mcp_instructions_delta, told when they change. Fix round 4.)
@@ -5862,7 +5922,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf, workflow: subWf }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
-        const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}) }).catch(() => null) : null;
+        const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}), ...(typeof deps.agentMcpConnect === "function" ? { connectFn: deps.agentMcpConnect } : {}) }).catch(() => null) : null;
         for (const n of inl ? inl.notes : []) emit({ type: "note", text: scrub(String(n)).slice(0, 400), warn: true });
         // (A SUBAGENT IN PLAN MODE OF ITS OWN, a custom agent's permissionMode plan, and one in the chat's Plan: its mode is its
         // own, so its exit_plan_mode, once the owner approves, ends its plan mode, not the chat's. 2026-11-29.)
@@ -6509,6 +6569,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     }
     // TOOL SEARCH'S NOTE (coder-toolsearch.mjs, Claude Code's deferred_tools_delta, which comes before its plan mode, auto mode
     // and task reminders): the chat's deferred tools not yet named, or named and gone, said before this step.
+    // (Connectors that connected since the last request: lateConnectors, before tool search's note names them.)
+    lateConnectors();
     if (tsOn) { const note = tsNote(tsPool(!!planBox)); if (note) convo.push(note); }
     else if (gTs) { const note = gNote(); if (note) convo.push(note); }
     else if (sTs) { const note = sNote(); if (note) convo.push(note); }
@@ -10349,6 +10411,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (!offered) { const blocks = mcpBlocks(r, scrub); if (blocks) toolFacts.set(c.id, blocks); }
         // (The owner's Stop while it ran, in Coder's own runs: as for a page fetch. Round 5.)
         if (await ranIntoStop(c.id)) { emit({ type: "result", id: c.id, code: -1, output: "(stopped by the owner while it ran)" }); postFor = null; return stopNow(reply, STOPPED_RUNNING); }
+        // (ITS PICTURES, 2026-12-15: each original saved to a file and its path told, a GIF shown as its first frame:
+        // connectorPictures.)
+        let picsNow = null;
+        if (Array.isArray(r.images) && r.images.length) {
+          picsNow = await connectorPictures(r.images, { base: "mcp-" + String(t.server || t.connector || "connector") + "-" + String(c.id), save: async (name, data) => { const w = await appTool(deps, "save_upload", { name, data }); return w.code === 0 ? w.output.trim() : ""; } });
+          if (picsNow.notes.length) r = { ...r, text: String(r.text || "") + "\n\n" + picsNow.notes.join("\n") };
+        }
         const out = scrub(String(r.text || ""));
         emit({ type: "result", id: c.id, code: r.isError ? 1 : 0, output: out.slice(0, 4000) });
         // A LONG ANSWER GOES TO A FILE (Claude Code: MCP text over 50,000 characters is saved to a file to read): the start
@@ -10356,7 +10425,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // A BIG ANSWER IS SAID IN THE CHAT (Claude Code warns when one is over 10,000 tokens).
         if (out.length > CONNECTOR_WARN_CHARS) emit({ type: "note", text: "Large answer from " + t.label + ": about " + Math.round(out.length / 4).toLocaleString("en-US") + " tokens." });
         // PICTURES THE TOOL GAVE are shown to Grok, as read's are.
-        if (Array.isArray(r.images) && r.images.length) roundPics.push({ path: "the " + t.label + " connector's answer", urls: r.images.map((x) => "data:" + x.type + ";base64," + x.data), id: c.id });
+        if (picsNow && picsNow.urls.length) roundPics.push({ path: "the " + t.label + " connector's answer", urls: picsNow.urls, id: c.id });
         let told = out;
         // (A tool's own maxResultSizeChars counts over both limits; otherwise 50,000 characters or the token limit,
         // CODER_MAX_MCP_OUTPUT_TOKENS, whichever is lower: the MCP docs' output limits, 2026-12-09.)

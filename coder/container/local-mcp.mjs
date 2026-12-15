@@ -28,6 +28,7 @@ import { readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { connectInline } from "./coder-agentmcp.mjs";
+import { errText, secretsOf } from "./coder-mcperr.mjs";
 import { checkServer, addServer, removeServer, parseMcpAdd, words, SAVED_IN, importableServers, importServers } from "./local-mcp-manage.mjs";
 import { authStore as makeAuthStore, startSignIn, tokenFor, revokeAndClear } from "./local-mcp-oauth.mjs";
 import { helperCommandProblem, helperHeaders, HELPER_TIMEOUT_S, HELPER_REUSE_MS } from "./coder-mcphelper.mjs";
@@ -263,7 +264,7 @@ export function idleMsFor(row, env = {}) {
 // needs, with a link, instead: missingMessage.)
 export function startError(e, command = "") {
   if (command && notFound(e)) return missingMessage(command);
-  let why = String(e || "").replace(/^the stdio server \S+ /, "").replace(/^could not be reached: /, "");
+  let why = String(e || "").replace(/^the stdio server \S+ /, "").replace(/^could not be (?:reached|started): /, "");
   if (/admin sandbox is not running|machine can't start it|was not started/.test(why)) why = "the command could not be started (check that it is installed and the path is right)";
   why = why.replace(/\bstdio\b/gi, "command");
   return "This computer's connector failed to start: " + why;
@@ -309,7 +310,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
   // added at the END of the connector's PATH; looked at afresh for each start. `bundled`: the desktop app's folders.)
   const toolOpts = { platform, home, bundled, ...(exists ? { exists } : {}) };
   const connectorEnvNow = () => connectorEnv(env, chooseTools({ env, ...toolOpts }), platform);
-  const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...connectorEnvNow(), ...(extra || {}), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...connectorEnvNow(), ...(extra || {}), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   const choices = () => readChoices(choicesFile);
   let trust = trusted === true;
   const helperKept = new Map(); // server key -> { at, cmd, headers }
@@ -386,6 +387,9 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       }
       if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
       if (s.error && row.type === "stdio" && !s.missing) s.error = startError(s.error, String(row.config.command || ""));
+      // (WHY IT WOULD NOT START, 2026-12-15: what the command printed on its error output, its end, credentials hidden,
+      // under the failure on the Connectors page, in Manage and in /mcp. coder-agentmcp.mjs connectStdio.)
+      if (s.error && s.printed) s.error += "\n\nWhat it printed:\n" + s.printed;
       if (s.error && row.scope === "plugin") setFail(row.key, now());
       else if (!s.error && row.scope === "plugin" && fails()[row.key]) setFail(row.key, 0);
       if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && (!hasAuthHeader(row.config) || row.signedIn === true) && !(help && help.headers); return; }
@@ -417,7 +421,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     const once = (sess) => { let timer = null; const late = idle ? new Promise((ok) => { timer = setTimeout(() => ok({ text: "error: the MCP server " + r.row.name + " gave no answer for " + Math.round(idle / 1000) + " seconds", isError: true }), idle); }) : null; return Promise.race([sess.call(t.orig, args), ...(late ? [late] : [])]).finally(() => clearTimeout(timer)); };
     let out = await once(r.session);
     if (!out || !out.lost) return out;
-    if (r.row.type === "stdio") { r.error = "the server stopped; use Reconnect in /mcp"; r.tools = []; try { await r.session.close(); } catch { /* gone */ } r.session = null; return out; }
+    if (r.row.type === "stdio") { const pr = r.session && typeof r.session.stderrText === "function" ? String(r.session.stderrText() || "").trim() : ""; r.error = "the server stopped; use Reconnect in /mcp" + (pr ? "\n\nWhat it printed:\n" + errText(pr, secretsOf(r.row.config)) : ""); r.tools = []; try { await r.session.close(); } catch { /* gone */ } r.session = null; return out; }
     try { await r.session.close(); } catch { /* gone */ }
     r.session = null; r.pending = true;
     for (let i = 0; i < LOST_TRIES; i++) {
@@ -507,7 +511,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const missing = p.arguments.filter((a) => a.required && !(a.name in args)).map((a) => a.name);
       if (missing.length) return { error: "/" + key + ":" + p.name + " needs: " + missing.join(", ") };
       let said2 = "";
-      try { said2 = await r.session.prompt(p.name, args); } catch (e) { return { error: "the " + r.row.name + " server's prompt could not be had: " + String((e && e.message) || e).slice(0, 200) }; }
+      try { said2 = await r.session.prompt(p.name, args); } catch (e) { return { error: "the " + r.row.name + " server's prompt could not be had: " + errText((e && e.message) || e, secretsOf(r.row.config)) }; }
       if (!said2) return { error: "the " + r.row.name + " server's prompt " + p.name + " came back empty" };
       return { text: "(The " + r.row.name + " server's prompt /" + key + ":" + p.name + ")\n\n" + said2.slice(0, 50_000) };
     },
@@ -516,11 +520,12 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       return [...local, ...(Array.isArray(acct.connectorNotes) ? acct.connectorNotes : [])].slice(0, 10);
     },
     failed() {
-      const local = [...live.values()].filter((r) => r.error).map((r) => ({ name: r.row.name, error: r.error.slice(0, 300) }));
+      const local = [...live.values()].filter((r) => r.error).map((r) => ({ name: r.row.name, error: errText(r.error) }));
       return [...local, ...(Array.isArray(acct.connectorsFailed) ? acct.connectorsFailed : [])].slice(0, 20);
     },
     /** The tools left out for a schema the model's API would refuse: [{ name, tool, why }] (batch 8 TS3). */
-    leftOut() { return [...live.values()].filter((r) => r.session && Array.isArray(r.session.skipped)).flatMap((r) => r.session.skipped.map((x) => ({ name: r.row.name, tool: x.tool, why: x.why }))).slice(0, 20); },
+    // (And the account's web connectors' tools left out for a name over 64 characters, from the Worker. 2026-12-15.)
+    leftOut() { return [...[...live.values()].filter((r) => r.session && Array.isArray(r.session.skipped)).flatMap((r) => r.session.skipped.map((x) => ({ name: r.row.name, tool: x.tool, why: x.why }))), ...(Array.isArray(acct.connectorsLeftOut) ? acct.connectorsLeftOut : [])].slice(0, 20); },
     waiting() { return Array.isArray(acct.connectorsWaiting) ? acct.connectorsWaiting.slice(0, 20) : []; },
     account() { return acct; },
     /** Whether the folder's settings are trusted ("Trust this folder's settings"), from each turn. */
@@ -544,7 +549,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
         return { name: r.name, scope: r.scope, type: r.type, kind: web || r.type === "ws" ? "web" : r.type === "stdio" ? "computer" : r.type, saved: SAVED_IN[r.scope] || "", shown: r.shown, status, why: r.status !== "ready" ? r.why : l && l.error ? l.error : "", warnings: r.warnings, tools: l && l.session ? l.tools.length : 0, toolNames: l && l.session ? l.tools.map((t) => t.tool).slice(0, 100) : [],
           toolList: l && l.session ? l.tools.slice(0, 200).map((t) => ({ tool: t.tool, description: String(t.description || "").slice(0, 300), readOnly: t.readOnly === true, perm: permOf(l, t) || "ask" })) : [],
           prompts: l && l.session && Array.isArray(l.session.prompts) ? l.session.prompts.slice(0, 50).map((x) => ({ name: x.name, description: x.description, command: "/" + r.key + ":" + x.name })) : [],
-          ...(l && l.session && l.session.toolsFailed ? { toolsFailed: String(l.session.toolsFailed).slice(0, 300) } : {}),
+          ...(l && l.session && l.session.toolsFailed ? { toolsFailed: errText(l.session.toolsFailed) } : {}),
           ...(l && l.session && Array.isArray(l.session.skipped) && l.session.skipped.length ? { skipped: l.session.skipped.slice(0, 50) } : {}),
           signedIn: web && !!auths.get(endpointOf(r.config)), signingIn: signing.has(r.name), removable: ["local", "project", "user"].includes(r.scope) };
       });
@@ -662,6 +667,33 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       }
       if (typeof accountHook === "function") return accountHook({ server, tool, args, timeoutMs });
       return { ok: false, body: "", error: "MCP server '" + want + "' is not connected" };
+    },
+    /**
+     * A HELPER'S OWN SERVER (its agent file's inline `mcpServers` entry, 2026-12-15; Claude Code's sub-agents docs: inline
+     * definitions "use the same schema as .mcp.json server entries" and support stdio, http, sse and ws): connected as this
+     * chat's own servers are, with ${VAR} expansion, an http:// address on this computer, the owner's sign-in to the same
+     * address reused (the Connectors page's or /mcp's Sign in), a command started from the folder with the connectors' PATH.
+     * Not kept here: coder-agentmcp.mjs connectAgentServers closes it when the helper finishes. -> a session, or { error }.
+     */
+    async connectInlineServer(name, config0) {
+      const cfg = obj(config0);
+      const type = typeOf(cfg);
+      if (!["stdio", "http", "sse", "ws"].includes(type)) return { error: "the server " + name + " has an unknown type \"" + type + "\"" };
+      const { config: ex } = expandConfig(cfg, env);
+      const t = Number(cfg.timeout);
+      const row = { name, key: serverKey(name), scope: "agent", type, config: ex, timeout: Number.isFinite(t) && t >= 1000 ? t : 0 };
+      if ((type === "http" || type === "sse") && !hasAuthHeader(ex)) {
+        const tok = await tokenFor(endpointOf(ex), auths, fetchFn).catch(() => "");
+        if (tok) row.config = { ...ex, headers: { ...obj(ex.headers), Authorization: "Bearer " + tok } };
+      }
+      const missing = type === "stdio" ? missingCommand(row.config.command, { env: connectorEnvNow(), platform, cwd: folder, ...(exists ? { exists } : {}) }) : "";
+      if (missing) return { error: missing };
+      let s;
+      try { s = await connectInline(name, row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key }); }
+      catch (e) { s = { error: String((e && e.message) || e) }; }
+      if (s.error && type === "stdio") s = { ...s, error: startError(s.error, String(row.config.command || "")) };
+      else if (s.error && authError(s.error)) s = { ...s, error: s.error + " (sign in to " + String(row.config.url || "") + " on the Connectors page, or in /mcp, with a connector at the same address)" };
+      return s;
     },
     async close() { for (const k of [...live.keys()]) await closeKey(k); },
   };

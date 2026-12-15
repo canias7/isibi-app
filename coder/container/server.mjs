@@ -7813,11 +7813,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // starts, stopped when it ends; coder-agentmcp.mjs speaks MCP over its stdin and stdout). Run as the AI's commands run:
         // inside the chat's admin sandbox as dev when there is one, else in the room as the AI's user; never without the
         // sandbox when it is down. -> a child process with piped stdin and stdout, or null.
+        // A LOCAL CHAT'S HELPER'S OWN SERVERS AND CONNECTORS THAT CONNECT MID-MESSAGE (2026-12-15): a helper's inline server is
+        // connected as the chat's own are (local-mcp.mjs connectInlineServer), and the chat's connector tools are looked at again
+        // before each request of the turn, so one that connected meanwhile is offered at once (coder-agent.mjs lateConnectors).
+        ...(lm && typeof lm.connectInlineServer === "function" ? { agentMcpConnect: (n, c) => lm.connectInlineServer(n, c) } : {}),
+        ...(lm ? { connectorsNow: () => lm.tools() } : {}),
         spawnStdio: ({ command: line, env: extra = {} }) => {
           if (t.boxDown || typeof line !== "string" || !line) return null;
           const pre = commandBase(home, dir);
           const env = { ...pre, ...(net.limited ? proxyEnv : {}), ...(extra || {}), PATH: pre.PATH, HOME: pre.HOME, ...(t.box ? { CODER_SANDBOX: "1" } : {}) };
-          const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "ignore"] };
+          // (Its error output piped and read, coder-agentmcp.mjs connectStdio: said when it fails to start. 2026-12-15.)
+          const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "pipe"] };
           // (A local chat's: as the person, on their computer, with no other user to run as. 2026-12-02.)
           // (On Windows: Git Bash when it was found, else cmd, which is always there. 2026-12-05.)
           if (LOCAL && WIN) return t.direct ? spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "\"" + line + "\""], { ...o, detached: false, windowsHide: true, windowsVerbatimArguments: true }) : spawn(t.shell || "bash", ["-c", "exec " + line], { ...o, detached: false, windowsHide: true });

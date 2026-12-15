@@ -20,6 +20,9 @@ import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./c
 // (MCP 2026-07-28, as Claude Code 2.1.325 speaks it: its probe, envelope, headers and results. Round 6.)
 // (Skills over MCP, the io.modelcontextprotocol/skills extension: listed, verified and loaded. 2026-11-29.)
 import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
+// (When a connector fails, 2026-12-15: the server's own words, credentials hidden, Claude Code's first and last 5,000
+// characters; a tool name over Grok's 64 characters left out, never cut. container/coder-mcperr.mjs.)
+import { errText, wordsOf, bodyWords, TOOL_NAME_MAX, longNameWhy } from "../container/coder-mcperr.mjs";
 import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
@@ -232,8 +235,12 @@ export function cleanName(raw, url) {
 /** A connector's name as it is typed: in tool names, /prompt commands and @resources ("My Notion" → "my_notion"). */
 export const slug = (s, n = 20) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, n) || "x";
 export function toolName(connectorName, tool) {
+  return fullToolName(connectorName, tool).slice(0, 64);
+}
+/** The name uncut (2026-12-15): a tool whose name is over Grok's 64 characters is left out by toolsFor, never cut. */
+export function fullToolName(connectorName, tool) {
   const slug = (s, n) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, n) || "x";
-  return ("mcp__" + slug(connectorName, 20) + "__" + slug(tool, 64)).slice(0, 64);
+  return "mcp__" + slug(connectorName, 20) + "__" + slug(tool, 1000);
 }
 
 /**
@@ -246,8 +253,11 @@ export function toolName(connectorName, tool) {
  * "needs_auth" (waiting for its sign-in). A connector whose last check failed gives its tools marked `failed`: Coder's
  * chats leave them out (Claude Code's failed servers offer no tools), Gloopy keeps them as before.
  */
+// (`left`, 2026-12-15: the tools left out because their full name is over Grok's 64 characters, [{ name, tool, why }]; Claude
+// Code leaves such a tool out and says why, errors.md "MCP tool name over 128 characters". Before, the name was cut, and
+// two cut names could be the same.)
 export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {}) {
-  const tools = [], map = {}, gone = {}, later = [];
+  const tools = [], map = {}, gone = {}, later = [], left = [];
   const used = new Set();
   const nameFor = (c, t) => { let name = toolName(c.name, t.name); for (let k = 2; used.has(name); k++) name = toolName(c.name + k, t.name); used.add(name); return name; };
   for (const c of list) {
@@ -257,6 +267,8 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {})
     for (const t of c.tools) {
       const tw = why || (permOf(c, t) === "block" ? "denied" : toolsOff.includes(c.id + ":" + t.name) ? "unclassified" : "");
       if (tw) { later.push([c, t, tw]); continue; }
+      const full = fullToolName(c.name, t.name);
+      if (full.length > TOOL_NAME_MAX) { if (left.length < 50) left.push({ name: c.name, tool: String(t.name).slice(0, 100), why: longNameWhy(full) }); continue; }
       const name = nameFor(c, t);
       map[name] = { id: c.id, tool: t.name };
       const params = t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} };
@@ -270,7 +282,7 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {})
   }
   // (Named after the ones offered, so theirs are as they always were.)
   for (const [c, t, w] of later) gone[nameFor(c, t)] = w;
-  return { tools, map, gone };
+  return { tools, map, gone, left };
 }
 
 // ── THE MCP CONVERSATION ──────────────────────────────────────────────────────────────────────────────────────────
@@ -318,7 +330,7 @@ export async function readAnswer(res, id, { onChunk = null, signal = null, onMes
   if (onMessage) for (const x of msgs) if (x && typeof x.method === "string") onMessage(x);
   if (!m) throw new Error("the MCP server gave no answer");
   // (Its JSON-RPC code kept with it: a 2026-07-28 server's HeaderMismatch has its call made again, callTool.)
-  if (m.error) throw Object.assign(new Error("the MCP server said: " + String(m.error.message || "error").slice(0, 300)), { rpcCode: m.error.code });
+  if (m.error) throw Object.assign(new Error("the MCP server said: " + errText(m.error.message || "error")), { rpcCode: m.error.code });
   return m.result;
 }
 
@@ -412,7 +424,7 @@ async function readEvents(res, id, { onChunk, signal, onMessage, resume = null, 
     reader = next.body.getReader(); dec = new TextDecoder(); resumed = true;
   }
   if (!found) throw new Error("the MCP server gave no answer");
-  if (found.error) throw Object.assign(new Error("the MCP server said: " + String(found.error.message || "error").slice(0, 300)), { rpcCode: found.error.code });
+  if (found.error) throw Object.assign(new Error("the MCP server said: " + errText(found.error.message || "error")), { rpcCode: found.error.code });
   return found.result;
 }
 
@@ -510,15 +522,18 @@ async function httpSession(url, token, steps, { fetchFn = fetch, idleMs = 0, req
       const text = await res.text().catch(() => "");
       let j = null;
       try { j = JSON.parse(text); } catch { j = null; }
-      if (j && typeof j === "object" && j.jsonrpc === "2.0" && j.id === msg.id && j.error && typeof j.error === "object" && Number.isSafeInteger(j.error.code) && typeof j.error.message === "string") { done(); throw mark(Object.assign(new Error("the MCP server said: " + j.error.message.slice(0, 300)), { rpcCode: j.error.code }), method, withSession); }
+      if (j && typeof j === "object" && j.jsonrpc === "2.0" && j.id === msg.id && j.error && typeof j.error === "object" && Number.isSafeInteger(j.error.code) && typeof j.error.message === "string") { done(); throw mark(Object.assign(new Error("the MCP server said: " + errText(j.error.message)), { rpcCode: j.error.code }), method, withSession); }
       done();
-      throw mark(Object.assign(new Error("the MCP server answered 400"), { status: 400, body: text.slice(0, 16_384) }), method, withSession);
+      const w400 = wordsOf(text.slice(0, 16_384));
+      throw mark(Object.assign(new Error("the MCP server answered 400" + (w400 ? ": " + errText(w400) : "")), { status: 400, body: text.slice(0, 16_384) }), method, withSession);
     }
     if (!res.ok && !(notify && res.status === 202)) {
       done();
       // (A 4xx's body, read for what Claude Code reads in it: a session that expired, an era error. Round 6 follow-up.)
-      const body = res.status >= 400 && res.status < 500 ? await res.text().catch(() => "") : "";
-      const e = Object.assign(new Error("the MCP server answered " + res.status), { status: res.status, first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
+      // (And its own words in the error, 2026-12-15, a 5xx's too: Claude Code shows the server's text with the status.)
+      const body = await res.text().catch(() => "");
+      const words = wordsOf(body.slice(0, 64 * 1024));
+      const e = Object.assign(new Error("the MCP server answered " + res.status + (words ? ": " + errText(words) : "")), { status: res.status, first: method === "initialize", ...(body ? { body: body.slice(0, 16_384) } : {}) });
       throw mark(res.status >= 500 ? transient(e) : e, method, withSession);
     }
     // (No session on a 2026-07-28 one: its revision has none.)
@@ -711,7 +726,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
   try { res = await fetchFn(url, { method: "GET", headers: { accept: "text/event-stream", ...auth }, signal: ctl.signal }); }
   catch { throw new Error("the MCP server could not be reached"); }
   if (res.status === 401 || res.status === 403) throw new NeedsSignIn(res.headers.get("www-authenticate"));
-  if (!res.ok || !res.body) throw new Error("the MCP server answered " + res.status);
+  if (!res.ok || !res.body) { const w = res.ok ? "" : await bodyWords(res); throw new Error("the MCP server answered " + res.status + (w ? ": " + errText(w) : "")); }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "";
   /** The next event (type and data) from the stream. */
@@ -746,7 +761,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
       const msg = { jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id: ++id }) };
       const r = await fetchFn(endpoint.href, { method: "POST", headers: sent(), body: JSON.stringify(msg) });
       if (r.status === 401 || r.status === 403) throw new NeedsSignIn(r.headers.get("www-authenticate"));
-      if (!r.ok) throw new Error("the MCP server answered " + r.status);
+      if (!r.ok) { const w = await bodyWords(r); throw new Error("the MCP server answered " + r.status + (w ? ": " + errText(w) : "")); }
       if (notify) return null;
       const call = method === "tools/call";
       const ms = call ? idleMs || CALL_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
@@ -765,7 +780,7 @@ export async function sseSession(url, token, steps, { fetchFn = fetch, idleMs = 
           if (!m) continue;
           if (typeof m.method === "string") { talk.message(m, ctx); continue; }
           if (m.id !== msg.id) continue;
-          if (m.error) throw new Error("the MCP server said: " + String(m.error.message || "error").slice(0, 300));
+          if (m.error) throw new Error("the MCP server said: " + errText(m.error.message || "error"));
           return m.result;
         }
       };
@@ -917,10 +932,11 @@ export function resultText(r) {
   for (const p of (r && Array.isArray(r.content) ? r.content : [])) {
     if (!p) continue;
     if (p.type === "text") parts.push(String(p.text || ""));
-    // PICTURES (Claude Code: PNG, JPEG, GIF and WebP are seen "inline in the conversation"): PNG and JPEG are passed on
-    // for Grok to see; others are named.
+    // PICTURES (Claude Code: PNG, JPEG, GIF and WebP are seen "inline in the conversation"): all four are passed on (Coder's
+    // machine saves each original to a file and shows Grok a copy it takes, a GIF's first frame: coder-agent.mjs
+    // connectorPictures, 2026-12-15); others are named.
     else if (p.type === "image" && typeof p.data === "string") {
-      const ok = /^image\/(png|jpeg)$/.test(String(p.mimeType || "")) && p.data.length <= PIC_B64_MAX && /^[A-Za-z0-9+/=\s]+$/.test(p.data.slice(0, 200)) && images.length < PICS_MAX;
+      const ok = /^image\/(png|jpeg|gif|webp)$/.test(String(p.mimeType || "")) && p.data.length <= PIC_B64_MAX && /^[A-Za-z0-9+/=\s]+$/.test(p.data.slice(0, 200)) && images.length < PICS_MAX;
       if (ok) { images.push({ type: p.mimeType, data: p.data.replace(/\s+/g, "") }); parts.push("[picture " + images.length + ", shown to you]"); }
       else parts.push("[a picture (" + String(p.mimeType || "unknown type").slice(0, 40) + ") not shown]");
     }
@@ -1250,7 +1266,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     // A new one that does not work is not kept.
     if (!id) throw e instanceof NeedsSignIn ? new Error("the MCP server refused that key") : e;
     c.status = e instanceof NeedsSignIn ? "auth" : "error";
-    c.error = e instanceof NeedsSignIn ? (e.scope ? "needs more permissions: reconnect it to give them" : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : String(e.message || e).slice(0, 200);
+    c.error = e instanceof NeedsSignIn ? (e.scope ? "needs more permissions: reconnect it to give them" : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : errText(e.message || e);
     await writeConnectors(bucket, uid, list);
     return { connector: c };
   }
@@ -1356,7 +1372,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
       return { text: "error: the " + c.name + " connector " + (e.scope ? "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them" : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
-    return { text: "error: " + String(e.message || e).slice(0, 300), isError: true };
+    return { text: "error: " + errText(e.message || e), isError: true };
   }
 }
 
@@ -1439,9 +1455,9 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
     const waiting = mine.filter((c) => c.status === "auth" && on(c)).map((c) => c.name).slice(0, CONNECTORS_MAX);
     // Connectors on for this chat whose last check failed: no tools, and Coder is told with their errors (Claude Code's failed
     // MCP servers; 2026-11-14).
-    const failed = mine.filter((c) => c.status === "error" && on(c)).slice(0, 20).map((c) => ({ name: c.name, ...(c.error ? { error: String(c.error).slice(0, 300) } : {}) }));
+    const failed = mine.filter((c) => c.status === "error" && on(c)).slice(0, 20).map((c) => ({ name: c.name, ...(c.error ? { error: errText(c.error) } : {}) }));
     const ct = toolsFor(mine, off, toolsOff, { allOff });
-    const told = { ...(waiting.length ? { connectorsWaiting: waiting } : {}), ...(failed.length ? { connectorsFailed: failed } : {}), ...(Object.keys(ct.gone).length ? { connectorsGone: ct.gone } : {}) };
+    const told = { ...(waiting.length ? { connectorsWaiting: waiting } : {}), ...(failed.length ? { connectorsFailed: failed } : {}), ...(Object.keys(ct.gone).length ? { connectorsGone: ct.gone } : {}), ...(ct.left.length ? { connectorsLeftOut: ct.left } : {}) };
     // (Its skills, Skills over MCP: those of the connectors on for this chat, signed in and working, for the skill tool.)
     const skills = mine.filter((c) => on(c) && c.status !== "auth" && c.status !== "error" && Array.isArray(c.skills)).flatMap((c) => c.skills.slice(0, 100).map((s) => ({ connector: c.name, skill: s.name, uri: s.uri, description: s.description, version: s.version, ...(s.dynamic ? { dynamic: true } : { files: s.files }) })));
     if (skills.length) told.connectorSkills = skills;
@@ -1687,7 +1703,7 @@ export async function connectorWait(env, bucket, uid, id, turn, meta, body, { fe
   let pick = names.length ? mine.filter((c) => names.some((n) => serverMatch(c, n))) : mine.filter((c) => c.status === "auth" || c.status === "error");
   for (const c of pick.filter((x) => x.status === "error")) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
   if (pick.some((x) => x.status === "error")) { ({ all } = await chatConnectors(bucket, uid, meta)); pick = all.filter((c) => pick.some((p) => p.id === c.id)); }
-  const servers = pick.map((c) => ({ name: c.name, status: c.status === "auth" ? "needs-auth" : c.status === "error" ? "failed" : "connected", ...(c.status === "error" && c.error ? { error: String(c.error).slice(0, 200) } : {}) }));
+  const servers = pick.map((c) => ({ name: c.name, status: c.status === "auth" ? "needs-auth" : c.status === "error" ? "failed" : "connected", ...(c.status === "error" && c.error ? { error: errText(c.error) } : {}) }));
   const ready = servers.every((s) => s.status === "connected");
   if (!ready) return { ok: true, ready, servers };
   const job = await jobConnectors(bucket, uid, id, turn, meta, false);
