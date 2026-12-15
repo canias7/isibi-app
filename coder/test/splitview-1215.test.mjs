@@ -308,7 +308,7 @@ test("SV7 the Worker serves /pane as the app's page, framable only by gofarther.
   assert.equal(home.headers.get("x-frame-options"), "DENY");
 });
 
-test("SV8 the code: the pane only at /pane inside the same address; app text names no other app; the CSS is in the light sheet", () => {
+test("SV8 the code: the pane only at /pane inside the same address; app text names no other app; the CSS is in the light sheets", () => {
   assert.match(PAGE, /location\.pathname === '\/pane' && window\.parent !== window && window\.parent\.location\.origin === location\.origin/);
   assert.match(PAGE, /onWake: undefined/);
   assert.match(PAGE, /onRun: undefined/);

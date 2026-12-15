@@ -565,7 +565,7 @@
     // since 2026-12-04, and Pages, Schedule or Settings clicked before the chats had loaded was closed again here, by the
     // first chat opening by itself. The chat still opens, under the page.)
     S.keepPageOnce = !!PAGE.cur;
-    if (want && (PANE || S.projects.some((x) => x.id === want))) return openProject(want);
+    if (want && S.projects.some((x) => x.id === want) || (PANE && want)) return openProject(want);
     { const first = S.projects.find((x) => !x.empty && !x.archived); if (first) return openProject(first.id); }
     return showPicker('new');
   }
@@ -3498,11 +3498,11 @@
     return events.concat([{ type: 'user', text, at, local: true, ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
   async function openProject(id) {
-    // (SPLIT VIEW, 2026-12-15: a chat already showing in the other pane gets that pane's focus instead: splitElsewhere.)
-    if (!GLOOPY && splitElsewhere(id)) return;
     stopPoll();
     keepDraft(S, id);
     sureCloseAll();
+    // (SPLIT VIEW, 2026-12-15: a chat already showing in the other pane gets that pane's focus instead: splitElsewhere.)
+    if (!GLOOPY && splitElsewhere(id)) return;
     // (A message of another local chat still on its way to its runner: its send no longer touches the screen. 2026-12-13, localSend.)
     for (const [k, m] of LT_SENDING) if (k !== id) m.away = true;
     // (THE SIDE PANEL'S BRANCH, 2026-12-11: a chat showed the last chat's branch. Another chat's changes are dropped here.)
@@ -13632,7 +13632,7 @@
       }
     } finally { GHA.polling = false; }
   }
-  if (!GLOOPY && !PANE && DESKTOP_LOCAL) setInterval(() => { ghaLoad().then(ghaPollTick).catch(() => {}); }, GHA_POLL_MS);
+  if (!GLOOPY && DESKTOP_LOCAL) setInterval(() => { if (PANE) return; ghaLoad().then(ghaPollTick).catch(() => {}); }, GHA_POLL_MS);
   // CODE REVIEW AND AUTO-FIX, PER REPOSITORY (owner, 2026-12-11; src/coder-ghlocal.mjs /gh-auto/review and /gh-auto/autofix-repo).
   // Code review: a pull request opened or pushed to is reviewed on this computer while the desktop app is open; findings are
   // posted as comments, never an approval or a block. Auto-fix: a failing check or your review comments on a pull request are
@@ -15339,9 +15339,8 @@
   function draw(scroll) {
     const root = S.root;
     if (!root || !root.isConnected) return;
-    if (PANE && !GLOOPY) splitNotify();
     // (The terminal and Browser panes follow the chat that is drawn: desk panes, 2026-12-03.)
-    if (DESKTOP_DESK && S.desk) setTimeout(deskAfterDraw, 0);
+    if (DESKTOP_DESK && S.desk) setTimeout(deskAfterDraw, 0); if (PANE && !GLOOPY) splitNotify();
     menuClosers();
     // CODER'S LOGO TYPES WHILE CODER WORKS (the owner, 2026-11-14: "like if it's actually typing"): while its open chat runs.
     if (!GLOOPY && window.coderLogo) window.coderLogo.busy(S.phase === 'chat' && S.running);
