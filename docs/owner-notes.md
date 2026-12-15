@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Manual mode coming back (planned, not built)
+
+We talked about Auto and scheduled tasks: if a task runs at 9 a.m. while you sleep, anything on "Ask" stops it until you
+answer. Claude Code's docs say its Auto doesn't ask for normal things (a safety checker decides) but still asks for anything
+you set to "Ask" on purpose. You agreed to bring Manual back and make Auto work that way, after today's live testing, starting
+with a mockup. The plan is in `docs/future-changes.md`, "Manual mode back, and Auto that doesn't ask". Nothing changed yet.
+
 ## 2026-12-15: Output styles, /btw forks, helper names and five new commands
 
 Built the way Claude Code does them (branch `helper-skills-1215`, not merged or deployed yet):

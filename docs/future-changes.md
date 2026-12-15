@@ -3,6 +3,25 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Manual mode back, and Auto that doesn't ask (owner, 2026-12-15: "put it on the list for after today's live testing")
+
+Next, after today's work is tested live. Start with a mockup the owner approves.
+
+- Why: in Auto today every tool on "Ask" still asks, so a scheduled task left overnight stops at the first Ask and waits; and
+  there is no one-click "ask me before every change, just for this chat" now that Manual was dropped (2026-12-11).
+- What, matching Claude Code's permission-modes docs ("Actions no mode auto-approves"; "How the classifier evaluates actions"):
+  - The mode menu is Manual, Plan, Auto again (chat box, Schedule page, phone). Auto stays the default.
+  - Manual: asks before edits and commands, except tools on "Always allow" and allow rules.
+  - Auto: the starting-choice "Ask"s don't ask; the safety checker decides instead. A tool the owner set to "Ask" on purpose,
+    and an Ask rule they wrote, still ask in Auto (Claude Code: an explicit ask rule prompts in every mode). "Never" and
+    Block rules block in every mode. The always-ask exceptions stay: questions to the owner, connector tools marked
+    always-ask (trades), outside-folder reads when that switch is on, critical removals, hook-script edits.
+  - The Tools page has to tell the owner's own "Ask" from the starting choice, and show it on each row.
+  - Schedule: the AI may set a task's mode when it creates one (shown on its Ask card), never Bypass; Manual on a schedule
+    shows a note that the task waits for you on each change.
+- Cost: in Auto the checker reviews many more actions, each a small Grok call; fewer clicks, slightly slower and dearer steps.
+- Size: about a helper's day, plus updating the tests that pin "Auto follows the Tools page exactly", and a full live test.
+
 ## Agent teams — parked (owner, 2026-12-15: 'note it for now')
 
 **Status:** parked; nothing built.
