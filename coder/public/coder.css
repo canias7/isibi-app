@@ -3390,9 +3390,9 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
    class cd-switch and role="switch"; these rules draw it as the sliding toggle anywhere on the page (settings, the Sandbox
    and Permissions pages, the voice and Remote Control settings, the plugin panels, the share box). Lists you pick from and
    one-off confirmations stay tick boxes. */
-input.cd-switch[type="checkbox"]:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
-.cd-notify-sw > input.cd-switch[type="checkbox"], .cx-alloff > input.cd-switch[type="checkbox"] { margin-top: 1px; }
-.cd-sign-save > input.cd-switch[type="checkbox"], .cpx-auto > input.cd-switch[type="checkbox"], .cpx-here > input.cd-switch[type="checkbox"] { margin-right: 6px; }
+:is(#gfApp, body) input.cd-switch[type="checkbox"]:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
+:is(#gfApp, body) .cd-notify-sw > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cx-alloff > input.cd-switch[type="checkbox"] { margin-top: 1px; }
+:is(#gfApp, body) .cd-sign-save > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-auto > input.cd-switch[type="checkbox"], :is(#gfApp, body) .cpx-here > input.cd-switch[type="checkbox"] { margin-right: 6px; }
 
 /* SETTINGS → PERMISSION RULES, DESIGN 1 (owner, 2026-12-13): the Tools page's cards and rows, an Add a rule card on top. */
 #gfApp .cd-rules { max-width: 640px; }
