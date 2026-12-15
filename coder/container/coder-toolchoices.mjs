@@ -348,7 +348,9 @@ export function migrateChoices(x) {
     if (v !== "allow" && v !== "deny") continue;
     for (const r of CMD_ROWS) {
       if (r.shell !== shell || r.fixed) continue;
-      if (v === "allow" && !r.risky) { out[r.id] = "allow"; out[AUTO_PREFIX + r.id] = "allow"; }
+      // (Except "mkdir, cp, mv" in the Manual list: with the old Bash row on Always allow, mv still asked (2026-12-14, mv-asks),
+      // so that row stays at Ask rather than letting mv run unasked. The owner can set it to Always allow.)
+      if (v === "allow" && !r.risky) { if (!r.id.endsWith(":files")) out[r.id] = "allow"; out[AUTO_PREFIX + r.id] = "allow"; }
       if (v === "deny") { out[r.id] = "deny"; out[AUTO_PREFIX + r.id] = "deny"; }
     }
   }
@@ -477,7 +479,9 @@ function applyList(r, c, list) {
       if (row.shell !== shell || row.fixed || row.other) continue;
       const v = val(row) || rowDefault(row, list);
       const kind = v === "ask" && !row.risky && ov !== "allow" ? "" : v;
-      if (kind) for (const n of row.rules) if (!add[kind].includes(n)) add[kind].push(n);
+      // (An ordinary row's Ask adds no ask rule the person already allows in the same words, Bash(mv *) say: their rule comes
+      // first, as the machine's softAsk yield would have it anyway.)
+      if (kind) for (const n of row.rules) if (!add[kind].includes(n) && !(kind === "ask" && !row.risky && base.allow.includes(n))) add[kind].push(n);
       if (kind === "ask" && !row.risky) for (const n of row.rules) if (!tc.softAsk.includes(n)) tc.softAsk.push(n);
     }
     if (ov === "allow" && !add.allow.includes(shell)) add.allow.push(shell);
