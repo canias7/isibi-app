@@ -9771,7 +9771,7 @@
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     // (THE SANDBOX'S "run without asking", 2026-12-05: while the open chat's folder has it on, the Bash row says so, since
     // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens. Not in Auto or
-    // Plan, where Ask still asks: Claude Code 2.1.345, safety item 1 of 2026-12-15.)
+    // Plan, where Ask still asks: the reference app 2.1.345, safety item 1 of 2026-12-15.)
     const sbxAutoNow = () => { const st = sbxNow(); return !!(st && st.on && st.available && st.mode === 'auto'); };
     let sbxAuto = sbxAutoNow();
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';

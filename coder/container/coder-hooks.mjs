@@ -429,8 +429,10 @@ export function hookScriptPaths(list, { root = "", home = "" } = {}) {
  */
 export const fromFrontmatter = (h) => !!h && (h.source === "skill" || h.source === "agent");
 export function autoIgnoresAllow(event, hook, tool, mode) {
-  return mode === "auto" && (event === "PreToolUse" || event === "PermissionRequest") && fromFrontmatter(hook) && tool !== "AskUserQuestion" && tool !== "ExitPlanMode";
+  return mode === "auto" && (event === "PreToolUse" || event === "PermissionRequest") && fromFrontmatter(hook) && !KEEPS_HOOK_ALLOW.has(String(tool));
 }
+/** The tools whose frontmatter hook allow (with updatedInput) still answers in Auto, as Claude Code's, in both spellings. */
+const KEEPS_HOOK_ALLOW = new Set(["AskUserQuestion", "ExitPlanMode", "ask_user_question", "exit_plan_mode"]);
 /** A hook's answer with its allow taken out (its deny and ask kept; a PreToolUse hook's updatedInput kept too). */
 export function withoutAllow(event, result) {
   if (!result || !result.json || typeof result.json !== "object") return result;
