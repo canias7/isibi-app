@@ -166,7 +166,7 @@ test("SW2 code: the settings' on/off rows use the shared switch: the Permissions
   const js = readFileSync(PUB + "coder.js", "utf8"), pl = readFileSync(PUB + "coder-plugins.js", "utf8"), sh = readFileSync(PUB + "page-share.js", "utf8");
   assert.match(js, /<label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" class="cd-switch" role="switch" id="cdTlHookCheck"/);
   assert.match(js, /const sw = \(type, attrs, on, off, title, text\) => '<label class="cd-notify-sw"><input type="' \+ type \+ '" ' \+ \(type === 'checkbox' \? 'class="cd-switch" role="switch" ' : ''\)/);
-  for (const id of ["cdSetPlugSync", "cdSetSbxStrict", "cdSetOutsideReads", "cdSetStop", "cdSetFbDraft", "cdSetDeny", "cdSetPlanClear", "cdSetSuggest", "cdSetCodeMode", "cdSetEditDiff", "cdSetBrowser", "cxAllOff", "gsCardDefault", "gsCardForget"])
+  for (const id of ["cdSetPlugSync", "cdSetSbxStrict", "cdSetOutsideReads", "cdSetStop", "cdSetFbDraft", "cdSetDeny", "cdSetPlanClear", "cdSetSuggest", "cdSetCodeMode", "cdSetEditDiff", "cdSetBrowser", "cxAllOff", "gsCardDefault", "gsCardForget", "cdLscDone", "cdLscWt", "cdSetAwake"])
     assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"'), id);
   for (const k of ["enabled", "autoSubmit", "live"]) assert.match(js, new RegExp('<input type="checkbox" class="cd-switch" role="switch" data-voice-set="' + k + '"'));
   assert.match(js, /const row = \(id, on, title, text\) => '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="'/);

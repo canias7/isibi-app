@@ -1059,7 +1059,7 @@
     // tasks page, click the sort icon above the list and select Include completed"): off, a one-time task that ran is left out.)
     const shown = () => (lscDoneOn() ? tasks : tasks.filter((t) => !t.completed));
     const sortBar = () => '<div class="cd-lsc-bar"><button type="button" class="cd-lsc-sort' + (sortOpen ? ' is-open' : '') + '" data-lsc-sort aria-label="Sort and filter" aria-haspopup="true" aria-expanded="' + sortOpen + '" title="Sort and filter"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
-      (sortOpen ? '<div class="cd-lsc-menu" role="menu"><label class="cd-lsc-mi" role="menuitemcheckbox" aria-checked="' + lscDoneOn() + '"><input type="checkbox" id="cdLscDone"' + (lscDoneOn() ? ' checked' : '') + '> Include completed</label></div>' : '') + '</div>';
+      (sortOpen ? '<div class="cd-lsc-menu" role="group" aria-label="Filter"><label class="cd-lsc-mi"><input type="checkbox" class="cd-switch" role="switch" id="cdLscDone"' + (lscDoneOn() ? ' checked' : '') + '> Include completed</label></div>' : '') + '</div>';
     const chosen = () => shown().find((t) => t.name === sel) || null;
     const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
     const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span>' + (lscDelay(t) ? '<span class="cd-sc-when cd-sc-delay">' + esc(lscDelay(t)) + '</span>' : '') + '<span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(lscNext(t)) : 'No next run') : t.completed ? 'Completed' : 'Paused') + '</span></span></button>';
@@ -1091,7 +1091,7 @@
       '<div class="cd-sc-frow cd-sc-ffolder"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
       // (THE WORKTREE SWITCH, 2026-12-15; the reference app: "select Worktree in the task's Edit form after you create it. The
       // checkbox is available when the task's folder is a Git repository.")
-      (ed ? '<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>' : '') +
+      (ed ? '<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>' : '') +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', LSC_KINDS, s.kind) +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
@@ -12899,7 +12899,7 @@
   function deskAppSetHTML() {
     if (GLOOPY || !DESKTOP_AWAKE) return '';
     return '<div class="cd-set-head" id="cdSetDesk">Desktop app</div>' +
-      '<label class="cd-notify-sw"><input type="checkbox" id="cdSetAwake"' + (AWAKE.on ? ' checked' : '') + '><span><b>Keep computer awake</b><br>While the app is open, this computer doesn’t go to sleep when it is idle, so scheduled tasks run on time. The screen can still turn off, and closing the laptop lid still puts it to sleep.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetAwake"' + (AWAKE.on ? ' checked' : '') + '><span><b>Keep computer awake</b><br>While the app is open, this computer doesn’t go to sleep when it is idle, so scheduled tasks run on time. The screen can still turn off, and closing the laptop lid still puts it to sleep.</span></label>' +
       (AWAKE.err ? '<p class="cd-set-err" role="alert">' + esc(AWAKE.err) + '</p>' : '');
   }
   function deskAppSetWire(box, paint) {
