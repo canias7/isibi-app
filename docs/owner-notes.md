@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Ask Coder to open a chat in split view
+
+As Claude Code's desktop app does ("Open auth-fix in split view."). On the branch `helper-splittool-1215`; not deployed, not merged.
+
+- **Ask from a chat.** In a chat on your computer, type something like "Open auth-fix in split view." Coder finds that chat
+  among your chats on this computer by its name (or a part of it; capitals and dashes don't matter) and shows it on the right,
+  beside the chat you are in. If no chat matches, or several do, nothing opens and Coder gets the names to choose from (it picks
+  the one you meant or asks you).
+- **The card.** In Manual and Plan a card asks first: "Open Auth fix in split view?" with Allow or Deny. In Auto there is no
+  card. Settings, Permissions has a new row, "Open in split view" (Helpers): Ask in Manual, Always allow in Auto, and Never
+  turns it off.
+- **Chats started from this one** would open without a card (except in Plan), as in Claude Code. Coder has no chats started
+  from another chat yet, so today this never happens.
+- **Only in the desktop app, on a wide window.** On a window narrower than split view allows, Coder is told so and opens
+  nothing. It never works from a web browser or the phone.
+
+Tests: `coder/test/splittool-1215.test.mjs` (the tool, the card rules, and the page opening the second pane).
+
 ## 2026-12-15: The Background window
 
 Built from your drawing, with filter option B. On the branch `helper-bgwin-1215`; not deployed, not merged.

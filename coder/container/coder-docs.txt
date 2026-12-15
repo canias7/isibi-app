@@ -395,6 +395,8 @@ Your chats open on this computer can talk to each other. One chat's Coder can li
 
 - Press Ctrl+Alt+W (Cmd+Ctrl+W on a Mac) to take the focused chat out of split view. The other chat then fills the window. Making the window narrow does the same for the chat on the right.
 
+- You can also ask Coder from a chat: type, for example, "Open auth-fix in split view." Coder finds that chat by its name (or part of it) and shows it beside the one you are in. If no chat or several chats match, Coder says so and opens nothing. In Manual and Plan you see a card first ("Open Auth fix in split view?"); in Auto it opens without one. Settings, Permissions has a row for it, Open in split view, where you can choose Always allow, Ask or Never.
+
 ## Output styles and side questions
 
 An output style changes how Coder talks to you. Default is Coder as it always is.

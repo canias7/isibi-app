@@ -4242,6 +4242,7 @@
   // OWNER, 2026-11-05 ("option a without the colors"): every step has its own
   // grey icon, a dark verb, the target in code type, and ✓ / ✕ error / running on the right.
   const STEP_ICON = {
+    splitview: 'M3 4h18v16H3zM12 4v16',
     bash: 'M4 17l6-6-6-6M12 19h8', monitor_job: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', stop_job: 'M6 6h12v12H6z',
     read: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6', edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
     write: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM12 18v-6M9 15h6', grep: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
@@ -13018,6 +13019,8 @@
         for (const e of fresh) if (e && e.type === 'sandbox') sbxSee(run.id, e);
         // (ANOTHER CHAT RENAMED BY THIS ONE, rename_peer_chat, 2026-12-14: its title saved, and the sidebar redrawn.)
         for (const e of fresh) if (e && e.type === 'chatrenamed' && typeof e.chat === 'string' && e.chat && e.text) saveChatTitle(e.chat, String(e.text));
+        // (OPEN IN SPLIT VIEW FROM A CHAT, open_in_split_view, 2026-12-15: the runner's question, answered here: splitAskAnswer.)
+        for (const e of fresh) if (e && e.type === 'splitview' && e.sid) splitAskAnswer(run, e);
         for (const e of fresh) if (e && e.type === 'renamed' && e.text) {
           const title = String(e.text).slice(0, 80);
           run.renamed = { title, by: e.by === 'plan' ? 'plan' : 'name' };
@@ -16772,6 +16775,45 @@
     if (PANE || !S.split) return null;
     const peer = splitPeer();
     try { return peer ? { shown: peer.shows(), running: peer.running(), held: new Set(peer.held()) } : { shown: S.split.id, running: false, held: new Set() }; } catch (e) { return null; }
+  }
+  // ── SPLIT VIEW FROM A CHAT (owner, 2026-12-15; the reference app's desktop docs, "Ask ... to open another session") ───────
+  // A local chat's open_in_split_view (container/coder-splitview.mjs) asks the page that follows its turn, through a "splitview"
+  // step: "list" → this computer's chats (not archived, not this one) and whether split view can open here; "open" → the chat
+  // opens in the second pane, beside this one, as Open in › Split view opens it (or, when this chat is the second pane's, in
+  // the window's own pane). Answered through the runner's /answer, choice "splitview". Each question once, and only while new.
+  const SPLIT_ASKED = new Set();
+  /** Why split view can't open from this page now: 'noapp' (not the desktop app, or the phone), 'narrow', or ''. */
+  function splitAskWhy() {
+    if (GLOOPY || !DESKTOP_LOCAL || IN_PHONE_APP) return 'noapp';
+    let w = 0; try { w = PANE ? window.parent.innerWidth : window.innerWidth; } catch (e) { w = 0; }
+    return w >= SPLIT_MIN_W ? '' : 'narrow';
+  }
+  const splitAskChats = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && localHere(x)).slice(0, 200)
+    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 120), ...(x.from ? { from: String(x.from) } : {}) }));
+  function splitAskOpen(asker, id) {
+    const p = (S.projects || []).find((x) => x && x.id === id);
+    if (!p || p.archived || !localHere(p)) return { ok: false, why: 'gone' };
+    if (id === asker) return { ok: false, why: 'self' };
+    const title = String(p.title || p.name || '').slice(0, 120);
+    if (PANE) {
+      // (This chat is the second pane's: the other chat opens in the window's own pane, beside it.)
+      try { const v = window.parent.CoderView; if (!v || !v.split || !v.split.on()) return { ok: false, why: 'noapp' }; v.split.focus('left'); v.split.open(id); return { ok: true, title }; } catch (e) { return { ok: false, why: 'noapp' }; }
+    }
+    if (!splitOffered()) return { ok: false, why: splitAskWhy() || 'noapp' };
+    splitOpen(id);
+    return { ok: true, title };
+  }
+  function splitAskAnswer(run, e) {
+    const sid = String(e.sid || '');
+    if (!/^s[0-9a-z]{4,30}$/.test(sid) || SPLIT_ASKED.has(sid)) return;
+    SPLIT_ASKED.add(sid);
+    // (A question from a turn taken up again after a reload, long answered or given up: left alone.)
+    if (Number(e.at) > 0 && Date.now() - Number(e.at) > 30000) return;
+    const why = splitAskWhy();
+    const value = e.op === 'list' ? { ok: !why, why, self: { id: run.id, title: String(ltName(run)).slice(0, 120) }, chats: why ? [] : splitAskChats(run.id) }
+      : e.op === 'open' ? (why ? { ok: false, why } : splitAskOpen(run.id, String(e.chat || ''))) : null;
+    if (!value) return;
+    ltCall(run.id, 'POST', '/answer', { pid: sid, choice: 'splitview', value }).catch(() => null);
   }
   // ── THE HOOK chat.js CALLS ────────────────────────────────────────────────
   const view = {
