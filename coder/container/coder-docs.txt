@@ -457,6 +457,16 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Include completed: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.
 
+### From your chats
+
+- Under the page's own tasks, From your chats lists what your chats set up while they worked, for every chat at once, grouped by chat: timed prompts (cron_create), a /loop and its next wake-up, a /goal, and the pages a chat watches for comments. Click a chat's name to open it.
+
+- Each row says what it is, what it runs and when: "Every 10 minutes · next 2:31 PM", "wakes 2:30 PM", "5m so far", "replies to comments".
+
+- The round Stop asks "Stop this?" in the row. Yes cancels the timed prompt, ends the loop's wake-up, ends the goal, or pauses Coder's replies on that page. A page whose replies are paused shows "replies paused" with no Stop; resume it from the page's menu on the Pages page.
+
+- A chat's timers are kept by the open desktop app and end when it closes. The chat still shows its own: the loop line over the message box and the goal.
+
 ### Keeping the computer awake
 
 - If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep.

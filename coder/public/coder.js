@@ -1153,6 +1153,36 @@
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
     if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks start a new chat in a folder on this computer, on a time or a GitHub event. They run only while the desktop app is open and your computer is awake; a run missed while it was closed is caught up once when you open it.</p></div><button type="button" class="cd-sc-new" id="cdLscNew">+ New task</button></div><button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOld" hidden></button>';
     let tasks = [], sel = '', form = null, err = '', folders = [], painted = null, sortOpen = false;
+    // ("FROM YOUR CHATS", owner-approved 2026-12-15: every chat's timers and watched pages, under the page's own tasks. ct: GET
+    // /chat-timers' chats, null until read; ctAsk: the row whose Stop asks "Stop this?"; ctErr: a Stop that failed.)
+    let ct = null, ctAsk = '', ctErr = '', ctBusy = '';
+    const ctHTML = () => {
+      if (ct === null) return '';
+      const groups = chatTimerGroups(ct, S.projects, Date.now());
+      const row = (r) => '<div class="cd-lsc-cr' + (r.paused ? ' is-paused' : '') + '" data-lsc-ct-row="' + esc(r.key) + '"><div class="cd-lsc-cr-main"><span class="cd-lsc-cr-kind">' + esc(r.kind) + '</span><span class="cd-lsc-cr-text" title="' + esc(r.text) + '">' + esc(r.text) + '</span><span class="cd-lsc-cr-when">' + esc(r.when) + '</span>' +
+        (ctAsk === r.key ? '<div class="cd-bgp-note">Stop this?<button type="button" class="cd-bgp-link" data-lsc-ct-yes="' + esc(r.key) + '"' + (ctBusy ? ' disabled' : '') + '>Yes</button><button type="button" class="cd-bgp-link" data-lsc-ct-no>No</button></div>' : '') + '</div>' +
+        (ctAsk === r.key || !r.stop ? '' : '<button type="button" class="cd-bgp-stop" data-lsc-ct-stop="' + esc(r.key) + '" aria-label="Stop" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+      return '<div class="cd-lsc-chats" id="cdLscChats"><h3 class="cd-lsc-chats-h">From your chats</h3><p class="cd-lsc-chats-sub">Timers and watched pages a chat set up while it worked. Stop one here or in its chat.</p>' +
+        (ctErr ? '<p class="cd-list-err" role="alert">' + esc(ctErr) + '</p>' : '') +
+        (groups.length ? groups.map((g) => '<div class="cd-lsc-chat"><button type="button" class="cd-lsc-chatname" data-lsc-ct-chat="' + esc(g.id) + '" title="Open this chat">' + esc(g.title) + ' <i aria-hidden="true">›</i></button>' + g.rows.map(row).join('') + '</div>').join('') : '<div class="cd-lsc-empty">Nothing scheduled from your chats</div>') + '</div>';
+    };
+    const loadCt = async () => { const r = await call('/chat-timers').catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.chats)) ct = r.data.chats; else if (ct === null) ct = []; if (body.isConnected) paint(); };
+    // (Stop does what the chat's own Stop did: cancel the timed prompt, end the loop's wake-up, end the goal, pause the page's replies.)
+    const ctStop = async (key) => {
+      const g = chatTimerGroups(ct, S.projects, Date.now()).find((x) => x.rows.some((r) => r.key === key));
+      const row = g && g.rows.find((r) => r.key === key), id = row && row.chat, how = row && row.stop;
+      if (!how) { ctAsk = ''; return paint(); }
+      ctBusy = key; ctErr = ''; paint();
+      let r = { status: 200 };
+      if (how.how === 'local') lcStop(id, how, true);
+      else if (how.how === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: how.pageId, on: true }) }).catch(() => null);
+      else if (how.how === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }).catch(() => null); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+      else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(how.how === 'wake' ? { stopWake: true } : { cancel: how.cronId }) }).catch(() => null);
+      if (!r || r.status !== 200) ctErr = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'That could not be stopped.';
+      ctAsk = ''; ctBusy = '';
+      if (S.project && S.project.id === id) loadChatSched(id);
+      await loadCt();
+    };
     // ("INCLUDE COMPLETED" (2026-12-15; the reference app: "If a local one-time task that has already run isn't on the Scheduled
     // tasks page, click the sort icon above the list and select Include completed"): off, a one-time task that ran is left out.)
     const shown = () => (lscDoneOn() ? tasks : tasks.filter((t) => !t.completed));
@@ -1226,7 +1256,7 @@
       const t = chosen();
       // (Drawn again only when what it shows changed: a look every few seconds must not move what you are reading or typing.)
       const html = (err ? '<p class="cd-list-err" role="alert">' + esc(err) + '</p>' : '') +
-        '<div class="cd-sc-split"><div class="cd-sc-left">' + sortBar() + (shown().length ? shown().map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No active tasks. One-time tasks that already ran show with Include completed.' : 'No local tasks yet.') + '</p>') + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
+        '<div class="cd-sc-split"><div class="cd-sc-left">' + sortBar() + (shown().length ? shown().map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No active tasks. One-time tasks that already ran show with Include completed.' : 'No local tasks yet.') + '</p>') + ctHTML() + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
         (form ? formHtml() : '');
       if (html === painted && body.firstChild) return;
       painted = html; body.innerHTML = html;
@@ -1247,6 +1277,10 @@
         await load();
       });
       on('[data-lsc-sort]', 'click', () => { sortOpen = !sortOpen; paint(); });
+      on('[data-lsc-ct-chat]', 'click', (e) => { e.preventDefault(); const id = e.currentTarget.getAttribute('data-lsc-ct-chat'); PAGE.close(); openProject(id); });
+      on('[data-lsc-ct-stop]', 'click', (e) => { ctAsk = e.currentTarget.getAttribute('data-lsc-ct-stop'); ctErr = ''; paint(); });
+      on('[data-lsc-ct-no]', 'click', () => { ctAsk = ''; paint(); });
+      on('[data-lsc-ct-yes]', 'click', (e) => { e.currentTarget.disabled = true; ctStop(e.currentTarget.getAttribute('data-lsc-ct-yes')); });
       on('#cdLscDone', 'change', (e) => { lscDoneSet(!!e.currentTarget.checked); sortOpen = false; paint(); });
       // (The mode's own line under the box follows the mode picked; the efforts are the picked model's.)
       on('#cdLscMode', 'change', () => { keepForm(); paint(); });
@@ -1302,6 +1336,7 @@
     const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: S.autoOff ? 'default' : 'auto', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, worktree: false, git: false, err: '', busy: false }; if (form.folder) form.git = await lscIsGit(form.folder); paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
     if (nb) nb.addEventListener('click', openNew);
     await load();
+    loadCt();
     if (opts && opts.create) openNew();
     // (Tasks made for cloud chats, kept on Coder's server: a link to them when there are any, to read and delete.)
     call('/schedules').then((r) => {
@@ -8903,7 +8938,7 @@
   // scheduled tasks, /loop wakeups, the goal and this conversation's forks to /tasks; x stops one after asking", and "the
   // /tasks header and the footer's background count [are] one number covering ... scheduled tasks"). Coder has no forks of a
   // chat. The crons and wake-up come from GET /schedules?chat=<id>; Stop asks first. background-1201d.
-  // (PARKED 2026-12-15: no longer in the Background window or its count, owner "Only one to six"; kept for where the owner puts them next.)
+  // (PARKED 2026-12-15: no longer in the Background window or its count, owner "Only one to six"; every chat's are now on the Schedule page, "From your chats": chatTimerGroups.)
   const schedRows = () => {
     const c = S.chatSched && S.project && S.chatSched.chat === S.project.id ? S.chatSched : null, out = [];
     if (c) {
@@ -12448,11 +12483,40 @@
     if (x.wake) out.push({ id: 'wake', sched: 'wake', local: true, desc: (x.wake.loop || '/loop') + (x.wake.reason ? ' · ' + x.wake.reason : ''), when: 'wakes ' + lcClock(x.wake.at) });
     return out;
   };
-  function lcStop(id, row) {
+  // (quiet: stopped from the Schedule page, where no chat's history should get the line.)
+  function lcStop(id, row, quiet) {
     const x = LCRON.get(id); if (!x) return;
     if (row.sched === 'wake') x.wake = null; else x.crons = x.crons.filter((c) => c.id !== row.cronId);
     if (!x.crons.length && !x.wake && !x.off) LCRON.delete(id);
-    lcTimer(); note(row.sched === 'wake' ? 'Pending wakeup cancelled' : 'Cancelled job ' + row.cronId + '.');
+    lcTimer(); if (!quiet) note(row.sched === 'wake' ? 'Pending wakeup cancelled' : 'Cancelled job ' + row.cronId + '.');
+  }
+  // "FROM YOUR CHATS" ON THE SCHEDULE PAGE (owner-approved, 2026-12-15): the timers and watched pages every chat set up, grouped
+  // by chat. `server`: GET /chat-timers' chats (goals, watched pages, crons kept by the Worker); the open app adds each local
+  // chat's own timed prompts and /loop wake-up from LCRON. `names`: the sidebar's chats, for their names. Each row:
+  // { key, chat, kind, text, when, paused?, stop: { how, ... } } (how: local, cron, wake, goal, watch).
+  const ctUpper = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase());
+  const ctSoFar = (at, now) => { const m = Math.floor(Math.max(0, now - Number(at || now)) / 60000), h = Math.floor(m / 60); return !at ? 'active' : h ? h + 'h ' + (m % 60) + 'm so far' : m ? m + 'm so far' : 'set just now'; };
+  function chatTimerGroups(server, names, now) {
+    const byId = new Map();
+    const grp = (id, title) => { let g = byId.get(id); if (!g) { g = { id, title: '', rows: [] }; byId.set(id, g); } if (!g.title && title) g.title = String(title); return g; };
+    const local = (id) => { const x = typeof LCRON !== 'undefined' ? LCRON.get(id) : null; if (!x) return []; const out = [];
+      for (const c of x.crons) out.push({ key: id + '|lc:' + c.id, chat: id, kind: c.loop ? 'Loop' : 'Timed prompt', text: (c.loop || c.prompt).replace(/\s+/g, ' ').slice(0, 200), when: ctUpper(lcWords(c)) + (c.recurring ? '' : ', once') + ' · next ' + lcClock(Math.max(now, c.fire)) + (x.off ? ' · off' : ''), stop: { how: 'local', sched: 'cron', cronId: c.id } });
+      if (x.wake) out.push({ key: id + '|lc:wake', chat: id, kind: 'Loop', text: (x.wake.loop || '/loop') + (x.wake.reason ? ' · ' + x.wake.reason : ''), when: 'wakes ' + lcClock(x.wake.at), stop: { how: 'local', sched: 'wake' } });
+      return out; };
+    const seen = new Set();
+    for (const c of Array.isArray(server) ? server : []) {
+      if (!c || !c.id || seen.has(c.id)) continue;
+      seen.add(c.id);
+      const g = grp(c.id, c.title || (c.folder ? String(c.folder).split(/[\\/]/).filter(Boolean).pop() : '') || (c.repo ? String(c.repo).split('/').pop() : ''));
+      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) g.rows.push({ key: c.id + '|cron:' + x.id, chat: c.id, kind: 'Timed prompt', text: String(x.prompt || 'Scheduled prompt').slice(0, 200), when: ctUpper(x.when || '') + (x.recurring === false ? ', once' : '') + (x.next ? (x.when ? ' · ' : '') + 'next ' + lcClock(Number(x.next)) : ''), stop: { how: 'cron', cronId: String(x.id) } });
+      if (c.wake && c.wake.at) g.rows.push({ key: c.id + '|wake', chat: c.id, kind: 'Loop', text: '/loop' + (c.wake.reason ? ' · ' + c.wake.reason : ''), when: 'wakes ' + lcClock(Number(c.wake.at)), stop: { how: 'wake' } });
+      g.rows.push(...local(c.id));
+      if (c.goal && c.goal.condition) g.rows.push({ key: c.id + '|goal', chat: c.id, kind: 'Goal', text: String(c.goal.condition).slice(0, 200), when: ctSoFar(c.goal.at, now), stop: { how: 'goal' } });
+      for (const w of Array.isArray(c.watches) ? c.watches : []) if (w && w.id) g.rows.push({ key: c.id + '|watch:' + w.id, chat: c.id, kind: 'Watching page', text: String(w.title || 'Page').slice(0, 200), when: w.paused ? 'replies paused' : 'replies to comments', ...(w.paused ? { paused: true } : { stop: { how: 'watch', pageId: String(w.id) } }) });
+    }
+    if (typeof LCRON !== 'undefined') for (const id of LCRON.keys()) if (!seen.has(id)) { const rows = local(id); if (rows.length) grp(id).rows.push(...rows); }
+    const named = new Map((Array.isArray(names) ? names : []).filter((p) => p && p.id).map((p) => [p.id, p]));
+    return [...byId.values()].filter((g) => g.rows.length).map((g) => { const p = named.get(g.id); return { ...g, title: (p && (p.title || p.name || (p.repo ? String(p.repo).split('/').pop() : ''))) || g.title || 'Chat' }; });
   }
   // /resume (previous session) AFTER /clear (2026-12-03; the checkpointing docs: "If you ran /clear earlier … the rewind menu
   // shows an additional entry at the top of the list … Select it to resume the conversation that was active before /clear

@@ -100,7 +100,8 @@ test("BW5 every row has its kind: forks under Helpers, workflows with their agen
   assert.match(one("commands"), /npm run dev[\s\S]*npm test/);
   assert.match(one("monitors"), /tail -f log[\s\S]*cd-bgp-type">Monitor</);
   assert.match(one("connectors"), /Export the sheet[\s\S]*cd-bgp-type">Connector task</);
-  // (Parked, not deleted: the row builder and its Stop stay in the page.)
+  // (Parked, not deleted: the row builder and its Stop stay in the page. They are listed on the Schedule page now.)
+  assert.match(page, /function chatTimerGroups\(server, names, now\)/);
   assert.doesNotMatch(one("helpers", [], { project: { ...P, goal: { condition: "tests pass", at: 1 } } }), /tests pass|check the deploy/);
   assert.match(page, /\/\/ \(PARKED 2026-12-15[^\n]*\n  const schedRows = \(\) => \{/);
   assert.match(page, /async function stopSched\(rowId\)/);

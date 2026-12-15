@@ -27,7 +27,8 @@ const P = { id: "p1" };
 const SCHED = { chat: "p1", crons: [{ id: "c1", prompt: "check the deploy", humanSchedule: "Every 5 minutes", nextFireAt: Date.now() + 60000 }], wake: { at: Date.now() + 120000, reason: "keep checking CI" } };
 
 // (OWNER, 2026-12-15, "Only one to six": the chat's scheduled prompts, loop wake-up and goal are parked: not in the
-// Background window or its count. Their row builder and Stop are kept. bgwin-1215.)
+// Background window or its count. Their row builder and Stop are kept. bgwin-1215. Since 2026-12-15 every chat's are on
+// the Schedule page, "From your chats": schedchats-1215.)
 test("BG1201d-a the count no longer covers the chat's scheduled prompts, its loop wake-up and its goal (parked)", () => {
   assert.match(bgHTMLWith([], { project: P, chatSched: SCHED }), />0 running tasks</);
   assert.match(bgHTMLWith([{ id: "job1", desc: "dev", at: 1 }], { project: { ...P, goal: { condition: "tests pass", at: 1 } }, chatSched: SCHED }), />1 running task</);
