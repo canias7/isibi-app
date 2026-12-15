@@ -1,5 +1,6 @@
 // What's new after an update (owner, 2026-12-15; whats-new.js): version compare, first install, over-the-air agent
 // updates never show it, the notes loading, and the publish's missing-notes check.
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
@@ -9,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { compareVersions, parseNotes, loadNotes, checkNotes, makeWhatsNew, NOTES_DIR } = require("../whats-new.js");
-const HERE = new URL("..", import.meta.url).pathname;
+const HERE = fileURLToPath(new URL("..", import.meta.url));
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
 function notesDir(files = { "0.1.51.md": "Fixed: Stop works\n", "0.1.52.md": "# 0.1.52\n\nFixed: Faster answers\nFixed: Commands ask\nNew: This card\nsome other line\n" }) {
@@ -109,8 +110,8 @@ test("WN9 the build bundles the notes, the repository's notes are well formed, a
   const all = readdirSync(NOTES_DIR).filter((n) => n.endsWith(".md"));
   assert.ok(all.length >= 1);
   for (const n of all) assert.equal(checkNotes(NOTES_DIR, n.slice(0, -3)), null, n);
-  assert.ok(existsSync(join(NOTES_DIR, "0.1.52.md")));
-  const n52 = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.52");
+  assert.ok(existsSync(join(NOTES_DIR, "0.1.53.md")));
+  const n52 = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.53");
   assert.ok(n52.fixed.length + n52.new.length >= 4 && n52.fixed.length + n52.new.length <= 6);
   for (const t of [...n52.fixed, ...n52.new]) assert.doesNotMatch(t, /Claude|Anthropic|\p{Extended_Pictographic}/u);
   const pre = read("preload.js");
