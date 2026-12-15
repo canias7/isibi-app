@@ -13,7 +13,7 @@
 // Its sign-in is OAuth 2.1 with PKCE, the server found from the MCP server's protected-resource metadata (RFC 9728), and
 // Coder registered as a client on the fly (RFC 7591).
 import { seal, unseal } from "./coder-github.mjs";
-import { CATALOG, CATALOG_NOT_YET } from "./coder-catalog.mjs";
+import { CATALOG } from "./coder-catalog.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootsResult, rootPaths, checkElicitRequest } from "../container/coder-elicit.mjs";
@@ -119,7 +119,7 @@ export async function setPerms(bucket, uid, id, { tool = "", group = "", perm })
 /**
  * CONNECTORS TO PICK FROM (the Discover tab): well-known MCP servers that sign in on their own (OAuth with the client
  * registered on the fly) over Streamable HTTP, one card per company. Adding one is the same as typing its address. The list
- * is its own module since 2026-12-15 (283 servers, 256 companies): src/coder-catalog.mjs.
+ * is its own module since 2026-12-15 (250 servers, 223 companies): src/coder-catalog.mjs.
  */
 export { CATALOG };
 /** The catalog entry for a connector's address (the same server written two ways counts), or null. */
@@ -128,15 +128,15 @@ export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url)
  * ON THE OWNER'S LIST BUT NOT CONNECTABLE YET (tried 2026-11-11): Postmark, Aikido and Redis have no official hosted MCP
  * server. (MongoDB signs in with Go Farther's client document; Render's server takes an API key.)
  */
-// (MongoDB and Vercel taken off the list: owner, 2026-11-11, "delete mongo db and vercel".)
+// (MongoDB and Vercel taken off the list: owner, 2026-11-11, "delete mongo db and vercel".) Kept for the record only: since
+// 2026-12-15 the page has no "Coming later" section and the connectors API no longer sends this list (owner: "dont put those
+// 24 on the frontend, delete them for now").
 export const CATALOG_LATER = Object.freeze([
   // Sign-in only, no API keys (owner, 2026-11-11: "Lets only do the ones with mcp, tho not api key").
   { group: "Hosting", name: "Render", url: "https://mcp.render.com/mcp", why: "works only with an API key, not a sign-in" },
   { group: "Email", name: "Postmark", why: "no official hosted server yet" },
   { group: "Security", name: "Aikido", why: "no official hosted server yet" },
   { group: "Databases", name: "Redis", why: "no official hosted server yet" },
-  // (2026-12-15: the owner's 282 whose sign-in refused to register Go Farther: src/coder-catalog.mjs CATALOG_NOT_YET.)
-  ...CATALOG_NOT_YET,
 ]);
 /**
  * CLAUDE CODE'S SUGGESTED CONNECTORS, FOR A QUERY: the connectors that match what the owner wants, from the full catalog

@@ -48,7 +48,7 @@ const CONN = { connectors: [
   { id: "c2", name: "Notion", url: "https://mcp.notion.com/mcp", status: "auth", tools: [] },
   { id: "c3", name: "Sentry", url: "https://mcp.sentry.dev/mcp", status: "ok", tools: [] },
   { id: "c4", name: "DeepWiki", url: "https://mcp.deepwiki.com/mcp", status: "disabled", tools: [], custom: true } ],
-  catalog: [ { name: "Slack", url: "https://mcp.slack.com/mcp", about: "Read and send messages", group: "Work" }, { name: "Figma", url: "https://mcp.figma.com/mcp", about: "Read designs", group: "Design" } ], later: [] };
+  catalog: [ { name: "Slack", url: "https://mcp.slack.com/mcp", about: "Read and send messages", group: "Work" }, { name: "Figma", url: "https://mcp.figma.com/mcp", about: "Read designs", group: "Design" } ] };
 const SKILLS = { saved: [ { name: "release-notes", description: "Write release notes from the merged pull requests." } ],
   plugin: [ { name: "pdf:fill-form", description: "Fill in a PDF form from data.", source: "plugin pdf" }, { name: "frontend-design:review", description: "Review a page against the design rules.", source: "plugin frontend-design" } ],
   catalog: [ { name: "changelog", description: "Keep CHANGELOG.md up to date." } ] };

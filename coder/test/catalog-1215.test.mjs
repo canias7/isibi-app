@@ -7,19 +7,24 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { CATALOG as FROM_CATALOG, CATALOG_NOT_YET } from "../src/coder-catalog.mjs";
+import * as CATALOG_MODULE from "../src/coder-catalog.mjs";
+const FROM_CATALOG = CATALOG_MODULE.CATALOG;
 import { CATALOG, CATALOG_LATER, suggestConnectors, connectorOut, catalogEntryOf, addConnector, callTool, readConnectors } from "../src/coder-mcp.mjs";
 
 const PUB = new URL("../public/", import.meta.url).pathname;
+// The 33 taken off on 2026-12-15 (their sign-in refused to register Go Farther), with their logo files.
+const REMOVED = ["Plane", "Raindrop.io", "Figma", "Gamma", "Dropbox", "Alpha Vantage", "LSEG", "PitchBook", "Airwallex", "Mercado Pago", "Square", "Gong", "Lusha", "Salesforce", "Salesloft", "ZoomInfo", "Intercom", "Buffer", "Postiz", "Semrush", "Sprout Social", "LinearB", "RudderStack", "Adalo", "BrowserStack", "CircleCI", "Emergent", "Harness", "Qase", "IFTTT", "Browserless", "Nimble", "ScrapingBee"];
+const REMOVED_LOGOS = ["plane.svg", "raindrop-io.png", "figma.svg", "gamma.png", "dropbox.svg", "alpha-vantage.png", "lseg.png", "pitchbook.png", "airwallex.png", "mercado-pago.svg", "square.svg", "gong.png", "lusha.png", "salesforce.png", "salesloft.png", "zoominfo.png", "intercom.svg", "buffer.svg", "postiz.svg", "semrush.svg", "sprout-social.png", "linearb.png", "rudderstack.png", "adalo.png", "browserstack.png", "circleci.svg", "emergent.png", "harness.png", "qase.svg", "ifttt.svg", "browserless.png", "nimble.png", "scrapingbee.png"];
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 
 test("CT1 the catalog: its own module, one entry per server, a company and logo each, groups together, Cloudflare one company", () => {
   assert.equal(CATALOG, FROM_CATALOG, "coder-mcp.mjs gives the same list");
-  // The owner's 282 (and Cloudflare Docs): 250 connect from the page; 33 refused to register Go Farther and wait.
-  assert.ok(CATALOG.length >= 245, CATALOG.length);
-  assert.ok(CATALOG.length + CATALOG_NOT_YET.length >= 283);
+  // The owner's 282 (and Cloudflare Docs): 250 connect from the page. The 33 that refused to register Go Farther were taken
+  // off (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now"); docs/future-changes.md lists them.
+  assert.equal(CATALOG.length, 250);
+  assert.deepEqual(Object.keys(CATALOG_MODULE), ["CATALOG"], "no waiting list in the module");
   const urls = CATALOG.map((k) => k.url);
   assert.equal(new Set(urls).size, urls.length, "no server twice");
   for (const k of CATALOG) {
@@ -51,16 +56,22 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   assert.equal(CATALOG.filter((k) => k.askWrites).length, 1);
   assert.ok(CATALOG.filter((k) => k.worksBeforeSignIn).length >= 10);
   for (const n of ["Neon", "Supabase", "Linear", "Notion", "Sentry", "Stripe", "Railway", "Resend", "Vanta", "Clerk", "Robinhood"]) assert.ok(CATALOG.some((k) => k.name === n), n);
-  assert.deepEqual(CATALOG_LATER.slice(0, 4).map((k) => k.name), ["Render", "Postmark", "Aikido", "Redis"]);
-  // Waiting: each with why, its company and logo, none also in the list to connect.
-  assert.ok(CATALOG_NOT_YET.length && CATALOG_NOT_YET.every((k) => k.why && k.company && k.url.startsWith("https://") && !CATALOG.some((x) => x.url === k.url)));
-  assert.deepEqual(CATALOG_LATER.slice(4), [...CATALOG_NOT_YET]);
-  for (const n of ["Figma", "Square", "Intercom", "Dropbox"]) assert.ok(CATALOG_NOT_YET.some((k) => k.name === n), n);
+  // The removed ones are nowhere: not in the list to connect, not in the old "later" list, not sent by the connectors API.
+  assert.deepEqual(CATALOG_LATER.map((k) => k.name), ["Render", "Postmark", "Aikido", "Redis"]);
+  for (const n of REMOVED) assert.ok(!CATALOG.some((k) => k.name === n || k.company === n) && !CATALOG_LATER.some((k) => k.name === n), n);
+  for (const u of ["https://mcp.figma.com/mcp", "https://mcp.dropbox.com/mcp", "https://mcp.squareup.com/mcp"]) assert.ok(!CATALOG.some((k) => k.url === u), u);
+  const routes = read("src/coder-routes.mjs");
+  assert.match(routes, /connectors: \(await readConnectors\(bucket, uid\)\)\.map\(connectorOut\), catalog: CATALOG, callback:/);
+  assert.doesNotMatch(routes, /CATALOG_LATER/);
 });
 
 test("CT2 logos: bundled with the page (no outside address), nearly every company has one, SVGs carry no scripts or links, small", () => {
-  const companies = [...new Set([...CATALOG, ...CATALOG_NOT_YET].map((k) => k.company))];
-  const withLogo = companies.filter((co) => [...CATALOG, ...CATALOG_NOT_YET].some((k) => k.company === co && k.logo));
+  const companies = [...new Set(CATALOG.map((k) => k.company))];
+  const withLogo = companies.filter((co) => CATALOG.some((k) => k.company === co && k.logo));
+  // The removed connectors' logos went with them; every logo file left is used by a catalog entry or the names' set.
+  const used = new Set([...CATALOG.map((k) => k.logo).filter(Boolean), ...read("public/coder.js").match(/const CX_LOGOS = \[([^\]]+)\]/)[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1) + ".svg")]);
+  for (const f of REMOVED_LOGOS) assert.ok(!existsSync(PUB + "logos/" + f), f);
+  for (const f of readdirSync(PUB + "logos")) if (f !== "LICENSE.txt") assert.ok(used.has(f), f + " is used");
   assert.ok(withLogo.length >= companies.length - 3, withLogo.length + " of " + companies.length);
   let total = 0;
   for (const f of readdirSync(PUB + "logos")) {
@@ -139,6 +150,10 @@ test("CT5 the page's code: Discover by company, search, group chips, a card's pa
   assert.match(css, /\.cx-chips \{ display: flex; gap: 6px; overflow-x: auto;/);
   assert.match(css, /@media \(--gf-dark\) \{ \.cx-badge\.cx-logo \{ background: #ecebe8;/, "dark: a logo keeps a light tile");
   assert.match(read("public/docs.html"), /A company with several servers, like Cloudflare, is one card/);
+  // No "Coming later" section (owner, 2026-12-15): the page neither reads a later list nor draws one.
+  assert.doesNotMatch(js, /Coming later|cx-soon|r\.data\.later/);
+  assert.doesNotMatch(css, /cx-soon/);
+  assert.doesNotMatch(read("public/docs.html"), /Coming later/i);
 });
 
 test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare card opened and connected, a phone", { skip: !chromium && "playwright not installed" }, async () => {
@@ -153,7 +168,7 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
       if (m === "POST" && p === "/api/coder/connectors") { const b = JSON.parse(body); const c = connectorOut({ id: "c" + posts.length, name: b.name, url: b.url, status: b.later ? "auth" : "ok", tools: [] }); conns = [...conns, c]; return { ok: true, connector: c }; }
       const project = { id: "c1", title: "Shop", repo: "", status: "done", where: "local", turn: 1, at };
       return { "GET /api/coder/github": { connected: false }, "GET /api/coder/projects": { projects: [project] }, "GET /api/coder/projects/c1": { project, events: [], queue: [] },
-        "GET /api/coder/connectors": { ok: true, connectors: conns, catalog: CATALOG, later: CATALOG_LATER, allOff: false }, "GET /api/coder/settings": { prefs: {} } }[m + " " + p] || {};
+        "GET /api/coder/connectors": { ok: true, connectors: conns, catalog: CATALOG, allOff: false }, "GET /api/coder/settings": { prefs: {} } }[m + " " + p] || {};
     };
     const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
     const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
@@ -183,7 +198,8 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
     const shot = async (n, p = page) => { if (SHOT) await p.screenshot({ path: path.join(SHOT, n) }); };
     const companies = new Set(CATALOG.map((k) => k.company));
     // One row per company, less the one already added (Neon); every logo row's image loads.
-    assert.equal(await page.locator(".cx-table .cx-row:not(.cx-head):not(.cx-soon)").count(), companies.size - 1);
+    assert.equal(await page.locator(".cx-table .cx-row:not(.cx-head)").count(), companies.size - 1);
+    assert.equal(await page.locator(".cx-group-h:has-text('Coming later')").count(), 0, "no Coming later section");
     assert.equal(await page.locator(".cx-row:has-text('Neon') [data-act='connect']").count(), 0, "added: gone from Discover");
     assert.equal(await page.locator(".cx [data-card='Cloudflare']").count(), 1, "Cloudflare is one card");
     assert.match(await page.locator(".cx [data-card='Cloudflare'] .cx-nparts").innerText(), /^1[56] parts$/);
@@ -202,9 +218,8 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
     // A group: only its cards, its count on the chip.
     await page.click(".cx-chip[data-grp='Payments']");
     const heads = await page.locator(".cx-group-h").allInnerTexts();
-    assert.deepEqual(heads.map((h) => h.replace(/\s+\d+$/, "").toLowerCase()), ["payments", "coming later"], "the group's waiting ones too");
-    assert.ok((await page.locator(".cx-soon").allInnerTexts()).some((t) => /^Square/.test(t)));
-    assert.equal(await page.locator(".cx-soon:has-text('Square') img").getAttribute("src"), "/logos/square.svg");
+    assert.deepEqual(heads.map((h) => h.replace(/\s+\d+$/, "").toLowerCase()), ["payments"], "only the group's own cards");
+    assert.ok(!(await page.locator(".cx-table").innerText()).includes("Square"), "a removed one is not shown");
     assert.ok((await page.locator(".cx-table .cx-row:not(.cx-head) .cx-name").allInnerTexts()).some((t) => /^Stripe/.test(t)));
     assert.ok(await page.evaluate(() => { const c = document.querySelector(".cx-chip.on"), r = document.querySelector(".cx-chips").getBoundingClientRect(), b = c.getBoundingClientRect(); return c.dataset.grp === "Payments" && b.left >= r.left && b.right <= r.right; }), "the picked chip is in view");
     await shot("03-group-payments.png");

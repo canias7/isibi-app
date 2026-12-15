@@ -617,7 +617,6 @@
 .cx-ok { color: #1f1e1d; display: flex; }
 .cx-warn { display: flex; }
 .cx-group-h { font-size: 12px; font-weight: 600; color: #8b8a86; text-transform: uppercase; letter-spacing: .04em; padding: 16px 6px 6px; border-bottom: 1px solid #e5e3dd; }
-.cx-soon { opacity: .6; }
 /* DISCOVER, ONE CARD PER COMPANY (2026-12-15): group chips with counts, a company's parts to tick. */
 .cx-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 12px; scrollbar-width: thin; }
 .cx-chip { flex: none; font: inherit; font-size: 13px; border: 1px solid #e5e3dd; background: #fff; color: #4b4a47; border-radius: 999px; padding: 4px 11px; cursor: pointer; white-space: nowrap; }

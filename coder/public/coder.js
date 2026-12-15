@@ -2219,7 +2219,6 @@
     let list = r.data.connectors || [];
     const catalog = r.data.catalog || [];
     const cb = r.data.callback || '';
-    const later = r.data.later || [];
     const st = { tab: 'yours', q: '', open: '', note: note || '', busy: '', shut: {}, allOff: r.data.allOff === true, grp: '', card: '', ticks: {}, cards: null };
     // THIS COMPUTER'S CONNECTORS (2026-12-09): in the desktop app, the MCP servers a chat on this computer runs, for the folder
     // of the open chat (or the latest chat here), read from its runner: local-mcp.mjs.
@@ -2314,7 +2313,6 @@
       const rows = ghRow + (st.tab === 'yours'
         ? list.filter(match).map((c) => '<div class="cx-row cx-click" data-row="' + esc(c.id) + '" tabindex="0"><div class="cx-name">' + cxBadge(c.name, c.logo) + '<span>' + esc(c.name) + '</span></div><div class="cx-tcol">' + typeCell(c) + '</div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + (hub ? hubStatus(c) : statusCell(c)) + '</div></div>').join('') + lrows
         : discoverRows());
-      const soon = st.tab === 'discover' ? later.filter((k) => match(k) && (!st.grp || k.group === st.grp)).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name, k.logo) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
       const empty = st.tab === 'yours' ? (list.length || ghKnown() || lmRows().length ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add.') : (st.q ? 'No connector in Discover matches “' + st.q + '”. + Add takes any MCP server’s address.' : 'Nothing more to add here. + Add takes any MCP server’s address.');
       if (hub && hub.count) hub.count(list.length + (ghKnown() ? 1 : 0) + lmRows().length);
       return (hub ? '' : '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
@@ -2325,7 +2323,7 @@
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
         '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') + dChips() +
-        '<div class="cx-table cx-one"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (soon || lnote ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + lnote + (soon ? '<div class="cx-group-h">Coming later</div>' + soon : '') + '</div>';
+        '<div class="cx-table cx-one"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (lnote ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + lnote + '</div>';
     };
     // THE + ADD MENU (2026-12-14): a custom (web) connector, one on this computer, or import from another app's settings. The
     // last two need a local chat on this computer (its runner), so without one they are greyed with why.

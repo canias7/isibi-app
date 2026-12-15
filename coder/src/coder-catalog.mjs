@@ -262,41 +262,6 @@ export const CATALOG = Object.freeze([
   { group: "Health", company: "Withings", name: "Withings", url: "https://mcp.withings.com/mcp", about: "Your health data from Withings devices.", logo: "withings.png" },
 ].map((e) => Object.freeze(e)));
 
-// ON THE LIST BUT NOT CONNECTABLE FROM THE PAGE YET (tried 2026-12-15 with Coder's own discover() and register()): these
-// sign-in servers refused to register Go Farther. Most accept only an app on the person's computer (a loopback address such
-// as http://127.0.0.1), not gofarther.dev's sign-in page; the rest let no new app register. Shown in Discover as "Coming later".
-export const CATALOG_NOT_YET = Object.freeze([
-  { group: "Project management", company: "Plane", name: "Plane", url: "https://mcp.plane.so/http/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "plane.svg" },
-  { group: "Docs", company: "Raindrop.io", name: "Raindrop.io", url: "https://api.raindrop.io/rest/v2/ai/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "raindrop-io.png" },
-  { group: "Design", company: "Figma", name: "Figma", url: "https://mcp.figma.com/mcp", why: "its sign-in doesn't let new apps register on their own", logo: "figma.svg" },
-  { group: "Design", company: "Gamma", name: "Gamma", url: "https://mcp.gamma.app/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "gamma.png" },
-  { group: "Storage", company: "Dropbox", name: "Dropbox", url: "https://mcp.dropbox.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "dropbox.svg" },
-  { group: "Finance", company: "Alpha Vantage", name: "Alpha Vantage", url: "https://mcp.alphavantage.co/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "alpha-vantage.png" },
-  { group: "Finance", company: "LSEG", name: "LSEG Analytics", url: "https://api.analytics.lseg.com/lfa/mcp", why: "its sign-in doesn't let new apps register on their own", logo: "lseg.png" },
-  { group: "Finance", company: "PitchBook", name: "PitchBook", url: "https://mcp.pitchbook.com/mcp", why: "its sign-in doesn't let new apps register on their own", logo: "pitchbook.png" },
-  { group: "Payments", company: "Airwallex", name: "Airwallex", url: "https://mcp.airwallex.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "airwallex.png" },
-  { group: "Payments", company: "Mercado Pago", name: "Mercado Pago", url: "https://mcp.mercadopago.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "mercado-pago.svg" },
-  { group: "Payments", company: "Square", name: "Square", url: "https://mcp.squareup.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "square.svg" },
-  { group: "Sales and CRM", company: "Gong", name: "Gong", url: "https://mcp.gong.io/mcp", why: "its sign-in doesn't let new apps register on their own", logo: "gong.png" },
-  { group: "Sales and CRM", company: "Lusha", name: "Lusha", url: "https://mcp.lusha.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "lusha.png" },
-  { group: "Sales and CRM", company: "Salesforce", name: "Salesforce", url: "https://api.salesforce.com/platform/mcp/v1/platform/headless-360", why: "its sign-in doesn't let new apps register on their own", logo: "salesforce.png" },
-  { group: "Sales and CRM", company: "Salesloft", name: "Salesloft", url: "https://mcp.salesloft.com/mcp", why: "its sign-in doesn't let new apps register on their own", logo: "salesloft.png" },
-  { group: "Sales and CRM", company: "ZoomInfo", name: "ZoomInfo", url: "https://mcp.zoominfo.com/mcp", why: "its sign-in doesn't let new apps register on their own", logo: "zoominfo.png" },
-  { group: "Support", company: "Intercom", name: "Intercom", url: "https://mcp.intercom.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "intercom.svg" },
-  { group: "Marketing", company: "Buffer", name: "Buffer", url: "https://mcp.buffer.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "buffer.svg" },
-  { group: "Marketing", company: "Postiz", name: "Postiz", url: "https://mcp.postiz.com/mcp-oauth-dynamic", why: "its sign-in lets in only apps on your computer, not a website", logo: "postiz.svg" },
-  { group: "Marketing", company: "Semrush", name: "Semrush", url: "https://mcp.semrush.com/v1/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "semrush.svg" },
-  { group: "Marketing", company: "Sprout Social", name: "Sprout Social", url: "https://mcp.sproutsocial.com/mcp", why: "its sign-in doesn't let new apps register on their own", logo: "sprout-social.png" },
-  { group: "Analytics", company: "LinearB", name: "LinearB", url: "https://mcp.linearb.io/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "linearb.png" },
-  { group: "Analytics", company: "RudderStack", name: "RudderStack", url: "https://mcp.rudderstack.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "rudderstack.png" },
-  { group: "Developer tools", company: "Adalo", name: "Adalo", url: "https://mcp.adalo.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "adalo.png" },
-  { group: "Developer tools", company: "BrowserStack", name: "BrowserStack", url: "https://mcp.browserstack.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "browserstack.png" },
-  { group: "Developer tools", company: "CircleCI", name: "CircleCI", url: "https://mcp.circleci.com/v1/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "circleci.svg" },
-  { group: "Developer tools", company: "Emergent", name: "Emergent", url: "https://mcp.emergent.sh", why: "its sign-in lets in only apps on your computer, not a website", logo: "emergent.png" },
-  { group: "Developer tools", company: "Harness", name: "Harness", url: "https://mcp.harness.io/mcp", why: "its sign-in doesn't let new apps register on their own", logo: "harness.png" },
-  { group: "Developer tools", company: "Qase", name: "Qase", url: "https://mcp.qase.io/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "qase.svg" },
-  { group: "Automation", company: "IFTTT", name: "IFTTT", url: "https://ifttt.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "ifttt.svg" },
-  { group: "AI", company: "Browserless", name: "Browserless", url: "https://mcp.browserless.io/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "browserless.png" },
-  { group: "AI", company: "Nimble", name: "Nimble", url: "https://mcp.nimbleway.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "nimble.png" },
-  { group: "AI", company: "ScrapingBee", name: "ScrapingBee", url: "https://mcp.scrapingbee.com/mcp", why: "its sign-in lets in only apps on your computer, not a website", logo: "scrapingbee.png" },
-].map((e) => Object.freeze(e)));
+// (The 33 whose sign-in refused to register Go Farther, tried 2026-12-15, were shown in Discover as "Coming later" until the
+// owner took them off the page the same day: "dont put those 24 on the frontend, delete them for now". Each one, its address
+// and why is in docs/future-changes.md, so they can come back.)

@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: The "Coming later" connectors are gone from the page
+
+You said: "dont put those 24 on the frontend, delete them for now". Not deployed yet.
+- **Discover shows only connectors you can connect.** The "Coming later" section is gone. It held the 33 servers whose sign-in
+  refused Go Farther: the 24 that only let in apps on your computer (Square, Intercom, Dropbox, Plane, Buffer …) and the 9 that
+  let no new app register (Figma, Salesforce, Gong …). All 33 are taken out of the catalog and the page is no longer sent them;
+  their logo files are deleted. The four older "later" ones (Render, Postmark, Aikido, Redis) no longer show either.
+- **Kept for later:** `docs/future-changes.md` lists each one (company, name, address, why), with the two ways back: connect
+  from this computer in the desktop app, or ask each company to register Go Farther. (Dropbox lets Claude in through a
+  partner address, `mcp.dropbox.com/claude_app_mcp`.)
+- Discover now has 250 servers to connect. Tests: `coder/test/catalog-1215.test.mjs`.
+
 ## 2026-12-15: Five things from Claude Code: shortcuts, Verbose view, REVIEW.md, ultrathink, /clear with a name
 
 You approved these from the docs check; each is built the way Claude Code does it. Not deployed yet.

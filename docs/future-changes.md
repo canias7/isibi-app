@@ -3,6 +3,66 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## The 33 connectors taken off Discover (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now")
+
+**Status:** removed from the page, the connectors API and the catalog; their logo files deleted. Kept here so they can come back.
+
+They were the owner's catalog servers whose sign-in refused to register Go Farther when tried on 2026-12-15 with Coder's own
+sign-in code, and showed in Settings, Connectors, Discover under "Coming later" with the reason. A person can still add any of
+them by its address with + Add, but the sign-in will refuse the same way.
+
+**Sign-in only lets in apps on your computer (24):** their sign-in accepts only an app that signs in on the computer itself (a
+loopback address such as http://127.0.0.1), not gofarther.dev's sign-in page.
+
+| Company | Name | Group | Address |
+|---|---|---|---|
+| Plane | Plane | Project management | `https://mcp.plane.so/http/mcp` |
+| Raindrop.io | Raindrop.io | Docs | `https://api.raindrop.io/rest/v2/ai/mcp` |
+| Gamma | Gamma | Design | `https://mcp.gamma.app/mcp` |
+| Dropbox | Dropbox | Storage | `https://mcp.dropbox.com/mcp` |
+| Alpha Vantage | Alpha Vantage | Finance | `https://mcp.alphavantage.co/mcp` |
+| Airwallex | Airwallex | Payments | `https://mcp.airwallex.com/mcp` |
+| Mercado Pago | Mercado Pago | Payments | `https://mcp.mercadopago.com/mcp` |
+| Square | Square | Payments | `https://mcp.squareup.com/mcp` |
+| Lusha | Lusha | Sales and CRM | `https://mcp.lusha.com/mcp` |
+| Intercom | Intercom | Support | `https://mcp.intercom.com/mcp` |
+| Buffer | Buffer | Marketing | `https://mcp.buffer.com/mcp` |
+| Postiz | Postiz | Marketing | `https://mcp.postiz.com/mcp-oauth-dynamic` |
+| Semrush | Semrush | Marketing | `https://mcp.semrush.com/v1/mcp` |
+| LinearB | LinearB | Analytics | `https://mcp.linearb.io/mcp` |
+| RudderStack | RudderStack | Analytics | `https://mcp.rudderstack.com/mcp` |
+| Adalo | Adalo | Developer tools | `https://mcp.adalo.com/mcp` |
+| BrowserStack | BrowserStack | Developer tools | `https://mcp.browserstack.com/mcp` |
+| CircleCI | CircleCI | Developer tools | `https://mcp.circleci.com/v1/mcp` |
+| Emergent | Emergent | Developer tools | `https://mcp.emergent.sh` |
+| Qase | Qase | Developer tools | `https://mcp.qase.io/mcp` |
+| IFTTT | IFTTT | Automation | `https://ifttt.com/mcp` |
+| Browserless | Browserless | AI | `https://mcp.browserless.io/mcp` |
+| Nimble | Nimble | AI | `https://mcp.nimbleway.com/mcp` |
+| ScrapingBee | ScrapingBee | AI | `https://mcp.scrapingbee.com/mcp` |
+
+**Sign-in doesn't let new apps register (9):** their sign-in lets no new app register on its own.
+
+| Company | Name | Group | Address |
+|---|---|---|---|
+| Figma | Figma | Design | `https://mcp.figma.com/mcp` |
+| LSEG | LSEG Analytics | Finance | `https://api.analytics.lseg.com/lfa/mcp` |
+| PitchBook | PitchBook | Finance | `https://mcp.pitchbook.com/mcp` |
+| Gong | Gong | Sales and CRM | `https://mcp.gong.io/mcp` |
+| Salesforce | Salesforce | Sales and CRM | `https://api.salesforce.com/platform/mcp/v1/platform/headless-360` |
+| Salesloft | Salesloft | Sales and CRM | `https://mcp.salesloft.com/mcp` |
+| ZoomInfo | ZoomInfo | Sales and CRM | `https://mcp.zoominfo.com/mcp` |
+| Sprout Social | Sprout Social | Marketing | `https://mcp.sproutsocial.com/mcp` |
+| Harness | Harness | Developer tools | `https://mcp.harness.io/mcp` |
+
+Note: Claude's own Dropbox connector uses a partner address, `https://mcp.dropbox.com/claude_app_mcp`, not the public
+`https://mcp.dropbox.com/mcp`, so Dropbox let Claude in as a registered partner.
+
+Options for later:
+- **Connect from this computer in the desktop app:** the desktop app would do the sign-in on the computer itself (a loopback
+  address), which the 24 accept.
+- **Ask each company to register Go Farther** as an app (as Dropbox did for Claude), which the 9 need and would also fix the 24.
+
 ## Manual mode back, and Auto that doesn't ask (owner, 2026-12-15: "put it on the list for after today's live testing")
 
 Next, after today's work is tested live. Start with a mockup the owner approves.
