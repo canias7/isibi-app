@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-15: Deploy fix for "open in split view"
+
+The live deploy's tests stopped on one old test that expects every tool in a chat that isn't on your computer. The new "open in split view" ability only exists in chats on your computer, so the test now leaves it out. Nothing in the app changed.
+
 ## 2026-12-15: Ask Coder to open a chat in split view
 
 As Claude Code's desktop app does ("Open auth-fix in split view."). On the branch `helper-splittool-1215`; not deployed, not merged.

@@ -35,8 +35,9 @@ test("CD202 a job started from GitHub is not offered the tools that never work t
     // (Offered: sent, or named in tool search's note as deferred, tool-search.test.mjs; under it a chat job has exit_plan_mode
     // too, deferred in every mode as Claude Code's ExitPlanMode.)
     const offered = [...names(seen[0].tools), ...seen[0].messages.filter((m) => m.toolsAnnounced).flatMap((m) => m.toolsAnnounced.added)].filter((n) => n !== "tool_search" && n !== "exit_plan_mode");
-    // (Not grep or glob since batch 5: Claude Code on Linux leaves them out of the chat's tools.)
-    assert.deepEqual(offered.sort(), names(tools).filter((n) => n !== "grep" && n !== "glob" && n !== "pull").sort());
+    // (Not grep or glob since batch 5: Claude Code on Linux leaves them out of the chat's tools. Not open_in_split_view
+    // since 2026-12-15: only a local chat's main conversation has it, and this job is not a local chat.)
+    assert.deepEqual(offered.sort(), names(tools).filter((n) => n !== "grep" && n !== "glob" && n !== "pull" && n !== "open_in_split_view").sort());
     assert.equal(seen[0].messages[0].content.includes(GITHUB_NOTE), note);
   }
   assert.match(GITHUB_NOTE, /undoing a job, asking for a key, changing the environment, posting review comments as the owner, and turning auto-fix on or off[\s\S]*say at once[\s\S]*gofarther\.dev[\s\S]*do not ask questions about it first/);
