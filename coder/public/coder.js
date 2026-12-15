@@ -1622,9 +1622,9 @@
       const all = !psync || psync.all !== false, off = (psync && psync.off) || [];
       const list = (psyncList || []).filter((p) => p && p.enabled !== false);
       return '<div class="cd-set-head">Plugins</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlugSync"' + (all ? ' checked' : '') + (psync ? '' : ' disabled') + '><span><b>Use your account’s plugins on this computer</b><br>Chats on this computer load the plugins on your Coder account: their skills, helpers, hooks and connectors, named <code>name@synced</code>. A plugin installed on this computer with the same name is used instead. For this computer only.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetPlugSync"' + (all ? ' checked' : '') + (psync ? '' : ' disabled') + '><span><b>Use your account’s plugins on this computer</b><br>Chats on this computer load the plugins on your Coder account: their skills, helpers, hooks and connectors, named <code>name@synced</code>. A plugin installed on this computer with the same name is used instead. For this computer only.</span></label>' +
         (psync && psync.error ? '<p class="cd-secret-err">' + esc(psync.error) + '</p>' : '') +
-        (all && list.length ? '<div class="cd-set-hint">One at a time:</div>' + list.map((p) => '<label class="cd-notify-sw cd-set-sub"><input type="checkbox" data-plug-sync="' + esc(p.name) + '"' + (off.includes(String(p.name).toLowerCase()) ? '' : ' checked') + '><span><b>' + esc(p.name) + '@synced</b><br>' + esc(p.description || '') + '</span></label>').join('') : '');
+        (all && list.length ? '<div class="cd-set-hint">One at a time:</div>' + list.map((p) => '<label class="cd-notify-sw cd-set-sub"><input type="checkbox" class="cd-switch" role="switch" data-plug-sync="' + esc(p.name) + '"' + (off.includes(String(p.name).toLowerCase()) ? '' : ' checked') + '><span><b>' + esc(p.name) + '@synced</b><br>' + esc(p.description || '') + '</span></label>').join('') : '');
     };
     const sbxRows = () => {
       if (!DESKTOP_LOCAL) return '';
@@ -1637,7 +1637,7 @@
         '<p class="cd-set-fact" id="cdSetSbxFact">' + esc(fact) + '</p>' +
         '<label class="cd-set-row"><span><b>Sandbox</b><br>A fence around the commands Coder runs: they change files only in the folder and reach only the sites you allow.</span>' +
           '<select id="cdSetSbxMode" aria-label="Sandbox"' + (off ? ' disabled' : '') + '>' + opt('off', 'Off (default)', mode === 'off') + opt('regular', 'On, ask as usual', mode === 'regular') + opt('auto', SBX_AUTO_NAME, mode === 'auto') + '</select></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSbxStrict"' + (strict ? ' checked' : '') + (off || locked ? ' disabled' : '') + '><span><b>Strict sandbox mode</b><br>No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.' + (locked ? ' ' + esc(SBX_CANT_CHANGE) : '') + '</span></label>';
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSbxStrict"' + (strict ? ' checked' : '') + (off || locked ? ' disabled' : '') + '><span><b>Strict sandbox mode</b><br>No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.' + (locked ? ' ' + esc(SBX_CANT_CHANGE) : '') + '</span></label>';
     };
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
@@ -1647,7 +1647,7 @@
         // FILES OUTSIDE YOUR FOLDERS (the owner's design, 2026-12-14: "doing it without letting the user know is not nice"):
         // at the top of General, on unless turned off. On, reading a file outside the chat's folders asks first.
         '<div class="cd-set-head" id="cdSetOutsideHead">Files outside your folders</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetOutsideReads"' + (prefs.outsideReadsAsk !== false ? ' checked' : '') + '><span><b>Ask before reading files outside this chat’s folders</b><br>Coder asks you first when it wants to read a file anywhere else on this computer, like your Desktop or your keys in ~/.ssh.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetOutsideReads"' + (prefs.outsideReadsAsk !== false ? ' checked' : '') + '><span><b>Ask before reading files outside this chat’s folders</b><br>Coder asks you first when it wants to read a file anywhere else on this computer, like your Desktop or your keys in ~/.ssh.</span></label>' +
         (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
@@ -1655,11 +1655,11 @@
         (DESKTOP_LOCAL ? '<p class="cd-set-fact" id="cdSetBgNone">A command Coder leaves running in the background has no time limit on this computer: it runs until it ends, you stop it, or you quit the app.</p>'
           : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background.</span>' +
           '<select id="cdSetBg" aria-label="Longest a background command may run">' + BG_HOURS.map((h) => opt(h, h + ' hours' + (h === 2 ? ' (default)' : ''), prefs.bgHours === h)).join('') + '</select></label>') +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
         // FEEDBACK (the owner's own design, 2026-12-09): On, Coder drafts feedback and shows the card; Off, the chat has no
         // send_feedback tool at all.
         '<div class="cd-set-head">Feedback</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetFbDraft"' + (fbOff ? '' : ' checked') + '><span><b>AI-drafted feedback</b><br>Coder drafts a feedback report when something goes wrong and shows it as a card for you to send. When off, Coder never drafts one; you can still write your own with /bug.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetFbDraft"' + (fbOff ? '' : ' checked') + '><span><b>AI-drafted feedback</b><br>Coder drafts a feedback report when something goes wrong and shows it as a card for you to send. When off, Coder never drafts one; you can still write your own with /bug.</span></label>' +
         // HELPERS (the owner, 2026-12-07): how often Coder is reminded of its helpers still running in the background.
         '<div class="cd-set-head">Helpers</div>' +
         '<label class="cd-set-row"><span><b>Check on running helpers every</b><br>While helpers work in the background, Coder gets a reminder this often to see how they are doing.</span>' +
@@ -1681,7 +1681,7 @@
         // PERMISSIONS (the owner, 2026-11-10: "yea do all of them"): the reference app's denyInsteadOfPrompting.
         sbxRows() +
         '<div class="cd-set-head">Permissions</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
         // READING FROM NETWORK DRIVES (owner, 2026-12-09; the reference app asks before a read of a network path).
         '<label class="cd-set-row"><span><b>Reading from network drives</b><br>Before Coder reads or searches a network path (\\\\server\\share, //server/share, /net/\u2026), it asks you first, or always goes ahead.</span>' +
           '<select id="cdSetNetReads" aria-label="Reading from network drives">' + [['ask', 'Ask (default)'], ['allow', 'Always allow']].map(([v, l]) => opt(v, l, (prefs.netReads || 'ask') === v)).join('') + '</select></label>' +
@@ -1689,13 +1689,13 @@
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
         // showClearContextOnPlanAccept on this computer, when one sets it, counts over this switch.)
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b><br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b><br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
         // (CODE MODE, 2026-12-09: the reference app's Code Mode, experimental and off by default. CODER_EXPERIMENTAL_CODE_MODE on
         // the computer decides over this switch: 0 keeps it off, 1 on.)
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Permissions page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b><br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetCodeMode"' + (prefs.codeMode ? ' checked' : '') + '><span><b>Code Mode (experimental)</b><br>In local chats, Coder can write a piece of JavaScript that makes several tool calls in one step. You still see each call (its diff, its output) and each one is checked by the Permissions page as usual; the code itself is a collapsed Code row. New messages use it.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b><br>On, the files a command changed show under its step, in Auto and in Plan. Off, they are not shown.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
           '<select id="cdSetPagesWrite" aria-label="Pages can change things in your connected apps">' + [['marked', 'Only marked pages (default)'], ['any', 'Any page']].map(([v, l]) => opt(v, l, (prefs.pagesWriteApps || 'marked') === v)).join('') + '</select></label>' +
@@ -2183,7 +2183,7 @@
       return (hub ? '' : '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
         '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>') +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
-        (list.length ? '<label class="cx-alloff"><input type="checkbox" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
+        (list.length ? '<label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
         '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
@@ -2708,8 +2708,8 @@
         '<label class="cd-gset-l" for="gsCardPostal">Billing postal code <small>(' + (c ? 'empty keeps the saved one' : 'optional') + ')</small></label><input id="gsCardPostal" class="cd-gset-in" type="text" maxlength="12" value="' + esc(k.postal) + '" autocomplete="off">' +
         '<label class="cd-gset-l" for="gsCardNick">Nickname <small>(optional)</small></label><input id="gsCardNick" class="cd-gset-in" type="text" maxlength="60" placeholder="A short name, like “Work card”" value="' + esc(k.nick) + '" autocomplete="off">' +
         '<label class="cd-gset-l" for="gsCardHint">Hints <small>(optional)</small></label><input id="gsCardHint" class="cd-gset-in" type="text" maxlength="200" placeholder="When Gloopy should use it, like “Use for work purchases”" value="' + esc(k.hint) + '" autocomplete="off">' +
-        '<label class="cd-sign-save"><input type="checkbox" id="gsCardDefault"' + (k.def ? ' checked' : '') + '> Default payment method: Gloopy pays with this card first</label>' +
-        (c && c.code ? '<label class="cd-sign-save"><input type="checkbox" id="gsCardForget"' + (k.forget ? ' checked' : '') + '> Forget its security code, so the card form asks for it each time</label>' : '') +
+        '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="gsCardDefault"' + (k.def ? ' checked' : '') + '> Default payment method: Gloopy pays with this card first</label>' +
+        (c && c.code ? '<label class="cd-sign-save"><input type="checkbox" class="cd-switch" role="switch" id="gsCardForget"' + (k.forget ? ' checked' : '') + '> Forget its security code, so the card form asks for it each time</label>' : '') +
         '<div class="cd-gset-addrow cd-vault-btns">' + (c ? '<button type="button" class="cd-vault-rm" data-card-remove="' + esc(c.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.vault.sure === c.id ? 'Remove for good?' : 'Remove') + '</button>' : '') +
         '<span class="cd-vault-sp"></span><button type="button" data-vault="cancel">Cancel</button><button type="submit" class="cd-gset-go"' + (st.busy ? ' disabled' : '') + '>Save card</button></div></form>';
     };
@@ -8181,7 +8181,7 @@
     wrap.cdClose = close;
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
-    const sw = (type, attrs, on, off, title, text) => '<label class="cd-notify-sw"><input type="' + type + '" ' + attrs + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
+    const sw = (type, attrs, on, off, title, text) => '<label class="cd-notify-sw"><input type="' + type + '" ' + (type === 'checkbox' ? 'class="cd-switch" role="switch" ' : '') + attrs + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
     const listHTML = (name, info, items, del) => '<div class="cd-rules-k" data-sbx-list="' + name.toLowerCase().replace(/\W+/g, '-') + '"><div class="cd-rules-h"><b>' + esc(name) + '</b> <span>' + esc(info) + '</span></div>' +
       (items.length ? '<ul>' + items.map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span>' + (del ? '<button type="button" data-sbx-del="' + esc(x) + '" aria-label="Remove ' + esc(x) + '"' + (busy ? ' disabled' : '') + '>×</button>' : '') + '</li>').join('') + '</ul>' : '<p class="cd-rules-none">None yet</p>') + '</div>';
     // LOCKED, SAID SHORTLY (2026-12-05: the list held about a hundred full paths, the same settings names again for every
@@ -9978,7 +9978,7 @@
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
           '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking, except in Auto and Plan</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
-        (sw ? '<label class="cx-switch cd-tl-sw" title="Glob and Grep: ' + (on ? 'on' : 'off') + '"><input type="checkbox" data-search-sw aria-label="Glob and Grep"' + (on ? ' checked' : '') + (busy === 'search' ? ' disabled' : '') + '><span></span></label>' : '') +
+        (sw ? '<label class="cx-switch cd-tl-sw" title="Glob and Grep: ' + (on ? 'on' : 'off') + '"><input type="checkbox" role="switch" data-search-sw aria-label="Glob and Grep"' + (on ? ' checked' : '') + (busy === 'search' ? ' disabled' : '') + '><span></span></label>' : '') +
         // (A locked row, Read since 2026-12-09: always its fixed value, shown with no choice to make.)
         (t.fixed ? '<span class="cd-tl-pick cd-tl-locked is-' + esc(t.fixed) + '" title="' + esc(t.name) + ' is always allowed" aria-label="' + esc(t.name) + ': ' + NAMES[t.fixed] + ', locked"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> ' + NAMES[t.fixed] + '</span>' : !on ? '' : '<label class="cd-tl-pick is-' + now + '">' +
           '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
@@ -10000,7 +10000,7 @@
         // (SAFETY HOOK SCRIPTS IN AUTO, the owner, 2026-12-15: on by default. On, a change to a script one of your
         // PreToolUse or PermissionRequest hooks runs goes to Auto's check even when this page allows the edit; off, such a
         // change follows this page like any other file. Your own setting: a project's files can't turn it off.)
-        (hookScriptCheck === null ? '' : '<div class="cd-tl-sec">Auto</div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" id="cdTlHookCheck"' + (hookScriptCheck ? ' checked' : '') + (busy === 'hookcheck' ? ' disabled' : '') + '><span><b>Check edits to safety hook scripts in Auto</b><br>When a hook of yours that can block or approve Coder\'s actions runs a script, Auto\'s safety check looks at any change to that script first, even when this page allows the edit. Turn off to let such changes follow this page like any other file.</span></label></div>');
+        (hookScriptCheck === null ? '' : '<div class="cd-tl-sec">Auto</div><div class="cd-tl-card"><label class="cd-notify-sw cd-tl-hookcheck"><input type="checkbox" class="cd-switch" role="switch" id="cdTlHookCheck"' + (hookScriptCheck ? ' checked' : '') + (busy === 'hookcheck' ? ' disabled' : '') + '><span><b>Check edits to safety hook scripts in Auto</b><br>When a hook of yours that can block or approve Coder\'s actions runs a script, Auto\'s safety check looks at any change to that script first, even when this page allows the edit. Turn off to let such changes follow this page like any other file.</span></label></div>');
       box.scrollTop = keep;
       { const hc = box.querySelector('#cdTlHookCheck'); if (hc) hc.onchange = async () => {
         const value = hc.checked;
@@ -10130,7 +10130,7 @@
           '<div class="cd-tl-row"><form class="cd-rules-dirform"><input type="text" placeholder="A full path, or ~/ for ' + (isLocal ? 'your home folder' : 'Coder’s home') + '" aria-label="Folder" maxlength="300" autocomplete="off" spellcheck="false"><button type="submit">Add folder</button></form></div></div>' +
         // TRUSTING THE FOLDER'S OWN SETTINGS (the reference app's workspace trust): its allow rules and working folders.
         '<div class="cd-tl-sec">This ' + (isLocal ? 'folder' : 'repository') + '’s own settings</div><div class="cd-tl-card"><div class="cd-tl-row cd-rules-trust"><div class="cd-tl-t"><b>Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings</b><small>Also use the Allow rules and working folders in its own <code>.coder/settings.json</code>. Its Ask and Block rules always apply.</small></div>' +
-          '<label class="cx-switch cd-tl-sw"><input type="checkbox" data-rules-trust aria-label="Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings"' + (rules.trust ? ' checked' : '') + '><span></span></label></div></div>';
+          '<label class="cx-switch cd-tl-sw"><input type="checkbox" role="switch" data-rules-trust aria-label="Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings"' + (rules.trust ? ' checked' : '') + '><span></span></label></div></div>';
       if (keep !== null) box.scrollTop = keep;
       const trustBox = box.querySelector('[data-rules-trust]');
       if (trustBox) trustBox.onchange = async () => { await change({ kind: 'trust', on: trustBox.checked }); paint(); };
@@ -10479,10 +10479,10 @@
     if (!VOICE) return '';
     const st = voiceSet();
     return '<div class="cd-set-head">Voice dictation</div>' +
-      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="enabled"' + (st.enabled ? ' checked' : '') + '><span><b>Dictate with Space</b> (/voice)<br>Hold Space while you speak, or tap it with the box empty. The mic button in the box works either way. Kept in this browser.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="enabled"' + (st.enabled ? ' checked' : '') + '><span><b>Dictate with Space</b> (/voice)<br>Hold Space while you speak, or tap it with the box empty. The mic button in the box works either way. Kept in this browser.</span></label>' +
       '<label class="cd-set-row"><span><b>Mode</b><br>Hold: records while Space is held. Tap: tap to start, tap again to send.</span><select data-voice-set="mode" aria-label="Voice mode"><option value="hold"' + (st.mode === 'hold' ? ' selected' : '') + '>Hold (default)</option><option value="tap"' + (st.mode === 'tap' ? ' selected' : '') + '>Tap</option></select></label>' +
-      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b><br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
-      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="live"' + (VOICE.liveOn() ? ' checked' : '') + '><span><b>Show words while I talk</b><br>The words appear in the box as you speak. Each update is another transcription request.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b><br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" data-voice-set="live"' + (VOICE.liveOn() ? ' checked' : '') + '><span><b>Show words while I talk</b><br>The words appear in the box as you speak. Each update is another transcription request.</span></label>' +
       '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>';
   }
   function wireVoiceSet(box) {
@@ -12835,7 +12835,7 @@
   function rcSettingsHTML() {
     if (GLOOPY || !DESKTOP_REMOTE) return '';
     const s = RC.settings || {};
-    const row = (id, on, title, text) => '<label class="cd-notify-sw"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
+    const row = (id, on, title, text) => '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (on ? ' checked' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
     return '<div class="cd-set-head" id="cdSetRc">Remote Control</div>' +
       row('cdSetRcNever', s.never, 'Never allow Remote Control on this computer', 'No chat on this computer can be connected to the phone app. Turning this on disconnects every chat.') +
       row('cdSetRcKeep', s.keepRunning, 'Keep running when window is closed', 'While a chat has Remote Control on, closing the window keeps the app running in the tray or menu bar. Only Quit stops it.') +

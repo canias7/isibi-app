@@ -3356,11 +3356,18 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-gcard .cd-set-row b, #gfApp .cd-set-gcard .cd-notify-sw b { font-size: 14px; font-weight: 600; color: #1f1e1d; }
 #gfApp .cd-set-gcard .cd-set-row > span:first-child, #gfApp .cd-set-gcard .cd-notify-sw > span { font-size: 13px; color: #8a8884; line-height: 1.45; flex: 1 1 auto; min-width: 0; }
 #gfApp .cd-set-gcard .cd-set-ctl { display: flex; align-items: center; gap: 10px; flex: none; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: #d9d5ce; cursor: pointer; transition: background .15s; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked { background: #1f1e1d; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after { left: 18px; }
-#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:disabled, #gfApp .cd-switch:disabled { opacity: .45; cursor: default; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, input.cd-switch[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: #d9d5ce; cursor: pointer; transition: background .15s; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, input.cd-switch[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, input.cd-switch[type="checkbox"]:checked { background: #1f1e1d; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, input.cd-switch[type="checkbox"]:checked::after { left: 18px; }
+#gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:disabled, #gfApp .cd-switch:disabled, input.cd-switch[type="checkbox"]:disabled { opacity: .45; cursor: default; }
+/* SWITCHES, NEVER TICK BOXES (owner, 2026-12-15: every on/off setting is a switch). Any on/off checkbox carries the shared
+   class cd-switch and role="switch"; these rules draw it as the sliding toggle anywhere on the page (settings, the Sandbox
+   and Permissions pages, the voice and Remote Control settings, the plugin panels, the share box). Lists you pick from and
+   one-off confirmations stay tick boxes. */
+input.cd-switch[type="checkbox"]:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
+.cd-notify-sw > input.cd-switch[type="checkbox"], .cx-alloff > input.cd-switch[type="checkbox"] { margin-top: 1px; }
+.cd-sign-save > input.cd-switch[type="checkbox"], .cpx-auto > input.cd-switch[type="checkbox"], .cpx-here > input.cd-switch[type="checkbox"] { margin-right: 6px; }
 
 /* SETTINGS → PERMISSION RULES, DESIGN 1 (owner, 2026-12-13): the Tools page's cards and rows, an Add a rule card on top. */
 #gfApp .cd-rules { max-width: 640px; }
@@ -3402,8 +3409,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
    clear mid grey with a light knob, and an on switch keeps its light track with a dark knob. */
 @media (--gf-dark) {
   #gfApp .cd-sf-sh { background-image: linear-gradient(90deg, #8f8d88 0%, #8f8d88 40%, #f0eee9 50%, #8f8d88 60%, #8f8d88 100%); }
-  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, .cx-switch span { background: #6f6c66; }
-  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, .cx-switch span::after { background: #f0eee9; }
-  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, .cx-switch input:checked + span { background: #e1e0df; }
-  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, .cx-switch input:checked + span::after { background: #252525; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], #gfApp .cd-switch, input.cd-switch[type="checkbox"], .cx-switch span { background: #6f6c66; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, #gfApp .cd-switch::after, input.cd-switch[type="checkbox"]::after, .cx-switch span::after { background: #f0eee9; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, #gfApp .cd-switch:checked, input.cd-switch[type="checkbox"]:checked, .cx-switch input:checked + span { background: #e1e0df; }
+  #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, #gfApp .cd-switch:checked::after, input.cd-switch[type="checkbox"]:checked::after, .cx-switch input:checked + span::after { background: #252525; }
 }
