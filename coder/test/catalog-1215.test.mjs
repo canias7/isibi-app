@@ -1,7 +1,8 @@
 // THE CONNECTOR CATALOG, ONE CARD PER COMPANY (owner, 2026-12-15: "add the 282. make sure they have their logos ... we have
 // like 3 different connectors for Cloudflare. It's only supposed to be one"). src/coder-catalog.mjs holds the servers, each
 // with its company and logo; the Discover tab shows a card per company with a search and group chips; Cloudflare is one
-// card whose main part is the whole-API server. CAT_SHOT=<dir> saves the page's states.
+// connector, its whole-API server (since 2026-12-16 every company is one entry: test/cfone-1216.test.mjs). CAT_SHOT=<dir>
+// saves the page's states.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
@@ -23,7 +24,8 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   assert.equal(CATALOG, FROM_CATALOG, "coder-mcp.mjs gives the same list");
   // The owner's 282 (and Cloudflare Docs): 250 connect from the page. The 33 that refused to register Go Farther were taken
   // off (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now"); docs/future-changes.md lists them.
-  assert.equal(CATALOG.length, 250);
+  // 2026-12-16 ("One for every app"): one entry per company, 223.
+  assert.equal(CATALOG.length, 223);
   assert.deepEqual(Object.keys(CATALOG_MODULE), ["CATALOG"], "no waiting list in the module");
   const urls = CATALOG.map((k) => k.url);
   assert.equal(new Set(urls).size, urls.length, "no server twice");
@@ -43,14 +45,9 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
     if (parts.length > 1) assert.equal(parts.filter((k) => k.main).length, 1, co + " has one main part");
     if (parts.length > 1) assert.ok(parts.every((k) => k.part), co + "'s parts are labelled");
   }
-  // Cloudflare: one card; its main part is the server for the whole Cloudflare API, named "Cloudflare".
+  // Cloudflare: one entry, the server for the whole Cloudflare API, named "Cloudflare".
   const cf = CATALOG.filter((k) => /cloudflare\.com/.test(k.url));
-  assert.ok(cf.length >= 15 && cf.every((k) => k.company === "Cloudflare"));
-  const main = cf.find((k) => k.main);
-  assert.deepEqual([main.name, main.url], ["Cloudflare", "https://mcp.cloudflare.com/mcp"]);
-  assert.equal(CATALOG.find((k) => k.url === "https://bindings.mcp.cloudflare.com/mcp").name, "Cloudflare Bindings");
-  // The other companies with several servers.
-  for (const co of ["Cloudinary", "Vanta", "Amplitude", "Plaid", "Parallel", "Pipeboard"]) assert.ok(CATALOG.filter((k) => k.company === co).length > 1, co);
+  assert.deepEqual(cf.map((k) => [k.company, k.name, k.url]), [["Cloudflare", "Cloudflare", "https://mcp.cloudflare.com/mcp"]]);
   // Robinhood keeps asking before trades; servers that list tools before sign-in are marked.
   assert.equal(CATALOG.find((k) => k.name === "Robinhood").askWrites, true);
   assert.equal(CATALOG.filter((k) => k.askWrites).length, 1);
@@ -87,21 +84,23 @@ test("CT2 logos: bundled with the page (no outside address), nearly every compan
   assert.match(read("src/coder-page.mjs"), /"img-src 'self' data:"/);
 });
 
-test("CT3 suggested connectors: one per company, the part a query names, its logo; an added connector's logo by its address", () => {
+test("CT3 suggested connectors: one per company, its logo; an added connector's logo by its address", () => {
   assert.deepEqual(suggestConnectors("cloudflare", []).catalog.map((k) => k.name), ["Cloudflare"]);
-  assert.deepEqual(suggestConnectors("cloudflare logs", []).catalog.map((k) => k.name)[0], "Cloudflare Logs");
+  assert.deepEqual(suggestConnectors("cloudflare logs", []).catalog.map((k) => k.name)[0], "Cloudflare");
   assert.deepEqual(suggestConnectors("jira tickets", []).catalog.map((k) => k.name), ["Jira and Confluence"]);
   assert.equal(suggestConnectors("atlassian", []).catalog[0].name, "Jira and Confluence");
   assert.equal(suggestConnectors("notion pages", []).catalog[0].logo, "notion.svg");
   // (An added Cloudflare part leaves the others to suggest.)
   const owned = [{ id: "c1", name: "Cloudflare", url: "https://mcp.cloudflare.com/mcp" }];
   assert.deepEqual(suggestConnectors("cloudflare", owned).owned, ["c1"]);
-  // An added connector shows its company's logo when its address is a catalog one, written either way.
-  assert.equal(connectorOut({ id: "x", name: "My CF", url: "https://BINDINGS.mcp.cloudflare.com/mcp/", tools: [] }).logo, "cloudflare.svg");
-  assert.equal(connectorOut({ id: "x", name: "My CF", url: "https://BINDINGS.mcp.cloudflare.com/mcp/", tools: [] }).custom, false);
+  // An added connector shows its company's logo when its address is a catalog one, written either way, or on the same site
+  // (a Cloudflare part added before 2026-12-16).
+  assert.equal(connectorOut({ id: "x", name: "My CF", url: "https://MCP.cloudflare.com/mcp/", tools: [] }).logo, "cloudflare.svg");
+  assert.equal(connectorOut({ id: "x", name: "My CF", url: "https://MCP.cloudflare.com/mcp/", tools: [] }).custom, false);
+  assert.equal(connectorOut({ id: "x", name: "My CF", url: "https://bindings.mcp.cloudflare.com/mcp", tools: [] }).logo, "cloudflare.svg");
   assert.equal(connectorOut({ id: "y", name: "Mine", url: "https://mcp.example.com/mcp", tools: [] }).logo, undefined);
   assert.equal(catalogEntryOf("https://mcp.linear.app/mcp").company, "Linear");
-  assert.match(read("src/coder-routes.mjs"), /connectors: list\.map\(\(c\) => \(\{ id: c\.id, name: c\.name, \.\.\.\(\(catalogEntryOf\(c\.url\) \|\| \{\}\)\.logo/);
+  assert.match(read("src/coder-routes.mjs"), /connectors: list\.map\(\(c\) => \(\{ id: c\.id, name: c\.name, \.\.\.\(logoOf\(c\.url\) \? \{ logo: logoOf\(c\.url\) \}/);
 });
 
 const env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUBLIC_URL: "https://jessica.gofarther.dev" };
@@ -149,18 +148,18 @@ test("CT5 the page's code: Discover by company, search, group chips, a card's pa
   for (const call of ["cxBadge(c.name, c.logo)", "cxBadge(k.name, k.logo)", "cxBadge(c.co, c.logo)"]) assert.ok(js.includes(call), call);
   assert.match(css, /\.cx-chips \{ display: flex; gap: 6px; overflow-x: auto;/);
   assert.match(css, /@media \(--gf-dark\) \{ \.cx-badge\.cx-logo \{ background: #ecebe8;/, "dark: a logo keeps a light tile");
-  assert.match(read("public/docs.html"), /A company with several servers, like Cloudflare, is one card/);
+  assert.match(read("public/docs.html"), /Each company is one connector: Cloudflare, for example, is its whole account through one server\./);
   // No "Coming later" section (owner, 2026-12-15): the page neither reads a later list nor draws one.
   assert.doesNotMatch(js, /Coming later|cx-soon|r\.data\.later/);
   assert.doesNotMatch(css, /cx-soon/);
   assert.doesNotMatch(read("public/docs.html"), /Coming later/i);
 });
 
-test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare card opened and connected, a phone", { skip: !chromium && "playwright not installed" }, async () => {
+test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare card connected, a phone", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   const SHOT = process.env.CAT_SHOT || "";
   try {
-    const ORIGIN = "https://gofarther.test", at = Date.now();
+    const ORIGIN = "https://gofarther.test", at = Date.now(), CF = ".cx [data-act='connect'][data-name='Cloudflare']";
     const posts = [];
     let conns = [connectorOut({ id: "cn", name: "Neon", url: "https://mcp.neon.tech/mcp", status: "ok", tools: [] })];
     const api = (m, p, body) => {
@@ -191,7 +190,7 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
       await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "connectors" })));
       await page.waitForSelector(".cx [data-tab='discover']");
       await page.click(".cx [data-tab='discover']");
-      await page.waitForSelector(".cx [data-card='Cloudflare']");
+      await page.waitForSelector("#cxQ");
       return { ctx, page, errors, outside };
     };
     const { ctx, page, errors, outside } = await open(1280, 900);
@@ -201,9 +200,9 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
     assert.equal(await page.locator(".cx-table .cx-row:not(.cx-head)").count(), companies.size - 1);
     assert.equal(await page.locator(".cx-group-h:has-text('Coming later')").count(), 0, "no Coming later section");
     assert.equal(await page.locator(".cx-row:has-text('Neon') [data-act='connect']").count(), 0, "added: gone from Discover");
-    assert.equal(await page.locator(".cx [data-card='Cloudflare']").count(), 1, "Cloudflare is one card");
-    assert.match(await page.locator(".cx [data-card='Cloudflare'] .cx-nparts").innerText(), /^1[56] parts$/);
-    assert.equal(await page.locator(".cx [data-card='Cloudflare'] img").getAttribute("src"), "/logos/cloudflare.svg");
+    assert.equal(await page.locator(CF).count(), 1, "Cloudflare is one card");
+    assert.equal(await page.locator(".cx-nparts, [data-card]").count(), 0, "no card has parts");
+    assert.equal(await page.locator(".cx-row:has(" + CF.slice(4) + ") img").getAttribute("src"), "/logos/cloudflare.svg");
     await page.waitForFunction(() => [...document.querySelectorAll(".cx-table .cx-row img")].slice(0, 30).every((i) => i.complete && i.naturalWidth > 0));
     assert.equal(await page.locator(".cx-chip.on").innerText(), "All " + (companies.size - 1));
     await shot("01-discover-top.png");
@@ -224,22 +223,14 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
     assert.ok(await page.evaluate(() => { const c = document.querySelector(".cx-chip.on"), r = document.querySelector(".cx-chips").getBoundingClientRect(), b = c.getBoundingClientRect(); return c.dataset.grp === "Payments" && b.left >= r.left && b.right <= r.right; }), "the picked chip is in view");
     await shot("03-group-payments.png");
     await page.click(".cx-chip[data-grp='']");
-    // The Cloudflare card: Connect opens its parts, the whole-API one ticked; tick Logs too; Connect 2 adds Logs for later, then Cloudflare.
-    await page.click(".cx [data-act='card'][data-co='Cloudflare']");
-    await page.waitForSelector(".cx-partbox");
-    const ticked = await page.$$eval(".cx-partbox input:checked", (xs) => xs.map((x) => x.getAttribute("data-part")));
-    assert.deepEqual(ticked, ["https://mcp.cloudflare.com/mcp"]);
-    assert.match(await page.locator(".cx-partbox [data-act='parts']").innerText(), /^Connect$/);
-    await page.check(".cx-partbox input[data-part='https://observability.mcp.cloudflare.com/mcp']");
-    assert.equal(await page.locator(".cx-partbox [data-act='parts']").innerText(), "Connect 2");
-    await page.evaluate(() => document.querySelector(".cx-card-open").scrollIntoView({ block: "start" }));
-    await shot("04-cloudflare-open.png");
-    await page.click(".cx-partbox [data-act='parts']");
+    // The Cloudflare card: Connect adds Cloudflare at once, no parts to pick.
+    await page.click(CF);
     await page.waitForFunction(() => /Cloudflare is connected/.test(document.querySelector(".cx").textContent));
+    assert.equal(await page.locator(".cx-partbox").count(), 0);
     const added = posts.filter((x) => x[0] === "/api/coder/connectors").map((x) => JSON.parse(x[1]));
-    assert.deepEqual(added, [{ name: "Cloudflare Logs", url: "https://observability.mcp.cloudflare.com/mcp", later: true }, { name: "Cloudflare", url: "https://mcp.cloudflare.com/mcp" }]);
-    // Yours: both, with the Cloudflare logo.
-    assert.equal(await page.locator(".cx-row[data-row] img[src='/logos/cloudflare.svg']").count(), 2);
+    assert.deepEqual(added, [{ name: "Cloudflare", url: "https://mcp.cloudflare.com/mcp" }]);
+    // Yours: it, with the Cloudflare logo.
+    assert.equal(await page.locator(".cx-row[data-row] img[src='/logos/cloudflare.svg']").count(), 1);
     await shot("05-yours-after.png");
     assert.deepEqual(errors, []);
     assert.deepEqual(outside, [], "no logo fetched from anywhere else");
@@ -249,9 +240,6 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
     assert.ok(await ph.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no sideways page scroll");
     assert.ok(await ph.page.evaluate(() => { const c = document.querySelector(".cx-chips"); return c.scrollWidth > c.clientWidth; }));
     await shot("06-phone.png", ph.page);
-    await ph.page.click(".cx [data-act='card'][data-co='Cloudflare']");
-    await ph.page.evaluate(() => document.querySelector(".cx-card-open").scrollIntoView({ block: "start" }));
-    await shot("07-phone-cloudflare.png", ph.page);
     assert.deepEqual(ph.errors, []);
     await ph.ctx.close();
   } finally { await browser.close(); }

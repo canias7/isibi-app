@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: One connector per app
+
+You said "One pls" about Cloudflare, then "One for every app, no need to have a bunch of them".
+Discover now has one connector per company, 223 in all (was 250). Cloudflare is just
+"Cloudflare", the one that reaches your whole account; its 15 extra parts (Docs, Logs, Radar and
+the rest) are gone, so its card has no "16 parts" list and Connect adds it straight away. The
+same went for Cloudinary (kept Assets, 4 dropped), Pipeboard (kept Meta Ads, 3 dropped), Vanta
+(kept the US one; Australia and EU dropped), Plaid (kept Plaid; Dashboard dropped), Amplitude
+(kept the US one; EU dropped) and Parallel (kept Search; Task dropped). Vanta and Amplitude's
+dropped ones are the same service for accounts in other regions: someone there can still add
+it by its address. Anyone who already added a dropped one keeps it, with its company's logo.
+The built-in "monitoring" plugin now adds Cloudflare instead of Cloudflare Logs. The chat's
+Suggested connectors offers one per app too ("cloudflare docs" offers Cloudflare). Test:
+`coder/test/cfone-1216.test.mjs`.
 ## 2026-12-16: Rule: nothing in the chat is a white card
 
 You said "make it a rule for things that show in the chat for now and on, unless being told
