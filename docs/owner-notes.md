@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Chats read exactly the personal rules the Memory page shows
+
+- Checked the reference app's memory docs again. They say "All `.md` files are discovered recursively" under the
+  project rules folder. The personal rules folder (`~/.claude/rules/`) is described as working the same way, but the docs
+  don't repeat that it's recursive. Coder keeps reading sub folders of `~/.coder/rules/`.
+- What was still wrong: chats and the Memory page walked `~/.coder/rules/` differently. Chats followed linked files and
+  folders, went 10 folders deep, read up to 200 files of up to 4 MB, and took `.MD` too. The page skips links, goes 4
+  deep, shows up to 100 files of up to 200 KB, and only `.md`. So some rules reached chats without being shown.
+- Now chats walk it exactly as the page does: same names, no links, 4 sub folders deep, 200 KB each, 100 at most. A rule
+  is on the page if and only if chats read it. Rule keys with a `/` ("frontend/style.md") go through to the chat as before.
+- **+ New rule** for a personal rule already takes a sub folder (`frontend/style`), unchanged.
+- Tests: `coder/test/subrules-1216.test.mjs` updated, plus a new check that the page's list and the chat's rules match
+  on a tricky folder (links, a capital `.MD`, too deep, too big, 120 files).
+
 ## 2026-12-16: Personal rules in sub folders now work
 
 - The bug: the Memory page listed personal rules in sub folders of `~/.coder/rules/` (like

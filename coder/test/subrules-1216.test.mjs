@@ -18,7 +18,7 @@ const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 const FN = PAGE.slice(PAGE.indexOf("async function showMemory()"), PAGE.indexOf("// CONNECTORS (MCP), ONE LIST PER PERSON"));
 const put = (f, t) => { mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, t); };
 
-test("SR1 a local chat reads ~/.coder/rules and its sub folders: .md files only, no hidden names, in name order", () => {
+test("SR1 a local chat reads ~/.coder/rules and its sub folders: .md files only (lower case, as the page), no hidden names, in name order", () => {
   const home = mkdtempSync(path.join(tmpdir(), "sr1-"));
   try {
     const R = path.join(home, ".coder", "rules");
@@ -30,23 +30,48 @@ test("SR1 a local chat reads ~/.coder/rules and its sub folders: .md files only,
     put(path.join(R, ".hidden", "secret.md"), "Hidden folder.");
     put(path.join(R, "frontend", ".draft.md"), "Hidden file.");
     const u = userInstructions(home);
-    assert.deepEqual(Object.keys(u.rules), ["backend/api.md", "frontend/forms/inputs.MD", "frontend/style.md", "tone.md"]);
+    assert.deepEqual(Object.keys(u.rules), ["backend/api.md", "frontend/style.md", "tone.md"], "inputs.MD is not on the page either");
     assert.equal(u.rules["frontend/style.md"], "Small buttons.");
     // (And they go with the turn as they are.)
     assert.deepEqual(Object.keys(withAccount({}, { mine: u }).personalRules).sort(), Object.keys(u.rules).sort());
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
-test("SR2 a linked rule folder is followed, as Claude Code's rules folder supports links; a loop is passed by", () => {
+test("SR2 a linked rule file or folder is passed by, as the Memory page does (it never shows or writes through a link)", () => {
   const home = mkdtempSync(path.join(tmpdir(), "sr2-")), shared = mkdtempSync(path.join(tmpdir(), "sr2s-"));
   try {
     const R = path.join(home, ".coder", "rules");
     put(path.join(shared, "team.md"), "Team rule.");
-    mkdirSync(R, { recursive: true });
+    put(path.join(R, "own.md"), "Own rule.");
     symlinkSync(shared, path.join(R, "shared"));
+    symlinkSync(path.join(shared, "team.md"), path.join(R, "team.md"));
     symlinkSync(R, path.join(R, "loop"));
-    const u = userInstructions(home);
-    assert.deepEqual(Object.keys(u.rules), ["shared/team.md"]);
+    assert.deepEqual(Object.keys(userInstructions(home).rules), ["own.md"]);
+  } finally { rmSync(home, { recursive: true, force: true }); rmSync(shared, { recursive: true, force: true }); }
+});
+
+test("SR2b the chat reads exactly the personal rules the Memory page lists: names, links, depth, size and count", () => {
+  const home = mkdtempSync(path.join(tmpdir(), "sr2b-")), shared = mkdtempSync(path.join(tmpdir(), "sr2bs-"));
+  try {
+    const R = path.join(home, ".coder", "rules");
+    put(path.join(R, "a.md"), "A.");
+    put(path.join(R, "UPPER.MD"), "Upper case.");
+    put(path.join(R, "-dash.md"), "Starts with a dash.");
+    put(path.join(R, "big.md"), "x".repeat(200_001));
+    put(path.join(R, "edge.md"), "y".repeat(200_000));
+    put(path.join(R, "1", "2", "3", "4", "deep.md"), "Four deep.");
+    put(path.join(R, "1", "2", "3", "4", "5", "deeper.md"), "Five deep.");
+    put(path.join(R, "sp ace", "x.md"), "A space in the folder.");
+    put(path.join(shared, "s.md"), "Shared.");
+    symlinkSync(shared, path.join(R, "linked"));
+    for (let i = 0; i < 120; i++) put(path.join(R, "many", "r" + String(i).padStart(3, "0") + ".md"), "Rule " + i + ".");
+    const page = makeMemory({ home, isTrusted: () => false }).instructions().rules, chat = userInstructions(home).rules;
+    assert.deepEqual(Object.keys(chat), Object.keys(page), "the same rules, in the same order");
+    assert.deepEqual(chat, page, "with the same text");
+    assert.equal(Object.keys(chat).length, 100, "100 at most");
+    assert.ok(chat["1/2/3/4/deep.md"] && !chat["1/2/3/4/5/deeper.md"], "4 sub folders deep");
+    assert.ok(chat["edge.md"] && !chat["big.md"], "200 KB at most");
+    for (const k of ["UPPER.MD", "-dash.md", "sp ace/x.md", "linked/s.md"]) assert.equal(k in chat, false, k);
   } finally { rmSync(home, { recursive: true, force: true }); rmSync(shared, { recursive: true, force: true }); }
 });
 
@@ -65,8 +90,8 @@ test("SR3 a sub folder's rule loads like any personal rule: at the start, or wit
 });
 
 test("SR4 a personal rule's key: sub folders allowed, never .. or a hidden name", async () => {
-  for (const ok of ["a.md", "frontend/style.md", "a/b/c/d.MD"]) assert.equal(personalRuleKey(ok), true, ok);
-  for (const bad of ["../x.md", "a/../x.md", ".hidden/x.md", "a/.x.md", "/abs.md", "a//b.md", "a/b.txt", "", 5, "a/" + "b/".repeat(10) + "c.md"]) assert.equal(personalRuleKey(bad), false, String(bad));
+  for (const ok of ["a.md", "frontend/style.md", "a/b/c/d/e.md"]) assert.equal(personalRuleKey(ok), true, ok);
+  for (const bad of ["../x.md", "a/../x.md", ".hidden/x.md", "a/.x.md", "/abs.md", "a//b.md", "a/b.txt", "a/b.MD", "", 5, "a/b/c/d/e/f.md"]) assert.equal(personalRuleKey(bad), false, String(bad));
   const p = await personalInstructions("", "", { "../x.md": "Out.", ".hidden/y.md": "Hidden.", "ok/z.md": "In." });
   assert.deepEqual(p.notes.map((n) => n.name), ["Personal rule ok/z.md"]);
 });

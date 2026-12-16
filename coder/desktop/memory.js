@@ -136,7 +136,7 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
      * THE INSTRUCTION FILES ON THIS COMPUTER, FOR THE MEMORY PAGE'S INSTRUCTIONS / RULES TAB (owner, 2026-12-16: the cloud
      * copy is gone; Claude Code keeps personal instructions only on the person's computer). Changed with write / remove below. The personal ones,
      * read by the runner for every chat (container/coder-local.mjs userInstructions): ~/.coder/CODER.md and
-     * ~/.coder/rules/*.md. With a trusted `folder`, its own (the runner's memoryFiles and the rule loader): CODER.md,
+     * ~/.coder/rules (its .md files, in subfolders too, walked the same way: what this lists is what chats read). With a trusted `folder`, its own (the runner's memoryFiles and the rule loader): CODER.md,
      * .coder/CODER.md, CODER.local.md and .coder/rules/ (its .md files, in subfolders too). Only plain files, never through a
      * link, 200 KB each, 100 rules at most. { ok, home, personal: text | null, rules: { name: text }, folder?,
      * project: { "CODER.md" | ".coder/CODER.md" | "CODER.local.md": text }, projectRules: { "sub/name.md": text } }.

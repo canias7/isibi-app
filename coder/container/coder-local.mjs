@@ -244,30 +244,33 @@ export function userInstructions(home) {
   out.personal = text(join(home, ".coder", "CODER.md")) || "";
   // (EVERY .md FILE IN ~/.coder/rules AND ITS SUB FOLDERS, 2026-12-16; Claude Code's memory docs: "All `.md` files are
   // discovered recursively, so you can organize rules into subdirectories like `frontend/` or `backend/`", the same for the
-  // project's .coder/rules (server.mjs ruleFiles) and the user's. Until now only the top level was read, while the Memory
-  // page listed the sub folders' too. Each keyed by its path under rules/ ("frontend/style.md"), in name order; no hidden
-  // names; a linked file or folder is followed, as Claude Code's rules folder "supports symlinks", but a folder reached
-  // twice (a loop) is passed by. At most 200 files, 10 folders deep.)
-  const root = join(home, ".coder", "rules"), been = new Set();
-  let count = 0;
+  // project's .coder/rules (server.mjs ruleFiles). Each keyed by its path under rules/ ("frontend/style.md"), in name order.
+  // EXACTLY WHAT THE MEMORY PAGE SHOWS (2026-12-16, later): the same walk as desktop/memory.js instructions() rulesIn, so a
+  // rule is on the page if and only if chats read it: names as PERSONAL_RULE_FILE / PERSONAL_RULE_SEG (no hidden names, a
+  // lower-case .md), never through a link (a linked file or folder is passed by, as the page does), 4 sub folders deep,
+  // plain files of 200 KB at most, 100 rules at most. Before this the runner followed links, went 10 deep and read 200 files
+  // of up to 4 MB, so some rules reached chats without showing on the page.)
+  const root = join(home, ".coder", "rules");
   const walk = (dir, pre, depth) => {
-    try { const r = realpathSync(dir); if (been.has(r)) return; been.add(r); } catch { return; }
-    let names = [];
-    try { names = readdirSync(dir).filter((n) => PERSONAL_RULE_SEG.test(n)).sort(); } catch { return; }
-    for (const n of names) {
-      if (count >= 200) return;
-      const f = join(dir, n);
-      let st;
-      try { st = statSync(f); } catch { continue; }
-      if (st.isDirectory()) { if (depth < 10) walk(f, pre + n + "/", depth + 1); }
-      else if (st.isFile() && /\.md$/i.test(n)) { const t = text(f); if (typeof t === "string") { out.rules[pre + n] = t; count++; } }
+    let ents = [];
+    try { ents = readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)); } catch { return; }
+    for (const e of ents) {
+      if (Object.keys(out.rules).length >= PERSONAL_RULES_MAX) return;
+      if (e.isSymbolicLink()) continue;
+      const f = join(dir, e.name);
+      if (e.isDirectory() && depth < 4 && PERSONAL_RULE_SEG.test(e.name)) walk(f, pre + e.name + "/", depth + 1);
+      else if (e.isFile() && PERSONAL_RULE_FILE.test(e.name)) {
+        try { const st = lstatSync(f); if (st.isFile() && !st.isSymbolicLink() && st.size <= PERSONAL_RULE_BYTES) out.rules[pre + e.name] = readFileSync(f, "utf8"); } catch { /* skipped */ }
+      }
     }
   };
   walk(root, "", 0);
   return out;
 }
-/** One part of a personal rule's path under ~/.coder/rules: no hidden name, no `..`. */
-const PERSONAL_RULE_SEG = /^[A-Za-z0-9_][\w.-]{0,99}$/;
+/** One folder of a personal rule's path under ~/.coder/rules, and its file's name: no hidden name, no `..` (desktop/memory.js NAME). */
+const PERSONAL_RULE_SEG = /^[A-Za-z0-9_][\w.-]{0,99}$/, PERSONAL_RULE_FILE = /^[A-Za-z0-9_][\w.-]{0,99}\.md$/;
+/** The Memory page's caps (desktop/memory.js FILE_MAX, FILES_MAX). */
+const PERSONAL_RULE_BYTES = 200_000, PERSONAL_RULES_MAX = 100;
 /**
  * THE PERSON'S PERSONAL WORKFLOWS (2026-12-04; the reference's "~/.claude/workflows/ in your home directory: available in every
  * project, visible only to you"): "Save as personal command" wrote the file there, but nothing read it back, so its /name was

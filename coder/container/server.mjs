@@ -4593,11 +4593,11 @@ export function personalNote(text) {
 }
 export const PERSONAL_NAME = "Personal instructions";
 /**
- * A PERSONAL RULE'S KEY (2026-12-16): its path under ~/.coder/rules, the file's own name or with up to 9 sub folders before it
- * ("frontend/style.md"; Claude Code reads its rules folders recursively). Each part starts with a letter, digit or _, so no
- * hidden names and no `..`; ends in .md.
+ * A PERSONAL RULE'S KEY (2026-12-16): its path under ~/.coder/rules, the file's own name or with up to 4 sub folders before it
+ * ("frontend/style.md"; Claude Code reads its rules folders recursively), as the Memory page lists and writes them
+ * (desktop/memory.js). Each part starts with a letter, digit or _, so no hidden names and no `..`; ends in .md.
  */
-export const personalRuleKey = (n) => { if (typeof n !== "string" || !/\.md$/i.test(n)) return false; const s = n.split("/"); return s.length <= 10 && s.every((x) => /^[A-Za-z0-9_][\w.-]{0,99}$/.test(x)); };
+export const personalRuleKey = (n) => { if (typeof n !== "string" || !/\.md$/.test(n)) return false; const s = n.split("/"); return s.length <= 5 && s.every((x) => /^[A-Za-z0-9_][\w.-]{0,99}$/.test(x)); };
 /** A personal rule's name as Coder and the chat see it. */
 export const personalRuleName = (n) => "Personal rule " + n;
 /**
