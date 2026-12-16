@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import * as CATALOG_MODULE from "../src/coder-catalog.mjs";
 const FROM_CATALOG = CATALOG_MODULE.CATALOG;
-import { CATALOG, CATALOG_LATER, suggestConnectors, connectorOut, catalogEntryOf, addConnector, callTool, readConnectors } from "../src/coder-mcp.mjs";
+import { CATALOG, CATALOG_LATER, suggestConnectors, connectorOut, catalogEntryOf, addConnector, callTool, readConnectors, cardKeyOf } from "../src/coder-mcp.mjs";
 
 const PUB = new URL("../public/", import.meta.url).pathname;
 // The 33 taken off on 2026-12-15 (their sign-in refused to register Go Farther), with their logo files.
@@ -24,8 +24,9 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   assert.equal(CATALOG, FROM_CATALOG, "coder-mcp.mjs gives the same list");
   // The owner's 282 (and Cloudflare Docs): 250 connect from the page. The 33 that refused to register Go Farther were taken
   // off (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now"); docs/future-changes.md lists them.
-  // 2026-12-16 ("One for every app"): one entry per company, 223.
-  assert.equal(CATALOG.length, 223);
+  // 2026-12-16 ("One for every app"): one entry per company, 223, plus Pipeboard's three other ad networks (owner,
+  // 2026-12-16: four different ad networks, not copies): 226.
+  assert.equal(CATALOG.length, 226);
   assert.deepEqual(Object.keys(CATALOG_MODULE), ["CATALOG"], "no waiting list in the module");
   const urls = CATALOG.map((k) => k.url);
   assert.equal(new Set(urls).size, urls.length, "no server twice");
@@ -42,6 +43,8 @@ test("CT1 the catalog: its own module, one entry per server, a company and logo 
   for (const co of companies) {
     const parts = CATALOG.filter((k) => k.company === co);
     assert.equal(new Set(parts.map((k) => k.group)).size, 1, co);
+    // (Pipeboard alone has several entries and no parts: four separate connectors, one per ad network.)
+    if (parts.length > 1 && co === "Pipeboard") { assert.ok(parts.every((k) => !k.part && !k.main && k.logo === "pipeboard.png" && /^(Meta|Google|Snapchat|TikTok) Ads \(Pipeboard\)$/.test(k.name)), co); continue; }
     if (parts.length > 1) assert.equal(parts.filter((k) => k.main).length, 1, co + " has one main part");
     if (parts.length > 1) assert.ok(parts.every((k) => k.part), co + "'s parts are labelled");
   }
@@ -195,8 +198,9 @@ test("CT6 page in Chromium: Discover's cards, search, a group, the Cloudflare ca
     };
     const { ctx, page, errors, outside } = await open(1280, 900);
     const shot = async (n, p = page) => { if (SHOT) await p.screenshot({ path: path.join(SHOT, n) }); };
-    const companies = new Set(CATALOG.map((k) => k.company));
-    // One row per company, less the one already added (Neon); every logo row's image loads.
+    // One row per card (a company, or each of Pipeboard's four ad networks), less the one already added (Neon); every logo
+    // row's image loads.
+    const companies = new Set(CATALOG.map((k) => cardKeyOf(k)));
     assert.equal(await page.locator(".cx-table .cx-row:not(.cx-head)").count(), companies.size - 1);
     assert.equal(await page.locator(".cx-group-h:has-text('Coming later')").count(), 0, "no Coming later section");
     assert.equal(await page.locator(".cx-row:has-text('Neon') [data-act='connect']").count(), 0, "added: gone from Discover");

@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Pipeboard keeps its 4 ad networks
+
+You said Pipeboard should keep all 4, because they are 4 different ad networks, not copies.
+Discover now has 226 connectors. Pipeboard has four separate cards, each with Pipeboard's logo
+and named for its network: "Meta Ads (Pipeboard)", "Google Ads (Pipeboard)", "Snapchat Ads
+(Pipeboard)" and "TikTok Ads (Pipeboard)". Each card's Connect adds that one straight away;
+there is no "4 parts" list. Searching "pipeboard" shows all four, and the chat's Suggested
+connectors can offer each one (asking about TikTok ads offers the TikTok one). Every other
+company stays one connector (Vanta and Amplitude's other regions stay out, as you approved).
+The guide at /docs now says Pipeboard is the one exception. Tests:
+`coder/test/cfone-1216.test.mjs` (OA5, OA6) and `coder/test/catalog-1215.test.mjs`.
 ## 2026-12-16: The key card and the plan keep their card; floating items line up
 
 You looked at the after screenshots and said "for 6, leave it with the card and also for the plan too ... make sure that if
