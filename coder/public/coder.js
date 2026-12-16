@@ -491,6 +491,7 @@
     S.projects = [...(S.projects || []).filter((x) => !got.has(x.id)), ...p.data.projects];
     S.cloudPaused = !!p.data.cloudPaused;
     drawSide();
+    if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {});
     return true;
   }
   async function refreshProjects() {
@@ -544,6 +545,11 @@
     { const share = new URLSearchParams(location.search).get('share'); if (share) return openShared(share); }
     loadSettings().then(() => draw());
     loadPersonalWorkflows();
+    // (WHERE THE PERSON GOES WHILE THIS LOADS WINS, 2026-12-16, live in the desktop app: New chat clicked 1.2 seconds after the
+    // app opened showed the new-chat screen, then the last chat opened by itself over it 1.5 seconds later and the message typed
+    // next went into that old chat. `nav0`: the person's navigations so far (navMark). One made meanwhile, New chat, a chat in
+    // the sidebar, cancels the chat this load would open; the list is still drawn.)
+    const nav0 = S.navSeq || 0;
     S.phase = 'loading'; draw();
     const g = await call('/github');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
@@ -562,9 +568,13 @@
     // it is asked again by itself after 3, 8 and 20 seconds.)
     S.projectsFailed = !(p.status === 200 && p.data && Array.isArray(p.data.projects));
     if (S.projectsFailed) projectsRetrySoon(0);
+    // (Local chats of this computer whose turn still runs: followed again at once, in the background. ltReattachAll.)
+    if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {});
     // A NOTIFICATION'S CHAT (owner item 8): /?chat=<id> opens it.
     const want = new URLSearchParams(location.search).get('chat');
     if (want) { try { history.replaceState(history.state, '', location.pathname); } catch (e) {} }
+    // (The person already went somewhere while the chats loaded: nothing is opened for them. nav0 above.)
+    if ((S.navSeq || 0) !== nav0) { drawSide(); return draw(); }
     // (A PAGE OPENED WHILE THE APP WAS STILL LOADING STAYS OPEN, 2026-12-05: the sidebar's buttons work from the first moment
     // since 2026-12-04, and Pages, Schedule or Settings clicked before the chats had loaded was closed again here, by the
     // first chat opening by itself. The chat still opens, under the page.)
@@ -625,7 +635,13 @@
   }
   const desktopRouteKick = () => { if (DESKTOP_ROUTE) DESKTOP_ROUTE.kick().catch(() => {}); };
 
+  // A NAVIGATION THE PERSON MADE (2026-12-16): counted, so the chat the page opens by itself as it loads never replaces it (load).
+  function navMark() { S.navSeq = (S.navSeq || 0) + 1; }
   async function showPicker(mode) {
+    navMark();
+    // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
+    // that chat's. openProject's `seq`, and send's "chat still loading" that went by S.opening.)
+    S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.sendAfterOpen = null;
     sureCloseAll(); S.lpr = null;
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
@@ -3565,6 +3581,7 @@
     return events.concat([{ type: 'user', text, at, local: true, ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
   async function openProject(id) {
+    navMark();
     stopPoll();
     keepDraft(S, id);
     sureCloseAll();
@@ -13253,7 +13270,8 @@
         // (CODER'S OWN NOTIFY, 2026-12-09: shown or not, the page tells the runner which, so the tool's reply and its hook facts
         // say what really happened: ltNotifyAck.)
         for (const e of fresh) if (e && e.type === 'notify' && e.nid) ltNotifyAck(run, e);
-        if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) if (!(e && e.type === 'notify' && e.nid)) stepNotify(e, run.id, name, info); }
+        // (A turn taken up again after a reload, ltReattach: its steps from before then were told already, `quietBefore`.)
+        if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) if (!(e && e.type === 'notify' && e.nid) && !(run.quietBefore && e && Number(e.at) > 0 && Number(e.at) < run.quietBefore)) stepNotify(e, run.id, name, info); }
         // (Nothing new: nothing is drawn. A step: drawn, the chat following it only if you were at the bottom.)
         // (THE TURN ENDS ON SCREEN AS THE ANSWER COMES, live test 2026-12-12: Stop and the timer stayed 5 to 7 seconds after the
         // answer and its summary showed, while the runner saved and ran its end-of-turn work. Its `answered`, or the done step
@@ -13310,6 +13328,39 @@
     if (found === 'none' && S.project.turnOpen && localHere(S.project) && !lsPending(id) && !LT_STOPSAVE.has(id)) await localCutOff(id);
     // (A message that waited while this chat was not on screen and could not start its turn then: now. localQueueGo.)
     if (ltOn(id) && !S.running && !LT.has(id) && !LT_SENDING.has(id) && !LT_ENDING.has(id) && (S.localQ || []).some((q) => q.id === id)) { const left = localQueueLeft(id); if (left) localSend(left, { auto: true, typed: true }); }
+  }
+  // RUNNING CHATS FOLLOWED AGAIN AFTER A RELOAD, WITHOUT OPENING THEM (2026-12-16, live in the desktop app: after the page
+  // reloaded, a chat still working, or waiting on a permission card, showed no dot in the sidebar until it was opened, and its
+  // steps raised no notification). At load, the runner of each local chat of this computer is asked (the desktop app never
+  // starts one for this: a chat with none answers "not running"); a turn still running is taken up in the background as
+  // localAttach0 takes it up when its chat is opened: the steps already saved are left out (`keys`), the conversation comes
+  // with it for the turn's end (`msgs`). The working dot shows at once, the blue "Waiting for you" one when it asks. The chat
+  // on screen stays as it is; opened later, it shows the turn from this record (localAttach0 `show`), each step once.
+  async function ltReattachAll() {
+    if (GLOOPY || PANE || !DESKTOP_LOCAL || S.ltReattaching) return;
+    S.ltReattaching = true;
+    try {
+      if (!(S.local && S.local.info)) await loadLocal();
+      const cid = S.local && S.local.info && S.local.info.computerId;
+      if (!cid) return;
+      const ids = (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived && x.computerId === cid).map((x) => x.id).slice(0, 50);
+      await Promise.all(ids.map((id) => ltReattach(id).catch(() => {})));
+    } finally { S.ltReattaching = false; }
+  }
+  async function ltReattach(id) {
+    // (Left to whoever already follows it: the chat on screen (localAttach), a turn followed, being sent, ending or started.)
+    const taken = () => ltOn(id) || LT.has(id) || LT_SENDING.has(id) || LT_ENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id));
+    if (taken()) return;
+    const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=0').catch(() => null);
+    const st = r && r.status === 200 ? r.body : null;
+    if (!st || st.running !== true || !(Number(st.started) > 0) || taken()) return;
+    const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null);
+    const p = g && g.status === 200 && g.data ? g.data.project : null;
+    if (!p || p.where !== 'local' || !localHere(p) || taken()) return;
+    const keys = new Set(uniqEvents(g.data.events || []).map(evKey).filter(Boolean));
+    const run = ltStart(p, '', { keys, msgs: Array.isArray(g.data.messages) ? g.data.messages : [] });
+    run.quietBefore = Date.now(); run.asking = !!st.asking;
+    drawSide();
   }
   // "THIS TURN WAS CUT OFF" (owner, 2026-12-13, from the real app killed 6 seconds into a turn: after it was opened again the
   // question and the partial answer were both gone, with no word; the reliability audit's R4). The steps of a running turn
@@ -16975,6 +17026,7 @@
   };
   // THE SIDEBAR'S CHAT ROW: Alt+click opens it beside; a plain click opens it in the focused pane.
   function sideRowOpen(e, id) {
+    navMark();
     if (e && e.altKey && splitOffered()) { e.preventDefault(); return splitOpen(id); }
     if (S.split && S.split.focus === 'right') { const peer = splitPeer(); if (peer) { peer.open(id); return; } }
     openProject(id);

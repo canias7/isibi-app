@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: New chat no longer taken over by the last chat; running chats show their dot after a reload
+
+Two bugs from the live test in the desktop app, fixed on the branch `helper-newchatrace-1216` (not merged, not deployed):
+
+- **New chat clicked while the app was still opening.** For about 3 seconds after the app opens, it loads your chats and
+  then reopens the last one by itself. If you clicked New chat in those seconds, the new-chat screen showed, but the old
+  chat opened over it a moment later and your next message went into that old chat (twice in the live test). Now
+  anything you click while it loads wins: New chat, or a chat in the sidebar. The automatic reopen is cancelled, and a
+  chat that was half-opened is dropped, so the message you type starts a new chat. A page you open meanwhile (Settings,
+  Pages, Schedule) stays open as before.
+- **No dot on running chats after a reload.** A chat still working, or waiting for your yes, showed no dot in the
+  sidebar after the page reloaded, until you opened it. Now, as the app opens, it asks this computer which local chats
+  still have a turn running and follows them in the background: the working dot, or the blue "Waiting for you" dot,
+  shows right away, and desktop notifications work for their new steps. The chat on screen doesn't change, and when you
+  open one of them later its steps show once, not twice. Steps from before the reload don't notify you again.
+
+Tests: `coder/test/newchatrace-1216.test.mjs` (in a real browser with the desktop app faked).
+
 ## 2026-12-16: The sandbox, matched to the reference app
 
 You asked for the sandbox (`/sandbox`, off by default) to work exactly like the reference app's. I read its sandbox pages,
