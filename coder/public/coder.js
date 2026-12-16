@@ -408,7 +408,10 @@
     // are a Coder machine's, which a local chat has not: they are not sent at all (each was answered 409 before).
     {
       const lp = /^\/projects\/([^/?]+)\/([^/?]+)/.exec(String(path || ''));
-      const lx = lp && !/^(local-save|local-setup|share|archive|title|rename|btw|goal|autocompact)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
+      // (And a GET of its connectors, 2026-12-16: the Suggested connectors card's list, which a local turn's connectors follow
+      // too; it was refused here, so the card said "Loading your connectors…" for good.)
+      const lget = lp && lp[2] === 'connectors' && (!init || !init.method || init.method === 'GET');
+      const lx = lp && !lget && !/^(local-save|local-setup|share|archive|title|rename|btw|goal|autocompact)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
       const lq = lx ? (S.project && S.project.id === lx ? S.project : (S.projects || []).find((x) => x.id === lx)) : null;
       if (lq && lq.where === 'local') return { status: 409, data: { error: localHere(lq) ? 'Not available in a local chat yet.' : livesOnText(lq), local: true } };
     }
@@ -10466,26 +10469,36 @@
   // connectors, each with its logo, its name and one button: Connect (not signed in), Use (working but off in this chat),
   // Reconnect (can't be reached, with a red line), On for one already in use; then "Browse more connectors". States come
   // from this chat's connectors (S.sgConn), loaded once per chat and again after a press.
+  // (NEVER LOADING FOR GOOD, 2026-12-16 live: a card with a query made this chat's record without its list, then skipped the
+  // list's own load, and a refused answer left the list unset, so the card said "Loading your connectors…" forever. Each
+  // answer now ends in a list, or in an error line when none could be read.)
   function sgLoad(force, q) {
     const id = S.project && S.project.id;
     q = String(q || '');
+    if (!id) return;
+    if (!S.sgConn || S.sgConn.id !== id) S.sgConn = { id, list: null, note: '', q: {} };
+    const s = S.sgConn;
+    s.q = s.q || {};
+    const mine = () => S.sgConn && S.sgConn.id === id ? S.sgConn : null;
+    const ok = (r) => !!(r && r.status === 200 && r.data && Array.isArray(r.data.connectors));
+    const fail = (r) => (r && r.data && typeof r.data.error === 'string' && r.data.error.trim() ? r.data.error.trim().slice(0, 200) : 'Your connectors could not be loaded.');
     // (Each card's query has its own suggestions: the reference app suggests the connectors that match it. Live 2026-11-27.)
-    if (id && q && !(S.sgConn && S.sgConn.id === id && S.sgConn.q && (q in S.sgConn.q))) {
-      if (!S.sgConn || S.sgConn.id !== id) S.sgConn = { id, list: null, note: '' };
-      S.sgConn.q = S.sgConn.q || {}; S.sgConn.q[q] = null;
-      call('/projects/' + encodeURIComponent(id) + '/connectors?q=' + encodeURIComponent(q)).then((r) => {
-        if (!S.sgConn || S.sgConn.id !== id) return;
-        S.sgConn.q[q] = r && r.status === 200 && r.data && r.data.suggest ? r.data.suggest : { generic: true };
-        if (r && r.status === 200 && r.data && Array.isArray(r.data.connectors)) S.sgConn.list = r.data.connectors;
+    if (q && !(q in s.q)) {
+      s.q[q] = null;
+      call('/projects/' + encodeURIComponent(id) + '/connectors?q=' + encodeURIComponent(q)).catch(() => null).then((r) => {
+        const c = mine(); if (!c) return;
+        c.q = c.q || {};
+        c.q[q] = ok(r) && r.data.suggest ? r.data.suggest : { generic: true };
+        if (ok(r)) { c.list = r.data.connectors; c.err = ''; } else if (!Array.isArray(c.list)) c.err = fail(r);
         draw();
       });
     }
-    if (!id || (!force && S.sgConn && S.sgConn.id === id)) return;
-    S.sgConn = { id, list: (S.sgConn && S.sgConn.id === id && S.sgConn.list) || null, note: (S.sgConn && S.sgConn.note) || '', q: (S.sgConn && S.sgConn.id === id && S.sgConn.q) || {} };
-    call('/projects/' + encodeURIComponent(id) + '/connectors').then((r) => {
-      if (!S.sgConn || S.sgConn.id !== id) return;
-      S.sgConn.list = r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [];
-      S.sgConn.allOff = !!(r && r.data && r.data.allOff === true);
+    if (!force && s.asked) return;
+    s.asked = true;
+    call('/projects/' + encodeURIComponent(id) + '/connectors').catch(() => null).then((r) => {
+      const c = mine(); if (!c) return;
+      if (ok(r)) { c.list = r.data.connectors; c.err = ''; c.allOff = r.data.allOff === true; }
+      else if (!Array.isArray(c.list)) c.err = fail(r);
       draw();
     });
   }
@@ -10500,7 +10513,8 @@
     const extra = sg && !sg.generic ? (sg.catalog || []) : [];
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
     const extraRows = extra.map((k) => '<div class="cd-sg-row" data-sg-state="connect">' + cxBadge(k.name, k.logo) + '<div class="cd-sg-name"><b>' + esc(k.name) + '</b></div><button type="button" class="cd-sg-btn" data-sg-act="add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(k.name) + '">Connect</button></div>').join('');
-    const rows = list === null || list === undefined || sg === null ? '<div class="cd-sg-wait">Loading your connectors…</div>' : (!list.length && !extra.length ? '<div class="cd-sg-wait">No connector matches “' + esc(q) + '”.</div>' : '') + list.map((c) => {
+    const err = S.sgConn && !Array.isArray(all) ? S.sgConn.err || '' : '';
+    const rows = err && sg !== null ? '<div class="cd-sg-wait cd-sg-fail" role="status">' + esc(err) + '</div>' : list === null || list === undefined || sg === null ? '<div class="cd-sg-wait">Loading your connectors…</div>' : (!list.length && !extra.length ? '<div class="cd-sg-wait">No connector matches “' + esc(q) + '”.</div>' : '') + list.map((c) => {
       const st = sgState(c);
       return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(c.name, c.logo) + '<div class="cd-sg-name"><b>' + esc(c.name) + '</b>' +
         (st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(c.name) + ' right now. It may need to be reconnected.</span>' : '') + '</div>' +
@@ -10530,7 +10544,8 @@
       if (c.status === 'disabled') { const x = await call('/connectors/' + encodeURIComponent(id) + '/state', { method: 'POST', body: JSON.stringify({ disabled: false }) }); if (x.status !== 200) return say((x.data && x.data.error) || 'Not saved.'); }
       const off = list.filter((y) => y.on === false && y.id !== id).map((y) => y.id);
       const toolsOff = list.flatMap((y) => (y.tools || []).filter((t) => t.on === false).map((t) => y.id + ':' + t.name));
-      const x = await call('/projects/' + encodeURIComponent(pid) + '/connectors', { method: 'POST', body: JSON.stringify({ off, toolsOff }) });
+      // (A local chat has no per-chat switches to save: turning the connector back on is all Use does there.)
+      const x = S.project && S.project.where === 'local' ? { status: 200, data: {} } : await call('/projects/' + encodeURIComponent(pid) + '/connectors', { method: 'POST', body: JSON.stringify({ off, toolsOff }) });
       if (x.status !== 200) return say((x.data && x.data.error) || 'Not saved.');
       S.sgConn.list = (x.data && x.data.connectors) || list.map((y) => (y.id === id ? { ...y, on: true, status: y.status === 'disabled' ? 'ok' : y.status } : y));
       return say(c.name + ' is on for this session.');

@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Suggested connectors card no longer stuck on "Loading"
+
+Found live today in the desktop app: in a local chat, Coder's Suggested connectors card said "Loading your connectors…"
+for good, even after opening the chat again (the account has Context7 connected).
+
+- **Why:** a local chat's connector list was refused, both by the page and by Coder's server ("not available in a local
+  chat"). On top of that, a card with a search made the chat's connector record without its list and then skipped the
+  list's own load, so when the answer was refused nothing ever filled the list in.
+- **Fix:** a local chat can now read its connectors from Coder's server (reading only; changing a chat's connector
+  switches is still refused there). The card always ends in one of three ways: the matching connectors, "No connector
+  matches …", or a short error line (like "Your connectors could not be loaded."), never loading forever. In a local chat,
+  Use just turns the connector back on, as a local chat has no per-chat switches.
+- **Tests:** `coder/test/sgstuck-1216.test.mjs` (the server's answer, a local chat's card with a match, with no match,
+  after a 404, a 500 and a dropped request, after opening another chat and coming back, after a reload, and a fresh
+  turn's card).
+
 ## 2026-12-16: Saving to memory needs no card; with memory off, Coder says so
 
 Two problems found live in the desktop app today.

@@ -2427,7 +2427,9 @@ export async function handleCoder(request, env, ctx, deps) {
       const account = { hooks: machineHooks(saved), prefs };
       return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
-    if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
+    // (A GET of its connectors is answered, 2026-12-16: the Suggested connectors card's list and its query's matches; a local
+    // turn's connectors are the account's, as this chat's record has them. Refused, the card waited for good.)
+    if (LOCAL_REFUSED.has(action) && !(action === "connectors" && request.method === "GET")) return json({ error: livesOn(meta), local: true }, 409);
   }
   // (CLOUD CHATS PAUSED, 2026-12-03: a cloud chat, or Gloopy, can be read and tidied; nothing starts or steers a machine.)
   if (deps.cloudPaused === true && meta.where !== "local" && (isGloopy(meta) || !CLOUD_PAUSED_ALLOWED.has(action) || (action === "" && request.method !== "GET"))) return pausedAnswer(isGloopy(meta));
