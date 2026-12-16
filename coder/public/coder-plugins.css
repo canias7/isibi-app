@@ -1,5 +1,9 @@
 /* Plugins and skills on Coder's page (2026-11-23; coder-plugins.js): the chat's cards under #gfApp, the sidebar's panels (.cpx-modal, on the page's body). */
-#gfApp .cpx-card { border: 1px solid #e5e3dd; border-radius: 14px; background: #fff; margin: 8px 0; padding: 6px 0; max-width: 560px; }
+#gfApp .cpx-card { margin: 8px 0; padding: 4px 0; max-width: 560px; }
+/* (FLOATING IN THE CHAT, owner 2026-12-16: no box, so its lines start where Coder's words do.) */
+#gfApp .cpx-card .cpx-head, #gfApp .cpx-card .cpx-why, #gfApp .cpx-card .cpx-row, #gfApp .cpx-card .cpx-note { padding-left: 0; padding-right: 0; }
+#gfApp .cpx-card .cpx-show, #gfApp .cpx-card .cpx-url { padding-left: 44px; padding-right: 0; }
+#gfApp .cpx-card .cpx-body { margin-left: 44px; margin-right: 0; }
 #gfApp .cpx-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 16px 4px; font-size: 14px; }
 #gfApp .cpx-head b { font-weight: 600; color: #1f1e1c; }
 #gfApp .cpx-sub, #gfApp .cpx-why { font-size: 13px; color: #6b6760; }
@@ -17,11 +21,9 @@
 #gfApp .cpx-on, .cpx-modal .cpx-on { flex: none; font-size: 13px; color: #2e7d4f; padding: 5px 4px; }
 #gfApp .cpx-note, .cpx-modal .cpx-note { padding: 6px 16px; font-size: 13px; color: #4a4741; }
 .cpx-modal .cpx-err, #gfApp .cpx-err { color: #b3261e; }
-#gfApp .cpx-foot { display: flex; justify-content: flex-end; border-top: 1px solid #efece6; margin-top: 4px; padding: 6px 12px 2px; }
+#gfApp .cpx-foot { display: flex; justify-content: flex-end; margin-top: 4px; padding: 6px 0 2px; }
 #gfApp .cpx-later { border: 0; background: none; font: inherit; font-size: 13px; color: #6b6760; cursor: pointer; padding: 5px 8px; border-radius: 8px; }
 #gfApp .cpx-later:hover { background: #f5f3ef; color: #1f1e1c; }
-#gfApp .cpx-prop { border-top: 1px solid #f2f0eb; }
-#gfApp .cpx-prop:first-of-type { border-top: 0; }
 #gfApp .cpx-show { border: 0; background: none; font: inherit; font-size: 12.5px; color: #6b6760; cursor: pointer; padding: 0 16px 8px 60px; text-decoration: underline; }
 #gfApp .cpx-body { margin: 0 16px 10px 60px; padding: 10px 12px; background: #f7f6f2; border-radius: 8px; font-size: 12.5px; white-space: pre-wrap; max-height: 260px; overflow: auto; }
 #gfApp .cpx-url { padding: 0 16px 8px 60px; font-size: 12.5px; overflow-wrap: anywhere; }
@@ -71,15 +73,13 @@
 .cpx-modal .cpx-go { background: #1f1e1d; color: #fff; border-color: #1f1e1d; }
 .cpx-modal .cpx-go:hover { background: #33322f; }
 @media (max-width: 520px) { .cpx-modal .cpx-prow { flex-wrap: wrap; } .cpx-modal .cpx-acts { margin-left: 44px; } .cpx-modal .cpx-cfgrow { flex-direction: column; align-items: stretch; } }
-@media (max-width: 520px) { #gfApp .cpx-show, #gfApp .cpx-url { padding-left: 16px; } #gfApp .cpx-body { margin-left: 16px; } }
+@media (max-width: 520px) { #gfApp .cpx-card .cpx-show, #gfApp .cpx-card .cpx-url { padding-left: 0; } #gfApp .cpx-card .cpx-body { margin-left: 0; } }
 @media (--gf-dark) {
-  #gfApp .cpx-card { background: #262624; border-color: #3a3936; }
   #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }
   #gfApp .cpx-name span { color: #c9c6bf; }
   #gfApp .cpx-ic { background: #33322f; color: #d8d5ce; }
   #gfApp .cpx-btn, #gfApp .cpx-chip, #gfApp .cpx-in { background: #2f2e2b; border-color: #45433f; color: #eeece6; }
   #gfApp .cpx-body { background: #1f1f1d; color: #d8d5ce; }
-  #gfApp .cpx-foot, #gfApp .cpx-prop { border-color: #3a3936; }
   #gfApp .cpx-fbcount { color: #a8a49c; }
   /* The two sidebar panels, Plugins and Skills (2026-11-23, second pass), dark as the chat's cards are. */
   .cpx-modal .cpx-panel { background: #262624; color: #eeece6; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
@@ -121,7 +121,7 @@
 .cpx-modal .cpx-errs .cpx-name span.cpx-err { color: #b3261e; }
 .cpx-modal .cpx-empty-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0; }
 /* The suggestion card's warning and its See details link (2026-12-09). */
-#gfApp .cpx-cardwarn { margin: 4px 16px 2px; font-size: 12.5px; color: #6b5a3a; background: #fbf6ec; border: 1px solid #efe2c8; border-radius: 8px; padding: 6px 10px; }
+#gfApp .cpx-cardwarn { margin: 4px 0 2px; font-size: 12.5px; color: #6b5a3a; padding: 0; }
 #gfApp .cpx-note .cpx-link { border: 0; background: none; font: inherit; font-size: 13px; color: #4a4741; text-decoration: underline; padding: 0; cursor: pointer; }
 /* THE PLUGINS PAGE (owner-approved mockups, 2026-12-12): the title, then an underlined tab row Plugins N · Skills N · Connectors N. */
 .pgx-tabs { display: flex; gap: 28px; border-bottom: 1px solid #e5e2dc; margin: 14px 0 22px; overflow-x: auto; scrollbar-width: none; }

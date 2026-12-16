@@ -1200,9 +1200,10 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   const css = read("public/coder.css");
   const planCss = css.split("\n").filter((l) => /cd-plan/.test(l)).join("\n");
   assert.ok(!/(^|[\s;{])content:|!important/.test(planCss), "no CSS-drawn text, no !important");
-  assert.match(css, /\.cd-plan-body h4:first-child \{[^}]*border-bottom: 1px solid/);
+  // (No lines inside the plan since 2026-12-16, floatcards-1216: it floats in the chat.)
+  assert.doesNotMatch(css, /\.cd-plan-body h4:first-child \{[^}]*border-bottom: 1px solid/);
   assert.match(css, /\.cd-plan \.cd-perm-opts \{ flex-direction: row;/);
-  assert.match(css, /\.cd-plan \.cd-perm-q \{[^}]*border-top: 1px solid/);
+  assert.doesNotMatch(css, /\.cd-plan \.cd-perm-q \{[^}]*border-top: 1px solid/);
 });
 
 test("Coder has only Auto and Plan (2026-11-29): an approved plan says Auto, the connector and /permissions text name no Accept edits; Gloopy keeps its wording", () => {

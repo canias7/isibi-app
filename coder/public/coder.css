@@ -34,8 +34,8 @@
 /* The end of a piece of work, and what went to GitHub. */
 .cd-done { display: flex; gap: 10px; align-items: flex-start; border-left: 3px solid #11845b; padding: 4px 0 4px 12px; }
 .cd-done p { margin: 0 0 6px; }
-.cd-gh { display: flex; gap: 8px; align-items: center; color: #374151; font-size: 13px; background: #f3f1ed; border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; }
-.cd-err, .cd-errbar { color: #b42318; background: #fdecea; border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.cd-gh { display: flex; gap: 8px; align-items: center; color: #374151; font-size: 13px; padding: 4px 0; overflow-wrap: anywhere; }
+.cd-err, .cd-errbar { color: #b42318; padding: 4px 0; font-size: 13px; }
 .cd-errbar { max-width: 760px; margin: 0 auto 6px; width: calc(100% - 40px); box-sizing: border-box; }
 /* The last answer is not saved yet (2026-12-13): the error bar's look, with "Save now" at its right. */
 .cd-unsaved { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -229,8 +229,8 @@
 /* A hook that ended the turn (the reference app: "the reason appears in the chat as a warning line"), and a hook's statusMessage. */
 .cd-localnote.cd-note-warn { color: #92400e; background: transparent; }
 /* A personal file or memory Coder saved or deleted from the chat (2026-12-02): a small card. */
-.cd-localnote.cd-savecard { display: block; width: fit-content; color: #374151; background: #fff; border: 1px solid #e5e1d8; padding: 6px 12px; }
-.cd-localnote.cd-savecard.cd-note-warn { color: #92400e; background: #fef3c7; border-color: #fde68a; }
+.cd-localnote.cd-savecard { display: block; width: fit-content; color: #374151; padding: 4px 0; }
+.cd-localnote.cd-savecard.cd-note-warn { color: #92400e; }
 /* /context, the reference app's "Context Usage" grid and list (batch 7 of "Go the reference app way", MISS-62). */
 .cd-ctx { color: #374151; font-size: 13px; background: #f3f1ed; border-radius: 10px; padding: 10px 12px; }
 .cd-ctx-h { margin: 0 0 6px; font-weight: 600; }
@@ -249,7 +249,7 @@
 .cd-localnote.cd-note-status { background: transparent; padding: 2px 12px; font-style: italic; }
 .cd-localnote.cd-note-status::before { content: "⋯ "; font-style: normal; }
 /* A monitor's event (the reference app's Monitor, 2026-11-10): its watch's name, then the lines it printed. */
-.cd-monev { border: 1px solid #ebe7e0; border-radius: 10px; background: #fbfaf8; padding: 8px 12px; font-size: 13px; color: #4b5563; }
+.cd-monev { padding: 4px 0; font-size: 13px; color: #4b5563; }
 .cd-monev-head { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .cd-monev-head b { color: #1f1e1d; font-weight: 600; }
 .cd-monev-head + .cd-monev-head { margin-top: 4px; }
@@ -298,15 +298,14 @@
 /* Coder's question (ask_user): the options are buttons. */
 /* CODER'S QUESTION, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"): the question on
    top, each choice with its explanation, Other with a box to type, Skip and Submit. */
-.cd-ask{border:1px solid #e3e0db;border-radius:12px;margin:8px 0;background:#fff;overflow:hidden;max-width:480px}
-.cd-ask-q{font-size:14.5px;font-weight:600;color:#1f1e1d;line-height:1.45;padding:12px 16px;background:#f7f6f2;border-bottom:1px solid #ece9e2;overflow-wrap:anywhere}
+.cd-ask{margin:8px 0;max-width:480px}
+.cd-ask-q{font-size:14.5px;font-weight:600;color:#1f1e1d;line-height:1.45;padding:0 0 6px;overflow-wrap:anywhere}
 .cd-ask.is-many{max-width:520px}
-.cd-ask-one+.cd-ask-one .cd-ask-q{border-top:1px solid #ece9e2}
+.cd-ask-one+.cd-ask-one .cd-ask-q{padding-top:14px}
 .cd-ask-h{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.02em;color:#5b4a2e;background:#f1e7d3;border-radius:999px;padding:2px 9px;margin:0 8px 0 0;vertical-align:1px;max-width:100%;box-sizing:border-box}
 .cd-ask-multi{display:inline-block;font-size:11.5px;font-weight:500;color:#6b6a66;margin-left:8px}
 .cd-ask-list{display:flex;flex-direction:column}
-.cd-ask-row{display:flex;gap:12px;align-items:flex-start;padding:12px 18px;border-bottom:1px solid #eeebe6;cursor:pointer}
-.cd-ask:not(.is-live) .cd-ask-row:last-child{border-bottom:0}
+.cd-ask-row{display:flex;gap:12px;align-items:flex-start;padding:8px 0;cursor:pointer}
 .cd-ask-row input[type="radio"],.cd-ask-row input[type="checkbox"]{margin:2px 0 0;width:17px;height:17px;flex:none;accent-color:#1f1e1d;cursor:pointer}
 .cd-ask-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;overflow-wrap:anywhere}
 .cd-ask-t b{font-size:14px;font-weight:600;color:#1f1e1d}
@@ -316,16 +315,15 @@
 .cd-ask-cnt{position:absolute;right:10px;top:11px;font-size:12px;line-height:12px;color:#999;pointer-events:none;font-variant-numeric:tabular-nums}
 .cd-ask-cnt.is-full{color:#cf222e}
 .cd-ask-in,.cd-ask-box .cd-ask-note{display:block;font:inherit;font-size:14px;line-height:20px;color:#1f1e1d;border:1px solid #dcd9d4;border-radius:8px;padding:9px 76px 9px 12px;margin:0;width:100%;box-sizing:border-box;background:#fff;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:40px}
-.cd-ask.is-live .cd-ask-row:has(> input:checked){background:#f7f6f3}
 .cd-ask-in:focus{outline:none;border-color:#1f1e1d}
 /* the reference app's previews and notes field on a single-select question with previews (2026-11-14). */
-.cd-ask-pv{margin:0 16px 10px;padding:10px 12px;border:1px solid #e5e3dd;border-radius:8px;background:#faf9f6;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;color:#1f1e1d}
+.cd-ask-pv{margin:0 0 10px;padding:10px 12px;border:1px solid #e5e3dd;border-radius:8px;background:#faf9f6;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;color:#1f1e1d}
 .cd-ask-pv-none{color:#8a8884;font-style:italic}
-.cd-ask-notes{display:flex;gap:8px;align-items:center;margin:0 16px 12px;font-size:13px;color:#6b6a68}
+.cd-ask-notes{display:flex;gap:8px;align-items:center;margin:0 0 12px;font-size:13px;color:#6b6a68}
 .cd-ask-note{flex:1;font:inherit;font-size:14px;color:#1f1e1d;border:1px solid #d9d6cf;border-radius:8px;padding:6px 10px;background:#fff;min-width:0}
 .cd-ask-note:focus{outline:none;border-color:#1f1e1d}
-.cd-ask-notes-said{margin:0 16px 12px;font-size:13px;color:#6b6a68}
-.cd-ask-btns{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px}
+.cd-ask-notes-said{margin:0 0 12px;font-size:13px;color:#6b6a68}
+.cd-ask-btns{display:flex;justify-content:flex-end;gap:8px;padding:10px 0 4px}
 .cd-ask-btns button{font:inherit;font-size:14px;font-weight:500;border-radius:8px;padding:8px 16px;cursor:pointer}
 .cd-ask-skip{border:1px solid #dcd9d4;background:#fff;color:#1f1e1d}
 .cd-ask-go{border:1px solid #1f1e1d;background:#1f1e1d;color:#fff}
@@ -342,8 +340,8 @@
 .cd-ask-need{background:#fdf0b8;padding:1px 4px;border-radius:3px} /* soft yellow highlighter on these words only, owner 2026-12-11, mockup 41y */
 .cd-ask-wait.is-counting{color:#a3271c;background:none}
 /* THE SECRET CARD (owner, 2026-11-06): the reference app's network-secret card, in Coder's colours. */
-.cd-secret{border:1px solid #e5e3dd;border-radius:18px;padding:22px 20px 18px;margin:10px 0;background:#faf9f5;text-align:center}
-.cd-secret-icon{width:52px;height:52px;margin:0 auto 12px;border-radius:12px;background:#1f1e1d;color:#fff;display:flex;align-items:center;justify-content:center}
+.cd-secret{padding:4px 0;margin:10px 0;text-align:left}
+.cd-secret-icon{width:52px;height:52px;margin:0 0 12px;border-radius:12px;background:#1f1e1d;color:#fff;display:flex;align-items:center;justify-content:center}
 .cd-secret-t{display:block;font-size:16px;color:#1f1e1d;margin-bottom:8px;overflow-wrap:anywhere}
 .cd-secret-why{font-size:14px;color:#1f1e1d;margin:0 0 6px;line-height:1.45}
 .cd-secret-how{font-size:12.5px;color:#6b6a66;margin:0 0 8px}.cd-secret-how code{background:#f0ede7;border-radius:5px;padding:1px 6px}
@@ -447,7 +445,7 @@
 .cd-file-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-file-chip small { color: #6b7280; flex: none; }
 .cd-file-chip button { border: 0; background: none; font-size: 16px; line-height: 1; padding: 0 0 0 2px; color: #6b7280; cursor: pointer; }
-.cd-filecard { display: flex; align-items: center; gap: 12px; max-width: 460px; margin: 8px 0; padding: 12px 14px; border: 1px solid #e5e2dc; border-radius: 16px; background: #fff; }
+.cd-filecard { display: flex; align-items: center; gap: 12px; max-width: 460px; margin: 8px 0; padding: 4px 0; }
 .cd-filecard-icon { position: relative; flex: none; width: 40px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #f3f1ec; color: #4b5563; }
 .cd-filecard-icon svg { width: 22px; height: 22px; }
 .cd-filecard-icon b { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); font-size: 9px; letter-spacing: .03em; background: #1f1e1d; color: #fff; border-radius: 4px; padding: 1px 4px; }
@@ -457,7 +455,7 @@
 .cd-filecard-get { flex: none; font: inherit; font-size: 14px; font-weight: 600; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
 .cd-sign-save input { margin-top: 2px; }
 /* GLOOPY'S PAGES (2026-11-09): the card in the chat, and the page opened over the chat. */
-.cd-pagecard { display: flex; align-items: center; gap: 12px; border: 1px solid #e5e3dd; border-radius: 14px; background: #fff; padding: 12px 14px; margin: 10px 0; }
+.cd-pagecard { display: flex; align-items: center; gap: 12px; padding: 4px 0; margin: 10px 0; }
 .cd-pagecard-ic { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: #f4f2ee; color: #1f1e1d; flex: none; }
 .cd-pagecard-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .cd-pagecard-txt b { font-size: 15px; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -816,8 +814,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 
 /* A STEP WAITING ON THE OWNER (the reference app's permission prompt): what Coder wants to do, why it asks, the numbered choices, a
    note; once answered, the answer in one line. A plan's card shows the plan itself. */
-.cd-perm { border: 1px solid #e5e3dd; border-radius: 14px; background: #fff; margin: 8px 0; padding: 14px 16px; max-width: 560px; outline: none; }
-.cd-perm.is-live { border-color: #d6c9a8; box-shadow: 0 1px 0 rgba(0,0,0,.02), 0 0 0 3px #fbf3e2; }
+.cd-perm { margin: 8px 0; padding: 4px 0; max-width: 560px; outline: none; }
 .cd-perm-head { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #1f1e1d; margin-bottom: 8px; }
 .cd-perm-ic { display: inline-flex; width: 26px; height: 26px; border-radius: 7px; background: #1f1e1d; color: #fff; align-items: center; justify-content: center; flex: none; }
 /* A display name at the heading's end: a connector tool's (the reference app's display_name), a question's (its permissionDisplay). */
@@ -849,22 +846,21 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-plan-still { color: #8a8884; font-weight: 400; }
 /* THE PLAN CARD, design A "Clean document" (the owner, 2026-11-29): no inner box; a small label, the plan's title large with a
    thin line under it, grey section labels, soft code chips, then a divider, the question and two side-by-side buttons. */
-.cd-perm.cd-plan { max-width: 600px; padding: 22px 26px 20px; border-radius: 16px; border-color: #e7e4dc; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(31,30,29,.05); }
-.cd-perm.cd-plan.is-live { border-color: #e7e4dc; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(31,30,29,.06); }
+.cd-perm.cd-plan { max-width: 600px; }
 .cd-plan .cd-perm-head { margin-bottom: 4px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: #8a8884; gap: 7px; }
 .cd-plan .cd-perm-head b { font-weight: 600; }
 .cd-plan .cd-perm-ic { width: 18px; height: 18px; background: none; color: #2f5d8a; }
 .cd-plan .cd-perm-ic svg { width: 15px; height: 15px; }
 .cd-plan-body { font-size: 14.5px; line-height: 1.6; color: #2b2a28; overflow-wrap: anywhere; }
 .cd-plan-body h4 { margin: 22px 0 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: #8a8884; }
-.cd-plan-body h4:first-child { margin: 2px 0 14px; padding-bottom: 14px; border-bottom: 1px solid #efece6; font-size: 20px; line-height: 1.3; letter-spacing: -.01em; text-transform: none; color: #1f1e1d; font-weight: 650; }
+.cd-plan-body h4:first-child { margin: 2px 0 14px; font-size: 20px; line-height: 1.3; letter-spacing: -.01em; text-transform: none; color: #1f1e1d; font-weight: 650; }
 .cd-plan-body p { margin: 0 0 6px; }
 .cd-plan-body ol, .cd-plan-body ul { margin: 4px 0; padding-left: 22px; }
 .cd-plan-body li { margin: 0 0 8px; padding-left: 4px; }
 .cd-plan-body li::marker { color: #8a8884; font-weight: 600; }
 .cd-plan-body code { font: 600 12.5px "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #111; background: #efede9; border-radius: 4px; padding: 2px 5px; }
 .cd-plan .cd-plan-edit { padding-top: 12px; }
-.cd-plan .cd-perm-q { margin: 18px 0 10px; padding-top: 16px; border-top: 1px solid #efece6; font-size: 13px; color: #6b6a66; font-weight: 500; }
+.cd-plan .cd-perm-q { margin: 22px 0 10px; font-size: 13px; color: #6b6a66; font-weight: 500; }
 .cd-plan-keys { margin: 8px 0 0; font-size: 11.5px; color: #8a8883; }
 .cd-plan .cd-perm-opts { flex-direction: row; flex-wrap: wrap; gap: 8px; }
 .cd-plan .cd-perm-opt { width: auto; justify-content: center; padding: 9px 18px; border-radius: 10px; font-weight: 600; }
@@ -874,9 +870,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-plan .cd-perm-opt.is-no { background: #fff; border-color: #d9d6cf; }
 .cd-plan .cd-perm-opt.is-sent { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1f1e1d; }
 .cd-plan .cd-perm-note { margin-top: 12px; background: #faf9f6; border-color: #e7e4dc; }
-.cd-plan .cd-perm-done { margin-top: 14px; padding-top: 12px; border-top: 1px solid #efece6; }
+.cd-plan .cd-perm-done { margin-top: 14px; }
 @media (max-width: 640px) {
-  .cd-perm.cd-plan { padding: 16px 16px 14px; }
   .cd-plan-body h4:first-child { font-size: 18px; }
   .cd-plan .cd-perm-opt { flex: 1 1 0; padding: 9px 10px; }
 }
@@ -1095,11 +1090,11 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-sign-warn.is-caution{color:#7a5a00;background:#fdf6e3;border:1px solid #f0dfaa}
 .cd-sign-code{letter-spacing:.2em;font-size:18px;text-align:center}
 /* Your schedules, from /schedules (the audit, 2026-11-10): each with Run now and Pause, Pause all, and the recent runs. */
-.cd-sched{border:1px solid #e5e3dd;border-radius:18px;padding:16px 18px;margin:10px 0;background:#faf9f5}
+.cd-sched{padding:4px 0;margin:10px 0}
 .cd-sched-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .cd-sched-head b{font-size:16px;color:#1f1e1d}
 .cd-sched-paused{font-size:13.5px;color:#7a5a00;background:#fdf6e3;border:1px solid #f0dfaa;border-radius:10px;padding:7px 11px;margin:0 0 8px}
-.cd-sched-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #ecebe6}
+.cd-sched-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
 .cd-sched-row.is-paused .cd-sched-t{opacity:.6}
 .cd-sched-t{display:flex;flex-direction:column;min-width:0}
 .cd-sched-t b{font-size:14.5px;color:#1f1e1d;overflow-wrap:anywhere}
@@ -1616,7 +1611,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 /* The sidebar's Plugins and More (owner, 2026-11-23). */
 #gfApp .gf-sub { display: flex; flex-direction: column; margin: 0 0 2px; }
 /* ReportFindings, SendFeedback and EndConversation cards (2026-11-23) */
-#gfApp .cd-findings, #gfApp .cd-fbcard { border: 1px solid #ece8e1; border-radius: 10px; background: #fff; margin: 8px 0; padding: 10px 12px; }
+#gfApp .cd-findings, #gfApp .cd-fbcard { margin: 8px 0; padding: 4px 0; }
 #gfApp .cd-findings-h, #gfApp .cd-fbcard-h { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 #gfApp .cd-findings-h span, #gfApp .cd-fbcard-h span { color: #8a847b; font-size: 12px; }
 #gfApp .cd-findings-h .cd-meta-b, #gfApp .cd-fbcard-h .cd-meta-b { margin-left: auto; }
@@ -1648,10 +1643,10 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-fbcard-tr { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: #5c574f; }
 
 /* /scheduled (2026-11-23): this chat's scheduled tasks and the cloud scheduled tasks, to see and cancel. Coder only (#gfApp). */
-#gfApp .cd-sched { border: 1px solid var(--cd-line, #ddd); border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+#gfApp .cd-sched { padding: 4px 0; margin: 8px 0; font-size: 13px; }
 #gfApp .cd-sched-h { font-weight: 600; margin: 6px 0 4px; }
 #gfApp .cd-sched ul { list-style: none; margin: 0; padding: 0; }
-#gfApp .cd-sched li { padding: 6px 0; border-top: 1px solid var(--cd-line, #eee); overflow-wrap: anywhere; }
+#gfApp .cd-sched li { padding: 6px 0; overflow-wrap: anywhere; }
 #gfApp .cd-sched li span { opacity: .75; }
 #gfApp .cd-sched-btn { font: inherit; font-size: 12px; padding: 1px 8px; margin-left: 4px; border-radius: 6px; border: 1px solid var(--cd-line, #ccc); background: transparent; color: inherit; cursor: pointer; }
 #gfApp .cd-sched-hook { margin-top: 4px; }
@@ -1661,10 +1656,10 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 
 /* /goal (2026-11-23): the active goal above the message box, and each verdict in the chat. */
 #gfApp .cd-goalbar{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#3b4fa8;background:#e9edff;border-radius:999px;padding:3px 11px;margin:0 0 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#gfApp .cd-goalline{font-size:13px;color:#3b4fa8;margin:6px 0;padding:6px 10px;border-left:3px solid #8d9be0;background:#f4f6ff;border-radius:4px}
+#gfApp .cd-goalline{font-size:13px;color:#3b4fa8;margin:6px 0;padding:4px 0}
 #gfApp .cd-goalline small{display:block;color:#59607a;font-size:12px;margin-top:2px;white-space:pre-wrap}
-#gfApp .cd-goalline.is-met{color:#17663a;border-color:#3aa66a;background:#eefaf2}
-#gfApp .cd-goalline.is-impossible,#gfApp .cd-goalline.is-stalled,#gfApp .cd-goalline.is-paused{color:#9a5b00;border-color:#e8a10c;background:#fdf6e6}
+#gfApp .cd-goalline.is-met{color:#17663a}
+#gfApp .cd-goalline.is-impossible,#gfApp .cd-goalline.is-stalled,#gfApp .cd-goalline.is-paused{color:#9a5b00}
 
 /* THE TOOLS PAGE (the owner, 2026-11-24, from the approved mockup): opened from the sidebar's More, Tools. It sits in
    #gfApp, so its styles are scoped there. */
@@ -2016,7 +2011,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-pagecard-thumb iframe { position: absolute; left: 0; top: 0; width: 640px; height: 440px; border: 0; transform: scale(0.1); transform-origin: 0 0; pointer-events: none; opacity: 0; background: #fff; transition: opacity .15s; }
 #gfApp .cd-pagecard-thumb iframe.is-shown { opacity: 1; }
 #gfApp .cd-pagecard-facts { font-size: 12px; color: #8a8780; }
-#gfApp .cd-qscard { display: flex; align-items: center; gap: 10px; border: 1px solid #ece9e3; border-radius: 12px; background: #faf9f7; padding: 8px 12px; margin: 8px 0; }
+#gfApp .cd-qscard { display: flex; align-items: center; gap: 10px; padding: 4px 0; margin: 8px 0; }
 #gfApp .cd-qscard-ic { display: inline-flex; color: #6b7280; flex: none; }
 #gfApp .cd-qscard .cd-pagecard-txt b { font-size: 13.5px; }
 #gfApp .cd-qscard .cd-pagecard-txt span { font-size: 12.5px; white-space: normal; }
@@ -2741,13 +2736,13 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-keyhint { position: fixed; left: 50%; bottom: 160px; transform: translateX(-50%); z-index: 80; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 8px; background: #1f1e1d; color: #ffffff; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); pointer-events: none; }
 
 /* A chat that watches 25 pages: the question above the box (pages A, 2026-12-07). */
-#gfApp .cd-watchroom { margin: 0 0 8px; padding: 12px 14px; border: 1px solid #e3e1dc; border-radius: 12px; background: #faf9f7; color: #1f1e1d; font-size: 14px; line-height: 1.45; }
+#gfApp .cd-watchroom { margin: 0 0 8px; padding: 4px 0; color: #1f1e1d; font-size: 14px; line-height: 1.45; }
 #gfApp .cd-watchroom-b { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
 #gfApp .cd-watchroom-yes, #gfApp .cd-watchroom-no { border: 1px solid #1f1e1d; border-radius: 8px; padding: 6px 12px; font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
 #gfApp .cd-watchroom-yes { background: #1f1e1d; color: #fff; }
 #gfApp .cd-watchroom-no { background: #fff; color: #1f1e1d; border-color: #d6d3cd; }
 @media (--gf-dark) {
-  #gfApp .cd-watchroom { background: #262624; border-color: #3a3936; color: #f0eee9; }
+  #gfApp .cd-watchroom { color: #f0eee9; }
   #gfApp .cd-watchroom-yes { background: #f0eee9; color: #1f1e1d; border-color: #f0eee9; }
   #gfApp .cd-watchroom-no { background: transparent; color: #f0eee9; border-color: #55534e; }
 }
@@ -2756,7 +2751,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-tools-modal .cd-tl-sw { margin-left: auto; margin-right: 8px; align-self: center; }
 
 /* A workflow run as a card, its phases as nodes left to right (2026-12-09, the owner's pick: option E). */
-#gfApp .cd-wfc { background: #fff; border: 1px solid #e5e3de; border-radius: 14px; padding: 12px 14px; margin: 6px 0; box-shadow: 0 1px 2px rgba(0, 0, 0, .04); font: 14px Inter, system-ui, sans-serif; max-width: 100%; box-sizing: border-box; min-width: 0; }
+#gfApp .cd-wfc { padding: 4px 0; margin: 6px 0; font: 14px Inter, system-ui, sans-serif; max-width: 100%; box-sizing: border-box; min-width: 0; }
 #gfApp .cd-wfc-hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
 #gfApp .cd-wfc-tx { min-width: 0; flex: 1; }
 #gfApp .cd-wfc-tt { font-weight: 600; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3149,9 +3144,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-hd-sum, #gfApp .cd-hd-rh, #gfApp .cd-hd-all { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }
 #gfApp .cd-hd-sum { align-self: flex-start; margin: 0 0 2px 22px; color: #8a8884; font-size: 13px; line-height: 1.5; }
 #gfApp .cd-hd-sum:hover, #gfApp .cd-hd-rh:hover { color: #1f1e1d; }
-#gfApp .cd-hd-box { margin: 6px 0 4px 22px; border: 1px solid #ebe8e3; border-radius: 10px; background: transparent; }
-#gfApp .cd-hd-row { padding: 9px 14px; }
-#gfApp .cd-hd-row + .cd-hd-row { border-top: 1px solid #ebe8e3; }
+#gfApp .cd-hd-box { margin: 6px 0 4px 22px; }
+#gfApp .cd-hd-row { padding: 6px 0; }
 #gfApp .cd-hd-rh { color: #8a8884; font-size: 13.5px; }
 #gfApp .cd-hd-row.is-open .cd-hd-rh { color: #1f1e1d; }
 #gfApp .cd-hd-out { margin-top: 8px; background: #f1efeb; border: 0; border-radius: 6px; padding: 9px 12px; font: 12px/1.6 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; overflow-x: auto; }
@@ -3174,9 +3168,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-sum { align-self: flex-start; color: #8a8884; font-size: 13px; line-height: 1.5; }
 #gfApp .cd-sf-sum:hover, #gfApp .cd-sf-rh:hover { color: #1f1e1d; }
 #gfApp .cd-sf-sum .cd-bad { margin-left: 8px; }
-#gfApp .cd-sf-box { margin: 6px 0 4px; border: 1px solid #ebe8e3; border-radius: 10px; background: transparent; }
-#gfApp .cd-sf-row { padding: 9px 14px; }
-#gfApp .cd-sf-row + .cd-sf-row { border-top: 1px solid #ebe8e3; }
+#gfApp .cd-sf-box { margin: 6px 0 4px; }
+#gfApp .cd-sf-row { padding: 6px 0; }
 #gfApp .cd-sf-rh { color: #8a8884; font-size: 13.5px; }
 #gfApp .cd-sf-row.is-open .cd-sf-rh { color: #1f1e1d; }
 #gfApp .cd-sf-watch { margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: #1f1e1d; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -3220,11 +3213,11 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-sum .cd-add, #gfApp .cd-sf-file .cd-add { color: #1f8a4c; }
 #gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del { color: #c43c3c; }
 #gfApp .cd-sf-fail { color: #c43c3c; margin-left: 4px; }
-#gfApp .cd-sf-files { margin: 14px 0 4px; border: 1px solid #e6e3de; border-radius: 12px; background: transparent; font-size: 13.5px; }
-#gfApp .cd-sf-fhead { display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid #eeebe6; }
+#gfApp .cd-sf-files { margin: 14px 0 4px; font-size: 13.5px; }
+#gfApp .cd-sf-fhead { display: flex; align-items: center; padding: 4px 0; }
 #gfApp .cd-sf-fhead .cd-fbox-undo { margin-left: auto; background: none; border: 0; color: #555; font: inherit; font-size: 13.5px; cursor: pointer; padding: 0; }
 #gfApp .cd-sf-fhead .cd-fbox-undo:hover { color: #1f1e1d; }
-#gfApp .cd-sf-fbody { padding: 6px 16px 10px; }
+#gfApp .cd-sf-fbody { padding: 2px 0 4px; }
 #gfApp .cd-sf-file { display: flex; align-items: center; padding: 5px 0; }
 #gfApp .cd-sf-fi { width: 22px; flex: none; display: flex; align-items: center; color: #999; }
 #gfApp .cd-sf-fi svg { width: 13px; height: 13px; }
@@ -3475,12 +3468,9 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* THE ASK WAITS IN ITS CHAT (2026-12-15, as the reference desktop app; a window over the whole app from 2026-12-12): the same
    card at the bottom of its chat, just above the message box. Nothing covers the sidebar or the rest of the app, and nothing
    is blurred: another chat, Settings and the other pages stay usable while it waits. A long card scrolls inside. */
-#gfApp .cd-permin { margin: 0 0 10px; max-height: 62vh; max-height: 62dvh; overflow: auto; overscroll-behavior: contain; border-radius: 18px; }
-#gfApp .cd-permin > .cd-perm { margin: 0 !important; border: 1px solid #e2ded7 !important; border-radius: 18px !important; padding: 20px 22px !important; background: #fff !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .09) !important; max-width: none !important; width: auto !important; }
-@media (max-width: 640px) { #gfApp .cd-permin { max-height: 55vh; max-height: 55dvh; } #gfApp .cd-permin > .cd-perm { padding: 16px 16px !important; } }
-@media (--gf-dark) {
-  #gfApp .cd-permin > .cd-perm { background: #30302e !important; border-color: #4a4945 !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .45) !important; }
-}
+#gfApp .cd-permin { margin: 0 0 10px; max-height: 62vh; max-height: 62dvh; overflow: auto; overscroll-behavior: contain; }
+#gfApp .cd-permin > .cd-perm { margin: 0 !important; border: 0 !important; border-radius: 0 !important; padding: 2px 0 !important; box-shadow: none !important; max-width: none !important; width: auto !important; }
+@media (max-width: 640px) { #gfApp .cd-permin { max-height: 55vh; max-height: 55dvh; } }
 /* CHAT AVATARS (owner-approved look, 2026-12-12): your round picture right of your message; Coder's round </_ logo once per
    turn on the left, the rest of the turn lined up after it. */
 #gfApp .cd-av-on { padding-left: 42px; }

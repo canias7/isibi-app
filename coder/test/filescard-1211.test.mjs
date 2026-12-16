@@ -10,7 +10,7 @@ const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const PUB = new URL("../public/", import.meta.url).pathname;
 const w = (id, tool, p, kind, add, del) => [{ type: "bash", id, tool, command: p }, { type: "result", id, code: 0, change: { kind, add, del, lines: [] } }];
 
-test("the code: one card, header words by new or changed files, one Undo, a total; outlined, no fill", () => {
+test("the code: one card, header words by new or changed files, one Undo, a total; floating, no box (2026-12-16)", () => {
   const js = read("public/coder.js"), css = read("public/coder.css");
   const src = js.slice(js.indexOf("function filesCardWords"), js.indexOf("function filesRowsHTML"));
   const words = new Function(src + "; return filesCardWords;")();
@@ -22,8 +22,9 @@ test("the code: one card, header words by new or changed files, one Undo, a tota
   const rows = js.slice(js.indexOf("function filesRowsHTML"), js.indexOf("function aiMetaHTML"));
   assert.equal(rows.split("data-files-undo").length, 2, "one Undo");
   assert.match(rows, /cd-sf-ftot">Total /);
-  assert.match(css, /#gfApp \.cd-sf-files \{[^}]*border: 1px solid #e6e3de; border-radius: 12px; background: transparent;/);
-  assert.match(css, /#gfApp \.cd-sf-fhead \{[^}]*border-bottom: 1px solid #eeebe6;/);
+  // (Floating since 2026-12-16, floatcards-1216: no box and no line under the header.)
+  assert.doesNotMatch(css.match(/#gfApp \.cd-sf-files \{[^}]*\}/)[0], /border|background/);
+  assert.doesNotMatch(css.match(/#gfApp \.cd-sf-fhead \{[^}]*\}/)[0], /border/);
   assert.match(css, /#gfApp \.cd-sf-fi \{ width: 22px;/);
   assert.doesNotMatch(css, /\.cd-sf-file \{[^}]*border/);
   assert.ok(!/Claude|Anthropic/.test(rows));
@@ -98,8 +99,8 @@ test("in the page: Created 1 file and changed 2 files, one Undo, a row each, Tot
     assert.equal(await page.locator("#gfApp .cd-sf-file .cd-fbox-undo").count(), 0, "no Undo on a row");
     assert.deepEqual(await t("#gfApp .cd-sf-file"), ["hello.html+86⌄", "styles.css+12−4⌄", "launch.json+2−1⌄"], "each row has its open chevron");
     assert.equal((await t("#gfApp .cd-sf-ftot"))[0], "Total +100−5");
-    const box = await page.locator("#gfApp .cd-sf-files").evaluate((el) => { const s = getComputedStyle(el); return [s.borderTopColor, s.borderRadius, s.backgroundColor]; });
-    assert.deepEqual(box, ["rgb(230, 227, 222)", "12px", "rgba(0, 0, 0, 0)"]);
+    const box = await page.locator("#gfApp .cd-sf-files").evaluate((el) => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderRadius, s.backgroundColor]; });
+    assert.deepEqual(box, ["0px", "0px", "rgba(0, 0, 0, 0)"], "floating, no box (floatcards-1216)");
     assert.equal(await page.locator("#gfApp .cd-sf-file").first().evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
     assert.equal(await page.locator("#gfApp .cd-sf-file .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
     assert.equal(await page.locator("#gfApp .cd-sf-file .cd-del").first().evaluate((el) => getComputedStyle(el).color), "rgb(196, 60, 60)");

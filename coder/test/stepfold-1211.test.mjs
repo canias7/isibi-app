@@ -145,7 +145,7 @@ test("SF1 closed: the steps line rule (owner 2026-12-12): Coder's words close a 
   } finally { await browser.close(); }
 });
 
-test("SF2 a new file: the line opens a rounded box, the row opens to green numbered lines", skip, async () => {
+test("SF2 a new file: the line opens its steps (floating, no box since 2026-12-16), the row opens to green numbered lines", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
@@ -153,7 +153,7 @@ test("SF2 a new file: the line opens a rounded box, the row opens to green numbe
     const box = p.locator(".cd-sf-box");
     await box.waitFor();
     const st = await box.evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopWidth, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor]; });
-    assert.deepEqual(st, ["1px", "rgb(235, 232, 227)", "10px", "rgba(0, 0, 0, 0)"]);
+    assert.deepEqual(st.filter((x, k) => k !== 1), ["0px", "0px", "rgba(0, 0, 0, 0)"], "floating, no box (floatcards-1216)");
     assert.equal(await txt(p.locator(".cd-sf-rh").first()), "Wrote hello.txt +1 ›");
     assert.equal(await p.locator(".cd-sf-rh .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
     await shot(p, "stepfold-2-new-open.png");
