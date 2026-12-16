@@ -72,14 +72,14 @@ test("MISS-69 the instruction files and memory switches, as Claude Code's: CLAUD
     // On (the default): the memory and its style lines are told, and come back for the Worker to keep.
     await prep("mem-on");
     const on = await m.job({ project: "mem-on", text: "hi", messages: [], memory }, [say("ok")]);
-    assert.match(told(on.sent), /YOUR MEMORY FOR THIS REPO, kept between chats/);
+    assert.match(told(on.sent), /YOUR MEMORY FOR THIS PROJECT, kept between chats/);
     assert.match(told(on.sent), /THE OWNER'S STYLE/);
     assert.match(told(on.sent), /THE REPO'S OWN INSTRUCTIONS \(CODER\.md\)/);
     assert.match(String(on.result.memory), /- tests: npm test/, "the memory comes back");
     // Off by the variable: not told, not written on the machine, and nothing sent back, so the Worker's copy stays as it was.
     await prep("mem-off");
     const off = await m.job({ project: "mem-off", text: "hi", messages: [], memory, setup: { vars: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } } }, [say("ok")]);
-    assert.doesNotMatch(told(off.sent), /YOUR MEMORY FOR THIS REPO/);
+    assert.doesNotMatch(told(off.sent), /YOUR MEMORY FOR THIS PROJECT/);
     assert.doesNotMatch(told(off.sent), /THE OWNER'S STYLE/);
     assert.doesNotMatch(told(off.sent), /npm test/);
     assert.match(told(off.sent), /THE REPO'S OWN INSTRUCTIONS \(CODER\.md\)/, "the instruction files still load");
@@ -89,19 +89,19 @@ test("MISS-69 the instruction files and memory switches, as Claude Code's: CLAUD
     // Off by the repository's autoMemoryEnabled: false.
     await prep("mem-repo", { autoMemoryEnabled: false });
     const repo = await m.job({ project: "mem-repo", text: "hi", messages: [], memory }, [say("ok")]);
-    assert.doesNotMatch(told(repo.sent), /YOUR MEMORY FOR THIS REPO/);
+    assert.doesNotMatch(told(repo.sent), /YOUR MEMORY FOR THIS PROJECT/);
     assert.equal(repo.result.memory, undefined);
     // ...and forced back on by the owner's CLAUDE_CODE_DISABLE_AUTO_MEMORY=0.
     await prep("mem-forced", { autoMemoryEnabled: false });
     const forced = await m.job({ project: "mem-forced", text: "hi", messages: [], memory, setup: { vars: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" } } }, [say("ok")]);
-    assert.match(told(forced.sent), /YOUR MEMORY FOR THIS REPO/);
+    assert.match(told(forced.sent), /YOUR MEMORY FOR THIS PROJECT/);
     assert.equal(typeof forced.result.memory, "string");
     // CLAUDE_CODE_DISABLE_CLAUDE_MDS: no instruction file and no memory.
     await prep("mds-off");
     const mds = await m.job({ project: "mds-off", text: "hi", messages: [], memory, setup: { vars: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } } }, [say("ok")]);
     assert.doesNotMatch(told(mds.sent), /THE REPO'S OWN INSTRUCTIONS/);
     assert.doesNotMatch(told(mds.sent), /Use tabs/);
-    assert.doesNotMatch(told(mds.sent), /YOUR MEMORY FOR THIS REPO/);
+    assert.doesNotMatch(told(mds.sent), /YOUR MEMORY FOR THIS PROJECT/);
     assert.equal(mds.result.memory, undefined);
   } finally { m.close(); }
 });

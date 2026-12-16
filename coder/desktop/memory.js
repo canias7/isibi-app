@@ -94,6 +94,41 @@ function makeMemory({ home, isTrusted = () => false }) {
       }
       return { ok: true, folder, dir, files };
     },
+    /**
+     * THE INSTRUCTION FILES ON THIS COMPUTER, FOR THE MEMORY PAGE'S INSTRUCTIONS / RULES TAB (owner, 2026-12-16: the cloud
+     * copy is gone; Claude Code keeps personal instructions only on the person's computer). View only. The personal ones,
+     * read by the runner for every chat (container/coder-local.mjs userInstructions): ~/.coder/CODER.md and
+     * ~/.coder/rules/*.md. With a trusted `folder`, its own (the runner's memoryFiles and the rule loader): CODER.md,
+     * .coder/CODER.md, CODER.local.md and .coder/rules/ (its .md files, in subfolders too). Only plain files, never through a
+     * link, 200 KB each, 100 rules at most. { ok, home, personal: text | null, rules: { name: text }, folder?,
+     * project: { "CODER.md" | ".coder/CODER.md" | "CODER.local.md": text }, projectRules: { "sub/name.md": text } }.
+     */
+    instructions(folder) {
+      const read = (f) => { const st = plain(f); if (!st || st.size > FILE_MAX) return null; try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
+      const rulesIn = (dir) => {
+        const out = {};
+        const walk = (d, pre, depth) => {
+          let ents = [];
+          try { ents = fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)); } catch { return; }
+          for (const e of ents) {
+            if (Object.keys(out).length >= FILES_MAX) return;
+            if (e.isSymbolicLink()) continue;
+            if (e.isDirectory() && depth < 4 && /^[A-Za-z0-9_][\w.-]{0,99}$/.test(e.name)) walk(path.join(d, e.name), pre + e.name + "/", depth + 1);
+            else if (e.isFile() && NAME.test(e.name)) { const t = read(path.join(d, e.name)); if (t !== null) out[pre + e.name] = t; }
+          }
+        };
+        walk(dir, "", 0);
+        return out;
+      };
+      const out = { ok: true, home, personal: read(path.join(home, ".coder", "CODER.md")), rules: rulesIn(path.join(home, ".coder", "rules")) };
+      if (folder) {
+        if (!ok(folder)) return { ...out, why: NOT.why };
+        out.folder = folder; out.project = {};
+        for (const n of ["CODER.md", ".coder/CODER.md", "CODER.local.md"]) { const t = read(path.join(folder, ...n.split("/"))); if (t !== null) out.project[n] = t; }
+        out.projectRules = rulesIn(path.join(folder, ".coder", "rules"));
+      }
+      return out;
+    },
     /** Saves one memory file's text (an existing one, or a new .md name). */
     save(folder, name, text) {
       if (!ok(folder)) return NOT;

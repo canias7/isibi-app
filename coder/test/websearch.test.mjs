@@ -343,7 +343,7 @@ test("WS11 Coder's context gives today's date as Claude Code's does (\"Today's d
   const at = new Date(2026, 10, 14, 9, 30).getTime();
   assert.equal(S.todayLine(at), "Today's date is 2026-11-14.");
   const ctx = S.contextText([], "/m.md", "- tests: npm test", [], S.todayLine(at));
-  assert.match(ctx, /YOUR MEMORY FOR THIS REPO[\s\S]*\n\nToday's date is 2026-11-14\.$/);
+  assert.match(ctx, /YOUR MEMORY FOR THIS PROJECT[\s\S]*\n\nToday's date is 2026-11-14\.$/);
   assert.match(S.contextText([], "/m.md", ""), /\n\nToday's date is \d{4}-\d{2}-\d{2}\.$/, "today's, by default");
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /web_fetch: 'Fetch', web_search: 'Web search', pull_request:/);

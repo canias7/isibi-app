@@ -228,9 +228,9 @@ test("MG1 in the page, on the real runner: one message carries a pasted picture,
     assert.match(all, /outside the project folder: /); assert.ok(all.includes("cart-spec.md"));
     assert.equal(readFileSync(join(kept, "cart-spec.md"), "utf8"), "# Cart\nShipping is added once.\n");
     assert.equal(git(c.proj, "status", "--porcelain").stdout, "", "the person's git sees nothing of them");
-    const iPage = all.indexOf("PAGE-INSTRUCTION"), iFile = all.indexOf("FILE-INSTRUCTION");
-    assert.ok(iPage > 0 && iFile > iPage, "the page's instructions, then the computer's own file");
-    assert.ok(all.includes("PAGE-RULE"));
+    // (Since 2026-12-16 an old Worker's cloud instructions are ignored: the computer's own file alone. nocloudmem-1216.)
+    assert.ok(all.indexOf("FILE-INSTRUCTION") > 0, "the computer's own file");
+    assert.ok(!all.includes("PAGE-INSTRUCTION") && !all.includes("PAGE-RULE"), "no cloud copy");
     assert.equal(count(systemOf(first), LOCAL_LINE), 1);
     assert.ok(all.includes("GIT STATUS (a snapshot taken at the start") && all.includes("Current branch: trunk"), "and the git snapshot of the Bash work");
     assert.ok(await waitFor(() => c.ran().length >= 2));
@@ -389,7 +389,7 @@ test("MG3 the runner as the app starts it: a turn with a picture, a file and the
     assert.equal(d.state.result.status, "done", JSON.stringify(d.state.events).slice(-500));
     // All of it reached Coder in the one turn.
     const sent = String(d.sent[0]);
-    assert.ok(sent.includes("PAGE-INSTRUCTION") && sent.includes("notes.txt") && sent.includes("data:image/png;base64,"));
+    assert.ok(!sent.includes("PAGE-INSTRUCTION") && sent.includes("notes.txt") && sent.includes("data:image/png;base64,"));
     assert.equal(count(sent, LOCAL_LINE), 1);
     assert.ok(c.ran().includes("page"), "the Settings page's hook ran on the command");
     assert.equal(d.state.result.background[0].deadline ?? null, null, "no deadline, though a 1 second `timeout` was asked");

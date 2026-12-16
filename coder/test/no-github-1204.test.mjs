@@ -10,7 +10,9 @@ const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 
 test("NG1 the page never switches to the Connect GitHub wall on a refusal; Memory asks GitHub only when connected", () => {
   assert.equal(/S\.phase = 'connect'/.test(PAGE), false);
-  assert.match(PAGE, /if \(!S\.repos && S\.github && S\.github\.connected\) \{ const x = await call\('\/github\/repos'\)/);
+  // (Since 2026-12-16 the Memory page asks GitHub nothing at all: it lists folders on this computer. nocloudmem-1216.)
+  const mem = PAGE.slice(PAGE.indexOf("async function showMemory()"), PAGE.indexOf("// CONNECTORS (MCP), ONE LIST PER PERSON"));
+  assert.doesNotMatch(mem, /\/github\/repos/);
   assert.equal(PAGE.includes("Connect GitHub first."), false);
 });
 

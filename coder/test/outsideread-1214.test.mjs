@@ -96,7 +96,8 @@ test("OR1 the switch is on for a new account and for an existing one saved befor
 
 test("OR2 off reaches the runner: the Worker's local-setup sends it with the account's choices, the runner keeps it, the machine reads it", () => {
   // (local-setup copies the machine's choices a local chat uses into `account.prefs`; the page sends `account` with each turn.)
-  assert.match(ROUTES, /for \(const kk of \[[^\]]*"outsideReadsOff"[^\]]*\]\) if \(mp\[kk\] !== undefined\) prefs\[kk\] = mp\[kk\];/);
+  assert.match(ROUTES, /for \(const kk of LOCAL_ACCOUNT_PREFS\) if \(mp\[kk\] !== undefined\) prefs\[kk\] = mp\[kk\];/);
+  assert.match(ROUTES, /export const LOCAL_ACCOUNT_PREFS = Object\.freeze\(\[[^\]]*"outsideReadsOff"[^\]]*\]\);/); // (one list since 2026-12-16)
   assert.ok(RUN.ACCOUNT_PREFS.includes("outsideReadsOff"));
   assert.equal(RUN.withAccount({ prefs: { outsideReadsOff: true } }).prefs.outsideReadsOff, true);
   assert.equal(RUN.withAccount({ prefs: {} }).prefs.outsideReadsOff, undefined);

@@ -326,29 +326,33 @@ export function withUserRules(rules, settings) {
   return r;
 }
 /**
- * THE ACCOUNT'S OWN SETTINGS IN A LOCAL CHAT (2026-12-04): what the person typed on Coder's pages (the Memory page's personal
- * instructions and rules, the Settings page's hooks and choices) goes with each local turn as `account`, and applies
+ * THE ACCOUNT'S OWN SETTINGS IN A LOCAL CHAT (2026-12-04): what the person typed on Coder's pages (the Settings page's hooks
+ * and choices; the Memory page's cloud instructions and rules until 2026-12-16, see below) goes with each local turn as `account`, and applies
  * TOGETHER WITH the files on this computer. The order follows Claude Code's settings.md "Settings precedence" (project local,
  * shared project, user, highest first; "a key at a higher level overrides the same key anywhere below it", and "Lists merge
  * instead of overriding"), with Coder's pages as the lowest level, under the computer's own ~/.claude files:
- *   - instructions: the page's first, then ~/.claude/CLAUDE.md, then the project's (memory.md: "Neither set overrides the
- *     other"; what loads later is nearer the end of what Coder reads). A rule file with the same name: the computer's.
+ *   - instructions: ~/.coder/CODER.md and ~/.coder/rules/ only, then the project's (since 2026-12-16; before, the page's
+ *     cloud copy came first).
  *   - hooks: both run (a list, merged: the page's, then ~/.claude/settings.json's, then the project's as before).
  *     disableAllHooks is one value: the computer's file wins when it sets it.
  *   - choices (prefs): the page's, with what this computer set for the folder (auto memory off) over them.
- * `account`: { personal, personalRules, hooks: { hooks, disableAllHooks }, prefs }. -> { personal, personalRules, hooks, prefs }.
+ * `account`: { hooks: { hooks, disableAllHooks }, prefs }. -> { personal, personalRules, hooks, prefs }.
+ * NO CLOUD INSTRUCTIONS OR CLOUD AUTO MEMORY SWITCH (owner, 2026-12-16: "get rid of the old Claude things, because we don't
+ * use that anymore"): Claude Code keeps personal instructions only on the person's computer (~/.claude/CLAUDE.md and
+ * ~/.claude/rules/), so a local chat's personal instructions and rules are ~/.coder/CODER.md and ~/.coder/rules/*.md alone.
+ * A `personal` or `personalRules` an older Worker still sends (the account's old cloud copy) is ignored, and so is the
+ * account-wide auto memory switch (it has had no place on the page since the Settings page was redone); the folder's own
+ * /memory switch, CODER_AUTO_MEMORY_ENABLED and the project's .coder/settings.json still apply.
  */
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
 // (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
-  const personal = [text(a.personal).trim(), text(mine.personal).trim()].filter(Boolean).join("\n\n");
-  const pageRules = {};
-  if (a.personalRules && typeof a.personalRules === "object" && !Array.isArray(a.personalRules)) for (const [n, t] of Object.entries(a.personalRules).slice(0, 200)) if (/^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n) && typeof t === "string") pageRules[n] = t;
-  const personalRules = { ...pageRules, ...(mine.rules || {}) };
+  const personal = text(mine.personal).trim();
+  const personalRules = { ...(mine.rules || {}) };
   const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
   const ah = obj(a.hooks) || {}, pageHooks = obj(ah.hooks) || {}, fileHooks = obj(settings.hooks) || {};
   const merged = {};

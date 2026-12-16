@@ -1392,7 +1392,7 @@ function memoryLoadedAll(text) {
  * joiners U+200C and U+200D and the variation selectors U+FE0E and U+FE0F kept. Then text shaped like Coder's own markup is
  * defused the way Claude Code defuses its tags (`<system-reminder` becomes `<\system-reminder`): Coder's note opener
  * "(Note from Coder's app" becomes "(\Note from Coder's app", its <command-name> tag "<\command-name>", and each heading
- * Coder's context starts a part with ("YOUR MEMORY FOR THIS REPO", "THE OWNER'S STYLE", …) gets a "\" in front. For the
+ * Coder's context starts a part with ("YOUR MEMORY FOR THIS REPO", "YOUR MEMORY FOR THIS PROJECT", "THE OWNER'S STYLE", …) gets a "\" in front. For the
  * memory index as it loads (memoryLoaded), the owner's style lines taken from it, and a memory file the read tool shows.
  */
 const KEEP_INVISIBLE = new Set([0x200c, 0x200d, 0xfe0e, 0xfe0f]);
@@ -1402,7 +1402,7 @@ export function invisibleChar(ch) {
   if (KEEP_INVISIBLE.has(c) || c === 9 || c === 10 || c === 13) return false;
   return INVISIBLE_RE.test(ch) || c < 32 || (c >= 127 && c <= 159);
 }
-export const CODER_HEADINGS = Object.freeze(["THE OWNER'S PERSONAL INSTRUCTIONS", "THE OWNER'S PERSONAL RULE", "THE REPO'S OWN INSTRUCTIONS", "MORE OF THE REPO'S INSTRUCTIONS", "THE REPO'S INSTRUCTIONS FOR THIS FILE", "YOUR MEMORY FOR THIS REPO", "THE OWNER'S STYLE", "GIT STATUS", "CONNECTOR INSTRUCTIONS", "CONNECTORS NOT SIGNED IN YET"]);
+export const CODER_HEADINGS = Object.freeze(["THE OWNER'S PERSONAL INSTRUCTIONS", "THE OWNER'S PERSONAL RULE", "THE REPO'S OWN INSTRUCTIONS", "MORE OF THE REPO'S INSTRUCTIONS", "THE REPO'S INSTRUCTIONS FOR THIS FILE", "YOUR MEMORY FOR THIS REPO", "YOUR MEMORY FOR THIS PROJECT", "THE OWNER'S STYLE", "GIT STATUS", "CONNECTOR INSTRUCTIONS", "CONNECTORS NOT SIGNED IN YET"]);
 const HEADINGS_RE = new RegExp("(?:" + CODER_HEADINGS.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['\u2019]")).join("|") + ")", "g");
 export function memorySafe(text) {
   let out = "";

@@ -18,7 +18,7 @@ const fn = page.slice(page.indexOf("  // /memory, THE MEMORY PAGE"), page.indexO
 // the whole page is view only (test/leftovers-1205).
 // The instructions, the rules, a folder's memories and a repository's saved memories: all view only.)
 test("MP1 the page's source: view only, a local folder's memory too, no Edit, no inputs, counters, picker, hint or repository CODER.md line", () => {
-  for (const w of ["Instructions / Rules", "Auto memory", "Repository", "No memories yet", "cd-mem-read", "Saved in <code>CODER.md</code>", "Saved in <code>rules.json</code>"]) assert.ok(fn.includes(w), w);
+  for (const w of ["Instructions / Rules", "Auto memory", "Folder", "No memories yet", "cd-mem-read", "homeAt('CODER.md')", "homeAt('rules/' + n)", "On this computer"]) assert.ok(fn.includes(w), w);
   for (const bad of [/<textarea/, /<input(?! class="cd-mem-search")/, /<select/, /cdMemSave|cdMemCancel|cdMemDel|cdMemNew|cdMemPick|cdMemEdit/, /Not saved(?!: )/, /New rule|New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /method: 'POST'/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
   assert.doesNotMatch(fn, /Claude|Anthropic/);
   assert.match(css, /\.cd-mem-read \{ white-space: pre-wrap;/, "line breaks kept");
@@ -40,7 +40,7 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.MEM_SHOTS || "";
 
-test("MP3 in the browser: tabs, a rule and the instructions open read-only, the Auto memory menu; no boxes or buttons", { skip: !chromium && "playwright not installed" }, async () => {
+test("MP3 in the browser: the chat's saved cards; the Memory page (no desktop app) says the files are on the computer, shows no cloud copy, no boxes or buttons", { skip: !chromium && "playwright not installed" }, async () => {
   const ORIGIN = "https://gofarther.test", at = Date.now();
   const project = { id: "c1", title: "Shop", repo: "canias7/isibi-app", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at };
   const personal = "Answer in short plain English.\nNever use jargon.";
@@ -51,9 +51,10 @@ test("MP3 in the browser: tabs, a rule and the instructions open read-only, the 
     "canias7/isibi-app": { "feedback_commit_messages.md": "---\nname: Commit message length\ndescription: Always keep commit messages under 50 characters\ntype: feedback\nmodified: " + stamp(7200e3) + "\n---\n\nThe owner always wants short commit messages.\nUnder 50 characters.", "project_package_manager.md": "---\nname: Package manager\ndescription: Use pnpm, never npm.\ntype: project\nmodified: " + stamp(5 * 864e5) + "\n---\n\npnpm only." },
     "canias7/blog": {},
   };
-  const posts = [];
+  const posts = [], asked = [];
   const api = (m, u, body) => {
     const p = u.pathname, q = u.searchParams;
+    asked.push(p);
     if (m !== "GET" && p.startsWith("/api/coder/memory")) { posts.push(p); return {}; }
     if (p === "/api/coder/memory") {
       if (q.get("counts")) return { ok: true, personal, personalRules: rules, edited, counts: Object.fromEntries(q.get("counts").split(",").map((r) => [r, Object.keys(mems[r] || {}).length])) };
@@ -92,37 +93,25 @@ test("MP3 in the browser: tabs, a rule and the instructions open read-only, the 
     const cards = await pg.$$eval(".cd-savecard", (els) => els.map((e) => e.textContent));
     assert.deepEqual(cards, ["\u2713 Saved personal rule \u00b7 api-errors \u00b7 Applies to src/api/**", "\u2713 Deleted memory \u00b7 Package manager"]);
     await shot("4-chat-cards");
+    // (Since 2026-12-16 the page shows only files on this computer, through the desktop app: in a plain browser it says so,
+    // and the account's old cloud copy (this fake Worker's /memory) is never asked for or shown. nocloudmem-1216.test.mjs
+    // has the page in the desktop app.)
     await pg.fill("#cdIn", "/memory");
     await pg.press("#cdIn", "Enter");
-    await pg.waitForSelector(".cd-memory .cd-mem-item");
+    await pg.waitForSelector(".cd-memory .cd-mem-list");
     const side = await pg.textContent(".cd-mem-side");
-    for (const w of ["Instructions / Rules", "Auto memory", "Personal instructions", "Always", "Commit style", "Api errors", "src/api/**", "Tests", "test/**"]) assert.ok(side.includes(w), w + " in " + side);
-    assert.ok(!/CODER\.md|CODER\.md|Repository|New rule/.test(side), "no repository files, selector or + New on this tab");
-    await pg.click('[data-mem="rule:api-errors.md"]');
-    assert.equal(await pg.textContent(".cd-mem-head h2"), "Api errors");
-    assert.equal(await pg.textContent(".cd-mem-info"), "Rule \u00b7 Applies to src/api/** \u00b7 Edited 3h ago \u00b7 Saved in rules.json as api-errors.md");
-    assert.equal(await pg.$eval("#cdMemText", (e) => e.innerText), "Every API error returns JSON with a message.\nNever leak a stack trace.");
-    const none = async () => { assert.equal(await pg.$$eval(".cd-memory textarea, .cd-memory select, .cd-memory input:not(#cdMemQ)", (x) => x.length), 0); assert.deepEqual(await pg.$$eval(".cd-memory button:not([data-tab]):not([data-mem]):not([data-repo]):not(#cdMemRepo)", (x) => x.map((b) => b.textContent)), []); assert.doesNotMatch(await pg.textContent(".cd-memory"), /Not saved|\bSave\b|Cancel|Delete|\bEdit\b|New rule|New memory|Choose files|40,000|ask Coder|in a chat|View on GitHub/); };
+    for (const w of ["Instructions / Rules", "Auto memory", "Your instructions and rules are files on your computer. Open the desktop app to see them."]) assert.ok(side.includes(w), w + " in " + side);
+    assert.ok(!/Answer in short plain English|Commit style|Repository|New rule/.test(side), "no cloud copy, no repository selector, no + New");
+    const none = async () => { assert.equal(await pg.$$eval(".cd-memory textarea, .cd-memory select, .cd-memory input:not(#cdMemQ)", (x) => x.length), 0); assert.deepEqual(await pg.$$eval(".cd-memory button:not([data-tab]):not([data-mem]):not([data-folder]):not(#cdMemRepo)", (x) => x.map((b) => b.textContent)), []); };
     await none();
-    await shot("1-rule-open");
-    await pg.click('[data-mem="personal"]');
-    assert.equal(await pg.textContent(".cd-mem-info"), "Instructions \u00b7 Used in every chat, every project \u00b7 Edited 2d ago \u00b7 Saved in CODER.md");
-    assert.equal(await pg.$eval("#cdMemText", (e) => e.innerText), personal);
-    await none();
-    await shot("2-instructions-open");
+    await shot("1-instructions-browser");
     await pg.click('[data-tab="auto"]');
-    assert.match(await pg.textContent("#cdMemRepo"), /canias7\/isibi-app/);
-    assert.equal(await pg.$("#cdMemRepoFile"), null, "no repository instructions line");
-    await pg.click('[data-mem="mem:feedback_commit_messages.md"]');
-    assert.match(await pg.textContent(".cd-mem-info"), /^Feedback \u00b7 Edited 2h ago \u00b7 Saved in feedback_commit_messages\.md$/);
-    assert.equal(await pg.$eval("#cdMemText", (e) => e.innerText), "The owner always wants short commit messages.\nUnder 50 characters.");
-    await pg.click("#cdMemRepo");
-    await pg.waitForFunction(() => /No memories yet/.test(document.querySelector(".cd-mem-menu").textContent));
-    assert.match(await pg.textContent(".cd-mem-menu"), /canias7\/isibi-app\s*2 memories/);
+    assert.match(await pg.textContent(".cd-mem-list"), /Open the desktop app to see it\./);
+    assert.equal(await pg.$("#cdMemRepo"), null, "no repository menu");
+    assert.equal(await pg.$('[data-repo]'), null);
     await none();
-    await shot("3-auto-memory-selector");
-    await pg.click('[data-repo="canias7/blog"]');
-    await pg.waitForFunction(() => /No memories yet in canias7\/blog/.test(document.querySelector(".cd-mem-list").textContent));
+    await shot("2-auto-memory-browser");
+    assert.deepEqual(asked.filter((x) => x.startsWith("/api/coder/memory")), [], "the Worker's /memory is not asked");
     assert.deepEqual(posts, [], "the page sends no changes");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

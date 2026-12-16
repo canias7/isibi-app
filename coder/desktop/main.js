@@ -142,6 +142,7 @@ ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
 let mem = null;
 const memo = () => mem || (mem = makeMemory({ home: os.homedir(), isTrusted: (f) => fold().isTrusted(f) }));
 ipcMain.handle("local:memory", allowed((o) => memo().list(String((o && o.folder) || ""))));
+ipcMain.handle("local:instructions", allowed((o) => memo().instructions(String((o && o.folder) || ""))));
 ipcMain.handle("local:memorySave", allowed((o) => memo().save(String((o && o.folder) || ""), String((o && o.name) || ""), o && typeof o.text === "string" ? o.text : null)));
 // (Before the trust dialog, 2026-12-03: why the folder can't be used, and what its .claude settings would grant.)
 ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); const g = fold().grants(f); return g ? { problem: fold().problem(f), grants: g } : null; }));
