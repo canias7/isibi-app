@@ -2284,9 +2284,11 @@
       if (o.startsWith('prule:')) return { where: 'prule', name: o.slice(6), raw: at(ins.projectRules, o.slice(6)), path: '.coder/rules/' + o.slice(6), del: 'rule' };
       return { where: 'auto', name: o.slice(4), raw: at(files, o.slice(4)), path: o.slice(4), del: 'memory' };
     };
-    // (A new rule's name as typed: "Testing rules" → "Testing-rules.md"; a folder's rule may sit in a sub folder ("api/errors"),
-    // a personal one not: the runner reads ~/.coder/rules' own files only, container/coder-local.mjs userInstructions.)
-    const ruleName = (t, flat) => { const n = String(t || '').trim().replace(/\s+/g, '-').replace(/\.md$/i, '') + '.md'; return (flat ? /^[A-Za-z0-9_][\w.-]{0,99}\.md$/ : /^(?:[A-Za-z0-9_][\w.-]{0,99}\/){0,4}[A-Za-z0-9_][\w.-]{0,99}\.md$/).test(n) ? n : ''; };
+    // (A new rule's name as typed: "Testing rules" → "Testing-rules.md"; a personal or a folder's rule may sit in a sub folder
+    // ("frontend/style"), up to 4 deep, as chats read both rules folders' sub folders (container/coder-local.mjs
+    // userInstructions, 2026-12-16). No hidden names or ".." (each part starts with a letter, digit or _); the desktop app
+    // checks again and never writes through a link: desktop/memory.js target.)
+    const ruleName = (t) => { const n = String(t || '').trim().replace(/\s+/g, '-').replace(/\.md$/i, '') + '.md'; return /^(?:[A-Za-z0-9_][\w.-]{0,99}\/){0,4}[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n) ? n : ''; };
     const edited = () => !!st.edit && (st.edit.text !== (st.edit.base || '') || !!st.edit.name);
     // (Leaving an item with unsaved changes asks first.)
     const leave = async () => { if (!edited() || await askSure('Discard your changes?', 'What you changed here is not saved.', 'Discard')) { st.edit = null; return true; } return false; };
@@ -2297,8 +2299,8 @@
     const startEdit = (o) => { const f = fileOf(o); st.err = ''; st.saved = ''; st.edit = { id: o, text: f.raw || '', base: f.raw, name: '', warn: '', changed: false }; st.open = o; paint(); const t = $('cdMemName') || $('cdMemEdit'); if (t) t.focus(); };
     const save = async (force) => {
       const e = st.edit; if (!e || !editApi) return;
-      const f = fileOf(e.id), name = f.isNew ? ruleName(e.name, f.where === 'rule') : f.name;
-      if (!name) { e.warn = 'Give the rule a name, like testing.md: letters, digits, - and _.'; e.changed = false; paint(); return; }
+      const f = fileOf(e.id), name = f.isNew ? ruleName(e.name) : f.name;
+      if (!name) { e.warn = 'Give the rule a name, like testing.md or frontend/style.md: letters, digits, - and _.'; e.changed = false; paint(); return; }
       const r = await editApi.memWrite({ folder: folder || '', where: f.where, name, text: e.text, base: f.isNew ? null : e.base, check: !force }).catch(() => null);
       if (!r || !r.ok) {
         e.changed = !!(r && r.changed) && !f.isNew;

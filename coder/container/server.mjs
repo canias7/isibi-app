@@ -4592,6 +4592,12 @@ export function personalNote(text) {
   return { note: t.trim() ? { name: PERSONAL_NAME, personal: true, text: t } : null, tooBig: false };
 }
 export const PERSONAL_NAME = "Personal instructions";
+/**
+ * A PERSONAL RULE'S KEY (2026-12-16): its path under ~/.coder/rules, the file's own name or with up to 9 sub folders before it
+ * ("frontend/style.md"; Claude Code reads its rules folders recursively). Each part starts with a letter, digit or _, so no
+ * hidden names and no `..`; ends in .md.
+ */
+export const personalRuleKey = (n) => { if (typeof n !== "string" || !/\.md$/i.test(n)) return false; const s = n.split("/"); return s.length <= 10 && s.every((x) => /^[A-Za-z0-9_][\w.-]{0,99}$/.test(x)); };
 /** A personal rule's name as Coder and the chat see it. */
 export const personalRuleName = (n) => "Personal rule " + n;
 /**
@@ -4619,7 +4625,8 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
   const HOME = "/~home", PFILE = HOME + "/.coder/CODER.md", RDIR = HOME + "/.coder/rules";
   const raw = typeof text === "string" ? text : "";
   const set = rules && typeof rules === "object" && !Array.isArray(rules) ? rules : {};
-  const names = Object.keys(set).filter((n) => /^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n) && typeof set[n] === "string").sort();
+  // (A rule in a sub folder of ~/.coder/rules is keyed by its path there, "frontend/style.md": personalRuleKey. 2026-12-16.)
+  const names = Object.keys(set).filter((n) => personalRuleKey(n) && typeof set[n] === "string").sort();
   const loader = dir ? instructionLoader(dir, { excludes, withhold }) : null;
   const seen = new Set(), skipped = [];
   const said = (from, token, why) => { if (!skipped.some((s) => s.from === from && s.token === token)) skipped.push({ from, token, why }); };

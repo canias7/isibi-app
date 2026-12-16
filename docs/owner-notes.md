@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Personal rules in sub folders now work
+
+- The bug: the Memory page listed personal rules in sub folders of `~/.coder/rules/` (like
+  `~/.coder/rules/frontend/style.md`), but chats only read the files right in `~/.coder/rules/`, so those rules were shown
+  and never used.
+- Now chats read every `.md` file in `~/.coder/rules/` and its sub folders, the same as the folder's own `.coder/rules/`
+  already was, as the reference app does ("All `.md` files are discovered recursively"). A rule with `paths:` at the top
+  still loads only when Coder works on a matching file. Hidden names (starting with a dot) and other file types are left out.
+  A linked folder is followed (the reference's rules folders support links); a loop is skipped. Up to 200 files, 10 deep.
+- **+ New rule** next to "Personal" now takes a sub folder name too, like `frontend/style` (up to 4 folders deep). Names
+  with `..` or a hidden part are refused, and the desktop app still never writes through a link (its checks were already
+  there and are unchanged, so no new desktop build is needed).
+- Tests: new `coder/test/subrules-1216.test.mjs`; `coder/test/memedit-1216.test.mjs` updated (a personal rule in a sub
+  folder is saved and the chat reads it; `../x` and `.hidden/x` are refused).
+
 ## 2026-12-16: Desktop app 0.1.56
 
 A new desktop build so the Memory page can edit files: personal and folder

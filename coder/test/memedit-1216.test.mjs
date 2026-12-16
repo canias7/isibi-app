@@ -170,16 +170,28 @@ test("MEP3 browser: personal and project instructions are created and edited; + 
     assert.equal(await p.$eval("#cdMemName", (x) => document.activeElement === x), true);
     await p.click("#cdMemSave");
     assert.match(await p.textContent(".cd-mem-warn"), /Give the rule a name/);
-    await type(p, "#cdMemName", "api/errors");
+    await type(p, "#cdMemName", "../errors");
     await type(p, "#cdMemEdit", "Return JSON errors.\n");
     await p.click("#cdMemSave");
-    assert.match(await p.textContent(".cd-mem-warn"), /Give the rule a name/, "a personal rule has no sub folder");
+    assert.match(await p.textContent(".cd-mem-warn"), /Give the rule a name/, "no .. in a rule's name");
+    await type(p, "#cdMemName", ".hidden/errors");
+    await p.click("#cdMemSave");
+    assert.match(await p.textContent(".cd-mem-warn"), /Give the rule a name/, "no hidden folder");
     await type(p, "#cdMemName", "Plain words");
     await shot(p, "new-rule");
     await p.click("#cdMemSave");
     await p.waitForSelector(".cd-mem-saved");
     assert.equal(read(path.join(dk.home, ".coder", "rules", "Plain-words.md")), "Return JSON errors.\n");
     assert.equal(await p.$eval(".cd-mem-item.on", (x) => x.getAttribute("data-mem")), "rule:Plain-words.md");
+    // + New rule, personal, in a sub folder (2026-12-16: chats read ~/.coder/rules' sub folders too).
+    await p.click("[data-new='rule']");
+    await type(p, "#cdMemName", "frontend/style");
+    await type(p, "#cdMemEdit", "Small buttons.\n");
+    await p.click("#cdMemSave");
+    await p.waitForSelector(".cd-mem-saved");
+    assert.equal(read(path.join(dk.home, ".coder", "rules", "frontend", "style.md")), "Small buttons.\n");
+    assert.equal(await p.$eval(".cd-mem-item.on", (x) => x.getAttribute("data-mem")), "rule:frontend/style.md");
+    assert.equal(userInstructions(dk.home).rules["frontend/style.md"], "Small buttons.\n", "and the chats read it");
     // + New rule, the folder's, in a sub folder, with paths.
     await p.click("[data-new='prule']");
     await type(p, "#cdMemName", "api/errors.md");
