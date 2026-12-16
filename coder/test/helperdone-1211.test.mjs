@@ -126,7 +126,7 @@ test("HD1 closed: Helper, the task, the time, View transcript; the summary count
   } finally { await browser.close(); }
 });
 
-test("HD2 the summary opens a rounded box of steps, each a grey label with a chevron, thin lines between", skip, async () => {
+test("HD2 the summary opens its steps, floating (no box, no lines between since 2026-12-16), each a grey label with a chevron", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await doneChat(browser);
@@ -134,9 +134,9 @@ test("HD2 the summary opens a rounded box of steps, each a grey label with a che
     await p.locator(".cd-hd-box").waitFor();
     assert.match(await p.locator(".cd-hd-sum").innerText(), /⌄$/);
     const st = await p.locator(".cd-hd-box").evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopWidth, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor]; });
-    assert.deepEqual(st, ["1px", "rgb(235, 232, 227)", "10px", "rgba(0, 0, 0, 0)"]);
+    assert.deepEqual(st.filter((x, k) => k !== 1), ["0px", "0px", "rgba(0, 0, 0, 0)"], "floating (floatcards-1216)");
     assert.deepEqual((await p.locator(".cd-hd-rh").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Listed the files ›", "Searched for calculator ›", "Printed the date ›", "Read README.md ›"]);
-    assert.equal(await p.locator(".cd-hd-row").nth(1).evaluate((el) => getComputedStyle(el).borderTopWidth + " " + getComputedStyle(el).borderTopColor), "1px rgb(235, 232, 227)");
+    assert.equal(await p.locator(".cd-hd-row").nth(1).evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
     await shot(p, "helperdone-2-summary.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

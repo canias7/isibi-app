@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Every card in the chat floats, no white boxes
+
+You said "NO WHITE CARDS IN SCREEN FOR EVERYTHING, FLOATING, LIKE WHAT WE JUST DID, NOT ONLY FOR CONNECTORS". Every card
+Coder draws in a chat now sits right in the chat like Suggested connectors: no white or tinted box, no border, no shadow,
+no rounded corners and no lines between rows. Their words start where Coder's words do.
+
+- **Floated:** the question card; the plan and the permission ask waiting above the message box (now just its title,
+  question and buttons, from the box's left edge); the files a turn changed; a finished helper's steps and finished steps
+  when opened; the file and page cards; code review findings; feedback drafts; the key card and the "Allow Coder to change
+  this file / run this command" asks; a connector's question; suggested plugins and skills; schedules; a workflow run;
+  monitor events; the page quickstart line; "saved to memory" notes, GitHub lines, errors (red words, no red box) and goal
+  lines; the "this chat watches 25 pages" question above the box.
+- **Kept as they are:** buttons, text boxes, small chips and icon squares; code, command output and diffs (they need their
+  grey box to read); a workflow's phases diagram; the message box; your own message bubble; and menus, pop-ups and windows
+  that open over the page (Background, MCP servers and the like). Settings, Plugins and Memory pages are not the chat and
+  are unchanged.
+- Dark mode follows. Screenshots before and after: `docs/screens/float-1216-*-before.png` and `-after.png`. Test:
+  `coder/test/floatcards-1216.test.mjs`.
+
 ## 2026-12-16: One connector per app
 
 You said "One pls" about Cloudflare, then "One for every app, no need to have a bunch of them".

@@ -218,7 +218,8 @@ test("PM6 the page: Gloopy keeps its cards; the CSS has no backdrop, cover or bl
   assert.match(js, /if \(GLOOPY \|\| !h\) return h;/);
   assert.doesNotMatch(css, /cd-permmodal/);
   assert.doesNotMatch(css, /\.cd-permin[^{]*\{[^}]*(position: fixed|backdrop-filter|blur\()/);
-  assert.match(css, /--gf-dark[^]*\.cd-permin > \.cd-perm \{ background: #30302e/);
+  // (No box at all since 2026-12-16, floatcards-1216: the ask floats above the message box, in light and dark.)
+  assert.doesNotMatch(css, /\.cd-permin > \.cd-perm \{ background: #30302e/);
   assert.doesNotMatch(js, /permTrap|permModalSettle|cd-has-permmodal|cd-permmodal/);
   assert.doesNotMatch(js.slice(js.indexOf("THE ASK WAITS IN ITS CHAT"), js.indexOf("function permCardHTML")), /Claude/);
 });
