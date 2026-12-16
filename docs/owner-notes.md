@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Desktop app 0.1.55
+
+A new desktop build with today's work: permission questions sit in the chat; the
+Memory page reads from your computer and has the auto memory switches; no limit on
+chats; the sandbox matches the reference app; the New chat and waiting-dot fixes.
+Release notes in `coder/desktop/release-notes/0.1.55.md`. Tried live in the desktop
+app before the build: the bar, the All folders window (All on, All off, Mixed) and the
+chat's /memory all show the same setting.
+
 ## 2026-12-16: Auto memory switch on the Memory page (mockup "I")
 
 On the Memory page's **Auto memory** tab there is now a bar along the bottom of the notes side: "Auto memory for <folder>"
