@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Rule: nothing in the chat is a white card
+
+You said "make it a rule for things that show in the chat for now and on, unless being told
+otherwise". It is now in `docs/owner-preferences.md` (Working): anything that pops up in the chat
+floats, with no white box or border. Your own message bubble, the message box, code blocks, file
+changes and menus that open over the page stay as they are. A helper is moving today's cards over.
+
 ## 2026-12-16: Suggested connectors floats in the chat
 
 You said "INSTEAD OF WHITE CARD THERE PLS JUST FLOATING". The Suggested connectors list in a chat

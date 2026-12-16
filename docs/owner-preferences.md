@@ -23,6 +23,12 @@ deleted (the old file is in git history).
   or a one-off confirmation. Question cards are not switches (2026-12-15, "the questions dont need switches lol, it was
   for the settings"); a question with several answers uses round markers like the single-answer card, a dark dot when
   picked (owner, 2026-12-15, "bro like this").
+- **Nothing that shows in the chat is a white card (2026-12-16, "make it a rule for things that show in the chat for
+  now and on, unless being told otherwise"):** anything that pops up in the chat (questions, plans, permission cards,
+  files, helpers, background tasks, suggested connectors, notices, and any new one) floats: no white background, no
+  border, no box, lined up with Coder's text. Buttons stay buttons. Kept as they are: the person's own message bubble
+  (owner: "leave it like it is"), the message box, code blocks and file changes (they need a background to read),
+  and menus or windows that open over the page. Only the owner can make an exception.
 - Never write GitHub's skip-CI marker anywhere.
 - Every change ships with tests, an owner-notes entry and a push.
 - **Test everything in the browser (2026-11-08, "we need to test everything in
