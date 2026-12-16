@@ -79,7 +79,7 @@ export const PLUGIN_CATALOG = Object.freeze([
     description: "Find and fix production errors from Sentry, and read Cloudflare logs.",
     skills: [sk("debug-from-sentry", "Fix an error reported in Sentry.",
       "Read the Sentry issue (stack trace, release, how often), find the code it points at, reproduce it with a test, fix it, and say which release the fix will reach.")],
-    commands: [], agents: [], hooks: {}, connectors: ["Sentry", "Cloudflare Logs"],
+    commands: [], agents: [], hooks: {}, connectors: ["Sentry", "Cloudflare"],
   },
   {
     name: "docs-writer", category: "Writing", roles: [],

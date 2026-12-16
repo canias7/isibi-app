@@ -127,6 +127,10 @@ export async function setPerms(bucket, uid, id, { tool = "", group = "", perm })
  */
 export { CATALOG };
 /** The catalog entry for a connector's address (the same server written two ways counts), or null. */
+/** A connector's logo: its catalog entry's, else (one added from a company's server the catalog no longer lists, like a
+ * Cloudflare part before 2026-12-16) the logo of the catalog entry on the same site, e.g. bindings.mcp.cloudflare.com. */
+const siteOf = (u) => { try { return new URL(u).hostname.toLowerCase().split(".").slice(-2).join("."); } catch { return ""; } };
+export const logoOf = (url) => { const k = catalogEntryOf(url); if (k) return k.logo || ""; const s = siteOf(url); const m = s && CATALOG.find((x) => x.logo && siteOf(x.url) === s); return m ? m.logo : ""; };
 export const catalogEntryOf = (url) => (url ? CATALOG.find((k) => k.url === url) || CATALOG.find((k) => sameServer(k.url, url)) || null : null);
 /**
  * ON THE OWNER'S LIST BUT NOT CONNECTABLE YET (tried 2026-11-11): Postmark, Aikido and Redis have no official hosted MCP
@@ -166,7 +170,8 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
   const ownedHit = ranked(owned.map((c) => [keep(c.name, 1) ? score(c.name, aboutOfName(c)) : 0, c]));
   const have = new Set(owned.flatMap((c) => [c.url, c.name].filter(Boolean)));
   const catHit = ranked(catalog.filter((k) => !have.has(k.url) && !have.has(k.name)).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, k.group + " " + k.about) + (k.main ? 1 : 0) : 0, k]));
-  // (One per company, its best match: "cloudflare" offers Cloudflare, not its fifteen parts; "cloudflare logs" its Logs. 2026-12-15.)
+  // (One per company, its best match. Since 2026-12-16 the catalog has one entry per company anyway: "cloudflare docs" offers
+  // Cloudflare.)
   const seenCo = new Set(), oneEach = catHit.filter((k) => { const co = k.company || k.name; if (seenCo.has(co)) return false; seenCo.add(co); return true; });
   return { owned: ownedHit.map((c) => c.id), catalog: oneEach.slice(0, 5).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group, ...(k.logo ? { logo: k.logo } : {}) })), generic: false };
 }
@@ -203,7 +208,7 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
 /** What the page is shown of a connector: never its sign-in. */
 export function connectorOut(c) {
   const k = catalogEntryOf(c.url);
-  return { id: c.id, name: c.name, url: c.url, about: c.about || (k ? k.about : ""), custom: !k, ...(k && k.logo ? { logo: k.logo } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, about: c.about || (k ? k.about : ""), custom: !k, ...(logoOf(c.url) ? { logo: logoOf(c.url) } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
