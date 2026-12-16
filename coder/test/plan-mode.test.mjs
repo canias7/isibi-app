@@ -579,7 +579,7 @@ test("PM18 plan mode's words, tool and checks load without Node's modules (Coder
   assert.deepEqual(imports("coder-plan.mjs").filter((x) => x.startsWith("node:")), []);
   assert.deepEqual(imports("coder-plan-file.mjs").filter((x) => x.startsWith("node:")).sort(), ["node:fs", "node:fs/promises", "node:path"]);
   assert.ok(src("coder-perms.mjs").includes('from "./coder-plan.mjs"') && !src("coder-perms.mjs").includes("coder-plan-file.mjs"));
-  assert.ok(src("server.mjs").includes('import { planStore, plansDirectoryFor, plansDirWarning, planClearSetting } from "./coder-plan-file.mjs";'));
+  assert.ok(src("server.mjs").includes('import { planStore, plansDirectoryFor, plansDirWarning, planClearSetting, planChecksSetting, planChecksOn } from "./coder-plan-file.mjs";'));
   // (Claude Code's input-error words, coder-zodtext.mjs, which plan mode's checks use: no Node module either.)
   assert.deepEqual(imports("coder-zodtext.mjs"), []);
   assert.ok(src("coder-plan.mjs").includes('from "./coder-zodtext.mjs"'));

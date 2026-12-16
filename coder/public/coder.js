@@ -1927,6 +1927,9 @@
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
         // showClearContextOnPlanAccept on this computer, when one sets it, counts over this switch.)
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b><br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
+        // (AUTO'S CHECKER IN PLAN, the reference app's useAutoModeDuringPlan, its /config "Use auto mode during plan", on by
+        // default, 2026-12-16. A false in ~/.coder/settings.json or the folder's .coder/settings.local.json also turns it off.)
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetPlanChecks"' + (prefs.useAutoModeDuringPlan === false ? '' : ' checked') + '><span><b>Use Auto\u2019s checker in Plan</b><br>In Plan, a command that would ask you is checked by Auto\u2019s checker instead: it runs if the checker approves and is blocked if not. When off, Plan asks you about each one. useAutoModeDuringPlan: false in ~/.coder/settings.json or the project\u2019s .coder/settings.local.json turns it off too.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
         // (CODE MODE, 2026-12-09: the reference app's Code Mode, experimental and off by default. CODER_EXPERIMENTAL_CODE_MODE on
         // the computer decides over this switch: 0 keeps it off, 1 on.)
@@ -1992,6 +1995,7 @@
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
       $('cdSetCodeMode').onchange = (e) => save('codeMode', e.currentTarget.checked);
       $('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
+      $('cdSetPlanChecks').onchange = (e) => save('useAutoModeDuringPlan', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
@@ -2189,16 +2193,17 @@
       }
       return { files: {}, why: 'Open a chat in this folder to see its memories.' };
     };
-    // (The instruction files: { personal: text | null, rules, project: { label: text }, projectRules, home, why }.)
+    // (The instruction files: { personal: text | null, rules, project: { label: text }, projectRules, links, home, why }.
+    // `links` (2026-12-16): the files reached through a link, as chats follow them; desktop/memory.js instructions.)
     const readIns = async (f) => {
-      if (insApi) { const x = await insApi.instructions({ folder: f || '' }).catch(() => null); if (x && x.ok) return { personal: typeof x.personal === 'string' ? x.personal : null, rules: x.rules || {}, project: x.project || {}, projectRules: x.projectRules || {}, home: x.home || '', why: x.why || '' }; return { personal: null, rules: {}, project: {}, projectRules: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
+      if (insApi) { const x = await insApi.instructions({ folder: f || '' }).catch(() => null); if (x && x.ok) return { personal: typeof x.personal === 'string' ? x.personal : null, rules: x.rules || {}, project: x.project || {}, projectRules: x.projectRules || {}, links: x.links && typeof x.links === 'object' ? x.links : {}, home: x.home || '', why: x.why || '' }; return { personal: null, rules: {}, project: {}, projectRules: {}, links: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
       if (f && chatRunner(f)) {
         const list = await runnerFiles();
-        if (list) { const out = { personal: null, rules: {}, project: {}, projectRules: {}, why: '' }; for (const y of list) { if (!y.exists) continue; if (y.key === 'user') out.personal = y.text || ''; else if (['coder', 'coder-dot', 'local'].includes(y.key)) out.project[y.label] = y.text || ''; } return out; }
+        if (list) { const out = { personal: null, rules: {}, project: {}, projectRules: {}, links: {}, why: '' }; for (const y of list) { if (!y.exists) continue; if (y.key === 'user') out.personal = y.text || ''; else if (['coder', 'coder-dot', 'local'].includes(y.key)) out.project[y.label] = y.text || ''; } return out; }
       }
-      return { personal: null, rules: {}, project: {}, projectRules: {}, why: DESKTOP_LOCAL ? 'Open a chat on this computer to see your instructions.' : '' };
+      return { personal: null, rules: {}, project: {}, projectRules: {}, links: {}, why: DESKTOP_LOCAL ? 'Open a chat on this computer to see your instructions.' : '' };
     };
-    let files = {}, ins = { personal: null, rules: {}, project: {}, projectRules: {}, why: '' };
+    let files = {}, ins = { personal: null, rules: {}, project: {}, projectRules: {}, links: {}, why: '' };
     if (DESKTOP_LOCAL) {
       ins = await readIns(folder);
       if (folder) { const x = await readFolder(folder); files = x.files; folderWhy = x.why || ''; }
@@ -2274,7 +2279,20 @@
     // (Which file an item is: where the desktop app writes it, its name there, its whole text now (null: not there), and
     // whether it can be deleted: a rule or a memory, as the reference app's docs say of them.)
     const missingMain = () => !!(editApi && folder && !ins.why && !('CODER.md' in ins.project) && !('.coder/CODER.md' in ins.project));
-    const fileOf = (o) => {
+    // (A FILE REACHED THROUGH A LINK, 2026-12-16: chats read it (container/coder-local.mjs userInstructions, the rule
+    // loader), so it is listed, but it is changed where the link leads, as the reference app's Edit and Write tools "refuse
+    // to write through a symlink" and point at the link's target; the desktop app never writes through one. { to, out }.)
+    const linkOf = (o) => {
+      const L = ins.links || {}, at = (set, n) => (set && typeof set === 'object' && set[n] && typeof set[n] === 'object' ? set[n] : null);
+      if (o === 'personal') return L.personal && typeof L.personal === 'object' ? L.personal : null;
+      if (o.startsWith('rule:')) return at(L.rules, o.slice(5));
+      if (o.startsWith('proj:')) return at(L.project, o.slice(5));
+      if (o.startsWith('prule:')) return at(L.projectRules, o.slice(6));
+      return null;
+    };
+    const linkWhy = (o, lk) => lk.out ? 'This links to a place outside this folder, so chats don\u2019t load it. Change it where it is.' : (o.startsWith('rule:') || o.startsWith('prule:') ? 'This rule' : 'This file') + ' is a link to another place on this computer; change it there.';
+    const fileOf = (o) => ({ ...fileOf0(o), link: linkOf(o) });
+    const fileOf0 = (o) => {
       const at = (set, n) => (n in set ? set[n] : null);
       if (o === 'personal') return { where: 'personal', name: 'CODER.md', raw: ins.personal, path: '~/.coder/CODER.md' };
       if (o === 'new:rule') return { where: 'rule', name: '', raw: null, isNew: true };
@@ -2296,7 +2314,7 @@
       const [x, y] = await Promise.all([folder ? readFolder(folder) : Promise.resolve({ files: {} }), readIns(folder)]);
       files = x.files; ins = y; if (folder) { folderWhy = x.why || ''; counts['\n' + folder] = Object.keys(files).length; }
     };
-    const startEdit = (o) => { const f = fileOf(o); st.err = ''; st.saved = ''; st.edit = { id: o, text: f.raw || '', base: f.raw, name: '', warn: '', changed: false }; st.open = o; paint(); const t = $('cdMemName') || $('cdMemEdit'); if (t) t.focus(); };
+    const startEdit = (o) => { const f = fileOf(o); if (f.link) return; st.err = ''; st.saved = ''; st.edit = { id: o, text: f.raw || '', base: f.raw, name: '', warn: '', changed: false }; st.open = o; paint(); const t = $('cdMemName') || $('cdMemEdit'); if (t) t.focus(); };
     const save = async (force) => {
       const e = st.edit; if (!e || !editApi) return;
       const f = fileOf(e.id), name = f.isNew ? ruleName(e.name) : f.name;
@@ -2312,7 +2330,7 @@
     };
     const del = async () => {
       const f = fileOf(st.open);
-      if (!f.del || !editApi || f.raw === null) return;
+      if (!f.del || !editApi || f.raw === null || f.link) return;
       const ok = await askSure(f.del === 'rule' ? 'Delete this rule?' : 'Delete this memory?', (f.del === 'rule' ? 'This deletes ' + f.path + (f.where === 'prule' ? ' in ' + folderName(folder) : '') : 'Coder forgets this about ' + folderName(folder) + ': ' + f.path + ' is deleted') + ' on this computer. This can’t be undone.', 'Delete');
       if (!ok) return;
       const r = await editApi.memDelete({ folder: folder || '', where: f.where, name: f.name }).catch(() => null);
@@ -2321,6 +2339,7 @@
     };
     const newRule = (where) => !editApi ? '' : '<button type="button" class="cd-mem-new" data-new="' + where + '">+ New rule</button>';
     const acts = (f) => {
+      if (f.link) return '<div class="cd-mem-acts"><span class="cd-mem-bar-why" id="cdMemLinkWhy">' + esc(linkWhy(st.open, f.link)) + '</span><button type="button" class="cd-mem-btn" disabled>Edit</button></div>';
       if (!editApi) return '<div class="cd-mem-acts"><span class="cd-mem-bar-why">Update the desktop app to change this.</span><button type="button" class="cd-mem-btn" disabled>Edit</button></div>';
       return '<div class="cd-mem-acts">' + (st.saved === st.open ? '<span class="cd-mem-saved" role="status">Saved</span>' : '') +
         (f.del && f.raw !== null ? '<button type="button" class="cd-mem-btn cd-mem-del" id="cdMemDel">Delete</button>' : '') +
@@ -2339,7 +2358,7 @@
           (e.warn ? '<div class="cd-mem-warn" role="alert"><span>' + esc(e.warn) + '</span>' + (e.changed ? '<span class="cd-mem-warn-acts"><button type="button" class="cd-mem-btn" id="cdMemDiscard">Discard my changes</button><button type="button" class="cd-mem-btn" id="cdMemOver">Save over it</button></span>' : '') + '</div>' : '') +
           '<div class="cd-mem-edit-row"><button type="button" class="cd-mem-btn" id="cdMemCancel">Cancel</button><button type="button" class="cd-mem-btn cd-mem-primary" id="cdMemSave">Save</button></div>';
       }
-      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + acts(f) + '</div><div class="cd-mem-info">' + v.info + '</div>' +
+      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + acts(f) + '</div><div class="cd-mem-info">' + v.info + (f.link && f.link.to ? ' · Links to <code>' + esc(f.link.to) + '</code>' : '') + '</div>' +
         (st.err ? '<div class="cd-mem-warn" role="alert"><span>' + esc(st.err) + '</span></div>' : '') +
         (v.desc ? '<p class="cd-mem-desc">' + esc(v.desc) + '</p>' : '') +
         '<div class="cd-mem-read" id="cdMemText">' + (v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">' + (f.raw === null ? 'Not written yet.' : 'Empty.') + '</span>') + '</div>';

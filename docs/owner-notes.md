@@ -9,6 +9,39 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Linked rules show on the Memory page; Auto's checker in Plan is a setting
+
+**1. Linked rules on the Memory page.**
+- The bug: chats follow links in `~/.coder/rules/` and a folder's `.coder/rules/` (a rule file, or a whole folder of rules,
+  that is a link to somewhere else on the computer), but the Memory page skipped them, so rules that were used didn't show.
+- Now the page lists them the same way chats read them: linked files and folders are followed, a loop is skipped, only
+  `.md` files, no hidden names, up to 200 files and 10 folders deep. A `CODER.md` that is a link shows too.
+- A rule that is a link (or sits in a linked folder) is view only: Edit is greyed out with "This rule is a link to another
+  place on this computer; change it there.", no Delete, and the info line says where it leads ("Links to ..."). The
+  reference app does the same: its edit tools refuse to write through a link and point at the real file. The desktop app's
+  safety check (never write or delete through a link) is unchanged.
+- A folder's rule whose link leads outside the folder is listed with "This links to a place outside this folder, so chats
+  don't load it. Change it where it is." (Chats treat it as an outside import, which Coder has no approval for.)
+- Needs a new desktop build: the list is read by the desktop app (`coder/desktop/memory.js`). Until then the page looks as
+  before.
+- Screenshot: `docs/screens/linkrules-1216.png`.
+
+**2. "Use Auto's checker in Plan" (the reference app's `useAutoModeDuringPlan`).**
+- What the reference app does: in Plan, a command that would ask is judged by Auto's checker instead. It is **on by
+  default** ("Default: true"), it is a switch in its settings menu ("Use auto mode during plan"), and `false` in the user's
+  settings file or the project's local settings file turns it off. A `false` in the project's shared settings file is
+  ignored. It has no environment variable.
+- Coder already had this on by default, but a local chat could not turn it off. Now:
+  - Settings has a sliding switch **Use Auto's checker in Plan** (on by default).
+  - `"useAutoModeDuringPlan": false` in `~/.coder/settings.json` or the folder's `.coder/settings.local.json` turns it off.
+    The folder's shared `.coder/settings.json` is ignored for it, as in the reference app.
+  - Off: in Plan, each command that would ask shows the card again. Auto is unchanged.
+- No desktop build needed for this part (it is in the agent's code, which reaches installed apps with the next deploy, and
+  the page).
+- Tests: new `coder/test/linkrules-plan-1216.test.mjs` (both parts, the Memory page in a real browser with the desktop app
+  faked, and Plan through the real local runner) and `coder/desktop/test/linkrules-1216.test.mjs`; updated
+  `nocloudmem-1216`, `auto-checker`, `plan-mode`, `settings` and the README's settings list.
+
 ## 2026-12-16: Personal rules in sub folders now work
 
 - The bug: the Memory page listed personal rules in sub folders of `~/.coder/rules/` (like

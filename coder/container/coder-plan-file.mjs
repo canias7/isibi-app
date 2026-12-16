@@ -184,3 +184,28 @@ export function planClearSetting({ home = "", folder = "", read = (f) => readFil
   }
   return v;
 }
+
+/**
+ * CLAUDE CODE'S useAutoModeDuringPlan (settings reference: "Scope: User, local, or managed. A `false` in any of these files or
+ * in `--settings` turns it off"; "`true`: the same as unset"; "Default: `true`"; the settings page: "a `false` in
+ * `.claude/settings.json` is ignored"), 2026-12-16: Plan's commands judged by Auto's checker. Read from the person's
+ * ~/.coder/settings.json and the folder's .coder/settings.local.json; the folder's shared .coder/settings.json is not read for
+ * it, as Claude Code ignores the key there. -> false when either file says false, else null (on, unless the Settings page's
+ * switch or CODER_USE_AUTO_MODE_DURING_PLAN turns it off). Files that are missing or not JSON are skipped. Claude Code has no
+ * environment variable for it.
+ */
+export function planChecksSetting({ home = "", folder = "", read = (f) => readFileSync(f, "utf8") } = {}) {
+  const files = [];
+  if (home) files.push(join(home, ".coder", "settings.json"));
+  if (folder) files.push(join(folder, ".coder", "settings.local.json"));
+  for (const f of files) {
+    try { const j = JSON.parse(read(f)); if (j && typeof j === "object" && j.useAutoModeDuringPlan === false) return false; } catch { /* none here, or not JSON */ }
+  }
+  return null;
+}
+/**
+ * PLAN'S CHECKER ON OR OFF FOR A TURN (Claude Code's useAutoModeDuringPlan): off when the owner's variable
+ * CODER_USE_AUTO_MODE_DURING_PLAN is false, the Settings page's switch is off (`prefsOff`, a user setting like Claude Code's
+ * /config "Use auto mode during plan"), or a settings file says false (planChecksSetting). On otherwise.
+ */
+export const planChecksOn = ({ varOff = false, prefsOff = false, fileSays = null } = {}) => !(varOff === true || prefsOff === true || fileSays === false);

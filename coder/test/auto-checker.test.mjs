@@ -233,7 +233,7 @@ test("CD375 Auto: a page fetch is judged too, unless an allow rule or a pre-appr
   const ruled = await job([say("", [call("web_fetch", { url: "https://api.example.com/x", prompt: "x" }, "f1")]), say("ok")], { rules: { allow: ["WebFetch(domain:api.example.com)"] } });
   assert.equal(ruled.checks.length, 0, "an allow rule");
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /checker, checkerInPlan: !varOff\(rawVars\.CODER_USE_AUTO_MODE_DURING_PLAN\), checkWhere: \{ key: project, repo: String\(body\.repo \|\| ""\), branch: String\(body\.branch \|\| \(body\.repo \? "coder\/" \+ project : ""\)\) \}/);
+  assert.match(server, /checker, checkerInPlan: planChecksOn\(\{ varOff: varOff\(rawVars\.CODER_USE_AUTO_MODE_DURING_PLAN\), prefsOff: !gloopy && PREFS\.planChecksOff === true, fileSays: LOCAL && !gloopy \? planChecksSetting\(\{ home: LOCAL\.home, folder: LOCAL\.folder \}\) : null \}\), checkWhere: \{ key: project, repo: String\(body\.repo \|\| ""\), branch: String\(body\.branch \|\| \(body\.repo \? "coder\/" \+ project : ""\)\) \}/);
   // (On in the real machine only; a service made in a test has none unless it asks for it.)
   // (Since Gloopy's chat merged in, 2026-11-13, the server is made first, so the link from the owner's computer can come as an upgrade.)
   assert.match(server, /\.\.\.dataDirs\(process\.env\.CODER_DATA\), checker: true \}\);\n[\s\S]{0,200}const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);\n\s+srv\.listen\(8080/);

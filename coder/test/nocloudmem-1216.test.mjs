@@ -13,7 +13,7 @@
 // Nothing stored on Coder's server is deleted; the cloud chats' code paths stay (paused).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, statSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import { readFileSync, existsSync, statSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -115,7 +115,7 @@ test("NCM5 the page's code: no Worker /memory, no Saved by repository; the instr
   assert.match(MAIN, /ipcMain\.handle\("local:instructions", allowed\(/);
 });
 
-test("NCM6 the desktop app reads the instruction files: personal from ~/.coder, a trusted folder's own; never through a link; an untrusted folder is refused", () => {
+test("NCM6 the desktop app reads the instruction files: personal from ~/.coder, a trusted folder's own; a link out of the folder is listed but marked (linkrules-1216); an untrusted folder is refused", () => {
   const home = tmp("home"), dir = tmp("shop"), other = tmp("other");
   try {
     mkdirSync(path.join(home, ".coder", "rules", "web"), { recursive: true });
@@ -137,8 +137,12 @@ test("NCM6 the desktop app reads the instruction files: personal from ~/.coder, 
     assert.deepEqual(none.rules, { "tone.md": "Be brief.", "web/css.md": "---\npaths: src/**/*.css\n---\nUse tokens." });
     assert.equal(none.project, undefined);
     const x = m.instructions(dir);
-    assert.deepEqual(x.project, { "CODER.md": "Run npm test.", "CODER.local.md": "My sandbox URL." }, "a linked .coder/CODER.md is not read");
-    assert.deepEqual(x.projectRules, { "api.md": "Errors as JSON." }, "a linked rule is not read");
+    // (Since linkrules-1216 a file reached through a link is listed as the chats follow links, view only; one whose link
+    // leads out of the folder is marked `out`, as chats don't load it.)
+    assert.deepEqual(x.project, { "CODER.md": "Run npm test.", ".coder/CODER.md": "outside", "CODER.local.md": "My sandbox URL." });
+    assert.deepEqual(x.links.project, { ".coder/CODER.md": { to: realpathSync(path.join(other, "secret.md")), out: true } });
+    assert.deepEqual(x.projectRules, { "api.md": "Errors as JSON.", "linked.md": "outside" });
+    assert.deepEqual(x.links.projectRules, { "linked.md": { to: realpathSync(path.join(other, "secret.md")), out: true } });
     const no = m.instructions(other);
     assert.match(no.why, /not one you trusted/);
     assert.equal(no.project, undefined);

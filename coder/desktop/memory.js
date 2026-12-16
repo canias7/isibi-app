@@ -135,35 +135,58 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
     /**
      * THE INSTRUCTION FILES ON THIS COMPUTER, FOR THE MEMORY PAGE'S INSTRUCTIONS / RULES TAB (owner, 2026-12-16: the cloud
      * copy is gone; Claude Code keeps personal instructions only on the person's computer). Changed with write / remove below. The personal ones,
-     * read by the runner for every chat (container/coder-local.mjs userInstructions): ~/.coder/CODER.md and
-     * ~/.coder/rules/*.md. With a trusted `folder`, its own (the runner's memoryFiles and the rule loader): CODER.md,
-     * .coder/CODER.md, CODER.local.md and .coder/rules/ (its .md files, in subfolders too). Only plain files, never through a
-     * link, 200 KB each, 100 rules at most. { ok, home, personal: text | null, rules: { name: text }, folder?,
-     * project: { "CODER.md" | ".coder/CODER.md" | "CODER.local.md": text }, projectRules: { "sub/name.md": text } }.
+     * read by the runner for every chat (container/coder-local.mjs userInstructions): ~/.coder/CODER.md and the .md files in
+     * ~/.coder/rules and its sub folders. With a trusted `folder`, its own (the runner's memoryFiles and the rule loader):
+     * CODER.md, .coder/CODER.md, CODER.local.md and .coder/rules/ (its .md files, in sub folders too).
+     * LINKS ARE FOLLOWED AS THE CHATS FOLLOW THEM (2026-12-16; Claude Code's memory docs: "The `.claude/rules/` directory supports
+     * symlinks"): a linked file or folder is read through, a folder reached twice (a loop) is passed by, no hidden names, at
+     * most 200 rule files, 10 folders deep (userInstructions' limits). A file reached through a link is listed in `links`
+     * ({ to: where it really is }); the page shows it but does not change it, as write and remove below never go through a
+     * link (Claude Code's Edit and Write tools "refuse to write through a symlink", pointing at the link's target instead).
+     * A folder's file or rule whose link leads out of the folder is marked `out`: chats don't load it (the runner's
+     * linkedOpen: an outside import, which Coder has no approval for). 200 KB each.
+     * { ok, home, personal: text | null, rules: { name: text }, folder?, project: { "CODER.md" | ".coder/CODER.md" |
+     * "CODER.local.md": text }, projectRules: { "sub/name.md": text }, links: { personal?, rules, project?, projectRules? } }.
      */
     instructions(folder) {
-      const read = (f) => { const st = plain(f); if (!st || st.size > FILE_MAX) return null; try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
-      const rulesIn = (dir) => {
-        const out = {};
+      const real = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
+      // (A file's text through its links, or null; with `link`, where it really is when that is not where it was asked for.)
+      const read = (f, top) => {
+        let st; try { st = fs.statSync(f); } catch { return null; }
+        if (!st.isFile() || st.size > FILE_MAX) return null;
+        let text; try { text = fs.readFileSync(f, "utf8"); } catch { return null; }
+        const to = real(f), asked = path.join(real(path.dirname(f)) || path.dirname(f), path.basename(f));
+        const linked = !!to && (to !== asked || isLink(f) || throughLink(f, top));
+        return { text, ...(linked ? { link: { to, ...(top.inside && !insideOf(to, top.inside) ? { out: true } : {}) } } : {}) };
+      };
+      const rulesIn = (dir, top) => {
+        const out = {}, links = {}, been = new Set();
+        let count = 0;
         const walk = (d, pre, depth) => {
-          let ents = [];
-          try { ents = fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)); } catch { return; }
-          for (const e of ents) {
-            if (Object.keys(out).length >= FILES_MAX) return;
-            if (e.isSymbolicLink()) continue;
-            if (e.isDirectory() && depth < 4 && /^[A-Za-z0-9_][\w.-]{0,99}$/.test(e.name)) walk(path.join(d, e.name), pre + e.name + "/", depth + 1);
-            else if (e.isFile() && NAME.test(e.name)) { const t = read(path.join(d, e.name)); if (t !== null) out[pre + e.name] = t; }
+          const r = real(d); if (!r || been.has(r)) return; been.add(r);
+          let names = [];
+          try { names = fs.readdirSync(d).filter((n) => SEG.test(n)).sort(); } catch { return; }
+          for (const n of names) {
+            if (count >= RULES_MAX) return;
+            const f = path.join(d, n);
+            let st; try { st = fs.statSync(f); } catch { continue; }
+            if (st.isDirectory()) { if (depth < RULES_DEPTH) walk(f, pre + n + "/", depth + 1); }
+            else if (st.isFile() && NAME.test(n)) { const t = read(f, top); if (t) { out[pre + n] = t.text; count++; if (t.link) links[pre + n] = t.link; } }
           }
         };
         walk(dir, "", 0);
-        return out;
+        return { out, links };
       };
-      const out = { ok: true, home, personal: read(path.join(home, ".coder", "CODER.md")), rules: rulesIn(path.join(home, ".coder", "rules")) };
+      const homeTop = { base: home };
+      const pf = read(path.join(home, ".coder", "CODER.md"), homeTop), pr = rulesIn(path.join(home, ".coder", "rules"), homeTop);
+      const out = { ok: true, home, personal: pf ? pf.text : null, rules: pr.out, links: { rules: pr.links, ...(pf && pf.link ? { personal: pf.link } : {}) } };
       if (folder) {
         if (!ok(folder)) return { ...out, why: NOT.why };
-        out.folder = folder; out.project = {};
-        for (const n of ["CODER.md", ".coder/CODER.md", "CODER.local.md"]) { const t = read(path.join(folder, ...n.split("/"))); if (t !== null) out.project[n] = t; }
-        out.projectRules = rulesIn(path.join(folder, ".coder", "rules"));
+        const top = { base: folder, inside: real(folder) || folder };
+        out.folder = folder; out.project = {}; out.links.project = {};
+        for (const n of ["CODER.md", ".coder/CODER.md", "CODER.local.md"]) { const t = read(path.join(folder, ...n.split("/")), top); if (t) { out.project[n] = t.text; if (t.link) out.links.project[n] = t.link; } }
+        const rr = rulesIn(path.join(folder, ".coder", "rules"), top);
+        out.projectRules = rr.out; out.links.projectRules = rr.links;
       }
       return out;
     },
@@ -241,6 +264,18 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
   }
 }
 const SEG = /^[A-Za-z0-9_][\w.-]{0,99}$/;
+/** The chats' limits for a rules folder (container/coder-local.mjs userInstructions): files, and folders deep. */
+const RULES_MAX = 200, RULES_DEPTH = 10;
+/** Is `p` `top` or inside it? */
+const insideOf = (p, top) => p === top || p.startsWith(top.endsWith(path.sep) ? top : top + path.sep);
+/** Is a folder on the way from `top.base` to `f` a link? */
+const throughLink = (f, top) => {
+  const base = top && top.base; if (!base) return false;
+  const rel = path.relative(base, path.dirname(f)); if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
+  let d = base;
+  for (const s of rel.split(path.sep)) { d = path.join(d, s); if (isLink(d)) return true; }
+  return false;
+};
 const PROJECT_FILES = ["CODER.md", ".coder/CODER.md", "CODER.local.md"];
 const isLink = (f) => { try { return fs.lstatSync(f).isSymbolicLink(); } catch { return false; } };
 const plainDir = (d) => { try { const st = fs.lstatSync(d); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
