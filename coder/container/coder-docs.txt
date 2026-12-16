@@ -269,7 +269,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 ### Adding one
 
-- In the sidebar, Plugins, then the Connectors tab. Yours is one list: GitHub and your web connectors (type Web), and in a local chat the ones that run on this computer for its folder (type Local). Discover lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): search by name or what it does, or pick a group. A company with several servers, like Cloudflare, is one card: Connect opens it with its main part switched on, and each part you switch on is added as its own connector.
+- In the sidebar, Plugins, then the Connectors tab. Yours is one list: GitHub and your web connectors (type Web), and in a local chat the ones that run on this computer for its folder (type Local). Discover lists ready ones, over 200 companies with their logos (Neon, Supabase, Cloudflare, Sentry, Linear, Notion, Stripe and more): search by name or what it does, or pick a group. Each company is one connector: Cloudflare, for example, is its whole account through one server.
 
 - + Add opens a menu: Custom connector takes any MCP server's address on the internet; Local connector takes a web address or a command run on this computer; Import from another app copies connectors from another app's settings. The last two need a local chat. The name, keys and other choices are under Advanced; left empty, the name comes from the address or the command.
 

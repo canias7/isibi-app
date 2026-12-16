@@ -2534,8 +2534,9 @@
     const typeCell = (c) => '<span class="cx-type">Web</span>' + (c.custom ? '<span class="cx-pill">Custom</span>' : '');
     // DISCOVER, ONE CARD PER COMPANY (owner, 2026-12-15: "add the 282. make sure they have their logos ... we have like 3
     // different connectors for Cloudflare. It's only supposed to be one"): the catalog's servers by company, each with its logo;
-    // a search over name, group and what it does; group chips with counts. A company with several servers (Cloudflare,
-    // Cloudinary, Vanta's regions) is one card: Connect opens it, its main part ticked, and each part ticked is its own connector.
+    // a search over name, group and what it does; group chips with counts. Since 2026-12-16 ("One for every app") the
+    // catalog has one server per company, so every card connects at once; a card with several parts (ticked, each its own
+    // connector) is drawn only if the catalog lists them again.
     const dCards = () => {
       if (st.cards) return st.cards;
       const by = new Map();
