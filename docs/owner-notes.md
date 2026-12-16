@@ -9,6 +9,31 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: The approval card waits in its chat, and a setting changed while it waits
+
+You asked for the card to sit in the chat, not over the whole app, and what happens if you change a setting while it waits.
+Branch `helper-inlinecard-1215` (not merged, not deployed).
+- **The card waits at the bottom of its chat, just above the message box.** It looks the same and has the same buttons,
+  Show changes and No box. Nothing covers the app any more: no grey cover, no blur, and the keyboard is not held on the
+  card. While it waits you can open Settings (the avatar, or the new Ctrl+, / Cmd+, shortcut), Pages, Schedule, Plugins
+  and Memory, or another chat. When you come back, the card is still waiting. The chat's row keeps the blue "Waiting for
+  you" dot as before. Enter and Esc answer the card only while its chat is in front: pressed on Settings, on another page
+  or in another chat, they do nothing to it. The card no longer takes the keyboard if you were typing somewhere else
+  (for example renaming a chat). In split view, a card in one side blocks nothing in the other. The plan card waits in
+  the same place. Question cards were never over the app, so they are unchanged.
+- **Changing Permissions while a card waits.** The reference app's docs say a rule change applies "starting with
+  Claude's next tool call in the same turn". They say nothing about a prompt already on screen. So this is the safe rule:
+  - The card's own row set to **Never**: the card is answered No for you. The step shows "Stopped: Write is now set to
+    Never in Permissions.", Coder is told the call was refused by your setting, and the chat carries on without it.
+  - Set to **Always allow**: the card stays. Your click is the approval; the new setting applies from the next action.
+  - Any other row, or the list the chat isn't using (Manual or Auto): no effect on the card.
+- **Permissions changes now reach a chat that is already running**, from its next step. Before, they waited for the next
+  message.
+- Settings hides the sidebar, as it always has, so the blue dot shows from another chat or from Pages and Schedule.
+- Tests: `coder/test/inlinecard-1215.test.mjs` (new). Older tests that expected the card over the app were updated.
+  Screenshots: `docs/screens/inlinecard-1215-chat-card-waiting.png`, `-settings-while-card-waits.png`,
+  `-other-chat-sidebar-dot.png`, `-never-stopped-line.png`, `-split-view.png`.
+
 ## 2026-12-15: Three permission fixes from testing the desktop app
 
 (Deploy fix, same day: two older tests stopped the deploy. A card with no file path, only the runner's own question, now

@@ -95,7 +95,8 @@ async function helperChat(browser) {
   const s = await site(browser);
   await s.p.fill("#cdIn", "Plan how to add a subtract function to a calculator file.");
   await s.p.press("#cdIn", "Enter");
-  await s.p.locator('.cd-hl-kids .cd-pl.is-live[data-perm="p1"]').waitFor({ timeout: 15000 });
+  // (2026-12-15, inlinecard-1215: the helper's ask waits in the chat just above the message box, as every ask does.)
+  await s.p.locator('.cd-composewrap > .cd-permin .cd-pl.is-live[data-perm="p1"]').waitFor({ timeout: 15000 });
   return s;
 }
 
@@ -112,14 +113,16 @@ test("HK1 the header: Helper, the task, N steps, the time, View transcript on th
   } finally { await browser.close(); }
 });
 
-test("HK2 the steps and the ask sit under the header, indented, with a thin line on the left", skip, async () => {
+test("HK2 the steps sit under the header (the ask waits above the message box, 2026-12-15), indented, with a thin line on the left", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await helperChat(browser);
     const box = p.locator(".cd-hl-kids");
     assert.equal(await box.count(), 1, "one box for the helper's steps and ask");
     assert.equal(await box.locator(".cd-fold1").count(), 1);
-    assert.equal(await box.locator(".cd-pl").count(), 1);
+    // (2026-12-15, inlinecard-1215: the ask waits above the message box, not among the helper's steps.)
+    assert.equal(await box.locator(".cd-pl").count(), 0);
+    assert.equal(await p.locator(".cd-composewrap > .cd-permin .cd-pl").count(), 1);
     const [h, k] = await Promise.all([p.locator(".cd-hl").boundingBox(), box.boundingBox()]);
     assert.ok(k.x >= h.x + 4 && k.x <= h.x + 24, "indented: " + h.x + " " + k.x);
     const bl = await box.evaluate((el) => [getComputedStyle(el).borderLeftWidth, getComputedStyle(el).borderLeftStyle]);

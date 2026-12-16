@@ -5,7 +5,7 @@
 //     any command row's Always allow, the mode and the checker, in every mode but bypass (coder-perms.mjs outsideWriteOf).
 //  2. The Write card asked twice ("Make this file in this chat's folder?" over "Do you want to make this edit to …?"). Now one
 //     question, the reference app's own: "Do you want to create <name>?" / "Do you want to make this edit to <name>?".
-//  3. A waiting card (.cd-permmodal) covered Settings and blocked every click there. It belongs to its chat: shown only while
+//  3. A waiting card (then a window, .cd-permmodal) covered Settings and blocked every click there. It belongs to its chat: shown only while
 //     that chat is on screen; the chat keeps waiting and its sidebar row shows a blue "Waiting for you" dot.
 //   PF1-PF6  the real local runner with a scripted model and a scripted checker (no AI call)
 //   PF7      outsideWriteOf on its own
@@ -222,18 +222,20 @@ async function openChat(browser, card, { width = 1280, height = 800 } = {}) {
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector('.cd-permmodal .cd-pl.is-live[data-perm="' + card.pid + '"]', { timeout: 15000 });
+  await page.waitForSelector('.cd-permin .cd-pl.is-live[data-perm="' + card.pid + '"]', { timeout: 15000 });
   return { page, errors, ctx };
 }
 const CREATE = { type: "permission", pid: "pw", id: "w1", tool: "write", path: "/Users/ana/notes/perm-ask.txt", change: { kind: "create", lines: ["+ask me"], add: 1, del: 0 }, why: "Do you want to make this edit to perm-ask.txt?" };
 const EDIT = { type: "permission", pid: "pe", id: "e1", tool: "edit", path: "/Users/ana/notes/perm-ask.txt", change: { kind: "update", lines: ["@@ -1 +1 @@", "-ask me", "+asked"], add: 1, del: 1 }, why: "Do you want to make this edit to perm-ask.txt?" };
+// (Whether the element is behind an open page: what is under its middle belongs to the page, or it has no box at all.)
+const underPage = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(); if (!r.width || !r.height) return true; const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(t && t.closest(".cd-page")); }, sel);
 const shown = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, sel);
 
 test("PF8 the Write card asks one question: \"Do you want to create perm-ask.txt?\"", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors, ctx } = await openChat(browser, CREATE);
-    const l = page.locator('.cd-permmodal .cd-pl.is-live[data-perm="pw"]');
+    const l = page.locator('.cd-permin .cd-pl.is-live[data-perm="pw"]');
     assert.match(await l.locator(".cd-pl-t").innerText(), /^Create perm-ask\.txt/);
     assert.equal(await l.locator(".cd-pl-q").innerText(), "Do you want to create perm-ask.txt?");
     const text = await l.innerText();
@@ -249,7 +251,7 @@ test("PF9 the Edit card asks one question: \"Do you want to make this edit to pe
   const browser = await chromium.launch();
   try {
     const { page, errors, ctx } = await openChat(browser, EDIT);
-    const l = page.locator('.cd-permmodal .cd-pl.is-live[data-perm="pe"]');
+    const l = page.locator('.cd-permin .cd-pl.is-live[data-perm="pe"]');
     assert.equal(await l.locator(".cd-pl-q").innerText(), "Do you want to make this edit to perm-ask.txt?");
     assert.equal((await l.innerText()).split("Do you want").length - 1, 1);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "fix2-edit-card-one-question.png") });
@@ -269,8 +271,9 @@ test("PF10 a waiting card stays with its chat: not over Settings, Permissions (w
     // Settings > Permissions.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "permissions" })));
     await page.waitForSelector(".cd-pm .cd-pm-sec");
-    assert.equal(await shown(page, ".cd-permmodal"), false, "the window is not over Settings");
-    assert.equal(await page.locator(".cd-permmodal").count(), 1, "the chat keeps waiting: its ask is still there");
+    // (2026-12-15, inlinecard-1215: the ask is in the chat, under the Settings page, never over it.)
+    assert.equal(await underPage(page, ".cd-permin"), true, "the ask is not over Settings");
+    assert.equal(await page.locator(".cd-permin").count(), 1, "the chat keeps waiting: its ask is still there");
     // (A click on the page lands on the page: the Special permissions chip scrolls to its section.)
     const chip = page.locator(".cd-pm-chip", { hasText: "Special permissions" });
     const hit = await chip.evaluate((el) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!top && (top === el || el.contains(top)); });
@@ -282,12 +285,12 @@ test("PF10 a waiting card stays with its chat: not over Settings, Permissions (w
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "fix3-settings-permissions-clickable.png") });
     // Back to the chat: the ask is shown again, still waiting.
     await page.locator(".cd-set-back").click();
-    await page.waitForFunction(() => { const e = document.querySelector(".cd-permmodal"); return !!e && e.getClientRects().length > 0; }, null, { timeout: 10000 });
-    assert.equal(await page.locator('.cd-permmodal .cd-pl.is-live[data-perm="pw"]').count(), 1);
+    await page.waitForFunction(() => { const e = document.querySelector(".cd-permin"); return !!e && e.getClientRects().length > 0; }, null, { timeout: 10000 });
+    assert.equal(await page.locator('.cd-permin .cd-pl.is-live[data-perm="pw"]').count(), 1);
     // (A page beside the sidebar, Schedule: no window over it either; the row shows the chat waits.)
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "schedule" })));
     await page.waitForSelector('.cd-page[data-page="schedule"]', { timeout: 10000 });
-    assert.equal(await shown(page, ".cd-permmodal"), false, "the window is not over Schedule");
+    assert.equal(await underPage(page, ".cd-permin"), true, "the ask is not over Schedule");
     assert.equal(await shown(page, '.gf-item[data-chat="c1"] .gf-dot.is-wait'), true, "the row's Waiting for you dot shows");
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "fix3-schedule-row-waiting.png") });
     assert.deepEqual(errors, []);

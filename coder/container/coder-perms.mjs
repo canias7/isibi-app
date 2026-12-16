@@ -3584,6 +3584,10 @@ function psEditsOnly(p, all, { nativeReadOnly, inside }) {
 // ── WHAT CODER IS TOLD ───────────────────────────────────────────────────────
 // Claude Code's own words (2.1.319), with "the owner" for the user.
 export const REJECTED = "The owner doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the owner to tell you how to proceed.";
+/** The chat's line for a waiting call refused because its row was set to Never on the Permissions page (2026-12-15). */
+export const settingNeverLine = (name) => "Stopped: " + String(name || "This tool") + " is now set to Never in Permissions.";
+/** What Coder is told then: refused by the owner's setting, not a No typed on the card; the turn goes on. */
+export const settingNeverSaid = (name) => "The owner's Permissions page now sets " + String(name || "this tool") + " to Never (changed while this call waited for approval), so the call was refused by that setting and was NOT run. Do not try it again or work around it; carry on without it, or tell the owner what you would need.";
 export const REJECTED_SAID = "The owner doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the owner said:\n";
 export const NOT_NOW = "The owner doesn't want to take this action right now. STOP what you are doing and wait for the owner to tell you how to proceed.";
 /**

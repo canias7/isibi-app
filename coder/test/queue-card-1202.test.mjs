@@ -21,7 +21,7 @@ test("QC1 the code: a reply denies the card only when Coder's job is not running
   assert.match(UI, /permWaiting\(\) && !S\.running \? '<div class="cd-permhint"/);
 });
 
-test("QC2 in the browser (2026-12-12, the ask is a window): the box behind it cannot be typed into while it waits; typing goes to the ask, nothing is queued, Enter on it allows, then the box works", { skip: !chromium && "playwright not installed" }, async () => {
+test("QC2 in the browser (2026-12-15, the ask waits in the chat): Enter in the box with text queues the message; the ask stays and Enter on it allows; then the box works", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const ORIGIN = "https://gofarther.test";
@@ -57,17 +57,22 @@ test("QC2 in the browser (2026-12-12, the ask is a window): the box behind it ca
     await page.waitForSelector(".cd-pl.is-live", { timeout: 15000 });
     assert.notEqual(await page.getAttribute("#cdIn", "placeholder"), "Tell Coder what to do instead");
     assert.equal(await page.locator(".cd-permhint").count(), 0);
-    await page.waitForSelector('.cd-permmodal .cd-pl.is-live[data-perm="pbash"]', { timeout: 15000 });
-    const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".cd-permmodal")); });
-    assert.ok(covered, "the box is under the window");
-    await page.evaluate(() => document.querySelector("#cdIn").focus());
-    assert.ok(await page.evaluate(() => !!document.activeElement.closest(".cd-permmodal")), "the focus goes back to the ask");
+    await page.waitForSelector('.cd-permin .cd-pl.is-live[data-perm="pbash"]', { timeout: 15000 });
+    // (2026-12-15, inlinecard-1215: the ask waits above the box and covers nothing; as before 2026-12-12, Enter in the box with
+    // text queues the message, the ask stays, and it is answered only on the ask.)
+    const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".cd-permin")); });
+    assert.ok(!covered, "the box is not covered");
+    await page.click("#cdIn");
     await page.keyboard.type("thanks");
-    assert.equal(await page.inputValue("#cdIn"), "", "nothing typed into the box");
-    assert.deepEqual(st.posts, [], "nothing queued");
-    assert.deepEqual(st.answers, [], "the ask is not answered by typing");
+    assert.equal(await page.inputValue("#cdIn"), "thanks", "the box takes text while the ask waits");
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 15000 });
+    for (let i = 0; i < 60 && !st.posts.length; i++) await page.waitForTimeout(50);
+    assert.deepEqual(st.posts.map((m) => m.text), ["thanks"], "queued for Coder");
+    assert.deepEqual(st.answers, [], "the ask is not answered by the box's Enter");
+    assert.equal(await page.locator('.cd-permin .cd-pl.is-live[data-perm="pbash"]').count(), 1, "the ask still waits");
+    await page.locator('.cd-permin .cd-pl.is-live[data-perm="pbash"]').focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 15000 });
     assert.deepEqual(st.answers.map((a) => a.choice), ["yes"]);
     await page.fill("#cdIn", "thanks");
     assert.equal(await page.inputValue("#cdIn"), "thanks", "the box works once the ask is answered");

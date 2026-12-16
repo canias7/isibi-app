@@ -212,20 +212,24 @@ async function cardPage(browser) {
 }
 const answersSoon = async (answers, n = 1) => { for (let i = 0; i < 60 && answers.length < n; i++) await wait(50); return answers.map((a) => a.choice); };
 
-// (2026-12-12, permmodal-1212: the ask is a window over the app; the box behind takes no focus or text while it waits, so the
-// keys always reach the ask: Esc opens its No box and Esc again says No; Enter allows; Cmd/Ctrl+Enter always.)
-const tryBox = (page) => page.evaluate(() => document.querySelector("#cdIn").focus());
-const escNo = async (page) => { await page.keyboard.press("Escape"); await wait(250); if (await page.locator(".cd-permmodal [data-perm-tell]").count()) await page.keyboard.press("Escape"); };
+// (2026-12-15, inlinecard-1215: the ask waits in its chat above the box, no longer a window over the app, so the box takes
+// focus and text again, as before 2026-12-12: Esc and Enter in the EMPTY box answer the waiting ask; with text in it the box
+// keeps its keys, and Enter queues the message (the card stays, never Allow). Esc opens a command ask's No box; Esc again says No.)
+const tryBox = (page) => page.click("#cdIn");
+const escNo = async (page) => { await page.keyboard.press("Escape"); await wait(250); if (await page.locator(".cd-permin [data-perm-tell]").count()) await page.keyboard.press("Escape"); };
 
-test("DE5 Esc with the box clicked denies the waiting ask in its window (Esc opens the No box, Esc again says No); the box takes no text meanwhile", { skip: !chromium && "playwright not installed" }, async () => {
+test("DE5 Esc in the empty box denies the waiting ask; with text in the box Esc is the box's, and the box keeps its text (2026-12-15)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     let { page, answers, errors } = await cardPage(browser);
-    await page.waitForSelector(".cd-permmodal .cd-pl.is-live");
+    await page.waitForSelector(".cd-permin .cd-pl.is-live");
     await tryBox(page);
     await page.keyboard.type("wait");
-    assert.equal(await page.inputValue("#cdIn"), "", "the box behind the window takes no text");
-    assert.deepEqual(answers, []);
+    await page.keyboard.press("Escape");
+    await wait(400);
+    assert.deepEqual(answers, [], "typing in the box: Esc is the box's");
+    assert.equal(await page.inputValue("#cdIn"), "wait");
+    await page.fill("#cdIn", "");
     await escNo(page);
     assert.deepEqual(await answersSoon(answers), ["no"]);
     assert.equal(answers[0].pid, "pkey1234");
@@ -233,7 +237,7 @@ test("DE5 Esc with the box clicked denies the waiting ask in its window (Esc ope
   } finally { await browser.close(); }
 });
 
-test("DE6 with the box clicked, Enter allows the ask, Cmd/Ctrl+Enter always; text cannot be typed or queued while it waits (2026-12-12); Esc with nothing focused denies", { skip: !chromium && "playwright not installed" }, async () => {
+test("DE6 Enter in the empty box allows the waiting ask, Cmd/Ctrl+Enter always; with text Enter queues the message and the ask stays (never Allow); Esc with nothing focused denies", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     {
@@ -252,11 +256,12 @@ test("DE6 with the box clicked, Enter allows the ask, Cmd/Ctrl+Enter always; tex
       const { page, answers, messages } = await cardPage(browser);
       await tryBox(page);
       await page.keyboard.type("use yarn instead");
-      assert.equal(await page.inputValue("#cdIn"), "");
+      await page.keyboard.press("Enter");
+      for (let i = 0; i < 60 && !messages.length; i++) await wait(50);
       await wait(300);
-      assert.deepEqual(messages, [], "nothing is queued while the ask waits");
-      assert.equal(await page.locator(".cd-permmodal .cd-pl.is-live").count(), 1, "the ask still waits");
-      assert.ok(answers.every((a) => a.choice !== "yes" && a.choice !== "always"), "typing never allows");
+      assert.ok(answers.every((a) => a.choice !== "yes" && a.choice !== "always"), "the box's Enter with text never allows");
+      assert.deepEqual(messages.map((x) => x.text), ["use yarn instead"], "it is queued for Coder");
+      assert.equal(await page.locator(".cd-permin .cd-pl.is-live").count(), 1, "the ask still waits");
     }
     {
       const { page, answers } = await cardPage(browser);
@@ -266,3 +271,4 @@ test("DE6 with the box clicked, Enter allows the ask, Cmd/Ctrl+Enter always; tex
     }
   } finally { await browser.close(); }
 });
+

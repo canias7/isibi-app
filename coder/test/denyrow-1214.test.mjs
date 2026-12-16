@@ -167,7 +167,7 @@ async function open({ ev = [], pid = "p1", after = "() => []", saved = SAVED0, d
   return { p, browser, errors, saves };
 }
 const sendText = async (p, t) => { await p.fill("#cdIn", t); await p.press("#cdIn", "Enter"); };
-const ended = (p) => p.waitForFunction(() => !document.querySelector(".cd-permmodal") && !document.querySelector("#cdStop, [data-stop]") && window.__calls.filter((c) => c[1] === "/state").length > 4, null, { timeout: 15000 });
+const ended = (p) => p.waitForFunction(() => !document.querySelector(".cd-permin") && !document.querySelector("#cdStop, [data-stop]") && window.__calls.filter((c) => c[1] === "/state").length > 4, null, { timeout: 15000 });
 // (The turn's steps are saved as they come, `partial`, and the rest with its end: the chat's record is all of them in order,
 // after what was saved before, as Coder's server keeps it.)
 const lastSave = async (p, saves) => { for (let i = 0; i < 100 && !saves.some((s) => !s.partial); i++) await p.waitForTimeout(100); const end = saves.filter((s) => !s.partial).pop(); return end ? { ...end, turn: saves.flatMap((s) => s.events || []), events: [...SAVED0, ...saves.flatMap((s) => s.events || [])] } : end; };
@@ -185,7 +185,7 @@ const look = (p) => p.evaluate(() => {
     intr: [...document.querySelectorAll(".cd-intr")].map((x) => ({ text: t(x), color: getComputedStyle(x).color, hint: !!x.querySelector("[data-intr-focus]") })),
     qlines: [...document.querySelectorAll(".cd-qline")].map(t),
     stopped: [...document.querySelectorAll(".cd-note")].map(t).filter((x) => /Stopped/.test(x)).length,
-    modal: document.querySelectorAll(".cd-permmodal").length,
+    modal: document.querySelectorAll(".cd-permin").length,
     all: document.querySelector(".cd-thread") ? document.querySelector(".cd-thread").innerText : document.body.innerText,
   };
 });
@@ -206,7 +206,7 @@ async function deny(o, pick) {
   const r = await open(o);
   try {
     await sendText(r.p, o.text || "Do it");
-    await r.p.waitForSelector(o.live || ".cd-permmodal .cd-perm.is-live", { timeout: 10000 });
+    await r.p.waitForSelector(o.live || ".cd-permin .cd-perm.is-live", { timeout: 10000 });
     await pick(r.p);
     await r.p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"), null, { timeout: 10000 });
     await ended(r.p);
@@ -218,9 +218,9 @@ const CMD = [{ type: "bash", id: "c1", command: "rm notes.txt", desc: "Remove no
 const WRITE = [{ type: "bash", id: "c1", tool: "write", verb: "Wrote", command: "new.txt" }, { type: "permission", pid: "p1", tool: "write", id: "c1", path: "new.txt", change: { kind: "create", add: 14, del: 0, lines: LINES14.map((l) => "+" + l) }, why: "Do you want to make this edit to " + FOLDER + "/new.txt?", toEdits: true }];
 const EDIT = [{ type: "bash", id: "c1", tool: "edit", verb: "Edited", command: "notes.txt" }, { type: "permission", pid: "p1", tool: "edit", id: "c1", path: "notes.txt", change: { kind: "update", add: 1, del: 1, lines: ["-two", "+TWO"] }, why: "Do you want to make this edit to " + FOLDER + "/notes.txt?", toEdits: true }];
 const PAGES = [{ type: "permission", pid: "p1", tool: "artifact", id: "c1", what: "Use Pages", why: "Your Permissions page says to ask before Coder uses Pages." }];
-const plainNo = (p) => p.click('.cd-permmodal [data-perm-choice="no"]');
+const plainNo = (p) => p.click('.cd-permin [data-perm-choice="no"]');
 /** On a command's or a file's ask the No opens its words' box; Esc there sends the plain No. */
-const fileNo = async (p) => { await p.click('.cd-permmodal [data-perm-choice="no"]'); await p.waitForSelector(".cd-permmodal [data-perm-tell]"); await p.press(".cd-permmodal [data-perm-tell]", "Escape"); };
+const fileNo = async (p) => { await p.click('.cd-permin [data-perm-choice="no"]'); await p.waitForSelector(".cd-permin [data-perm-tell]"); await p.press(".cd-permin [data-perm-tell]", "Escape"); };
 
 test("DR2 a denied command: its step reads \"Not run · rejected\" in grey, then \"Interrupted · What should Coder do instead?\"; saved, and the same after a reload", skip, async () => {
   const { p, browser, errors, saves } = await deny({ ev: CMD, after: NO_ENDS, text: "Remove the notes" }, fileNo);
@@ -360,11 +360,11 @@ test("DR7 a rejected plan: one line, \"Plan · Rejected\"; Coder keeps planning,
 
 test("DR8 \"No, and tell Coder…\" with words: \"Rejected\" with the words beside it and the preview; the turn goes on, no Interrupted row", skip, async () => {
   const { p, browser, errors, saves } = await deny({ ev: WRITE, after: NO_ENDS, text: "Write the lines" }, async (p) => {
-    const pills = await p.evaluate(() => [...document.querySelectorAll(".cd-permmodal [data-perm-choice]")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent]));
+    const pills = await p.evaluate(() => [...document.querySelectorAll(".cd-permin [data-perm-choice]")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent]));
     assert.deepEqual(pills, [["yes", "Yes"], ["no", "No, and tell Coder what to do differently"]]);
-    await p.click('.cd-permmodal [data-perm-choice="no"]');
-    await p.fill(".cd-permmodal [data-perm-tell]", "Use a different name");
-    await p.press(".cd-permmodal [data-perm-tell]", "Enter");
+    await p.click('.cd-permin [data-perm-choice="no"]');
+    await p.fill(".cd-permin [data-perm-tell]", "Use a different name");
+    await p.press(".cd-permin [data-perm-tell]", "Enter");
   });
   try {
     assert.deepEqual(await p.evaluate(() => { const b = window.__calls.find((c) => c[1] === "/answer")[2]; return [b.choice, b.comment]; }), ["no", "Use a different name"]);

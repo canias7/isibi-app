@@ -95,7 +95,7 @@ async function deniedChat(browser, W, H) {
   await s.p.locator("[data-perm-tell]").fill("Name it hello.txt instead");
   await s.p.keyboard.press("Enter");
   await s.p.locator('.cd-pl.is-live[data-perm="p2"]').waitFor({ timeout: 15000 });
-  await s.p.waitForSelector('.cd-permmodal .cd-pl.is-live[data-perm="p2"]'); // (2026-12-12: the denied one leaves no card.)
+  await s.p.waitForSelector('.cd-permin .cd-pl.is-live[data-perm="p2"]'); // (2026-12-12: the denied one leaves no card.)
   return s;
 }
 
@@ -106,7 +106,7 @@ test("DB1 a denied file ask leaves no card (2026-12-12, it was a window); the ne
     // (2026-12-12, permmodal-1212: an answered ask leaves no card in the chat; the denied step shows as a step.)
     assert.equal(await p.locator('.cd-pl[data-perm="p1"]').count(), 0);
     // The pending one: question, Yes, No-and-tell, waiting.
-    const w = p.locator('.cd-permmodal .cd-pl.is-live[data-perm="p2"]');
+    const w = p.locator('.cd-permin .cd-pl.is-live[data-perm="p2"]');
     assert.equal(await w.locator(".cd-pl-q").innerText(), "Do you want to create hello.txt?");
     assert.match(await w.locator(".cd-pl-wait").innerText(), /^Waiting for your approval$/);
     if (process.env.DENY_SHOT) await p.screenshot({ path: process.env.DENY_SHOT });

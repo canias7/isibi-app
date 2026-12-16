@@ -93,17 +93,17 @@ test("AC2 keys: Enter allows, Cmd/Ctrl+Enter always (its scope in the answered l
     await line(page, "pbash").waitFor(); await line(page, "pbash").focus(); await page.keyboard.press("Control+Enter");
     await answered(page, "pbash");
     await line(page, "ppr").waitFor(); await line(page, "ppr").focus(); await page.keyboard.press("Escape");
-    await page.waitForTimeout(300); if (await page.locator('.cd-permmodal [data-perm-tell="ppr"]').count()) await page.keyboard.press("Escape");
+    await page.waitForTimeout(300); if (await page.locator('.cd-permin [data-perm-tell="ppr"]').count()) await page.keyboard.press("Escape");
     await answered(page, "ppr");
     await line(page, "pedit").waitFor(); await line(page, "pedit").focus(); await page.keyboard.press("Enter");
     await answered(page, "pedit");
-    assert.equal(await page.locator(".cd-pl, .cd-permmodal").count(), 0);
+    assert.equal(await page.locator(".cd-pl, .cd-permin").count(), 0);
     assert.deepEqual(st.answers.map((a) => [a.pid, a.choice]), [["pbash", "always"], ["ppr", "no"], ["pedit", "yes"]]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("AC3 the GitHub line has GitHub's mark; the box behind the window cannot be used while it waits", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC3 the GitHub line has GitHub's mark; the message box is not covered while it waits (2026-12-15)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of SHOTS ? [false, true] : [false]) {
@@ -114,9 +114,9 @@ test("AC3 the GitHub line has GitHub's mark; the box behind the window cannot be
       assert.equal(await l.locator('[data-perm-choice="always"]').count(), 0, "no rule from the server: no Always");
       await shot(page, "github-pr-" + (dark ? "dark" : "light"));
       if (dark) { await ctx.close(); continue; }
-      // (2026-12-12, permmodal-1212: the app behind the ask's window takes no click or typing until it is answered.)
-      const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".cd-permmodal")); });
-      assert.ok(covered);
+      // (2026-12-15, inlinecard-1215: the ask waits above the message box; nothing covers the box or the rest of the app.)
+      const covered = await page.evaluate(() => { const r = document.querySelector("#cdIn").getBoundingClientRect(); const el = document.elementFromPoint(r.left + 8, r.top + 8); return !!(el && el.closest(".cd-permin")); });
+      assert.ok(!covered);
       assert.deepEqual(st.answers, []);
       assert.equal(await page.locator('.cd-pl.is-live[data-perm="ppr"]').count(), 1);
       assert.deepEqual(errors, []);

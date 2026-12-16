@@ -85,7 +85,7 @@ test("a click on a permission card lands while the chat keeps redrawing", { skip
     await page.waitForTimeout(1200);
     await page.mouse.up();
     // (2026-12-12, permmodal: the ask is a window that goes once it is answered.)
-    await page.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 5000 });
     assert.ok(st.answers.length >= 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

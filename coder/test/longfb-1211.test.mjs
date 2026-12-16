@@ -117,7 +117,7 @@ test("LF1 the No field: a textarea, grows then caps and scrolls; Shift+Enter a n
     await t.fill(Array.from({ length: 14 }, (_, i) => "line " + i).join("\n"));
     await t.dispatchEvent("input");
     // (2026-12-12, permmodal-1212: the card is drawn at 1.3x in its window; the box's own height is measured unscaled.)
-    const h2 = (await t.boundingBox()).height / (await t.evaluate((el) => { const b = el.closest(".cd-permmodal-box"); return b ? Number(getComputedStyle(b).zoom) || 1 : 1; }));
+    const h2 = (await t.boundingBox()).height / (await t.evaluate((el) => { const b = el.closest(".cd-permin"); return b ? Number(getComputedStyle(b).zoom) || 1 : 1; }));
     assert.ok(h2 <= 146 && h2 >= 130, "caps near 6 lines: " + h2);
     assert.ok(await t.evaluate((el) => el.scrollHeight > el.clientHeight), "scrolls inside");
     await t.fill("a\nb");
@@ -147,12 +147,12 @@ test("LF3 a long No with new lines goes whole with the answer; no Denied card st
     const t = await openTell(s);
     await t.fill(LONG);
     await t.press("Enter");
-    await p.waitForSelector('.cd-permmodal .cd-pl.is-live[data-perm="p2"]', { timeout: 15000 });
+    await p.waitForSelector('.cd-permin .cd-pl.is-live[data-perm="p2"]', { timeout: 15000 });
     const a = await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2]);
     assert.equal(a.choice, "no");
     assert.equal(a.comment, LONG);
     assert.equal(await p.locator('.cd-pl[data-perm="p1"], .cd-pl-denied, [data-deny-more]').count(), 0, "nothing of the denied ask stays");
-    const chat = await p.evaluate(() => { const c = document.querySelector("#gfApp").cloneNode(true); c.querySelectorAll(".cd-permmodal").forEach((m) => m.remove()); return c.innerText; });
+    const chat = await p.evaluate(() => { const c = document.querySelector("#gfApp").cloneNode(true); c.querySelectorAll(".cd-permin").forEach((m) => m.remove()); return c.innerText; });
     assert.match(chat, /notes\.txt/, "the denied step shows");
     assert.doesNotMatch(chat, /And one more line\./, "the words are not drawn as a card");
     if (process.env.LONGFB_SHOT) await p.screenshot({ path: process.env.LONGFB_SHOT });

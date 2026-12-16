@@ -258,7 +258,7 @@ const liveCards = (p) => p.evaluate(() => ({ live: document.querySelectorAll(".c
 const NONE_LIVE = { live: 0, buttons: 0, waiting: false };
 
 // ── RT1: A CARD LEFT WAITING BY A TURN THAT ENDED ───────────────────────────────────────────────────────────────────────────
-test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window closes at once and nothing of it stays in the chat, while the next turn runs, after leaving and coming back; its Stop is saved; the file was not written", { skip: !chromium && "playwright not installed", timeout: 180000 }, async () => {
+test("RT1 Stop while an ask waits (2026-12-15, the ask waits in the chat): the ask closes at once and nothing of it stays in the chat, while the next turn runs, after leaving and coming back; its Stop is saved; the file was not written", { skip: !chromium && "playwright not installed", timeout: 180000 }, async () => {
   const c = computer();
   const steps = [
     () => callTool("write", { path: "notes.txt", content: "changed\n" }, "w1"),
@@ -279,23 +279,23 @@ test("RT1 Stop while an ask waits (2026-12-12, the ask is a window): the window 
     const pid = await p.getAttribute(".cd-pl.is-live", "data-perm");
     await shot(p, "1a-card-waiting");
 
-    // NOTHING BEHIND THE WINDOW CAN BE USED (owner-approved 2026-12-12): Stop is under it. No is the way out, then Stop.
-    assert.equal(await p.evaluate(() => { const b = document.querySelector("#cdStop").getBoundingClientRect(); const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!(t && t.closest(".cd-permmodal")); }), true, "the window covers Stop");
+    // (2026-12-15, inlinecard-1215: the ask waits above the box and covers nothing, Stop included; here No is said first, then Stop.)
+    assert.equal(await p.evaluate(() => { const b = document.querySelector("#cdStop").getBoundingClientRect(); const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!(t && t.closest(".cd-permin")); }), false, "nothing covers Stop");
     // (No on an edit opens the "tell Coder what to do instead" box. A No WITH words, sent with Enter: Coder then goes on
     // thinking (the model is asked again), so the turn is still running when Stop is pressed. A No with nothing said
     // (Escape there) ends the turn by itself, as Claude Code's deny with "interrupt" does (closeRound in coder-agent.mjs), so
     // Stop then raced the turn's own end: on a busy machine it was gone before the press, or the press met a turn already
     // over and no "Stopped." came (deploy runs 49057077522 and 49069097859). Escape's own No is askcard's and dupesc-1125's.)
-    await p.click('.cd-permmodal [data-perm-choice=no]', { timeout: 10000 });
-    await p.waitForSelector(".cd-permmodal [data-perm-tell]", { timeout: 10000 });
-    await p.fill(".cd-permmodal [data-perm-tell]", "Leave the notes alone", { timeout: 10000 });
-    await p.press(".cd-permmodal [data-perm-tell]", "Enter", { timeout: 10000 });
-    await p.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 10000 });
+    await p.click('.cd-permin [data-perm-choice=no]', { timeout: 10000 });
+    await p.waitForSelector(".cd-permin [data-perm-tell]", { timeout: 10000 });
+    await p.fill(".cd-permin [data-perm-tell]", "Leave the notes alone", { timeout: 10000 });
+    await p.press(".cd-permin [data-perm-tell]", "Enter", { timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 10000 });
     // STOP.
     await p.click("#cdStop", { timeout: 10000 });
     await p.waitForFunction(() => !document.querySelector("#cdStop") && [...document.querySelectorAll(".cd-localnote, .cd-note, #gfApp *")].some((x) => x.children.length === 0 && x.textContent.trim() === "Stopped."), null, { timeout: 20000 });
     assert.deepEqual(await liveCards(p), NONE_LIVE, "no live card, no buttons, nothing waits");
-    assert.equal(await p.locator('.cd-permmodal, .cd-pl[data-perm="' + pid + '"]').count(), 0, "the window closed; nothing stays in the chat");
+    assert.equal(await p.locator('.cd-permin, .cd-pl[data-perm="' + pid + '"]').count(), 0, "the window closed; nothing stays in the chat");
     assert.equal(await p.evaluate(() => document.documentElement.classList.contains("cd-has-permmodal")), false);
     assert.equal(existsSync(join(c.proj, "notes.txt")), false, "nothing was written");
     await shot(p, "1b-after-stop");
@@ -352,13 +352,13 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
   // (The old card is not live while this turn runs: its buttons were back in the re-test.)
   assert.equal(await p.locator('[data-perm-pid="old1"]').count(), 0);
   // (The plan is a window over the app, so Stop cannot be pressed under it: the owner says No to the plan, then Stops.)
-  await p.click('.cd-permmodal [data-perm-choice=no]', { timeout: 10000 });
-  await p.waitForFunction(() => !document.querySelector(".cd-permmodal"), null, { timeout: 10000 });
+  await p.click('.cd-permin [data-perm-choice=no]', { timeout: 10000 });
+  await p.waitForFunction(() => !document.querySelector(".cd-permin"), null, { timeout: 10000 });
   await p.click("#cdStop", { timeout: 10000 });
   await p.waitForFunction(() => !document.querySelector("#cdStop"), null, { timeout: 15000 });
   assert.deepEqual(await liveCards(p), NONE_LIVE);
   assert.match(await p.textContent(".cd-qline"), /Stopped/, "the question card, one line (2026-12-11)");
-  assert.equal(await p.locator(".cd-plan, .cd-permmodal").count(), 0, "the plan's window closed and left nothing (2026-12-12)");
+  assert.equal(await p.locator(".cd-plan, .cd-permin").count(), 0, "the plan's window closed and left nothing (2026-12-12)");
   assert.equal(await p.locator(".cd-ask input:not([disabled])").count(), 0, "its choices cannot be changed");
   await shot(p, "1d-question-and-plan-stopped");
   assert.ok(await waitFor(() => saved.some((s) => s.chat === "local-shop1" && !s.partial)));
@@ -371,7 +371,7 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
   dead = true;
   await p.waitForFunction(() => !document.querySelector("#cdStop") && /Coder ran out of memory on this computer/.test(document.body.textContent), null, { timeout: 15000 });
   assert.deepEqual(await liveCards(p), NONE_LIVE);
-  assert.equal(await p.locator('.cd-pl[data-perm="b1"], .cd-permmodal').count(), 0, "the ask's window closed with the runner");
+  assert.equal(await p.locator('.cd-pl[data-perm="b1"], .cd-permin').count(), 0, "the ask's window closed with the runner");
   dead = false; R.held.delete("local-shop1");
   assert.ok(await waitFor(() => stops().includes("b1:stop")));
   // And the next turn, and coming back, leave them all closed.
@@ -380,7 +380,7 @@ test("RT1b a question and a plan left waiting by Stop: the question says Stopped
   await idle(p);
   await openChat(p, "local-blog1", "Wrote it."); await openChat(p, "local-shop1", "Third answer.");
   assert.deepEqual(await liveCards(p), NONE_LIVE);
-  assert.equal(await p.locator(".cd-pl, .cd-permmodal").count(), 0, "no ask comes back");
+  assert.equal(await p.locator(".cd-pl, .cd-permin").count(), 0, "no ask comes back");
   assert.deepEqual(errors, []);
 }));
 

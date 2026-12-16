@@ -23,7 +23,8 @@ test("LB12b-2 'unseen' refuses that one call with its own words and lets the hel
   assert.match(A.UNSEEN_DENIED, /could not be asked/);
   // A No with words is "said": the call is refused, the run goes on (not noEnd's "stopped: the owner said no").
   assert.match(agent, /a\.choice === "no" \? \(a\.comment \? "said" : "no"\)/);
-  assert.match(agent, /const saidReply = \(a\) => \(a && \(a\.denied \|\| a\.hookDenied \|\| a\.unseen\) \? a\.comment/);
+  // (And a.bySetting since 2026-12-15: a card answered No by a Permissions row set to Never while it waited, inlinecard-1215.)
+  assert.match(agent, /const saidReply = \(a\) => \(a && \(a\.denied \|\| a\.hookDenied \|\| a\.unseen \|\| a\.bySetting\) \? a\.comment/);
   assert.match(agent, /a && a\.unseen \? "Not run: the chat's turn had ended, so you could not be asked\."/);
 });
 test("LB12b-3 the panel drops an ended workflow's row; a Stop on one that ended clears it instead of erroring", () => {

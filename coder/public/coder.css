@@ -3432,20 +3432,14 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* The timer line's room, kept while no turn runs, so the chat's height never changes at a turn's end. */
 #gfApp .cd-nl-pendpicks { min-height: 28px; }
 
-/* ASKS AS A WINDOW IN THE MIDDLE (owner-approved 2026-12-12, mockup permmock/float): the same card, about 1.3 times its
-   size, centred over the whole app; the app behind is faded, blurred a little and cannot be clicked until it is answered. */
-#gfApp .cd-permmodal { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: rgba(250, 249, 247, .72); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); overflow: hidden; }
-/* (THE ASK BELONGS TO ITS CHAT, live test 2026-12-15: a waiting ask covered Settings, Permissions and blocked every click there.
-   While a page is open over the chat (Settings, Schedule, Plugins, Pages, Memory) the window is not shown; the chat keeps
-   waiting, its sidebar row says so, and the window is back when the chat is.) */
-#gfApp .cd-permmodal:where(#gfApp:has(.cd-page) *) { display: none !important; }
-#gfApp .cd-permmodal-box { width: 100%; max-width: 600px; max-height: calc((100vh - 32px) / 1.3); max-height: calc((100dvh - 32px) / 1.3); overflow: auto; zoom: 1.3; overscroll-behavior: contain; border-radius: 18px; }
-#gfApp .cd-permmodal-box > .cd-perm { margin: 0 !important; border: 1px solid #e2ded7 !important; border-radius: 18px !important; padding: 23px 26px !important; background: #fff !important; box-shadow: 0 10px 34px rgba(0, 0, 0, .13) !important; max-width: none !important; width: auto !important; }
-#gfApp .cd-permmodal-box > .cd-ask-wait { margin: 10px 4px 0; }
-@media (max-width: 640px) { #gfApp .cd-permmodal-box { zoom: 1; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); } #gfApp .cd-permmodal-box > .cd-perm { padding: 18px 18px !important; } }
+/* THE ASK WAITS IN ITS CHAT (2026-12-15, as the reference desktop app; a window over the whole app from 2026-12-12): the same
+   card at the bottom of its chat, just above the message box. Nothing covers the sidebar or the rest of the app, and nothing
+   is blurred: another chat, Settings and the other pages stay usable while it waits. A long card scrolls inside. */
+#gfApp .cd-permin { margin: 0 0 10px; max-height: 62vh; max-height: 62dvh; overflow: auto; overscroll-behavior: contain; border-radius: 18px; }
+#gfApp .cd-permin > .cd-perm { margin: 0 !important; border: 1px solid #e2ded7 !important; border-radius: 18px !important; padding: 20px 22px !important; background: #fff !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .09) !important; max-width: none !important; width: auto !important; }
+@media (max-width: 640px) { #gfApp .cd-permin { max-height: 55vh; max-height: 55dvh; } #gfApp .cd-permin > .cd-perm { padding: 16px 16px !important; } }
 @media (--gf-dark) {
-  #gfApp .cd-permmodal { background: rgba(38, 38, 36, .72); }
-  #gfApp .cd-permmodal-box > .cd-perm { background: #30302e !important; border-color: #4a4945 !important; box-shadow: 0 10px 34px rgba(0, 0, 0, .5) !important; }
+  #gfApp .cd-permin > .cd-perm { background: #30302e !important; border-color: #4a4945 !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .45) !important; }
 }
 /* CHAT AVATARS (owner-approved look, 2026-12-12): your round picture right of your message; Coder's round </_ logo once per
    turn on the left, the rest of the turn lined up after it. */

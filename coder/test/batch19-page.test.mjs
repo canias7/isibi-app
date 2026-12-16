@@ -50,7 +50,7 @@ async function openPage(browser, { running = false, archive = null } = {}) {
   return { page, st, errors };
 }
 
-test("B19 I37 a permission card that comes while the Rename box is being typed in takes the keyboard (its window, 2026-12-12) and keeps what was typed; with nothing typed in it does too", { skip: !chromium && "playwright not installed" }, async () => {
+test("B19 I37 a permission card that comes while the Rename box is being typed in does not take the keyboard from it (2026-12-15) and keeps what was typed; with nothing typed in it takes it", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     let { page, st, errors } = await openPage(browser, { running: true });
@@ -61,9 +61,9 @@ test("B19 I37 a permission card that comes while the Rename box is being typed i
     st.card = true;
     await page.waitForSelector(".cd-perm.is-live", { timeout: 10000 });
     await page.waitForTimeout(300);
-    // (2026-12-12, permmodal-1212: the ask is a window over the whole app, which cannot be used until it is answered, so it
-    // takes the keyboard; what was typed in the Rename box stays.)
-    assert.ok(await page.evaluate(() => !!(document.activeElement && document.activeElement.closest(".cd-permmodal"))));
+    // (2026-12-15, inlinecard-1215: the ask waits in the chat and no longer takes the keyboard from a box being typed in, as
+    // before the window of 2026-12-12; what was typed in the Rename box stays, with its cursor.)
+    assert.ok(await page.evaluate(() => !!(document.activeElement && document.activeElement.id === "cdTitleIn" && document.activeElement.value === "New name ")));
     await page.waitForTimeout(2000); // (redraws while Coder works)
     assert.deepEqual(st.answers, []);
     assert.deepEqual(errors, []);

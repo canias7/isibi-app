@@ -765,6 +765,15 @@
     killAskedAt = Date.now();
     keyHint('Press Ctrl+X Ctrl+K again to stop ' + hs + 'Coder\u2019s replies to page comments in this chat.');
   });
+  // CMD+, OR CTRL+, OPENS SETTINGS (2026-12-15, the reference desktop app's key for its settings), also while a card waits in a
+  // chat: the card stays there. In a split view pane, the main window opens them.
+  document.addEventListener('keydown', (e) => {
+    if (GLOOPY || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat || e.key !== ',') return;
+    e.preventDefault();
+    let w = window;
+    try { if (PANE && window.parent && window.parent !== window && window.parent.location.origin === location.origin) w = window.parent; } catch (er) { w = window; }
+    w.dispatchEvent(new w.CustomEvent('gf:route', { detail: 'settings' }));
+  });
   // (Ctrl+T hides or shows the task list, as the reference app's does. Batch 8 T5.)
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 't' || e.key === 'T') && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && todoToggle()) e.preventDefault(); });
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
@@ -5140,6 +5149,7 @@
       (open ? '<div class="cd-sf-box">' + steps.map(([e, i]) => stepFoldRow(e, results[e.id], isBad(e, i), k + ':' + String(e.id || i))).join('') + '</div>' : '') + '</div>';
   }
   function stepsHTML() {
+    S.permInline = [];
     const out = [];
     const results = {};
     for (const e of S.events) if (e.type === 'result' && e.id) results[e.id] = e;
@@ -10042,9 +10052,11 @@
     // (NO "From helper" LABEL, owner-approved 2026-12-11, mockup 38: the card stands indented under its helper's line instead.)
     return h;
   }
-  // ASKS AS A WINDOW IN THE MIDDLE (owner-approved 2026-12-12): the same card, shown centred over the whole app, which is faded
-  // and blurred behind it and cannot be used until it is answered. Nothing of the ask stays in the chat: once answered (or
-  // sent) it goes, and the tool shows as its normal step. One ask at a time (permModalSettle). Gloopy keeps its cards.
+  // THE ASK WAITS IN ITS CHAT (2026-12-15, as the reference desktop app; it was a window over the whole app from 2026-12-12):
+  // the same card, at the bottom of its chat just above the message box, with nothing over the sidebar or the rest of the app.
+  // Another chat, Settings, Pages, Schedule, Plugins and Memory stay usable while it waits; the chat stays paused, its row
+  // shows "Waiting for you", and the card is there when the chat is shown again. Nothing of the ask stays once it is
+  // answered (or sent): the tool shows as its normal step. One ask at a time (permInlineHTML). Gloopy keeps its cards.
   function permHTML(e) {
     const h = permCardHTML(e);
     if (GLOOPY || !h) return h;
@@ -10057,7 +10069,10 @@
     if (permNoTrace(e) && /^<div class="cd-perm[^"]*\bis-done\b/.test(h)) return rejLineHTML(e, ownNo(e));
     if (!/^<div class="cd-perm[^"]*\bis-live\b/.test(h)) return '';
     if (e && e.pid && S.permSent && S.permSent[e.pid]) return '';
-    return '<div class="cd-permmodal" data-permmodal="' + esc(e.pid || '') + '"><div class="cd-permmodal-box" role="dialog" aria-modal="true" aria-label="Coder needs your approval">' + h + '</div></div>';
+    // (Drawn by composerHTML just above the message box, not here among the steps: stepsHTML collects it in S.permInline.)
+    if (!S.permInline) S.permInline = [];
+    if (!S.permInline.some((x) => x.pid === e.pid)) S.permInline.push({ pid: e.pid, html: '<div class="cd-permin" data-permin="' + esc(e.pid || '') + '" role="group" aria-label="Coder needs your approval">' + h + '</div>' });
+    return '';
   }
   /** Whether an ask was answered No by the person and nothing else in the chat shows it: its tool has no step of its own. */
   // (2026-12-14: also when the turn went on after the No, so every refused thing stays in the chat, marked. A site the
@@ -10079,6 +10094,8 @@
     return a && a.choice === 'no' && a.hook !== true ? a : null;
   }
   const REJ_FILE = /^(write|edit|notebook_edit)$/;
+  /** The chat's line for a card answered No because its row was set to Never meanwhile (coder-perms.mjs settingNeverLine). */
+  const settingNeverLine = (name) => 'Stopped: ' + String(name || 'This tool') + ' is now set to Never in Permissions.';
   /** A step that did not run because you said No to it: `{ card, ans }` (both null in a record that kept only the words). */
   function rejectedStep(e, r) {
     if (GLOOPY || !e || !e.id || !r || r.ran !== false || r.denied === true || r.hookDenied === true || !/^Not run: you said no/i.test(String(r.output || ''))) return null;
@@ -10103,7 +10120,9 @@
   function rejLineHTML(e, ans) {
     const L = permLine(e), file = REJ_FILE.test(String(e.tool || ''));
     const name = e.tool === 'plan' ? 'Plan' : file ? L.verb + (L.obj ? ' ' + L.obj : '') : L.obj || L.verb;
-    return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + rejMark(file || e.tool === 'plan', ans && ans.comment) + '</div></div>';
+    // (Refused because its row was set to Never on the Permissions page while it waited: that, in place of "rejected". 2026-12-15.)
+    const mark = ans && typeof ans.setting === 'string' && ans.setting ? '<span class="cd-st cd-st-rej"><i aria-hidden="true">·</i>Not run</span><small class="cd-st-why">' + esc(settingNeverLine(ans.setting)) + '</small>' : rejMark(file || e.tool === 'plan', ans && ans.comment);
+    return '<div class="cd-cmd is-bad is-rej cd-rejline" data-perm="' + esc(e.pid) + '"><div class="cd-cmd-row"><span class="cd-rejline-ic">' + (e.tool === 'plan' ? ICON.plan : L.icon) + '</span><span class="cd-cmd-verb">' + esc(name) + '</span>' + mark + '</div></div>';
   }
   /** A plan you did not approve: one grey line, "Plan · Rejected" with your words (the plan's ask leaves nothing else in the chat). */
   function planRejHTML(e) {
@@ -10127,26 +10146,15 @@
     const hint = !evs.slice(i + 1).some((x) => x && x.type === 'user');
     return '<div class="cd-intr" data-intr="1"><span class="cd-intr-w">Interrupted</span>' + (hint ? '<span class="cd-intr-dot" aria-hidden="true"> · </span><button type="button" class="cd-intr-hint" data-intr-focus="1">What should Coder do instead?</button>' : '') + '</div>';
   }
-  /** After a draw: only the first waiting ask is shown (it stays where it was drawn, so a redraw keeps it); others wait. */
-  function permModalSettle(root) {
-    const all = [...root.querySelectorAll('.cd-permmodal')];
-    all.slice(1).forEach((m) => m.remove());
-    const m = all[0];
-    document.documentElement.classList.toggle('cd-has-permmodal', !!m);
-    if (!m) return null;
-    if (!S.permTrap) {
-      S.permTrap = true;
-      // (Nothing behind the window takes the focus or a key while it is up: the focus goes back to the ask.)
-      document.addEventListener('focusin', (ev) => {
-        const w = S.root && S.root.querySelector('.cd-permmodal');
-        // (Not while a page covers the chat and the window is not shown: Settings and the other pages take their own keys.)
-        if (!w || !w.isConnected || !w.getClientRects().length || w.contains(ev.target)) return;
-        const c = w.querySelector('.cd-perm.is-live');
-        if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ }
-      }, true);
-    }
-    return m;
+  /** The waiting ask, drawn just above the chat's message box (as the reference desktop app's prompt, where the box is): only
+   *  the first one stepsHTML collected; the others wait their turn. No focus trap and no cover: the rest of the app takes
+   *  clicks and keys while it waits. In the markup itself (not moved after a draw), so the redraws keep its node and focus. */
+  function permInlineHTML() {
+    if (GLOOPY || !Array.isArray(S.permInline) || !S.permInline.length) return '';
+    return S.permInline[0].html;
   }
+  /** Whether a page (Settings, Pages, Schedule, Plugins, Memory) is open over the chat: its waiting card takes no keys then. */
+  const pageOverChat = () => !!document.querySelector('.cd-page');
   function permCardHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
     const ans = lateAns || (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
@@ -10657,7 +10665,12 @@
       busy = id; err = ''; paint();
       const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value, list }) });
       busy = '';
-      if (x.status === 200 && x.data && x.data.choices) { choices = x.data.choices; flash(what); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
+      if (x.status === 200 && x.data && x.data.choices) {
+        choices = x.data.choices; flash(what);
+        // (A card waiting in a chat for this row: Never answers it No; Always allow leaves it for your click. permChoiceChanged.)
+        const row = [...rows, ...cmds, ...folders, ...specials].find((t) => t.id === id);
+        if (row) permChoiceChanged(row, value, list, cmds).catch(() => null);
+      } else err = (x.data && x.data.error) || 'That choice could not be saved.';
       paint();
     };
     const savePref = async (k, v, what, busyKey) => {
@@ -10861,6 +10874,86 @@
     if (GLOOPY || !S.project || !Array.isArray(S.events)) return null;
     return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) || null;
   }
+  // A PERMISSIONS CHOICE CHANGED WHILE A CARD WAITS (2026-12-15). The reference app's docs say a rule change applies from the
+  // next tool call in the same turn, and say nothing of a prompt already showing. Coder's safe rule:
+  //  - the waiting card's own row set to Never: the card is answered No for the person, the chat says "Stopped: <row> is now
+  //    set to Never in Permissions." and Coder is told the call was refused by that setting (the turn goes on, as after a
+  //    deny rule);
+  //  - set to Always allow: nothing is answered; the card waits for the person's click, which is the approval;
+  //  - any row that does not match the waiting card: no effect on it.
+  // In every case the chats running on this computer get the account's choices as they are now, for their next step
+  // (permRulesNow). A row of the list not used by the chat's mode (the Auto list for a chat in Manual) leaves its card alone.
+  const permNorm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  /** Whether a written command rule's pattern (git push *) fits one part of a command. */
+  function permStarFits(pat, part, shell) {
+    const fold = shell === 'PowerShell' ? 'i' : '';
+    const p = String(pat || '').trim(), t = String(part || '').trim();
+    if (!p) return false;
+    if (/ \*$/.test(p) && (fold ? t.toLowerCase() === p.slice(0, -2).toLowerCase() : t === p.slice(0, -2))) return true;
+    try { return new RegExp('^' + p.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', fold).test(t); } catch (er) { return false; }
+  }
+  function permRuleFits(rule, part, shell) {
+    const m = /^(Bash|PowerShell)\((.*)\)$/.exec(String(rule || '').trim());
+    return !!m && m[1] === shell && permStarFits(m[2], part, shell);
+  }
+  /** Whether a row of the Permissions page decides the waiting card `card`. `cmds`: every command row, for Any other command. */
+  function permRowFitsCard(row, card, cmds) {
+    if (!row || !card || !card.tool || card.tool === 'plan' || row.special || row.folder || row.fixed) return false;
+    if (/^cmd:/.test(String(row.id || ''))) {
+      const shell = row.shell === 'PowerShell' ? 'PowerShell' : 'Bash';
+      if (card.tool !== shell.toLowerCase()) return false;
+      const text = Array.isArray(card.lines) ? card.lines.filter((l) => typeof l === 'string').join('\n') : String(card.command || '');
+      const parts = text.split(/\n|&&|\|\||;|\|/).map((x) => x.trim()).filter(Boolean);
+      const hits = (r, part) => (Array.isArray(r.rules) ? r.rules : []).some((x) => permRuleFits(x, part, shell));
+      if (row.other) return parts.some((part) => !(cmds || []).some((r) => r && r.shell === row.shell && !r.other && !r.fixed && hits(r, part)));
+      return parts.some((part) => hits(row, part));
+    }
+    const n = permNorm(card.tool);
+    if (!n || n === 'bash' || n === 'powershell') return false;
+    return permNorm(String(row.id || '').replace(/^github:/, '')) === n || (Array.isArray(row.rules) ? row.rules : []).some((r) => permNorm(String(r).replace(/\(.*$/, '')) === n);
+  }
+  /** The cards waiting in the chats running on this computer: [{ id, run, card }]. */
+  function permCardsWaiting() {
+    const out = [];
+    if (GLOOPY || typeof LT === 'undefined') return out;
+    for (const [id, run] of LT) {
+      if (!run || !run.asking || !Array.isArray(run.evs)) continue;
+      const done = new Set(run.evs.filter((x) => x && x.type === 'permanswer').map((x) => x.pid));
+      const card = [...run.evs].reverse().find((x) => x && x.type === 'permission' && x.pid && x.tool !== 'plan' && !done.has(x.pid) && !(S.permSent && S.permSent[x.pid]));
+      if (card) out.push({ id, run, card });
+    }
+    return out;
+  }
+  /** The account's Permissions choices, as they are now, sent to each chat running on this computer for its next step. */
+  async function permRulesNow() {
+    if (GLOOPY || !DESKTOP_LOCAL || typeof LT === 'undefined') return;
+    for (const [id, run] of [...LT]) {
+      if (!run || !run.p) continue;
+      try {
+        const r = await localSetup(id);
+        if (!r || r.status !== 200 || !r.data) continue;
+        const now = ltBody(run.p, r.data);
+        await ltCall(id, 'POST', '/rules', { rules: { ...(now.rules || {}), toolsPage: r.data.toolsPage || null } }).catch(() => null);
+      } catch (er) { /* the next turn has them anyway */ }
+    }
+  }
+  /** A row of the Permissions page was set to `value` in `list` (manual or auto): what happens to the cards waiting now. */
+  async function permChoiceChanged(row, value, list, cmds) {
+    if (GLOOPY || !row) return [];
+    const stopped = [];
+    if (value === 'deny') {
+      for (const w of permCardsWaiting()) {
+        const mode = S.project && S.project.id === w.id ? chatMode() : String((w.run.p && w.run.p.mode) || 'default');
+        const gh = /^github:/.test(String(row.id || ''));
+        if (!gh && (mode === 'auto' ? 'auto' : 'manual') !== list) continue;
+        if (!permRowFitsCard(row, w.card, cmds)) continue;
+        const r = await ltCall(w.id, 'POST', '/answer', { pid: w.card.pid, choice: 'no', setting: String(row.name || row.id || '').slice(0, 80) }).catch(() => null);
+        if (r && r.body && r.body.ok) { S.permSent = { ...(S.permSent || {}), [w.card.pid]: 'no' }; stopped.push(w.card.pid); }
+      }
+    }
+    await permRulesNow();
+    return stopped;
+  }
   /** The newest waiting approval line on the page, or null. */
   function liveCardEl() {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return null;
@@ -10912,6 +11005,8 @@
     }
     const card = liveCardEl();
     if (!card) return;
+    // (Not while a page is open over the chat, Settings and the others: the card waits there and their keys are theirs.)
+    if (pageOverChat()) return;
     const a = document.activeElement, t = e.target;
     if (t && t.closest && t.closest('.cd-perm')) return;
     if (document.querySelector('.cd-sure, #cdPageView') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu) return;
@@ -11203,12 +11298,12 @@
   }
   function composerHTML() {
     // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
-    if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
+    if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap">' + permInlineHTML() + '<p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
-      turnLineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
+      turnLineHTML() + permInlineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
         '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
@@ -16600,6 +16695,8 @@
     on('[data-plan-text]', 'input', (e) => { S.planEdits = { ...(S.planEdits || {}), [e.currentTarget.dataset.planText]: e.currentTarget.value }; });
     on('.cd-perm.is-live', 'keydown', (e) => {
       if (e.target.matches && e.target.matches('input, textarea')) return;
+      // (A card left focused when a page opened over the chat, by Ctrl+, or a click: its keys wait until the chat is back.)
+      if (pageOverChat()) return;
       const opts = e.currentTarget.querySelectorAll('[data-perm-choice]');
       const k = Number(e.key);
       if (k >= 1 && k <= opts.length && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }
@@ -16615,11 +16712,10 @@
     on('[data-perm-open]', 'click', (e) => { const pid = e.currentTarget.dataset.permOpen; S.permOpen = { ...(S.permOpen || {}), [pid]: e.currentTarget.getAttribute('aria-expanded') !== 'true' }; draw(); const c = S.root.querySelector('.cd-pl[data-perm="' + CSS.escape(pid) + '"]'); if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } });
     // (The No's field on a file edit's card keeps the focus through redraws while it is open.)
     { const tf = root.querySelector('[data-perm-tell]'), ae = document.activeElement; if (tf && (!ae || ae === document.body || (ae.closest && ae.closest('.cd-perm')))) try { tf.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } }
-    // A card that just came: in front, unless the owner is typing a message.
-    const permWin = GLOOPY ? null : permModalSettle(root);
+    // A card that just came: in front, unless the owner is typing a message or a page is open over the chat (then it waits
+    // there without taking the focus or the keys: Settings and the others keep theirs).
     const liveCard = root.querySelector('.cd-perm.is-live');
-    if (permWin && liveCard && !liveCard.contains(document.activeElement)) { S.permFocus = liveCard.dataset.perm; try { (liveCard.querySelector('[data-perm-tell]') || liveCard).focus({ preventScroll: true }); } catch (e) { /* older browsers */ } }
-    else if (liveCard && S.permFocus !== liveCard.dataset.perm) {
+    if (liveCard && S.permFocus !== liveCard.dataset.perm && !pageOverChat()) {
       S.permFocus = liveCard.dataset.perm;
       const box = root.querySelector('#cdIn');
       if ((!box || !box.value) && !S.typingAt && !typingNow()) { try { liveCard.focus({ preventScroll: true }); } catch (e) { /* older browsers */ } }

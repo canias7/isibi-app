@@ -1180,7 +1180,9 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   const S = { events: [], running: true };
   const card = { type: "permission", pid: "p1", tool: "plan", plan: "# Fix the cart\n\n## Context\nUse `cartTotal()`.\n" };
   S.events = [card];
-  const h = make(false)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);
+  // (A live card is drawn above the message box since 2026-12-15, inlinecard-1215: permHTML leaves it in S.permInline.)
+  const h0 = make(false)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);
+  const h = h0 || (S.permInline || []).map((x) => x.html).join("");
   assert.match(h, /<b>Coder's plan<\/b>/);
   assert.match(h, /<p class="cd-perm-q">Would you like to proceed\?<\/p>/);
   // (Since 2026-12-08, the reference app's three choices in its own words: test/exitplan-1208.test.mjs.)
