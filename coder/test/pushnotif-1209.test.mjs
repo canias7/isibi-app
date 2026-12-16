@@ -88,7 +88,7 @@ test("PN4 the page: the verdict's order, and each notify answered to the runner,
   assert.equal(notifyVerdict({ ...ok, permission: "default" }), "no_transport");
   assert.equal(notifyVerdict({ ...ok, desktop: false }), "no_transport");
   assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'notify' && e\.nid\) ltNotifyAck\(run, e\);/);
-  assert.match(PAGE, /for \(const e of fresh\) if \(!\(e && e\.type === 'notify' && e\.nid\)\) stepNotify\(e, run\.id, name, info\);/);
+  assert.match(PAGE, /for \(const e of fresh\) if \(!\(e && e\.type === 'notify' && e\.nid\)(?: && !\(run\.quietBefore [^\n]*?\))?\) stepNotify\(e, run\.id, name, info\);/);
   assert.match(PAGE, /ltCall\(run\.id, 'POST', '\/answer', \{ pid: e\.nid, choice: 'notified', localSent: !!shown, \.\.\.\(shown \? \{\} : \{ disabledReason: why \|\| 'no_transport' \}\) \}\)/);
   assert.match(PAGE, /return true;\n    \} catch \(e\) \{ return false; \}/, "showLocal says whether it showed");
 });

@@ -13340,14 +13340,16 @@
     if (GLOOPY || PANE || !DESKTOP_LOCAL || S.ltReattaching) return;
     S.ltReattaching = true;
     try {
-      if (!(S.local && S.local.info)) await loadLocal();
-      const cid = S.local && S.local.info && S.local.info.computerId;
+      // (Which computer this is, asked of the app itself: loadLocal is the chat's to call, and drawing from here while a chat
+      // opens disturbed it.)
+      const info = S.local && S.local.info ? S.local.info : await DESKTOP_LOCAL.info().catch(() => null);
+      const cid = info && info.computerId;
       if (!cid) return;
       const ids = (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived && x.computerId === cid).map((x) => x.id).slice(0, 50);
-      await Promise.all(ids.map((id) => ltReattach(id).catch(() => {})));
+      await Promise.all(ids.map((id) => ltReattach(id, cid).catch(() => {})));
     } finally { S.ltReattaching = false; }
   }
-  async function ltReattach(id) {
+  async function ltReattach(id, cid) {
     // (Left to whoever already follows it: the chat on screen (localAttach), a turn followed, being sent, ending or started.)
     const taken = () => ltOn(id) || LT.has(id) || LT_SENDING.has(id) || LT_ENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id));
     if (taken()) return;
@@ -13356,7 +13358,7 @@
     if (!st || st.running !== true || !(Number(st.started) > 0) || taken()) return;
     const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null);
     const p = g && g.status === 200 && g.data ? g.data.project : null;
-    if (!p || p.where !== 'local' || !localHere(p) || taken()) return;
+    if (!p || p.where !== 'local' || p.computerId !== cid || taken()) return;
     const keys = new Set(uniqEvents(g.data.events || []).map(evKey).filter(Boolean));
     const run = ltStart(p, '', { keys, msgs: Array.isArray(g.data.messages) ? g.data.messages : [] });
     run.quietBefore = Date.now(); run.asking = !!st.asking;
