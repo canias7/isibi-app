@@ -1,5 +1,5 @@
 /* Plugins and skills on Coder's page (2026-11-23; coder-plugins.js): the chat's cards under #gfApp, the sidebar's panels (.cpx-modal, on the page's body). */
-#gfApp .cpx-card { margin: 8px 0; padding: 4px 0; max-width: 560px; }
+#gfApp .cpx-card { margin: 8px 0; padding: 4px 0; max-width: none; }
 /* (FLOATING IN THE CHAT, owner 2026-12-16: no box, so its lines start where Coder's words do.) */
 #gfApp .cpx-card .cpx-head, #gfApp .cpx-card .cpx-why, #gfApp .cpx-card .cpx-row, #gfApp .cpx-card .cpx-note { padding-left: 0; padding-right: 0; }
 #gfApp .cpx-card .cpx-show, #gfApp .cpx-card .cpx-url { padding-left: 44px; padding-right: 0; }

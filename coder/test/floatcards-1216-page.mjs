@@ -172,9 +172,9 @@ export async function play(p, name, sel) {
 
 /** Every box drawn in the chat (the steps and the ask above the message box): an element with a background of its own or a
  *  border round it, other than the controls, code and diffs, pictures and the person's own message. */
-export function boxesInChat(p) {
-  return p.evaluate(() => {
-    const SKIP = "button, input, textarea, select, pre, code, kbd, img, iframe, svg, a, label, .cd-user, .cd-umsg, .cd-bubble, [class*='-pre'], [class*='diff'], [class*='-dl'], .cd-out, .cd-hl-ran, .cd-hl-ran-c, .cd-hl-ran-o";
+export function boxesInChat(p, keep = "") {
+  return p.evaluate((keep) => {
+    const SKIP = "button, input, textarea, select, pre, code, kbd, img, iframe, svg, a, label, .cd-user, .cd-umsg, .cd-bubble, [class*='-pre'], [class*='diff'], [class*='-dl'], .cd-out, .cd-hl-ran, .cd-hl-ran-c, .cd-hl-ran-o" + (keep ? ", " + keep : "");
     const roots = [...document.querySelectorAll("#cdLog, .cd-permin")];
     const out = [];
     const opaque = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return false; const v = m[1].split(",").map(Number); return v.length < 4 || v[3] > 0.05; };
@@ -187,5 +187,40 @@ export function boxesInChat(p) {
       if (sides.length >= 3 || bg || (s.boxShadow && s.boxShadow !== "none")) out.push({ cls: String(el.className || el.tagName), bg, sides: sides.length, shadow: s.boxShadow !== "none", radius: s.borderTopLeftRadius, w: Math.round(b.width), h: Math.round(b.height) });
     }
     return out;
-  });
+  }, keep);
+}
+
+/** Where the floating items start and end (owner 2026-12-16, "make sure it's parallel"): Coder's words' left x (the turn's
+ *  column past the logo), the chat's right x, then for each floating item in the turn and the floating ask above the box its
+ *  left x, and for each row of controls wholly on an item's right half the right x of its last one. Boxed cards (`boxed`) are left out. */
+export function edgesInChat(p, boxed) {
+  return p.evaluate((boxed) => {
+    const th = [...document.querySelectorAll("#cdLog .cd-thread.cd-av-on")].pop();
+    const tr = th.getBoundingClientRect(), cs = getComputedStyle(th);
+    const text = tr.left + parseFloat(cs.paddingLeft), right = tr.right - parseFloat(cs.paddingRight);
+    const ai = th.querySelector(":scope > .cd-ai");
+    const items = [], rights = [];
+    const look = (el, name, left) => {
+      items.push({ name, left });
+      const r = el.getBoundingClientRect(), mid = r.left + r.width / 2, rows = new Map();
+      for (const b of el.querySelectorAll("button")) {
+        const br = b.getBoundingClientRect();
+        if (!br.width || b.closest(".cd-hl-kids")) continue;
+        const o = rows.get(b.parentElement) || { l: Infinity, r: 0 };
+        rows.set(b.parentElement, { l: Math.min(o.l, br.left), r: Math.max(o.r, br.right) });
+      }
+      // (A row of controls on the right: all of it past the item's middle. A row that starts at the left is not one.)
+      for (const [row, x] of rows) if (x.l > mid) rights.push({ name: name + " " + String(row.className || row.tagName), right: x.r });
+    };
+    for (const el of th.children) {
+      if (el.matches(".cd-user, .cd-aav, .cd-meta, .cd-hl-kids, " + boxed) || !el.offsetWidth) continue;
+      look(el, String(el.className), el.getBoundingClientRect().left);
+    }
+    for (const el of document.querySelectorAll(".cd-permin > .cd-perm, .cd-watchroom")) {
+      if (el.matches(boxed)) continue;
+      const lefts = [...el.querySelectorAll("*")].map((x) => x.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => r.left);
+      look(el, "above the box " + String(el.className), Math.min(...lefts));
+    }
+    return { text, right, ai: ai ? ai.getBoundingClientRect().left : null, items, rights };
+  }, boxed);
 }

@@ -29,6 +29,9 @@ deleted (the old file is in git history).
   border, no box, lined up with Coder's text. Buttons stay buttons. Kept as they are: the person's own message bubble
   (owner: "leave it like it is"), the message box, code blocks and file changes (they need a background to read),
   and menus or windows that open over the page. Only the owner can make an exception.
+  Exceptions the owner made (2026-12-16, "leave it with the card and also for the plan too"): the key card and its family
+  (change a file, run a command, Gloopy's paused cards) and the plan card keep their card. What floats starts at the x of
+  Coder's words, and controls on its right end on the chat's right edge ("make sure it's parallel").
 - Never write GitHub's skip-CI marker anywhere.
 - Every change ships with tests, an owner-notes entry and a push.
 - **Test everything in the browser (2026-11-08, "we need to test everything in

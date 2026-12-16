@@ -1198,12 +1198,14 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   const g = make(true)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);
   assert.match(g, /<span>Yes, auto-accept edits<\/span>/, "Gloopy's three keep their words");
   const css = read("public/coder.css");
-  const planCss = css.split("\n").filter((l) => /cd-plan/.test(l)).join("\n");
+  // (The ask waiting above the message box, .cd-permin, overrides with !important on purpose since 2026-12-15; the plan's own
+  // card there keeps its box over that, floatcards-1216.)
+  const planCss = css.split("\n").filter((l) => /cd-plan/.test(l) && !/cd-permin/.test(l)).join("\n");
   assert.ok(!/(^|[\s;{])content:|!important/.test(planCss), "no CSS-drawn text, no !important");
-  // (No lines inside the plan since 2026-12-16, floatcards-1216: it floats in the chat.)
-  assert.doesNotMatch(css, /\.cd-plan-body h4:first-child \{[^}]*border-bottom: 1px solid/);
+  // (The plan keeps its card and its lines, owner 2026-12-16: "also for the plan too".)
+  assert.match(css, /\.cd-plan-body h4:first-child \{[^}]*border-bottom: 1px solid/);
   assert.match(css, /\.cd-plan \.cd-perm-opts \{ flex-direction: row;/);
-  assert.doesNotMatch(css, /\.cd-plan \.cd-perm-q \{[^}]*border-top: 1px solid/);
+  assert.match(css, /\.cd-plan \.cd-perm-q \{[^}]*border-top: 1px solid/);
 });
 
 test("Coder has only Auto and Plan (2026-11-29): an approved plan says Auto, the connector and /permissions text name no Accept edits; Gloopy keeps its wording", () => {

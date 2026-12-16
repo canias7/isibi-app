@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: The key card and the plan keep their card; floating items line up
+
+You looked at the after screenshots and said "for 6, leave it with the card and also for the plan too ... make sure that if
+there's no card the start of it aligns, make sure it's parallel".
+
+- **Back in their card, as before (light and dark):** the key card and its family ("Allow Coder to change this file",
+  "Allow Coder to run this command?" and Gloopy's paused cards, centred with the lock on top), and the plan card, both in
+  the chat and waiting above the message box, with its line under the title and above "Would you like to proceed?".
+- **Lined up:** everything else that floats starts at the same left edge as Coder's words (next to its logo), and the
+  controls on the right of an item end on one right edge, the chat's. Before, the permission ask above the box started at
+  the box's edge (470 px in a 1400 px window) while Coder's words start at 512; now it starts at 512. Before, the right-side
+  controls ended at different places: the question's Skip and Submit at 992, the file card's Download at 972, the suggested
+  plugin's Add and Not now at 1072, a connector's question at 1072, while the page card's buttons ended at 1230. Now all of
+  them end at 1230. The "this chat watches 25 pages" question above the box moved in to 512 too.
+- Nothing else went back to a box; buttons stay buttons.
+- Screenshots: `docs/screens/float-1216-*-after2.png`. Test: `coder/test/floatcards-1216.test.mjs` (FC5 the kept cards,
+  FC6 the left and right edges measured in the page, light and dark).
+
 ## 2026-12-16: Every card in the chat floats, no white boxes
 
 You said "NO WHITE CARDS IN SCREEN FOR EVERYTHING, FLOATING, LIKE WHAT WE JUST DID, NOT ONLY FOR CONNECTORS". Every card
