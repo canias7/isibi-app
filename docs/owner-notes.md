@@ -9,6 +9,34 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: The sandbox, matched to the reference app
+
+You asked for the sandbox (`/sandbox`, off by default) to work exactly like the reference app's. I read its sandbox pages,
+the sandbox settings and every sandbox line in its changelog, and compared them with Coder. Most of it already matched.
+Four things didn't, and are fixed on the branch `helper-sandboxmatch-1216` (not merged, not deployed):
+
+- **Changing files outside this chat's folders, for a command inside the sandbox.** Since yesterday this check was skipped
+  for every command that runs inside the sandbox. The reference app checks permissions first and the sandbox second, so
+  its sandbox only replaces the question when you picked "run sandboxed commands without asking". Now: in "ask as usual"
+  mode the outside write asks as it does with the sandbox off (in Auto too, where before it went straight to the safety
+  checker and ran). With "run without asking" in Manual, it runs with no card and the sandbox stops the write, as before.
+  In Plan and Auto, "run without asking" approves nothing, so it asks. Never refuses in every case. Writing to a folder
+  the sandbox itself allows (its temp folder, folders you added, `allowWrite`) no longer counts as outside.
+- **"Run outside the sandbox" in Auto.** It always showed a card unless a rule allowed the command. In the reference app,
+  Auto lets its safety checker decide, and bypass runs it. Now Coder does the same: in Auto the checker decides (it is
+  told the command will run outside the sandbox); in bypass it runs; in Manual and Plan the card shows as before. If you
+  turned on "block reads outside the folders", it asks in every mode, as there.
+- **Sandbox switched on but it can't start** (for example bubblewrap missing on Linux). Commands just ran without it. The
+  reference app now refuses the next command once and says the sandbox is off for the session; the ones after run
+  without it. Coder does the same now. Not on Windows, where the sandbox never runs. With "require the sandbox" on, every
+  command is still refused, as before.
+- **npm's log folder** (`~/.npm/_logs`) is now one of the places a sandboxed command may write, as in the reference app's
+  defaults, so an npm error log no longer fails inside the sandbox.
+- **Left as they are (your earlier decisions):** the "Allow this site?" card shows in every mode (the reference app lets
+  bypass through, and in Auto it lets the checker review the sites a command names); the two cards have Allow and Deny only.
+- Tests: `coder/test/sandboxmatch-1216.test.mjs` (10); one older test (SF2c) updated for the refusal when the sandbox can't
+  start. `coder/README.md`'s "The sandbox" says the same.
+
 ## 2026-12-15: Three permission fixes from testing the desktop app
 
 (Deploy fix, same day: two older tests stopped the deploy. A card with no file path, only the runner's own question, now

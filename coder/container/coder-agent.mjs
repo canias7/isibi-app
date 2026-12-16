@@ -82,7 +82,7 @@ import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, 
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
-import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
+import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
 import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
@@ -7906,10 +7906,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // dangerouslyDisableSandbox (Bash only), unless the owner turned that off. The page marks a command that runs outside.
         const wantsOutside = !c.ps && !c.monitor && (c.args.dangerouslyDisableSandbox === true || c.args.dangerouslyDisableSandbox === "true");
         const sbx = isLocal && !github && typeof deps.sandboxPlan === "function" ? await Promise.resolve().then(() => deps.sandboxPlan(command, { ps: !!c.ps, outside: wantsOutside })).catch(() => null) : null;
+        // (The folders besides the working ones that the sandbox lets a command inside it write to, its temp folder, the added
+        // folders and filesystem.allowWrite: no write "outside" for such a command, in the permission check and in the special
+        // row below. Claude Code's changelog: "output redirections to allowlisted directories (like /tmp/claude/) prompting
+        // unnecessarily" was fixed. 2026-12-16.)
+        const sbxWritable = sbx && sbx.on && sbx.sandboxed === true && Array.isArray(sbx.writable) ? sbx.writable.filter((p) => typeof p === "string" && p.startsWith("/")) : [];
         emit({ type: "bash", id: c.id, command: scrub(command).slice(0, 2000), ...(c.ps ? { shell: "powershell" } : {}), ...(desc ? { desc } : {}), ...(inBg ? {} : { timeoutS: commandTimeoutS(c.args, timeouts) }), ...(noBg === true ? { noBg: true } : {}), ...(c.monitor ? { monitor: true } : {}), ...(sbx && sbx.on ? { sandboxed: !!sbx.sandboxed, outside: sbx.outside || "" } : {}) });
         const refuse = (m) => { emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); };
         const why = cmdProblem(command, { powershell: !!c.ps });
         if (why) { refuse(why); continue; }
+        // THE SANDBOX IS ON BUT CANNOT START (2026-12-16; Claude Code's changelog: "the next sandboxed Bash command is refused
+        // and says that the sandbox is off for the session", unless failIfUnavailable, which refuses every one): the first such
+        // Bash command of the chat is not run, and Coder is told why; the ones after it run without the sandbox, as before.
+        // Not on Windows, where the sandbox never runs (Claude Code: "On Windows, run Claude Code in WSL2 to use it"), not a
+        // retry outside it, and not an excluded command (sbx.why "excluded"); once said, it is found in the conversation.
+        if (sbx && sbx.on && sbx.why === "unavailable" && !sbx.required && !sbx.unsupported && !wantsOutside && !c.ps && !c.monitor && !convo.some((m) => m && m.role === "tool" && typeof m.content === "string" && m.content.startsWith(SANDBOX_OFF_MARK))) { refuse(sandboxOffTold(sbx.detail)); continue; }
         // NOT WITHOUT THE ADMIN SANDBOX (fix 7; deps.boxDown: why it could not start on a machine made for one).
         if (typeof deps.boxDown === "string" && deps.boxDown) { refuse(boxDownTold(deps.boxDown)); continue; }
         // A FOREGROUND sleep OF 25 SECONDS OR MORE (Claude Code 2.1.319, tried: "Blocked: standalone sleep 30. …").
@@ -7978,7 +7989,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Monitor rule as written: namedForMonitor. Claude Code's own ask for the command, without auto mode, is its cloud's
         // "default", Accept edits with such commands asked about (decideIn("acceptEdits", false)): its card after a mode switch
         // while auto mode checked the command, and what Coder is told at the limit of blocks where no one can answer. Round 6.)
-        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
+        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? await (async () => { let d0 = null; try { d0 = await decideIn(modeB, fileEdits !== false); } catch { d0 = null; } return d0 && d0.verdict === "deny" && d0.rule ? d0 : { verdict: "ask", why: "", suggest: null }; })() : await decideIn(modeB, fileEdits !== false);
         if (dec.verdict === "deny") { const sh = c.ps ? "PowerShell" : "Bash"; refuse(dec.rule === sh && pageMadeRule(ownRules, sh) ? toolChoiceDenied(sh) : dec.why); continue; }
         // A COMMAND ROW'S ASK YIELDS TO THE OWNER'S OWN ALLOW RULE (the Permissions page, 2026-12-15): Bash(npm run *) asks for
@@ -8025,7 +8036,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // prompt"; an ask rule on Bash(dangerouslyDisableSandbox:true) asks, read above with the call's inputs). So what the
         // Tools page and the rules say decides: Ask shows the card, Always allow or a rule that approves the command runs it,
         // Never refused it above. A command only the mode would have let run (one that only reads) asks: no rule approved it.
-        if (sbx && sbx.outside === "retry" && dec.verdict === "allow" && !retryAllowedByRules(command, ownRules)) dec = { verdict: "ask", why: RETRY_OUTSIDE_WHY, told: RETRY_OUTSIDE_TOLD, suggest: null, byRule: true };
+        // (BY MODE, 2026-12-16, as Claude Code's sandbox reference lists it: Manual and Plan ask; in Auto the checker decides,
+        // told that it runs outside; in bypass it runs. With the read block on, it asks in every mode. retryNeedsCard.)
+        if (sbx && sbx.outside === "retry" && dec.verdict === "allow" && retryNeedsCard({ mode: modeB, readBlock: !!readBlock }) && !retryAllowedByRules(command, ownRules)) dec = { verdict: "ask", why: RETRY_OUTSIDE_WHY, told: RETRY_OUTSIDE_TOLD, suggest: null, byRule: true };
         // A PRETOOLUSE HOOK'S ALLOW OR ASK (Claude Code: "allow skips the permission prompt"; "ask prompts the user to confirm";
         // "Deny and ask rules are still evaluated regardless of what the hook returns"): its ask asks, in Auto too; its allow
         // skips the mode's question and the auto mode checker, never an ask rule or one of Coder's own safety checks.
@@ -8097,14 +8110,22 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // it run. (Live test 2026-12-15: in Auto, `touch /tmp/x` ran with no card, as Auto's command check returned before the
         // path checks and the checker approved it.) The chat's scratch folder and plan file stay its own; an Edit rule the
         // owner wrote for the path still opens it. One the mode already asks about keeps its own card.
-        // (Not for a command that runs inside the owner's sandbox: the sandbox itself holds its writes to the folders it allows,
-        // as the reference app's sandboxed commands are; one that runs outside it, a retry or an excluded one, is checked.)
-        if (!ask && !github && !c.rerun && !c.monitor && modeB !== "bypassPermissions" && !(sbx && sbx.on && sbx.sandboxed === true) && specialOf("outsideWrite")) {
+        // WITH THE SANDBOX ON (2026-12-16, matching Claude Code's sandboxing.md: "A shell command that Claude wants to run goes
+        // through permissions first, then sandboxing"; permissions.md: "In the regular permission flow ... Claude Code checks the
+        // redirect target", against the working directories). A command that runs inside it is checked as any other, in the
+        // sandbox's "regular permissions" mode and in Plan and Auto, where its auto-allow approves nothing; only where auto-allow
+        // really ran it with no card (sbxAuto: Manual, auto-allow on, no rule that names it) is its Ask skipped, as "the sandbox
+        // substitutes" for the prompt there and the system holds the write. Never still refuses it there, as a path under an
+        // Edit deny rule is still stopped under auto-allow (2.1.345). The folders the sandbox lets it write to (its temp folder,
+        // the added folders, filesystem.allowWrite) are no "outside" for it ("output redirections to allowlisted directories
+        // ... prompting unnecessarily" was fixed). Before, every sandboxed command skipped the check.
+        if (!ask && !github && !c.rerun && !c.monitor && modeB !== "bypassPermissions" && specialOf("outsideWrite")) {
           let ow = null;
-          if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !(p === SCRATCH || p.startsWith(SCRATCH + "/"))); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
-          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" });
+          const inOwn = (p) => [SCRATCH, ...sbxWritable].some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
+          if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !inOwn(p)); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
+          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" });
           if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, ow.path)); continue; }
-          if (ow && dec.verdict === "allow") ask = { kind: "outside", paths: [ow.path], allow: [allowRunText(command)], why: ow.why, note: "it changes " + ow.path + ", outside this chat's folders", github: ow.why };
+          if (ow && dec.verdict === "allow" && !sbxAuto) ask = { kind: "outside", paths: [ow.path], allow: [allowRunText(command)], why: ow.why, note: "it changes " + ow.path + ", outside this chat's folders", github: ow.why };
         }
         if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;
         // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: always asked about first, Auto too, and no rule
@@ -8177,7 +8198,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (The tool's name, as Claude Code 2.1.325 names it in its no-verdict words: noVerdict.)
         const cmdWhat = c.ps ? "powershell" : c.monitor ? "monitor" : "bash";
         // (Its verdict asked at its group's start, beside the others', for this same action: taken, coder-parallel.mjs.)
-        const cmdAction = wantsCheck ? actionShown(c.ps ? "powershell" : "bash", hostsFor ? c.args : { ...c.args, allowed_domains: undefined }) + (protToChecker ? "\nIT WRITES PROTECTED PATHS (repository state or Coder's own settings): " + protToChecker.join(", ") : "") + (hookScriptCmd ? HOOK_SCRIPT_NOTE + hookScriptCmd : "") : "";
+        const cmdAction = wantsCheck ? actionShown(c.ps ? "powershell" : "bash", hostsFor ? c.args : { ...c.args, allowed_domains: undefined }) + (sbx && sbx.outside === "retry" ? RETRY_CHECKER_NOTE : "") + (protToChecker ? "\nIT WRITES PROTECTED PATHS (repository state or Coder's own settings): " + protToChecker.join(", ") : "") + (hookScriptCmd ? HOOK_SCRIPT_NOTE + hookScriptCmd : "") : "";
         const earlyV = wantsCheck ? early.takeCheck(c.id, (modeB === "plan" ? "plan" : "auto") + "\n" + cmdAction) : null;
         if (wantsCheck && !earlyV && declinedAgain(c, cmdKey, cmdWhat, reply)) continue;
         if (wantsCheck) {

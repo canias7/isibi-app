@@ -3374,6 +3374,16 @@ command; a PowerShell command; a variable set in front of a command
 checker cannot read or one over 10,000 characters; and any command that runs
 outside the sandbox. The subprocess secret scrub turns it off.
 
+**Changing files outside this chat's folders** (the Permissions page's special
+row) is checked for a sandboxed command too, as Claude Code's permission check
+runs before its sandbox ("permissions first, then sandboxing"; its redirect and
+`tee` targets are checked against the working directories "in the regular
+permission flow"): in "ask as usual" mode, and in Plan and Auto, it asks as for
+any command. Only where "run without asking" really ran the command with no
+card is its Ask skipped (the system then holds the write); Never still refuses.
+The folders the sandbox lets a command write to (its temp folder, the added
+folders, `filesystem.allowWrite`; `sandboxPlan`'s `writable`) count as its own.
+
 ### The two cards
 
 Both have Allow and Deny only.
@@ -3393,7 +3403,10 @@ Both have Allow and Deny only.
    sandbox after it failed inside (the bash tool's `dangerouslyDisableSandbox`
    input). It goes through the usual permission path: Bash on Ask shows the
    card; Always allow, or a rule that approves the command, runs it with no
-   card; Never refuses it. Strict mode ignores the input: the command stays
+   card; Never refuses it. By mode, as Claude Code's reference lists it
+   (`retryNeedsCard`): Manual and Plan show the card; in Auto the checker
+   decides, told the command runs outside; in bypass it runs. With the read
+   block on it asks in every mode. Strict mode ignores the input: the command stays
    inside. Two readers get two lines: the AI reads its own at the end of the
    command's result (`SANDBOX_STRICT_TOLD` in `container/server.mjs`, never
    sent to the page), and the person sees "Strict sandbox mode is on, so this
@@ -3476,8 +3489,11 @@ printed. When the sandbox does not start, line 01 says why and the rest read
 - **The start-up check** (`check()`) really starts the engine once and names
   what is wrong: bubblewrap missing, Ubuntu's AppArmor rule, WSL1 ("Sandboxing
   needs WSL2"), or a Mac profile the system refuses.
-- **When it cannot start**, the chat is told once and Coder's commands run
-  without it. With `sandbox.failIfUnavailable: true` they are not started at
+- **When it cannot start**, the chat is told once, the chat's first Bash
+  command is refused with "Not run: the sandbox is off for this session. …"
+  (`sandboxOffTold`, Claude Code's "the next sandboxed Bash command is refused
+  and says that the sandbox is off for the session"), and the commands after it
+  run without it. With `sandbox.failIfUnavailable: true` they are not started at
   all ("Sandbox is required but failed to initialize: …"); that holds on
   Windows too, when the settings file was written by hand. On Windows the
   panel and Settings say "The sandbox is not available on Windows. Commands

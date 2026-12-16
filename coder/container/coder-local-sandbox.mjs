@@ -231,8 +231,8 @@ export function readRules(cfg) {
   return rules.sort((a, b) => a.p.length - b.p.length || (a.deny ? 1 : 0) - (b.deny ? 1 : 0));
 }
 
-/** The writable folders: the working folder, the temp folder, added folders and allowWrite. */
-export const writableOf = (cfg, folder, tmp) => [...new Set([folder, tmp, ...plain(cfg.dirs), ...plain(cfg.allowWrite)])];
+/** The writable folders: the working folder, the temp folder, added folders, allowWrite and the default ones (npm's logs). */
+export const writableOf = (cfg, folder, tmp) => [...new Set([folder, tmp, ...plain(cfg.dirs), ...plain(cfg.allowWrite), ...plain(cfg.defaultWrite)])];
 
 /**
  * THE FIRST SEATBELT PROFILE (macOS, 2026-12-02), still the one in use (MAC_PROFILE_DEFAULT). Everything is allowed but: writes
@@ -748,7 +748,7 @@ export const WSL1_SAID = "Sandboxing needs WSL2";
 
 /**
  * THE SANDBOX FOR A LOCAL CHAT (the contract's engine):
- *   status()  -> { enabled, kind, why, cfg }
+ *   status()  -> { enabled, kind, why, cfg, tmp }
  *   check()   -> { ok, kind, why, deps: [{ name, found, needed }] }: the engine really started once (cached until what it
  *                depends on changes).
  *   wrap(command, { shell, cwd, outside, dirs }) ->
@@ -803,10 +803,15 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
     const raw = typeof config === "function" ? config({ home, folder, extraDirs: dirs, rules: r, read, platform }) : sandboxSettings({ home, folder, read, extraDirs: dirs, ...own, platform });
     // (A SAVED ENVIRONMENT'S NETWORK ACCESS, Limited or None, 2026-12-14: on, with exactly its sites; another site asks
     // (Limited) or is refused (None); coder-envnet.mjs.)
-    return withEnvNet(fullConfig(raw, dirs), typeof net === "function" ? net() : net, platform);
+    // (THE DEFAULT WRITE PATHS BESIDES THE FOLDER AND THE TEMP FOLDER, 2026-12-16: Claude Code's settings-reference.md,
+    // sandbox.filesystem, "write to paths such as these: ... /tmp/claude and ~/.npm/_logs". Coder's temp folder stands for
+    // /tmp/claude; npm's log folder is added here, `defaultWrite`, apart from the added folders.)
+    const full = withEnvNet(fullConfig(raw, dirs), typeof net === "function" ? net() : net, platform);
+    return { ...full, defaultWrite: [join(home, ".npm", "_logs")] };
   };
   const kindNow = () => sandboxKind({ platform, env, exists });
-  const status = () => { const cfg = cfgNow(); const k = kindNow(); return { enabled: cfg.enabled, kind: k.kind, why: k.why || "", cfg }; };
+  // (`tmp`: the commands' own temp folder, one of the folders a sandboxed command may write to; sandboxPlan in server.mjs.)
+  const status = () => { const cfg = cfgNow(); const k = kindNow(); return { enabled: cfg.enabled, kind: k.kind, why: k.why || "", cfg, tmp }; };
   const profileNow = () => { const p = String(macProfile || env.CODER_SANDBOX_MAC_PROFILE || MAC_PROFILE_DEFAULT).toLowerCase(); return p === "strict" ? "strict" : "legacy"; };
   const run = typeof probe === "function" ? probe : PROBE;
 

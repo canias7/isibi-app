@@ -1926,6 +1926,33 @@ export function retryAllowedByRules(command, rules) {
   if (wholeRule(own, "allow", "Bash")) return true;
   try { return partsAllowedByRules(command, own); } catch { return false; }
 }
+/**
+ * WHETHER A RETRY OUTSIDE THE SANDBOX THAT NO RULE APPROVES SHOWS A CARD, by the chat's mode (2026-12-16; Claude Code's
+ * sandbox-reference.md, "New hosts and unsandboxed commands by permission mode": Manual and acceptEdits "You're asked";
+ * auto "The classifier decides"; bypassPermissions "The command can run with no prompt"; sandboxing.md: "In auto mode, the
+ * sandbox blocks the same write, and Claude can then rerun the command outside the sandbox without asking you"). Plan keeps
+ * the card (Coder's Plan never changes things on the checker's word alone, the owner 2026-12-15). With the read block on
+ * (permissions.blockReadsOutsideWorkingDirectories) it asks in every mode: permission-modes.md, "and so does any unsandboxed
+ * retry that needs approval to run outside the sandbox", in "Actions no mode auto-approves".
+ */
+export function retryNeedsCard({ mode = "default", readBlock = false } = {}) {
+  if (readBlock === true) return true;
+  if (mode === "bypassPermissions") return false;
+  return normMode(mode) !== "auto";
+}
+/** What the auto mode checker is told of a command that asks to run outside the sandbox (it judges that too). */
+export const RETRY_CHECKER_NOTE = "\n(dangerouslyDisableSandbox: this command asks to run OUTSIDE the sandbox, without its file and network limits, after running inside it)";
+/**
+ * WHAT CODER IS TOLD, ONCE, WHEN THE SANDBOX IS SWITCHED ON BUT CANNOT START (2026-12-16; Claude Code's changelog: "Changed
+ * how a sandbox that can't start is reported, unless sandbox.failIfUnavailable is set: the next sandboxed Bash command is
+ * refused and says that the sandbox is off for the session"). The commands after it run without the sandbox, as before
+ * ("By default, Claude's commands run outside the sandbox when sandboxing is unavailable").
+ */
+export const SANDBOX_OFF_MARK = "Not run: the sandbox is off for this session.";
+export function sandboxOffTold(why) {
+  const w = String(why || "").trim().replace(/\.\s*$/, "");
+  return SANDBOX_OFF_MARK + " It is switched on in the settings but could not start on this computer" + (w ? " (" + w + ")" : "") + ", so commands now run without it, with no sandbox limits, through the usual permission checks. Run the command again if it should still run that way, and tell the owner the sandbox is not running; they can fix it with /sandbox.";
+}
 /** The card's line, and what Coder is told, for a command asked about because it would run outside the sandbox. */
 export const RETRY_OUTSIDE_WHY = "Coder wants to run this command outside the sandbox.";
 export const RETRY_OUTSIDE_TOLD = "Running this command outside the sandbox requires the owner's approval";
