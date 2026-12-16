@@ -431,9 +431,10 @@ test("LE11 browser: Memory lists and opens the chat folder's memories from the c
     await p.click(".cd-memory [data-mem='mem:tests.md']");
     assert.match(await p.textContent(".cd-mem-pane"), /How to run the tests[\s\S]*Saved in tests\.md on this computer[\s\S]*The cart tests need the fake payment key\./);
     await shot(p, "memory-folder");
-    // View only: no Edit button, nothing to press or type in the open memory, nothing saved.
+    // An app built before the writer (memedit-1216, 2026-12-16): Edit is there, disabled, with why; nothing to type in, nothing saved.
     assert.equal(await p.$("#cdMemEdit"), null);
-    assert.equal(await p.$$eval(".cd-mem-pane button, .cd-mem-pane textarea, .cd-mem-pane input", (xs) => xs.length), 0);
+    assert.equal(await p.$$eval(".cd-mem-pane button:not([disabled]), .cd-mem-pane textarea, .cd-mem-pane input", (xs) => xs.length), 0);
+    assert.match(await p.textContent(".cd-mem-acts"), /Update the desktop app to change this\./);
     // The menu: folders on this computer only (since 2026-12-16 what was once saved by repository on Coder's server is no
     // longer listed: nocloudmem-1216.test.mjs).
     await p.click("#cdMemRepo");
@@ -458,7 +459,7 @@ test("LE12 browser: an app built before the Memory reader still shows the open c
     await p.waitForSelector(".cd-memory [data-mem='mem:tests.md']");
     await p.click(".cd-memory [data-mem='mem:tests.md']");
     await p.waitForFunction(() => /The cart tests need the fake payment key\./.test(document.querySelector(".cd-mem-pane").textContent));
-    assert.equal(await p.$("#cdMemEdit"), null, "view only (2026-12-05)");
+    assert.equal(await p.$("#cdMemEdit"), null, "no writer in this app: nothing to type in");
     assert.deepEqual(await p.evaluate(() => window.__memSaved), []);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

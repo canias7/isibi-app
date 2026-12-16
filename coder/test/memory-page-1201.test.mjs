@@ -17,9 +17,11 @@ const fn = page.slice(page.indexOf("  // /memory, THE MEMORY PAGE"), page.indexO
 // (2026-12-04, Coder is local only: a FOLDER's memory on this computer got one Edit button. 2026-12-05, the owner: gone again,
 // the whole page is view only (test/leftovers-1205).
 // The instructions, the rules, a folder's memories and a repository's saved memories: all view only.)
-test("MP1 the page's source: view only, a local folder's memory too, no Edit, no inputs, counters, picker, hint or repository CODER.md line", () => {
+// (Since 2026-12-16 the page edits the files too, owner: "SURE LET IT EDIT TOO": memedit-1216.test.mjs. What stays out: a
+// picker, a counter, "New memory", the Worker's copies.)
+test("MP1 the page's source: a local folder's memory too; no counters, picker, hint or repository CODER.md line", () => {
   for (const w of ["Instructions / Rules", "Auto memory", "Folder", "No memories yet", "cd-mem-read", "homeAt('CODER.md')", "homeAt('rules/' + n)", "On this computer"]) assert.ok(fn.includes(w), w);
-  for (const bad of [/<textarea/, /<input(?! class="cd-mem-search"| type="checkbox" class="cd-switch" role="switch")/, /<select/, /cdMemSave|cdMemCancel|cdMemDel|cdMemNew|cdMemPick|cdMemEdit/, /Not saved(?!: )/, /New rule|New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /method: 'POST'/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
+  for (const bad of [/<input(?! class="cd-mem-search"| type="checkbox" class="cd-switch" role="switch"| class="cd-mem-name")/, /<select/, /cdMemPick/, /Not saved(?!: )/, /New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /method: 'POST'/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
   assert.doesNotMatch(fn, /Claude|Anthropic/);
   assert.match(css, /\.cd-mem-read \{ white-space: pre-wrap;/, "line breaks kept");
 });

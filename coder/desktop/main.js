@@ -144,6 +144,11 @@ const memo = () => mem || (mem = makeMemory({ home: os.homedir(), isTrusted: (f)
 ipcMain.handle("local:memory", allowed((o) => memo().list(String((o && o.folder) || ""))));
 ipcMain.handle("local:instructions", allowed((o) => memo().instructions(String((o && o.folder) || ""))));
 ipcMain.handle("local:memorySave", allowed((o) => memo().save(String((o && o.folder) || ""), String((o && o.name) || ""), o && typeof o.text === "string" ? o.text : null)));
+// (THE MEMORY PAGE EDITS, 2026-12-16, owner: "SURE LET IT EDIT TOO": one instruction file, rule or memory written or a rule or a
+// memory deleted, only the files memory.js write / remove name: ~/.coder's and a trusted folder's.)
+const memArgs = (o) => ({ folder: String((o && o.folder) || ""), where: String((o && o.where) || ""), name: String((o && o.name) || ""), text: o && typeof o.text === "string" ? o.text : null, base: o && typeof o.base === "string" ? o.base : null, check: !(o && o.check === false) });
+ipcMain.handle("local:memwrite", allowed((o) => memo().write(memArgs(o))));
+ipcMain.handle("local:memdelete", allowed((o) => memo().remove(memArgs(o))));
 // (Before the trust dialog, 2026-12-03: why the folder can't be used, and what its .claude settings would grant.)
 ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); const g = fold().grants(f); return g ? { problem: fold().problem(f), grants: g } : null; }));
 // LOCAL MODE, PHASE 2 (2026-11-30; local.js): a Local chat's runner, Coder's agent in the trusted folder, reached only over

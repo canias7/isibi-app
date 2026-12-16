@@ -42,7 +42,9 @@ test("LO2 the page's code: no Connect GitHub screen, button or sign-in start; Di
 
 test("LO3 the Memory page's code: no Edit button and nothing that saves; /memory in a chat edits nothing either (2026-12-05)", () => {
   assert.ok(MEMFN.length > 2000);
-  for (const bad of ["cdMemEdit", "memorySave", "saveFolderFile", "askArea(", ">Edit<", "<textarea", "method: 'POST'", "'POST'"]) assert.equal(MEMFN.includes(bad), false, bad);
+  // (The page edits again since 2026-12-16, owner: "SURE LET IT EDIT TOO", through the desktop app's writer only:
+  // memedit-1216.test.mjs. The old ways stay gone: the memorySave call, the Worker, the chat's runner, askArea.)
+  for (const bad of ["memorySave", "saveFolderFile", "askArea(", "method: 'POST'", "'POST'"]) assert.equal(MEMFN.includes(bad), false, bad);
   // /memory in a local chat (owner, 2026-12-05): the auto memory switch and the way to the view-only Memory page. The box
   // with a file's text and Save is gone from the page, with its call that wrote the file.
   const LM = PAGE.slice(PAGE.indexOf("  async function localMemory() {"), PAGE.indexOf("  // /add-dir <path> IN A LOCAL CHAT"));
@@ -204,8 +206,9 @@ for (const [name, memory] of [["the app's own reader", true], ["an app built bef
     const { p, st } = await site(browser, { memory });
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "memory" })));
     await p.waitForSelector(".cd-memory [data-tab=auto]");
-    // Instructions / Rules: read only, as before.
-    assert.equal(await p.$$eval(".cd-mem-pane button, .cd-mem-pane textarea, .cd-mem-pane input, .cd-mem-pane select", (xs) => xs.length), 0);
+    // Instructions / Rules: this fake app has no writer (memedit-1216): nothing to press or type in.
+    const live = ".cd-mem-pane button:not([disabled]), .cd-mem-pane textarea, .cd-mem-pane input, .cd-mem-pane select";
+    assert.equal(await p.$$eval(live, (xs) => xs.length), 0);
     await p.click(".cd-memory [data-tab=auto]");
     await p.waitForSelector(".cd-memory [data-mem='mem:tests.md']");
     await p.click(".cd-memory [data-mem='mem:tests.md']");
@@ -213,14 +216,13 @@ for (const [name, memory] of [["the app's own reader", true], ["an app built bef
     if (memory) await shot(p, "3-memory-folder");
     assert.match(await p.textContent(".cd-mem-pane"), /How to run the tests[\s\S]*Saved in tests\.md on this computer[\s\S]*The cart tests need the fake payment key\./);
     assert.equal(await p.$("#cdMemEdit"), null);
-    // Nothing in the open memory can be pressed or typed in, and its title has the row to itself.
-    assert.equal(await p.$$eval(".cd-mem-pane button, .cd-mem-pane textarea, .cd-mem-pane input, .cd-mem-pane select, .cd-mem-pane [contenteditable]", (xs) => xs.length), 0);
-    assert.deepEqual(await p.$$eval(".cd-mem-head > *", (xs) => xs.map((x) => x.tagName)), ["H2"]);
-    assert.doesNotMatch(await p.textContent(".cd-memory"), /\bEdit\b(?! \d|ed )/);
+    // Nothing in the open memory can be pressed or typed in; the disabled Edit says why.
+    assert.equal(await p.$$eval(live + ", .cd-mem-pane [contenteditable]", (xs) => xs.length), 0);
+    assert.match(await p.textContent(".cd-mem-acts"), /Update the desktop app to change this\./);
     // The index opens the same way.
     await p.click(".cd-memory [data-mem='mem:MEMORY.md']");
     await p.waitForFunction(() => /Memory index/.test((document.querySelector(".cd-mem-pane h2") || {}).textContent || ""));
-    assert.equal(await p.$$eval(".cd-mem-pane button", (xs) => xs.length), 0);
+    assert.equal(await p.$$eval(live, (xs) => xs.length), 0);
     assert.equal(await p.$(".cd-memedit"), null);
     assert.deepEqual(await p.evaluate(() => window.__memSaved), []);
     assert.deepEqual(st.hits.filter((h) => !/^GET /.test(h) && /memory/.test(h)), []);

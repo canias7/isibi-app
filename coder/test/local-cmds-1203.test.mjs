@@ -181,9 +181,10 @@ test("LD4 in the browser: /memory is view only (2026-12-05): the auto memory swi
     await p.waitForSelector(".cd-memory [data-mem='mem:MEMORY.md']");
     await p.click(".cd-memory [data-mem='mem:MEMORY.md']");
     await p.waitForFunction(() => /Memory index/.test((document.querySelector(".cd-mem-pane h2") || {}).textContent || ""));
-    assert.equal(await p.$$eval(".cd-mem-pane button, .cd-mem-pane textarea, .cd-mem-pane input, .cd-mem-pane select, .cd-mem-pane [contenteditable]", (xs) => xs.length), 0);
+    // (This fake app has no writer, memedit-1216: the page's Edit is disabled; nothing to press or type in.)
+    assert.equal(await p.$$eval(".cd-mem-pane button:not([disabled]), .cd-mem-pane textarea, .cd-mem-pane input, .cd-mem-pane select, .cd-mem-pane [contenteditable]", (xs) => xs.length), 0);
     assert.equal(await p.$$eval(".cd-memory textarea, .cd-sure textarea, .cd-memedit, .cd-memedit-in, #cdMemEdit", (xs) => xs.length), 0, "no box to edit a file in");
-    assert.doesNotMatch(await p.textContent(".cd-memory"), /\bSave\b|\bEdit\b(?! \d|ed )|made when you save/);
+    assert.doesNotMatch(await p.textContent(".cd-memory"), /\bSave\b|made when you save/);
     await shot(p, "5-memory-page");
     assert.deepEqual(await p.evaluate(() => window.__calls.filter((c) => c[2] === "/memory" && c[1] !== "GET")), [], "nothing written through the runner");
     await p.keyboard.press("Escape");

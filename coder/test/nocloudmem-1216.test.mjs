@@ -107,8 +107,10 @@ test("NCM5 the page's code: no Worker /memory, no Saved by repository; the instr
   assert.doesNotMatch(fn, /Saved by repository|data-repo|chooseRepo|\/github\/repos|rules\.json/);
   assert.match(fn, /DESKTOP_LOCAL\.instructions/);
   assert.match(fn, /On this computer/);
-  // (The auto memory switches, memswitch-1216, are the only other input: on or off, nothing to type a memory in.)
-  for (const bad of [/<textarea/, /<input(?! class="cd-mem-search"| type="checkbox" class="cd-switch" role="switch")/, /<select/, /cdMemSave|cdMemEdit|cdMemNew/]) assert.doesNotMatch(fn, bad);
+  // (The auto memory switches, memswitch-1216, and since 2026-12-16 the editor, memedit-1216, which writes through the desktop
+  // app only, never the Worker.)
+  for (const bad of [/<input(?! class="cd-mem-search"| type="checkbox" class="cd-switch" role="switch"| class="cd-mem-name")/, /<select/]) assert.doesNotMatch(fn, bad);
+  assert.match(fn, /editApi\.memWrite\(/);
   assert.match(PRELOAD, /instructions: \(o\) => ipcRenderer\.invoke\("local:instructions"/);
   assert.match(MAIN, /ipcMain\.handle\("local:instructions", allowed\(/);
 });

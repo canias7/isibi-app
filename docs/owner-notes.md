@@ -9,6 +9,32 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: The Memory page can edit (owner: "SURE LET IT EDIT TOO")
+
+- The Memory page was view only. Now the open item has an **Edit** button: its text becomes a box with the whole file
+  (front matter too), with **Save** and **Cancel**. Works for your personal instructions (`~/.coder/CODER.md`), your
+  personal rules (`~/.coder/rules/`), the folder's `CODER.md`, `.coder/CODER.md`, `CODER.local.md` and `.coder/rules/`,
+  and the auto memory notes (the index too).
+- A missing personal or project `CODER.md` is listed as "Not written yet"; Save creates it (the reference app lists
+  missing ones and creates them when picked).
+- **+ New rule** next to "Personal" and next to the folder's name. A folder's rule can go in a sub folder (`api/errors`);
+  a personal one can't, because the chat only reads the top of `~/.coder/rules/`.
+- **Delete** on rules and memory notes (it asks first). Instructions files are not deleted from the page.
+- If the file changed on the computer since you opened it, Save doesn't write over it: it says so, with "Save over it"
+  and "Discard my changes" (like the reference desktop app's file pane). Leaving an edit with changes asks first.
+- The desktop app writes the files; only those exact files, in `~/.coder` or a folder you trusted, never through a link,
+  200 KB at most. In a plain browser: "Open the desktop app to change this." An older desktop app: Edit is greyed out
+  with "Update the desktop app to change this."
+- A change is used from a running chat's next message (Coder reads these files again every turn). The reference app
+  keeps them until /clear or /compact; Coder's is quicker.
+- Not built: the reference app has no "Draft for me" on /memory (it has /init and "ask it to add this"), so there is none.
+- The auto memory bar at the bottom is unchanged.
+- Screenshots: `docs/screens/memedit-1216-view.png`, `-edit.png`, `-saved.png`, `-new-rule.png`, `-changed.png`,
+  `-memory-edit.png`, `-browser.png`.
+- Tests: new `coder/test/memedit-1216.test.mjs` and `coder/desktop/test/memedit-1216.test.mjs` (the path guards); the
+  older "view only" checks updated in `memory-page-1201`, `nocloudmem-1216`, `memswitch-1216`, `local-everything-1204`,
+  `leftovers-1205`, `local-cmds-1203` and `desktop/test/route.test.mjs`. Needs a new desktop build to reach the app.
+
 ## 2026-12-16: Personal instructions say they're on your computer
 
 - In a local chat, Coder was still told your personal instructions and rules were "kept on their account, not in this

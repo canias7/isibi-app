@@ -134,7 +134,7 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
     },
     /**
      * THE INSTRUCTION FILES ON THIS COMPUTER, FOR THE MEMORY PAGE'S INSTRUCTIONS / RULES TAB (owner, 2026-12-16: the cloud
-     * copy is gone; Claude Code keeps personal instructions only on the person's computer). View only. The personal ones,
+     * copy is gone; Claude Code keeps personal instructions only on the person's computer). Changed with write / remove below. The personal ones,
      * read by the runner for every chat (container/coder-local.mjs userInstructions): ~/.coder/CODER.md and
      * ~/.coder/rules/*.md. With a trusted `folder`, its own (the runner's memoryFiles and the rule loader): CODER.md,
      * .coder/CODER.md, CODER.local.md and .coder/rules/ (its .md files, in subfolders too). Only plain files, never through a
@@ -177,7 +177,74 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
       try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(f, text); } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
       return { ok: true };
     },
+    /**
+     * CHANGE ONE FILE FROM THE MEMORY PAGE (owner, 2026-12-16: "SURE LET IT EDIT TOO"; the reference app's /memory opens
+     * any of these files to edit, "selecting one that doesn't exist yet creates it first", and its desktop file pane warns
+     * when "the file changed on disk"). `where`, `name`: which file, only these:
+     *   personal  ~/.coder/CODER.md                     (name ignored)
+     *   rule      ~/.coder/rules/<name>                 (name "sub/x.md", 5 parts at most)
+     *   project   <folder>/CODER.md, .coder/CODER.md or CODER.local.md (name is one of those)
+     *   prule     <folder>/.coder/rules/<name>
+     *   auto      the folder's auto memory folder, <name> one plain .md file there
+     * A folder must be a full path the person trusted on this computer. Nothing on the way below ~/.coder or the folder may
+     * be a link, and the file itself must be a plain file if it is there. `base`: the text the page started from (null: the
+     * file was not there); with `check`, a file that is not that any more is left alone → { ok: false, changed: true, now }.
+     */
+    write(o) {
+      const t = target(o);
+      if (!t.ok) return t;
+      const text = o && o.text;
+      if (typeof text !== "string") return { ok: false, why: "That is not text." };
+      if (text.length > FILE_MAX) return { ok: false, why: "That file is too long." };
+      const now = readNow(t.file);
+      if (now === false) return { ok: false, why: "That file is a link or not a plain file, so it was left as it is." };
+      if (o.check !== false && (typeof o.base === "string" ? o.base : null) !== now) return { ok: false, changed: true, now, why: now === null ? "This file was deleted on this computer since you opened it." : "This file changed on this computer since you opened it." };
+      try {
+        let d = t.root;
+        fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+        for (const s of t.segs.slice(0, -1)) { d = path.join(d, s); try { fs.mkdirSync(d, { mode: 0o700 }); } catch (e) { if (!e || e.code !== "EEXIST") throw e; } if (!plainDir(d)) return { ok: false, why: "A folder on the way is a link, so nothing was saved." }; }
+        fs.writeFileSync(t.file, text);
+      } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
+      return { ok: true };
+    },
+    /** DELETE A RULE OR AN AUTO MEMORY NOTE (memory.md: "plain markdown you can edit or delete at any time"): where rule, prule or auto. */
+    remove(o) {
+      if (!o || !["rule", "prule", "auto"].includes(o.where)) return { ok: false, why: "Only a rule or a memory can be deleted here." };
+      const t = target(o);
+      if (!t.ok) return t;
+      const now = readNow(t.file);
+      if (now === false) return { ok: false, why: "That file is a link or not a plain file, so it was left as it is." };
+      if (now === null) return { ok: true, gone: true };
+      try { fs.unlinkSync(t.file); } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
+      return { ok: true };
+    },
   };
+  // (Where a page's file is: { ok, root, segs, file }, or { ok: false, why }. Every part checked; nothing on the way a link.)
+  function target(o) {
+    const where = o && o.where, name = String((o && o.name) || ""), folder = o && o.folder;
+    const BAD = { ok: false, why: "That is not one of your instruction or memory files." };
+    const ruleSegs = (n) => { const s = n.split("/"); return s.length <= 5 && s.slice(0, -1).every((x) => SEG.test(x)) && NAME.test(s[s.length - 1]) ? s : null; };
+    let root, segs;
+    if (where === "personal") { root = path.join(home, ".coder"); segs = ["CODER.md"]; }
+    else if (where === "rule") { const s = ruleSegs(name); if (!s) return BAD; root = path.join(home, ".coder"); segs = ["rules", ...s]; }
+    else if (where === "project" || where === "prule" || where === "auto") {
+      if (!ok(folder)) return NOT;
+      if (where === "project") { if (!PROJECT_FILES.includes(name)) return BAD; root = folder; segs = name.split("/"); }
+      else if (where === "prule") { const s = ruleSegs(name); if (!s) return BAD; root = folder; segs = [".coder", "rules", ...s]; }
+      else { if (!NAME.test(name)) return BAD; root = memoryDir(home, folder, { claim: true }); segs = [name]; }
+    } else return BAD;
+    let d = root;
+    for (const s of segs.slice(0, -1)) { d = path.join(d, s); if (fs.existsSync(d) || isLink(d)) { if (!plainDir(d)) return { ok: false, why: "A folder on the way is a link, so it was left as it is." }; } }
+    const file = path.join(root, ...segs);
+    if (!file.startsWith(root + path.sep)) return BAD;
+    return { ok: true, root, segs, file };
+  }
 }
+const SEG = /^[A-Za-z0-9_][\w.-]{0,99}$/;
+const PROJECT_FILES = ["CODER.md", ".coder/CODER.md", "CODER.local.md"];
+const isLink = (f) => { try { return fs.lstatSync(f).isSymbolicLink(); } catch { return false; } };
+const plainDir = (d) => { try { const st = fs.lstatSync(d); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
+/** A file's text now: null when it is not there, false when it is a link or not a plain file. */
+const readNow = (f) => { let st; try { st = fs.lstatSync(f); } catch { return null; } if (!st.isFile() || st.isSymbolicLink()) return false; try { return fs.readFileSync(f, "utf8"); } catch { return false; } };
 
 module.exports = { makeMemory, memoryForced, memoryDir, projectKey, projectBase, mainCheckout, NAME, FILE_MAX };

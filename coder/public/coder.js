@@ -2118,9 +2118,17 @@
     if (document.activeElement && cur.body.querySelector('.cd-rules') && cur.body.querySelector('.cd-rules').contains(document.activeElement)) document.activeElement.blur();
     if (m) m.scrollTop = 0;
   }
-  // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the
-  // open item on the right, its text as plain read-only text. All adding, changing and deleting happens through Coder in a
-  // chat, so there is one writer and no edit conflicts.
+  // /memory, THE MEMORY PAGE (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the open item on
+  // the right, its text as plain text.
+  // EDITING (owner, 2026-12-16: "SURE LET IT EDIT TOO"; it was view only). The reference app's /memory opens any of these
+  // files to edit ("selecting one that doesn't exist yet creates it first"; its list "includes user and project CLAUDE.md
+  // entries for files that don't exist yet"), and auto memory notes are "plain markdown you can edit or delete at any time".
+  // Here: Edit on the open item turns its text into a text area of the whole file (front matter too) with Save and Cancel;
+  // a missing personal or project CODER.md is listed as "Not written yet" and Save creates it; "+ New rule" by Personal and
+  // by the folder; Delete on a rule or a memory. Saved through the desktop app only (preload's local.memWrite / memDelete,
+  // desktop/memory.js write / remove: only these files, in ~/.coder or a trusted folder). A file changed on disk since it
+  // was opened is not saved over without asking (the reference desktop app's file pane: "save your edits over that version
+  // or discard them"). The runner reads these files again at every turn, so a change is used from a chat's next message.
   // ONLY WHAT IS ON THIS COMPUTER (owner, 2026-12-16: get rid of the old cloud memory, "we don't use that anymore"; the
   // reference app keeps personal instructions and memory only on the person's computer). Both tabs read the files
   // through the desktop app; the page no longer asks Coder's server for its old cloud copies (/memory on the Worker, kept
@@ -2163,6 +2171,8 @@
     // (A FOLDER ON THIS COMPUTER: the open local chat's, to begin with.)
     const memApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.memory === 'function' ? DESKTOP_LOCAL : null;
     const insApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.instructions === 'function' ? DESKTOP_LOCAL : null;
+    // (Changing the files: a desktop app built before it has no writer, and says so.)
+    const editApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.memWrite === 'function' && typeof DESKTOP_LOCAL.memDelete === 'function' ? DESKTOP_LOCAL : null;
     let folder = p && p.where === 'local' && p.folder && localHere(p) ? p.folder : '', folders = folder ? [folder] : [], folderWhy = '';
     const folderName = (f) => String(f).split(/[\\/]/).filter(Boolean).pop() || f;
     const chatRunner = (f) => p && p.where === 'local' && p.folder === f && localHere(p);
@@ -2194,12 +2204,13 @@
       if (folder) { const x = await readFolder(folder); files = x.files; folderWhy = x.why || ''; }
     }
     const counts = {};
-    const st = { tab: 'ins', q: '', open: 'personal', menu: false };
+    // (`edit`: the open item's text being changed, { id, text, base, name, warn, changed }; `saved`: the item just saved; `err`.)
+    const st = { tab: 'ins', q: '', open: 'personal', menu: false, edit: null, saved: '', err: '' };
     const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
     const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
-    const key = (e) => { if (e.key !== 'Escape' || document.querySelector('.cd-automem')) return; if (st.menu) { st.menu = false; paint(); } else close(); };
+    const key = (e) => { if (e.key !== 'Escape' || document.querySelector('.cd-automem') || document.querySelector('.cd-sure-ask')) return; if (st.menu) { st.menu = false; paint(); } else if (st.edit) { if (!edited()) { if (st.edit.id.startsWith('new:')) st.open = 'personal'; st.edit = null; paint(); } } else close(); };
     document.addEventListener('keydown', key);
     // (The folders trusted on this computer; with the app's own reader, how many memories each has.)
     let foldersLoaded = false;
@@ -2210,6 +2221,7 @@
       if (memApi) for (const f of folders) { const x = await readFolder(f); counts['\n' + f] = Object.keys(x.files).length; }
     };
     const chooseFolder = async (f) => {
+      if (!(await leave())) { st.menu = false; paint(); return; }
       folder = f; st.menu = false; st.open = st.tab === 'ins' ? 'personal' : null;
       const [x, y] = await Promise.all([readFolder(f), readIns(f)]);
       files = x.files; folderWhy = x.why || ''; ins = y;
@@ -2225,10 +2237,12 @@
       if (st.tab === 'ins') {
         const pi = hit('Personal instructions', ins.personal || '') ? item('personal', 'Personal instructions', first(ins.personal) || 'Not written yet', 'Always') : '';
         const pr = ruleItems(ins.rules, 'rule:');
-        let out = '<div class="cd-mem-group">Personal</div>' + pi + (pr || (st.q ? '' : '<p class="cd-mem-none">' + esc(ins.why && ins.personal === null ? ins.why : 'No personal rules yet.') + '</p>'));
-        out += '<div class="cd-mem-group">' + (folder ? esc(folderName(folder)) : 'Project') + '</div>';
+        let out = '<div class="cd-mem-group"><span>Personal</span>' + newRule('rule') + '</div>' + pi + (pr || (st.q ? '' : '<p class="cd-mem-none">' + esc(ins.why && ins.personal === null ? ins.why : 'No personal rules yet.') + '</p>'));
+        out += '<div class="cd-mem-group"><span>' + (folder ? esc(folderName(folder)) : 'Project') + '</span>' + (folder && !ins.why ? newRule('prule') : '') + '</div>';
         if (!folder) return out + '<p class="cd-mem-none">Pick a folder above to see its own instructions.</p>';
-        const pf = ['CODER.md', '.coder/CODER.md', 'CODER.local.md'].filter((n) => n in ins.project && hit(n, ins.project[n])).map((n) => item('proj:' + n, n === 'CODER.local.md' ? 'Local instructions' : 'Project instructions', first(ins.project[n]) || n, 'Always')).join('');
+        // (No CODER.md yet: listed all the same, to write one, as the reference app lists a missing project file.)
+        const pf = (missingMain() && hit('Project instructions', 'CODER.md') ? item('proj:CODER.md', 'Project instructions', 'Not written yet', 'Always') : '') +
+          ['CODER.md', '.coder/CODER.md', 'CODER.local.md'].filter((n) => n in ins.project && hit(n, ins.project[n])).map((n) => item('proj:' + n, n === 'CODER.local.md' ? 'Local instructions' : 'Project instructions', first(ins.project[n]) || n, 'Always')).join('');
         const rs = ruleItems(ins.projectRules, 'prule:');
         return out + ((pf + rs) || '<p class="cd-mem-none">' + (st.q ? 'Nothing matches.' : esc(ins.why || 'No instructions or rules in this folder.')) + '</p>');
       }
@@ -2246,6 +2260,8 @@
     const homeAt = (rest) => '<code>~/.coder/' + esc(rest) + '</code>';
     const view = () => {
       const o = st.open;
+      if (o === 'new:rule') return { title: 'New rule', info: 'Rule · Used in every chat, every project · Saved in ' + homeAt('rules/') + ' on this computer', text: '' };
+      if (o === 'new:prule') return { title: 'New rule', info: 'Rule · Used in every chat in ' + esc(folderName(folder)) + ' · Saved in <code>.coder/rules/</code> in this folder', text: '' };
       if (o === 'personal') return { title: 'Personal instructions', info: 'Instructions · Used in every chat, every project · Saved in ' + homeAt('CODER.md') + ' on this computer', text: ins.personal || '' };
       if (o.startsWith('rule:')) { const n = o.slice(5), f = memRuleFields(ins.rules[n] || ''); return { title: memTitle(n.split('/').pop()), info: 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ' · Saved in ' + homeAt('rules/' + n) + ' on this computer', text: f.text }; }
       if (o.startsWith('proj:')) { const n = o.slice(5); return { title: n === 'CODER.local.md' ? 'Local instructions' : 'Project instructions', info: 'Instructions · Used in every chat in ' + esc(folderName(folder)) + ' · Saved in <code>' + esc(n) + '</code> in this folder', text: ins.project[n] || '' }; }
@@ -2253,14 +2269,78 @@
       const f = memFields(files[o.slice(4)] || '', o.slice(4)), a = memAgo(f.modified);
       return { title: o.slice(4) === 'MEMORY.md' ? 'Memory index' : f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code> on this computer', text: f.text, desc: f.description };
     };
-    const gone = (o) => !o || (o === 'personal' && !DESKTOP_LOCAL) || (o.startsWith('rule:') && !(o.slice(5) in ins.rules)) || (o.startsWith('proj:') && !(o.slice(5) in ins.project)) || (o.startsWith('prule:') && !(o.slice(6) in ins.projectRules)) || (o.startsWith('mem:') && !(o.slice(4) in files));
+    const gone = (o) => !o || (o === 'personal' && !DESKTOP_LOCAL) || (o.startsWith('new:') && !(st.edit && st.edit.id === o)) || (o.startsWith('rule:') && !(o.slice(5) in ins.rules)) || (o.startsWith('proj:') && !(o.slice(5) in ins.project) && !(o === 'proj:CODER.md' && missingMain())) || (o.startsWith('prule:') && !(o.slice(6) in ins.projectRules)) || (o.startsWith('mem:') && !(o.slice(4) in files));
+    // ── CHANGING A FILE (2026-12-16) ──
+    // (Which file an item is: where the desktop app writes it, its name there, its whole text now (null: not there), and
+    // whether it can be deleted: a rule or a memory, as the reference app's docs say of them.)
+    const missingMain = () => !!(editApi && folder && !ins.why && !('CODER.md' in ins.project) && !('.coder/CODER.md' in ins.project));
+    const fileOf = (o) => {
+      const at = (set, n) => (n in set ? set[n] : null);
+      if (o === 'personal') return { where: 'personal', name: 'CODER.md', raw: ins.personal, path: '~/.coder/CODER.md' };
+      if (o === 'new:rule') return { where: 'rule', name: '', raw: null, isNew: true };
+      if (o === 'new:prule') return { where: 'prule', name: '', raw: null, isNew: true };
+      if (o.startsWith('rule:')) return { where: 'rule', name: o.slice(5), raw: at(ins.rules, o.slice(5)), path: '~/.coder/rules/' + o.slice(5), del: 'rule' };
+      if (o.startsWith('proj:')) return { where: 'project', name: o.slice(5), raw: at(ins.project, o.slice(5)), path: o.slice(5) };
+      if (o.startsWith('prule:')) return { where: 'prule', name: o.slice(6), raw: at(ins.projectRules, o.slice(6)), path: '.coder/rules/' + o.slice(6), del: 'rule' };
+      return { where: 'auto', name: o.slice(4), raw: at(files, o.slice(4)), path: o.slice(4), del: 'memory' };
+    };
+    // (A new rule's name as typed: "Testing rules" → "Testing-rules.md"; a folder's rule may sit in a sub folder ("api/errors"),
+    // a personal one not: the runner reads ~/.coder/rules' own files only, container/coder-local.mjs userInstructions.)
+    const ruleName = (t, flat) => { const n = String(t || '').trim().replace(/\s+/g, '-').replace(/\.md$/i, '') + '.md'; return (flat ? /^[A-Za-z0-9_][\w.-]{0,99}\.md$/ : /^(?:[A-Za-z0-9_][\w.-]{0,99}\/){0,4}[A-Za-z0-9_][\w.-]{0,99}\.md$/).test(n) ? n : ''; };
+    const edited = () => !!st.edit && (st.edit.text !== (st.edit.base || '') || !!st.edit.name);
+    // (Leaving an item with unsaved changes asks first.)
+    const leave = async () => { if (!edited() || await askSure('Discard your changes?', 'What you changed here is not saved.', 'Discard')) { st.edit = null; return true; } return false; };
+    const reload = async () => {
+      const [x, y] = await Promise.all([folder ? readFolder(folder) : Promise.resolve({ files: {} }), readIns(folder)]);
+      files = x.files; ins = y; if (folder) { folderWhy = x.why || ''; counts['\n' + folder] = Object.keys(files).length; }
+    };
+    const startEdit = (o) => { const f = fileOf(o); st.err = ''; st.saved = ''; st.edit = { id: o, text: f.raw || '', base: f.raw, name: '', warn: '', changed: false }; st.open = o; paint(); const t = $('cdMemName') || $('cdMemEdit'); if (t) t.focus(); };
+    const save = async (force) => {
+      const e = st.edit; if (!e || !editApi) return;
+      const f = fileOf(e.id), name = f.isNew ? ruleName(e.name, f.where === 'rule') : f.name;
+      if (!name) { e.warn = 'Give the rule a name, like testing.md: letters, digits, - and _.'; e.changed = false; paint(); return; }
+      const r = await editApi.memWrite({ folder: folder || '', where: f.where, name, text: e.text, base: f.isNew ? null : e.base, check: !force }).catch(() => null);
+      if (!r || !r.ok) {
+        e.changed = !!(r && r.changed) && !f.isNew;
+        e.warn = f.isNew && r && r.changed ? 'A rule named ' + name + ' is already there. Pick another name.' : (r && r.why) || 'The desktop app did not answer, so nothing was saved.';
+        paint(); return;
+      }
+      const id = f.isNew ? (f.where === 'rule' ? 'rule:' : 'prule:') + name : e.id;
+      st.edit = null; await reload(); st.open = id; st.saved = id; paint();
+    };
+    const del = async () => {
+      const f = fileOf(st.open);
+      if (!f.del || !editApi || f.raw === null) return;
+      const ok = await askSure(f.del === 'rule' ? 'Delete this rule?' : 'Delete this memory?', (f.del === 'rule' ? 'This deletes ' + f.path + (f.where === 'prule' ? ' in ' + folderName(folder) : '') : 'Coder forgets this about ' + folderName(folder) + ': ' + f.path + ' is deleted') + ' on this computer. This can’t be undone.', 'Delete');
+      if (!ok) return;
+      const r = await editApi.memDelete({ folder: folder || '', where: f.where, name: f.name }).catch(() => null);
+      if (!r || !r.ok) { st.err = (r && r.why) || 'The desktop app did not answer, so nothing was deleted.'; paint(); return; }
+      st.err = ''; st.saved = ''; await reload(); st.open = st.tab === 'ins' ? 'personal' : null; paint();
+    };
+    const newRule = (where) => !editApi ? '' : '<button type="button" class="cd-mem-new" data-new="' + where + '">+ New rule</button>';
+    const acts = (f) => {
+      if (!editApi) return '<div class="cd-mem-acts"><span class="cd-mem-bar-why">Update the desktop app to change this.</span><button type="button" class="cd-mem-btn" disabled>Edit</button></div>';
+      return '<div class="cd-mem-acts">' + (st.saved === st.open ? '<span class="cd-mem-saved" role="status">Saved</span>' : '') +
+        (f.del && f.raw !== null ? '<button type="button" class="cd-mem-btn cd-mem-del" id="cdMemDel">Delete</button>' : '') +
+        '<button type="button" class="cd-mem-btn" id="cdMemEditBtn">Edit</button></div>';
+    };
+    const RULE_HINT = 'Write the rule. To use it only for some files, start it with:&#10;---&#10;paths:&#10;  - &quot;src/**/*.ts&quot;&#10;---';
     const paneHtml = () => {
       const o = st.open;
+      if (!DESKTOP_LOCAL) return '<div class="cd-mem-empty">Open the desktop app to change this.</div>';
       if (gone(o)) return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
-      const v = view();
-      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + '</div><div class="cd-mem-info">' + v.info + '</div>' +
+      const v = view(), f = fileOf(o), e = st.edit && st.edit.id === o ? st.edit : null;
+      if (e) {
+        return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2></div><div class="cd-mem-info">' + v.info + '</div>' +
+          (f.isNew ? '<input class="cd-mem-name" id="cdMemName" type="text" placeholder="Name, like testing.md" aria-label="Rule name" autocomplete="off" spellcheck="false" value="' + esc(e.name) + '">' : '') +
+          '<textarea class="cd-mem-edit" id="cdMemEdit" spellcheck="false" aria-label="' + esc(v.title) + '"' + (f.where === 'rule' || f.where === 'prule' ? ' placeholder="' + RULE_HINT + '"' : '') + '>' + esc(e.text) + '</textarea>' +
+          (e.warn ? '<div class="cd-mem-warn" role="alert"><span>' + esc(e.warn) + '</span>' + (e.changed ? '<span class="cd-mem-warn-acts"><button type="button" class="cd-mem-btn" id="cdMemDiscard">Discard my changes</button><button type="button" class="cd-mem-btn" id="cdMemOver">Save over it</button></span>' : '') + '</div>' : '') +
+          '<div class="cd-mem-edit-row"><button type="button" class="cd-mem-btn" id="cdMemCancel">Cancel</button><button type="button" class="cd-mem-btn cd-mem-primary" id="cdMemSave">Save</button></div>';
+      }
+      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + acts(f) + '</div><div class="cd-mem-info">' + v.info + '</div>' +
+        (st.err ? '<div class="cd-mem-warn" role="alert"><span>' + esc(st.err) + '</span></div>' : '') +
         (v.desc ? '<p class="cd-mem-desc">' + esc(v.desc) + '</p>' : '') +
-        '<div class="cd-mem-read" id="cdMemText">' + (v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">Empty.</span>') + '</div>';
+        '<div class="cd-mem-read" id="cdMemText">' + (v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">' + (f.raw === null ? 'Not written yet.' : 'Empty.') + '</span>') + '</div>';
     };
     // ── AUTO MEMORY ON OR OFF (owner, 2026-12-16, mockup "I"): a bar along the bottom of the notes side, on the Auto memory tab,
     // with the picked folder's switch and "All folders…", a window with every folder's. The same setting as a local chat's
@@ -2316,15 +2396,27 @@
     };
     const $ = (id) => box.querySelector('#' + id);
     const wire = () => {
-      for (const t of box.querySelectorAll('[data-tab]')) t.onclick = () => { const k = t.getAttribute('data-tab'); if (k === st.tab) return; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : null; paint(); };
+      for (const t of box.querySelectorAll('[data-tab]')) t.onclick = async () => { const k = t.getAttribute('data-tab'); if (k === st.tab || !(await leave())) return; st.err = ''; st.saved = ''; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : null; paint(); };
       $('cdMemQ').oninput = (e) => { st.q = e.target.value; const l = box.querySelector('.cd-mem-list'); l.innerHTML = listHtml(); wireList(); };
       if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && folders.length <= 1) { await loadFolders(); if (st.menu) paint(); } };
       for (const b of box.querySelectorAll('[data-folder]')) b.onclick = () => chooseFolder(b.getAttribute('data-folder'));
       if ($('cdMemAuto')) $('cdMemAuto').onchange = (e) => { if (folder && !forcedBy['\n' + folder]) setLocalAutoMem(folder, e.target.checked); paint(); };
       if ($('cdMemAll')) $('cdMemAll').onclick = () => allFolders();
+      // (Changing the open file.)
+      if ($('cdMemEditBtn')) $('cdMemEditBtn').onclick = () => startEdit(st.open);
+      if ($('cdMemDel')) $('cdMemDel').onclick = () => del();
+      if ($('cdMemEdit')) $('cdMemEdit').oninput = (e) => { if (st.edit) st.edit.text = e.target.value; };
+      if ($('cdMemName')) $('cdMemName').oninput = (e) => { if (st.edit) st.edit.name = e.target.value; };
+      if ($('cdMemSave')) $('cdMemSave').onclick = () => save(false);
+      if ($('cdMemOver')) $('cdMemOver').onclick = () => save(true);
+      if ($('cdMemCancel')) $('cdMemCancel').onclick = async () => { const wasNew = st.edit && st.edit.id.startsWith('new:'); if (!(await leave())) return; if (wasNew) st.open = 'personal'; paint(); };
+      if ($('cdMemDiscard')) $('cdMemDiscard').onclick = async () => { st.edit = null; await reload(); paint(); };
       wireList();
     };
-    const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; };
+    const wireList = () => {
+      for (const b of box.querySelectorAll('[data-mem]')) b.onclick = async () => { const id = b.getAttribute('data-mem'); if (st.edit && st.edit.id === id) return; if (!(await leave())) return; st.open = id; st.err = ''; st.saved = ''; paint(); };
+      for (const b of box.querySelectorAll('[data-new]')) b.onclick = async () => { if (!(await leave())) return; startEdit('new:' + b.getAttribute('data-new')); };
+    };
     paint();
     loadFolders().then(() => { if (wrap.isConnected && st.menu) paint(); }).catch(() => {});
   }

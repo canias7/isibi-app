@@ -1041,6 +1041,27 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-mem-info code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f0ede7; border-radius: 5px; padding: 1px 5px; }
 .cd-mem-desc { font-size: 14px; color: #4a4740; margin: -8px 0 14px; }
 .cd-mem-read { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #ece9e3; border-radius: 12px; background: #fff; padding: 16px 18px; color: #1f1e1d; font: 15px/1.6 Inter, -apple-system, system-ui, sans-serif; }
+/* CHANGING A FILE ON THE MEMORY PAGE (owner, 2026-12-16: "SURE LET IT EDIT TOO"): Edit / Delete by the title, a text area with
+   Save and Cancel, "+ New rule" by each group's name, and the warning when the file changed on disk. */
+.cd-mem-group { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cd-mem-group span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-mem-new { flex: none; border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: #2a62d4; cursor: pointer; }
+.cd-mem-new:hover { text-decoration: underline; }
+.cd-mem-acts { flex: none; display: flex; align-items: center; gap: 8px; }
+.cd-mem-btn { border: 1px solid #e0dbd2; border-radius: 8px; background: #fff; color: #1f1e1d; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.cd-mem-btn:hover { background: #f4f1ec; }
+.cd-mem-btn:disabled { color: #a3a09a; cursor: default; background: #fff; }
+.cd-mem-del { color: #b42318; }
+.cd-mem-primary { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
+.cd-mem-primary:hover { background: #3a3936; }
+.cd-mem-saved { font-size: 13px; color: #2f7a3e; }
+.cd-mem-name { display: block; box-sizing: border-box; width: 100%; margin-bottom: 10px; padding: 9px 12px; border: 1px solid #e0dbd2; border-radius: 9px; background: #fff; color: #1f1e1d; font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cd-mem-edit { display: block; box-sizing: border-box; width: 100%; min-height: 340px; resize: vertical; border: 1px solid #d6d0c5; border-radius: 12px; background: #fff; padding: 14px 16px; color: #1f1e1d; font: 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.cd-mem-edit:focus, .cd-mem-name:focus { outline: 2px solid #2a62d4; outline-offset: -1px; }
+.cd-mem-edit-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.cd-mem-warn { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; padding: 10px 14px; border: 1px solid #f0d9a8; border-radius: 10px; background: #fdf6e7; color: #7a4f00; font-size: 13.5px; }
+.cd-mem-head + .cd-mem-info + .cd-mem-warn { margin: -6px 0 14px; }
+.cd-mem-warn-acts { display: flex; gap: 8px; }
 @media (max-width: 760px) {
   .cd-memory { grid-template-columns: 1fr; height: auto; }
   .cd-mem-side { border-right: 0; border-bottom: 1px solid #ece9e3; }

@@ -602,6 +602,17 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-mem-info code { background: #33322f }
 .cd-mem-desc { color: #c8c6c0 }
 .cd-mem-read { border: 1px solid #484641; background: #252525; color: #ecebeb }
+.cd-mem-new { color: #648ad8 }
+.cd-mem-btn { border: 1px solid #53514c; background: #252525; color: #ecebeb }
+.cd-mem-btn:hover { background: #302f2c }
+.cd-mem-btn:disabled { color: #85817a; background: #252525 }
+.cd-mem-del { color: #da746c }
+.cd-mem-primary { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
+.cd-mem-primary:hover { background: #d5d5d2 }
+.cd-mem-saved { color: #94d6a1 }
+.cd-mem-name { border: 1px solid #53514c; background: #252525; color: #ecebeb }
+.cd-mem-edit { border: 1px solid #5d5954; background: #252525; color: #ecebeb }
+.cd-mem-warn { border: 1px solid #5e5b55; background: #2f2e2b; color: #ebd5ae }
 @media (max-width: 760px) {
 .cd-mem-side { border-bottom: 1px solid #484641 }
 }

@@ -166,7 +166,8 @@ test("MS3 browser: the bar shows the picked folder's switch and flips the same s
     assert.deepEqual(await p.$$eval(".cd-mem-tabs [role=tab]", (xs) => xs.map((x) => x.textContent)), ["Instructions / Rules", "Auto memory"]);
     await p.click(".cd-memory [data-mem='mem:tests.md']");
     assert.match(await p.textContent(".cd-mem-pane"), /How to run the tests/);
-    assert.equal(await p.$$eval(".cd-mem-pane input, .cd-mem-pane button", (xs) => xs.length), 0, "the note view stays view only");
+    // (This fake app has no writer, memedit-1216: Edit is shown, disabled, and nothing can be typed in.)
+    assert.equal(await p.$$eval(".cd-mem-pane input, .cd-mem-pane textarea, .cd-mem-pane button:not([disabled])", (xs) => xs.length), 0, "an app without the writer changes nothing");
     await shot(p, "bar");
     // Off here: the same key the chat's /memory uses; the chat shows it and the turn carries it.
     await p.click("#cdMemAuto");
