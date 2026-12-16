@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: A button to delete the old cloud memory
+
+You said "Yes delete it, the stuff in the cloud". There is now a button for it, "delete cloud memory", made the same way
+as "delete cloud chats". Branch `helper-delcloudmem-1216` (not merged, not run, not deployed).
+- **What it deletes**, for every account in Coder's storage: the old auto memory the cloud chats kept for each repository
+  (`memory/`), and the personal instructions and rules from the Memory page (`instructions/`).
+- **What it keeps:** every chat (local and cloud), settings, workflows, environments, connectors, GitHub links, plugins,
+  pages and all of Gloopy's data. It also keeps each folder's permission rules (Always allow, Ask, Never): those live in a
+  folder called `rules/`, but they are not memory, and local chats still use them. The list shows them so you can see.
+- **How to use it:** press it with "list" first (the default). It shows, for each account, how many files and how much
+  space are in each folder and a few file names, never what is inside them. It deletes only when you pick "delete" and
+  type DELETE in the box. It cannot be undone.
+- **Good to know:** local chats today still pick up the personal instructions and rules typed on the Memory page (they are
+  added to the ones in `~/.coder/` on the computer). After the delete those are simply empty; the files on your computer
+  are not touched.
 ## 2026-12-16: The old cloud memory is gone from local chats
 
 You asked to get rid of the old cloud things in memory, since we don't use the cloud any more. The reference app keeps

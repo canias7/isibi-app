@@ -44,6 +44,7 @@ code tho").
 | `.github/workflows/test-grok-search.yml` | One paid test call to Grok's web search (`.github/scripts/grok-search-test.mjs`); the owner's press only |
 | `.github/workflows/list-old-stuff.yml` | Lists what is left of the old app (read-only) |
 | `.github/workflows/delete-cloud-chats.yml` | Lists (default) or, when the box says DELETE, deletes the cloud chats' records and Fly-only records in the bucket `gofarther-coder` (`coder/delete-cloud-chats.mjs`); never local chats or account settings |
+| `.github/workflows/delete-cloud-memory.yml` | Lists (default) or, when the box says DELETE, deletes the old cloud memory in the bucket `gofarther-coder`: each account's `coder/<uid>/memory/` and `coder/<uid>/instructions/` (`coder/delete-cloud-memory.mjs`); never chats, settings or the per-folder permission rules in `coder/<uid>/rules/` |
 | `.github/workflows/delete-accounts.yml` | Lists (default) or, when the box says DELETE, deletes every Coder account's data in the bucket `gofarther-coder`: each `coder/<uid>/` folder, the per-person records in Coder's top-level folders, `coder-shared/` and `coder-feedback/` (`coder/delete-accounts.mjs`); keeps app-wide config and everything outside Coder's keys |
 | `.github/workflows/delete-old-stuff.yml` | Deletes the old app's named Workers, sites, storage and branches (lists in `.github/old-stuff/`); runs only when the box says DELETE |
 
