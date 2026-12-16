@@ -68,6 +68,37 @@ export function isMemoryPath(p, memFile) {
   return full === mem || (dirOf(full) === dirOf(mem) && memoryTopicName(baseOf(full)));
 }
 /**
+ * A WRITE OR EDIT OF THE CHAT'S OWN AUTO MEMORY, WITH NO CARD (memwrite-1216; Claude Code's permissions docs: file edits need
+ * approval "except files such as Claude Code's own plan and auto memory files"). Live, 2026-12-16: asked to remember something,
+ * Coder's write to its own memory folder (under ~/.coder, a protected folder) showed "… which is a sensitive file", then again
+ * for MEMORY.md. Only this chat's memory folder (the index `memFile` or a topic file beside it, so only .md names), the path as
+ * given with no "..", and not through a link: `real` (a path with its links followed) must land on the same file of the same
+ * folder. Everything else under ~/.coder stays a protected path.
+ */
+export function ownMemoryWrite(full, given, memFile, real = null) {
+  if (!isMemoryPath(full, memFile)) return false;
+  if (/(^|[\\/])\.\.([\\/]|$)/.test(String(given ?? ""))) return false;
+  if (typeof real === "function") {
+    const f = normAbs(full), a = real(f), d = real(dirOf(normAbs(memFile)));
+    if (!a || !d || a !== (d === "/" ? "" : d) + "/" + baseOf(f)) return false;
+  }
+  return true;
+}
+/**
+ * A WRITE INTO A MEMORY FOLDER WHILE AUTO MEMORY IS OFF (memwrite-1216; Claude Code: with auto memory off, "Claude doesn't read
+ * from or write to the auto memory directory"). `memDirOff`: the chat's memory folder, given only while memory is off. True for
+ * a path in it, or in any other folder's memory folder beside it (<projects>/<folder>/memory/…).
+ */
+export function memoryOffWrite(full, memDirOff) {
+  if (typeof full !== "string" || !full.startsWith("/") || typeof memDirOff !== "string" || !memDirOff.startsWith("/")) return false;
+  const f = normAbs(full), m = normAbs(memDirOff), projects = dirOf(dirOf(m));
+  if (f === m || f.startsWith(m + "/")) return true;
+  if (projects === "/" || !f.startsWith(projects + "/")) return false;
+  const rest = f.slice(projects.length + 1).split("/");
+  return rest.length >= 2 && rest[1] === "memory";
+}
+export const MEMORY_OFF_WRITE = "Not written: auto memory is off for this folder, so Coder has no memory folder here and doesn't write into one. Tell the owner auto memory is off for this folder, and offer to add this to the project's CODER.md or to ~/.coder/CODER.md instead, or to turn auto memory on with /memory.";
+/**
  * A MEMORY FILE'S `modified` TIME (Claude Code: when it writes a memory file that starts with front matter it stamps a
  * `modified` time): a text that begins with a `---` front-matter block gets `modified: <ISO time>` in it, an old one
  * replaced. Any other text is left as it is.

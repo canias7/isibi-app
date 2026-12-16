@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Saving to memory needs no card; with memory off, Coder says so
+
+Two problems found live in the desktop app today.
+
+- **Memory on:** "Please remember … the project codename is REDWOOD" showed a card, "Coder requested permissions to
+  edit …/memory/project_codename.md which is a sensitive file", then another for MEMORY.md. Claude Code never asks
+  before writing its own auto memory ("except files such as Claude Code's own plan and auto memory files").
+  **Now:** Coder writes and edits its own memory folder for the chat's folder with no card, in Auto, Manual and Plan.
+  Only that one folder, only `.md` files, no `..` in the path and not through a link. A Never/deny rule still
+  refuses it, and an ask rule you wrote yourself still asks. Everything else in `~/.coder` (settings, other folders'
+  memory) is still protected and asks.
+- **Memory off:** Coder ran commands to hunt for its memory folder, then tried to make MEMORY.md there ("outside the
+  working folders" card). Claude Code, with auto memory off, gets no memory folder and no memory instructions.
+  **Now:** Coder is told "auto memory is off for this folder", is given no memory folder, and when asked to remember
+  something says so and offers to add it to the project's CODER.md or `~/.coder/CODER.md` instead (or to turn memory
+  on with /memory). A write into a memory folder while memory is off is refused with that reason, no card.
+- Tests: `coder/test/memwrite-1216.test.mjs` (5 checks through the real local runner, no paid calls).
+
 ## 2026-12-16: Plan uses Auto's safety checker by default
 
 You said: "OK PUT A SWITCH ON THE SETTINGS, BUT AS DEFAULT THE SAFETY CHECK THO".

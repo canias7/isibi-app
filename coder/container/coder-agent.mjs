@@ -21,7 +21,7 @@
 // `tool_calls` and `tool` answers), which Grok speaks natively; the next
 // message continues from the same messages.
 import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand } from "./coder-toolchoices.mjs";
-import { isMemoryPath } from "./memory-files.mjs";
+import { isMemoryPath, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
@@ -9483,7 +9483,18 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // protected paths; permission-modes: ".claude, with a few exceptions, such as: … The current session's own plan files
         // in ~/.claude/plans/, or in the plansDirectory you set". Only this chat's file. D3, round 4, 2026-11-14.)
         const ownPlanFile = !!guarded && !!planPath() && targetFor(c.name, args) === planPath();
-        let why = guarded && !ownPlanFile ? protectedFile(guarded) : "", linkTo = "";
+        // (AND THE CHAT'S OWN AUTO MEMORY, Claude Code's "except files such as Claude Code's own plan and auto memory files": a
+        // write or an edit there needs no card in any mode, though it sits in ~/.coder; a deny rule still refuses it, below.
+        // With memory off, a write into a memory folder is refused, with that reason, and not asked about. memwrite-1216.)
+        const memTarget = editsFile && typeof args.path === "string" && !github ? targetFor(c.name, args) : "";
+        const ownMemory = !!memTarget && typeof deps.memFile === "string" && !!deps.memFile && ownMemoryWrite(memTarget, args.path, deps.memFile, (x) => realPath(x));
+        if (memTarget && !ownMemory && memoryOffWrite(memTarget, deps.memDirOff)) {
+          emit({ type: "bash", id: c.id, tool: c.name, verb: spec.verb, command: scrub(visibleChars(memTarget)).slice(0, 300) });
+          emit({ type: "result", id: c.id, code: 1, ran: false, output: MEMORY_OFF_WRITE });
+          reply(MEMORY_OFF_WRITE);
+          continue;
+        }
+        let why = guarded && !ownPlanFile && !ownMemory ? protectedFile(guarded) : "", linkTo = "";
         // A WRITE OR EDIT IN .git, REFUSED AT ONCE (live test, 2026-11-21: a "sensitive file" card came first, and after Yes the
         // tool refused it anyway, "the .git folder is off limits"): the tool never writes there (coder-tools.mjs), so no card is
         // shown; the same refusal comes straight away. Commands are not covered here.
@@ -9503,7 +9514,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // ("YES, AND ALLOW CODER TO EDIT ITS OWN SETTINGS FOR THIS SESSION", Claude Code's option on a card for its .claude folder:
         // the rest of this job's write and edit calls inside the project's .claude folder go through without asking. Commands still ask.)
         if (why && claudeDirOk && inClaudeDir(guarded)) why = "";
-        if (guarded && !why && !ownPlanFile) {
+        if (guarded && !why && !ownPlanFile && !ownMemory) {
           const full0 = targetFor(c.name, args);
           let to0 = "";
           try { to0 = full0 && full0.startsWith("/") ? leadsTo(full0, workdirs, (x) => realPath(x)) : ""; } catch { to0 = ""; }
@@ -9600,6 +9611,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Code's stash at its permission check, re-checked by its search. coder-search.mjs's checkedAt and searchRoot. Round 3.)
         const searchSaw = (c.name === "grep" || c.name === "glob") && fileTarget ? checkedAt(fileTarget) : null;
         if (fileDec && fileDec.verdict === "deny") { emit({ type: "result", id: c.id, code: 1, ran: false, output: fileDec.why }); reply(fileDec.why); continue; }
+        // (The Permissions page's own Ask for Write or Edit stands for Claude Code's default, which asks for every edit except
+        // its own plan and auto memory files: none for the chat's own memory. A rule the person wrote still asks. memwrite-1216.)
+        if (ownMemory && fileDec && fileDec.verdict === "ask" && pageMadeRule(ownRules, fileDec.rule)) fileDec = null;
         // THE PASSWORD AND KEY FOLDERS (the Permissions page's Special permissions, the owner 2026-12-15): a file tool on a path
         // in ~/.ssh, ~/.aws and the others is refused on Never, and asks on Ask as an ask rule asks (in every mode).
         if (fileTarget && !github) {
@@ -9680,7 +9694,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const manualFree = (p) => !!p && (p === SCRATCH || p.startsWith(SCRATCH + "/") || (typeof deps.memFile === "string" && !!deps.memFile && isMemoryPath(p, deps.memFile)) || !!fileRuleHit((ownRules && ownRules.allow) || [], "Edit", p, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) }));
         // (And Always allow for Write or NotebookEdit, an allow rule on the whole tool: no card, as Edit's. 2026-11-28.)
         const manualAsk = editsFile && modeT === "default" && !toPlanFile && !(c.hook && c.hook.decision === "allow") && !manualFree(targetFor(c.name, args)) && !wholeRule(ownRules, "allow", ccTool(c.name));
-        const fileAsk = !c.rerun && editsFile && !github && ((why && !ownerAllowed(convo, guarded)) || (modeT === "plan" && !toPlanFile) || manualAsk);
+        const fileAsk = !c.rerun && editsFile && !github && ((why && !ownerAllowed(convo, guarded)) || (modeT === "plan" && !toPlanFile && !ownMemory) || manualAsk);
         let approval = null;
         // AN EDIT OF A SCRIPT A PERMISSION HOOK RUNS, IN AUTO (safety item 3 of 2026-12-15; Claude Code 2.1.346: "Changed auto mode
         // to check Claude's edits to scripts that your PreToolUse and PermissionRequest hooks run"): a write, an edit or a
