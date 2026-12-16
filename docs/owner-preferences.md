@@ -73,7 +73,8 @@ deleted (the old file is in git history).
 - The sidebar: New chat, the chats, Pages, Schedule, Plugins (Skills and Connectors) and Memory. Settings (the gear,
   the avatar or the name) has Profile, General and Permissions.
 - Remote Control (2026-12-10): a chat running in the desktop app can be watched and driven from the phone app.
-- Up to 50 chats per person.
+- No cap on a person's chats (owner, 2026-12-16: "No limit, since it is in the user's device"); the old cap of 50 is
+  kept only for the paused cloud chats.
 - **No mods (2026-12-15):** the owner doesn't want plugins that change how the app itself looks or behaves ("I don't
   like it"). A deliberate difference from Claude Code; a plugin's mod part is ignored.
 - Code changes are done by background helper agents, so the owner can keep chatting.

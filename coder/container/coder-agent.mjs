@@ -8045,9 +8045,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // prompt"; an ask rule on Bash(dangerouslyDisableSandbox:true) asks, read above with the call's inputs). So what the
         // Tools page and the rules say decides: Ask shows the card, Always allow or a rule that approves the command runs it,
         // Never refused it above. A command only the mode would have let run (one that only reads) asks: no rule approved it.
-        // (BY MODE, 2026-12-16, as Claude Code's sandbox reference lists it: Manual and Plan ask; in Auto the checker decides,
-        // told that it runs outside; in bypass it runs. With the read block on, it asks in every mode. retryNeedsCard.)
-        if (sbx && sbx.outside === "retry" && dec.verdict === "allow" && retryNeedsCard({ mode: modeB, readBlock: !!readBlock }) && !retryAllowedByRules(command, ownRules)) dec = { verdict: "ask", why: RETRY_OUTSIDE_WHY, told: RETRY_OUTSIDE_TOLD, suggest: null, byRule: true };
+        // (BY MODE, 2026-12-16, as Claude Code's sandbox reference lists it: Manual asks; in Auto the checker decides, told
+        // that it runs outside; in bypass it runs. Plan as Claude Code's plan mode handles commands (the owner, 2026-12-16:
+        // "Match Claude Code"): with Plan's checker on the checker decides, as in Auto (`planRetryCheck` below); with it off,
+        // the card. With the read block on, it asks in every mode. retryNeedsCard.)
+        if (sbx && sbx.outside === "retry" && dec.verdict === "allow" && retryNeedsCard({ mode: modeB, readBlock: !!readBlock, planChecks }) && !retryAllowedByRules(command, ownRules)) dec = { verdict: "ask", why: RETRY_OUTSIDE_WHY, told: RETRY_OUTSIDE_TOLD, suggest: null, byRule: true };
         // A PRETOOLUSE HOOK'S ALLOW OR ASK (Claude Code: "allow skips the permission prompt"; "ask prompts the user to confirm";
         // "Deny and ask rules are still evaluated regardless of what the hook returns"): its ask asks, in Auto too; its allow
         // skips the mode's question and the auto mode checker, never an ask rule or one of Coder's own safety checks.
@@ -8190,7 +8192,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const hookScriptCmd = hookScriptCheck !== false && !specialOf("hookScripts") && !c.rerun && !!checker && autoLike && dec.verdict === "allow" ? hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0)) : "";
         // (PLAN IN A CHAT THE PERMISSIONS PAGE DRIVES, 2026-12-15: Plan follows the Manual list, so a command that list asks
         // about is asked, not judged by the checker in its place: Plan never changes things on the checker's word alone.)
-        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && !dec.byRule && (!!protToChecker || !!hookScriptCmd || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || (modeB === "plan" && planChecks && dec.verdict === "ask" && !ownRules.toolChoices))));
+        // (A RETRY OUTSIDE THE SANDBOX IN PLAN, with Plan's checker on, that no allow rule approves: the checker decides it,
+        // a read-only one too, as Claude Code's classifier reviews plan mode's commands "instead of prompting you"; the owner,
+        // 2026-12-16, "Match Claude Code". The Manual list's Ask still asks: no mode auto-approves an ask rule.)
+        const planRetryCheck = modeB === "plan" && planChecks && !!sbx && sbx.outside === "retry" && dec.verdict === "allow" && !readBlock && !retryAllowedByRules(command, ownRules);
+        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && !dec.byRule && (!!protToChecker || !!hookScriptCmd || planRetryCheck || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || (modeB === "plan" && planChecks && dec.verdict === "ask" && !ownRules.toolChoices))));
         // (Auto mode turned off, in a job from GitHub: no checker may approve, and no one can answer a card there; Claude
         // Code's session then starts in "default", where a run that can't ask is denied what needs approval, and a read-only
         // command runs unreviewed, as no review runs outside auto mode.)

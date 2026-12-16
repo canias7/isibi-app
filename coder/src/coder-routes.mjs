@@ -299,6 +299,7 @@ import { chatKind, newDirProblem } from "../container/chat-kind.mjs";
 import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, catalogEntryOf, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
+/** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
 const MAX_PROJECTS = 50;
 const MAX_TEXT = 20000;
 /** A connector's answer given to Gloopy after the owner allowed its call on a card: at most this many characters (2026-11-13). */
@@ -2140,7 +2141,6 @@ export async function handleCoder(request, env, ctx, deps) {
     if (request.method === "GET") index = await sweepEmptyChats(bucket, uid, index, deps).catch(() => index);
     if (request.method === "GET") return json({ ok: true, projects: index, ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    if (index.length >= MAX_PROJECTS) return json({ error: "at most " + MAX_PROJECTS + " projects" }, 409);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     // A LOCAL CHAT (2026-11-30, local mode phase 2; src/coder-local.mjs): it runs in a folder on the person's computer, in
     // the desktop app; here only its record, marked where: "local", with the computer and the folder. No GitHub needed.
@@ -2151,6 +2151,10 @@ export async function handleCoder(request, env, ctx, deps) {
       return json({ ok: true, project: meta });
     }
     if (deps.cloudPaused === true) return pausedAnswer(false);
+    // (NO CAP ON LOCAL CHATS, 2026-12-16, the owner: "No limit, since it is in the user's device"; Claude Code sets no limit
+    // on sessions. The cap of 50 is kept only for the paused cloud chats, which ran on Coder's machines; local chats never
+    // count toward it.)
+    if (index.filter((x) => x && x.where !== "local").length >= MAX_PROJECTS) return json({ error: "at most " + MAX_PROJECTS + " projects" }, 409);
     if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);
     const repo = String(body.repo || "").trim();
     // A CHAT WITH NO REPOSITORY, FOR A SCHEDULED TASK'S RUN (owner, 2026-11-30; routines.md: "If you skip the repository in

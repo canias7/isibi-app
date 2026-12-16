@@ -1931,14 +1931,21 @@ export function retryAllowedByRules(command, rules) {
  * sandbox-reference.md, "New hosts and unsandboxed commands by permission mode": Manual and acceptEdits "You're asked";
  * auto "The classifier decides"; bypassPermissions "The command can run with no prompt"; sandboxing.md: "In auto mode, the
  * sandbox blocks the same write, and Claude can then rerun the command outside the sandbox without asking you"). Plan keeps
- * the card (Coder's Plan never changes things on the checker's word alone, the owner 2026-12-15). With the read block on
- * (permissions.blockReadsOutsideWorkingDirectories) it asks in every mode: permission-modes.md, "and so does any unsandboxed
- * retry that needs approval to run outside the sandbox", in "Actions no mode auto-approves".
+ * the card only where Plan's checker is off (2026-12-16, the owner: "Match Claude Code"; sandbox-reference.md's plan row says
+ * "See how plan mode handles commands", and permission-modes.md, plan mode: with "Auto mode available and the
+ * useAutoModeDuringPlan setting on, which it is by default: the classifier reviews shell commands other than some
+ * critical-path removals instead of prompting you"; with "Auto mode not available, or useAutoModeDuringPlan off: commands
+ * outside the built-in read-only set prompt for approval"). So with Plan's checker on (`planChecks`) the checker decides, as
+ * in Auto; with it off, the card. With the read block on (permissions.blockReadsOutsideWorkingDirectories) it asks in every
+ * mode: permission-modes.md, "and so does any unsandboxed retry that needs approval to run outside the sandbox", in "Actions
+ * no mode auto-approves".
  */
-export function retryNeedsCard({ mode = "default", readBlock = false } = {}) {
+export function retryNeedsCard({ mode = "default", readBlock = false, planChecks = false } = {}) {
   if (readBlock === true) return true;
   if (mode === "bypassPermissions") return false;
-  return normMode(mode) !== "auto";
+  const m = normMode(mode);
+  if (m === "plan") return planChecks !== true;
+  return m !== "auto";
 }
 /** What the auto mode checker is told of a command that asks to run outside the sandbox (it judges that too). */
 export const RETRY_CHECKER_NOTE = "\n(dangerouslyDisableSandbox: this command asks to run OUTSIDE the sandbox, without its file and network limits, after running inside it)";

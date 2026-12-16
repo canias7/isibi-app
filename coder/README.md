@@ -3404,8 +3404,11 @@ Both have Allow and Deny only.
    input). It goes through the usual permission path: Bash on Ask shows the
    card; Always allow, or a rule that approves the command, runs it with no
    card; Never refuses it. By mode, as Claude Code's reference lists it
-   (`retryNeedsCard`): Manual and Plan show the card; in Auto the checker
-   decides, told the command runs outside; in bypass it runs. With the read
+   (`retryNeedsCard`): Manual shows the card; in Auto the checker
+   decides, told the command runs outside; Plan as Claude Code's plan mode
+   handles commands (2026-12-16): with Plan's checker on (auto mode not
+   turned off) the checker decides, as in Auto, and with it off the card; in
+   bypass it runs. The Manual list's Ask still asks in Plan. With the read
    block on it asks in every mode. Strict mode ignores the input: the command stays
    inside. Two readers get two lines: the AI reads its own at the end of the
    command's result (`SANDBOX_STRICT_TOLD` in `container/server.mjs`, never

@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Plan's "run outside the sandbox", and no more 50-chat limit
+
+Two of your answers, done on branch `helper-planretry-1216` (not merged, not deployed).
+- **Plan and running a command outside the sandbox** (you said "Match Claude Code"). When the sandbox is on and a command
+  that failed inside it is tried again outside, Plan no longer always shows a card. As in the reference app, the safety
+  checker decides, the same as in Auto: it is told the command wants to run outside the sandbox, and if it says no, the
+  command does not run. If auto mode is turned off, Plan shows the card as before. Everything else about Plan is the same:
+  what your Manual list says Ask still asks, Never still refuses, and with "block reads outside" on it always asks.
+- **No limit on chats** (you said "No limit, since it is in the user's device"). A new chat used to stop at 50 with "at most
+  50 projects". Local chats now have no limit; tried with 120 chats, all of them start and all show in the list. The old
+  limit stays only on the paused cloud chats.
+
 ## 2026-12-16: A button to delete the old cloud memory
 
 You said "Yes delete it, the stuff in the cloud". There is now a button for it, "delete cloud memory", made the same way

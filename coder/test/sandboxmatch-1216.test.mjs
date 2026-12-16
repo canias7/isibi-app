@@ -181,10 +181,11 @@ test("SM1f npm's log folder is one of the default write paths (\"/tmp/claude and
 });
 
 // ── SM2: THE RETRY OUTSIDE THE SANDBOX, BY MODE ──────────────────────────────────────────────────────────────────────
-test("SM2a retryNeedsCard: Manual and Plan ask, Auto and bypass do not, the read block asks everywhere", () => {
+test("SM2a retryNeedsCard: Manual asks, Plan only with its checker off (planretry-1216), Auto and bypass do not, the read block asks everywhere", () => {
   assert.equal(P.retryNeedsCard({ mode: "default" }), true);
   assert.equal(P.retryNeedsCard({ mode: "acceptEdits" }), true);
   assert.equal(P.retryNeedsCard({ mode: "plan" }), true);
+  assert.equal(P.retryNeedsCard({ mode: "plan", planChecks: true }), false);
   assert.equal(P.retryNeedsCard({ mode: "auto" }), false);
   assert.equal(P.retryNeedsCard({ mode: "bypassPermissions" }), false);
   assert.equal(P.retryNeedsCard({ mode: "nonsense" }), true);
