@@ -238,11 +238,14 @@ test("SF2c auto-allow never covers a command that runs outside: an excluded one,
     assert.equal(p2.cards.length, 0);
     assert.match(p2.out, /where=1/);
     part.r.close();
-    const un = await boxedRunner(c, { autoAllow: true }, (req, n) => (n === 1 ? callTool("bash", { command: WHERE }) : say("Done.")), { ok: false });
+    // (Since 2026-12-16 the chat's first command where the sandbox cannot start is refused once, saying it is off for the
+    // session, as Claude Code does; sandboxmatch-1216 SM3. The next one is the one that asks.)
+    const un = await boxedRunner(c, { autoAllow: true }, (req, n) => (n <= 2 ? callTool("bash", { command: WHERE }, "c" + n) : say("Done.")), { ok: false });
     const b = await turn(un.r, "local-sf2c2", { rules: page("ask") });
+    assert.match(b.out, /sandbox is off for this session/);
     assert.equal(b.cards.length, 1, "no sandbox here: the usual card");
     assert.match(b.out, /where=outside/);
-    assert.equal(b.ran[0].sandboxed, false);
+    assert.equal(b.ran[b.ran.length - 1].sandboxed, false);
     un.r.close();
   } finally { S.setLocalSandbox(null); c.done(); }
 });

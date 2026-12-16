@@ -2870,18 +2870,25 @@ async function sbxAvailable(box, st) {
  *   ignores the dangerouslyDisableSandbox parameter"; `retryIgnored`), when the command stays inside.
  * - `autoAllow`: sandbox.autoAllowBashIfSandboxed, off with the subprocess scrub on ("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB turns
  *   auto-allow off"; `scrub`).
+ * - `writable` (a command that runs inside it): the folders besides the working one that the sandbox lets it write to, its
+ *   temp folder, the added folders, filesystem.allowWrite and npm's log folder (plain paths). A write there is no write "outside this chat's
+ *   folders" for the permission check (Claude Code's changelog: "output redirections to allowlisted directories (like
+ *   /tmp/claude/) prompting unnecessarily" was fixed). 2026-12-16, matching the sandbox.
+ * - `unsupported`: a computer the sandbox never runs on (Windows, as in Claude Code: run it in WSL2 to use it).
  */
 export async function sandboxPlan(box, command, { ps = false, outside = false, scrub = false } = {}) {
   const off = { on: false, sandboxed: false, outside: "", autoAllow: false, strict: false, kind: "", why: "off", detail: "", required: false, retryIgnored: "" };
   const st = sbxCfg(box);
   if (!st || !st.enabled) return off;
   const cfg = st.cfg && typeof st.cfg === "object" ? st.cfg : {};
-  const base = { ...off, on: true, kind: String(st.kind || ""), why: "", strict: cfg.allowUnsandboxed === false, autoAllow: cfg.autoAllow === true && !scrub, required: cfg.failIfUnavailable === true };
+  const base = { ...off, on: true, kind: String(st.kind || ""), why: "", strict: cfg.allowUnsandboxed === false, autoAllow: cfg.autoAllow === true && !scrub, required: cfg.failIfUnavailable === true, ...(process.platform === "win32" ? { unsupported: true } : {}) };
   if (!ps && excludedCall(command, Array.isArray(cfg.excludedCommands) ? cfg.excludedCommands : [])) return { ...base, outside: "excluded", why: "excluded" };
   const can = await sbxAvailable(box, st);
   if (!can.ok) return { ...base, why: "unavailable", detail: can.why };
-  if (outside === true) return base.strict ? { ...base, sandboxed: true, retryIgnored: "strict" } : { ...base, outside: "retry", why: "outside" };
-  return { ...base, sandboxed: true };
+  const own = (xs) => (Array.isArray(xs) ? xs.filter((x) => typeof x === "string" && isAbsolute(x)) : []);
+  const writable = cfg.fsDisabled === true ? [] : [...new Set([...own([st.tmp]), ...own(cfg.dirs), ...own(cfg.allowWrite), ...own(cfg.defaultWrite)])];
+  if (outside === true) return base.strict ? { ...base, sandboxed: true, retryIgnored: "strict", writable } : { ...base, outside: "retry", why: "outside" };
+  return { ...base, sandboxed: true, writable };
 }
 /** The `sandbox` event the page draws: { on, kind, mode: "regular" | "auto", strict, available, why, problems }. */
 export async function sandboxEvent(box, { scrub = false } = {}) {
