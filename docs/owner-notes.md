@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Personal instructions say they're on your computer
+
+- In a local chat, Coder was still told your personal instructions and rules were "kept on their account, not in this
+  repository", though they now come only from `~/.coder/CODER.md` and `~/.coder/rules/` on your computer. Now it is told
+  exactly that file, like "in ~/.coder/CODER.md on this computer, not in this project", and "~/.coder/rules/api.md" for a rule.
+- Paused cloud chats keep their old wording; no cloud code was removed.
+- Tests: new `coder/test/personalwording-1216.test.mjs`; `memory-1202` updated for the new setting.
+
 ## 2026-12-16: Desktop app 0.1.55
 
 A new desktop build with today's work: permission questions sit in the chat; the
