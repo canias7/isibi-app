@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Plan uses Auto's safety checker by default
+
+You said: "OK PUT A SWITCH ON THE SETTINGS, BUT AS DEFAULT THE SAFETY CHECK THO".
+
+- **What was wrong:** in Plan, with the switch "Use Auto's checker in Plan" on, asking Coder to run
+  `node -e "console.log(process.version)"` still showed a card. The checker was only used for Plan in chats without the
+  Permissions page, and every real chat has it.
+- **Now:** with the switch on (the default), a command Plan would ask you about (the Manual list says Ask, or Plan
+  itself asks) goes to Auto's safety checker instead. If the checker approves, it runs with no card. If not, it is
+  refused and Coder is told the checker's reason, as in Auto.
+- **Still the same:** Never still refuses. Always allow still runs. The built-in "just looking" commands run with no
+  check. Plan's file tools still don't change files. What asks in Auto also still asks in Plan: your own ask rules, the
+  risky rows (sudo, installs, force push ...), deleting important folders, writing outside the chat's folders, and a
+  hook's ask.
+- **Switch off** (Settings, General), `useAutoModeDuringPlan: false` in `~/.coder/settings.json` or the folder's
+  `.coder/settings.local.json`, or auto mode turned off: Plan asks you, as before.
+- Same as Claude Code's `useAutoModeDuringPlan`: "the classifier reviews shell commands other than some critical-path
+  removals instead of prompting you".
+- Tests: `coder/test/planchecker-1216.test.mjs` (11 checks through the real local runner, no paid calls);
+  `planretry-1216` updated (Plan's retry the Manual list asks about now goes to the checker; with the switch off, the
+  card).
+
 ## 2026-12-16: Memory page title fix, and desktop app 0.1.57
 
 Found while trying linked rules live: the reason beside a greyed-out Edit ("This rule is a

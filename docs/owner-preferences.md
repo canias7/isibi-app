@@ -66,6 +66,9 @@ deleted (the old file is in git history).
 - The chat's mode menu is Manual, Plan and Auto again (owner, 2026-12-15; it had only Plan and Auto from 2026-12-11).
   Auto is the default. Settings, Permissions keeps a Manual list (Always allow, Ask, Never) and an Auto list (Always
   allow, Never); risky commands and the special permissions are Ask or Never only. Plan has no list of its own.
+  Plan uses Auto's checker by default (owner, 2026-12-16: "put a switch on the settings, but as default the safety
+  check"): a command Plan would ask about is checked instead, runs if approved, refused if not; the switch "Use Auto's
+  checker in Plan" in Settings, General turns it off, and Plan then asks.
 - Coder has the full tool set (files, commands, search, web, browser, helpers, pages, memory, schedule, connectors);
   it finishes by answering in words. There is no tool that ends the conversation (removed on purpose, 2026-12-08).
 - Coder reads only its own names: `.coder/`, `~/.coder/`, `CODER.md` (2026-12-08: "switch to .coder"). `CLAUDE.md`

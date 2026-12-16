@@ -124,13 +124,20 @@ test("PR1c Plan, its checker off (auto mode turned off, disableAutoMode): the re
   } finally { await c.done(); }
 });
 
-test("PR1d Plan still only plans: a retry the Manual list asks about still asks; Never still refuses; Manual unchanged", async () => {
+test("PR1d a retry the Manual list asks about: the checker decides it in Plan (its checker on, 2026-12-16, planchecker-1216), the card with it off; Manual unchanged", async () => {
   const c = await computer({ autoAllow: false });
   try {
     const cmd = "touch planned.txt";
+    c.box.verdict = '{"decision":"block","reason":"no"}';
     const a = await c.turn("plan", [callTool("bash", { command: cmd, dangerouslyDisableSandbox: true })]);
-    assert.equal(a.cards.length, 1, "Plan's Ask: " + JSON.stringify(a.cards));
-    assert.equal(existsSync(join(c.proj, "planned.txt")), false, "nothing changed while planning after No");
+    c.box.verdict = '{"decision":"allow"}';
+    assert.equal(a.cards.length, 0, "Plan's checker, not its card: " + JSON.stringify(a.cards));
+    assert.ok(a.checker >= 1);
+    assert.equal(existsSync(join(c.proj, "planned.txt")), false, "nothing changed after the checker's block");
+    const off = await c.turn("plan", [callTool("bash", { command: cmd, dangerouslyDisableSandbox: true })], { extra: { account: { prefs: { planChecksOff: true } } } });
+    assert.equal(off.cards.length, 1, "switch off: Plan's card: " + JSON.stringify(off.cards));
+    assert.equal(off.checker, 0);
+    assert.equal(existsSync(join(c.proj, "planned.txt")), false, "nothing changed after No");
     const m = await c.turn("default", [callTool("bash", { command: "ls a.txt", dangerouslyDisableSandbox: true })]);
     assert.deepEqual(m.cards, [P.RETRY_OUTSIDE_WHY], "Manual still asks");
   } finally { await c.done(); }

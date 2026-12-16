@@ -206,18 +206,17 @@ test("MV10 the real runner, plan: mv never runs on the page's Always allow alone
   const c = await computer();
   try {
     for (const [cmd, to] of RUNS) {
-      // Bash on Ask: the page's own card, as for every command in plan (unchanged).
-      // (2026-12-15: the files row's Ask, with Any other command on Ask, adds no rule; Plan follows the Manual list, so the
-      // command's own card asks, never the checker in its place.)
+      // (2026-12-16, the owner: "put a switch on the settings, but as default the safety check": with Plan's checker on, the
+      // default, a command Plan would ask about goes to Auto's checker instead of a card; here it blocks, so nothing moves.
+      // planchecker-1216.)
       const ask = await c.step("plan", {}, cmd);
-      assert.equal(ask.cards.length, 1, cmd + ": " + JSON.stringify(ask));
-      assert.match(ask.cards[0], /^mv in '.*' needs approval\./);
-      assert.equal(ask.checker, 0, "the checker is not asked in its place");
+      assert.deepEqual(ask.cards, [], cmd + ": " + JSON.stringify(ask));
+      assert.equal(ask.checker, 1, "the checker is asked in the card's place");
       assert.ok(c.has("a.txt") && !c.has(to), cmd + ": nothing moved");
-      // The old Bash on Always allow (2026-12-15: the "mkdir, cp, mv" row stays at Ask): the row's card.
+      // The old Bash on Always allow (2026-12-15: the "mkdir, cp, mv" row stays at Ask, written as a rule): the checker too.
       const held = await c.step("plan", { bash: "allow" }, cmd);
-      assert.equal(held.cards.length, 1, cmd + ": " + JSON.stringify(held));
-      assert.match(held.cards[0], /^Permission rule Bash\(mv \*\) requires confirmation/);
+      assert.deepEqual(held.cards, [], cmd + ": " + JSON.stringify(held));
+      assert.equal(held.checker, 1);
       assert.ok(c.has("a.txt") && !c.has(to), cmd + ": nothing moved");
       // The owner's rule: runs, with no card ("Check every Always allow command" off; with "&& ls" the checker says yes).
       const ruled = await c.step("plan", { bash: "allow" }, cmd, { allow: ["Bash(mv *)"], guard: false, checkOk: /&&/.test(cmd) });

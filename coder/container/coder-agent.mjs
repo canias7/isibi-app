@@ -4640,7 +4640,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   };
   // PLAN'S CHECKER (Claude Code: in plan mode the classifier reviews commands when "Auto mode available and the
   // useAutoModeDuringPlan setting on"; with auto mode turned off it is not available, Bash docs pass 8). Never from GitHub.
-  // (2026-11-28: no longer used; Plan only looks and plans, and the Tools page decides what asks.)
+  // On by default (the owner, 2026-12-16: "put a switch on the settings, but as default the safety check"): Settings, General,
+  // "Use Auto's checker in Plan"; off there, in a settings file (useAutoModeDuringPlan: false) or by
+  // CODER_USE_AUTO_MODE_DURING_PLAN, Plan asks as before.
   const planChecks = ownModes && !!checker && checkerInPlan !== false && autoOff !== true && !github;
   /** Whether a mode asks the checker about what it would otherwise question (for a mode switched while a check ran). */
   const modeChecks = (m) => m === "auto" || github || (m === "plan" && planChecks);
@@ -8130,13 +8132,19 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Edit deny rule is still stopped under auto-allow (2.1.345). The folders the sandbox lets it write to (its temp folder,
         // the added folders, filesystem.allowWrite) are no "outside" for it ("output redirections to allowlisted directories
         // ... prompting unnecessarily" was fixed). Before, every sandboxed command skipped the check.
+        // PLAN WITH ITS CHECKER ON (the owner 2026-12-16, "put a switch on the settings, but as default the safety check";
+        // Claude Code's useAutoModeDuringPlan): a command Plan would ask about because of the Manual list's Ask or the mode is
+        // judged by the checker instead (wantsCheck below), so what asks in Auto before the checker (a write outside the
+        // chat's folders) asks here too. `planSoft`: an ordinary row's Ask that the page wrote as a rule (softAsk).
+        const planSoft = !!dec.byRule && !!dec.rule && !!ownRules.toolChoices && Array.isArray(ownRules.toolChoices.softAsk) && ownRules.toolChoices.softAsk.includes(dec.rule);
+        const planInstead = !github && modeB === "plan" && planChecks && dec.verdict === "ask" && (!dec.byRule || planSoft);
         if (!ask && !github && !c.rerun && !c.monitor && modeB !== "bypassPermissions" && specialOf("outsideWrite")) {
           let ow = null;
           const inOwn = (p) => [SCRATCH, ...sbxWritable].some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
           if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !inOwn(p)); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
           else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" });
           if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, ow.path)); continue; }
-          if (ow && dec.verdict === "allow" && !sbxAuto) ask = { kind: "outside", paths: [ow.path], allow: [allowRunText(command)], why: ow.why, note: "it changes " + ow.path + ", outside this chat's folders", github: ow.why };
+          if (ow && (dec.verdict === "allow" || planInstead) && !sbxAuto) ask = { kind: "outside", paths: [ow.path], allow: [allowRunText(command)], why: ow.why, note: "it changes " + ow.path + ", outside this chat's folders", github: ow.why };
         }
         if (ask && ask.allow.every((a) => ownerSaid(convo, a))) ask = null;
         // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: always asked about first, Auto too, and no rule
@@ -8190,13 +8198,19 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // would have let it run unchecked; Claude Code 2.1.346, safety item 3 of 2026-12-15. Bash only: a PowerShell command's
         // writes are not read this way.)
         const hookScriptCmd = hookScriptCheck !== false && !specialOf("hookScripts") && !c.rerun && !!checker && autoLike && dec.verdict === "allow" ? hookScriptHit(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0)) : "";
-        // (PLAN IN A CHAT THE PERMISSIONS PAGE DRIVES, 2026-12-15: Plan follows the Manual list, so a command that list asks
-        // about is asked, not judged by the checker in its place: Plan never changes things on the checker's word alone.)
+        // (PLAN WITH ITS CHECKER ON, the owner 2026-12-16, "put a switch on the settings, but as default the safety check";
+        // Claude Code's useAutoModeDuringPlan: "the classifier reviews shell commands other than some critical-path removals
+        // instead of prompting you"): a command Plan would ask about, because the Manual list says Ask for it (an ordinary
+        // row's Ask, Any other command's Ask) or the mode asks, goes to the checker instead: it runs on its approval and is
+        // refused on its block, as in Auto. What asks in Auto too still asks: the person's own ask rules, a risky row's or a
+        // special permission's Ask, a hook's ask, protected files, the read block. Never still refuses, Always allow still
+        // runs, the built-in read-only list runs unchecked. With the switch off, the card, as before.)
+        // (planInstead, above: a command Plan's checker judges in place of Plan's card.)
         // (A RETRY OUTSIDE THE SANDBOX IN PLAN, with Plan's checker on, that no allow rule approves: the checker decides it,
         // a read-only one too, as Claude Code's classifier reviews plan mode's commands "instead of prompting you"; the owner,
         // 2026-12-16, "Match Claude Code". The Manual list's Ask still asks: no mode auto-approves an ask rule.)
         const planRetryCheck = modeB === "plan" && planChecks && !!sbx && sbx.outside === "retry" && dec.verdict === "allow" && !readBlock && !retryAllowedByRules(command, ownRules);
-        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && !dec.byRule && (!!protToChecker || !!hookScriptCmd || planRetryCheck || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || (modeB === "plan" && planChecks && dec.verdict === "ask" && !ownRules.toolChoices))));
+        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && (!dec.byRule || planInstead) && (!!protToChecker || !!hookScriptCmd || planRetryCheck || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || planInstead)));
         // (Auto mode turned off, in a job from GitHub: no checker may approve, and no one can answer a card there; Claude
         // Code's session then starts in "default", where a run that can't ask is denied what needs approval, and a read-only
         // command runs unreviewed, as no review runs outside auto mode.)
@@ -8240,9 +8254,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             continue;
           } else {
             noVerdictRow = 0;
-            if (v.decision === "block" && checkerAsks()) {
+            if (v.decision === "block" && checkerAsks() && !planInstead) {
               // (THE SAFETY CHECKER ON ASK, Special permissions, the owner 2026-12-15: the person answers instead, its reason on
-              // the card.)
+              // the card. Not for a command Plan's checker judged in place of Plan's own card: refused, as in Auto.)
               limitCard = { why: checkerAskWhy(v.rule, v.reason), told: "This command requires approval", suggest: null };
             } else if (v.decision === "block") {
               const lim = countBlock(checkSt), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");

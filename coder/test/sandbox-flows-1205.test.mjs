@@ -298,7 +298,9 @@ test("SF2e Plan still only plans: auto-allow does not let a command that changes
   const c = computer();
   try {
     const x = await boxedRunner(c, { autoAllow: true }, (req, n) => (n === 1 ? callTool("bash", { command: "touch planned.txt" }) : say("Here is the plan.")));
-    const a = await turn(x.r, "local-sf2e", { mode: "plan", rules: page("ask") }, { answer: "no" });
+    // (With Plan's checker off: on, the default since 2026-12-16, the checker decides it instead, planchecker-1216.)
+    const a = await turn(x.r, "local-sf2e", { mode: "plan", rules: page("ask"), account: { prefs: { planChecksOff: true } } }, { answer: "no" });
+    assert.equal(a.cards.length, 1, "Plan's card, not auto-allow");
     assert.equal(existsSync(join(c.proj, "planned.txt")), false, "nothing was changed while planning");
     x.r.close();
   } finally { S.setLocalSandbox(null); c.done(); }
