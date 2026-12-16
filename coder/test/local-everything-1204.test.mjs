@@ -250,7 +250,7 @@ test("LE8 memory: the desktop app reads and saves a trusted folder's memories on
   // The app's wiring, and the file packed into it.
   const main = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8"), preload = readFileSync(new URL("../desktop/preload.js", import.meta.url), "utf8");
   assert.match(main, /ipcMain\.handle\("local:memory", allowed\(/); assert.match(main, /ipcMain\.handle\("local:memorySave", allowed\(/);
-  assert.match(main, /makeMemory\(\{ home: os\.homedir\(\), isTrusted: \(f\) => fold\(\)\.isTrusted\(f\) \}\)/);
+  assert.match(main, /makeMemory\(\{ home: os\.homedir\(\), isTrusted: \(f\) => fold\(\)\.isTrusted\(f\)(, env: process\.env)? \}\)/);
   assert.match(preload, /memory: \(o\) => ipcRenderer\.invoke\("local:memory"/); assert.match(preload, /memorySave: \(o\) => ipcRenderer\.invoke\("local:memorySave"/);
   assert.ok(JSON.parse(readFileSync(new URL("../desktop/package.json", import.meta.url), "utf8")).build.files.includes("memory.js"));
 });

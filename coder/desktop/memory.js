@@ -75,12 +75,49 @@ function memoryPlace(home, folder, opts) {
 const memoryDir = (home, folder, opts) => memoryPlace(home, folder, opts).dir;
 const plain = (f) => { try { const st = fs.lstatSync(f); return st.isFile() && !st.isSymbolicLink() ? st : null; } catch { return null; } };
 
-/** `home`: the person's home; `isTrusted(folder)`: folders.js's. */
-function makeMemory({ home, isTrusted = () => false }) {
+/**
+ * AUTO MEMORY FORCED ON OR OFF FOR A FOLDER (2026-12-16, the Memory page's switch): the person's switch for a folder is the
+ * lowest say. The folder's .coder/settings.json and .coder/settings.local.json (autoMemoryEnabled, or CODER_DISABLE_AUTO_MEMORY
+ * / CODER_DISABLE_CODER_MDS in their `env`, under Claude Code's names too; the local file over the shared one), then the
+ * variables the app started with, decide over it, as the runner's memoryOn does (container/server.mjs). → null when the switch
+ * decides, else { on, why }.
+ */
+const VAR_ON = /^(1|true|yes|on)$/i, VAR_OFF = /^(0|false|no|off)$/i;
+const MEM_VARS = { CODER_DISABLE_AUTO_MEMORY: "CODER_DISABLE_AUTO_MEMORY", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "CODER_DISABLE_AUTO_MEMORY", CODER_DISABLE_CODER_MDS: "CODER_DISABLE_CODER_MDS", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "CODER_DISABLE_CODER_MDS", CODER_AUTO_MEMORY_ENABLED: "CODER_AUTO_MEMORY_ENABLED" };
+function memoryForced(folder, env) {
+  const vars = {}, from = {};
+  for (const f of ["settings.json", "settings.local.json"]) {
+    const file = path.join(folder, ".coder", f), st = plain(file);
+    if (!st || st.size > 1_000_000) continue;
+    let j = null;
+    try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch { j = null; }
+    if (!j || typeof j !== "object" || Array.isArray(j)) continue;
+    const set = new Set();
+    if (j.env && typeof j.env === "object" && !Array.isArray(j.env)) for (const [k, v] of Object.entries(j.env)) if (MEM_VARS[k] && String(v ?? "").trim()) { vars[MEM_VARS[k]] = String(v); from[MEM_VARS[k]] = k + " in .coder/" + f; set.add(MEM_VARS[k]); }
+    if (typeof j.autoMemoryEnabled === "boolean" && !set.has("CODER_AUTO_MEMORY_ENABLED")) { vars.CODER_AUTO_MEMORY_ENABLED = String(j.autoMemoryEnabled); from.CODER_AUTO_MEMORY_ENABLED = "autoMemoryEnabled in .coder/" + f; }
+  }
+  // (The app's own environment, which the chats start with: Coder's name over Claude Code's.)
+  const e = env && typeof env === "object" ? env : {};
+  for (const [k, c] of Object.entries(MEM_VARS).sort(([a], [b]) => (a.startsWith("CODER_") ? 1 : 0) - (b.startsWith("CODER_") ? 1 : 0))) if (typeof e[k] === "string" && e[k].trim()) { vars[c] = e[k]; from[c] = k + " on this computer"; }
+  const on = (v) => {
+    if (VAR_ON.test(String(v.CODER_DISABLE_CODER_MDS ?? "").trim())) return false;
+    const d = String(v.CODER_DISABLE_AUTO_MEMORY ?? "").trim();
+    if (VAR_ON.test(d)) return false;
+    if (VAR_OFF.test(d)) return true;
+    return !VAR_OFF.test(String(v.CODER_AUTO_MEMORY_ENABLED ?? "").trim());
+  };
+  const a = on(vars), b = on({ CODER_AUTO_MEMORY_ENABLED: "false", ...vars });
+  if (a !== b) return null;
+  const which = VAR_ON.test(String(vars.CODER_DISABLE_CODER_MDS ?? "").trim()) ? "CODER_DISABLE_CODER_MDS" : String(vars.CODER_DISABLE_AUTO_MEMORY ?? "").trim() ? "CODER_DISABLE_AUTO_MEMORY" : "CODER_AUTO_MEMORY_ENABLED";
+  return { on: a, why: (a ? "Turned on by " : "Turned off by ") + (from[which] || which) + "." };
+}
+
+/** `home`: the person's home; `isTrusted(folder)`: folders.js's; `env`: the variables the app started with. */
+function makeMemory({ home, isTrusted = () => false, env = {} }) {
   const ok = (folder) => typeof folder === "string" && path.isAbsolute(folder) && isTrusted(folder);
   const NOT = { ok: false, why: "That folder is not one you trusted on this computer." };
   return {
-    /** { ok, folder, dir, files: { "<name>.md": text } }: MEMORY.md first, then the topic files by name. */
+    /** { ok, folder, dir, files: { "<name>.md": text }, forced? }: MEMORY.md first, then the topic files by name; `forced`: memoryForced. */
     list(folder) {
       if (!ok(folder)) return NOT;
       const { dir, only } = memoryPlace(home, folder);
@@ -92,7 +129,8 @@ function makeMemory({ home, isTrusted = () => false }) {
         if (!st || st.size > FILE_MAX) continue;
         try { files[n] = fs.readFileSync(path.join(dir, n), "utf8"); } catch { /* skipped */ }
       }
-      return { ok: true, folder, dir, files };
+      const forced = memoryForced(folder, env);
+      return { ok: true, folder, dir, files, ...(forced ? { forced } : {}) };
     },
     /**
      * THE INSTRUCTION FILES ON THIS COMPUTER, FOR THE MEMORY PAGE'S INSTRUCTIONS / RULES TAB (owner, 2026-12-16: the cloud
@@ -142,4 +180,4 @@ function makeMemory({ home, isTrusted = () => false }) {
   };
 }
 
-module.exports = { makeMemory, memoryDir, projectKey, projectBase, mainCheckout, NAME, FILE_MAX };
+module.exports = { makeMemory, memoryForced, memoryDir, projectKey, projectBase, mainCheckout, NAME, FILE_MAX };

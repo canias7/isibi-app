@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Auto memory switch on the Memory page (mockup "I")
+
+On the Memory page's **Auto memory** tab there is now a bar along the bottom of the notes side: "Auto memory for <folder>"
+with a switch for the folder picked in the Folder menu, and "All folders…" on the right. Nothing else on the page changed
+(both tabs, the folder menu, the notes and the note view are as before). On the branch `helper-memswitch-1216` (not merged,
+not deployed).
+
+- **One setting.** The bar, the new window and the chat's `/memory` switch all change the same thing: the folder's auto
+  memory on this computer, sent with each turn. Flip it in one place and the others show it.
+- **All folders….** A small window titled "Auto memory": an "All folders" switch first (it says "Mixed" when some are on
+  and some off), then every folder on this computer with its path (or GitHub repository), how many memories it has, and
+  its own switch, and Done.
+- **New folders follow All.** If you last turned All folders off, a folder Coder sees for the first time starts off;
+  otherwise it starts on.
+- **Settings files still win.** If a folder's `.coder/settings.json` (or the computer's variables) turns auto memory off
+  or on, its switch shows that, can't be flipped, and says why ("Turned off by autoMemoryEnabled in .coder/settings.json.").
+- **In a plain browser** the bar is there but disabled: "Open the desktop app to change this."
+
+Tests: `coder/test/memswitch-1216.test.mjs` (in a real browser with the desktop app faked). Screenshots:
+`docs/screens/memswitch-1216-bar.png`, `memswitch-1216-window.png`, `memswitch-1216-window-mixed.png`,
+`memswitch-1216-bar-forced.png`, `memswitch-1216-browser.png`.
+
 ## 2026-12-16: New chat no longer taken over by the last chat; running chats show their dot after a reload
 
 Two bugs from the live test in the desktop app, fixed on the branch `helper-newchatrace-1216` (not merged, not deployed):

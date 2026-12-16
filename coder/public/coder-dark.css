@@ -587,6 +587,16 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-mem-menu button { color: #ecebeb }
 .cd-mem-menu button:hover, .cd-mem-menu button[aria-selected="true"] { background: #302f2c }
 .cd-mem-menu button span { color: #8b877f }
+.cd-mem-bar { border-top: 1px solid #484641; background: #252525 }
+.cd-mem-bar-why { color: #a1a09e }
+.cd-mem-bar-all { color: #648ad8 }
+.cd-am-list { border: 1px solid #484641 }
+.cd-am-row { border-bottom: 1px solid #484641 }
+.cd-am-all { background: #2b2a27 }
+.cd-am-t b { color: #ecebeb }
+.cd-am-t small { color: #a1a09e }
+.cd-am-t .cd-am-why { color: #e7cfa1 }
+.cd-sure-row .cd-am-done { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
 .cd-mem-empty { color: #a1a09e }
 .cd-mem-info { color: #a1a09e }
 .cd-mem-info code { background: #33322f }

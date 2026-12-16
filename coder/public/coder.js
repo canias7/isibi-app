@@ -2168,8 +2168,10 @@
     const chatRunner = (f) => p && p.where === 'local' && p.folder === f && localHere(p);
     // (The open chat's runner's /memory: every file on its list, for an app built before the app's own readers.)
     const runnerFiles = async () => { try { await localRunner(p); const x = await localCall('GET', '/memory'); return x && x.body && x.body.ok ? x.body.files || [] : null; } catch (er) { return null; } };
+    // (Auto memory forced on or off by a folder's .coder settings or the computer's variables: the desktop app's memoryForced.)
+    const forcedBy = {};
     const readFolder = async (f) => {
-      if (memApi) { const x = await memApi.memory({ folder: f }).catch(() => null); return x && x.ok ? { files: x.files || {} } : { files: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
+      if (memApi) { const x = await memApi.memory({ folder: f }).catch(() => null); if (x && x.ok) forcedBy['\n' + f] = x.forced && typeof x.forced.on === 'boolean' ? x.forced : null; return x && x.ok ? { files: x.files || {} } : { files: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
       if (chatRunner(f)) {
         const list = await runnerFiles();
         if (list) { const out = {}; for (const y of list) if (/^auto:/.test(y.key) && y.exists) out[y.label] = y.text || ''; return { files: out }; }
@@ -2197,11 +2199,13 @@
     const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
-    const key = (e) => { if (e.key !== 'Escape') return; if (st.menu) { st.menu = false; paint(); } else close(); };
+    const key = (e) => { if (e.key !== 'Escape' || document.querySelector('.cd-automem')) return; if (st.menu) { st.menu = false; paint(); } else close(); };
     document.addEventListener('keydown', key);
     // (The folders trusted on this computer; with the app's own reader, how many memories each has.)
+    let foldersLoaded = false;
     const loadFolders = async () => {
       if (!DESKTOP_LOCAL) return;
+      foldersLoaded = true;
       try { folders = [...new Set([...(folder ? [folder] : []), ...((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted && x.path).map((x) => x.path)])].slice(0, 30); } catch (er) { /* the chat's own folder */ }
       if (memApi) for (const f of folders) { const x = await readFolder(f); counts['\n' + f] = Object.keys(x.files).length; }
     };
@@ -2258,6 +2262,48 @@
         (v.desc ? '<p class="cd-mem-desc">' + esc(v.desc) + '</p>' : '') +
         '<div class="cd-mem-read" id="cdMemText">' + (v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">Empty.</span>') + '</div>';
     };
+    // ── AUTO MEMORY ON OR OFF (owner, 2026-12-16, mockup "I"): a bar along the bottom of the notes side, on the Auto memory tab,
+    // with the picked folder's switch and "All folders…", a window with every folder's. The same setting as a local chat's
+    // /memory switch (localAutoMemOff), sent with each turn. A folder whose settings force it shows that, and can't be flipped. ──
+    const memOn = (f) => { const x = forcedBy['\n' + f]; return x ? x.on : !localAutoMemOff(f); };
+    const barHtml = () => {
+      const sw = (on, dis, label) => '<input type="checkbox" class="cd-switch" role="switch" id="cdMemAuto" aria-label="' + esc(label) + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + '>';
+      if (!DESKTOP_LOCAL) return '<div class="cd-mem-bar"><b>Auto memory</b>' + sw(false, true, 'Auto memory') + '<span class="cd-mem-bar-why">Open the desktop app to change this.</span></div>';
+      const fx = folder ? forcedBy['\n' + folder] : null, label = folder ? 'Auto memory for ' + folderName(folder) : 'Auto memory';
+      return '<div class="cd-mem-bar"><b title="' + esc(folder || '') + '">' + esc(label) + '</b>' + sw(folder && memOn(folder), !folder || !!fx, label) +
+        (fx ? '<span class="cd-mem-bar-why">' + esc(fx.why) + '</span>' : !folder ? '<span class="cd-mem-bar-why">Pick a folder above.</span>' : '') +
+        '<button type="button" class="cd-mem-bar-all" id="cdMemAll">All folders…</button></div>';
+    };
+    const allFolders = async () => {
+      if (!foldersLoaded) await loadFolders();
+      if (!wrap.isConnected) return;
+      const bg = document.createElement('div'); bg.className = 'cd-sure cd-automem';
+      const win = document.createElement('div'); win.className = 'cd-sure-box cd-am-box'; win.setAttribute('role', 'dialog'); win.setAttribute('aria-modal', 'true'); win.setAttribute('aria-label', 'Auto memory');
+      bg.append(win); document.body.append(bg);
+      const done = () => { document.removeEventListener('keydown', esc2); bg.remove(); paint(); };
+      const esc2 = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } };
+      document.addEventListener('keydown', esc2);
+      bg.onclick = (e) => { if (e.target === bg) done(); };
+      const where = (f) => clonedRepoOf(f) || f;
+      const draw1 = () => {
+        const free = folders.filter((f) => !forcedBy['\n' + f]);
+        const n = free.filter((f) => !localAutoMemOff(f)).length;
+        const all = free.length ? (n === free.length ? 'on' : n === 0 ? 'off' : 'mixed') : (devGet(AUTOMEM_DEFAULT_KEY) === 'off' ? 'off' : 'on');
+        const row = (f) => { const fx = forcedBy['\n' + f], c = counts['\n' + f];
+          return '<label class="cd-am-row"><span class="cd-am-t"><b>' + esc(folderName(f)) + '</b><small title="' + esc(f) + '">' + esc(where(f)) + (typeof c === 'number' ? ' · ' + esc(memCount(c)) : '') + '</small>' + (fx ? '<small class="cd-am-why">' + esc(fx.why) + '</small>' : '') + '</span>' +
+            '<input type="checkbox" class="cd-switch" role="switch" data-am="' + esc(f) + '" aria-label="' + esc('Auto memory for ' + folderName(f)) + '"' + (memOn(f) ? ' checked' : '') + (fx ? ' disabled' : '') + '></label>'; };
+        win.innerHTML = '<div class="cd-sure-title">Auto memory</div><div class="cd-sure-text">What Coder remembers about each folder on this computer. A folder you add later follows All folders.</div>' +
+          '<div class="cd-am-list"><label class="cd-am-row cd-am-all"><span class="cd-am-t"><b>All folders</b>' + (all === 'mixed' ? '<small class="cd-am-mixed">Mixed</small>' : '') + '</span>' +
+          '<input type="checkbox" class="cd-switch" role="switch" id="cdAmAll" aria-label="All folders"' + (all === 'on' ? ' checked' : '') + (all === 'mixed' ? ' aria-checked="mixed"' : '') + '></label>' +
+          (folders.length ? folders.map(row).join('') : '<p class="cd-mem-none">No folders yet. Start a chat in a folder on this computer.</p>') + '</div>' +
+          '<div class="cd-sure-row"><button type="button" class="cd-am-done">Done</button></div>';
+        win.querySelector('#cdAmAll').onchange = (e) => { setAllAutoMem(folders.filter((f) => !forcedBy['\n' + f]), e.target.checked); draw1(); };
+        for (const b of win.querySelectorAll('[data-am]')) b.onchange = (e) => { setLocalAutoMem(b.getAttribute('data-am'), e.target.checked); draw1(); };
+        win.querySelector('.cd-am-done').onclick = done;
+      };
+      draw1();
+      win.querySelector('.cd-am-done').focus();
+    };
     // ── draw and wire ──
     const paint = () => {
       const auto = st.tab === 'auto';
@@ -2265,7 +2311,7 @@
         '<div class="cd-mem-tabs" role="tablist"><button type="button" role="tab" data-tab="ins" aria-selected="' + !auto + '">Instructions / Rules</button><button type="button" role="tab" data-tab="auto" aria-selected="' + auto + '">Auto memory</button></div>' +
         '<input class="cd-mem-search" id="cdMemQ" type="search" placeholder="Search" aria-label="Search" value="' + esc(st.q) + '">' +
         '<div class="cd-mem-list">' + listHtml() + '</div></div>' +
-        '<div class="cd-mem-pane">' + paneHtml() + '</div>';
+        '<div class="cd-mem-right"><div class="cd-mem-pane">' + paneHtml() + '</div>' + (auto ? barHtml() : '') + '</div>';
       wire();
     };
     const $ = (id) => box.querySelector('#' + id);
@@ -2274,6 +2320,8 @@
       $('cdMemQ').oninput = (e) => { st.q = e.target.value; const l = box.querySelector('.cd-mem-list'); l.innerHTML = listHtml(); wireList(); };
       if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && folders.length <= 1) { await loadFolders(); if (st.menu) paint(); } };
       for (const b of box.querySelectorAll('[data-folder]')) b.onclick = () => chooseFolder(b.getAttribute('data-folder'));
+      if ($('cdMemAuto')) $('cdMemAuto').onchange = (e) => { if (folder && !forcedBy['\n' + folder]) setLocalAutoMem(folder, e.target.checked); paint(); };
+      if ($('cdMemAll')) $('cdMemAll').onclick = () => allFolders();
       wireList();
     };
     const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; };
@@ -12332,7 +12380,14 @@
   // each turn) and the way to the Memory page. Nothing here opens a file to edit or writes one; a memory is added, changed
   // or removed by asking Coder in a chat. (Before, 2026-12-03, it listed this computer's files and opened one to edit.)
   const autoMemKey = (folder) => 'gf_localautomem:' + (folder || (S.project && S.project.folder) || '');
-  const localAutoMemOff = (folder) => devGet(autoMemKey(folder)) === 'off';
+  // ONE SETTING, THREE PLACES (owner, 2026-12-16, mockup "I"): this switch, the Memory page's bar and its "All folders…" window
+  // read and write the same key per folder ('off' or 'on'). A folder with neither follows the last "All folders" choice
+  // (gf_localautomem_default: 'off' after All was turned off, else on), so a folder seen for the first time starts that way.
+  const AUTOMEM_DEFAULT_KEY = 'gf_localautomem_default';
+  const localAutoMemOff = (folder) => { const v = devGet(autoMemKey(folder)); return v === 'off' || (v !== 'on' && devGet(AUTOMEM_DEFAULT_KEY) === 'off'); };
+  const setLocalAutoMem = (folder, on) => devSet(autoMemKey(folder), on ? 'on' : 'off');
+  // (All folders at once: each listed folder, and the choice new folders follow.)
+  const setAllAutoMem = (folders, on) => { for (const f of folders) setLocalAutoMem(f, on); devSet(AUTOMEM_DEFAULT_KEY, on ? '' : 'off'); };
   // /plan (bare, in Plan) and /plan open IN A LOCAL CHAT (2026-12-08): the chat's plan file, read or opened on this computer.
   async function localPlanCmd(open) {
     const p = S.project;
@@ -12351,7 +12406,7 @@
     const off = localAutoMemOff();
     const pick = await askPick('Memory', 'What Coder remembers is view only here. To add, change or remove a memory, ask Coder in a chat.', [['auto', 'Auto memory: ' + (off ? 'off' : 'on'), off ? 'Turn it on' : 'Turn it off'], ['page', 'Open the Memory page', 'Your instructions and this folder\'s memories, view only']]);
     if (!pick || !S.project || S.project.id !== p.id) return;
-    if (pick === 'auto') { devSet(autoMemKey(), off ? '' : 'off'); return note('Auto memory is now ' + (off ? 'on' : 'off') + ' for this folder on this computer.'); }
+    if (pick === 'auto') { setLocalAutoMem(p.folder, off); return note('Auto memory is now ' + (off ? 'on' : 'off') + ' for this folder on this computer.'); }
     showMemory();
   }
   // /add-dir <path> IN A LOCAL CHAT (2026-12-03; the commands reference: "Add a working directory for file access"): kept for

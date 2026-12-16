@@ -19,7 +19,7 @@ const fn = page.slice(page.indexOf("  // /memory, THE MEMORY PAGE"), page.indexO
 // The instructions, the rules, a folder's memories and a repository's saved memories: all view only.)
 test("MP1 the page's source: view only, a local folder's memory too, no Edit, no inputs, counters, picker, hint or repository CODER.md line", () => {
   for (const w of ["Instructions / Rules", "Auto memory", "Folder", "No memories yet", "cd-mem-read", "homeAt('CODER.md')", "homeAt('rules/' + n)", "On this computer"]) assert.ok(fn.includes(w), w);
-  for (const bad of [/<textarea/, /<input(?! class="cd-mem-search")/, /<select/, /cdMemSave|cdMemCancel|cdMemDel|cdMemNew|cdMemPick|cdMemEdit/, /Not saved(?!: )/, /New rule|New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /method: 'POST'/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
+  for (const bad of [/<textarea/, /<input(?! class="cd-mem-search"| type="checkbox" class="cd-switch" role="switch")/, /<select/, /cdMemSave|cdMemCancel|cdMemDel|cdMemNew|cdMemPick|cdMemEdit/, /Not saved(?!: )/, /New rule|New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /method: 'POST'/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
   assert.doesNotMatch(fn, /Claude|Anthropic/);
   assert.match(css, /\.cd-mem-read \{ white-space: pre-wrap;/, "line breaks kept");
 });
@@ -102,7 +102,7 @@ test("MP3 in the browser: the chat's saved cards; the Memory page (no desktop ap
     const side = await pg.textContent(".cd-mem-side");
     for (const w of ["Instructions / Rules", "Auto memory", "Your instructions and rules are files on your computer. Open the desktop app to see them."]) assert.ok(side.includes(w), w + " in " + side);
     assert.ok(!/Answer in short plain English|Commit style|Repository|New rule/.test(side), "no cloud copy, no repository selector, no + New");
-    const none = async () => { assert.equal(await pg.$$eval(".cd-memory textarea, .cd-memory select, .cd-memory input:not(#cdMemQ)", (x) => x.length), 0); assert.deepEqual(await pg.$$eval(".cd-memory button:not([data-tab]):not([data-mem]):not([data-folder]):not(#cdMemRepo)", (x) => x.map((b) => b.textContent)), []); };
+    const none = async () => { assert.equal(await pg.$$eval(".cd-memory textarea, .cd-memory select, .cd-memory input:not(#cdMemQ):not(#cdMemAuto)", (x) => x.length), 0); assert.deepEqual(await pg.$$eval(".cd-memory button:not([data-tab]):not([data-mem]):not([data-folder]):not(#cdMemRepo)", (x) => x.map((b) => b.textContent)), []); };
     await none();
     await shot("1-instructions-browser");
     await pg.click('[data-tab="auto"]');

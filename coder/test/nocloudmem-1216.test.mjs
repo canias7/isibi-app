@@ -107,7 +107,8 @@ test("NCM5 the page's code: no Worker /memory, no Saved by repository; the instr
   assert.doesNotMatch(fn, /Saved by repository|data-repo|chooseRepo|\/github\/repos|rules\.json/);
   assert.match(fn, /DESKTOP_LOCAL\.instructions/);
   assert.match(fn, /On this computer/);
-  for (const bad of [/<textarea/, /<input(?! class="cd-mem-search")/, /<select/, /cdMemSave|cdMemEdit|cdMemNew/]) assert.doesNotMatch(fn, bad);
+  // (The auto memory switches, memswitch-1216, are the only other input: on or off, nothing to type a memory in.)
+  for (const bad of [/<textarea/, /<input(?! class="cd-mem-search"| type="checkbox" class="cd-switch" role="switch")/, /<select/, /cdMemSave|cdMemEdit|cdMemNew/]) assert.doesNotMatch(fn, bad);
   assert.match(PRELOAD, /instructions: \(o\) => ipcRenderer\.invoke\("local:instructions"/);
   assert.match(MAIN, /ipcMain\.handle\("local:instructions", allowed\(/);
 });
@@ -246,7 +247,7 @@ test("NCM7 browser, desktop app: Instructions / Rules shows the files on this co
     assert.doesNotMatch(await p.textContent(".cd-memory"), /CLOUD COPY|cloud rule|old cloud memory/);
     assert.deepEqual(asked.filter((x) => /\/api\/coder\/memory/.test(x)), []);
     // View only.
-    assert.equal(await p.$$eval(".cd-memory textarea, .cd-memory select, .cd-memory input:not(#cdMemQ)", (x) => x.length), 0);
+    assert.equal(await p.$$eval(".cd-memory textarea, .cd-memory select, .cd-memory input:not(#cdMemQ):not(#cdMemAuto)", (x) => x.length), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
