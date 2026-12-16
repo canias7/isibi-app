@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Live tests are recorded again
+
+The owner asked for every live test to be recorded on video and sent over, and for the recording to be deleted once that thing is done, so it takes no space. The old "no recordings" rule is replaced in CLAUDE.md and docs/owner-preferences.md. The browser test's recording was deleted. The read tool was tested live with Grok (24 checks: lines, offset and limit, 256 KB and 20 MB limits, long lines, empty file, picture, PDFs and their page limits, notebook, zip, folder, missing file, NUL bytes, a file outside the folder in Auto and Manual); all behaved as designed.
+
 ## 2026-12-16: Pipeboard keeps its 4 ad networks
 
 You said Pipeboard should keep all 4, because they are 4 different ad networks, not copies.
