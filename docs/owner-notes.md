@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Memory page title fix, and desktop app 0.1.57
+
+Found while trying linked rules live: the reason beside a greyed-out Edit ("This rule is a
+link to another place on this computer; change it there.") squeezed the title, so
+"Shared" broke into "Sha / red". The title now keeps its width and the reason moves to
+the next line when there's no room. Test: `coder/test/memhead-1216.test.mjs`.
+
+Tried live in the desktop app: a rule linked from `~/.coder/rules/` shows on the Memory
+page with "Links to …" and a greyed-out Edit; Settings has the "Use Auto's checker in
+Plan" switch, on. Desktop app 0.1.57 carries the Memory page's link listing (release
+notes in `coder/desktop/release-notes/0.1.57.md`).
+
 ## 2026-12-16: Linked rules show on the Memory page; Auto's checker in Plan is a setting
 
 **1. Linked rules on the Memory page.**
