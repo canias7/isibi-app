@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Suggested connectors floats in the chat
+
+You said "INSTEAD OF WHITE CARD THERE PLS JUST FLOATING". The Suggested connectors list in a chat
+no longer sits in a white box with a border; its title, rows, buttons and "Browse more connectors"
+sit right in the chat, lined up with Coder's text. Shown as a mockup first; you said yes. Test:
+`coder/test/sgfloat-1216.test.mjs`.
+
 ## 2026-12-16: Suggested connectors card no longer stuck on "Loading"
 
 Found live today in the desktop app: in a local chat, Coder's Suggested connectors card said "Loading your connectors…"

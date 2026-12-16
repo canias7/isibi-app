@@ -847,13 +847,12 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-fbox-row { border-top: 1px solid rgba(0, 0, 0, 0.08) }
 #gfApp .cd-fbox-all { border-top: 1px solid rgba(0, 0, 0, 0.08) }
 #gfApp .cd-fbox-all:hover { background: rgba(237, 237, 237, 0.03) }
-#gfApp .cd-sg { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cd-sg-err { color: #d86c64 }
 #gfApp .cd-sg-btn { border: 1px solid #56534e; background: #252525; color: #edeceb }
 #gfApp .cd-sg-btn:hover { background: #2f2e2b }
 #gfApp .cd-sg-on { color: #a9a59f }
 #gfApp .cd-sg-wait, #gfApp .cd-sg-note { color: #a9a59f }
-#gfApp .cd-sg-more { border-top: 1px solid #46433f; color: #a9a59f }
+#gfApp .cd-sg-more { color: #a9a59f }
 #gfApp .cd-sg-more:hover { color: #edeceb }
 #gfApp .cd-rewind-line { color: #8a919d }
 #gfApp .cd-btw { background: #252525; border: 1px solid #53514c; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) }
@@ -1861,9 +1860,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 /* coder.css */
 .cx-badge.cx-logo { background: #ecebe8; border-color: #4a4743; }
 /* coder.css */
-#gfApp .cd-sg { background: #262624; border-color: #3a3936; }
 #gfApp .cd-sg-btn { background: #2f2e2b; border-color: #45433f; color: #eeece6; }
-#gfApp .cd-sg-more { border-top-color: #3a3936; }
 /* coder.css */
 #gfApp .cd-tools-modal .cd-tools { background: #262624; color: #eeece6; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
 #gfApp .cd-tools-modal .cd-sure-title, #gfApp .cd-tools-modal .cd-tl-t b { color: #eeece6; }
