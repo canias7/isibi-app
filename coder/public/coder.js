@@ -2096,13 +2096,18 @@
   // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the
   // open item on the right, its text as plain read-only text. All adding, changing and deleting happens through Coder in a
   // chat, so there is one writer and no edit conflicts.
-  // - Instructions / Rules: only the user's own: personal instructions (CODER.md) and personal rules (rules.json), used in
-  //   every repository. A rule's "Applies to" is its `paths:` front matter, the way the machine's rule loader reads it.
-  // - Auto memory: what Coder remembers about one project. Since 2026-12-04 (Coder is local only) that is a FOLDER ON THIS
-  //   COMPUTER: its memory files are on the computer (~/.coder/projects/<project>/memory/), read by the desktop app
-  //   (preload's local.memory; an app built before it: the open chat's runner, for the chat's own folder), shown here as
-  //   plain text, never edited. It starts on the open chat's folder. Memories saved before, by
-  //   GitHub repository, are kept on Coder's server and still listed (read-only), under "Saved by repository".
+  // ONLY WHAT IS ON THIS COMPUTER (owner, 2026-12-16: get rid of the old cloud memory, "we don't use that anymore"; the
+  // reference app keeps personal instructions and memory only on the person's computer). Both tabs read the files
+  // through the desktop app; the page no longer asks Coder's server for its old cloud copies (/memory on the Worker, kept
+  // for the paused cloud chats), and nothing stored there is changed.
+  // - Instructions / Rules: the personal ones, used in every chat (~/.coder/CODER.md and ~/.coder/rules/*.md), and, for the
+  //   folder picked above, the project's own (CODER.md, .coder/CODER.md, CODER.local.md, .coder/rules/). A rule's
+  //   "Applies to" is its `paths:` front matter, the way the machine's rule loader reads it. (desktop/memory.js
+  //   instructions, preload's local.instructions; an app built before it: the open chat's runner, without the rules.)
+  // - Auto memory: what Coder remembers about one folder on this computer (~/.coder/projects/<project>/memory/), read by
+  //   the desktop app (preload's local.memory; an app built before it: the open chat's runner, for the chat's own folder).
+  //   It starts on the open chat's folder. The memories once saved on Coder's server by GitHub repository are no longer
+  //   listed (2026-12-16).
   const MEM_TYPES = [['feedback', 'Feedback'], ['user', 'About you'], ['project', 'Project'], ['reference', 'Reference']];
   // (A rule's `paths:` read as the machine's rule loader reads it: one pattern, a [list], comma-separated, or "- " lines.)
   const memRuleFields = (t) => {
@@ -2130,28 +2135,38 @@
   };
   async function showMemory() {
     const p = S.project;
-    let repo = p && p.repo ? p.repo : '';
     // (A FOLDER ON THIS COMPUTER: the open local chat's, to begin with.)
     const memApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.memory === 'function' ? DESKTOP_LOCAL : null;
+    const insApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.instructions === 'function' ? DESKTOP_LOCAL : null;
     let folder = p && p.where === 'local' && p.folder && localHere(p) ? p.folder : '', folders = folder ? [folder] : [], folderWhy = '';
     const folderName = (f) => String(f).split(/[\\/]/).filter(Boolean).pop() || f;
+    const chatRunner = (f) => p && p.where === 'local' && p.folder === f && localHere(p);
+    // (The open chat's runner's /memory: every file on its list, for an app built before the app's own readers.)
+    const runnerFiles = async () => { try { await localRunner(p); const x = await localCall('GET', '/memory'); return x && x.body && x.body.ok ? x.body.files || [] : null; } catch (er) { return null; } };
     const readFolder = async (f) => {
       if (memApi) { const x = await memApi.memory({ folder: f }).catch(() => null); return x && x.ok ? { files: x.files || {} } : { files: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
-      if (p && p.where === 'local' && p.folder === f && localHere(p)) {
-        try { await localRunner(p); const x = await localCall('GET', '/memory'); if (x && x.body && x.body.ok) { const out = {}; for (const y of x.body.files || []) if (/^auto:/.test(y.key) && y.exists) out[y.label] = y.text || ''; return { files: out }; } } catch (er) { /* said below */ }
+      if (chatRunner(f)) {
+        const list = await runnerFiles();
+        if (list) { const out = {}; for (const y of list) if (/^auto:/.test(y.key) && y.exists) out[y.label] = y.text || ''; return { files: out }; }
         return { files: {}, why: 'The memory files could not be read on this computer.' };
       }
       return { files: {}, why: 'Open a chat in this folder to see its memories.' };
     };
-    const r = await call('/memory' + (repo ? '?repo=' + encodeURIComponent(repo) : ''));
-    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Memory could not be opened.'; return draw(); }
-    const d = r.data || {};
-    const personal = typeof d.personal === 'string' ? d.personal : '';
-    const rules = d.personalRules && typeof d.personalRules === 'object' ? d.personalRules : {};
-    const edited = d.edited && typeof d.edited === 'object' ? d.edited : {};
-    let files = d.memoryFiles && typeof d.memoryFiles === 'object' ? d.memoryFiles : {};
-    if (folder) { const x = await readFolder(folder); files = x.files; folderWhy = x.why || ''; }
-    let repos = repo ? [repo] : [], counts = {};
+    // (The instruction files: { personal: text | null, rules, project: { label: text }, projectRules, home, why }.)
+    const readIns = async (f) => {
+      if (insApi) { const x = await insApi.instructions({ folder: f || '' }).catch(() => null); if (x && x.ok) return { personal: typeof x.personal === 'string' ? x.personal : null, rules: x.rules || {}, project: x.project || {}, projectRules: x.projectRules || {}, home: x.home || '', why: x.why || '' }; return { personal: null, rules: {}, project: {}, projectRules: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
+      if (f && chatRunner(f)) {
+        const list = await runnerFiles();
+        if (list) { const out = { personal: null, rules: {}, project: {}, projectRules: {}, why: '' }; for (const y of list) { if (!y.exists) continue; if (y.key === 'user') out.personal = y.text || ''; else if (['coder', 'coder-dot', 'local'].includes(y.key)) out.project[y.label] = y.text || ''; } return out; }
+      }
+      return { personal: null, rules: {}, project: {}, projectRules: {}, why: DESKTOP_LOCAL ? 'Open a chat on this computer to see your instructions.' : '' };
+    };
+    let files = {}, ins = { personal: null, rules: {}, project: {}, projectRules: {}, why: '' };
+    if (DESKTOP_LOCAL) {
+      ins = await readIns(folder);
+      if (folder) { const x = await readFolder(folder); files = x.files; folderWhy = x.why || ''; }
+    }
+    const counts = {};
     const st = { tab: 'ins', q: '', open: 'personal', menu: false };
     const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
     const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
@@ -2159,62 +2174,60 @@
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key !== 'Escape') return; if (st.menu) { st.menu = false; paint(); } else close(); };
     document.addEventListener('keydown', key);
-    // (The user's repositories, for the Auto memory menu: the list the app already has, or GitHub's.)
-    const loadRepos = async () => {
-      // (Only asked of GitHub when it is connected; otherwise the repositories the chats already name. 2026-12-04.)
-      if (!S.repos && S.github && S.github.connected) { const x = await call('/github/repos'); if (x.status === 200 && x.data && Array.isArray(x.data.repos)) S.repos = x.data.repos; }
-      repos = [...new Set([...(repo ? [repo] : []), ...(S.repos || []).map((x) => x.repo), ...(S.projects || []).map((x) => x && x.repo)].filter(Boolean))];
-      if (repos.length) { const x = await call('/memory?counts=' + encodeURIComponent(repos.slice(0, 100).join(','))); if (x.status === 200 && x.data && x.data.counts) counts = { ...counts, ...x.data.counts }; }
-      // (The folders trusted on this computer; with the app's own reader, how many memories each has.)
-      if (DESKTOP_LOCAL) {
-        try { folders = [...new Set([...(folder ? [folder] : []), ...((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted && x.path).map((x) => x.path)])].slice(0, 30); } catch (er) { /* the chat's own folder */ }
-        if (memApi) for (const f of folders) { const x = await readFolder(f); counts['\n' + f] = Object.keys(x.files).length; }
-      }
+    // (The folders trusted on this computer; with the app's own reader, how many memories each has.)
+    const loadFolders = async () => {
+      if (!DESKTOP_LOCAL) return;
+      try { folders = [...new Set([...(folder ? [folder] : []), ...((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted && x.path).map((x) => x.path)])].slice(0, 30); } catch (er) { /* the chat's own folder */ }
+      if (memApi) for (const f of folders) { const x = await readFolder(f); counts['\n' + f] = Object.keys(x.files).length; }
     };
     const chooseFolder = async (f) => {
-      folder = f; repo = ''; st.menu = false; st.open = null;
-      const x = await readFolder(f); files = x.files; folderWhy = x.why || '';
+      folder = f; st.menu = false; st.open = st.tab === 'ins' ? 'personal' : null;
+      const [x, y] = await Promise.all([readFolder(f), readIns(f)]);
+      files = x.files; folderWhy = x.why || ''; ins = y;
       counts['\n' + f] = Object.keys(files).length; paint();
-    };
-    const chooseRepo = async (rp) => {
-      repo = rp; folder = ''; folderWhy = ''; st.menu = false; st.open = null;
-      const x = await call('/memory?repo=' + encodeURIComponent(rp));
-      files = x.status === 200 && x.data && x.data.memoryFiles ? x.data.memoryFiles : {};
-      counts[rp] = Object.keys(files).length; paint();
     };
     // ── the left column ──
     const first = (t) => String(t || '').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean) || '';
     const hit = (...xs) => !st.q || xs.join(' ').toLowerCase().includes(st.q.toLowerCase());
     const item = (id, title, sub, tag) => '<button type="button" class="cd-mem-item' + (st.open === id ? ' on' : '') + '" data-mem="' + esc(id) + '"><span class="cd-mem-it"><b>' + esc(title) + '</b><i>' + esc(tag) + '</i></span><span class="cd-mem-is">' + esc(sub) + '</span></button>';
+    const ruleItems = (set, pre) => Object.keys(set).sort().filter((n) => hit(n, set[n])).map((n) => { const f = memRuleFields(set[n]); return item(pre + n, memTitle(n.split('/').pop()), first(f.text), f.paths.length ? f.paths.join(', ') : 'Always'); }).join('');
     const listHtml = () => {
+      if (!DESKTOP_LOCAL) return '<p class="cd-mem-none">' + (st.tab === 'ins' ? 'Your instructions and rules are files on your computer. Open the desktop app to see them.' : 'What Coder remembers about a project is kept on your computer, in its folder’s memory. Open the desktop app to see it.') + '</p>';
       if (st.tab === 'ins') {
-        const ins = hit('Personal instructions', personal) ? item('personal', 'Personal instructions', first(personal) || 'Not written yet', 'Always') : '';
-        const rs = Object.keys(rules).sort().filter((n) => hit(n, rules[n])).map((n) => { const f = memRuleFields(rules[n]); return item('rule:' + n, memTitle(n), first(f.text), f.paths.length ? f.paths.join(', ') : 'Always'); }).join('');
-        return '<div class="cd-mem-group">Instructions</div>' + ins + '<div class="cd-mem-group">Rules</div>' + (rs || '<p class="cd-mem-none">' + (st.q ? 'No rule matches.' : 'No rules yet.') + '</p>');
+        const pi = hit('Personal instructions', ins.personal || '') ? item('personal', 'Personal instructions', first(ins.personal) || 'Not written yet', 'Always') : '';
+        const pr = ruleItems(ins.rules, 'rule:');
+        let out = '<div class="cd-mem-group">Personal</div>' + pi + (pr || (st.q ? '' : '<p class="cd-mem-none">' + esc(ins.why && ins.personal === null ? ins.why : 'No personal rules yet.') + '</p>'));
+        out += '<div class="cd-mem-group">' + (folder ? esc(folderName(folder)) : 'Project') + '</div>';
+        if (!folder) return out + '<p class="cd-mem-none">Pick a folder above to see its own instructions.</p>';
+        const pf = ['CODER.md', '.coder/CODER.md', 'CODER.local.md'].filter((n) => n in ins.project && hit(n, ins.project[n])).map((n) => item('proj:' + n, n === 'CODER.local.md' ? 'Local instructions' : 'Project instructions', first(ins.project[n]) || n, 'Always')).join('');
+        const rs = ruleItems(ins.projectRules, 'prule:');
+        return out + ((pf + rs) || '<p class="cd-mem-none">' + (st.q ? 'Nothing matches.' : esc(ins.why || 'No instructions or rules in this folder.')) + '</p>');
       }
-      if (!repo && !folder) return '<p class="cd-mem-none">' + (DESKTOP_LOCAL ? 'Pick a folder above to see what Coder remembers about it.' : 'What Coder remembers about a project is kept on your computer, in its folder’s memory. Open the desktop app to see it.') + '</p>';
-      if (folder && folderWhy && !Object.keys(files).length) return '<p class="cd-mem-none">' + esc(folderWhy) + '</p>';
+      if (!folder) return '<p class="cd-mem-none">Pick a folder above to see what Coder remembers about it.</p>';
+      if (folderWhy && !Object.keys(files).length) return '<p class="cd-mem-none">' + esc(folderWhy) + '</p>';
       const ms = Object.keys(files).sort().map((n) => [n, memFields(files[n], n)]).filter(([n, f]) => hit(n, f.name, f.description, f.text)).map(([n, f]) => item('mem:' + n, f.name, f.description || first(f.text), memAgo(f.modified))).join('');
-      return ms || '<p class="cd-mem-none">' + (st.q ? 'No memory matches.' : 'No memories yet in ' + esc(folder ? folderName(folder) : repo) + '.') + '</p>';
+      return ms || '<p class="cd-mem-none">' + (st.q ? 'No memory matches.' : 'No memories yet in ' + esc(folderName(folder)) + '.') + '</p>';
     };
     const memCount = (n) => (n ? n + (n === 1 ? ' memory' : ' memories') : 'No memories yet');
-    const repoMenu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"' + (folder ? ' title="' + esc(folder) + '"' : '') + '><span>' + (folder || (!repo && DESKTOP_LOCAL) ? 'Folder' : 'Repository') + '</span> <b>' + esc(folder ? folderName(folder) : repo || 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
+    const folderMenu = () => !DESKTOP_LOCAL ? '' : '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"' + (folder ? ' title="' + esc(folder) + '"' : '') + '><span>Folder</span> <b>' + esc(folder ? folderName(folder) : 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
       (st.menu ? '<div class="cd-mem-menu" role="listbox">' +
-        (folders.length ? '<div class="cd-mem-group">On this computer</div>' + folders.map((x) => '<button type="button" role="option" data-folder="' + esc(x) + '" title="' + esc(x) + '"' + (x === folder ? ' aria-selected="true"' : '') + '><b>' + esc(folderName(x)) + '</b><span>' + esc(('\n' + x) in counts ? memCount(counts['\n' + x]) : x) + '</span></button>').join('') : '') +
-        (repos.length ? '<div class="cd-mem-group">Saved by repository</div>' + repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + memCount(counts[x]) + '</span></button>').join('') : '') +
-        (folders.length || repos.length ? '' : '<p class="cd-mem-none">' + (DESKTOP_LOCAL ? 'No folders yet. Start a chat in a folder on this computer; your personal instructions and rules work without one.' : 'Nothing here yet. Memories are kept on your computer: open the desktop app to see them. Your personal instructions and rules work without it.') + '</p>') + '</div>' : '') + '</div>';
+        (folders.length ? '<div class="cd-mem-group">On this computer</div>' + folders.map((x) => '<button type="button" role="option" data-folder="' + esc(x) + '" title="' + esc(x) + '"' + (x === folder ? ' aria-selected="true"' : '') + '><b>' + esc(folderName(x)) + '</b><span>' + esc(('\n' + x) in counts ? memCount(counts['\n' + x]) : x) + '</span></button>').join('')
+          : '<p class="cd-mem-none">No folders yet. Start a chat in a folder on this computer; your personal instructions and rules work without one.</p>') + '</div>' : '') + '</div>';
     // ── the right pane: title, one info line, the text as it is ──
-    const ago = (k) => { const a = memAgo(edited[k]); return a ? ' · Edited ' + a + ' ago' : ''; };
+    const homeAt = (rest) => '<code>~/.coder/' + esc(rest) + '</code>';
     const view = () => {
       const o = st.open;
-      if (o === 'personal') return { title: 'Personal instructions', info: 'Instructions · Used in every chat, every project' + ago('personal') + ' · Saved in <code>CODER.md</code>', text: personal };
-      if (o.startsWith('rule:')) { const f = memRuleFields(rules[o.slice(5)] || ''); return { title: memTitle(o.slice(5)), info: 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ago('rule:' + o.slice(5)) + ' · Saved in <code>rules.json</code> as <code>' + esc(o.slice(5)) + '</code>', text: f.text }; }
+      if (o === 'personal') return { title: 'Personal instructions', info: 'Instructions · Used in every chat, every project · Saved in ' + homeAt('CODER.md') + ' on this computer', text: ins.personal || '' };
+      if (o.startsWith('rule:')) { const n = o.slice(5), f = memRuleFields(ins.rules[n] || ''); return { title: memTitle(n.split('/').pop()), info: 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ' · Saved in ' + homeAt('rules/' + n) + ' on this computer', text: f.text }; }
+      if (o.startsWith('proj:')) { const n = o.slice(5); return { title: n === 'CODER.local.md' ? 'Local instructions' : 'Project instructions', info: 'Instructions · Used in every chat in ' + esc(folderName(folder)) + ' · Saved in <code>' + esc(n) + '</code> in this folder', text: ins.project[n] || '' }; }
+      if (o.startsWith('prule:')) { const n = o.slice(6), f = memRuleFields(ins.projectRules[n] || ''); return { title: memTitle(n.split('/').pop()), info: 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ' · Saved in <code>.coder/rules/' + esc(n) + '</code> in this folder', text: f.text }; }
       const f = memFields(files[o.slice(4)] || '', o.slice(4)), a = memAgo(f.modified);
-      return { title: folder && o.slice(4) === 'MEMORY.md' ? 'Memory index' : f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code>' + (folder ? ' on this computer' : ''), text: f.text, desc: f.description };
+      return { title: o.slice(4) === 'MEMORY.md' ? 'Memory index' : f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code> on this computer', text: f.text, desc: f.description };
     };
+    const gone = (o) => !o || (o === 'personal' && !DESKTOP_LOCAL) || (o.startsWith('rule:') && !(o.slice(5) in ins.rules)) || (o.startsWith('proj:') && !(o.slice(5) in ins.project)) || (o.startsWith('prule:') && !(o.slice(6) in ins.projectRules)) || (o.startsWith('mem:') && !(o.slice(4) in files));
     const paneHtml = () => {
       const o = st.open;
-      if (!o || (o.startsWith('rule:') && !(o.slice(5) in rules)) || (o.startsWith('mem:') && !(o.slice(4) in files))) return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
+      if (gone(o)) return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
       const v = view();
       return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + '</div><div class="cd-mem-info">' + v.info + '</div>' +
         (v.desc ? '<p class="cd-mem-desc">' + esc(v.desc) + '</p>' : '') +
@@ -2223,7 +2236,7 @@
     // ── draw and wire ──
     const paint = () => {
       const auto = st.tab === 'auto';
-      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (auto ? repoMenu() : '') +
+      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + folderMenu() +
         '<div class="cd-mem-tabs" role="tablist"><button type="button" role="tab" data-tab="ins" aria-selected="' + !auto + '">Instructions / Rules</button><button type="button" role="tab" data-tab="auto" aria-selected="' + auto + '">Auto memory</button></div>' +
         '<input class="cd-mem-search" id="cdMemQ" type="search" placeholder="Search" aria-label="Search" value="' + esc(st.q) + '">' +
         '<div class="cd-mem-list">' + listHtml() + '</div></div>' +
@@ -2234,14 +2247,13 @@
     const wire = () => {
       for (const t of box.querySelectorAll('[data-tab]')) t.onclick = () => { const k = t.getAttribute('data-tab'); if (k === st.tab) return; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : null; paint(); };
       $('cdMemQ').oninput = (e) => { st.q = e.target.value; const l = box.querySelector('.cd-mem-list'); l.innerHTML = listHtml(); wireList(); };
-      if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && repos.length <= 1 && folders.length <= 1) { await loadRepos(); if (st.menu) paint(); } };
-      for (const b of box.querySelectorAll('[data-repo]')) b.onclick = () => chooseRepo(b.getAttribute('data-repo'));
+      if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && folders.length <= 1) { await loadFolders(); if (st.menu) paint(); } };
       for (const b of box.querySelectorAll('[data-folder]')) b.onclick = () => chooseFolder(b.getAttribute('data-folder'));
       wireList();
     };
     const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; };
     paint();
-    loadRepos().then(() => { if (wrap.isConnected && st.tab === 'auto' && st.menu) paint(); }).catch(() => {});
+    loadFolders().then(() => { if (wrap.isConnected && st.menu) paint(); }).catch(() => {});
   }
   // CONNECTORS (MCP), ONE LIST PER PERSON FOR THE WHOLE PLATFORM (owner, 2026-11-10): add an MCP server by its address
   // (then its own sign-in, or a key), see its tools, check it again, remove it. Coder (and Gloopy) can use them all.

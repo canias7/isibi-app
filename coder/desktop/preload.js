@@ -69,6 +69,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),
     // A FOLDER'S MEMORIES (2026-12-04; memory.js): what Coder remembers about a trusted folder, for the Memory page.
     memory: (o) => ipcRenderer.invoke("local:memory", { folder: String((o && o.folder) || "") }),
+    // THE INSTRUCTION FILES ON THIS COMPUTER (2026-12-16; memory.js instructions): ~/.coder/CODER.md and ~/.coder/rules, and
+    // a trusted folder's own, for the Memory page's Instructions / Rules tab (view only).
+    instructions: (o) => ipcRenderer.invoke("local:instructions", { folder: String((o && o.folder) || "") }),
     memorySave: (o) => ipcRenderer.invoke("local:memorySave", { folder: String((o && o.folder) || ""), name: String((o && o.name) || ""), text: String((o && o.text) || "") }),
     // PHASE 2 (2026-11-30): sign the app in for Local (the credential stays in the app), start a chat's runner in a trusted
     // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).

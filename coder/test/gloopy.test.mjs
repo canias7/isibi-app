@@ -112,7 +112,7 @@ test("GL6 (2026-11-09) on Coder's machine, a Gloopy turn gets Gloopy's instructi
     assert.match(sys, /^\(Note from Coder's app, not the owner:\nAs you answer the owner's questions, you can use the following context:\n/, "its context, before the owner's message");
     assert.match(sys, /YOUR NOTES ABOUT THE OWNER, kept between conversations, in .*MEMORY\.md:\nName: Ana/);
     assert.match(sys, /NETWORK: your computer can reach any site on the internet\./);
-    assert.doesNotMatch(sys, /NETWORK: NONE|THE REPO'S|YOUR MEMORY FOR THIS REPO/, "nothing of Coder's repo context");
+    assert.doesNotMatch(sys, /NETWORK: NONE|THE REPO'S|YOUR MEMORY FOR THIS (REPO|PROJECT)/, "nothing of Coder's repo context");
     // Not the full image (no Chrome or Playwright): no browser, and Gloopy is told so.
     const { BROWSER_TOOL_NAMES } = await import("../container/gloopy-agent.mjs");
     assert.deepEqual(BROWSER_TOOL_NAMES, ["browser", "sign_in", "pay", "handoff"]);

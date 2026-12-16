@@ -73,12 +73,13 @@ test("LR1 a local chat's notify says what is true here and has no 3-a-job limit;
 });
 
 // ── 3. THE ACCOUNT'S SETTINGS, with the files on the computer ─────────────────────────────────────────────────────────────
-test("LR2 withAccount: the page's instructions first and the computer's after; same-named rule: the computer's; hooks from both run; disableAllHooks: the computer's file wins; choices pass", () => {
+test("LR2 withAccount: (since 2026-12-16) the computer's instructions and rules alone, an old Worker's cloud copy ignored; hooks from both run; disableAllHooks: the computer's file wins; choices pass", () => {
   const page = { personal: "PAGE: answer in French.", personalRules: { "style.md": "page style", "only-page.md": "page only", "../bad.md": "x" }, hooks: { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo page" }] }], Stop: [{ hooks: [{ type: "command", command: "echo stop" }] }] }, disableAllHooks: true }, prefs: { bashEditDiffEnabled: true, instructionFiles: "claude-md", bgMaxMs: 5, diskWarnGib: 1 } };
   const settings = { hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "echo file" }] }] }, disableAllHooks: false };
   const a = RUN.withAccount(page, { settings, mine: { personal: "FILE: use tabs.", rules: { "style.md": "file style" } }, prefs: { autoMemoryOff: true } });
-  assert.equal(a.personal, "PAGE: answer in French.\n\nFILE: use tabs.");
-  assert.deepEqual(a.personalRules, { "style.md": "file style", "only-page.md": "page only" });
+  // (No cloud copy since 2026-12-16, nocloudmem-1216.test.mjs: ~/.coder's files alone.)
+  assert.equal(a.personal, "FILE: use tabs.");
+  assert.deepEqual(a.personalRules, { "style.md": "file style" });
   assert.deepEqual(a.hooks.hooks.PreToolUse.map((g) => g.matcher), ["Bash", "Edit"], "both run: the page's, then the file's");
   assert.equal(a.hooks.hooks.Stop.length, 1);
   assert.equal(a.hooks.disableAllHooks, false, "one value: the computer's file wins");
@@ -90,7 +91,7 @@ test("LR2 withAccount: the page's instructions first and the computer's after; s
   assert.equal(RUN.withAccount({ hooks: { disableAllHooks: true } }, {}).hooks.disableAllHooks, true);
 });
 
-test("LR3 in the real runner: Coder reads the Memory page's instructions and ~/.coder/CODER.md, page first; a page hook and a file hook both run", async () => {
+test("LR3 in the real runner: Coder reads ~/.coder/CODER.md and not an old Worker's cloud instructions (2026-12-16); a page hook and a file hook both run", async () => {
   const s = scripted([callTool("notify", { message: "hi" }), said("Bonjour.")]);
   let out = "";
   const { r, clean } = await runner(s.send, { files: (d, h) => {
@@ -104,10 +105,9 @@ test("LR3 in the real runner: Coder reads the Memory page's instructions and ~/.
     const st = await turn(r, "local-lr3", { text: "hello", account });
     assert.equal(st.result.status, "done");
     const sent = JSON.stringify(s.seen[0].messages);
-    const iPage = sent.indexOf("PAGE-INSTRUCTION"), iFile = sent.indexOf("FILE-INSTRUCTION");
-    assert.ok(iPage > 0, "the Memory page's personal instructions reach a local chat");
-    assert.ok(iFile > iPage, "then the computer's own file (later: nearer the end of what Coder reads)");
-    assert.ok(sent.includes("PAGE-RULE"), "and its personal rules");
+    assert.ok(sent.indexOf("FILE-INSTRUCTION") > 0, "the computer's own file reaches a local chat");
+    assert.equal(sent.includes("PAGE-INSTRUCTION"), false, "the cloud copy does not (2026-12-16)");
+    assert.equal(sent.includes("PAGE-RULE"), false, "nor its rules");
     const ran = existsSync(out) ? readFileSync(out, "utf8").trim().split("\n").sort() : [];
     assert.deepEqual(ran, ["file", "page"], "the Settings page's hook and the file's hook both ran");
   } finally { await clean(); }
@@ -188,7 +188,7 @@ test("LR7 /autocompact is kept for a local chat and handed to its turns; local-s
   assert.equal(s.data.account.prefs.bashEditDiffEnabled, true);
   assert.equal(s.data.account.prefs.instructionFiles, "claude-md");
   assert.equal("bgMaxMs" in s.data.account.prefs, false, "nothing of the cloud machine's");
-  assert.equal(typeof s.data.account.personal, "string");
+  assert.equal("personal" in s.data.account, false, "no cloud instructions since 2026-12-16");
   assert.equal(s.data.loop, undefined);
   // /loop's words, one copy.
   const fixed = (await go("projects/" + id + "/local-setup?loop=" + encodeURIComponent("5m check the deploy"))).data.loop;

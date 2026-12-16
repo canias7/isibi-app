@@ -416,7 +416,7 @@ test("LE10 browser, no desktop app: Schedule says tasks run on your computer in 
 
 // (2026-12-05, the owner: the Memory page is view only again. The Edit button of 2026-12-04 is gone; a folder's memory is
 // changed from a chat, with /memory or by asking Coder. leftovers-1205.test.mjs holds the removal.)
-test("LE11 browser: Memory lists and opens the chat folder's memories from the computer, view only; old repository memories still open", skip, async () => {
+test("LE11 browser: Memory lists and opens the chat folder's memories from the computer, view only; old repository memories no longer listed (2026-12-16)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -434,18 +434,14 @@ test("LE11 browser: Memory lists and opens the chat folder's memories from the c
     // View only: no Edit button, nothing to press or type in the open memory, nothing saved.
     assert.equal(await p.$("#cdMemEdit"), null);
     assert.equal(await p.$$eval(".cd-mem-pane button, .cd-mem-pane textarea, .cd-mem-pane input", (xs) => xs.length), 0);
-    // The menu: folders on this computer, then what was saved by repository before.
+    // The menu: folders on this computer only (since 2026-12-16 what was once saved by repository on Coder's server is no
+    // longer listed: nocloudmem-1216.test.mjs).
     await p.click("#cdMemRepo");
-    await p.waitForFunction(() => /Saved by repository/.test((document.querySelector(".cd-mem-menu") || {}).textContent || ""), null, { timeout: 10000 });
+    await p.waitForFunction(() => /2 memories/.test((document.querySelector(".cd-mem-menu") || {}).textContent || ""), null, { timeout: 10000 });
     const menu = await p.textContent(".cd-mem-menu");
-    assert.match(menu, /On this computer[\s\S]*shop[\s\S]*2 memories[\s\S]*blog[\s\S]*No memories yet[\s\S]*Saved by repository[\s\S]*ana\/old-site[\s\S]*1 memory/);
+    assert.match(menu, /On this computer[\s\S]*shop[\s\S]*2 memories[\s\S]*blog[\s\S]*No memories yet/);
+    assert.doesNotMatch(menu, /Saved by repository|ana\/old-site/);
     await shot(p, "memory-menu");
-    await p.click(".cd-mem-menu [data-repo='ana/old-site']");
-    await p.waitForSelector(".cd-memory [data-mem='mem:deploys.md']");
-    assert.match(await p.textContent("#cdMemRepo"), /Repository\s*ana\/old-site/);
-    await p.click(".cd-memory [data-mem='mem:deploys.md']");
-    assert.match(await p.textContent(".cd-mem-pane"), /Deploy with the button\./);
-    assert.equal(await p.$("#cdMemEdit"), null, "a repository's saved memories are read-only");
     assert.deepEqual(await p.evaluate(() => window.__memSaved), []);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

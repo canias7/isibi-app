@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: The old cloud memory is gone from local chats
+
+You asked to get rid of the old cloud things in memory, since we don't use the cloud any more. The reference app keeps
+your personal instructions and memory only on your computer, so Coder now does the same. Branch `helper-nocloudmem-1216`
+(not merged, not deployed). Nothing stored on Coder's server was deleted; the paused cloud chats' code is untouched.
+- **Personal instructions and rules come only from your computer.** A local chat used to get the copy saved on your
+  account on Coder's server as well as `~/.coder/CODER.md` and `~/.coder/rules/`. Now it uses only the files on your
+  computer. The server no longer sends the account copy, and the app ignores it if an older server still does.
+- **The Memory page shows the files on your computer.** Instructions / Rules now lists your personal instructions
+  (`~/.coder/CODER.md`) and personal rules (`~/.coder/rules/`). For the folder picked at the top, it also lists that
+  folder's own `CODER.md`, `.coder/CODER.md`, `CODER.local.md` and `.coder/rules/`. The desktop app reads them. It is
+  still view only: you change them by asking Coder in a chat (you haven't decided about editing on the page yet). In a
+  plain browser the page says to open the desktop app.
+- **Auto memory lists only "On this computer".** The "Saved by repository" part (old memories kept on Coder's server by
+  GitHub repository) is gone from the menu, and the page no longer asks the server for them.
+- **The account-wide auto memory switch no longer reaches local chats.** It had no place on the page any more. The
+  folder's own switch (`/memory` in a chat) still turns auto memory off or on for that folder. Whether that becomes one
+  switch for every folder is still your call.
+- **Coder's memory heading says "this project".** Coder is told "YOUR MEMORY FOR THIS PROJECT" instead of "... THIS
+  REPO", since a local folder often isn't a repository.
+- Screenshots: `docs/screens/nocloudmem-1216-instructions.png` and `docs/screens/nocloudmem-1216-auto-memory.png`.
+- Tests: `coder/test/nocloudmem-1216.test.mjs` and `coder/desktop/test/instructions-1216.test.mjs`; older tests that
+  expected the cloud copy were updated.
+
 ## 2026-12-15: Three permission fixes from testing the desktop app
 
 (Deploy fix, same day: two older tests stopped the deploy. A card with no file path, only the runner's own question, now
