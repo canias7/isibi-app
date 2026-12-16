@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Desktop app 0.1.56
+
+A new desktop build so the Memory page can edit files: personal and folder
+instructions, rules (+ New rule) and memory notes, with Delete for rules and notes.
+Tried live in the desktop app first: wrote "Always call me Captain." into personal
+instructions and a rule "End every answer with the word PINEAPPLE." from the page; a
+new chat answered "Hi Captain. PINEAPPLE". Then deleted the rule from the page (it asks
+first) and removed the test file. Release notes in `coder/desktop/release-notes/0.1.56.md`.
+
 ## 2026-12-16: The Memory page can edit (owner: "SURE LET IT EDIT TOO")
 
 - The Memory page was view only. Now the open item has an **Edit** button: its text becomes a box with the whole file
