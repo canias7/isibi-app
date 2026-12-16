@@ -18,6 +18,8 @@
 // It never touches a local chat, or an account's own files (instructions, rules, memory, workflows, environments, connector
 // tokens, GitHub links, Gloopy's settings and vault, plugins, pages): those are never inside a chat's folder, and the
 // account folders below are refused by name even if one ever held a meta.json.
+// (The old cloud memory, coder/<uid>/memory/ and instructions/, has its own button since 2026-12-16:
+// delete-cloud-memory.mjs. This one still never touches it.)
 
 /** An account's own folders: never a chat, whatever they hold. */
 export const ACCOUNT_DIRS = new Set(["instructions", "rules", "memory", "workflows", "environments", "env", "artifacts", "gloopy", "plugin-zips", "newchat", "local-calls", "voice", "mcp", "connectors", "github", "skills", "plugins"]);

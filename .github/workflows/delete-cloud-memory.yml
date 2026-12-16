@@ -1,0 +1,68 @@
+name: delete cloud memory
+
+# THE OLD CLOUD MEMORY (owner, 2026-12-16: "Yes delete it, the stuff in the cloud"). Local chats keep their memory on the
+# person's own computer, so what the cloud chats kept in Coder's storage (the R2 bucket gofarther-coder) can go. The work
+# is coder/delete-cloud-memory.mjs, for every account folder coder/<uid>/:
+#
+#   coder/<uid>/memory/...        the old auto memory (each repository's <slug>.md index and <slug>.files.json);
+#   coder/<uid>/instructions/...  the Memory page's personal instructions and rules (CODER.md, rules.json, edited.json).
+#
+# Never: chats (local or cloud), settings, workflows, environments, connectors, GitHub links, plugins, pages, Gloopy's
+# data, Coder's top-level folders. coder/<uid>/rules/ is listed but kept: those are each folder's permission rules, which
+# local chats still use.
+#
+# "list" (the default) prints, per account, keys and bytes in each folder and sample key names (never an object's
+# contents), and deletes nothing. "delete" deletes, and runs only when the box says DELETE. It cannot be undone. Uses
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (never printed), through Cloudflare's R2 REST API.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "list: show what would be deleted (changes nothing) · delete: delete it"
+        type: choice
+        options: [list, delete]
+        default: list
+      confirm:
+        description: "For delete only: type DELETE (cannot be undone)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delete-cloud-memory
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BUCKET: gofarther-coder
+    steps:
+      - name: "Delete needs the box to say DELETE"
+        if: github.event.inputs.mode == 'delete' && github.event.inputs.confirm != 'DELETE'
+        run: |
+          echo "::error::Mode delete runs only when the box says DELETE. Nothing was deleted."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            coder/delete-cloud-memory.mjs
+            coder/delete-cloud-chats.mjs
+            coder/delete-accounts.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: "List what would be deleted"
+        if: github.event.inputs.mode != 'delete'
+        run: node coder/delete-cloud-memory.mjs list
+      - name: "Delete it"
+        if: github.event.inputs.mode == 'delete' && github.event.inputs.confirm == 'DELETE'
+        env:
+          CONFIRM: ${{ github.event.inputs.confirm }}
+        run: node coder/delete-cloud-memory.mjs delete

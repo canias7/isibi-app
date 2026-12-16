@@ -11,7 +11,8 @@ name: delete cloud chats
 #   coder/<uid>/environments/<id>.cache.json.
 #
 # Never: a local chat, or an account's instructions, rules, memory, workflows, environments, connector tokens, GitHub
-# links, Gloopy's settings or vault.
+# links, Gloopy's settings or vault. (The old cloud memory and personal instructions have their own button since
+# 2026-12-16: delete-cloud-memory.yml.)
 #
 # "list" (the default) prints counts and sample keys and deletes nothing. "delete" deletes, and runs only when the box
 # says DELETE. It cannot be undone. Uses CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (never printed), through
