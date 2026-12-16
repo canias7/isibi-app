@@ -2540,7 +2540,11 @@
     const dCards = () => {
       if (st.cards) return st.cards;
       const by = new Map();
-      for (const k of catalog) { const co = k.company || k.name; if (!by.has(co)) by.set(co, { co, group: k.group || '', parts: [] }); by.get(co).parts.push(k); }
+      // (Entries of one company with no `part` are separate connectors, each its own card titled by its name: Pipeboard's four
+      // ad networks, owner 2026-12-16, "they are 4 different ad networks". Same rule as cardKeyOf in src/coder-mcp.mjs.)
+      const nCo = {};
+      for (const k of catalog) if (!k.part) nCo[k.company || k.name] = (nCo[k.company || k.name] || 0) + 1;
+      for (const k of catalog) { const co = !k.part && nCo[k.company || k.name] > 1 ? k.name : (k.company || k.name); if (!by.has(co)) by.set(co, { co, group: k.group || '', parts: [] }); by.get(co).parts.push(k); }
       st.cards = [...by.values()].map((c) => ({ ...c, main: c.parts.find((k) => k.main) || c.parts[0], logo: (c.parts.find((k) => k.logo) || {}).logo || '',
         hay: (c.co + ' ' + c.group + ' ' + c.parts.map((k) => k.name + ' ' + (k.part || '') + ' ' + k.about).join(' ')).toLowerCase() }));
       return st.cards;

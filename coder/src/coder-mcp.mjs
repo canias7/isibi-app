@@ -126,6 +126,13 @@ export async function setPerms(bucket, uid, id, { tool = "", group = "", perm })
  * is its own module since 2026-12-15 (250 servers, 223 companies): src/coder-catalog.mjs.
  */
 export { CATALOG };
+/** Which Discover card (and suggestion slot) a catalog entry belongs to: its company, except that entries of one company
+ * with no `part` label are separate connectors (Pipeboard's four ad networks, owner 2026-12-16), each its own by name. */
+export function cardKeyOf(k, catalog = CATALOG) {
+  const co = k.company || k.name;
+  if (k.part) return co;
+  return catalog.filter((x) => (x.company || x.name) === co && !x.part).length > 1 ? k.name : co;
+}
 /** The catalog entry for a connector's address (the same server written two ways counts), or null. */
 /** A connector's logo: its catalog entry's, else (one added from a company's server the catalog no longer lists, like a
  * Cloudflare part before 2026-12-16) the logo of the catalog entry on the same site, e.g. bindings.mcp.cloudflare.com. */
@@ -171,8 +178,8 @@ export function suggestConnectors(query, owned = [], catalog = CATALOG) {
   const have = new Set(owned.flatMap((c) => [c.url, c.name].filter(Boolean)));
   const catHit = ranked(catalog.filter((k) => !have.has(k.url) && !have.has(k.name)).map((k) => [keep(k.name, 1) || (k.company && nameHit(k.company)) ? score(k.company && k.company !== k.name ? k.name + " " + k.company : k.name, k.group + " " + k.about) + (k.main ? 1 : 0) : 0, k]));
   // (One per company, its best match. Since 2026-12-16 the catalog has one entry per company anyway: "cloudflare docs" offers
-  // Cloudflare.)
-  const seenCo = new Set(), oneEach = catHit.filter((k) => { const co = k.company || k.name; if (seenCo.has(co)) return false; seenCo.add(co); return true; });
+  // Cloudflare. Pipeboard's four ad networks are four different connectors, so each counts on its own: cardKeyOf.)
+  const seenCo = new Set(), oneEach = catHit.filter((k) => { const co = cardKeyOf(k, catalog); if (seenCo.has(co)) return false; seenCo.add(co); return true; });
   return { owned: ownedHit.map((c) => c.id), catalog: oneEach.slice(0, 5).map((k) => ({ name: k.name, url: k.url, about: k.about, group: k.group, ...(k.logo ? { logo: k.logo } : {}) })), generic: false };
 }
 const aboutOf = (url) => { const k = catalogEntryOf(url); return k ? k.about : ""; };

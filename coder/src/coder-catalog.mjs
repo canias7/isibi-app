@@ -5,8 +5,11 @@
 // the fly, or Go Farther's client document), probed with no token on 2026-12-15 and again before this list was written.
 // Adding one is the same as typing its address. One entry per company (owner, 2026-12-16: "One pls", then "One for every
 // app, no need to have a bunch of them"): Cloudflare is its whole-API server only, and the extra parts and regions of
-// Cloudflare, Cloudinary, Plaid, Vanta, Pipeboard, Amplitude and Parallel were taken out (any of them can still be added by
-// its address). The page still draws a card with several `part`s should one come back; none does now.
+// Cloudflare, Cloudinary, Plaid, Vanta, Amplitude and Parallel were taken out (any of them can still be added by its
+// address). Pipeboard is the one exception (owner, 2026-12-16): its four entries are four different ad networks (Meta,
+// Google, Snapchat and TikTok Ads), not copies, so each is its own card, named for its network, with Pipeboard's logo.
+// (Entries of one company with no `part` are separate cards, titled by their names: see cardKeyOf in coder-mcp.mjs.)
+// The page still draws a card with several `part`s should one come back; none does now.
 // `logo` is its file in public/logos/ (Simple Icons' SVG in the brand colour where it has the brand, else the company's own
 // icon, saved once as a 64 px PNG; see public/logos/LICENSE.txt); a company without one shows its letter.
 // `worksBeforeSignIn`: the server lists its tools with no sign-in, so it connects at once; the sign-in comes when a tool needs
@@ -167,6 +170,9 @@ export const CATALOG = Object.freeze([
   { group: "Marketing", company: "Ahrefs", name: "Ahrefs", url: "https://api.ahrefs.com/mcp/mcp", about: "SEO data: backlinks, keywords and site audits.", logo: "ahrefs.png" },
   { group: "Marketing", company: "Hootsuite", name: "Hootsuite", url: "https://mcp.hootsuite.com/mcp", about: "Social posts and analytics in Hootsuite.", logo: "hootsuite.svg" },
   { group: "Marketing", company: "Pipeboard", name: "Meta Ads (Pipeboard)", url: "https://mcp.pipeboard.co/meta-ads-mcp", about: "Facebook and Instagram ad campaigns and results.", logo: "pipeboard.png" },
+  { group: "Marketing", company: "Pipeboard", name: "Google Ads (Pipeboard)", url: "https://google-ads.mcp.pipeboard.co/", about: "Google Ads campaigns and results.", logo: "pipeboard.png" },
+  { group: "Marketing", company: "Pipeboard", name: "Snapchat Ads (Pipeboard)", url: "https://snap-ads.mcp.pipeboard.co/", about: "Snapchat ad campaigns and results.", logo: "pipeboard.png" },
+  { group: "Marketing", company: "Pipeboard", name: "TikTok Ads (Pipeboard)", url: "https://tiktok-ads.mcp.pipeboard.co/", about: "TikTok ad campaigns and results.", logo: "pipeboard.png" },
   { group: "Marketing", company: "Product Hunt", name: "Product Hunt", url: "https://mcp.producthunt.com/mcp", about: "Posts, launches and comments on Product Hunt.", logo: "product-hunt.svg", worksBeforeSignIn: true },
   { group: "Marketing", company: "Short.io", name: "Short.io", url: "https://ai-assistant.short.io/mcp", about: "Create and manage short links.", logo: "short-io.png" },
   { group: "Marketing", company: "Supermetrics", name: "Supermetrics", url: "https://mcp.supermetrics.com/mcp", about: "Marketing data from ad and analytics platforms.", logo: "supermetrics.png" },
