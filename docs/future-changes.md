@@ -40,6 +40,9 @@ under "Built".
 - **Denied apps (owner, 2026-12-17: "yes, like the environment for sites"):** a list of apps computer control never
   touches, shown and edited like the environment's list of sites (+ Add, x to remove). It starts with password managers
   (1Password, Bitwarden), banking apps and Keychain Access, which the person can remove.
+- **While it works (owner, 2026-12-17: "ours"):** a thin glowing border around the whole screen and a small "Coder is
+  using your computer · Esc to stop" tag at the top. Other apps are not hidden (unlike Claude Code). Coder's own window
+  is left out of its screenshots.
 - Still to decide:, the glowing border while it works, one chat at
   a time.
 
