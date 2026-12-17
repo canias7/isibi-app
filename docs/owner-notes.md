@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Hiding password and card fields in Browser pictures
+
+- **What changed:** every picture Coder takes of the Browser pane (its screenshots, zoom and
+  the frames of a GIF) now has grey boxes over the page's password fields, card fields (card
+  number, expiry, security code), anything marked secret, and any card number shown in the
+  page's text (13 to 19 digits, however they are spaced, that pass the card number check).
+  Fields inside a frame from the same site are covered too. Hidden fields are skipped.
+- **Your own view does not change:** the boxes are painted only on the captured picture.
+  Nothing is added to the page and nothing flashes in the pane.
+- **The words Coder reads:** a card field's value and a card number in the page's text show
+  as `••••••` in the page outline, the page text, and an element's name. Password values were
+  already kept out.
+- **Safety:** if a picture has a secret on it and the boxes can't be painted, the picture is
+  not sent (Coder is told there was no screenshot this time; a zoom says why).
+- **Same as the paused cloud browser,** which covers card fields the same way; the Browser
+  pane covers password boxes too, as you asked. The rules that refuse typing passwords and
+  card details are unchanged.
+- **Release notes:** 0.1.61, "New: Password and card fields are covered with grey boxes in
+  the pictures Coder takes of the Browser pane".
+- **Tests:** `coder/desktop/test/browser-mask-1217.test.mjs` (BM1-BM7; BM6 and BM7 run the
+  real desktop app's browser on a checkout page, at normal and high density).
+- On branch `helper-mask-1217`; not merged or deployed yet.
 ## 2026-12-17: The desktop app lists only this computer's chats
 
 You asked: "it shouldnt show chats of other computers here right ?". Right, and now it doesn't, like Claude Code (a

@@ -10,10 +10,133 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
+// PASSWORDS AND CARDS KEPT OUT OF WHAT CODER SEES (2026-12-17, the owner: covered in every picture Coder takes of the
+// Browser pane, as the paused cloud browser covers card fields, container/gloopy-browser.mjs cardMasks; password boxes too).
+// A page's card fields, by the words payment forms give them: the same list as gloopy-browser.mjs's CARD_FIELDS.
+const CARD_FIELDS = ['input[autocomplete~="cc-number" i]', 'input[autocomplete~="cc-csc" i]', 'input[autocomplete~="cc-exp" i]', 'input[autocomplete~="cc-exp-month" i]', 'input[autocomplete~="cc-exp-year" i]', 'input[name*="cardnumber" i]', 'input[name*="card-number" i]', 'input[name*="card_number" i]', 'input[name*="ccnumber" i]', 'input[name*="cc-number" i]', 'input[name*="cvc" i]', 'input[name*="cvv" i]', 'input[name*="securitycode" i]', 'input[name*="security_code" i]', 'input[name*="verification_value" i]', 'input[id*="cardnumber" i]', 'input[id*="card-number" i]', 'input[id*="card_number" i]', 'input[id*="cvc" i]', 'input[id*="cvv" i]', 'input[data-fieldtype^="encrypted" i]', "[data-gloopy-card]"].join(", ");
+// What is covered in a picture: password fields, card fields, and anything a page marks secret.
+const MASK_FIELDS = "input[type=password i], " + CARD_FIELDS + ", [data-gloopy-secret]";
+/** What a card field holds, and a card number in a page's text, as Coder is shown them (gloopy-browser.mjs's BLANKED). */
+const BLANKED = "\u2022\u2022\u2022\u2022\u2022\u2022";
+/** Where a text shows a card number, however it is spaced: 13 to 19 digits (in groups split by spaces or dashes) that pass
+ *  the card numbers' Luhn check. → [[start, end], …]. Self-contained: it also runs in the page (MASK_JS). */
+function cardSpans(text) {
+  const t = String(text == null ? "" : text), out = [];
+  const luhn = (d) => { let s = 0; for (let i = 0; i < d.length; i++) { let n = d.charCodeAt(d.length - 1 - i) - 48; if (i % 2) { n *= 2; if (n > 9) n -= 9; } s += n; } return s % 10 === 0; };
+  const run = /(?:\d[ \u00a0-]{0,3}){12,}\d/g;
+  let m;
+  while ((m = run.exec(t))) {
+    const groups = [], g = /\d+/g;
+    let x;
+    while ((x = g.exec(m[0]))) groups.push([m.index + x.index, m.index + x.index + x[0].length, x[0]]);
+    // (The longest groups in a row that make a card number: "Order 12 4242 4242 4242 4242" covers the card, not the 12.)
+    for (let i = 0; i < groups.length;) {
+      let j = groups.length - 1;
+      for (; j >= i; j--) { const d = groups.slice(i, j + 1).map((q) => q[2]).join(""); if (d.length >= 13 && d.length <= 19 && luhn(d)) break; }
+      if (j >= i) { out.push([groups[i][0], groups[j][1]]); i = j + 1; } else i++;
+    }
+  }
+  return out;
+}
+/** A text with each card number in it blanked. */
+function redactCardText(text) {
+  let t = String(text == null ? "" : text);
+  for (const [a, b] of cardSpans(t).reverse()) t = t.slice(0, a) + BLANKED + t.slice(b);
+  return t;
+}
+// (In the page: a password or card field, whose value is never read out.)
+const SECRET_JS = "((el) => { try { return (el.tagName === 'INPUT' && String(el.getAttribute('type') || '').toLowerCase() === 'password') || el.matches(" + JSON.stringify(MASK_FIELDS) + "); } catch { return false; } })";
+// A secret field's name: its label or placeholder, else what kind of card field it is (its autocomplete, name or id).
+const SECRET_NAME_JS = "((el) => (el.getAttribute('aria-label') || (el.labels && el.labels[0] ? el.labels[0].innerText : '') || el.getAttribute('placeholder') || (String(el.getAttribute('type') || '').toLowerCase() === 'password' ? 'password' : ('card field ' + (el.getAttribute('autocomplete') || el.getAttribute('name') || el.id || '')).trim())).replace(/\\s+/g, ' ').trim().slice(0, 120))";
+
+// WHERE THE SECRETS ARE ON SCREEN (for the grey boxes): in CSS pixels of the pane's page, from its top left corner. Password
+// fields, card fields and [data-gloopy-secret], a field whose value is a card number, and text that shows one (a run in one
+// text node, by its own boxes; a number split over several elements, by the smallest element that holds it whole); in
+// same-origin frames too. Hidden and zero-size ones are skipped. → { w, h, boxes: [{ x, y, w, h }] }.
+const MASK_JS = `(() => {
+  const SEL = ${JSON.stringify(MASK_FIELDS)};
+  const cardSpans = ${cardSpans.toString()};
+  const SKIP = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/;
+  const out = [];
+  const shown = (el, r) => { if (!(r.width > 0 && r.height > 0)) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none'; };
+  const add = (r, ox, oy) => { if (r.width > 0 && r.height > 0 && out.length < 500) out.push({ x: r.left + ox, y: r.top + oy, w: r.width, h: r.height }); };
+  const scan = (doc, ox, oy, depth) => {
+    if (!doc || depth > 4) return;
+    for (const el of doc.querySelectorAll(SEL)) { const r = el.getBoundingClientRect(); if (shown(el, r)) add(r, ox, oy); }
+    for (const el of doc.querySelectorAll('input, textarea')) { if (el.value && cardSpans(el.value).length) { const r = el.getBoundingClientRect(); if (shown(el, r)) add(r, ox, oy); } }
+    const body = doc.body;
+    if (body) {
+      const tw = doc.createTreeWalker(body, 4);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const p = n.parentElement, t = n.textContent || '';
+        if (!p || SKIP.test(p.tagName) || t.length < 13) continue;
+        for (const [a, b] of cardSpans(t)) { const rg = doc.createRange(); rg.setStart(n, a); rg.setEnd(n, b); for (const r of rg.getClientRects()) add(r, ox, oy); }
+      }
+      for (const el of body.querySelectorAll('*')) {
+        if (!el.firstElementChild || SKIP.test(el.tagName)) continue;
+        const t = el.textContent || '';
+        if (t.length < 13 || t.length > 400 || !cardSpans(t).length) continue;
+        if ([...el.childNodes].some((c) => cardSpans(c.textContent || '').length)) continue;
+        const r = el.getBoundingClientRect(); if (shown(el, r)) add(r, ox, oy);
+      }
+    }
+    for (const f of doc.querySelectorAll('iframe, frame')) {
+      let d = null; try { d = f.contentDocument; } catch { d = null; }
+      const r = f.getBoundingClientRect();
+      if (d && shown(f, r)) scan(d, ox + r.left + f.clientLeft, oy + r.top + f.clientTop, depth + 1);
+    }
+  };
+  scan(document, 0, 0, 0);
+  return { w: innerWidth, h: innerHeight, boxes: out };
+})()`;
+// THE GREY BOXES, painted on the picture's own pixels (the page the person sees is never touched): #9ca3af, as the cloud
+// browser's maskColor. A bitmap is BGRA, 4 bytes a pixel. `boxes` are in the picture's pixels. → how many boxes it painted.
+const MASK_BGRA = [0xaf, 0xa3, 0x9c, 0xff];
+function paintBoxes(buf, width, height, boxes) {
+  let n = 0;
+  for (const b of boxes || []) {
+    const x0 = Math.max(0, Math.floor(b.x)), y0 = Math.max(0, Math.floor(b.y)), x1 = Math.min(width, Math.ceil(b.x + b.w)), y1 = Math.min(height, Math.ceil(b.y + b.h));
+    if (!(x1 > x0 && y1 > y0)) continue;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * width + x) * 4; buf[i] = MASK_BGRA[0]; buf[i + 1] = MASK_BGRA[1]; buf[i + 2] = MASK_BGRA[2]; buf[i + 3] = MASK_BGRA[3]; }
+    n++;
+  }
+  return n;
+}
+/** Boxes in the page's CSS pixels → the picture's pixels, for a picture of `frame` ({ x, y, w, h }: the part of the page it
+ *  shows, in CSS pixels: the whole view, or a zoom's region) that is `size` pixels big; 2 CSS pixels more on each side. */
+function pictureBoxes(boxes, frame, size, pad = 2) {
+  if (!frame || !(frame.w > 0) || !(frame.h > 0) || !size || !(size.width > 0) || !(size.height > 0)) return [];
+  const kx = size.width / frame.w, ky = size.height / frame.h;
+  return (boxes || []).filter((b) => b && [b.x, b.y, b.w, b.h].every(Number.isFinite)).map((b) => ({ x: (b.x - pad - frame.x) * kx, y: (b.y - pad - frame.y) * ky, w: (b.w + 2 * pad) * kx, h: (b.h + 2 * pad) * ky }))
+    .filter((b) => b.x < size.width && b.y < size.height && b.x + b.w > 0 && b.y + b.h > 0);
+}
+/** The picture with the boxes painted grey (`ni`: Electron's nativeImage). No boxes on it: the picture as it was. Throws
+ *  when they can't be painted, so a picture with a secret on it is never sent. A picture's pixels come from a plain copy
+ *  (one representation, through PNG), so a high-density screen's capture is painted at its own pixel size. */
+function maskPicture(img, boxes, frame, ni) {
+  if (!img || !boxes || !boxes.length) return img;
+  if (!ni || typeof ni.createFromBuffer !== "function" || typeof ni.createFromBitmap !== "function") throw new Error("no way to cover the secret fields");
+  const flat = typeof img.toPNG === "function" ? ni.createFromBuffer(img.toPNG()) : img;
+  const size = flat.getSize();
+  const px = pictureBoxes(boxes, frame, size);
+  if (!px.length) return img;
+  const buf = Buffer.from(flat.toBitmap());
+  if (buf.length !== size.width * size.height * 4) throw new Error("the picture's pixels could not be read");
+  paintBoxes(buf, size.width, size.height, px);
+  const out = ni.createFromBitmap(buf, { width: size.width, height: size.height });
+  if (!out || (typeof out.isEmpty === "function" && out.isEmpty())) throw new Error("the covered picture came out empty");
+  return out;
+}
+const nativeImg = () => { try { const e = require("electron"); return e && typeof e === "object" ? e.nativeImage : null; } catch { return null; } };
+
 // THE PAGE AS AN OUTLINE, with refs (e5) the steps take, as the cloud browser's (Playwright's "ai" outline: `- button "Go"
-// [ref=e5]`). Runs in the page; whatever is in a password field is never put in it.
+// [ref=e5]`). Runs in the page; whatever is in a password field is never put in it, and a card field's value shows as
+// •••••• (card numbers in the page's text are blanked after: redactCardText).
 const OUTLINE_JS = `(() => {
   const MAX = 20000; let n = 0; const out = [];
+  const secret = ${SECRET_JS}, secretName = ${SECRET_NAME_JS}, cardSpans = ${cardSpans.toString()};
+  // (A card number split over several elements, "4111" "1111" …: one line of the element's words, blanked after.)
+  const split = (el) => { if (!el.firstElementChild) return false; const t = el.textContent || ''; return t.length >= 13 && t.length <= 400 && cardSpans(t).length > 0 && ![...el.childNodes].some((x) => cardSpans(x.textContent || '').length); };
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const nm = (el) => (el.getAttribute('aria-label') || (el.labels && el.labels[0] ? el.labels[0].innerText : '') || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
   const role = (el) => {
@@ -40,16 +163,16 @@ const OUTLINE_JS = `(() => {
       const r = role(c), pad = '  '.repeat(depth);
       if (r) {
         n++;
-        const pw = c.tagName === 'INPUT' && (c.getAttribute('type') || '').toLowerCase() === 'password';
-        let line = pad + '- ' + r + ' "' + (pw ? (c.getAttribute('aria-label') || c.getAttribute('placeholder') || 'password') : nm(c)).replace(/"/g, "'") + '"';
+        const pw = c.tagName === 'INPUT' && (c.getAttribute('type') || '').toLowerCase() === 'password', sec = secret(c);
+        let line = pad + '- ' + r + ' "' + (pw ? (c.getAttribute('aria-label') || c.getAttribute('placeholder') || 'password') : sec ? secretName(c) : nm(c)).replace(/"/g, "'") + '"';
         if (r === 'heading') line += ' [level=' + c.tagName[1] + ']';
         if (r === 'checkbox' || r === 'radio') line += c.checked ? ' [checked]' : '';
         line += ' [ref=' + ref(c) + ']';
-        if (r === 'textbox' || r === 'searchbox') { const v = pw ? '' : String(c.value || ''); if (v) line += ': ' + v.slice(0, 200); }
+        if (r === 'textbox' || r === 'searchbox') { const v = pw ? '' : String(c.value || ''); if (v) line += ': ' + (sec ? ${JSON.stringify(BLANKED)} : v.slice(0, 200)); }
         if (r === 'link') line += '\\n' + pad + '  - /url: ' + c.getAttribute('href');
         out.push(line);
         if (r === 'heading' || r === 'button' || r === 'link' || r === 'img') continue;
-      } else {
+      } else if (split(c)) { out.push(pad + '- text: ' + c.textContent.replace(/\\s+/g, ' ').trim().slice(0, 300)); continue; } else {
         const own = [...c.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join(' ').replace(/\\s+/g, ' ').trim();
         if (own) out.push(pad + '- text: ' + own.slice(0, 300));
       }
@@ -63,7 +186,8 @@ const OUTLINE_JS = `(() => {
 
 const elJs = (ref, body) => `(() => { const el = document.querySelector('[data-cdref="${String(ref).replace(/[^a-z0-9]/gi, "")}"]'); if (!el) return { missing: true }; ${body} })()`;
 const POINT_JS = (ref) => elJs(ref, "el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };");
-const INFO_JS = "const t = el.tagName.toLowerCase(); return { tag: t, type: (el.getAttribute('type') || '').toLowerCase(), role: el.getAttribute('role') || '', name: (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 200), href: el.getAttribute('href') || '', form: el.form ? (el.form.getAttribute('action') || '') : '' };";
+// (A password or card field's name is never its value: its label, placeholder or kind of card field.)
+const INFO_JS = "const t = el.tagName.toLowerCase(); return { tag: t, type: (el.getAttribute('type') || '').toLowerCase(), role: el.getAttribute('role') || '', name: (" + SECRET_JS + "(el) ? " + SECRET_NAME_JS + "(el) : (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('placeholder') || '')).replace(/\\s+/g, ' ').trim().slice(0, 200), href: el.getAttribute('href') || '', form: el.form ? (el.form.getAttribute('action') || '') : '' };";
 // SELECT AN ELEMENT (2026-12-15; the reference desktop app's Cmd+Shift+S "Select an element in the Browser"): the element under
 // the mouse is outlined; a click picks it (the page's own click handlers don't see that click), Esc gives up. → what it is:
 // its tag, a CSS path to it, its words and its markup (cut short; nothing of a password field).
@@ -133,7 +257,7 @@ const FORM_JS = (ref, value) => elJs(ref, `const v = ${JSON.stringify(value === 
   if (el.isContentEditable) { el.focus(); el.textContent = String(v); el.dispatchEvent(new InputEvent('input', { bubbles: true })); return { did: 'Set ${String(ref).replace(/[^a-z0-9]/gi, "")} to ' + JSON.stringify(String(v).slice(0, 60)) }; }
   return { error: 'that element is not a form field (' + t + '): click it, or type into it' };`);
 // GIF FRAMES' CLICK POINTS: an element's middle (scrolled to it) and its name.
-const GIFPOINT_JS = (ref) => elJs(ref, "el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), name: (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };");
+const GIFPOINT_JS = (ref) => elJs(ref, "el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), name: (" + SECRET_JS + "(el) ? " + SECRET_NAME_JS + "(el) : (el.getAttribute('aria-label') || el.innerText || el.value || '')).replace(/\\s+/g, ' ').trim().slice(0, 60) };");
 // (Files made ready for an upload: kept in the app's temporary folder for a day at most, as the cloud browser's.)
 const STAGED_RE = /^u[0-9a-f]{12}$/, STAGED_MS = 24 * 3600 * 1000, STAGE_MAX = 10 * 1024 * 1024;
 const ZOOM_MAX = 4;
@@ -245,9 +369,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   async function settle(wc) { const end = Date.now() + 10000; while (wc.isLoading() && Date.now() < end) await wait(100); }
   async function look(v, did) {
     await settle(v.wc);
-    const outline = await v.wc.executeJavaScript(OUTLINE_JS).catch((e) => "(the page could not be read: " + String(e.message || e) + ")");
+    const outline = redactCardText(await v.wc.executeJavaScript(OUTLINE_JS).catch((e) => "(the page could not be read: " + String(e.message || e) + ")"));
     let shot = "";
-    try { const img = cssPicture(v, await v.wc.capturePage()); shot = img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toJPEG(70).toString("base64") : ""; } catch { shot = ""; }
+    // (Password and card fields covered with grey boxes: a picture that can't be covered is not sent.)
+    try { const c = await secretCapture(v); const img = masked(cssPicture(v, c.img), c); shot = img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toJPEG(70).toString("base64") : ""; } catch { shot = ""; }
     // (No picture, said plainly, never a blank one: for example while the app's window is minimized. The outline still holds the page.)
     const none = shot ? "" : "\n\n(No screenshot this time: the Browser pane could not take a picture of the page, for example while the app's window is minimized. The outline above is current.)";
     return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + "\n\n" + outline + none, shot };
@@ -272,6 +397,21 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
       return out && !(typeof out.isEmpty === "function" && out.isEmpty()) && out.getSize().width > 0 ? out : img;
     } catch { return img; }
   }
+  // EVERY PICTURE CODER TAKES OF THE PANE (screenshots, zoom, GIF frames) has the page's password and card fields covered:
+  // where they are is asked just before the capture and again just after (a page that scrolls in between is covered at
+  // both places), then grey boxes are painted on the captured pixels. The person's own view of the pane never changes.
+  async function secretBoxes(wc) {
+    try { const r = await wc.executeJavaScript(MASK_JS); return r && typeof r === "object" && Array.isArray(r.boxes) && r.w > 0 && r.h > 0 ? r : null; } catch { return null; }
+  }
+  async function secretCapture(v, region) {
+    const before = await secretBoxes(v.wc);
+    const img = region ? await v.wc.capturePage(region) : await v.wc.capturePage();
+    const after = await secretBoxes(v.wc);
+    const at = after || before;
+    const boxes = [...(before ? before.boxes : []), ...(after ? after.boxes : [])];
+    return { img, boxes, frame: region ? { x: region.x, y: region.y, w: region.width, h: region.height } : at ? { x: 0, y: 0, w: at.w, h: at.h } : null };
+  }
+  const masked = (img, c) => (img && c.boxes.length && !(typeof img.isEmpty === "function" && img.isEmpty()) ? maskPicture(img, c.boxes, c.frame, nativeImg()) : img);
   // A picture's pixels as a plain picture of the same pixel size (one representation, scale 1).
   function plainPicture(img) {
     let ni = null; try { ni = require("electron").nativeImage; } catch { ni = null; }
@@ -372,6 +512,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (k.length === 1 && !modifiers.some((m) => m !== "shift")) wc.sendInputEvent({ type: "char", keyCode: k, modifiers });
     wc.sendInputEvent({ type: "keyUp", keyCode: code, modifiers });
   };
+  // (An element's name, as the page told it: a card number in it blanked.)
+  const clean = (r) => (r && typeof r === "object" && typeof r.name === "string" ? { ...r, name: redactCardText(r.name) } : r);
   function hub(folder) {
     const V = () => viewOf(folder);
     const one = (lane) => { if (lane) throw new Error(LANE_NOTE); };
@@ -427,7 +569,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
       async cc(op, a = {}, lane = 0) {
         one(lane);
         const v = V(), wc = v.wc;
-        if (op === "text") { await settle(wc); const t = await wc.executeJavaScript("(() => { const m = document.querySelector('main, article') || document.body; return m ? m.innerText : ''; })()"); return { text: String(t || ""), title: wc.getTitle(), url: wc.getURL() }; }
+        if (op === "text") { await settle(wc); const t = await wc.executeJavaScript("(() => { const m = document.querySelector('main, article') || document.body; return m ? m.innerText : ''; })()"); return { text: redactCardText(String(t || "")), title: wc.getTitle(), url: wc.getURL() }; }
         if (op === "console") {
           let items = v.console.slice();
           if (a.onlyErrors) items = items.filter((m) => m.type === "error");
@@ -463,9 +605,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         if (op === "hidden") return { hidden: [] };
         if (op === "closeAll") return { ok: true };
         if (op === "elInfo") {
-          if (a.ref) { const r = await wc.executeJavaScript(elJs(a.ref, INFO_JS)); return r && !r.missing ? r : null; }
-          if (Array.isArray(a.coordinate)) return wc.executeJavaScript("(() => { const el = document.elementFromPoint(" + Number(a.coordinate[0]) + ", " + Number(a.coordinate[1]) + "); if (!el) return null; " + INFO_JS + " })()");
-          return wc.executeJavaScript("(() => { const el = document.activeElement; if (!el) return null; " + INFO_JS + " })()");
+          if (a.ref) { const r = await wc.executeJavaScript(elJs(a.ref, INFO_JS)); return r && !r.missing ? clean(r) : null; }
+          if (Array.isArray(a.coordinate)) return clean(await wc.executeJavaScript("(() => { const el = document.elementFromPoint(" + Number(a.coordinate[0]) + ", " + Number(a.coordinate[1]) + "); if (!el) return null; " + INFO_JS + " })()"));
+          return clean(await wc.executeJavaScript("(() => { const el = document.activeElement; if (!el) return null; " + INFO_JS + " })()"));
         }
         if (op === "mouse") {
           const p = a.ref ? await point(v, a.ref) : { x: Number(a.coordinate[0]), y: Number(a.coordinate[1]) };
@@ -510,25 +652,27 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           const cx = Math.max(0, Math.min(x0, x1)), cy = Math.max(0, Math.min(y0, y1)), cw = Math.min(W, Math.max(x0, x1)) - cx, ch = Math.min(H, Math.max(y0, y1)) - cy;
           if (cw < 1 || ch < 1) throw new Error("that region is empty or outside the page");
           await settle(wc);
-          let img = await wc.capturePage({ x: cx, y: cy, width: cw, height: ch });
+          const cap = await secretCapture(v, { x: cx, y: cy, width: cw, height: ch });
+          let img = cap.img;
           if (!img || (typeof img.isEmpty === "function" && img.isEmpty())) throw new Error("the Browser pane could not take a picture of the page (for example while the app's window is minimized)");
           const k = Math.max(1, Math.min(ZOOM_MAX, W / cw, H / ch)), s = img.getSize();
           const tw = Math.round(cw * k), th = Math.round(ch * k);
           if (s.width < tw) { try { const big = plainPicture(img).resize({ width: tw, height: th, quality: "best" }); if (big && !big.isEmpty()) img = big; } catch { /* the region at its own size */ } }
+          try { img = masked(img, cap); } catch { throw new Error("the Browser pane could not cover the page's password and card fields in that picture, so it was not taken"); }
           return { picture: { type: "png", data: img.toPNG().toString("base64") }, region: [cx, cy, cx + cw, cy + ch] };
         }
         if (op === "upload") return upload(v, String(a.ref || ""), Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")]);
         if (op === "drop") return dropFile(v, a);
         // GIF RECORDING (the recording is kept by the agent: coder-local.mjs makePaneHub): a frame, and a click's point.
-        if (op === "gifShot") { const img = cssPicture(v, await wc.capturePage()); return { png: img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toPNG().toString("base64") : "" }; }
-        if (op === "gifPoint") { const p = await wc.executeJavaScript(GIFPOINT_JS(String(a.ref || ""))).catch(() => null); return p && !p.missing ? p : {}; }
+        if (op === "gifShot") { const c = await secretCapture(v); let img = null; try { img = masked(cssPicture(v, c.img), c); } catch { img = null; } return { png: img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toPNG().toString("base64") : "" }; }
+        if (op === "gifPoint") { const p = await wc.executeJavaScript(GIFPOINT_JS(String(a.ref || ""))).catch(() => null); return p && !p.missing ? clean(p) : {}; }
         throw new Error(NOT_HERE);
       },
       async describe(ref, lane = 0) {
         one(lane);
         const v = V();
         const element = ref ? await v.wc.executeJavaScript(elJs(ref, INFO_JS)).catch(() => null) : null;
-        return { url: v.wc.getURL(), title: v.wc.getTitle(), ...(element && !element.missing ? { element } : {}) };
+        return { url: v.wc.getURL(), title: v.wc.getTitle(), ...(element && !element.missing ? { element: clean(element) } : {}) };
       },
       async evaluate(code, lane = 0) { one(lane); const r = await V().wc.executeJavaScript(String(code)); return { result: typeof r === "string" ? r : JSON.stringify(r) ?? String(r) }; },
       async stage(x) { return stage(x || {}); },
@@ -549,4 +693,4 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   return { setBounds, load, nav, pick, pickCancel, clearData, hub, forAgent, closeAll, place, shown: () => shown };
 }
 
-module.exports = { makePane, parkBounds, sideSize, OUTLINE_JS, PICK_JS, NOT_HERE, LANE_NOTE };
+module.exports = { makePane, parkBounds, sideSize, OUTLINE_JS, PICK_JS, NOT_HERE, LANE_NOTE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };
