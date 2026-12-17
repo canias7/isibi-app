@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Computer control tried on a real Windows screen (two fixes; on a branch, needs a desktop build)
+
+The Windows test button (Actions, "Test on Windows") has a new part: computer control on a real Windows screen. It opens
+Notepad and drives it through the app's own code and the real Windows helper, exactly as the desktop app does: lists its
+buttons and fields, clicks into it, types "hello from Coder", presses ctrl+a, scrolls, drags, takes frames before and after
+typing, reads the text back, and closes Notepad. The frames and a log are kept with each run. You can press it with
+"only: computer" to run just this part. No AI call. Built on the branch `helper-wincc-1217`; not merged or deployed.
+
+It found two real problems, now fixed on the branch (they reach people with the next desktop build):
+
+- **The buttons list was empty on Windows.** Windows' .NET copy of its accessibility list saw Notepad as two blank boxes: no
+  text area, no menu. The helper now asks Windows' own accessibility service (the one Narrator uses), and now finds the text
+  area, the File/Edit/Format/View/Help menu, the window buttons and the Save / Don't Save / Cancel buttons, all in the right
+  places. The old way stays only as a backup.
+- **The screen feed missed small changes.** Typing a few words or scrolling Notepad changed the screen too little on
+  average, so the feed said "nothing changed" and the model would not have seen its own typing. Now a few spots changing a
+  lot also count. A blinking cursor still doesn't.
+
+Last run: all 23 checks passed. The runner's screen is 1024x768 at 100% scaling, and it can't be made bigger, so frames
+there stay 1024x768 (the app never enlarges; on a bigger screen they shrink to about 1372 wide). High-DPI scaling couldn't
+be tried there; the scale factor is logged.
+
 ## 2026-12-17: Voice mode talks in one chat at a time (built on a branch, not deployed)
 
 Your seven decisions for voice mode, built on the branch `helper-voicechat-1217` (on top of computer control). Not merged or
