@@ -94,9 +94,11 @@ under "Built".
   6. The picked chat shows "Voice chat in progress" in the sidebar; on close a "Voice chat" item with the transcript is added.
   7. xAI: pinned to grok-voice-3.0; chat titles, "Coder" and folder and repo names sent as key terms; resumption within 30
      minutes, otherwise our own summary; approvals stay spoken.
-- Still open: whether the "Transcript" pill stays (the picker mockup leaves it out); the xAI docs don't show an assistant
-  message for history seeding, so the chat's past answers are sent as assistant messages with output_text, which needs the
-  live test.
+  8. Natural talk (owner, 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing"): the voice
+     retells Coder's answers, approvals, problems and plans in its own words, 1–3 short sentences with the result first, no
+     code, paths, lists or formatting unless asked; "read it exactly" reads it word for word. Coder's answers reach the
+     voice as a marked report to retell, never as its own words.
+- Still open: whether the "Transcript" pill stays (the picker mockup leaves it out).
 
 ## The 33 connectors taken off Discover (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now")
 

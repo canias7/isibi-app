@@ -50,11 +50,13 @@ test("VC-2 xAI's features: the pinned model, keyterms (100 at most, 50 character
   assert.equal(L.lineUrl("wss://api.x.ai/v1/realtime?model=grok-voice-3.0", { id: "conv_1", at: now - 60_000 }, now), "wss://api.x.ai/v1/realtime?model=grok-voice-3.0&conversation_id=conv_1");
   assert.equal(L.lineUrl("wss://x?model=m", { id: "conv_1", at: now - L.RESUME_MS - 1 }, now), "wss://x?model=m", "older than 30 minutes: our summary instead");
   assert.equal(L.lineUrl("wss://x?model=m", { id: "bad id&x=1", at: now }, now), "wss://x?model=m");
-  // History seeding: the last 12, the person's as user input_text, Coder's as assistant output_text.
+  // History seeding: the last 12, the person's as user input_text; Coder's as input_text too, marked as Coder's, never the
+  // voice's own words (natural talk, 2026-12-17: as assistant text they were read back word for word).
   const items = L.historyItems([{ who: "person", text: "Fix the tabs" }, { who: "coder", text: "Done, the tabs work." }, { who: "tool", text: "x" }]);
   assert.equal(items.length, 2);
   assert.deepEqual(items[0].item.role, "user"); assert.equal(items[0].item.content[0].type, "input_text"); assert.match(items[0].item.content[0].text, /Fix the tabs/);
-  assert.deepEqual(items[1].item.role, "assistant"); assert.equal(items[1].item.content[0].type, "output_text");
+  assert.deepEqual(items[1].item.role, "user"); assert.equal(items[1].item.content[0].type, "input_text");
+  assert.equal(items[1].item.content[0].text, "(Coder's earlier answer in this chat, for you to know, not to read out) Done, the tabs work.");
   assert.equal(L.historyItems(Array.from({ length: 30 }, () => ({ who: "person", text: "a" }))).length, L.SEED_MAX);
   // force_message: the exact words as the assistant's turn.
   assert.deepEqual(L.forceMessage("Audit needs you."), { type: "conversation.item.create", item: { type: "force_message", role: "assistant", interruptible: true, content: [{ type: "output_text", text: "Audit needs you." }] } });
@@ -241,4 +243,52 @@ test("VC-ov the overlay: the pill and menu, ⌘ keys switch, a switch sends inst
     assert.match(end.urls[1], /conversation_id=conv_9$/);
     assert.equal(end.tokens[1], true, "resumed: the app leaves the talk summary out");
   } finally { await b.close(); }
+});
+
+// TALK NATURALLY (owner, 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing").
+test("VC-10 the instructions: talk like a person, retell Coder's report in 1–3 sentences with the result first, read it exactly only when asked", () => {
+  const I = L.INSTRUCTIONS;
+  assert.match(I, /Talk like a person on a call: short sentences, contractions, plain words\. No headings, lists, markdown or labels like "Coder says"\. Answer in the language the person speaks\./);
+  assert.match(I, /you get Coder's report, marked CODER'S REPORT\. It is material for you, not words to read out/);
+  assert.match(I, /in one to three short sentences with the result first/);
+  assert.match(I, /Leave out code, file paths, commands, lists and formatting unless the person asks\. Offer more only when it matters \("Want the details\?"\)/);
+  assert.match(I, /Errors and plans are the same: say the gist in a sentence, then ask what to do\./);
+  assert.match(I, /Only when the person asks you to read it exactly, read it word for word \(read_chat2 with whole: true/);
+  assert.doesNotMatch(I, /you read back/);
+  assert.match(I, /what that chat did and what it asks/);
+  assert.doesNotMatch(I, /Claude|Anthropic/);
+});
+
+test("VC-11 Coder's report goes to the voice as marked material to retell (response.create instructions), never as its own words", () => {
+  const r = { chat: "c1", kind: "answer", title: "Tabs test", text: "Tabs test finished", asked: "Fix the tabs", answer: "## Fixed\n- `src/tabs.js`: the close button\n\nAll 12 tests pass." };
+  const t = L.retell(r);
+  assert.match(t, /^Tell the person now, in your own words: Say what happened in one to three short sentences, the result first, like a person reporting back\. Offer details only if they matter\. Don't read the report out, don't list, no code, paths or formatting, and don't say "Coder says"\.\n\nCODER'S REPORT \(material for you to retell, not to read out\)\n/);
+  assert.match(t, /\nWhat happened: Coder finished its turn, in "Tabs test"\.\nThe person had asked: Fix the tabs\nCoder's answer:\n## Fixed\n- `src\/tabs\.js`: the close button\n\nAll 12 tests pass\.\nEND OF CODER'S REPORT$/);
+  // A long answer is cut; an error and a plan say so and ask.
+  assert.ok(L.reportBlock({ kind: "answer", answer: "x".repeat(5000) }).length < L.REPORT_CHARS + 300);
+  const f = L.retell({ kind: "failed", title: "Deploy", why: "git push: protected branch" });
+  assert.match(f, /Say in a sentence what went wrong and ask what to do next\./);
+  assert.match(f, /What happened: Coder ran into a problem, in "Deploy"\.\nThe problem: git push: protected branch\n/);
+  const pl = L.retell({ kind: "needs", title: "Login", card: { kind: "plan", what: "1. Add a route" } });
+  assert.match(pl, /Say in a sentence what the plan would do and ask if they want it\./);
+  assert.match(pl, /What happened: Coder's plan is ready for the person, in "Login"\.\nWhat it wants: 1\. Add a route/);
+  // Plain text still works.
+  assert.match(L.reportBlock("Something"), /Details: Something/);
+  // The overlay sends it as the response's instructions (no conversation item in the voice's name); the app adds the
+  // chat's question and whole answer for it; finished and failed chats are no longer read out by text to speech.
+  const ov = read("voice-overlay.js"), main = read("main.js");
+  assert.match(ov, /W\.send\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\)/);
+  assert.match(ov, /response: \{ instructions: L\.retell\(news\[news\.length - 1\]\) \}/);
+  assert.doesNotMatch(ov, /app\.tts\(r\.text\)/);
+  assert.match(main, /voicePage\.ask\("read", \{ chat: line\.chat, whole: true \}\)/);
+  assert.match(main, /answer: r && r\.answer \? String\(r\.answer\)\.slice\(0, VL\.REPORT_CHARS\) : ""/);
+  assert.doesNotMatch(main, /Its answer: /);
+  // The report lines carry the chat's name and the problem for it.
+  const rep = V.makeReports();
+  rep.setTarget("c1");
+  rep.note({ chat: "c1", title: "Deploy", status: "working" });
+  rep.note({ chat: "c1", title: "Deploy", status: "failed", why: "protected branch" });
+  const got = rep.take();
+  assert.equal(got.length, 1);
+  assert.equal(got[0].title, "Deploy"); assert.equal(got[0].why, "protected branch"); assert.equal(got[0].kind, "failed");
 });

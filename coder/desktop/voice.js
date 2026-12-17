@@ -10,7 +10,7 @@
 //   - The bridge to the page, which holds the chats: tool calls, the short-lived voice token, and the chats' states.
 //   - ONE CHAT AT A TIME (owner, 2026-12-17): the voice talks in the picked chat (or New chat). Its right-side pills are that
 //     chat's own model, effort and mode, kept here per chat (`picks`), never the message box's or another chat's. The picked
-//     chat's answers, approvals and failures are read back; another chat is only announced when it needs the person, unless
+//     chat's answers, approvals and failures are retold in the voice's own words; another chat is only announced when it needs the person, unless
 //     the person muted it (until the bubble closes).
 // The xAI key never comes to this computer: the page asks Coder's Worker for a token that works for one connection only
 // (src/coder-voice-live.mjs), and that is handed to the overlay.
@@ -125,7 +125,7 @@ function makePageBridge({ post, ms = PAGE_MS, unref = true }) {
  * The chats as the voice knows them, and what it says unasked (owner, 2026-12-17: ONE CHAT AT A TIME). The page sends each
  * chat's state on change ({ chat, title, status: "working"|"waiting"|"idle"|"failed", card?, why?, open? }).
  *   - The picked chat (`setTarget`): its approvals and plans ("needs"), its answer when a turn ends ("answer") and its
- *     failure ("failed") are read back.
+ *     failure ("failed") are retold in the voice's own words.
  *   - Any other chat: only "needs you" ("alert"), said once, and never for a chat the person muted (`mute`, until the bubble
  *     closes: `unmuteAll`). Finished and failed in other chats stay quiet.
  *   - `board()`: every chat for the status board (voice-board.js), with whether its ending was told yet (`unseen`).
@@ -156,9 +156,9 @@ function makeReports({ now = () => Date.now() } = {}) {
       const name = row.title || "A chat";
       let line = null;
       if (id === target) {
-        if (status === "waiting") line = { chat: id, kind: "needs", text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card: card || null };
-        else if (status === "failed" && was) line = { chat: id, kind: "failed", text: name + " failed" + (why ? ": " + String(why).slice(0, 160) : "") };
-        else if (status === "idle" && (was === "working" || was === "waiting")) line = { chat: id, kind: "answer", text: name + " finished" };
+        if (status === "waiting") line = { chat: id, kind: "needs", title: name, text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card: card || null };
+        else if (status === "failed" && was) line = { chat: id, kind: "failed", title: name, why: String(why || "").slice(0, 400), text: name + " failed" + (why ? ": " + String(why).slice(0, 160) : "") };
+        else if (status === "idle" && (was === "working" || was === "waiting")) line = { chat: id, kind: "answer", title: name, text: name + " finished" };
       } else if (status === "waiting" && !muted.has(id)) line = { chat: id, kind: "alert", title: name, text: name + " needs you" };
       if ((status === "failed" || status === "idle") && was && was !== status) row.unseen = id !== target;
       if (line) { q = q.filter((l) => !(l.chat === id && l.kind === line.kind)); q.push(line); if (q.length > REPORTS_MAX) q = q.slice(-REPORTS_MAX); }

@@ -5,8 +5,8 @@
 //     what was said from just before; after VoiceLogic.QUIET_MS of quiet it hangs up, and the wave stays. Each new connection
 //     gets a short summary of the talk so far. "Always connected" keeps it up while the bubble is open.
 //   - Mute: the microphone sends nothing and the wave goes flat; nothing connects for talking, but the AI can still speak.
-//   - Reports: a chat that finished or failed is said with one short spoken line (text to speech); a chat that needs the
-//     person connects the line so they can answer by voice.
+//   - Reports (the picked chat only): its answer, approval or problem goes to the voice as CODER'S REPORT, material it
+//     retells in a sentence or three, never reads out (VoiceLogic.retell); the line connects for it so they can answer.
 //   - Transcript (owner-approved, 2026-12-17): a pill at the end of the right side, off by default. Open, the darkness rises
 //     higher, the talk floats on it above the wave (no box) and the wave turns white. The talk is kept on this computer.
 //   - ONE CHAT AT A TIME (owner, 2026-12-17; mockup scratchpad voice/pick.html): a pill above the wave, "Talking in <chat> ▾";
@@ -209,7 +209,7 @@
       const news = S.reports.splice(0);
       // (The context comes with the token: the status board, memory notes, past talks, the talk so far kept short.)
       if (Array.isArray(t.terms)) S.terms = t.terms;
-      W.send(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), reports: news.map((r) => r.text), target: S.target, pick: S.pick, terms: S.terms }));
+      W.send(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), target: S.target, pick: S.pick, terms: S.terms }));
       // (HISTORY SEEDING: the picked chat's recent messages, unless xAI's resumed talk already has them.)
       if (!(resume && S.conv && S.conv.seeded === S.target.chat)) for (const it of S.items) W.send(it);
       W.seeded = S.target.chat;
@@ -218,7 +218,8 @@
       // (Another chat's "needs you", word for word: force_message is the turn, no response.create.)
       for (const x of S.force.splice(0)) W.send(L.forceMessage(x));
       for (const c of A.pre.take()) W.send({ type: "input_audio_buffer.append", audio: c });
-      if (news.length && !A.vad.talking()) W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly, in your own words (no commands, paths or long text read out; a chat waiting for approval: say what it wants in a few words and ask if that's OK): " + news.map((r) => r.text).join(" ") } });
+      // (CODER'S REPORT, RETOLD: the newest news as material for the voice to say in its own words, never read out.)
+      if (news.length && !A.vad.talking()) W.send({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } });
       say("");
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onEvent(m); };
@@ -256,16 +257,14 @@
   }, 200);
 
   // ── REPORTS ──
-  // THE PICKED CHAT'S NEWS (its approval, its answer, its failure), read back in the voice's own words.
+  // THE PICKED CHAT'S NEWS (its approval, its answer, its failure), retold in the voice's own words.
   async function report(r) {
     if (!r || !r.text) return;
     if (r.chat && r.chat !== S.target.chat) return; // (switched away since)
-    if (W.ready) { W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly, in your own words (no commands, paths or long text read out; a chat waiting for approval: say what it wants in a few words and ask if that's OK; an answer: its gist in a sentence or two): " + r.text } }); return; }
-    if (r.kind === "needs" || r.kind === "answer") { S.reports.push(r); return; } // (the line connects for it: the person can answer by voice)
-    // (A finished or failed chat: one short spoken line, cheaper than connecting.)
-    remember("ai", r.text);
-    const clip = app ? await app.tts(r.text).catch(() => null) : null;
-    if (!(await playClip(clip))) say(r.text);
+    // (CODER'S REPORT, RETOLD, owner 2026-12-17: "talking naturally like summarizing". The report goes to the voice as
+    // material in clear markers, L.retell; the voice says what happened in a sentence or three, the result first.)
+    if (W.ready) { W.send({ type: "response.create", response: { instructions: L.retell(r) } }); return; }
+    S.reports.push(r); // (the line connects for it: an answer, approval or problem is retold, and the person can answer by voice)
   }
   function say(text) { S.note = String(text || ""); $("note").textContent = S.note; }
   // ANOTHER CHAT NEEDS THE PERSON: the line above the bubble, and said once, exactly, with force_message (cheap, no answer).

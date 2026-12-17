@@ -404,5 +404,7 @@ test("V-card approvals in voice are spoken, never shown: Yes (once), No, or No w
   assert.doesNotMatch(html, /id="cards"|\.card\{/);
   assert.doesNotMatch(pre, /answerCard|voice:cards/);
   assert.doesNotMatch(main, /voice:answerCard|voice:cards|voiceCards/);
-  assert.match(ov, /in your own words \(no commands, paths or long text read out/);
+  // (Since the natural-talk change, 2026-12-17: the approval goes to the voice as Coder's report to retell, VC-11.)
+  assert.match(ov, /instructions: L\.retell\(r\)/);
+  assert.match(L.retell({ kind: "needs", card: { kind: "permission", what: "npm test" } }), /Say in a few words what it wants to do and ask if that's OK/);
 });

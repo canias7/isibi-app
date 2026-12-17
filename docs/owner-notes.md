@@ -34,12 +34,18 @@ deployed; no paid voice call was made (the voice was faked in the tests).
 - **xAI:** pinned to grok-voice-3.0. Chat names, "Coder" and folder and repo names are sent as key terms so they're heard
   right. Starting again within 30 minutes picks up the same conversation; after that, our own short summary. Approvals stay
   spoken, never shown.
+- **It talks naturally** (your "instead of the ai just reading it, talking naturally like summarizing"). When the chat
+  finishes, the voice tells you what happened in its own words, like a person reporting back: one to three short
+  sentences, the result first ("Done, the tests pass now."), no code, file paths, lists or headings unless you ask, and
+  "want the details?" only when it matters. Approvals, problems and plans the same: the gist, then a question. Say "read it
+  exactly" to hear the answer word for word. It talks in your language. Coder's answer is handed to the voice clearly
+  marked as Coder's report to retell, not as words for it to say, which is what made it read things out before. A chat
+  that finished or failed is now retold by the voice instead of a robot line read out.
 - **Also changed:** Settings, Voice mode text; the guide at /docs has a new Voice mode section; README; future-changes;
   release notes for 0.1.66.
 - **Screenshots** of the real bubble: plain, picker open, needs-you line, New chat.
-- **To check with you:** the "Transcript" pill is still there (your mockup leaves it out; say if it should go). xAI's docs
-  don't show how to give the voice past answers from Coder, so they're sent in the closest shape; the live test will tell.
-  When another chat needs you, the voice line connects for a moment to say it, which is a small paid use.
+- **To check with you:** the "Transcript" pill is still there (your mockup leaves it out; say if it should go). When the
+  picked chat finishes or fails, the line connects so the voice can retell it, a small paid use each time. When another chat needs you, the voice line connects for a moment to say it, which is a small paid use.
 - **Still needed:** a live paid test with you on a Mac and on Windows.
 
 ## 2026-12-17: Computer control (built on a branch, not deployed)

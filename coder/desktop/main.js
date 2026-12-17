@@ -646,10 +646,11 @@ const toVoice = (ch, v) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.w
 async function voiceOwn(line) {
   if (!line) return null;
   if (line.kind !== "answer") return line;
-  // (ITS ANSWER IS READ BACK: the start of the chat's last answer, said in the voice's own short words.)
-  const r = await voicePage.ask("read", { chat: line.chat }).catch(() => null);
+  // (ITS ANSWER, RETOLD, owner 2026-12-17: "talking naturally like summarizing": what it was asked and its answer go to the
+  // voice as Coder's report to retell in a few words, VL.retell, never as text to read out.)
+  const r = await voicePage.ask("read", { chat: line.chat, whole: true }).catch(() => null);
   voiceReports.seen(line.chat);
-  return { ...line, text: line.text + (r && r.answer ? ". Its answer: " + String(r.answer).slice(0, 600) : ".") };
+  return { ...line, asked: r && r.asked ? String(r.asked).slice(0, 300) : "", answer: r && r.answer ? String(r.answer).slice(0, VL.REPORT_CHARS) : "" };
 }
 async function voiceTake() { const out = []; for (const l of voiceReports.take()) if (l.kind !== "alert") out.push(await voiceOwn(l)); return out.filter(Boolean); }
 // (The overlay's asks.)

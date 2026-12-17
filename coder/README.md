@@ -3957,8 +3957,17 @@ explanation in the bubble (`voice:accessAnswer`).
 - **The picker:** the pill above the wave, "Talking in <chat> ▾", opens New chat (⌘N / Ctrl+N), then Recent: the 5 most recent
   local chats (⌘1–⌘5) with ✓ on the target and dim "working" / "needs you" (`pickerRows` in `voice-logic.js`). On a switch the
   app sends `session.update` with the new instructions and keyterms, and the chat's last 12 messages as
-  `conversation.item.create` items (user: `input_text`, Coder: assistant `output_text`; `historyItems`), from the page's
-  `history` op.
+  `conversation.item.create` items, all `role: "user"` `input_text`, Coder's marked "(Coder's earlier answer in this chat, for
+  you to know, not to read out)" (`historyItems`), from the page's `history` op.
+- **Talking naturally** (owner, 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing"). The
+  instructions tell the voice to talk like a person on a call (contractions, no headings, lists, markdown or "Coder says", the
+  person's language) and to retell, not read. When the picked chat's turn ends, needs an approval or a plan, or fails, the app
+  sends Coder's report (what was asked and the whole answer, cut at 2,000 characters, or the problem or the card) as the
+  `instructions` of a `response.create`, inside "CODER'S REPORT … END OF CODER'S REPORT" markers with how to say it:
+  one to three short sentences, the result first, no code, paths, lists or formatting, details only if they matter
+  (`retell` and `reportBlock` in `voice-logic.js`). It is never put in the conversation as the voice's own words. "Read it
+  exactly" reads it word for word (`read_chat2` with `whole: true`). Finished and failed chats are no longer read by text to
+  speech: the line connects so the voice can retell them.
 - **Settings per chat:** the model, effort and mode pills are the target chat's own, kept by the app in
   `userData/voice-picks.json` (`makePicks` in `voice.js`; the first time, from the page's `pickOf`); New chat has its own. They go
   with each voice turn (`voicePick` on `localSend`, `ltBgTurn`'s model/effort/mode) and never change the message box.

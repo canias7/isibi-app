@@ -110,10 +110,10 @@
 
   // ── WHAT THE VOICE MODEL IS TOLD ──
   // ONE CHAT AT A TIME (owner, 2026-12-17, like Grok Bot's voice chat): everything said goes to the picked chat; the voice
-  // reads back that chat's answers and approvals. Other chats are only announced when they need the person, by the app.
+  // retells that chat's answers and approvals in its own words. Other chats are only announced when they need the person, by the app.
   const INSTRUCTIONS = [
     "You are Go Farther's voice on the person's computer. You do not write code yourself.",
-    "You talk in ONE of Coder's local chats at a time: the chat picked above the wave (\"Talking in ...\"), or New chat. Everything the person asks Coder to do goes to that chat; you read back that chat's answers and its approvals.",
+    "You talk in ONE of Coder's local chats at a time: the chat picked above the wave (\"Talking in ...\"), or New chat. Everything the person asks Coder to do goes to that chat; you tell the person, in your own words, what that chat did and what it asks.",
     "When the picked chat is New chat, start it with start_chat; from then on you are talking in it. Otherwise send the person's requests with send_to_chat (it goes to the picked chat only).",
     "To work in another chat the person must switch first: call switch_chat with the name they said (\"switch to the tabs chat\") or \"new\" for New chat. The app matches the name; when it asks which one, ask the person. Never act on a chat you are not talking in.",
     "list_chats and read_chat2 only look, at any chat, as short summaries; give a whole answer only when the person asks for it.",
@@ -124,7 +124,11 @@
     "memory_read reads Coder's memory notes for a folder; memory_save adds a note there only when the person asks you to remember something.",
     // (COMPUTER CONTROL, owner 2026-12-17: the voice can use the screen too, as the last resort; computer-tools.js.)
     "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. They are the last resort: hand work to the chat first; use them for an app on the screen nothing else reaches. Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
-    "Speak briefly and plainly. Never read out code, long paths or secrets. When you are not sure what the person wants, ask.",
+    // (TALK NATURALLY, owner 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing".)
+    "Talk like a person on a call: short sentences, contractions, plain words. No headings, lists, markdown or labels like \"Coder says\". Answer in the language the person speaks.",
+    "When the chat's turn ends you get Coder's report, marked CODER'S REPORT. It is material for you, not words to read out: tell the person what happened in your own words, like a colleague reporting back, in one to three short sentences with the result first (\"Done, the tests pass now.\" or \"It couldn't push: the branch is protected.\"). Leave out code, file paths, commands, lists and formatting unless the person asks. Offer more only when it matters (\"Want the details?\").",
+    "Errors and plans are the same: say the gist in a sentence, then ask what to do. Only when the person asks you to read it exactly, read it word for word (read_chat2 with whole: true for the whole answer).",
+    "Never say secrets. When you are not sure what the person wants, ask.",
   ].join(" ");
   /** NEW_CHAT: the picker's "New chat" (no chat yet). */
   const NEW_CHAT = "";
@@ -141,8 +145,35 @@
     let s = INSTRUCTIONS + "\n\n" + targetText(target, pick);
     if (context) s += "\n\n" + String(context).slice(0, 8000);
     if (summary) s += "\n\nThe conversation so far (you were reconnected to save cost; carry on from here):\n" + summary;
-    if (reports.length) s += "\n\nNews from the chat to tell the person now:\n" + reports.map((r) => "- " + r).join("\n");
+    if (reports.length) s += "\n\nTell the person this now, in your own words:\n" + reports.map((r) => reportBlock(r)).join("\n");
     return s;
+  }
+  // ── CODER'S REPORT, TO RETELL (owner, 2026-12-17: "talking naturally like summarizing") ──
+  // The picked chat's news reaches the voice as material inside clear markers, never as the voice's own words, so it retells
+  // it instead of reading it out. `r`: a report from the app ({ kind, title, text, asked, answer, why, what }) or plain text.
+  const REPORT_CHARS = 2000;
+  const KIND_WORDS = { answer: "Coder finished its turn", needs: "Coder is waiting for the person's approval", plan: "Coder's plan is ready for the person", failed: "Coder ran into a problem" };
+  function reportBlock(r) {
+    const o = r && typeof r === "object" ? r : { text: String(r || "") };
+    const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
+    const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
+    const lines = ["CODER'S REPORT (material for you to retell, not to read out)"];
+    lines.push("What happened: " + (KIND_WORDS[kind] || "News from the chat") + (o.title ? ", in \"" + cut(o.title, 120) + "\"" : "") + ".");
+    if (o.asked) lines.push("The person had asked: " + cut(o.asked, 300));
+    if (o.answer) lines.push("Coder's answer:\n" + cut(o.answer, REPORT_CHARS));
+    else if (o.why) lines.push("The problem: " + cut(o.why, 400));
+    else if (o.card && o.card.what) lines.push("What it wants: " + cut(o.card.what, 400));
+    else if (o.text) lines.push("Details: " + cut(o.text, 400));
+    lines.push("END OF CODER'S REPORT");
+    return lines.join("\n");
+  }
+  /** What to say about the report, on top of the rules: the response.create instructions for the picked chat's news. */
+  function retell(r) {
+    const o = r && typeof r === "object" ? r : { text: String(r || "") };
+    const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "Say in a few words what it wants to do and ask if that's OK.")
+      : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
+      : "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
+    return "Tell the person now, in your own words: " + how + " Don't read the report out, don't list, no code, paths or formatting, and don't say \"Coder says\".\n\n" + reportBlock(o);
   }
   // ── KEYTERMS (xAI: audio.input.transcription.keyterms, "Max 100 terms, each up to 50 characters") ──
   const KEYTERMS_MAX = 100, KEYTERM_LEN = 50;
@@ -185,7 +216,9 @@
       const text = m.text.replace(/\s+/g, " ").trim().slice(0, SEED_CHARS);
       return m.who === "person"
         ? { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "(Earlier in this chat, typed to Coder) " + text }] } }
-        : { type: "conversation.item.create", item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "(Coder answered in this chat) " + text }] } };
+        // (Coder's answers go in as Coder's, marked as material, not as the voice's own words: said as assistant text they were
+        // read back word for word. owner, 2026-12-17.)
+        : { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "(Coder's earlier answer in this chat, for you to know, not to read out) " + text }] } };
     });
   }
   /** xAI's force_message: the exact words, said as the assistant's turn, with no response.create (owner, 2026-12-17). */
@@ -282,5 +315,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });
