@@ -10737,6 +10737,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const o = await chromeTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }),
           auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), browserDefault: browserDefault === true, addRule,
+          // (The Permissions page's Browser row on Always allow: no site card, 2026-12-17; financial sites, blocked kinds and
+          // the owner's Browser(domain:…) deny and ask rules still apply.)
+          allowAll: pickedFor(picked.allow, "navigate"),
           pic: (shot, type = "jpeg") => roundPics.push({ path: "the browser", urls: ["data:image/" + (type === "png" ? "png" : "jpeg") + ";base64," + shot] }) });
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");

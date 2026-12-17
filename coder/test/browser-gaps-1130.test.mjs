@@ -98,8 +98,9 @@ test("BG4 sites: a new site asks (Allow once, Allow for this chat, Deny); Auto s
   assert.equal(hub.seen.filter((s) => s.action).at(-1).url, "https://shop.example/a", "allowed once: it went");
   x = await run(hub, "navigate", { url: "https://shop.example/b" }, { answers: [{ choice: "always" }] });
   assert.equal(x.cards.length, 1, "once is once: asked again");
-  x = await run(hub, "navigate", { url: "https://shop.example/c" });
-  assert.equal(x.cards.length, 0, "allowed for this chat");
+  // (2026-12-17, the owner: "we dont need the allow for this chat thing": the card's answer is that page only.)
+  x = await run(hub, "navigate", { url: "https://shop.example/c" }, { answers: [{ choice: "yes" }] });
+  assert.equal(x.cards.length, 1, "no per-chat allow from the site card");
   const before = hub.seen.length;
   x = await run(hub, "navigate", { url: "https://evil.example/" }, { answers: [{ choice: "no" }] });
   assert.equal(x.r, "no");
@@ -129,7 +130,7 @@ test("BG4 sites: a new site asks (Allow once, Allow for this chat, Deny); Auto s
   assert.equal((await run(hub, "navigate", { url: "https://shop.example/c" }, { answers: [{ choice: "yes" }] })).cards.length, 1, "asked again after /clear");
   // The card on the page: its own three choices, no Claude.
   const js = read("public/coder.js");
-  assert.match(js, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Allow once'\], \['always', 'Allow for this chat'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
+  assert.match(js, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Yes'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
   assert.match(read("container/server.mjs"), /chromeReady: closeChromeTabs\(coderBrowserHub\(\)\)/);
   assert.match(read("container/server.mjs"), /"\/browser\/close"/);
   assert.match(read("src/coder-routes.mjs"), /post\("\/browser\/close"/);
@@ -328,7 +329,7 @@ test("BG7 page: the site ask and the browser plan ask come one window at a time 
     if (!(await page.waitForSelector(".cd-permin", { timeout: 4000 }).catch(() => null))) await page.click("#gfRecents [data-chat='c1']");
     await page.waitForSelector(".cd-permin [data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const site = page.locator("[data-perm='pa1site']");
-    assert.deepEqual((await site.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Allow once", "Allow for this chat", "No, and tell Coder what to do differently"]); // (2026-12-17: Allow for this chat, as the reference app's Allow for this session)
+    assert.deepEqual((await site.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim()), ["Yes", "No, and tell Coder what to do differently"]);
     assert.match(await site.textContent(), /Browser\s*shop\.example/);
     assert.equal(await page.locator(".cd-permin").count(), 1, "one window at a time");
     assert.equal(await page.locator("[data-perm='pa2plan']").count(), 0, "the plan waits behind the site ask");

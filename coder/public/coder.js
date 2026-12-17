@@ -9923,10 +9923,9 @@
     // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Permission rules page. Round 2, 2026-11-30; the page named, live retest 1130c.)
     // (THE BROWSER ASK, owner-approved 2026-12-11, mockup 44h: only Yes (once) and No-and-tell, as the workflow ask; the Tools
     // page keeps the per-tool Always.)
-    // (ALLOW FOR THIS CHAT, 2026-12-17, the reference app's desktop docs: Allow once approves the page being opened until the
-    // tab loads another page; Allow for this session approves that site for the session. The live test asked again at every
-    // page of a site with only Yes.)
-    if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ['no', 'No, and tell Coder what to do differently']];
+    // (Yes covers the page Coder opens in that tab until it opens another, 2026-12-17; the owner kept Yes and No only: "we dont
+    // need the allow for this chat thing".)
+    if (e.tool === 'browser_site') return [['yes', 'Yes'], ['no', 'No, and tell Coder what to do differently']];
     // (request_access, the reference app's built-in browser, 2026-12-09: Allow or Deny; Allow is remembered unless asked once.)
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];

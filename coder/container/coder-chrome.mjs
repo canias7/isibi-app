@@ -36,8 +36,10 @@
  * servers and project files don't need approval"): localhost, *.localhost, 127.0.0.1 and ::1 never ask.
  * SITES (2026-11-30; Claude in Chrome's per-site permission; 2026-12-17, the reference app's desktop docs, "Approve
  * Claude's actions on a site"): the first time Coder uses a host in a chat (navigate, or a step on a page a click led to:
- * ON_PAGE_TOOLS), the owner is asked, one card ("Let Coder open <url>?": Allow once, Allow for this chat, No); Allow once
- * covers the page Coder opened in that tab until it opens another; Auto mode goes without the card (a note says so); the
+ * ON_PAGE_TOOLS), the owner is asked, one card ("Let Coder open <url>?": Yes, or No and tell Coder; the owner, 2026-12-17:
+ * "we dont need the allow for this chat thing"); Yes covers the page Coder opened in that tab until it opens another (the
+ * reference app's "Allow once"); to stop being asked about a site, Always allow on the Permissions page or a
+ * Browser(domain:…) rule; Auto mode goes without the card (a note says so); the
  * owner's Browser(domain:…) rules deny, ask or allow first (coder-perms.mjs browserSiteDecision). The Permissions page's
  * Browser row on Ask adds no card of its own (coder-toolchoices.mjs perSite): this card is its Ask.
  * PLAN MODE, as Claude Code's: opening a tab asks first (tabs_create_mcp, tabs_context_mcp with createIfEmpty, and a
@@ -369,6 +371,7 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   }
   const financial = cat === "financial";
   if (rule.verdict === "allow" && (!financial || named)) return;
+  if (rule.verdict !== "ask" && !financial && ctx.allowAll === true) return;
   if (rule.verdict !== "ask" && st.sites.get(host) === "chat") return;
   if (rule.verdict !== "ask" && ctx.auto && !financial && !ctx.browserDefault) {
     st.sites.set(host, "chat");
@@ -378,12 +381,14 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   if (rule.verdict !== "ask" && !financial && typeof ctx.askOwner !== "function") return;
   const card = { tool: "browser_site", id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
   const got = await askSite(ctx, card);
+  // (Yes is that page only: no per-chat allow from this card, the owner, 2026-12-17. An Always allow saved as a rule
+  // (Browser(domain:…), a card that offers it) stands for the site from then on.)
   okPage(st, lane, host);
-  if (got === "chat" || got === "forever") st.sites.set(host, "chat");
+  if (got === "forever") st.sites.set(host, "chat");
   if (got === "forever" && typeof ctx.addRule === "function") ctx.addRule("Browser(domain:" + host + ")");
 }
 
-/** The page Coder opens in a tab after an "Allow once" (or over an ask rule): its steps there don't ask again (the reference
+/** The page Coder opens in a tab after a Yes on the site's card (or over an ask rule): its steps there don't ask again (the reference
  *  app's desktop docs: "Allow once: approves the page Claude is on or opening in a Browser pane tab, until the tab reloads or
  *  loads another page"). Forgotten when Coder opens another page in that tab. */
 function okPage(st, lane, host) { (st.pageOk || (st.pageOk = new Map())).set(lane, host); }

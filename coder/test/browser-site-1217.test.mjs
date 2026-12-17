@@ -35,7 +35,7 @@ test("BS1 the Permissions page's Browser row on Ask adds no card of its own (one
   const row = TOOL_ROWS.find((r) => r.id === "browser");
   assert.equal(row.perSite, true);
   assert.equal(row.def, "ask");
-  assert.match(row.tip, /asks the first time it uses each new site: Allow once, Allow for this chat, or No\. Your local dev servers and project files never ask\./);
+  assert.match(row.tip, /With Ask, Coder asks before it uses a site you haven't allowed: Yes opens that page, No stops it\. Always allow, or a Browser\(domain:\.\.\.\) rule on your Permission rules page, stops the asking\. Your local dev servers and project files never ask\./);
   const manual = applyToolChoices({ allow: [], ask: [], deny: [] }, {}, { starting: true });
   const picked = toolChoiceSets(manual);
   for (const n of ["navigate", "computer", "form_input", "javascript_tool", "preview_start", "browser_batch"]) {
@@ -49,23 +49,39 @@ test("BS1 the Permissions page's Browser row on Ask adds no card of its own (one
   assert.ok(kept.deny.has("navigate") || (applyToolChoices({ allow: ["Browser(domain:example.com)"] }, { browser: "deny" }).deny || []).includes("navigate"));
 });
 
-test("BS2 one card for a new site, with Allow once, Allow for this chat and No; Allow for this chat is remembered; localhost never asks", async () => {
+test("BS2 one card for a site not allowed, Yes or No only (the owner, 2026-12-17); Yes is that page; localhost never asks; Always allow on the Permissions page or a site rule stops the asking", async () => {
   const hub = hubAt();
   let x = await run(hub, "navigate", { url: "http://localhost:8765/page2.html" });
   assert.equal(x.cards.length, 0, "the project's own preview");
-  x = await run(hub, "navigate", { url: "https://example.com" }, { answers: [{ choice: "always" }] });
+  x = await run(hub, "navigate", { url: "https://example.com" }, { answers: [{ choice: "yes" }] });
   assert.deepEqual(x.cards.map((c) => c.tool), ["browser_site"], "one card");
   assert.equal(x.cards[0].site, "example.com");
-  x = await run(hub, "navigate", { url: "https://example.com/more" });
-  assert.equal(x.cards.length, 0, "the same site again in this chat");
   x = await run(hub, "read_page", {});
-  assert.equal(x.cards.length, 0, "read-only steps on an allowed site don't ask");
+  assert.equal(x.cards.length, 0, "read-only steps on the page allowed don't ask");
   x = await run(hub, "computer", { action: "left_click", ref: "e1" });
   assert.equal(x.cards.length, 0, "nor acting steps");
-  x = await run(hub, "navigate", { url: "https://other.test" }, { answers: [{ choice: "yes" }] });
-  assert.equal(x.cards.length, 1, "each site needs its own approval");
+  x = await run(hub, "navigate", { url: "https://example.com/more" }, { answers: [{ choice: "yes" }] });
+  assert.equal(x.cards.length, 1, "Yes was that page: no per-chat allow");
+  // (Even an answer of "always" from an old card is that page only.)
+  x = await run(hub, "navigate", { url: "https://old.test" }, { answers: [{ choice: "always" }] });
+  x = await run(hub, "navigate", { url: "https://old.test/2" }, { answers: [{ choice: "yes" }] });
+  assert.equal(x.cards.length, 1);
+  // (The Permissions page's Browser row on Always allow: no card; a financial site still asks; a rule's deny still refuses.)
+  x = await run(hub, "navigate", { url: "https://any.test" }, { ctx: { allowAll: true } });
+  assert.equal(x.cards.length, 0);
+  x = await run(hub, "read_page", {}, { ctx: { allowAll: true } });
+  assert.equal(x.cards.length, 0);
+  x = await run(hub, "navigate", { url: "https://www.paypal.com" }, { ctx: { allowAll: true }, answers: [{ choice: "no" }] });
+  assert.equal(x.cards.length, 1, "financial sites still ask");
+  x = await run(hub, "navigate", { url: "https://bad.test" }, { ctx: { allowAll: true, siteRule: () => ({ verdict: "deny", rule: "Browser(domain:bad.test)" }) } });
+  assert.match(x.out, /blocks bad\.test/);
+  // (A Browser(domain:…) allow rule: no card.)
+  x = await run(hub, "navigate", { url: "https://ruled.test" }, { ctx: { siteRule: () => ({ verdict: "allow", rule: "Browser(domain:ruled.test)" }) } });
+  assert.equal(x.cards.length, 0);
   const JS = read("public/coder.js");
-  assert.match(JS, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Allow once'\], \['always', 'Allow for this chat'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
+  assert.match(JS, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Yes'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
+  assert.doesNotMatch(JS, /Allow for this chat'\]/);
+  assert.match(read("container/coder-agent.mjs"), /allowAll: pickedFor\(picked\.allow, "navigate"\),/);
 });
 
 test("BS3 Allow once covers the page Coder opened until it opens another; a click that led to a site not allowed asks before the next step", async () => {

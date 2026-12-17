@@ -295,7 +295,7 @@ test("R2-8 page: the site ask, then (one window at a time, 2026-12-12) the high-
     await page.waitForSelector(".cd-permin [data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const words = async (loc) => (await loc.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim());
     const site = page.locator("[data-perm='pa1site']"), risk = page.locator("[data-perm='pa3risk']");
-    assert.deepEqual(await words(site), ["Allow once", "Allow for this chat", "No, and tell Coder what to do differently"]);
+    assert.deepEqual(await words(site), ["Yes", "No, and tell Coder what to do differently"]);
     assert.equal(await page.locator(".cd-permin").count(), 1, "one window at a time");
     assert.equal(await risk.count(), 0, "the high-risk ask waits until the first is answered");
     const warns = page.locator(".cd-localnote.cd-note-warn");

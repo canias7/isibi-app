@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-17: The browser tools that failed in the live test now work in the Browser pane, and one card per new site
+## 2026-12-17: The browser tools that failed in the live test now work in the Browser pane, and one card per site
 
 From the live full test of the browser tools (desktop app, Manual, Grok). Not merged or deployed yet: branch
 `helper-panegaps-1217`.
@@ -35,13 +35,15 @@ From the live full test of the browser tools (desktop app, Manual, Grok). Not me
   and both again at the next page of the same site, and the first one even for the project's own localhost preview.
   Now, as the reference desktop app's docs say ("a permission card appears before Claude uses an external site you
   haven't approved"; "Each site needs its own approval. Your local dev servers and project files don't need approval"):
-  - one card per new site, with **Allow once**, **Allow for this chat** and **No, and tell Coder what to do differently**
-    (the reference app's "Allow once" and "Allow for this session"). This changes the 2026-12-11 card (mockup 44h),
-    which had only Yes and No.
-  - Allow once covers the page Coder opened until it opens another page; Allow for this chat covers the whole site for
-    the chat; your Browser(domain:...) rules still allow, ask or block first.
-  - The Permissions page's Browser row on Ask is that per-site card now (like WebFetch's Ask), not a card of its own.
-    Always allow and Never work as before.
+  - one card for a site you haven't allowed, with **Yes** and **No, and tell Coder what to do differently**, as approved
+    on 2026-12-11. You chose to keep just those two (2026-12-17: "we dont need the allow for this chat thing"), so
+    there is no "Allow for this chat".
+  - Yes covers the page Coder opened in that tab until it opens another page (the reference app's "Allow once").
+  - To stop being asked: put the Browser row on **Always allow** on the Permissions page (no site card then; financial
+    sites still ask, and blocked kinds stay blocked), or add a Browser(domain:...) rule for one site. Your
+    Browser(domain:...) rules still allow, ask or block first.
+  - The Permissions page's Browser row on Ask is that site card now (like WebFetch's Ask), not a card of its own.
+    Never works as before.
   - Local addresses (localhost, 127.0.0.1) and files never ask. Reading or acting on a page of an allowed site never
     asks. If a click takes the page to a site you haven't allowed, the next step asks first.
   - Auto mode is unchanged (no card, a note).
