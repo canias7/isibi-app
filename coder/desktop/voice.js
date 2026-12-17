@@ -175,16 +175,6 @@ function makeReports({ now = () => Date.now() } = {}) {
 }
 
 /**
- * THE VOICE CHAT CARD (owner, 2026-12-17): when the bubble closes, the talk's lines (what was said, not the tool steps) go into
- * the picked chat as one "Voice chat" item. → { lines, secs } or null when nothing was said.
- */
-function voiceCard(history, since = 0, until = Date.now()) {
-  const lines = L.cleanHistory(history).filter((x) => (x.who === "person" || x.who === "ai") && !(x.at < since) && x.text.trim()).map((x) => ({ who: x.who === "ai" ? "voice" : "you", text: x.text.trim().slice(0, 1000) })).slice(-100);
-  if (!lines.length) return null;
-  return { lines, secs: Math.max(0, Math.round((until - (since || until)) / 1000)) };
-}
-
-/**
  * THE TALK, KEPT ON THIS COMPUTER (the Transcript, owner 2026-12-17): the last VoiceLogic.TRANSCRIPT_MAX lines in
  * userData/voice-transcript.json, so it is there after the bubble closes and the next connection's summary has it.
  * Never sent anywhere but in that summary to the voice model.
@@ -235,4 +225,4 @@ function overlayOptions(bounds, preload) {
   };
 }
 
-module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, makePicks, voiceCard, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };
+module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, makePicks, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };

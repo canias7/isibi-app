@@ -1,6 +1,7 @@
 // VOICE MODE TALKS IN ONE CHAT AT A TIME (owner, 2026-12-17, like Grok Bot's voice chat): the chat picker above the wave, the
 // picked chat's own settings, history seeding on a switch, another chat's "needs you" said once with force_message, mutes until
-// the bubble closes, resumption within 30 minutes, keyterms, the pinned model, the Voice chat item. No network, no paid call:
+// the bubble closes, resumption within 30 minutes, keyterms, the pinned model, and the talk kept out of the chat (the voice's
+// own message goes in instead). No network, no paid call:
 // the voice model's line is a stand-in in the browser test.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -124,10 +125,8 @@ test("VC-6 the pills are the picked chat's own: kept per chat and for New chat, 
   assert.deepEqual(again.get(""), { model: "grok-4.7", effort: "low", mode: "auto" });
   for (let i = 0; i < V.PICKS_MAX + 10; i++) again.set("k" + i, { model: "m", effort: "e", mode: "manual" });
   assert.equal(again.get("c1"), null, "the oldest drop");
-  // The Voice chat item: what was said, not the tool steps.
-  const c = V.voiceCard([{ who: "person", text: "Run the tests", at: 1000 }, { who: "tool", text: "send_to_chat" }, { who: "ai", text: "Sent.", at: 2000 }, { who: "person", text: "old", at: 1 }], 500, 65_500);
-  assert.deepEqual(c, { lines: [{ who: "you", text: "Run the tests" }, { who: "voice", text: "Sent." }], secs: 65 });
-  assert.equal(V.voiceCard([], 0), null);
+  // No Voice chat item any more (owner, 2026-12-17: "keep the transcript but that doesn't go into the actual chat").
+  assert.equal(V.voiceCard, undefined);
   assert.equal(L.cleanHistory([{ who: "ai", text: "x", chat: "c1" }])[0].chat, "c1", "each line keeps the chat it was said in");
 });
 
@@ -143,12 +142,12 @@ test("VC-7 on by default; the Mac's Accessibility question waits for first use, 
   assert.match(ov, /data-access="yes">Allow<\/button>/);
 });
 
-test("VC-8 main.js: the picked chat at open, switches, the sidebar, the Voice chat item, alerts, mutes, picks", () => {
+test("VC-8 main.js: the picked chat at open, switches, the sidebar, no Voice chat item, alerts, mutes, picks", () => {
   const main = read("main.js"), pre = read("voice-preload.js");
   assert.match(main, /voiceSetTarget\(voiceOpenChat && voiceChats\.some\(\(c\) => c\.chat === voiceOpenChat\) \? voiceOpenChat : ""\)/, "the open chat, or New chat");
   assert.match(main, /voicePage\.ask\("history", \{ chat: voiceTarget\.chat \}\)/, "history seeding");
   assert.match(main, /voicePage\.ask\("target", \{ chat: voiceOpen \? voiceTarget\.chat : "" \}\)/, "the sidebar's Voice chat in progress");
-  assert.match(main, /voicePage\.ask\("card", \{ chat, \.\.\.c \}\)/, "the Voice chat item on close");
+  assert.doesNotMatch(main, /voicePage\.ask\("card"|voiceCard/, "the talk is not written into the chat on close");
   assert.match(main, /voiceReports\.unmuteAll\(\)/);
   assert.match(main, /voicePicks\(\)\.adopt\(r\.chat\)/);
   assert.match(main, /if \(op === "start" \|\| op === "send" \|\| op === "answer" \|\| op === "plan"\) a = \{ \.\.\.a, pick:/, "the chat's own settings go with each act");
@@ -291,4 +290,28 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
   const got = rep.take();
   assert.equal(got.length, 1);
   assert.equal(got[0].title, "Deploy"); assert.equal(got[0].why, "protected branch"); assert.equal(got[0].kind, "failed");
+});
+
+test("VC-12 the talk stays in the bubble (owner, 2026-12-17): the Transcript is the voice's own; closing adds only the past-talks summary", () => {
+  const main = read("main.js"), ov = read("voice-overlay.js");
+  const close = main.slice(main.indexOf("function voiceClose()"), main.indexOf("function voiceToggle()"));
+  assert.match(close, /voicePast\(\)\.add\(VB\.pastSummary\(h\)\)/, "the summary for later talks, in the voice's own store");
+  assert.match(close, /voicePage\.ask\("target", \{ chat: "" \}\)/, "the sidebar's line ends");
+  assert.doesNotMatch(close, /voicePage\.ask\("(card|send)"/, "nothing of the talk goes to the page");
+  // The Transcript pill and its view are as they were.
+  assert.match(ov, /data-transcript aria-pressed=/);
+  assert.match(ov, /L\.transcriptLines\(S\.history, S\.settings\.voice\)/);
+  const dir = mkdtempSync(join(tmpdir(), "vtx-"));
+  const s = V.makeTranscriptStore(join(dir, "t.json"));
+  s.save([{ who: "person", text: "Run the tests", at: 1, chat: "c1" }, { who: "ai", text: "On it.", at: 2, chat: "c1" }]);
+  assert.deepEqual(V.makeTranscriptStore(join(dir, "t.json")).get().map((x) => x.text), ["Run the tests", "On it."]);
+});
+
+test("VC-13 the voice sends the chat its own message, shown as from Voice; Coder's answer comes back to it (owner, 2026-12-17)", () => {
+  const send = T.TOOL_DEFS.find((t) => (t.name || (t.function && t.function.name)) === "send_to_chat");
+  const desc = JSON.stringify(send);
+  assert.match(desc, /It shows in the chat as a message from Voice; your talk with the person stays between you\. Coder's answer comes back to you to retell\./);
+  const ins = L.INSTRUCTIONS;
+  assert.match(ins, /Your talk with the person stays between you: only when they want Coder to do something do you send the chat a message, in your own clear words\./);
+  assert.doesNotMatch(ins + desc, /Claude|Anthropic/);
 });

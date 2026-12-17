@@ -1766,13 +1766,6 @@
     S.phase = 'error'; S.error = (r.data && r.data.error) || 'This chat could not be opened.'; draw();
   }
   // A SHARED CHAT, READ ONLY: your messages, Coder's answers, and each step as one line; nothing in it can be answered or changed.
-  /** A "Voice chat" item: the talk from voice mode, folded (owner, 2026-12-17). Floats like Coder's other lines: no card. */
-  function voiceChatHTML(e) {
-    const secs = Math.max(0, Number(e.secs) || 0), long = secs >= 60 ? Math.round(secs / 60) + ' min' : secs ? secs + ' s' : '';
-    const lines = e.lines.filter((l) => l && typeof l.text === 'string').slice(0, 100);
-    return '<details class="cd-voicechat"><summary>Voice chat' + (long ? ' · ' + esc(long) : '') + ' · ' + lines.length + (lines.length === 1 ? ' line' : ' lines') + '</summary>' +
-      lines.map((l) => '<p class="cd-vc-line' + (l.who === 'you' ? ' is-you' : '') + '"><b>' + (l.who === 'you' ? 'You' : 'Voice') + '</b> ' + esc(l.text) + '</p>').join('') + '</details>';
-  }
   function sharedHTML() {
     const d = S.shared || {}, c = d.shared || {}, out = [];
     for (const e of Array.isArray(d.events) ? d.events : []) {
@@ -6007,9 +6000,9 @@
       else if (e.type === 'diagnostics') out.push(diagnosticsHTML(e, i));
       // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11): on the right in a purple bubble, never the owner's (chatMsgHTML).
       else if (e.type === 'chatmsg') out.push(chatMsgHTML(e));
-      // THE VOICE CHAT ITEM (owner, 2026-12-17): what was said in voice mode while it talked in this chat. It floats (no card):
-      // "Voice chat" with how long, folded open to the lines.
-      else if (e.type === 'voicechat' && Array.isArray(e.lines)) out.push(voiceChatHTML(e));
+      // (VOICE MODE'S TALK IS NOT PART OF THE CHAT, owner 2026-12-17: "keep the transcript but that doesn't go into the actual
+      // chat". A "Voice chat" item an earlier build saved is not shown.)
+      else if (e.type === 'voicechat') { /* not shown */ }
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
       // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
       else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '">' + (e.state === 'met' ? '◎ Goal achieved: ' + esc(e.condition || '') : e.state === 'impossible' ? '◎ Goal failed: judged impossible' : e.state === 'stalled' ? '◎ Goal loop stopped' : e.state === 'paused' ? '◎ Goal paused' : '◎ Goal not yet met · check ' + (Number(e.turns) || 1)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
@@ -6319,7 +6312,10 @@
   // like you typed it (no letter, never your grey bubble). The shared view and the phone's Remote Control have no pictures beside
   // messages: there (plain) it is the name line and the purple bubble only. A long name is cut with an ellipsis, keeping " chat" or
   // " chat · notice" whole.
+  // (VOICE MODE'S MESSAGE, kind "voice", owner 2026-12-17: the same bubble, named "Voice", with the voice's round badge, a
+  // small sound wave, where a chat's message has Coder's logo; no link back, the voice is not a chat.)
   function chatMsgHTML(e, plain) {
+    if (e.kind === 'voice') e = { ...e, from: 'Voice', chat: '' };
     const who = String(e.from || '').trim() || 'Unnamed';
     // (JUST THE CHAT'S TITLE, owner 2026-12-14: "MANGO chat chat" read oddly; the purple bubble and logo already say it came from a chat.)
     const name = who + (e.kind === 'notice' ? ' · notice' : '');
@@ -6328,8 +6324,10 @@
     const from = !plain && typeof e.chat === 'string' && e.chat && (S.projects || []).some((q) => q.id === e.chat && !q.removing) ? e.chat : '';
     const nameHTML = from ? '<button type="button" class="cd-peer-n cd-peer-link" data-peer-chat="' + esc(from) + '" title="Open the chat “' + esc(who) + '”">' + esc(who) + '</button>' : '<span class="cd-peer-n">' + esc(who) + '</span>';
     return '<div class="cd-peer' + (e.kind === 'notice' ? ' is-notice' : '') + '"><div class="cd-peer-from" title="' + esc(name) + '">' + nameHTML + '<span class="cd-peer-k">' + esc(name.slice(who.length)) + '</span></div><div class="cd-bubble cd-peer-bubble">' + esc(String(e.text || '')) + '</div>' +
-      (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
+      (plain ? '' : '<div class="cd-meta cd-meta-p"><span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>' + (e.kind === 'voice' ? '<span class="cd-peer-av cd-peer-av-voice" aria-hidden="true">' + voiceBadge() + '</span>' : window.coderMarkHTML ? '<span class="cd-peer-av" aria-hidden="true">' + window.coderMarkHTML(30) + '</span>' : '')) + '</div>';
   }
+  /** The voice's badge: a black circle with a small white sound wave, as the voice's bubble draws it. */
+  function voiceBadge() { return '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#111"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 13v4M12 10.5v9M15 8.5v13M18 10.5v9M21 13v4"/></g></svg>'; }
   function queueHTML() {
     const list = queuedNow();
     // (While a card Coder's paused job left open waits, as while Coder works: they go to Coder in the turn its answer takes up.)
@@ -13326,7 +13324,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}) });
+      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -13908,7 +13906,7 @@
       const st = setup.data;
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
@@ -14253,8 +14251,8 @@
   // talks in the chat picked above the wave, or New chat. The page holds the chats, so the voice's tools come here
   // (DESKTOP_VOICE.onCmd) and are done as the phone's commands are (rcApply's ways), always on the picked chat, with that chat's
   // own model, effort and mode (kept by the app, `a.pick`), never the message box's. The chats' states and cards go back to the
-  // app (DESKTOP_VOICE.event). While the bubble is up the picked chat says "Voice chat in progress" in the sidebar; when it
-  // closes a "Voice chat" item with the talk is added to the chat. The token for the voice model comes from Coder's server
+  // app (DESKTOP_VOICE.event). While the bubble is up the picked chat says "Voice chat in progress" in the sidebar. The talk
+  // itself is never written into the chat (owner, 2026-12-17): only the person's requests (send) and Coder's answers. The token for the voice model comes from Coder's server
   // (/api/coder/voice/session), so the xAI key never reaches the computer.
   const DESKTOP_VOICE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.voice ? window.gofartherDesktop.voice : null;
   const VM = { st: null, loaded: false, err: '', rec: false, sent: {}, pickHash: '', openId: '', voiceChat: '' };
@@ -14326,7 +14324,7 @@
     if (pk.mode !== 'plan') devSet(folderModeKey({ folder: f.path }), VM_MODE_IN[pk.mode] === 'auto' && !S.autoOff ? 'auto' : 'default');
     S.projects = [{ ...entryOf(p), empty: false, title: p.title || text.slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== chat)];
     drawSide();
-    const ok = await ltBgTurn(chat, { text, model: pk.model, effort: pk.effort, mode: vmRunMode(pk.mode) });
+    const ok = await ltBgTurn(chat, { text, model: pk.model, effort: pk.effort, mode: vmRunMode(pk.mode), voice: true });
     if (!ok) return { error: 'The chat was made but could not start. Open it in the app.', chat };
     return { ok: true, chat, title: p.title || text.slice(0, 80), folder: f.name || f.path, model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
   }
@@ -14349,28 +14347,22 @@
     try { mode = VM_MODE_OUT[open ? chatMode() : chatPlanKept(p) ? 'plan' : (p && p.localModeSet && p.mode) || closedLocalMode(p)] || box.mode; } catch (er) { /* the box's */ }
     return { model: box.model, effort: box.effort, mode };
   }
+  /** What the person asked: their typed message, or the voice's message passed on for them (a "voice" chatmsg, 2026-12-17). */
+  function vmAsked(x) { return !!x && (x.type === 'user' || (x.type === 'chatmsg' && x.kind === 'voice')); }
   /** The chat's recent messages for the voice (history seeding): what the person typed and what Coder answered, oldest first. */
   async function vmHistory(id) {
     let { evs } = vmEvents(id);
     if (!evs.length) { const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null); evs = g && g.status === 200 && g.data && Array.isArray(g.data.events) ? g.data.events : []; }
-    const out = evs.filter((x) => x && ((x.type === 'user' && x.text) || (x.type === 'text' && x.text && x.quiet !== true))).slice(-12).map((x) => ({ who: x.type === 'user' ? 'person' : 'coder', text: String(x.text).slice(0, 600) }));
+    // (The voice's own messages, shown as from "Voice", count as what the person asked: vmAsked.)
+    const out = evs.filter((x) => x && ((vmAsked(x) && x.text) || (x.type === 'text' && x.text && x.quiet !== true))).slice(-12).map((x) => ({ who: vmAsked(x) ? 'person' : 'coder', text: String(x.text).slice(0, 600) }));
     return { messages: out };
-  }
-  /** THE VOICE CHAT ITEM (owner, 2026-12-17): the talk, added to the chat when the bubble closes, saved with its steps. */
-  async function vmCard(id, a) {
-    const lines = (Array.isArray(a.lines) ? a.lines : []).filter((l) => l && (l.who === 'you' || l.who === 'voice') && typeof l.text === 'string' && l.text.trim()).slice(-100).map((l) => ({ who: l.who, text: l.text.slice(0, 1000) }));
-    if (!lines.length) return { error: 'Nothing was said.' };
-    const ev = { at: Date.now(), type: 'voicechat', lines, secs: Math.max(0, Math.round(Number(a.secs) || 0)) };
-    if (S.project && S.project.id === id) { S.events = S.events.concat([ev]); draw(true); }
-    const r = await call('/projects/' + encodeURIComponent(id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: [ev], note: true }) }).catch(() => null);
-    return r && r.status === 200 ? { ok: true } : { error: 'The voice chat could not be saved.' };
   }
   /** A chat as a short summary: its state, what it was last asked, and the start of its last answer (all of it with `whole`). */
   async function vmRead(id, whole) {
     let { evs } = vmEvents(id);
     if (!evs.length) { const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null); evs = g && g.status === 200 && g.data && Array.isArray(g.data.events) ? g.data.events : []; }
     const st = vmState(id);
-    const asked = [...evs].reverse().find((x) => x && x.type === 'user');
+    const asked = [...evs].reverse().find((x) => vmAsked(x));
     const said = [...evs].reverse().find((x) => x && x.type === 'text' && x.text);
     const steps = evs.slice(-40).filter((x) => x && x.type && !['text', 'user', 'note'].includes(x.type)).slice(-6).map((x) => x.type + (x.command ? ': ' + String(x.command).slice(0, 60) : x.path ? ': ' + String(x.path).split(/[\\/]/).pop() : ''));
     const ans = said ? String(said.text) : '';
@@ -14401,7 +14393,6 @@
     const id = String(a.chat || '');
     if (op === 'pickOf') return vmPickOf(id);
     if (op === 'history') return vmHistory(id);
-    if (op === 'card') return vmCard(id, a);
     if (!vmChats().some((x) => x.id === id) && !(S.project && S.project.id === id)) return { error: 'That chat isn’t on this computer.' };
     const open = S.project && S.project.id === id && S.project.where === 'local';
     if (op === 'read') return vmRead(id, a.whole === true);
@@ -14409,9 +14400,11 @@
       const text = String(a.text || '');
       // (With the chat's own settings from the voice's pills: they go with this turn only; the message box keeps its own.)
       const pk = vmOwnPick(a.pick), turn = { model: pk.model, effort: pk.effort, mode: vmRunMode(pk.mode) };
-      if (open) { if (!S.running) await localSend(text, { auto: true, voicePick: turn }); else { const qid = 'q' + Date.now().toString(36); await localCall('POST', '/queue', { qid, text }).catch(() => null); } return { ok: true }; }
-      if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text }).catch(() => null); return { ok: true, queued: true }; }
-      return (await ltBgTurn(id, { text, ...turn }).catch(() => false)) ? { ok: true } : { error: 'The message could not be sent now. Try again in a moment.' };
+      // (THE VOICE'S OWN MESSAGE, owner 2026-12-17: `voice: true`, so the chat shows it as from "Voice", like a message from
+      // another chat, and Coder reads it as passed on by the voice (coder-chatmsg.mjs voiceNote); never as the person's typing.)
+      if (open) { if (!S.running) await localSend(text, { auto: true, voicePick: turn, voice: true }); else { const qid = 'q' + Date.now().toString(36); await localCall('POST', '/queue', { qid, text, voice: true }).catch(() => null); } return { ok: true }; }
+      if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text, voice: true }).catch(() => null); return { ok: true, queued: true }; }
+      return (await ltBgTurn(id, { text, ...turn, voice: true }).catch(() => false)) ? { ok: true } : { error: 'The message could not be sent now. Try again in a moment.' };
     }
     if (op === 'stop') { if (open) { if (S.running) await localStop(); return { ok: true }; } if (LT.has(id)) await ltCall(id, 'POST', '/stop', {}).catch(() => null); return { ok: true }; }
     if (op === 'rename') {

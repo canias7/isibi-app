@@ -454,8 +454,9 @@ app.on("web-contents-created", (_e, wc) => {
 // The voice key opens a black sound wave above the Dock; the person talks. ONE CHAT AT A TIME (owner, 2026-12-17, like Grok
 // Bot's voice chat): the voice talks in the chat picked above the wave ("Talking in <chat>"): the chat open in the window when
 // the bubble opens, or New chat. Everything said goes to that chat and its answers and approvals are read back; another chat
-// is only announced when it needs the person ("<chat> needs you · Switch ⌘N"). The bubble stays up until the person closes it;
-// then a "Voice chat" item with the talk is added to the chat.
+// is only announced when it needs the person ("<chat> needs you · Switch ⌘N"). The bubble stays up until the person closes it.
+// The talk itself never goes into a chat (owner, 2026-12-17: "keep the transcript but that doesn't go into the actual chat"):
+// only the person's requests sent with send_to_chat, and Coder's own answers, are in it; the Transcript stays the voice's own.
 let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, voiceOpenedAt = 0, voiceNote = "", voicePick = null, voiceKeyCtl = null, voiceKeyNow = { using: "", why: "" }, voiceOpenChat = "";
 let voiceTarget = { chat: "", title: "", folder: "", status: "" }, voiceChats = [], voiceReady = Promise.resolve(), voiceAlertNow = "";
 const voiceSet = () => voiceStore || (voiceStore = V.makeSettings(path.join(app.getPath("userData"), "voice.json")));
@@ -628,13 +629,12 @@ function voiceClose() {
   // (Mutes last until the bubble closes; the sidebar stops saying "Voice chat in progress".)
   voiceReports.unmuteAll(); voiceAlertNow = "";
   voicePage.ask("target", { chat: "" }).catch(() => null);
-  // (THE TALK'S SHORT SUMMARY, kept for later talks, and THE VOICE CHAT ITEM in each chat it talked in, once the overlay saved
-  // its last lines.)
+  // (THE TALK'S SHORT SUMMARY, kept for later talks in the voice's own store, once the overlay saved its last lines. Nothing
+  // of the talk is written into a chat: owner, 2026-12-17.)
   const since = voiceOpenedAt;
   setTimeout(() => {
     const h = voiceTx().get().filter((x) => !(x.at < since));
     voicePast().add(VB.pastSummary(h));
-    for (const chat of new Set(h.map((x) => x.chat).filter(Boolean))) { const c = V.voiceCard(h.filter((x) => x.chat === chat), since); if (c) voicePage.ask("card", { chat, ...c }).catch(() => null); }
     if (voiceWin && !voiceOpen) voiceWin.hide();
   }, 600);
 }

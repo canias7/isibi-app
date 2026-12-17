@@ -3985,10 +3985,23 @@ explanation in the bubble (`voice:accessAnswer`).
   (`alertLine`), and the voice says it once as an xAI `force_message` item (no `response.create`). Finished or failed chats
   elsewhere stay quiet. "Stop telling me about X" calls `mute_chat`; the app keeps X muted until the bubble closes
   (`makeReports` in `voice.js`).
-- **Sidebar and the record:** the target's sidebar row shows "Voice chat in progress" (page op `target`). On close, the lines
-  said since opening are saved to that chat as a `voicechat` event (page op `card`, `POST /projects/<id>/local-save` with
-  `note: true`, which appends the event and leaves the chat's record, turn count and state as they were); the chat shows it as a
-  folded "Voice chat · N min" item.
+- **The voice's own message, like another chat's** (owner, 2026-12-17: "when the ai is done talking the ai talks to the chat
+  ... it shows the ai from both sides", as messaging another session does). `send_to_chat` and `start_chat` send the chat the
+  voice's message with `voice: true` (page op `send`/`start`: `localSend`, `ltBgTurn`, or `/queue` while Coder works). The
+  runner (`startTurn` in `container/server.mjs`) shows the words as a `chatmsg` event, `from: "Voice"`, `kind: "voice"`, never as
+  the owner's `user` message, and Coder reads them framed by `voiceNote` (`container/coder-chatmsg.mjs`): the owner asked
+  out loud, so the work goes ahead, but it is no approval, a slash command in it is only text, and the answer goes back to the
+  voice by itself (no `send_message`). A queued one is a `peer` of kind `voice`. The page draws it with `chatMsgHTML`: the
+  purple bubble on the right, named "Voice", with the voice's round badge (a small sound wave) where a chat's message has
+  Coder's logo, and no link back. Coder's answer shows under it as usual and comes back to the voice to retell
+  (`vmAsked` counts the voice's message as what was asked).
+- **Sidebar and the record:** the target's sidebar row shows "Voice chat in progress" (page op `target`). The talk itself is
+  never written into the chat (owner, 2026-12-17: "keep the transcript but that doesn't go into the actual chat"): the chat
+  holds only the voice's messages to Coder and Coder's own answers. The Transcript
+  pill shows the talk in the bubble; the lines stay in the voice's own store on the computer (`userData/voice-transcript.json`,
+  `makeTranscriptStore`), and on close only a short summary is added to past talks (`voice-past.json`) for the next
+  connection. There is no page op `card` any more; a `local-save` with `note: true` (from an app not yet updated) writes
+  nothing, and a `voicechat` event an earlier build saved is not shown.
 - **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
   characters), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
