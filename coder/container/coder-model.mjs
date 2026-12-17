@@ -79,8 +79,16 @@ export function toResponsesInput(messages) {
  * Claude Code's WebSearch (the owner, 2026-11-14: "start fixing and filling in gaps on those tools"; coder-websearch.mjs),
  * only that tool's own request asks: every other call, Coder's and Gloopy's included, searches only through the tool.
  */
+/** A tool list with one definition per function name, the first kept (toResponsesTools; the chat's and a fork's tools). */
+export function uniqToolsByName(tools) {
+  const seen = new Set();
+  return (Array.isArray(tools) ? tools : []).filter((x) => { const n = x && x.function ? String(x.function.name || "") : ""; if (!n) return true; if (seen.has(n)) return false; seen.add(n); return true; });
+}
 export function toResponsesTools(tools, { webSearch = false } = {}) {
-  const out = (Array.isArray(tools) ? tools : []).filter((x) => x && x.type === "function" && x.function).map((x) => ({ type: "function", name: x.function.name, description: x.function.description, parameters: x.function.parameters }));
+  // (ONE DEFINITION PER NAME, the first kept, live test 2026-12-17: a fork of the chat inherits the chat's tools, connector tools
+  // among them, and its loop added the connectors' tools again; Grok refused the whole request, "Duplicate function definition
+  // provided: mcp__context7__resolve-library-id". Every request to Grok goes through here.)
+  const out = uniqToolsByName((Array.isArray(tools) ? tools : []).filter((x) => x && x.type === "function" && x.function)).map((x) => ({ type: "function", name: x.function.name, description: x.function.description, parameters: x.function.parameters }));
   if (!webSearch) return out;
   // (xAI's filters: "allowed_domains cannot be set together with excluded_domains in the same request".)
   const w = typeof webSearch === "object" ? webSearch : {};
