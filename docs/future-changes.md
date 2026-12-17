@@ -52,6 +52,10 @@ under "Built".
   The apps list sits with it and works like the environment's list of sites. Supersedes the Permissions-row and
   per-app-card bullets above.
 - **Both can use it:** Coder's chats and the voice command center. The voice's copies follow the "2" naming rule.
+- **Apps (owner, 2026-12-17: "full, limited and none"), like the environment's network access:** Computer control in
+  Settings has three choices instead of a bare switch: None (the default: off), Limited (a list of apps, one per line;
+  listed apps are used freely, any other app asks first: "Coder wants to use Excel. Allow?"), Full (any app). Password
+  managers, banking apps and Keychain Access stay blocked in Full and Limited unless the person removes them.
 - Still to decide:, the glowing border while it works, one chat at
   a time.
 
