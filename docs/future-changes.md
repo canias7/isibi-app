@@ -42,6 +42,13 @@ under "Built".
   so it shows on the dark.
 - **Context:** the voice remembers while connected; the app keeps the transcript and sends a short summary plus the last
   few exchanges each time the line reconnects. Chats keep their own context; the voice reads them only as summaries.
+- **Memory** (owner, 2026-12-17: "this is important"): it reads Coder's Memory notes when it connects, can save to them
+  by voice ("remember that ..."; they show on the Memory page), and keeps a short summary of each closed voice conversation
+  so it can recall past ones.
+- **Which chats it reads and talks about:** a status board in the order of Claude Code's agents view: needs you first,
+  then just finished or failed, then working, then done earlier (only if asked). "This chat" is the one open in the app;
+  others are found by title (it asks if two match). It reports unasked only on needs-you, finished and failed, bundled
+  into one sentence when several happen together; never progress chatter.
 - **Status (2026-12-17):** the owner said to start building; a helper is building it on a branch. Computer control is planned
   separately.
 - Open questions for later: which chat a request goes to (a new one or the last used), and whether the wave also shows text.
