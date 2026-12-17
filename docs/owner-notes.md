@@ -124,6 +124,78 @@ deployed; no paid voice call was made (the voice was faked in the tests).
 - **Next:** a live test with you (it is paid: about 8 cents a minute of talking, so a 5-minute test is about 40 cents,
   plus a few cents at most for the 26 samples, made once). Release notes are ready for desktop version 0.1.66.
 
+## 2026-12-17: Other chats you haven't opened since the app started now count
+
+From the live test of the "other chats" tools: after the desktop app restarted, a chat that was in the sidebar but had not
+been opened since ("Peer retest") did not exist for the tools. list_agents said "(none open now)", and read_chat,
+send_message and stop_chat said "no open chat on this computer is called Peer retest". Why: only the desktop app passed
+these tools between chats, and it only knows chats whose Coder is running; a chat's Coder starts when you open it.
+
+Now, as in the reference app, where any chat can be listed, read and messaged:
+
+- **list_agents** lists all your chats on this computer, running or not. One that isn't running shows as "not started
+  (a message starts it)". The list comes from the page's own chat list (not archived, this computer only).
+- **read_chat** on a chat that isn't running reads its saved conversation. It starts nothing.
+- **send_message** to a chat that isn't running starts it, the same way opening it does, then delivers. The message
+  wakes it, its turn runs in the background and is saved. Coder is told "it was not running, so it was started".
+- **stop_chat** on such a chat says it is not running, and stops nothing. rename_peer_chat renames it as before.
+- **/list-agents** shows those chats too.
+
+Still only your own local chats, only on this computer. How: the chat's Coder asks the page that follows its turn, the
+same way "Open in split view" asks. Changes are in the agent code and the page, so a deploy is enough: installed apps
+get the agent code with the deploy, and no desktop build is needed. Tests: `coder/test/peerlist-1217.test.mjs`.
+
+## 2026-12-17: Other chats after a restart, a message to a chat not on screen, the idle notice, and forks with connectors
+
+Four things from the live test of the "other chats" tools (desktop app 0.1.65):
+
+- **A chat's name and messages after a restart.** After the app restarted, list_agents called a chat with a title
+  "(unnamed chat)", and read_chat said "Recent messages: (none yet)" for a chat with a long history. Why: each chat's
+  runner learned its name and messages only from a turn, and none had run since the restart. Now the page gives the
+  runner the chat's title and its saved messages (the person's and Coder's words, the last few) when it starts the
+  runner or the chat is opened. A name another chat just gave it, or what a turn already kept, still wins.
+- **A message to an idle chat that is not on screen really starts its turn.** send_message said "it was idle, so the
+  message starts a turn there", but nothing ever ran. Why: the runner only asked the page to wake chats it had run a
+  turn for, and after the restart the peer had none. Now a message from another chat makes the runner watch that chat
+  too, so the page wakes it in the background as it does for a finished background command, the turn reads the
+  message, is saved, and stop_chat can stop it. Before the restart it worked because that chat had had turns.
+- **The idle notice no longer comes too early.** send_message with notify_when_idle to an idle chat gave "is idle now:
+  it finished its turn" at once, before any turn had read the message (so read_chat still showed nothing). Now, when a
+  message comes with the request, the notice waits for the end of the turn that message starts. A request with no
+  message to an idle chat is answered at once with "is idle now: no turn is running there", not "finished its turn".
+- **Forks with connectors.** Starting a fork of the chat failed at once: Grok answered "Duplicate function definition
+  provided: mcp__context7__resolve-library-id". Why: the fork took the chat's tools (connector tools among them) and then
+  added the connectors' tools again. Now the fork's list has each tool once, and every request to Grok drops a repeated
+  tool name too, so this can't happen anywhere else.
+- Nothing in the desktop app itself changed (the page's new call goes through a path every installed app already passes
+  on), so a deploy is enough; installed apps get the runner's code with it. Tests: `coder/test/peerdeliver-1217.test.mjs`.
+
+## 2026-12-17: Permissions moved to the sidebar, sorted by subject, each group folded
+
+- **What you asked:** take Permissions out of Settings and put it in the chat's left sidebar under a "More" menu; put each
+  row where it belongs ("tools on tools, commands on commands"); fold each group like the mockup you approved.
+- **Now:** the sidebar has **More** after Pages, Schedule, Plugins and Memory, with a small chevron. It opens a little menu
+  with **Permissions** in it (room for more later). Permissions opens as its own page, like Pages or Memory, with the
+  Manual | Auto switch at the top, the section buttons under it, and the Rules at the bottom as before. Settings now has
+  only Profile and General. The Browser pane hides while Permissions is open. On the phone it works from the drawer.
+- **Old ways in still work:** /permissions and /allowed-tools in a chat, the addresses /permissions, /settings/permissions,
+  /tools, /permission-rules and /settings/tools, and the Help screen's link. Every text that said "Settings, then
+  Permissions" now says "Permissions (in the sidebar, under More)": the app, the guide at /docs, and what Coder itself reads.
+- **Sections, in this order:** Files (Read, Write, Edit, NotebookEdit, LSP, then Folders: reading outside this chat's
+  folders and network drives); Commands (Bash commands and PowerShell commands, PowerShell first on Windows, then
+  Monitor, REPL and TaskStop as "Running and stopping", then Sandbox); Web and browser (WebFetch, WebSearch, then the four
+  Browser rows); Helpers and other chats; Scheduling; Pages and sharing; Side copies; Skills, plugins and connectors
+  (Loading skills, Plugins and connectors, Connector files, then one group per connector); Other; Special permissions last,
+  with its shield.
+- **Folded:** each group is one white rounded line: a chevron, the group's name in bold, and on the right a grey count like
+  "5 items · 3 Ask" (the Ask number in the Ask orange, and "· 1 Never" when any row is on Never). A tap opens it in place,
+  its rows in the same card under a thin line. Everything starts folded; the groups you open are remembered on that
+  computer, separately for Manual and Auto. Bash and PowerShell each fold into "Everyday commands" and "Risky commands"
+  (the risky ones keep their "Ask or Never only" line). A section button opens that section's first group and scrolls
+  there. Counts change as soon as you change a row.
+- **Not changed:** no row's choices, defaults or your saved choices; only where they sit. Two notes inside rows were fixed
+  to say where things are now (Read's "follows Folders, just below", Monitor's "Bash commands above").
+- **Tests:** coder/test/perm-sidebar-1217.test.mjs, and the older Permissions tests now open the page from the sidebar.
 ## 2026-12-17: The Context window panel's rows line up again
 
 - **What you saw:** in the panel that opens from the "9%" button, the rows with a small arrow (System prompt,

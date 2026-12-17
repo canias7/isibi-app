@@ -3070,8 +3070,18 @@ Built the way Claude Code does them, with Coder's names.
   both ids (`nameMovedNote`). Only "main" is never given.
 - *New commands*: bundled skills /fewer-permission-prompts, /update-config,
   /debug and /dataviz (`container/coder-more-skills.mjs`), and /list-agents
-  (alias /peers): this chat's helpers and this computer's other open chats
-  (runner `/state?agents=1`).
+  (alias /peers): this chat's helpers and this computer's other chats
+  (runner `/state?agents=1`, POST with the page's chat list).
+- *Chats that are not running* (2026-12-17): after the desktop app restarts, a
+  chat nobody has opened has no runner, and the desktop app knows only running
+  ones. The runner asks the page that follows its turn with a "chatpeer" step
+  (`server.mjs` chatAsker, answered by `public/coder.js` chatPeerAnswer through
+  `/answer` choice "chatpeer"): "list" (this computer's local chats, not
+  archived), "read" (a chat's saved conversation) and "start" (its runner
+  started as opening it does, no turn). list_agents shows such a chat as "not
+  started"; read_chat reads its saved conversation; send_message starts it and
+  then delivers, so its wake runs a turn there; stop_chat says it is not
+  running; rename_peer_chat renames it through the page. No desktop change.
 - */debug's log* (`container/coder-debuglog.mjs`, 2026-12-15): a local chat's
   /debug turns on its debug log at `~/.coder/debug/<chat id>.txt` on the
   computer, and every later turn of that chat writes its start and end, each

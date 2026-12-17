@@ -58,8 +58,9 @@ test("sidebar: Pages and Schedule sit under New chat (Repositories removed again
     // (THE SETTINGS SCREEN, 2026-12-11: Plugins is one item, no drop-down; no More; Tools, Memory, Permission rules,
     // Connectors, Settings and Notifications are settings sections.)
     // (Memory under Plugins, owner 2026-12-13.)
-    assert.deepEqual(order.slice(3), ["cdSidePlugins", "cdSideMemory"]);
-    for (const id of ["cdSideMore", "cdSideSkills", "cdSideConnectors", "cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideSettings", "cdSideNotify", "cdSideTools"]) assert.equal(await page.$("#" + id), null, id);
+    // (More, holding Permissions, after Memory: owner 2026-12-17, perm-sidebar-1217.)
+    assert.deepEqual(order.slice(3), ["cdSidePlugins", "cdSideMemory", "cdSideMore"]);
+    for (const id of ["cdSideSkills", "cdSideConnectors", "cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideSettings", "cdSideNotify", "cdSideTools"]) assert.equal(await page.$("#" + id), null, id);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-menu.png") });
     assert.equal(await page.$("#cdSideSearch"), null);
     assert.equal(await page.$("#cdSideArtifacts"), null);

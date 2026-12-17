@@ -91,25 +91,26 @@ async function openApp(browser, start = "/") {
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "pages-1129-" + name + ".jpg"), type: "jpeg", quality: 72 }); };
 const at = (page) => new URL(page.url()).pathname;
 
-// (Since the settings screen, 2026-12-11: Tools and Permission rules are one section, /settings/tools, opened from the gear.)
-test("pages: Tools & permissions opens as a settings section with its address; back, forward, Back to app", { skip: !chromium && "playwright not installed" }, async () => {
+// (Since the settings screen, 2026-12-11: Tools and Permission rules are one section, opened from the gear. Since 2026-12-17
+// the owner's Permissions page is in the sidebar, under More, at /permissions: test/perm-sidebar-1217.test.mjs.)
+test("pages: Permissions opens from the sidebar's More as a page with its address; back, forward, Back to chat", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openApp(browser);
-    await page.click("#gfGear");
-    await page.click('.cd-set-item[data-set="permissions"]');
-    await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row");
+    await page.click("#cdSideMore");
+    await page.click('.gf-moremenu [data-side-more="permissions"]');
+    await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-pm-fold");
     await page.waitForSelector(".cd-page .cd-rules");
-    assert.equal(at(page), "/settings/permissions");
+    assert.equal(at(page), "/permissions");
     assert.equal(await page.$("body > .cd-sure"), null, "not a pop-up");
     await shot(page, "tools");
-    await page.click('.cd-set-item[data-set="settings"]');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector(".cd-page .cd-settings");
     assert.equal(at(page), "/settings/general");
     assert.equal(await page.$$eval(".cd-page", (x) => x.length), 1, "one page at a time");
     await page.goBack();
     await page.waitForSelector(".cd-page .cd-tools");
-    assert.equal(at(page), "/settings/permissions");
+    assert.equal(at(page), "/permissions");
     await page.goForward();
     await page.waitForSelector(".cd-page .cd-settings");
     await shot(page, "settings");
@@ -123,11 +124,11 @@ test("pages: opening /tools or /plugins/skills directly shows that page, and a r
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openApp(browser, "/tools");
-    await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row", { timeout: 15000 });
-    assert.equal(at(page), "/settings/permissions", "the old address leads to its section");
+    await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-pm-fold", { timeout: 15000 });
+    assert.equal(at(page), "/permissions", "the old address leads to the page");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-tl-row", { timeout: 15000 });
-    assert.equal(at(page), "/settings/permissions");
+    await page.waitForSelector("#gfApp .cd-page .cd-tools .cd-pm-fold", { timeout: 15000 });
+    assert.equal(at(page), "/permissions");
     const p2 = await openApp(browser, "/plugins/skills");
     await p2.page.waitForSelector(".cd-page .sk", { timeout: 15000 });
     assert.equal(at(p2.page), "/plugins/skills");

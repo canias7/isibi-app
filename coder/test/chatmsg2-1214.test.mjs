@@ -21,6 +21,7 @@ import * as L from "../src/coder-local.mjs";
 import * as R from "../src/coder-routes.mjs";
 import { withAccount } from "../container/coder-local.mjs";
 import { RULE_ASK_WHAT } from "../container/coder-agent.mjs";
+import { openPermsPage } from "./pm-open-all.mjs";
 
 const require = createRequire(import.meta.url);
 let chromium = null;
@@ -238,7 +239,7 @@ test("CM4 read_chat, rename_peer_chat and stop_chat: main chat only, their words
   x = await call("rename_peer_chat", { to: "Login fix", title: "x".repeat(81) });
   assert.match(x.said[0], /title of 1 to 80 characters/);
   x = await call("read_chat", { to: "Nobody" });
-  assert.match(x.said[0], /no open chat on this computer is called Nobody/);
+  assert.match(x.said[0], /no chat on this computer is called Nobody/);
   // A helper (subagent) is refused all three.
   for (const n of A.OTHER_CHAT_TOOL_NAMES) {
     x = await call(n, { to: "Login fix", title: "y" }, { isSub: true });
@@ -537,8 +538,8 @@ test("CM-P5 page: the Tools page has the three new rows, Ask by default, with Al
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, 1280, 800, { projects: CHATS });
-    await p.click("#gfGear");
-    await p.click('.cd-set-item[data-set="permissions"]');
+    // (Permissions, in the sidebar under More since 2026-12-17.)
+    await openPermsPage(p);
     const rows = ["readchat", "renamepeerchat", "stopchat"].map((id) => p.locator('.cd-tools .cd-tl-row[data-tool="' + id + '"]'));
     await rows[0].waitFor({ timeout: 15000 });
     for (const r of rows) {

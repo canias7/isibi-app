@@ -279,12 +279,13 @@ test("PF10 a waiting card stays with its chat: not over Settings, Permissions (w
     const hit = await chip.evaluate((el) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!top && (top === el || el.contains(top)); });
     assert.ok(hit, "the chip is what is under the pointer");
     await chip.click({ timeout: 3000 });
-    // (Focus stays on Settings: the ask's focus trap gives way while the window is hidden.)
-    await page.locator(".cd-set-item").first().focus();
-    assert.ok(await page.evaluate(() => !!document.activeElement && !!document.activeElement.closest(".cd-set-page")), "focus stays on the Settings page");
+    // (Focus stays on the page: the ask's focus trap gives way while the window is hidden. Permissions is its own page, from
+    // the sidebar's More menu, since 2026-12-17.)
+    await page.locator('.cd-pm-fold[data-pm-fold="special"] > .cd-pm-fh').focus();
+    assert.ok(await page.evaluate(() => !!document.activeElement && !!document.activeElement.closest('.cd-page[data-page="permissions"]')), "focus stays on the Permissions page");
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "fix3-settings-permissions-clickable.png") });
     // Back to the chat: the ask is shown again, still waiting.
-    await page.locator(".cd-set-back").click();
+    await page.locator(".cd-page-back").click();
     await page.waitForFunction(() => { const e = document.querySelector(".cd-permin"); return !!e && e.getClientRects().length > 0; }, null, { timeout: 10000 });
     assert.equal(await page.locator('.cd-permin .cd-pl.is-live[data-perm="pw"]').count(), 1);
     // (A page beside the sidebar, Schedule: no window over it either; the row shows the chat waits.)

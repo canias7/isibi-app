@@ -101,7 +101,7 @@ import { secretsIn } from "./coder-secretscan.mjs";
 import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
 import { chatRows } from "./coder-chatmsg.mjs";
-import { makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote } from "./coder-chatmsg.mjs";
+import { makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote, CHAT_ASK_SID, CHAT_ASK_MS, chatAskValue, chatsWithPage } from "./coder-chatmsg.mjs";
 // (Open in split view's answers from the page, 2026-12-15.)
 import { SPLIT_SID, splitAckValue } from "./coder-splitview.mjs";
 
@@ -1256,8 +1256,10 @@ export function chatArrived(project, t, body) {
     // ends the chat has news (chatNewsOf), the page wakes it, and the new turn reads every message waiting, together.)
     if (r.status === "delivered" && busy) r = { status: "queued" };
   }
-  // (Idle now: the idle notice goes at once.)
-  if (sub && !busy) setTimeout(() => chatTellIdle(project, null), 0);
+  // (Idle now: the idle notice goes at once, unless a message came with it: that message starts a turn here, and the notice
+  // goes when that turn ends (chatTurnEnded). Live test 2026-12-17: a message with notify_when_idle got "is idle now: it
+  // finished its turn" at once, before any turn had read the message, and read_chat still showed nothing of it.)
+  if (sub && !busy && r.status !== "delivered") setTimeout(() => chatTellIdle(project, null), 0);
   return { ok: r.status !== "refused", ...r, ...(sub ? { subscribed: true } : {}), busy };
 }
 /** Tells the chats waiting for this one's idle (one notice each). */
@@ -1268,7 +1270,7 @@ export function chatTellIdle(project, result) {
   if (!subs.length) return;
   const line = result && typeof result.text === "string" ? result.text.trim().split("\n")[0].slice(0, 160) : "";
   const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const text = "chat “" + (m.name || "unnamed chat") + "” (chat:" + chatRef(project) + ") is idle now: it finished its turn at " + at + "." + (line ? " Its last words: " + line : "");
+  const text = "chat “" + (m.name || "unnamed chat") + "” (chat:" + chatRef(project) + ") is idle now: " + (result ? "it finished its turn at " + at + "." + (line ? " Its last words: " + line : "") : "no turn is running there (as of " + at + ").");
   for (const to of subs) Promise.resolve(CHAT_PEER("deliver", { to, text, kind: "notice", fromName: m.name || "" })).catch(() => {});
 }
 /** The turn ended: unread messages from other chats go back to the inbox (they wake it); the idle notices go out. */
@@ -1282,26 +1284,92 @@ export function chatTurnEnded(project, t, result = t.result) {
   if (left.length) chatInboxOf(project).putBack(left.map((q) => ({ id: q.qid.slice(1), from: "", fromName: q.peer.fromName, fromRef: q.peer.fromRef, text: q.text, kind: q.peer.kind, at: q.at })));
   if (!chatInboxOf(project).count()) chatTellIdle(project, result);
 }
-/** send_message and list_agents' reach to the other chats, for one turn (`deps.chats` of coder-agent.mjs). */
-export function chatTools(project, t) {
+/**
+ * ONE QUESTION TO THE PAGE THAT FOLLOWS THIS TURN, about the owner's chats that are not running (live test 2026-12-17;
+ * coder-chatmsg.mjs chatAskValue): a "chatpeer" step with an id, answered through /answer, choice "chatpeer"
+ * (public/coder.js chatPeerAnswer), as open_in_split_view asks. "list" (the owner's local chats on this computer), "read" (one
+ * chat's saved conversation) or "start" (its runner started, as opening it does; no turn). → the answer, or null when no page
+ * answered in time, or when no turn runs (the page follows only a running turn).
+ */
+export function chatAsker(t) {
+  if (!t || !Array.isArray(t.events)) return null;
+  return async (op, extra = {}, ms = CHAT_ASK_MS[op] || 5000) => {
+    if (!t.running || t.result || t.stop) return null;
+    const sid = "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    t.events.push({ at: Date.now(), type: "chatpeer", sid, op, ...extra });
+    const end = Date.now() + Math.max(0, Number(ms) || 0);
+    for (;;) {
+      const m = t.chatAcks, a = m && m.get(sid);
+      if (a) { m.delete(sid); return a; }
+      if (t.stop || Date.now() >= end) return null;
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+  };
+}
+/** How long send_message waits for a chat it started to be reachable through the desktop app. */
+export const CHAT_START_WAIT_MS = 15_000;
+/**
+ * send_message and list_agents' reach to the other chats, for one turn (`deps.chats` of coder-agent.mjs).
+ * (EVERY CHAT ON THIS COMPUTER, live test 2026-12-17: after the desktop app restarted, a chat nobody had opened since had no
+ * runner, so list_agents said "(none open now)", read_chat and send_message "no open chat on this computer is called …". The
+ * reference lists, reads and messages any session. The page's list adds the chats that are not running (`notStarted`);
+ * read_chat reads such a chat's saved conversation from the page; send_message starts it through the page, as opening it
+ * does, then delivers, so a turn runs there and is saved; stop_chat says it is not running. `known`: the page's list given
+ * with the request (/state?agents=1), used when no turn runs to ask.)
+ */
+export function chatTools(project, t, { known = null, startWaitMs = CHAT_START_WAIT_MS } = {}) {
   if (!CHAT_PEER) return null;
-  const peers = async () => { const v = await CHAT_PEER("list", {}); return (Array.isArray(v) ? v : []).filter((p) => p && p.chat && p.chat !== project).map((p) => ({ ...p, ref: chatRef(p.chat) })); };
+  const ask = chatAsker(t);
+  const running = async () => { const v = await CHAT_PEER("list", {}); return (Array.isArray(v) ? v : []).filter((p) => p && p.chat && p.chat !== project).map((p) => ({ ...p, ref: chatRef(p.chat) })); };
+  const pageChats = async () => {
+    if (Array.isArray(known)) return chatAskValue({ ok: true, chats: known }).chats || [];
+    const a = ask ? chatAskValue(await ask("list")) : null;
+    return a && a.ok && Array.isArray(a.chats) ? a.chats : [];
+  };
+  const peers = async () => chatsWithPage(await running(), await pageChats(), project);
+  // (The chat `to` names: among the running chats first, without asking the page; else among them all.)
+  const find = async (to) => {
+    const r = resolveChat(await running(), to);
+    if (r.peer || r.error) return r;
+    return resolveChat(await peers(), to);
+  };
+  // (A chat that is not running, started through the page; then reachable through the desktop app.)
+  const startOf = async (peer) => {
+    const a = ask ? chatAskValue(await ask("start", { chat: peer.chat })) : null;
+    if (!a) return { ok: false, why: "Not delivered: chat “" + (peer.name || "unnamed chat") + "” is not running on this computer, and no Coder window answered to start it. Open that chat, or ask the owner to." };
+    if (!a.ok) return { ok: false, why: "Not delivered: chat “" + (peer.name || "unnamed chat") + "” could not be started on this computer" + (a.why ? ": " + a.why.replace(/[.\s]+$/, "") : "") + "." };
+    const end = Date.now() + startWaitMs;
+    for (;;) {
+      if ((await running()).some((p) => p.chat === peer.chat)) return { ok: true };
+      if (t && t.stop) return { ok: false, why: "Not delivered: this turn was stopped." };
+      if (Date.now() >= end) return { ok: false, why: "Not delivered: chat “" + (peer.name || "unnamed chat") + "” was started but did not answer in time. Try again in a moment." };
+      await new Promise((ok) => setTimeout(ok, 200));
+    }
+  };
   return {
     list: peers,
-    resolve: async (to) => resolveChat(await peers(), to),
+    resolve: find,
     send: async ({ to, message = "", notify = false }) => {
       const big = message ? tooBig(message) : null;
       if (big) return { status: "refused", why: big };
       const st = streakOf(project);
       // (The limit is the owner's setting, Settings, General: 100 unless changed. 2026-12-14.)
       if (message && st.blocked(PREFS.chatSendMax)) return { status: "refused", why: STREAK_REFUSAL };
-      const ps = await peers();
-      const r = resolveChat(ps, to);
+      const r = await find(to);
       if (!r.peer) return { status: "missing", why: r.error || "" };
+      const peer = { name: r.peer.name, ref: r.peer.ref, busy: r.peer.busy };
+      let started = false;
+      if (r.peer.notStarted) {
+        // (Only waiting for its idle: it has no turn, so nothing is started for that.)
+        if (!message) return { status: "refused", why: "Not sent: chat “" + (r.peer.name || "unnamed chat") + "” is not running on this computer, so no turn runs there to wait for. Send it a message to start it.", peer };
+        const s = await startOf(r.peer);
+        if (!s.ok) return { status: "refused", why: s.why, peer };
+        started = true;
+      }
       const m = CHAT_META.get(project) || {};
       const got = await CHAT_PEER("deliver", { to: r.peer.chat, text: message, notify: notify === true, fromName: m.name || "" });
       if (message && got && got.ok) st.sent();
-      return { ...(got && typeof got === "object" ? got : { status: "refused", why: "Not delivered: the desktop app did not answer." }), peer: { name: r.peer.name, ref: r.peer.ref, busy: r.peer.busy } };
+      return { ...(got && typeof got === "object" ? got : { status: "refused", why: "Not delivered: the desktop app did not answer." }), ...(started ? { started: true } : {}), peer };
     },
     note: peerNote,
     // ("YOU ARE": this chat's own name and ref, the first line of list_agents' chats. 2026-12-14.)
@@ -1315,8 +1383,21 @@ export function chatTools(project, t) {
     sched: async (op, args) => CHAT_PEER("sched", { op: String(op || ""), args: args && typeof args === "object" ? args : {} }),
     // (READ, RENAME AND STOP ANOTHER CHAT, 2026-12-14: read_chat, rename_peer_chat, stop_chat. Each → { status, ..., peer }.)
     other: async (op, { to, title = "" }) => {
-      const r = resolveChat(await peers(), to);
+      const r = await find(to);
       if (!r.peer) return { status: "missing", why: r.error || "" };
+      const peerOf = { chat: r.peer.chat, name: r.peer.name, ref: r.peer.ref, busy: false, notStarted: true };
+      // (NOT RUNNING: read from its saved conversation, which the page holds; stop has nothing to stop; a rename is the page's
+      // to save, from the step the agent emits (public/coder.js "chatrenamed"). Nothing is started for any of them.)
+      if (r.peer.notStarted) {
+        if (op === "stop") return { ok: true, status: "notrunning", peer: peerOf };
+        if (op === "rename") return { ok: true, status: "renamed", title, peer: peerOf };
+        if (op === "read") {
+          const a = ask ? chatAskValue(await ask("read", { chat: r.peer.chat })) : null;
+          if (!a) return { status: "refused", why: "Not read: chat “" + (r.peer.name || "unnamed chat") + "” is not running on this computer, and no Coder window answered with its saved conversation.", peer: peerOf };
+          if (!a.ok) return { status: "refused", why: "Not read: " + (a.why || "that chat could not be read") + ".", peer: peerOf };
+          return { ok: true, status: "read", text: readChatText({ name: a.title || r.peer.name, ref: r.peer.ref, notStarted: true, log: chatLogFrom(a.messages || []) }), peer: peerOf };
+        }
+      }
       const m = CHAT_META.get(project) || {};
       const got = await CHAT_PEER(op, { to: r.peer.chat, title, fromName: m.name || "" });
       return { ...(got && typeof got === "object" ? got : { status: "refused", why: "Not done: the desktop app did not answer." }), peer: { chat: r.peer.chat, name: r.peer.name, ref: r.peer.ref, busy: r.peer.busy } };
@@ -1345,6 +1426,21 @@ export function chatRenamedBy(project, body) {
   const olds = [...new Set([...(m.peerTitle && Array.isArray(m.peerTitle.olds) ? m.peerTitle.olds : []), ...(m.peerTitle && m.peerTitle.title ? [m.peerTitle.title] : []), ...(m.name ? [String(m.name)] : [])])].filter((x) => x && x !== title).slice(-10);
   CHAT_META.set(project, { ...m, name: title, peerTitle: { title, olds, at: Date.now() } });
   return { ok: true, status: "renamed", title };
+}
+/**
+ * WHAT THE PAGE KNOWS OF THIS CHAT, GIVEN TO ITS RUNNER WITHOUT A TURN (/state?peermeta=1, live test 2026-12-17): after the
+ * desktop app restarts, a chat's runner has no record until its first turn, so the other chats saw it as "(unnamed chat)"
+ * and read_chat said "(none yet)" for a chat with a long history. The page now hands its title and its saved conversation
+ * to the runner whenever it starts or opens it. A record the runner already has wins: a name another chat gave it
+ * (peerTitle, as a turn's title does) and the log its turns keep. `body`: { chatTitle, messages }. -> { ok, name, lines }.
+ */
+export function chatMetaFromPage(project, body, dir = "") {
+  const b = body && typeof body === "object" ? body : {};
+  const was = CHAT_META.get(project) || {};
+  const name = chatNameFrom(was.name || "", { chatTitle: typeof b.chatTitle === "string" ? b.chatTitle : "", wake: true }, was.peerTitle);
+  const log = Array.isArray(was.log) && was.log.length ? was.log : chatLogFrom(Array.isArray(b.messages) ? b.messages : []);
+  CHAT_META.set(project, { ...was, name, ...(peerTitleKept(was.peerTitle, b) ? {} : { peerTitle: undefined }), log, ...(!was.dir && dir ? { dir } : {}) });
+  return { ok: true, name, lines: log.length };
 }
 /** Whether a peer's rename still waits for the page's title (kept), or the page has it or the owner renamed the chat since. */
 export function peerTitleKept(peerTitle, body) {
@@ -8782,7 +8878,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // (chatRows); the page adds this chat's helpers. Asked as /state?agents=1, which every installed desktop app passes on.
       if (url.pathname === "/state" && url.searchParams.get("agents") === "1") {
         const m = CHAT_META.get(project) || {};
-        const tools = chatTools(project, t);
+        // (The page's own list of this computer's chats comes with the request (POST), so chats that are not running are listed.)
+        const tools = chatTools(project, t, { known: req.method === "POST" && body && Array.isArray(body.chats) ? body.chats : null });
         let peers = [];
         try { peers = tools ? (await tools.list()) || [] : []; } catch { peers = []; }
         return send(200, { ok: true, self: selfLine({ name: m.name || "", ref: chatRef(project) }), chats: chatRows(peers), peersOn: !!tools });
@@ -8869,6 +8966,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const pid = String(body.pid || ""), choice = String(body.choice || "");
         // (THE PAGE'S ANSWER FOR OPEN IN SPLIT VIEW, 2026-12-15: the chats and whether split view can open, or whether it opened;
         // read by deps.splitAck. coder-splitview.mjs.)
+        // (THE PAGE'S ANSWER ABOUT THE OWNER'S CHATS THAT ARE NOT RUNNING, live test 2026-12-17: read by chatAsker.)
+        if (choice === "chatpeer") {
+          if (!CHAT_ASK_SID.test(pid)) return send(400, { ok: false, why: "bad answer" });
+          if (!t || !t.running) return send(200, { ok: false, why: "That turn is over." });
+          (t.chatAcks || (t.chatAcks = new Map())).set(pid, chatAskValue(body.value));
+          return send(200, { ok: true });
+        }
         if (choice === "splitview") {
           if (!SPLIT_SID.test(pid)) return send(400, { ok: false, why: "bad answer" });
           if (!t || !t.running) return send(200, { ok: false, why: "That turn is over." });

@@ -207,10 +207,9 @@ test("IC3 while the card waits: Settings opens from the avatar and from Ctrl+, a
     // The avatar opens Settings.
     await p.click("#gfMeAv");
     await p.waitForSelector(".cd-set-page", { timeout: 10000 });
-    await p.click('.cd-set-item[data-set="permissions"]');
-    await p.waitForSelector(".cd-pm .cd-pm-sec", { timeout: 10000 });
-    assert.ok(await hitIs(p, ".cd-pm-chip", ".cd-set-page"), "Settings is in front");
-    await p.locator('.cd-pm-chip[data-pm-jump="special"]').click();
+    await p.click('.cd-set-item[data-set="settings"]');
+    await p.waitForSelector(".cd-set-page .cd-settings", { timeout: 10000 });
+    assert.ok(await hitIs(p, '.cd-set-item[data-set="profile"]', ".cd-set-page"), "Settings is in front");
     await p.locator(".cd-set-item").first().focus();
     await p.keyboard.press("Enter");
     await p.evaluate(() => document.activeElement && document.activeElement.blur());
@@ -219,8 +218,21 @@ test("IC3 while the card waits: Settings opens from the avatar and from Ctrl+, a
     assert.deepEqual(await answers(p), [], "Enter on Settings never answers the card");
     assert.equal(await p.locator(CARD).count(), 1, "the chat keeps waiting");
     await shot(p, "inlinecard-1215-settings-while-card-waits.png");
-    // Back to the chat: the card is there.
     await p.click(".cd-set-back");
+    await p.waitForFunction((s) => { const e = document.querySelector(s); return !!e && !document.querySelector(".cd-page"); }, CARD, { timeout: 10000 });
+    // (Permissions, from the sidebar's More menu since 2026-12-17, the owner: in front too, and its keys never answer the card.)
+    await p.click("#cdSideMore");
+    await p.click('.gf-moremenu [data-side-more="permissions"]');
+    await p.waitForSelector(".cd-pm .cd-pm-sec", { timeout: 10000 });
+    assert.ok(await hitIs(p, ".cd-pm-chip", '.cd-page[data-page="permissions"]'), "Permissions is in front");
+    await p.locator('.cd-pm-chip[data-pm-jump="special"]').click();
+    await p.keyboard.press("Enter");
+    await p.evaluate(() => document.activeElement && document.activeElement.blur());
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(400);
+    assert.deepEqual(await answers(p), [], "Enter on Permissions never answers the card");
+    // Back to the chat: the card is there.
+    await p.click(".cd-page-back");
     await p.waitForFunction((s) => { const e = document.querySelector(s); return !!e && !document.querySelector(".cd-page"); }, CARD, { timeout: 10000 });
     // Ctrl+, opens Settings too, with the card waiting; Esc there closes nothing of the card.
     await p.locator(CARD).focus();
@@ -312,7 +324,8 @@ test("IC6 Permissions changed while the card waits: Always allow leaves it waiti
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "permissions" })));
     await p.waitForSelector(".cd-pm .cd-pm-sec", { timeout: 10000 });
     await p.click('[data-pm-list="manual"]');
-    const pick = async (id, v) => { await p.selectOption('.cd-tl-row[data-tool="' + id + '"] select', v); await p.waitForTimeout(600); };
+    // (The groups fold since 2026-12-17: a pick opens its row's group first.)
+    const pick = async (id, v) => { await p.evaluate((i) => { const f = document.querySelector('.cd-tl-row[data-tool="' + i + '"]').closest(".cd-pm-fold"); if (f && !f.classList.contains("is-open")) f.querySelector(".cd-pm-fh").click(); }, id); await p.selectOption('.cd-tl-row[data-tool="' + id + '"] select', v); await p.waitForTimeout(600); };
     const rulesCalls = () => p.evaluate(() => window.__calls.filter((c) => c[1] === "/rules" && c[2] === "local-a").length);
     // Always allow on Write: no answer, the card waits for the click; the running chat gets the choice for its next step.
     await pick("write", "allow");
@@ -338,7 +351,7 @@ test("IC6 Permissions changed while the card waits: Always allow leaves it waiti
     assert.deepEqual(a.map((x) => [x.chat, x.pid, x.choice, x.setting]), [["local-a", "pw1", "no", "Write"]]);
     assert.ok(store.setups >= 2);
     // Back in the chat: no card; the step says why it did not run.
-    await p.click(".cd-set-back");
+    await p.click(".cd-page-back");
     await p.waitForFunction(() => !document.querySelector(".cd-page"), null, { timeout: 10000 });
     await p.waitForSelector("text=Stopped: Write is now set to Never in Permissions.", { timeout: 10000 });
     assert.equal(await p.locator(".cd-permin").count(), 0);

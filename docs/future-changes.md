@@ -100,6 +100,57 @@ under "Built".
      voice as a marked report to retell, never as its own words.
 - Still open: whether the "Transcript" pill stays (the picker mockup leaves it out).
 
+**The plan as written before the owner's decisions above** (kept from main; where it differs, the decisions win:
+one chat at a time, the picked chat's own settings, approvals spoken, not shown):
+
+**Status then:** being built (owner, 2026-12-17: "u can start building it already").
+
+- **What it is: a command center, not dictation.** The person talks; it hands the work to Coder's chats, watches them and
+  reports back out loud when they finish or need the person ("a quicker way to use coder"). It does not write code itself.
+  (Dictation in the message box, `/voice`, already exists. Claude's desktop app has a voice call inside one chat, "Talk to
+  Claude"; ours works from anywhere and oversees every chat.)
+- **How it talks: speech to speech**, xAI's Grok Voice (`grok-voice-latest`, WebSocket `wss://api.x.ai/v1/realtime`), with
+  function tools such as start a chat, send to a chat, what is running, stop a chat, read a result. $0.08 a minute while the
+  wave is up; the chats it starts cost tokens as usual. Any paid test needs the owner's approval first.
+- **The look** (mockup "1", docs/screens/voice-mode-bar-1217.png): only a black sound wave with a thin light edge floating
+  above the Dock, the screen going dark from the bottom up and fading out about halfway ("like if the computer was possessed").
+- **Controls beside the wave** (docs/screens/voice-mode-controls-1217.png):
+  - Left, the voice only: voice model (Grok Voice), the voice (all 26 of xAI's voices, Eve by default, each with a play-a-sample
+    button; docs/screens/voice-mode-voices-1217.png), and a small "1.0x" pill that opens a speed slider from 0.7x to 1.5x
+    (docs/screens/voice-mode-speed-1217.png). No effort setting on this side.
+  - Right, Coder's chat: model (Grok now; GPT models later), effort, and Manual / Plan / Auto. These are the same setting as
+    the message box's, not a copy: changing either changes both.
+  - In Manual, an approval card pops up just above the wave and can also be answered by voice ("yes, allow it").
+  - xAI's voices: Eve, Ara, Rex, Leo, Sal, Carina, Zagan, Helix, Orion, Luna, Iris, Altair, Zenith, Perseus, Helios, Lux,
+    Kepler, Rigel, Cosmo, Celeste, Ursa, Sirius, Lumen, Castor, Naksh, Atlas. Every voice speaks all 20+ languages. Custom
+    (cloned) voices exist (US only, not Illinois; 30 free made in xAI's console) and could be a later extra.
+- **The key: double Shift by default, changeable in Settings.**
+  - Only a clean double tap counts: Shift pressed and released twice within about a third of a second, with no other key in
+    between, so typing capitals or ALL CAPS never fires it. Press once more, or Esc, to close.
+  - It needs a low-level key hook. On a Mac the first use asks for Input Monitoring; if the person says no, the app falls back
+    to Option+Space and says so once. On Windows there is no prompt; the app must never record anything but that tap.
+  - Settings offers: Double Shift (default), Option+Space on Mac / Ctrl+Space on Windows, hold a key to talk, or record your
+    own shortcut.
+  - The app keeps running in the menu bar or tray for this.
+- **Mute and volume** (owner, 2026-12-17): a mic button (red with a slash when muted; the wave goes flat) and a speaker
+  button that opens a volume slider for the AI's voice only; both on the left, after the speed pill.
+- **Transcript** (owner, 2026-12-17, docs/screens/voice-mode-transcript-1217.png): a "Transcript" pill at the end of the
+  right side, off by default. Open, there is no box: the bottom darkness rises much higher and the conversation floats on it
+  above the wave, the AI on the left and the person on the right, older lines fading. While it is open the wave turns white
+  so it shows on the dark.
+- **Context:** the voice remembers while connected; the app keeps the transcript and sends a short summary plus the last
+  few exchanges each time the line reconnects. Chats keep their own context; the voice reads them only as summaries.
+- **Memory** (owner, 2026-12-17: "this is important"): it reads Coder's Memory notes when it connects, can save to them
+  by voice ("remember that ..."; they show on the Memory page), and keeps a short summary of each closed voice conversation
+  so it can recall past ones.
+- **Which chats it reads and talks about:** a status board in the order of Claude Code's agents view: needs you first,
+  then just finished or failed, then working, then done earlier (only if asked). "This chat" is the one open in the app;
+  others are found by title (it asks if two match). It reports unasked only on needs-you, finished and failed, bundled
+  into one sentence when several happen together; never progress chatter.
+- **Status (2026-12-17):** the owner said to start building; a helper is building it on a branch. Computer control is planned
+  separately.
+- Open questions for later: which chat a request goes to (a new one or the last used), and whether the wave also shows text.
+
 ## The 33 connectors taken off Discover (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now")
 
 **Status:** removed from the page, the connectors API and the catalog; their logo files deleted. Kept here so they can come back.

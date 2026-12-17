@@ -25,7 +25,7 @@ import { isMemoryPath, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
-import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE } from "./coder-model.mjs";
+import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE, uniqToolsByName } from "./coder-model.mjs";
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
@@ -5685,7 +5685,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // permissions.blockWritesOutsideWorkingDirectories is on, Claude Code removes EnterWorktree and ExitWorktree"): the two
     // worktree tools leave the list while it is on (read each round, as it can change mid-chat); a call that comes anyway is refused.
     const noWt = (list) => (writeBlock ? list.filter((t) => !(t && t.function && WORKTREE_TOOL_NAMES.has(t.function.name))) : list);
-    const sending = locked(noWt(offered ? [...gloopyTools(), ...connectorFns()] : tsSent ? tsSent : exitListed ? withExit(chatTools, (modeRound === "plan" ? planRound : planBox) ? EXIT_PLAN_TOOL : EXIT_PLAN_TOOL_NO_FILE) : chatTools));
+    const sending = locked(noWt(offered ? uniqToolsByName([...gloopyTools(), ...connectorFns()]) : tsSent ? tsSent : exitListed ? withExit(chatTools, (modeRound === "plan" ? planRound : planBox) ? EXIT_PLAN_TOOL : EXIT_PLAN_TOOL_NO_FILE) : chatTools));
     return { sending, keptOnly, upfrontNew };
   };
   /** The system message of every request of the chat: Coder's instructions, and a job from GitHub's own note (its context is in the conversation: ctxOn). */

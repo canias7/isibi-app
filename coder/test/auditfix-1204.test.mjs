@@ -170,6 +170,8 @@ const bridge = ({ runner = "", sched = "", grants = null, tasks = [] } = {}) => 
       call: async (o) => { const p = o.path.split('?')[0];
         // (The page's skills list ask, 2026-12-06, is not one of the chat's looks at its turn.)
         if (/[?&]skills=1/.test(o.path)) return { status: 200, body: { ok: true, skills: [] } };
+        // (Nor the page's handing of the chat's title and messages to its runner, 2026-12-17, peerMetaGive.)
+        if (/[?&]peermeta=1/.test(o.path)) return { status: 200, body: { ok: true, name: '', lines: 0 } };
         W.calls.push([o.method, p, o.chat]);
         if (p === '/turn') { W.turns.push({ chat: o.chat, ...o.body }); W.looks = 0; }
         if (p === '/state') W.looks++;
@@ -558,7 +560,7 @@ test("AX8c the words match: the box named in the trust window is the one on the 
   assert.ok(PAGE.includes("tick “Trust this folder’s settings” on the Permission rules page"));
   assert.equal(PAGE.includes("also apply:</p>"), false);
   const docs = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8"), txt = readFileSync(new URL("../container/coder-docs.txt", import.meta.url), "utf8");
-  for (const d of [docs, txt]) { assert.equal(/In the mode menu/.test(d), false); assert.match(d, /under (<b>)?More(<\/b>)?, (<b>)?Permission rules/); assert.match(d, /\/permissions/); }
+  for (const d of [docs, txt]) { assert.equal(/In the mode menu/.test(d), false); assert.match(d, /under (<b>)?More(<\/b>)?, (<b>)?Permissions(<\/b>)? \(or type <?(code>)?\/permissions[\s\S]{0,80}lists your rules at the bottom, under (<b>)?Rules/); /* (the Permissions page holds the rules since 2026-12-17) */ assert.match(d, /\/permissions/); }
   assert.equal(/Claude|Anthropic/.test(PAGE), false, "no vendor names on the page");
   // The real runner: a project's own allow rule is held back with the box off, and applies with it on.
   const run = async (trust) => {

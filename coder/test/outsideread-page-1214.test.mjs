@@ -7,6 +7,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
+import { openPermsPage } from "./pm-open-all.mjs";
 const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
 
 const require = createRequire(import.meta.url);
@@ -107,7 +108,7 @@ const SEARCH_CARD = { pid: "p2", first: [
 // (THE SWITCH MOVED, the owner 2026-12-15: General's "Ask before reading files outside this chat's folders" became the
 // Permissions page's Folders row "Reading files outside this chat's folders", one value per list. OP1 and OP2 check where
 // it went; the Worker's one-time move of a saved off is permissions-1215.test.mjs PM16, the machine's side PM17.)
-test("OP1 page: General no longer has the switch; it points to Settings, Permissions", skip, async () => {
+test("OP1 page: General no longer has the switch; it points to Permissions (in the sidebar under More since 2026-12-17)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, 1280, 900);
@@ -118,7 +119,7 @@ test("OP1 page: General no longer has the switch; it points to Settings, Permiss
       await p.waitForSelector("#cdSetPermsMoved");
       assert.equal(await p.locator("#cdSetOutsideReads").count(), 0);
       assert.equal(await p.locator("#cdSetOutsideHead").count(), 0);
-      assert.match(await txt(p.locator("#cdSetPermsMoved")), /files outside your folders: Settings, then Permissions/);
+      assert.match(await txt(p.locator("#cdSetPermsMoved")), /files outside your folders: Permissions \(in the sidebar, under More\)\./);
       if (SHOT) await p.screenshot({ path: join(SHOT, "outsideread-1-general-" + t + ".png") });
       await p.keyboard.press("Escape");
     }
@@ -132,6 +133,8 @@ test("OP2 page: the Folders row on Permissions is Ask in Manual and Always allow
     const { p, errors, posted, choicePosts } = await site(browser, 1280, 900);
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "permissions" })));
     const rd = '#cdPm-folders .cd-tl-row[data-tool="folder:outsideRead"] select';
+    // (The Folders group opens from its line: the page starts folded since 2026-12-17.)
+    await p.click('.cd-pm-fold[data-pm-fold="folders"] > .cd-pm-fh');
     await p.waitForSelector(rd);
     assert.equal(await p.$eval(rd, (x) => x.value), "ask");
     await p.selectOption(rd, "allow");
@@ -193,8 +196,8 @@ test("OP4 page: the web search card offers Allow, Always in this folder and Deny
     }
     // And the Permissions page's WebSearch row starts at Ask.
     await p.keyboard.press("Escape").catch(() => {});
-    await p.click("#gfGear");
-    await p.click('.cd-set-item[data-set="permissions"]');
+    // (Permissions, in the sidebar under More since 2026-12-17.)
+    await openPermsPage(p);
     const row = p.locator('.cd-tools .cd-tl-row[data-tool="websearch"]');
     await row.waitFor({ timeout: 15000 });
     assert.equal(await row.locator("select").inputValue(), "ask");

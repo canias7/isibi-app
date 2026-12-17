@@ -18,6 +18,7 @@ import * as RUN from "../container/coder-local.mjs";
 import { bashDecision } from "../container/coder-perms.mjs";
 import { CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, OUTSIDE_READ, withOutsideReadsPref, LISTS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, startingChoices, changeToolChoice, cleanToolChoices, applyToolChoices, rowChoices, rowDefault, keyFolderOf, keyFolderInCommand } from "../container/coder-toolchoices.mjs";
 import { setPerms } from "../src/coder-mcp.mjs";
+import { pmOpenAll, pmOpenKeys } from "./pm-open-all.mjs";
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -304,6 +305,8 @@ async function open(browser, store, { width = 1400, height = 1000, scale = 1, lo
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
   const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", colorScheme: "light", deviceScaleFactor: scale });
+  // (Every group of the Permissions page open, as a person who opened them all sees it: the page starts folded since 2026-12-17.)
+  await ctx.addInitScript(pmOpenAll, pmOpenKeys(["k1"]));
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -311,7 +314,7 @@ async function open(browser, store, { width = 1400, height = 1000, scale = 1, lo
     const u = new URL(route.request().url()), m = route.request().method();
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
     if (u.pathname.startsWith("/api/")) { let b = {}; try { b = JSON.parse(route.request().postData() || "{}"); } catch { b = {}; } const [st, out] = api(m, u.pathname, b); return route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(out) }); }
-    const file = path.join(PUB, u.pathname === "/" || /^\/(plugins|settings)(\/|$)/.test(u.pathname) ? "index.html" : u.pathname);
+    const file = path.join(PUB, u.pathname === "/" || /^\/(plugins|settings|permissions)(\/|$)/.test(u.pathname) ? "index.html" : u.pathname);
     if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
@@ -328,15 +331,17 @@ const openPerms = async (page) => {
 };
 const shot = async (page, name, sel) => { if (!SHOTS) return; if (sel) await page.evaluate((s) => { const e = document.querySelector(s); if (e) e.scrollIntoView({ block: "start" }); }, sel); await page.waitForTimeout(150); await page.screenshot({ path: join(SHOTS, name) }); };
 
-test("PM11 the page: the Manual | Auto switch, the chips and the seven sections in order; no tick boxes", { skip: !chromium && "playwright not installed" }, async () => {
+test("PM11 the page: the Manual | Auto switch, the chips and the sections in order (by subject since 2026-12-17, test/perm-sidebar-1217.test.mjs); no tick boxes", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const store = newStore();
     const { page, errors } = await open(browser, store, { scale: SHOTS ? 2 : 1 });
     await openPerms(page);
-    assert.equal(await page.textContent(".cd-set-title"), "Permissions");
-    assert.deepEqual(await page.$$eval(".cd-pm-sec .cd-pm-h", (h) => h.map((x) => x.textContent.trim())), ["Tools", "Bash commands", "PowerShell commands", "Connectors", "Folders", "Sandbox", "Special permissions"]);
-    assert.deepEqual(await page.$$eval(".cd-pm-chip", (h) => h.map((x) => x.textContent.trim())), ["Tools", "Bash commands", "PowerShell commands", "Connectors", "Folders", "Sandbox", "Special permissions"]);
+    assert.equal(await page.textContent(".cd-pm > .cd-sure-title"), "Permissions");
+    const SECS = ["Files", "Commands", "Web and browser", "Helpers and other chats", "Scheduling", "Pages and sharing", "Side copies", "Skills, plugins and connectors", "Other", "Special permissions"];
+    assert.deepEqual(await page.$$eval(".cd-pm-sec > .cd-pm-h", (h) => h.map((x) => x.textContent.trim())), SECS);
+    assert.deepEqual(await page.$$eval(".cd-pm-chip", (h) => h.map((x) => x.textContent.trim())), SECS);
+    assert.deepEqual(await page.$$eval(".cd-pm-shell .cd-pm-h3", (h) => h.map((x) => x.textContent.trim())), ["Bash commands", "PowerShell commands"]);
     assert.match(await page.textContent(".cd-pm-hint"), /Only picks which list you’re editing\. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves\./);
     assert.equal(await page.getAttribute('[data-pm-list="manual"]', "aria-checked"), "true");
     // (Gone: ask_user, plan approval, the Glob and Grep switch.)
@@ -443,7 +448,7 @@ test("PM13 connectors, folders and special rows: a maker-flagged tool's Always a
     await page.waitForFunction(() => /network drives, Always allow/.test(document.querySelector(".cd-tl-saved").textContent));
     assert.equal(store.prefs.netReads, "allow");
     // (General: no Refuse instead of asking, and the rows that moved are gone from it.)
-    await page.click('.cd-set-item[data-set="settings"]');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await page.waitForSelector(".cd-set-page .cd-settings");
     for (const id of ["cdSetDeny", "cdSetOutsideReads", "cdSetNetReads"]) assert.equal(await page.$("#" + id), null, id);
     assert.deepEqual(errors, []);
@@ -464,7 +469,7 @@ test("PM14 the mode menu: Manual, Plan and Auto; Auto for a new chat; the phone 
     await openPerms(phone.page);
     const over = await phone.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(over <= 1, "no sideways scroll at phone width: " + over);
-    await shot(phone.page, "9-phone.png", ".cd-set-title");
+    await shot(phone.page, "9-phone.png", ".cd-pm > .cd-sure-title");
     assert.deepEqual([...errors, ...phone.errors], []);
   } finally { await browser.close(); }
 });
