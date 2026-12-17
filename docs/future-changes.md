@@ -47,6 +47,11 @@ under "Built".
   one waits in line and goes when the first is done; the tag says which chat is in control. Later idea: background control
   (the screen-reader controls on Mac and Windows press buttons without the real mouse) on Coder's own Space / virtual
   desktop, so several chats could work at once and only real-mouse jobs wait.
+- **CHANGED (owner, 2026-12-17): a switch in Settings, not a Permissions row.** One on/off switch for the whole app,
+  like Remote Control's, in Settings; off by default. No Ask cards per app (so no question of how long an Allow lasts).
+  The apps list sits with it and works like the environment's list of sites. Supersedes the Permissions-row and
+  per-app-card bullets above.
+- **Both can use it:** Coder's chats and the voice command center. The voice's copies follow the "2" naming rule.
 - Still to decide:, the glowing border while it works, one chat at
   a time.
 
