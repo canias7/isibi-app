@@ -109,13 +109,13 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   // working on that page: public/coder.js gives each page the address PATHS[key], or '/' + key. The keys are read from the
   // page's own code here, so a page added later without its address on the list fails this test.)
   const page = read("../../public/coder.js");
-  const paths = new Set(["/pages", "/schedule", "/plugins", "/memory", "/plugins/connectors"]);
+  const paths = new Set(["/pages", "/schedule", "/plugins", "/memory", "/permissions", "/plugins/connectors"]);
   for (const k of ["skills", "commands", "helpers", "hooks"]) paths.add("/plugins/" + k);
   assert.match(page, /\['skills', 'commands', 'helpers', 'hooks'\]\.forEach\(\(k\) => \{ PATHS\[k\] = '\/plugins\/' \+ k; \}\);/);
-  assert.match(page, /const PATHS = \{ pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory' \};/);
+  assert.match(page, /const PATHS = \{ pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
   const menu = /const SET_MENU = \[([\s\S]*?)\n    \];/.exec(page)[1];
   for (const m of menu.matchAll(/\['[a-z]+', '[^']+', '([a-z]+)'\]/g)) paths.add("/settings/" + m[1]);
-  const inPaths = new Set(["pages", "schedule", "plugins", "memory", "skills", "commands", "helpers", "hooks", "pconnectors"]);
+  const inPaths = new Set(["pages", "schedule", "plugins", "memory", "permissions", "skills", "commands", "helpers", "hooks", "pconnectors"]);
   const keys = new Set();
   for (const m of page.matchAll(/PAGE\.mount\(\w+, '([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/PAGE\.mount\(\w+, \w+ \? '([a-z-]+)' : '([a-z-]+)'/g)) { keys.add(m[1]); keys.add(m[2]); }
