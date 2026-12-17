@@ -12,7 +12,8 @@
  *   computer               left_click (ref or coordinate, modifiers), right_click, double_click, triple_click, hover, type,
  *                          key, scroll (direction, amount, coordinate), scroll_to, left_click_drag, wait, zoom, screenshot
  *                          (each screenshot and zoom gets an id that upload_image takes)
- *   form_input             a field's value (a select's option, else typed)
+ *   form_input             a field's value: a checkbox or radio button true or false, a select's option, any other field's
+ *                          value set with its input and change events (2026-12-17)
  *   javascript_tool        JavaScript run in the page; results up to JS_INLINE_MAX characters stay in the chat, longer ones go to a file
  *   read_console_messages  a tab's console messages (pattern, onlyErrors, clear, limit)
  *   read_network_requests  a tab's network requests (urlPattern, clear, limit)
@@ -33,9 +34,12 @@
  *                          scope "once" allows the next opening only. Auto mode allows without the card, as navigate does.
  * LOCAL ADDRESSES (2026-12-09; the reference app's desktop docs, "Approve Claude's actions on a site": "Your local dev
  * servers and project files don't need approval"): localhost, *.localhost, 127.0.0.1 and ::1 never ask.
- * SITES (2026-11-30; Claude in Chrome's per-site permission): the first time navigate goes to a host in a chat, the owner is
- * asked ("Coder wants to use <site>": Allow once, Allow for this chat, Deny); Auto mode goes without the card (a note says
- * so); the owner's Browser(domain:…) rules deny, ask or allow first (coder-perms.mjs browserSiteDecision).
+ * SITES (2026-11-30; Claude in Chrome's per-site permission; 2026-12-17, the reference app's desktop docs, "Approve
+ * Claude's actions on a site"): the first time Coder uses a host in a chat (navigate, or a step on a page a click led to:
+ * ON_PAGE_TOOLS), the owner is asked, one card ("Let Coder open <url>?": Allow once, Allow for this chat, No); Allow once
+ * covers the page Coder opened in that tab until it opens another; Auto mode goes without the card (a note says so); the
+ * owner's Browser(domain:…) rules deny, ask or allow first (coder-perms.mjs browserSiteDecision). The Permissions page's
+ * Browser row on Ask adds no card of its own (coder-toolchoices.mjs perSite): this card is its Ask.
  * PLAN MODE, as Claude Code's: opening a tab asks first (tabs_create_mcp, tabs_context_mcp with createIfEmpty, and a
  * browser_batch that includes either, or gif_creator), and nothing else does. All held back until tool_search loads them.
  *   gif_creator            GIF recording, per tab (owner, 2026-11-30: "record a demo GIF"): start_recording, stop_recording,
@@ -111,7 +115,7 @@ export const CHROME_TOOLS = Object.freeze([
   fn("find", "Find elements on the page by words (\"search box\", \"Add to cart\") or a /regular expression/: the matching lines of the page's outline, with their refs. A plain text search of the outline, up to " + FIND_MAX + " matches.", { query: { type: "string", description: "Words to find, or /regex/" }, tabId }, ["query"]),
   fn("get_page_text", "Get the main readable text of the page in a tab (its article or main part, else the whole page), up to " + PAGE_TEXT_MAX + " characters.", { tabId }),
   fn("computer", "Act in a tab with the mouse and keyboard, by an element's ref or by a point [x, y] in the screenshot's pixels: left_click, right_click, double_click, triple_click (modifiers like \"ctrl+shift\"), hover, type (into ref, else where the focus is), key (text like \"Enter\", \"ctrl+a\" or \"Tab Tab Enter\"; repeat), scroll (scroll_direction up, down, left or right; scroll_amount ticks; at coordinate), scroll_to (ref), left_click_drag (start_coordinate to coordinate), wait (duration in seconds, at most " + WAIT_MAX_S + "), zoom (region [x0, y0, x1, y1]: a close screenshot of that part) or screenshot. Each screenshot and zoom gets an id upload_image takes. Returns the page after the step.", { action: { type: "string", enum: COMPUTER_ACTIONS }, ref: { type: "string", description: "The element's ref from read_page or find" }, coordinate: xy("[x, y] in the screenshot's pixels"), start_coordinate: xy("left_click_drag: where the drag starts"), text: { type: "string", description: "type: the text; key: the keys" }, modifiers: { type: "string", description: "Clicks: keys held, like \"ctrl\", \"shift\", \"alt\", \"cmd\", joined with +" }, scroll_direction: { type: "string", enum: ["up", "down", "left", "right"] }, scroll_amount: { type: "integer", minimum: 1, maximum: 30 }, duration: { type: "number", minimum: 0, maximum: WAIT_MAX_S }, region: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4, description: "zoom: [x0, y0, x1, y1]" }, repeat: { type: "integer", minimum: 1, maximum: 20, description: "key: how many times" }, save_to_disk: { type: "boolean", description: "screenshot or zoom: also save the image into the working directory and report its path" }, tabId }, ["action"]),
-  fn("form_input", "Set a form field's value by its ref: a select's option by its label, else the text typed into the field.", { ref: { type: "string" }, value: { type: ["string", "number", "boolean"] }, tabId }, ["ref", "value"]),
+  fn("form_input", "Set a form field's value by its ref: a checkbox or radio button true (ticked) or false, a select's option by its label or value, any other field's value (text, number, date and the like). The page's input and change events fire.", { ref: { type: "string" }, value: { type: ["string", "number", "boolean"] }, tabId }, ["ref", "value"]),
   fn("javascript_tool", "Run JavaScript in the page of a tab and get its value back as text (an expression's value, or a promise's). Results up to " + JS_INLINE_MAX + " characters come back here; longer ones are saved to a file you can read.", { action: { type: "string", enum: ["javascript_exec"] }, text: { type: "string", description: "The code" }, tabId }, ["text"]),
   fn("read_console_messages", "Read a tab's console messages (log, warning, error, and uncaught errors), newest last. Give a pattern (a regular expression) to keep only the ones that match; onlyErrors keeps errors; clear empties the list after reading; limit is how many (100 when omitted).", { pattern: { type: "string" }, onlyErrors: { type: "boolean" }, clear: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 500 }, tabId }),
   fn("read_network_requests", "Read a tab's network requests (method, address, status, kind and time taken), newest last. urlPattern (a regular expression) keeps only the matching addresses; clear empties the list after reading; limit is how many (100 when omitted).", { urlPattern: { type: "string" }, clear: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 500 }, tabId }),
@@ -346,7 +350,7 @@ async function askSite(ctx, card) {
  * Bypass permissions modes"). "Always allow" saves Browser(domain:<site>) to the owner's rules (ctx.addRule), so later chats
  * go without asking (Claude in Chrome's "Always allow actions on this site").
  */
-async function siteGate(url, { st, ctx }) {
+async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   const host = siteOfUrl(url);
   // Claude Code's changelog: "Fixed Claude in Chrome asking to allow the host "https" when a navigation URL had a scheme
   // but a host that could not be parsed". A web address with no readable site is refused here, never opened unasked.
@@ -354,7 +358,9 @@ async function siteGate(url, { st, ctx }) {
   const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(host) || {} : {};
   if (rule.verdict === "deny") throw new Error("the owner's rule " + rule.rule + " blocks " + host + ": don't use that site, and don't reach it another way.");
   if (isLocalHost(host)) return;
-  if (st.once && st.once.has(host)) { st.once.delete(host); return; }
+  if (st.once && st.once.has(host)) { st.once.delete(host); okPage(st, lane, host); return; }
+  // (Allowed once, or for the chat over an ask rule: the page Coder opened, until it opens another; onPage, a step on it.)
+  if (onPage && st.pageOk && st.pageOk.get(lane) === host) return;
   const cat = siteCategory(host);
   const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
   if ((cat === "adult" || cat === "piracy") && !named) {
@@ -370,10 +376,28 @@ async function siteGate(url, { st, ctx }) {
     return;
   }
   if (rule.verdict !== "ask" && !financial && typeof ctx.askOwner !== "function") return;
-  const card = { tool: "browser_site", id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(financial ? { financial: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
+  const card = { tool: "browser_site", id: ctx.id, site: host, url: String(url).slice(0, 500), what: "Coder wants to use " + host, why: financial ? host + " looks like a financial site, so Coder's browser always asks first." : onPage ? "The page in Coder's browser is now on " + host + ", which you haven't allowed in this chat." : "Coder's browser would open " + host + " for the first time in this chat.", told: "Permission to use " + host + " in the browser was not given.", ...(onPage ? { onPage: true } : {}), ...(financial ? { financial: true } : {}), ...(typeof ctx.addRule === "function" ? { keep: true } : {}) };
   const got = await askSite(ctx, card);
+  okPage(st, lane, host);
   if (got === "chat" || got === "forever") st.sites.set(host, "chat");
   if (got === "forever" && typeof ctx.addRule === "function") ctx.addRule("Browser(domain:" + host + ")");
+}
+
+/** The page Coder opens in a tab after an "Allow once" (or over an ask rule): its steps there don't ask again (the reference
+ *  app's desktop docs: "Allow once: approves the page Claude is on or opening in a Browser pane tab, until the tab reloads or
+ *  loads another page"). Forgotten when Coder opens another page in that tab. */
+function okPage(st, lane, host) { (st.pageOk || (st.pageOk = new Map())).set(lane, host); }
+/** The steps that read or act on the page in a tab: each asks first when that page is on a site not allowed yet (a click
+ *  that led to another site, say). The reference app's desktop docs: "a permission card appears before Claude uses an
+ *  external site you haven't approved"; "Each site needs its own approval. Your local dev servers and project files don't
+ *  need approval." */
+export const ON_PAGE_TOOLS = Object.freeze(["read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "file_upload", "upload_image"]);
+async function pageGate(lane, { hub, st, ctx }) {
+  if (typeof hub.describe !== "function") return;
+  let url = "";
+  try { const d = await hub.describe("", lane); url = d ? String(d.url || "") : ""; } catch { return; }
+  if (!siteOfUrl(url)) return;
+  await siteGate(url, { st, ctx, lane, onPage: true });
 }
 
 /**
@@ -542,6 +566,7 @@ async function stepOne(name, args, { hub, st, ctx }) {
   const guard = (t, scan = true) => guardPage(t, { hub, lane, ctx, st, scan });
   const page = (r) => guard(String(r.text || ""));
   const cc = (op, a = {}) => { if (typeof hub.cc !== "function") throw new Error("that is not available in this browser"); return hub.cc(op, a, lane); };
+  if (ON_PAGE_TOOLS.includes(name)) await pageGate(lane, { hub, st, ctx });
   if (name === "tabs_context_mcp") {
     const on = await hub.running().catch(() => false);
     if (!on && args.createIfEmpty !== true) return JSON.stringify({ tabs: [], notice: "The browser has no tabs. Call tabs_context_mcp with createIfEmpty: true to open one." });
@@ -561,16 +586,18 @@ async function stepOne(name, args, { hub, st, ctx }) {
   if (name === "navigate") {
     const u = String(args.url || "").trim();
     if (!u) throw new Error("give url");
-    if (u === "forward") return page(await cc("forward"));
-    if (u === "back") return page(await hub.act({ action: "back" }, lane));
-    await siteGate(navTarget(u), { st, ctx });
+    if (st.pageOk) st.pageOk.delete(lane);
+    if (u === "forward") { const r = await cc("forward"); await pageGate(lane, { hub, st, ctx }); return page(r); }
+    if (u === "back") { const r = await hub.act({ action: "back" }, lane); await pageGate(lane, { hub, st, ctx }); return page(r); }
+    await siteGate(navTarget(u), { st, ctx, lane });
     return page(await hub.act({ action: "open", url: u }, lane));
   }
   if (name === "request_access") return accessGate(args.url, args.scope, { st, ctx });
   if (name === "preview_start") {
     const u = String(args.url || "").trim();
     if (u) {
-      await siteGate(navTarget(u), { st, ctx });
+      if (st.pageOk) st.pageOk.delete(lane);
+      await siteGate(navTarget(u), { st, ctx, lane });
       const r = await hub.act({ action: "open", url: u }, lane);
       return JSON.stringify({ tabId: lane + 1, url: navTarget(u) }) + "\n\n" + await page(r);
     }
@@ -682,10 +709,22 @@ async function stepOne(name, args, { hub, st, ctx }) {
   }
   if (name === "form_input") {
     const ref = String(args.ref || "");
+    if (!ref) throw new Error("give ref: the field to set");
     const d = await hub.describe(ref, lane);
+    const el = d && d.element ? d.element : {};
     const v = String(args.value ?? "");
-    if (!(d && d.element && d.element.tag === "select")) await riskGate(stepRisk({ kind: "type", el: await elOf(hub, lane, { ref }), text: v }), { ctx });
-    return page(await hub.act(d && d.element && d.element.tag === "select" ? { action: "select", ref, option: v } : { action: "type", ref, text: v }, lane));
+    // (A checkbox or radio button is ticked or not, never typed into: the live test of 2026-12-17 typed "true" into the
+    // field that had the focus. Claude in Chrome's form_input sets the value: true or false for those, an option for a select.)
+    const box = el.tag === "input" && (el.type === "checkbox" || el.type === "radio") || ["checkbox", "radio", "switch"].includes(String(el.role || ""));
+    if (box) await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane, { ref }) }), { ctx });
+    else if (el.tag !== "select") await riskGate(stepRisk({ kind: "type", el: await elOf(hub, lane, { ref }), text: v }), { ctx });
+    // (A browser that sets fields itself: the desktop app's Browser pane. The cloud's browser has no such step: select or type.)
+    if (typeof hub.cc === "function") {
+      try { return page(await hub.cc("formInput", { ref, value: args.value ?? "" }, lane)); }
+      catch (e) { if (!/^no such step/.test(String((e && e.message) || e))) throw e; }
+    }
+    if (box) throw new Error("this browser can't tick boxes with form_input: click " + ref + " with computer left_click");
+    return page(await hub.act(el.tag === "select" ? { action: "select", ref, option: v } : { action: "type", ref, text: v }, lane));
   }
   if (name === "javascript_tool") {
     const code = String(args.text ?? args.code ?? "");
@@ -703,11 +742,11 @@ async function stepOne(name, args, { hub, st, ctx }) {
   if (name === "file_upload") {
     const c = checkUploads(args.paths, { root: ctx.root || "/", readDenied: ctx.readDenied || (() => false) });
     if (c.error) throw new Error(c.error);
-    let last = null;
-    for (const f of c.files) {
-      const s = await hub.stage({ name: f.name, data: readFileSync(f.full).toString("base64") });
-      last = lane === 0 ? await hub.act({ action: "upload", ref: String(args.ref || ""), staged: s.staged }) : await cc("upload", { ref: String(args.ref || ""), staged: s.staged });
-    }
+    // (All the files go into the field in one step, as a person picks several at once: each staged, then one upload.)
+    const ids = [];
+    for (const f of c.files) ids.push((await hub.stage({ name: f.name, data: readFileSync(f.full).toString("base64") })).staged);
+    const up = { action: "upload", ref: String(args.ref || ""), staged: ids[ids.length - 1], ...(ids.length > 1 ? { stagedAll: ids } : {}) };
+    const last = lane === 0 ? await hub.act(up) : await cc("upload", { ref: up.ref, staged: up.staged, ...(up.stagedAll ? { stagedAll: up.stagedAll } : {}) });
     return "Uploaded " + c.files.map((f) => f.name).join(", ") + ".\n\n" + await page(last);
   }
   if (name === "upload_image") {

@@ -5,13 +5,17 @@
 // partition (no bridge to this app, its own cookies), placed where the page draws the pane.
 // Nothing here listens on a port (owner rule): the agent's runner asks over its IPC channel (local.js onBrowser).
 "use strict";
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
 
 // THE PAGE AS AN OUTLINE, with refs (e5) the steps take, as the cloud browser's (Playwright's "ai" outline: `- button "Go"
 // [ref=e5]`). Runs in the page; whatever is in a password field is never put in it.
 const OUTLINE_JS = `(() => {
   const MAX = 20000; let n = 0; const out = [];
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
-  const nm = (el) => (el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
+  const nm = (el) => (el.getAttribute('aria-label') || (el.labels && el.labels[0] ? el.labels[0].innerText : '') || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
   const role = (el) => {
     const r = el.getAttribute('role'); if (r) return r;
     const t = el.tagName.toLowerCase(), ty = (el.getAttribute('type') || '').toLowerCase();
@@ -79,6 +83,60 @@ const PICK_JS = `new Promise((done) => {
 })`;
 const PICK_CANCEL_JS = "typeof window.__cdPick === 'function' && window.__cdPick(null)";
 const PICK_MS = 120000;
+
+// FORM_INPUT (2026-12-17, from the live test: form_input on an "I agree" checkbox with value true typed "true" into the Name
+// field and left the box empty). Claude in Chrome's form_input sets a field's value by its ref: a checkbox or radio button
+// ticked or not (true or false), a select's option (its label, value or words; several for a multiple select), any other
+// field's value set as the page's own scripts expect (the value setter, so frameworks see it), then its input and change
+// events. A password field is never filled; a file field takes file_upload. → { did } or { error }.
+const FORM_JS = (ref, value) => elJs(ref, `const v = ${JSON.stringify(value === undefined ? "" : value)};
+  const t = el.tagName.toLowerCase(), ty = String(el.getAttribute('type') || '').toLowerCase(), role = String(el.getAttribute('role') || '').toLowerCase();
+  const fire = (n) => { for (const k of ['input', 'change']) n.dispatchEvent(new Event(k, { bubbles: true })); };
+  const bool = (x) => typeof x === 'boolean' ? x : typeof x === 'number' ? x !== 0 : /^(true|on|yes|1|checked|ticked)$/i.test(String(x).trim()) ? true : /^(false|off|no|0|unchecked|unticked)$/i.test(String(x).trim()) ? false : null;
+  if (el.disabled) return { error: 'that field is disabled' };
+  if (t === 'input' && ty === 'password') return { error: 'that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.' };
+  if (t === 'input' && ty === 'file') return { error: 'that is a file field: use file_upload (or upload_image) for it' };
+  if (t === 'input' && (ty === 'checkbox' || ty === 'radio')) {
+    const want = bool(v);
+    if (want === null) return { error: 'a ' + ty + ' takes true or false' };
+    if (el.checked !== want) { if (ty === 'radio' && !want) { el.checked = false; fire(el); } else el.click(); }
+    if (el.checked !== want) { el.checked = want; fire(el); }
+    return { did: (want ? (ty === 'radio' ? 'Chose ' : 'Ticked ') : (ty === 'radio' ? 'Unchose ' : 'Unticked ')) + ${JSON.stringify(String(ref))} };
+  }
+  if (role === 'checkbox' || role === 'switch' || role === 'radio') {
+    const want = bool(v);
+    if (want === null) return { error: 'a ' + role + ' takes true or false' };
+    if ((el.getAttribute('aria-checked') === 'true') !== want) el.click();
+    return { did: (want ? 'Ticked ' : 'Unticked ') + ${JSON.stringify(String(ref))} };
+  }
+  if (t === 'select') {
+    const wants = (Array.isArray(v) ? v : [v]).map((x) => String(x));
+    const norm = (x) => String(x).replace(/\s+/g, ' ').trim().toLowerCase();
+    const opts = [...el.options];
+    const pick = (w) => opts.find((o) => o.value === w) || opts.find((o) => o.label === w || o.text === w) || opts.find((o) => norm(o.label || o.text) === norm(w));
+    const found = wants.map(pick);
+    if (found.some((o) => !o)) return { error: 'there is no option ' + JSON.stringify(wants[found.findIndex((o) => !o)]) + ' in ${String(ref).replace(/[^a-z0-9]/gi, "")} (its options: ' + opts.slice(0, 30).map((o) => JSON.stringify(o.label || o.text || o.value)).join(', ') + ')' };
+    if (el.multiple) for (const o of opts) o.selected = found.includes(o); else el.value = found[0].value;
+    fire(el);
+    return { did: 'Chose ' + found.map((o) => JSON.stringify(o.label || o.text || o.value)).join(', ') + ' in ${String(ref).replace(/[^a-z0-9]/gi, "")}' };
+  }
+  if (t === 'input' || t === 'textarea') {
+    const text = Array.isArray(v) ? v.join(',') : String(v);
+    el.focus();
+    const set = Object.getOwnPropertyDescriptor(t === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set;
+    const was = el.value;
+    set.call(el, text);
+    if (el.value !== text && !['email', 'url', 'tel', 'search', 'text', ''].includes(ty)) { set.call(el, was); return { error: 'that ' + (ty || 'field') + ' field did not take ' + JSON.stringify(text) + (el.value ? ' (it holds ' + JSON.stringify(el.value) + ')' : '') + ': give a value in its own format' }; }
+    fire(el);
+    return { did: 'Set ${String(ref).replace(/[^a-z0-9]/gi, "")} to ' + JSON.stringify(text.length > 60 ? text.slice(0, 59) + '\u2026' : text) };
+  }
+  if (el.isContentEditable) { el.focus(); el.textContent = String(v); el.dispatchEvent(new InputEvent('input', { bubbles: true })); return { did: 'Set ${String(ref).replace(/[^a-z0-9]/gi, "")} to ' + JSON.stringify(String(v).slice(0, 60)) }; }
+  return { error: 'that element is not a form field (' + t + '): click it, or type into it' };`);
+// GIF FRAMES' CLICK POINTS: an element's middle (scrolled to it) and its name.
+const GIFPOINT_JS = (ref) => elJs(ref, "el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), name: (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };");
+// (Files made ready for an upload: kept in the app's temporary folder for a day at most, as the cloud browser's.)
+const STAGED_RE = /^u[0-9a-f]{12}$/, STAGED_MS = 24 * 3600 * 1000, STAGE_MAX = 10 * 1024 * 1024;
+const ZOOM_MAX = 4;
 const KEYS = { Enter: "Enter", Escape: "Escape", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Space: "Space", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", PageUp: "PageUp", PageDown: "PageDown", Home: "Home", End: "End" };
 const NOT_HERE = "that is not available in the Browser pane: use the other browser tools";
 const LANE_NOTE = "the Browser pane has one tab: leave tabId out";
@@ -100,7 +158,7 @@ function sideSize(content) {
   return { width: Math.max(PARK_MIN.width, Math.round(cw * 0.45)), height: Math.max(PARK_MIN.height, ch - 60) };
 }
 
-function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads") }) {
   const views = new Map(); // folder → { view, wc, console: [], network: [], win }
   let shown = "", bounds = null, size = null; // size: the pane's last width and height, kept while it is closed
   const contentOf = (w) => { try { const c = w.getContentSize(); if (Array.isArray(c) && c[0] > 0 && c[1] > 0) return c; } catch { /* a test's window */ } return [1280, 800]; };
@@ -189,10 +247,98 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     await settle(v.wc);
     const outline = await v.wc.executeJavaScript(OUTLINE_JS).catch((e) => "(the page could not be read: " + String(e.message || e) + ")");
     let shot = "";
-    try { const img = await v.wc.capturePage(); shot = img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toJPEG(70).toString("base64") : ""; } catch { shot = ""; }
+    try { const img = cssPicture(v, await v.wc.capturePage()); shot = img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toJPEG(70).toString("base64") : ""; } catch { shot = ""; }
     // (No picture, said plainly, never a blank one: for example while the app's window is minimized. The outline still holds the page.)
     const none = shot ? "" : "\n\n(No screenshot this time: the Browser pane could not take a picture of the page, for example while the app's window is minimized. The outline above is current.)";
     return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + "\n\n" + outline + none, shot };
+  }
+  // SCREENSHOTS IN THE PAGE'S OWN PIXELS (2026-12-17): on a high-density screen capturePage gives two pixels (or more) for
+  // each of the page's, so a point Coder read off a screenshot would land elsewhere; the picture is made the pane's size, the
+  // pixels clicks, drags and zoom regions are in (Claude in Chrome's coordinates are the screenshot's).
+  function cssPicture(v, img) {
+    if (!img || typeof img.getSize !== "function" || typeof img.resize !== "function") return img;
+    let b = null; try { b = v.view.getBounds(); } catch { b = null; }
+    const s = img.getSize();
+    return b && b.width > 0 && b.height > 0 && s.width > b.width + 1 ? img.resize({ width: b.width, height: Math.round(s.height * (b.width / s.width)), quality: "good" }) : img;
+  }
+  // THE PAGE'S OWN DEBUGGER (Chrome DevTools Protocol, webContents.debugger), for what the page's own events can't do: a
+  // real drag and drop (Input.setInterceptDrags, Input.dispatchDragEvent), files in a file field (DOM.setFileInputFiles).
+  async function cdp(wc, method, params = {}) {
+    const d = wc.debugger;
+    if (!d) throw new Error("this browser has no debugger");
+    if (!d.isAttached()) { try { d.attach("1.3"); } catch (e) { throw new Error("the Browser pane's page could not be driven (" + String((e && e.message) || e) + "): close its developer tools and try again"); } }
+    return d.sendCommand(method, params);
+  }
+  async function objectOf(wc, ref) {
+    const r = await cdp(wc, "Runtime.evaluate", { expression: "document.querySelector('[data-cdref=\"" + String(ref).replace(/[^a-z0-9]/gi, "") + "\"]')" });
+    if (!r || !r.result || !r.result.objectId) throw new Error("there is no element " + ref + " on the page now: read_page again");
+    return r.result.objectId;
+  }
+  /** A drag from a to b: the mouse down, moved in steps, up. A page's HTML drag and drop (draggable, ondrop) is carried by
+   *  the browser itself: the drag Chromium starts is caught (Input.setInterceptDrags) and dropped at b with its data. */
+  async function drag(wc, a, b) {
+    let data = null;
+    const on = (_e, method, params) => { if (method === "Input.dragIntercepted") data = params && params.data; };
+    await cdp(wc, "Input.setInterceptDrags", { enabled: true });
+    wc.debugger.on("message", on);
+    const m = (type, x, y, buttons) => cdp(wc, "Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: 1 });
+    try {
+      await m("mouseMoved", a.x, a.y, 0);
+      await m("mousePressed", a.x, a.y, 1);
+      const steps = 12;
+      for (let i = 1; i <= steps && !data; i++) { await m("mouseMoved", a.x + ((b.x - a.x) * i) / steps, a.y + ((b.y - a.y) * i) / steps, 1); await wait(15); }
+      if (data) {
+        await cdp(wc, "Input.dispatchDragEvent", { type: "dragEnter", x: b.x, y: b.y, data });
+        await cdp(wc, "Input.dispatchDragEvent", { type: "dragOver", x: b.x, y: b.y, data });
+        await cdp(wc, "Input.dispatchDragEvent", { type: "drop", x: b.x, y: b.y, data });
+      }
+      await m("mouseReleased", b.x, b.y, 0);
+    } finally {
+      wc.debugger.removeListener("message", on);
+      await cdp(wc, "Input.setInterceptDrags", { enabled: false }).catch(() => {});
+    }
+    await wait(150);
+    return !!data;
+  }
+  // FILES MADE READY FOR AN UPLOAD (file_upload, upload_image, a GIF dropped on the page): written to this app's temporary
+  // folder, only this user's, for a day at most; the page then gets them from there.
+  function stage(x = {}) {
+    const name = path.basename(String(x.name || "").replace(/\\/g, "/")).replace(/[\u0000-\u001f<>:"|?*]/g, "").trim().slice(0, 200);
+    if (!name || name === "." || name === "..") throw new Error("give the file's name");
+    if (typeof x.data !== "string" || !/^[A-Za-z0-9+/]*=*$/.test(x.data)) throw new Error("give the file's data");
+    const buf = Buffer.from(x.data, "base64");
+    if (buf.length > STAGE_MAX) throw new Error("the file is over 10 MB");
+    fs.mkdirSync(upDir, { recursive: true, mode: 0o700 });
+    for (const old of fs.readdirSync(upDir)) { try { if (Date.now() - fs.statSync(path.join(upDir, old)).mtimeMs > STAGED_MS) fs.rmSync(path.join(upDir, old), { recursive: true, force: true }); } catch { /* gone */ } }
+    const id = "u" + crypto.randomBytes(6).toString("hex");
+    fs.mkdirSync(path.join(upDir, id), { mode: 0o700 });
+    fs.writeFileSync(path.join(upDir, id, name), buf, { mode: 0o600, flag: "wx" });
+    return { staged: id, name, size: buf.length };
+  }
+  function stagedFile(id) {
+    const names = STAGED_RE.test(String(id || "")) ? (() => { try { return fs.readdirSync(path.join(upDir, id)); } catch { return []; } })() : [];
+    if (names.length !== 1) throw new Error("that file is no longer ready to upload: upload it again");
+    return { path: path.join(upDir, id, names[0]), name: names[0] };
+  }
+  /** Files into a file field (by ref): DOM.setFileInputFiles, which fires the field's input and change events. */
+  async function upload(v, ref, ids) {
+    const info = await v.wc.executeJavaScript(elJs(ref, INFO_JS));
+    if (!info || info.missing) throw new Error("there is no element " + ref + " on the page now: read_page again");
+    if (!(info.tag === "input" && info.type === "file")) throw new Error(ref + " is not a file field (it is a " + info.tag + "): give the ref of an <input type=file>, or drop the file on an element with upload_image");
+    const files = ids.map((id) => stagedFile(id));
+    await cdp(v.wc, "DOM.setFileInputFiles", { files: files.map((f) => f.path), objectId: await objectOf(v.wc, ref) });
+    await wait(150);
+    return look(v, "Uploaded " + files.map((f) => f.name).join(", ") + " into " + ref);
+  }
+  /** A staged file dropped on an element or a point, as a person drags a file from their computer onto the page. */
+  async function dropFile(v, a) {
+    const f = stagedFile(a.staged);
+    const p = a.ref ? await point(v, a.ref) : { x: Number(a.coordinate && a.coordinate[0]), y: Number(a.coordinate && a.coordinate[1]) };
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) throw new Error("give ref or coordinate: where to drop it");
+    const data = { items: [], files: [f.path], dragOperationsMask: 1 };
+    for (const type of ["dragEnter", "dragOver", "drop"]) await cdp(v.wc, "Input.dispatchDragEvent", { type, x: p.x, y: p.y, data });
+    await wait(150);
+    return look(v, "Dropped " + f.name + " on " + (a.ref ? a.ref : "[" + p.x + ", " + p.y + "]"));
   }
   async function point(v, ref) { const p = await v.wc.executeJavaScript(POINT_JS(ref)); if (!p || p.missing) throw new Error("there is no element " + ref + " on the page now: read_page again"); return p; }
   const mouse = async (wc, x, y, button = "left", clicks = 1, modifiers = []) => {
@@ -225,10 +371,14 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           let did = "Opened " + url;
           // A LOCALHOST ADDRESS OF .claude/launch.json: its server is started first when it isn't running.
           const c = desk.configFor(folder, url);
+          // (One already running is not started again, and is "Opened": the live test of 2026-12-17 read "Started testsite
+          // (.coder/launch.json) and opened …" at every page of a server that was running all along.)
           if (c) {
             const r = await desk.previewStart({ folder, name: c.name, open: false });
-            if (r.moved) { const u = new URL(url); u.port = String(r.port); url = u.href; did = "Started " + c.name + " on port " + r.port + " (its port was in use) and opened " + url; }
-            else did = "Started " + c.name + " (.coder/launch.json) and opened " + url;
+            const u = new URL(url), asked = u.port || (u.protocol === "https:" ? "443" : "80");
+            const moved = Number(r.port) > 0 && String(r.port) !== asked;
+            if (moved) { u.port = String(r.port); url = u.href; }
+            did = r.already ? "Opened " + url + (moved ? " (" + c.name + " is running on port " + r.port + ")" : "") : moved ? "Started " + c.name + " on port " + r.port + " (its port was in use) and opened " + url : "Started " + c.name + " (.coder/launch.json) and opened " + url;
           }
           await wc.loadURL(url).catch(() => {});
           return look(v, did);
@@ -253,6 +403,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           return look(v, "Chose " + a.option + " in " + ref);
         }
         if (act === "scroll") { await wc.executeJavaScript("window.scrollBy(0, " + (a.direction === "up" ? -600 : 600) + ")"); return look(v, "Scrolled"); }
+        if (act === "upload") return upload(v, ref, Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")]);
         throw new Error(NOT_HERE);
       },
       async cc(op, a = {}, lane = 0) {
@@ -315,6 +466,44 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         }
         if (op === "scrollTo") { await point(v, a.ref); return look(v, "Scrolled to " + a.ref); }
         if (op === "resize") throw new Error("the Browser pane's size follows the window and the pane: ask the owner to resize it");
+        if (op === "formInput") {
+          await settle(wc);
+          const r = await wc.executeJavaScript(FORM_JS(String(a.ref || ""), a.value));
+          if (!r || r.missing) throw new Error("there is no element " + a.ref + " on the page now: read_page again");
+          if (r.error) throw new Error(r.error);
+          await wait(100);
+          return look(v, r.did);
+        }
+        if (op === "drag") {
+          const at = (c, n) => { if (!Array.isArray(c) || c.length !== 2 || !c.every((x) => Number.isFinite(Number(x)))) throw new Error("give " + n + ": [x, y] in the screenshot's pixels"); return { x: Math.round(Number(c[0])), y: Math.round(Number(c[1])) }; };
+          const from = at(a.start_coordinate, "start_coordinate"), to = at(a.coordinate, "coordinate");
+          await settle(wc);
+          await drag(wc, from, to);
+          return look(v, "Dragged from [" + from.x + ", " + from.y + "] to [" + to.x + ", " + to.y + "]");
+        }
+        // zoom (Claude in Chrome's): a region of the page, [x0, y0, x1, y1] in the screenshot's pixels, as a close, sharper
+        // picture: taken at the screen's full density and made larger, up to ZOOM_MAX times, to about the pane's size.
+        if (op === "zoom") {
+          const r = a.region;
+          if (!Array.isArray(r) || r.length !== 4 || !r.every((n) => Number.isFinite(Number(n)))) throw new Error("give region: [x0, y0, x1, y1] in the screenshot's pixels");
+          const [x0, y0, x1, y1] = r.map((n) => Math.round(Number(n)));
+          let vb = null; try { vb = v.view.getBounds(); } catch { vb = null; }
+          const W = vb && vb.width > 0 ? vb.width : 1280, H = vb && vb.height > 0 ? vb.height : 800;
+          const cx = Math.max(0, Math.min(x0, x1)), cy = Math.max(0, Math.min(y0, y1)), cw = Math.min(W, Math.max(x0, x1)) - cx, ch = Math.min(H, Math.max(y0, y1)) - cy;
+          if (cw < 1 || ch < 1) throw new Error("that region is empty or outside the page");
+          await settle(wc);
+          let img = await wc.capturePage({ x: cx, y: cy, width: cw, height: ch });
+          if (!img || (typeof img.isEmpty === "function" && img.isEmpty())) throw new Error("the Browser pane could not take a picture of the page (for example while the app's window is minimized)");
+          const k = Math.max(1, Math.min(ZOOM_MAX, W / cw, H / ch)), s = img.getSize();
+          const tw = Math.round(cw * k), th = Math.round(ch * k);
+          if (s.width < tw) img = img.resize({ width: tw, height: th, quality: "best" });
+          return { picture: { type: "png", data: img.toPNG().toString("base64") }, region: [cx, cy, cx + cw, cy + ch] };
+        }
+        if (op === "upload") return upload(v, String(a.ref || ""), Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")]);
+        if (op === "drop") return dropFile(v, a);
+        // GIF RECORDING (the recording is kept by the agent: coder-local.mjs makePaneHub): a frame, and a click's point.
+        if (op === "gifShot") { const img = cssPicture(v, await wc.capturePage()); return { png: img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toPNG().toString("base64") : "" }; }
+        if (op === "gifPoint") { const p = await wc.executeJavaScript(GIFPOINT_JS(String(a.ref || ""))).catch(() => null); return p && !p.missing ? p : {}; }
         throw new Error(NOT_HERE);
       },
       async describe(ref, lane = 0) {
@@ -324,7 +513,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         return { url: v.wc.getURL(), title: v.wc.getTitle(), ...(element && !element.missing ? { element } : {}) };
       },
       async evaluate(code, lane = 0) { one(lane); const r = await V().wc.executeJavaScript(String(code)); return { result: typeof r === "string" ? r : JSON.stringify(r) ?? String(r) }; },
-      async stage() { throw new Error(NOT_HERE); },
+      async stage(x) { return stage(x || {}); },
     };
   }
   /** One of Coder's browser steps for a chat in `folder` (local.js onBrowser). */
@@ -335,7 +524,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (op === "describe") return h.describe(String((args && args.ref) || ""), lane || 0);
     if (op === "evaluate") return h.evaluate(String((args && args.code) || ""), lane || 0);
     if (op === "running") return h.running();
-    if (op === "stage") return h.stage();
+    if (op === "stage") return h.stage(args || {});
     throw new Error("not a browser step");
   }
   function closeAll() { for (const v of views.values()) { try { v.wc.close(); } catch { /* gone */ } } views.clear(); }

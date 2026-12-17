@@ -131,7 +131,8 @@ test("R2-4 high-risk steps on an allowed site: refused or asked (Allow once, Den
   hub = fakeHub({ name: "Password", tag: "input", type: "password", password: true });
   x = await run(hub, "form_input", { ref: "e7", value: "hunter2" }, { ctx: allowed, answers: [{ choice: "yes" }] });
   assert.equal(x.cards[0].tool, "browser_risk");
-  assert.equal(hub.seen.filter((s) => s.action === "type").length, 1);
+  // (2026-12-17: form_input goes to the browser's own formInput step, which never fills a password: browser-pane.js.)
+  assert.equal(hub.seen.filter((s) => s.op === "formInput").length, 1);
   hub = fakeHub({ name: "Card number", tag: "input", autocomplete: "cc-number" });
   x = await run(hub, "computer", { action: "type", ref: "e8", text: "4242424242424242" }, { ctx: allowed });
   assert.match(x.out, /credit card or ID details/);
@@ -151,10 +152,12 @@ test("R2-5 screenshots and zooms show their image in the chat step; save_to_disk
   const root = mkdtempSync(path.join(tmpdir(), "r2-shot-"));
   const hub = fakeHub();
   hub.cc = async (op) => (op === "zoom" ? { picture: { type: "png", data: PNG1B64 }, region: [0, 0, 1, 1] } : op === "hidden" ? { hidden: [] } : { text: "" });
-  let x = await run(hub, "computer", { action: "screenshot" }, { ctx: { root } });
+  // (shop.example allowed: since 2026-12-17 a step on a page of a site not allowed asks first.)
+  const allowed = { root, siteRule: () => ({ verdict: "allow", rule: "Browser(domain:shop.example)" }) };
+  let x = await run(hub, "computer", { action: "screenshot" }, { ctx: allowed });
   const res = x.events.find((e) => e.type === "result");
   assert.ok(Array.isArray(res.thumbs) && /^data:image\/jpeg;base64,/.test(res.thumbs[0]) && res.thumbs[0].length <= 60_000, "the screenshot inline");
-  x = await run(hub, "computer", { action: "zoom", region: [0, 0, 1, 1], save_to_disk: true }, { ctx: { root } });
+  x = await run(hub, "computer", { action: "zoom", region: [0, 0, 1, 1], save_to_disk: true }, { ctx: allowed });
   assert.ok(x.events.find((e) => e.type === "result").thumbs, "the zoom inline");
   assert.match(x.out, /Saved to .*screenshot-\d+-/);
   assert.equal(readdirSync(root).filter((f) => f.startsWith("screenshot-")).length, 1);
@@ -292,7 +295,7 @@ test("R2-8 page: the site ask, then (one window at a time, 2026-12-12) the high-
     await page.waitForSelector(".cd-permin [data-perm='pa1site'] [data-perm-choice]", { timeout: 15000 });
     const words = async (loc) => (await loc.locator("[data-perm-choice]").allTextContents()).map((t) => t.replace(/↵|esc/g, "").trim());
     const site = page.locator("[data-perm='pa1site']"), risk = page.locator("[data-perm='pa3risk']");
-    assert.deepEqual(await words(site), ["Yes", "No, and tell Coder what to do differently"]);
+    assert.deepEqual(await words(site), ["Allow once", "Allow for this chat", "No, and tell Coder what to do differently"]);
     assert.equal(await page.locator(".cd-permin").count(), 1, "one window at a time");
     assert.equal(await risk.count(), 0, "the high-risk ask waits until the first is answered");
     const warns = page.locator(".cd-localnote.cd-note-warn");

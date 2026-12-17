@@ -88,11 +88,11 @@ const txt = async (l) => (await l.innerText()).replace(/\s+/g, " ").trim();
 const shot = async (p, n) => { if (process.env.BR_SHOT) await p.screenshot({ path: join(process.env.BR_SHOT, n) }); };
 const JS = readFileSync(join(PUB, "coder.js"), "utf8"), CSS = readFileSync(join(PUB, "coder.css"), "utf8");
 
-test("BR1 source: the browser ask is a three-line Yes / No-and-tell ask; no Allow for this chat or Always allow on it", () => {
-  assert.match(JS, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Yes'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
-  assert.match(JS, /verb: 'Browser', obj: e\.site \|\| '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: 'Let Coder open '/);
+test("BR1 source: the browser ask is a three-line ask: Allow once, Allow for this chat (2026-12-17, the reference app's Allow for this session) and No-and-tell; no Always allow on it", () => {
+  assert.match(JS, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Allow once'\], \['always', 'Allow for this chat'\], \['no', 'No, and tell Coder what to do differently'\]\];/);
+  assert.match(JS, /verb: 'Browser', obj: e\.site \|\| '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: \(e\.onPage \? 'Let Coder use ' : 'Let Coder open '\)/);
   assert.match(JS, /e\.script\) \|\| e\.tool === 'browser_site'\) && typeof GLOOPY/);
-  assert.doesNotMatch(JS, /\['always', 'Allow for this chat'\]/);
+  assert.doesNotMatch(JS, /e\.tool === 'browser_site'\) return \[[^\n]*'forever'/);
   assert.match(CSS, /\.cd-pl-br \.cd-pl-ic \{ color: #8a8884; \}/);
 });
 
@@ -109,9 +109,8 @@ test("BR2 page: the browser ask's lines and buttons; No opens the tell box and s
     assert.equal(await card.locator(".cd-pl-ic svg circle").count(), 1);
     assert.equal(await card.locator(".cd-pl-ic").evaluate((el) => getComputedStyle(el).color), "rgb(138, 136, 132)");
     assert.equal(await txt(card.locator(".cd-pl-q")), "Let Coder open https://example.com/?");
-    assert.deepEqual((await card.locator("[data-perm-choice]").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()), ["Yes ↵", "No, and tell Coder what to do differently esc"]);
+    assert.deepEqual((await card.locator("[data-perm-choice]").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()), ["Allow once ↵", "Allow for this chat", "No, and tell Coder what to do differently esc"]);
     assert.equal(await txt(card.locator(".cd-pl-wait")), "Waiting for your approval");
-    assert.equal(await p.locator("text=Allow for this chat").count(), 0);
     await shot(p, "browserask-1-light.png");
     await card.locator('[data-perm-choice="no"]').click();
     const tell = card.locator("[data-perm-tell]");
@@ -122,6 +121,21 @@ test("BR2 page: the browser ask's lines and buttons; No opens the tell box and s
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
     const a = await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2]);
     assert.equal(a.pid, "p1"); assert.equal(a.choice, "no"); assert.equal(a.comment, "Use the docs site instead");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("BR3b page: Allow for this chat sends always (2026-12-17)", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser);
+    await sendText(p, "Open example.com in your browser.");
+    const card = p.locator(".cd-pl-br.is-live");
+    await card.waitFor({ timeout: 15000 });
+    await card.locator('[data-perm-choice="always"]').click();
+    await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/answer"));
+    const a = await p.evaluate(() => window.__calls.find((c) => c[1] === "/answer")[2]);
+    assert.equal(a.choice, "always");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

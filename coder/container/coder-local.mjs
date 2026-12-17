@@ -16,6 +16,7 @@
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
 import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { saveWorkflowScript } from "./coder-agents.mjs";
+import { gifRecorder } from "./coder-gif.mjs";
 import { enterNewScript, markOf, freshBase, worktreeSettingsFrom, shq, WORKTREE_DIR, worktreeDirLinkText, worktreeDirOutsideText } from "./coder-worktree.mjs";
 import { SCRATCH } from "./coder-tools.mjs";
 import { spawnSync } from "node:child_process";
@@ -603,10 +604,17 @@ export function localWakeFetch(tell) {
  * hub coder-chrome.mjs drives, each step asked of the desktop app over this process's IPC channel (`ask`) and answered by
  * the Browser pane of the chat's folder (coder/desktop/browser-pane.js). No port, as everything here.
  */
-export function makePaneHub(ask) {
+// (GIF RECORDING, 2026-12-17: the pane takes the pictures (its "gifShot", the page as a PNG in the pixels of its screenshots)
+// and the recording is kept here, with the cloud browser's caps and its GIF maker: coder-gif.mjs gifRecorder.)
+export function makePaneHub(ask, { gifTick } = {}) {
+  const gif = gifRecorder((lane) => ask("cc", { op: "gifShot" }, lane).then((r) => (r && r.png) || null), gifTick === undefined ? {} : { tick: gifTick });
   return {
     act: (a, lane = 0) => ask("act", a || {}, lane),
-    cc: (op, a = {}, lane = 0) => ask("cc", { ...(a || {}), op }, lane),
+    cc: async (op, a = {}, lane = 0) => {
+      if (op === "closeAll") await gif("gifEndAll");
+      if (/^gif/.test(String(op)) && op !== "gifPoint" && op !== "gifShot") { const r = await gif(op, a || {}, lane); if (r) return r; }
+      return ask("cc", { ...(a || {}), op }, lane);
+    },
     describe: (ref, lane = 0) => ask("describe", { ref: String(ref || "") }, lane),
     evaluate: (code, lane = 0) => ask("evaluate", { code: String(code || "") }, lane),
     running: () => ask("running", {}, 0),

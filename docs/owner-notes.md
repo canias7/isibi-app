@@ -9,6 +9,46 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: The browser tools that failed in the live test now work in the Browser pane, and one card per new site
+
+From the live full test of the browser tools (desktop app, Manual, Grok). Not merged or deployed yet: branch
+`helper-panegaps-1217`.
+
+- **Ticking a box (form_input):** Coder asked to tick "I agree" and the word "true" was typed into the Name field. Now
+  form_input ticks or unticks a checkbox (true or false), picks a radio button, chooses an option in a list, and sets any
+  other field (text, number, date), each with the page's normal "changed" signals. A value a field won't take (a date
+  field given "next week") is refused and the field is left as it was. Password fields are still never filled. Fields are
+  now named by their labels in what Coder reads ("I agree", not "on").
+- **Dragging (left_click_drag):** said "not available". Now it presses, moves in steps and lets go, and a page's own
+  drag and drop (drag a card onto a column) works too.
+- **Zoom:** said "not available". Now it takes a close, sharper picture of the part of the page Coder names.
+- **Uploading files (file_upload) and screenshots (upload_image):** said "not available". Now files go into a page's file
+  field (several at once), or are dropped on the page as if dragged from your computer. The 10 MB limit and the refusal
+  of secret files are as before.
+- **GIF recording (gif_creator):** said "not available". Now start, stop and export work in the Browser pane; export
+  saves the GIF into the chat's folder and shows it in the chat.
+- **"Started testsite" every time:** opening another page of the preview server never restarted it (it was only the
+  words); it now says "Opened ..." when the server is already running.
+- **Screenshots on a sharp (Retina) screen:** pictures were twice the page's size, so a point read off one landed
+  elsewhere. They are now the pane's own size.
+- **Two cards for every new site, every time (Manual):** you got "Coder asks navigate" and then "Let Coder open ...?",
+  and both again at the next page of the same site, and the first one even for the project's own localhost preview.
+  Now, as the reference desktop app's docs say ("a permission card appears before Claude uses an external site you
+  haven't approved"; "Each site needs its own approval. Your local dev servers and project files don't need approval"):
+  - one card per new site, with **Allow once**, **Allow for this chat** and **No, and tell Coder what to do differently**
+    (the reference app's "Allow once" and "Allow for this session"). This changes the 2026-12-11 card (mockup 44h),
+    which had only Yes and No.
+  - Allow once covers the page Coder opened until it opens another page; Allow for this chat covers the whole site for
+    the chat; your Browser(domain:...) rules still allow, ask or block first.
+  - The Permissions page's Browser row on Ask is that per-site card now (like WebFetch's Ask), not a card of its own.
+    Always allow and Never work as before.
+  - Local addresses (localhost, 127.0.0.1) and files never ask. Reading or acting on a page of an allowed site never
+    asks. If a click takes the page to a site you haven't allowed, the next step asks first.
+  - Auto mode is unchanged (no card, a note).
+- Bot checks / CAPTCHAs: not changed (your decision is still open).
+- Tests: desktop `test/browser-pane-1217.test.mjs` (runs a real Electron on a local test page with a checkbox, a drag
+  and drop and a file field, also at double screen density) and `test/browser-site-1217.test.mjs`.
+
 ## 2026-12-16: The Browser pane opens by itself and its screenshots work
 
 In the live test (Auto, Grok, "search DuckDuckGo for best tacos in Austin") Coder used the browser 5 times, the Browser

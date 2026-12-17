@@ -92,7 +92,14 @@ export const TOOL_ROWS = Object.freeze([
   // the folder's rules, searchDecision then allows it there) or Deny. Always allow: no card; Never: refused. A saved choice
   // is kept. It started at Always allow before.)
   {"id": "websearch", "perFolder": true, "group": "Web", "name": "WebSearch", "line": "Search the web", "tip": "Lets Coder search the web. Each search uses a little Grok. With Ask, Coder asks before it searches: Allow searches once, Always in this folder stops asking in this folder (your Permission rules list it), Deny stops it. Always allow searches without asking.", "rules": ["WebSearch"], "def": "ask", "note": "Always in this folder stops asking there."},
-  {"id": "browser", "group": "Web", "name": "Browser", "line": "Open pages, click, fill forms, run page scripts", "tip": "Lets Coder use a real browser: open pages, click, fill in forms, run page scripts and upload files.", "rules": ["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "computer", "form_input", "javascript_tool", "file_upload", "upload_image", "browser_batch", "preview_start"], "def": "ask", "note": "Only in chats where Coder's browser is on."},
+  // (THE BROWSER ASKS ABOUT EACH NEW SITE, ONCE, 2026-12-17: the live test in Manual showed two cards for every new site, this
+  // row's "Coder asks navigate" and then the site's own card, both again at the next page of the same site, and this card even
+  // for the project's own localhost preview. The reference app's desktop docs, "Approve Claude's actions on a site": "Outside
+  // Auto and Bypass permissions modes, a permission card appears before Claude uses an external site you haven't approved",
+  // "Each site needs its own approval. Your local dev servers and project files don't need approval." So the row's Ask is that
+  // per-site card (`perSite`: no ask rule on the tools), as WebFetch's: coder-chrome.mjs siteGate asks once per new site, with
+  // Allow once, Allow for this chat and No; localhost never asks. Always allow is unchanged; Never still takes the tools out.)
+  {"id": "browser", "perSite": true, "group": "Web", "name": "Browser", "line": "Open pages, click, fill forms, run page scripts", "tip": "Lets Coder use a real browser: open pages, click, fill in forms, run page scripts and upload files. With Ask, Coder asks the first time it uses each new site: Allow once, Allow for this chat, or No. Your local dev servers and project files never ask.", "rules": ["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "computer", "form_input", "javascript_tool", "file_upload", "upload_image", "browser_batch", "preview_start"], "def": "ask", "note": "Ask is once for each new site."},
   {"id": "browser-read", "group": "Web", "name": "Browser reading", "line": "Read a page's text, find things on it, see its console and network", "tip": "Lets Coder read what is on a page in its browser: its text, the parts that match some words, its console messages and its network requests. It never clicks or types.", "rules": ["find", "get_page_text", "read_console_messages", "read_network_requests"], "def": "allow"},
   {"id": "browser-plan", "group": "Web", "name": "Browser plan", "line": "Tell you the sites and steps before a browser task", "tip": "Lets Coder show you the sites it will visit and the steps it plans before a browser task. You approve the plan on its card.", "rules": ["update_plan", "request_access"], "def": "allow"},
   {"id": "browser-gif", "group": "Web", "name": "Browser recording", "line": "Record the browser as a GIF", "tip": "Lets Coder record what it does in its browser as an animated GIF and save it.", "rules": ["gif_creator"], "def": "ask"},
@@ -406,7 +413,7 @@ export function changeToolChoice(now, id, value, list = "manual") {
 
 const arr = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string") : []);
 /** A rule on one site: WebFetch(domain:<host or pattern>). */
-const SITE_RULE = /^WebFetch\(\s*domain:[^()]+\)$/;
+const SITE_RULE = /^(?:WebFetch|Browser)\(\s*domain:[^()]+\)$/;
 /** A per-folder row's own rule (WebSearch), what its card's "Always in this folder" saves to the folder's rules. */
 const ownRuleOf = (row, x) => (row.perSite && SITE_RULE.test(String(x).trim())) || (row.perFolder && row.rules.includes(String(x).trim()));
 /** Whether one of the owner's or repository's rule texts names this tool (whole, with a pattern, or by a wildcard). */

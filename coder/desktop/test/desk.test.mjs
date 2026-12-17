@@ -257,7 +257,8 @@ test("DK12 the outline the pane reads: roles, names and refs, never a password's
     assert.match(t, /- heading "Shop" \[level=1\] \[ref=e1\]/);
     assert.match(t, /- text: Hello there/);
     assert.match(t, /- link "Cart" \[ref=e\d+\]\n  - \/url: \/cart/);
-    assert.match(t, /- textbox "a@b\.c" \[ref=e\d+\]: a@b\.c/);
+    // (A field is named by its label when it has one, 2026-12-17: the live test's checkbox read as "on", its value.)
+    assert.match(t, /- textbox "Email" \[ref=e\d+\]: a@b\.c/);
     assert.match(t, /- textbox "Password" \[ref=e\d+\]$/m);
     assert.doesNotMatch(t, /hunter2/);
     assert.match(t, /- button "Pay" \[ref=e\d+\]/);

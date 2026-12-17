@@ -223,7 +223,8 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     const c = readLaunch(folder, read).configurations.find((x) => x.name === name);
     if (!c) throw new Error("No configuration named " + JSON.stringify(name) + " in .coder/launch.json.");
     const k = key(folder, name);
-    if (servers.has(k)) { const s = servers.get(k); return open ? { ...(await show(s.url, folder)), port: s.port } : { ok: true, url: s.url, port: s.port }; }
+    // (Already running: never started again; `already` says so, so the Browser pane says "Opened", not "Started". 2026-12-17.)
+    if (servers.has(k)) { const s = servers.get(k); return open ? { ...(await show(s.url, folder)), port: s.port, already: true } : { ok: true, url: s.url, port: s.port, already: true }; }
     // ATTACH: a url and no command is a server you already run.
     if (!c.runtimeExecutable && !c.program) return open ? show(c.url, folder) : { ok: true, url: c.url };
     const cwd = c.cwd ? path.resolve(folder, c.cwd.replace(/\$\{workspaceFolder\}/g, folder)) : folder;

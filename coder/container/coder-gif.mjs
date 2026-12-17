@@ -264,3 +264,67 @@ export function buildGif(frames, opts = {}) {
   }
   throw new Error("the GIF would be over " + Math.round(maxBytes / 1024 / 1024) + " MB even made smaller: clear and record a shorter one");
 }
+
+/**
+ * A RECORDING KEPT BY THE AGENT, FOR A BROWSER THAT ONLY TAKES PICTURES (2026-12-17, the desktop app's Browser pane: the live
+ * test's gif_creator said "not available in the Browser pane"). The same steps as Coder's cloud browser keeps per tab
+ * (gloopy-browser.mjs gif): gifStart takes a first frame and one a GIF_TICK_MS while the page changes, gifFrame one after
+ * each of Coder's steps (with where a click or drag went and the step's words), gifStop a last one, gifExport the GIF.
+ * `shot(lane)` → a PNG of the page (a Buffer, or base64), in the same pixels as the screenshots Coder clicks in.
+ * Returns `op(op, x, lane)`: the answer, or null for an op that is not a recording's.
+ */
+export function gifRecorder(shot, { tick = GIF_TICK_MS, now = () => Date.now() } = {}) {
+  const lanes = new Map();
+  const take = async (lane, meta = {}) => {
+    const g = lanes.get(lane);
+    if (!g || !g.on || g.taking) return false;
+    g.taking = true;
+    try {
+      let png = await Promise.resolve(shot(lane)).catch(() => null);
+      if (typeof png === "string") png = png ? Buffer.from(png, "base64") : null;
+      return Buffer.isBuffer(png) && png.length && lanes.get(lane) === g && g.on ? addFrame(g, { png, at: now(), ...meta }) : false;
+    } finally { g.taking = false; }
+  };
+  const end = (lane, forget = false) => { const g = lanes.get(lane); if (g) { clearInterval(g.timer); g.on = false; } if (forget) lanes.delete(lane); };
+  const idle = async (lane) => { for (let i = 0; i < 100 && lanes.get(lane) && lanes.get(lane).taking; i++) await new Promise((ok) => setTimeout(ok, 50)); };
+  const says = (lane) => { const g = lanes.get(lane); return { recording: !!(g && g.on), frames: g ? g.frames.length : 0, dropped: g ? g.dropped : 0 }; };
+  return async function op(name, x = {}, lane = 0) {
+    if (name === "gifStart") {
+      const was = lanes.get(lane);
+      if (was && was.on) return { ...says(lane), already: true };
+      end(lane, true);
+      const g = { on: true, frames: [], bytes: 0, dropped: 0, taking: false, timer: null };
+      lanes.set(lane, g);
+      await take(lane, { action: true, label: "Recording started" });
+      if (tick > 0) { g.timer = setInterval(() => { take(lane).catch(() => {}); }, tick); if (g.timer.unref) g.timer.unref(); }
+      return says(lane);
+    }
+    if (name === "gifFrame") {
+      const g = lanes.get(lane);
+      if (!g || !g.on) return says(lane);
+      await idle(lane);
+      const c = x.click && Number.isFinite(Number(x.click.x)) && Number.isFinite(Number(x.click.y)) ? { x: Number(x.click.x), y: Number(x.click.y) } : null;
+      const d = x.drag && ["x0", "y0", "x", "y"].every((k) => Number.isFinite(Number(x.drag[k]))) ? { x0: Number(x.drag.x0), y0: Number(x.drag.y0), x: Number(x.drag.x), y: Number(x.drag.y) } : null;
+      await take(lane, { action: true, label: String(x.label || "").slice(0, 200), ...(c ? { click: c } : {}), ...(d ? { drag: d } : {}) });
+      return says(lane);
+    }
+    if (name === "gifStop") {
+      const g = lanes.get(lane);
+      if (g && g.on) { await idle(lane); await take(lane, { action: true, label: "Recording stopped" }); }
+      end(lane);
+      return says(lane);
+    }
+    if (name === "gifClear") { const g = lanes.get(lane); const n = g ? g.frames.length : 0; end(lane, true); return { cleared: n }; }
+    if (name === "gifStatus") return says(lane);
+    if (name === "gifExport") {
+      const g = lanes.get(lane);
+      if (!g || !g.frames.length) throw new Error("there is no recording in this tab: start_recording first, then use the browser");
+      await idle(lane);
+      const o = x.options && typeof x.options === "object" ? x.options : {};
+      const r = buildGif(g.frames, { showClickIndicators: o.showClickIndicators, showDragPaths: o.showDragPaths, showActionLabels: o.showActionLabels, showProgressBar: o.showProgressBar, quality: o.quality });
+      return { data: r.gif.toString("base64"), bytes: r.gif.length, frames: r.frames, width: r.width, height: r.height, dropped: g.dropped + r.dropped, recording: g.on };
+    }
+    if (name === "gifEndAll") { for (const l of [...lanes.keys()]) end(l, true); return { ok: true }; }
+    return null;
+  };
+}
