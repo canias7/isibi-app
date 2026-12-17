@@ -3750,3 +3750,39 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-sent-lb img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; cursor: default; }
 #gfApp .cd-sent-lb-x { position: absolute; top: 14px; right: 18px; width: 34px; height: 34px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
 @media (max-width: 560px) { #gfApp .cd-sentf-row { flex-wrap: wrap; } #gfApp .cd-sentf-btns { width: 100%; padding-left: 46px; } }
+
+/* LANGUAGE (Settings ▸ General, 2026-12-17; public/i18n.js picker): a button like the other rows' choices, and a list to
+   search, each language in its own name with its English name in grey. */
+#gfApp .gf-langwrap { position: relative; flex: none; }
+#gfApp .gf-langbtn { font: inherit; font-size: 13px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 6px 28px 6px 10px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8884' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; color: #1f1e1d; cursor: pointer; min-width: 150px; text-align: start; }
+#gfApp .gf-langbtn:hover { border-color: #cfc9bf; }
+#gfApp .gf-langpop { position: fixed; z-index: 1000; width: 280px; box-sizing: border-box; background: #fff; border: 1px solid #e0dbd2; border-radius: 12px; box-shadow: 0 10px 30px rgba(31, 30, 28, .14); padding: 8px; }
+#gfApp .gf-langq { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 7px 10px; background: #faf9f7; color: #1f1e1d; outline: none; }
+#gfApp .gf-langq:focus { border-color: #b9b2a6; background: #fff; }
+#gfApp .gf-langlist { max-height: 300px; position: relative; overflow-y: auto; margin-top: 6px; }
+#gfApp .gf-langopt { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 10px; border: 0; background: transparent; padding: 7px 10px; border-radius: 8px; font: inherit; font-size: 13px; color: #1f1e1d; cursor: pointer; text-align: start; }
+#gfApp .gf-langopt:hover, #gfApp .gf-langopt:focus-visible { background: #f2efea; outline: none; }
+#gfApp .gf-langopt.is-on { background: #ece8e1; font-weight: 600; }
+#gfApp .gf-lang-e { color: #8a8884; font-size: 12px; font-weight: 400; white-space: nowrap; }
+#gfApp .gf-lang-none { margin: 8px 10px; font-size: 13px; color: #8a8884; }
+/* RIGHT TO LEFT (Arabic, Urdu, Persian, Hebrew; public/i18n.js sets <html dir="rtl">): the page mirrors, but what people and
+   Coder wrote takes the direction of its own words, and code, commands and paths stay left to right. */
+html[dir="rtl"] #gfApp .cd-ai, html[dir="rtl"] #gfApp .cd-bubble, html[dir="rtl"] :is(#gfApp, #gfSideWrap) .gf-item-t, html[dir="rtl"] #gfApp .cd-ai p, html[dir="rtl"] #gfApp .cd-ai li { unicode-bidi: plaintext; text-align: start; }
+html[dir="rtl"] #gfApp pre, html[dir="rtl"] #gfApp code, html[dir="rtl"] #gfApp kbd, html[dir="rtl"] #gfApp .cd-set-hooks { direction: ltr; unicode-bidi: isolate; }
+html[dir="rtl"] #gfApp pre { text-align: left; }
+/* (The chat's avatars, mirrored: yours at the start of the line, Coder's at the end.) */
+html[dir="rtl"] #gfApp .cd-av-on { padding-left: 0; padding-right: 42px; }
+html[dir="rtl"] #gfApp .cd-av-on > .cd-user { margin-left: 0; margin-right: -42px; padding-right: 0; padding-left: 42px; }
+html[dir="rtl"] #gfApp .cd-uav { right: auto; left: 0; }
+html[dir="rtl"] #gfApp .cd-aav > svg { left: auto; right: -42px; }
+html[dir="rtl"] #gfApp .cd-permin > .cd-perm { padding: 2px 42px 2px 0 !important; }
+@media (max-width: 640px) {
+  html[dir="rtl"] #gfApp .cd-av-on { padding-left: 0; padding-right: 32px; }
+  html[dir="rtl"] #gfApp .cd-av-on > .cd-user { margin-left: 0; margin-right: -32px; padding-right: 0; padding-left: 32px; }
+  html[dir="rtl"] #gfApp .cd-aav > svg { left: auto; right: -32px; }
+}
+html[dir="rtl"] :is(#gfApp, #gfSideWrap) .gf-item-t { text-align: right; }
+html[dir="rtl"] #gfApp .cd-attach { left: auto; right: 8px; }
+html[dir="rtl"] #gfApp .cd-attach-menu { left: auto; right: 6px; }
+html[dir="rtl"] #gfApp .cd-attach-menu button { text-align: right; }
+html[dir="rtl"] #gfApp .cd-nl-form > .cd-attach { left: auto; right: 10px; }

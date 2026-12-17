@@ -1799,6 +1799,16 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sentf-btn:hover { border-color: #908e8a }
 #gfApp .cd-sent-lb { background: rgba(232, 232, 231, 0.78) }
 #gfApp .cd-sent-lb-x { background: rgba(37, 37, 37, 0.14); color: #212121 }
+#gfApp .gf-langbtn { border: 1px solid #53514c; background: #252525 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8884' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; color: #ecebeb }
+#gfApp .gf-langbtn:hover { border-color: #625e58 }
+#gfApp .gf-langpop { background: #252525; border: 1px solid #53514c; box-shadow: 0 10px 30px rgba(31, 30, 28, 0.14) }
+#gfApp .gf-langq { border: 1px solid #53514c; background: #2b2a27; color: #ecebeb }
+#gfApp .gf-langq:focus { border-color: #747069; background: #252525 }
+#gfApp .gf-langopt { color: #ecebeb }
+#gfApp .gf-langopt:hover, #gfApp .gf-langopt:focus-visible { background: #31302e }
+#gfApp .gf-langopt.is-on { background: #363532 }
+#gfApp .gf-lang-e { color: #85837f }
+#gfApp .gf-lang-none { color: #85837f }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
 #gfApp .cpx-ic, .cpx-modal .cpx-ic { background: #302f2d; color: #c8c5c0 }

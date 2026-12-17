@@ -186,6 +186,8 @@
   // cards (live fix 1215, where a running helper showed its raw model id and effort). A model the list doesn't have gets its id tidied.
   const modelNameOf = (id) => { const m = MODELS.find((x) => x.id === id); return m ? m.name : String(id || '').split(/[-_\s]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); };
   const modelEffortLabel = (id, effort) => modelNameOf(id) + (effort ? ' · ' + (EFFORT_NAME[effort] || String(effort).charAt(0).toUpperCase() + String(effort).slice(1)) : '');
+  // (Dates and times in the page's language, 2026-12-17: [] — the computer's own — in English. public/i18n.js.)
+  const LOC = () => (window.GF_I18N ? window.GF_I18N.locale() : []);
   async function loadSettings() {
     const r = await call('/settings');
     if (r.status === 200 && r.data) {
@@ -199,6 +201,8 @@
       S.planClearPref = !!(r.data.prefs && r.data.prefs.showClearContextOnPlanAccept === true);
       // (Question auto-continue, the reference app's askUserQuestionTimeout: "never" waits for an answer.)
       S.askTimeout = ASK_TIMEOUT_MS[r.data.prefs && r.data.prefs.askTimeout] || 0;
+      // (Language, Settings ▸ General, 2026-12-17: the page's words follow the account's choice; '' is Automatic. public/i18n.js.)
+      if (window.GF_I18N && r.data.prefs) window.GF_I18N.setChoice(typeof r.data.prefs.language === 'string' ? r.data.prefs.language : '');
     }
   }
   // QUESTION AUTO-CONTINUE (the reference app's askUserQuestionTimeout, 2026-11-23): an unanswered question card that Coder waits on
@@ -1119,9 +1123,9 @@
   // are listed under the tasks, as before. All of it from schedulesRoute (src/coder-schedules.mjs).
   const scIn = (ms) => { const s = Math.max(0, Math.round((ms - Date.now()) / 1000)); return s < 60 ? 'in 1 min' : s < 3600 ? 'in ' + Math.round(s / 60) + ' min' : s < 86400 ? 'in ' + Math.round(s / 3600) + ' h' : Math.round(s / 86400) === 1 ? 'in 1 day' : 'in ' + Math.round(s / 86400) + ' days'; };
   const scAt = (ms) => {
-    const d = new Date(ms), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const d = new Date(ms), t = d.toLocaleTimeString(typeof LOC === 'function' ? LOC() : [], { hour: 'numeric', minute: '2-digit' }), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const n = Math.round((day(d) - day(new Date())) / 86400000);
-    return n === 0 ? 'Today ' + t : n === 1 ? 'Tomorrow ' + t : n === -1 ? 'Yesterday ' + t : Math.abs(n) < 7 ? d.toLocaleDateString([], { weekday: 'short' }) + ' ' + t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t;
+    return n === 0 ? 'Today ' + t : n === 1 ? 'Tomorrow ' + t : n === -1 ? 'Yesterday ' + t : Math.abs(n) < 7 ? d.toLocaleDateString(typeof LOC === 'function' ? LOC() : [], { weekday: 'short' }) + ' ' + t : d.toLocaleDateString(typeof LOC === 'function' ? LOC() : [], { month: 'short', day: 'numeric' }) + ' ' + t;
   };
   const scGh = (x) => (x.hooks || []).find((h) => h.source === 'github');
   const scWhen = (x) => { const g = scGh(x); if (x.has_schedule || !(x.hooks || []).length) return x.schedule; return g ? 'GitHub event (no longer runs)' : 'When its web address is called'; };
@@ -1169,7 +1173,7 @@
   const lscAllowedSet = (task, list) => { if (task) LSC_ALLOWED.set(task, (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x)); };
   const lscCacheAll = (list) => { for (const t of Array.isArray(list) ? list : []) if (t && t.name) lscAllowedSet(t.name, t.allowed); };
   const lscEffortOf = (t) => { const e = (t && typeof t.effort === 'string' && t.effort) || (t && t.name ? devGet(SCHED_EFFORT_KEY + t.name) : ''); return EFFORT_NAME[e] ? e : ''; };
-  const lscTime = (hm) => { const [h, m] = String(hm || '09:00').split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  const lscTime = (hm) => { const [h, m] = String(hm || '09:00').split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(typeof LOC === 'function' ? LOC() : [], { hour: 'numeric', minute: '2-digit' }); };
   // A CRON THE PAGE'S OWN CHOICES CAN SAY (live fix 2026-12-15: a task Coder made from a chat showed "Custom: 0 9 * * 1-5 (your
   // local time)" where one made here shows "Weekdays at 9:00 AM"). A cron that is Hourly, Daily, Weekdays or Weekly reads as
   // that choice, in this computer's clock style; anything else stays "Custom: <cron>". -> the schedule it equals, or null.
@@ -1551,7 +1555,7 @@
         '<div class="cd-sc-side"><div class="cd-sc-sec"><h4 class="cd-sc-h4">Instructions</h4><p>' + esc(x.prompt) + '</p></div>' +
         '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Repeats</h4>' + repeats(x).map((t) => '<p>' + esc(t) + '</p>').join('') + '</div>' +
         '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + (x.repo ? ri(ICON.gh, x.repo) : '') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.sliders, modelName(x.model) + ' · ' + (x.effort || 'low') + ' effort') + '</div>' +
-        (x.created_at ? '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Details</h4>' + ri(SIDE_ICON.clock, 'Created ' + (who ? 'by ' + who + ' · ' : '') + new Date(Date.parse(x.created_at)).toLocaleDateString([], { month: 'short', day: 'numeric' })) + '</div>' : '') +
+        (x.created_at ? '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Details</h4>' + ri(SIDE_ICON.clock, 'Created ' + (who ? 'by ' + who + ' · ' : '') + new Date(Date.parse(x.created_at)).toLocaleDateString(typeof LOC === 'function' ? LOC() : [], { month: 'short', day: 'numeric' })) + '</div>' : '') +
         '</div></div></div>';
     };
     const chatRow = (x, i) => '<div class="cd-list-row"><span class="cd-list-ic">' + SIDE_ICON.clock + '</span><span class="cd-list-main"><b>' + esc(String(x.prompt || '').slice(0, 200)) + '</b><span>' + esc(x.when) + ' · ' + (x.next ? 'next ' + esc(whenOf(x.next)) : 'no next run') + '</span><span>' + (x.chat ? '<a href="#" class="cd-list-chat" data-sc-chat="' + esc(x.chat) + '">' + esc(x.chatTitle || 'Open the chat') + '</a>' : '') + '</span></span><button type="button" class="cd-list-btn' + (x.kind === 'wake' ? '' : ' is-del') + '" data-sc-del="' + i + '">' + (x.kind === 'wake' ? 'Stop' : 'Delete') + '</button></div>';
@@ -1915,7 +1919,7 @@
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         '<div class="cd-set-genpart">' +
         // (FILES OUTSIDE YOUR FOLDERS moved to the Permissions page, Special permissions, 2026-12-15.)
-        (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
+        langRowHTML() + (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -1999,6 +2003,8 @@
       setCards(box.querySelector('.cd-set-genpart'));
       if (nst) notifyWire(box, nst, paint);
       $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
+      // (Language, 2026-12-17: saved with the account, then the page switches at once.)
+      if (window.GF_I18N && $('cdSetLang')) window.GF_I18N.picker($('cdSetLang'), async (code) => { await save('language', code); if (!err) await window.GF_I18N.setChoice(code); });
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
@@ -3039,6 +3045,15 @@
       }
       paint();
     };
+  }
+  // LANGUAGE, THE FIRST SECTION OF GENERAL (the owner, 2026-12-17: "the 50 most used languages ... translating the app coder
+  // speaks about and how coder talks both"): the page's words and Coder's default answer language, saved with the account.
+  // The button opens a list to search (public/i18n.js picker); "Automatic" follows this computer's language.
+  function langRowHTML() {
+    if (!window.GF_I18N) return '';
+    return '<div class="cd-set-head" id="cdSetLangHead">Language</div>' +
+      '<div class="cd-set-row cd-set-langrow"><span><b>Language</b><br>The app’s words and the language Coder answers in by default. Coder still answers in another language when you write in one.</span>' +
+      '<span class="gf-langwrap"><button type="button" class="gf-langbtn" id="cdSetLang" aria-label="Language"></button></span></div>';
   }
   // APPEARANCE, A SECTION OF GENERAL (2026-12-13): the theme row, saved on this device.
   function appearRowsHTML() {
@@ -9310,8 +9325,8 @@
   const schedRows = () => {
     const c = S.chatSched && S.project && S.chatSched.chat === S.project.id ? S.chatSched : null, out = [];
     if (c) {
-      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) out.push({ id: 'cron:' + x.id, sched: 'cron', cronId: String(x.id), desc: String(x.prompt || '').slice(0, 120) || 'Scheduled prompt', when: (x.humanSchedule ? String(x.humanSchedule) : '') + (x.nextFireAt ? (x.humanSchedule ? ' · ' : '') + 'next ' + new Date(Number(x.nextFireAt)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') });
-      if (c.wake && c.wake.at) out.push({ id: 'wake', sched: 'wake', desc: String(c.wake.reason || 'Loop wake-up').slice(0, 120), when: 'wakes ' + new Date(Number(c.wake.at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
+      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) out.push({ id: 'cron:' + x.id, sched: 'cron', cronId: String(x.id), desc: String(x.prompt || '').slice(0, 120) || 'Scheduled prompt', when: (x.humanSchedule ? String(x.humanSchedule) : '') + (x.nextFireAt ? (x.humanSchedule ? ' · ' : '') + 'next ' + new Date(Number(x.nextFireAt)).toLocaleTimeString(typeof LOC === 'function' ? LOC() : [], { hour: 'numeric', minute: '2-digit' }) : '') });
+      if (c.wake && c.wake.at) out.push({ id: 'wake', sched: 'wake', desc: String(c.wake.reason || 'Loop wake-up').slice(0, 120), when: 'wakes ' + new Date(Number(c.wake.at)).toLocaleTimeString(typeof LOC === 'function' ? LOC() : [], { hour: 'numeric', minute: '2-digit' }) });
     }
     // (THE PAGES THIS CHAT WATCHES, 2026-12-02; artifacts.md: "Run /tasks to see the artifacts your session is watching" and
     // "Stop the task in /tasks: the reference app stops replying on that artifact until you ask it to resume replies there. Publishing
@@ -12928,7 +12943,7 @@
     return after === null ? 0 : Math.floor(f * Math.min((after - next) / 2, 30 * 60000));
   }
   const lcFire = (c) => c.next + lcJitter(c, c.next);
-  const lcClock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const lcClock = (t) => new Date(t).toLocaleTimeString(typeof LOC === 'function' ? LOC() : [], { hour: 'numeric', minute: '2-digit' });
   const lcWords = (c) => { const p = String(c.cron).split(' '); const rest = p[2] === '*' && p[3] === '*' && p[4] === '*'; if (p[0] === '*' && p[1] === '*' && rest) return 'every minute'; const m = /^\*\/(\d+)$/.exec(p[0]); if (m && p[1] === '*' && rest) return 'every ' + m[1] + ' minutes'; if (/^\d+$/.test(p[0]) && p[1] === '*' && rest) return 'every hour at :' + p[0].padStart(2, '0'); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && rest) return 'every day at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); if (p.slice(0, 4).every((v) => /^\d+$/.test(v)) && p[4] === '*' && Number(p[3]) >= 1 && Number(p[3]) <= 12) return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[3]) - 1] + ' ' + Number(p[2]) + ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); return 'cron “' + c.cron + '”'; };
   // (What every local turn carries: the chat's tasks as they stand, for cron_list, cron_delete and the 50 cap.)
   function lcSched(id) {
@@ -13074,8 +13089,8 @@
   // timer shows only when it fires, "Once · Dec 15, 2:29 PM"; a recurring one what it repeats and its next run, the date added
   // when that is not today. The time is when it really fires: a one-time timer set on :00 or :30 goes up to 90 seconds early.)
   const lcWordsShown = (c) => lcWords(c).replace(/ at (\d{2}):(\d{2})$/, (m, h, mi) => ' at ' + lcClock(new Date(2000, 0, 1, Number(h), Number(mi)).getTime()));
-  const ctAt = (t, now) => { const d = new Date(t), n = new Date(now), date = d.toLocaleDateString([], { month: 'short', day: 'numeric' }); return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? '' : date + ', ') + lcClock(t); };
-  const ctWhen = (words, recurring, fire, now) => !recurring ? (fire ? 'Once · ' + new Date(fire).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + lcClock(fire) : '') : ctUpper(words) + (fire ? (words ? ' · ' : '') + 'next ' + ctAt(fire, now) : '');
+  const ctAt = (t, now) => { const d = new Date(t), n = new Date(now), date = d.toLocaleDateString(typeof LOC === 'function' ? LOC() : [], { month: 'short', day: 'numeric' }); return (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? '' : date + ', ') + lcClock(t); };
+  const ctWhen = (words, recurring, fire, now) => !recurring ? (fire ? 'Once · ' + new Date(fire).toLocaleDateString(typeof LOC === 'function' ? LOC() : [], { month: 'short', day: 'numeric' }) + ', ' + lcClock(fire) : '') : ctUpper(words) + (fire ? (words ? ' · ' : '') + 'next ' + ctAt(fire, now) : '');
   function chatTimerGroups(server, names, now) {
     const byId = new Map();
     const grp = (id, title) => { let g = byId.get(id); if (!g) { g = { id, title: '', rows: [] }; byId.set(id, g); } if (!g.title && title) g.title = String(title); return g; };

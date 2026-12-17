@@ -17,6 +17,7 @@
 import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { saveWorkflowScript } from "./coder-agents.mjs";
 import { gifRecorder } from "./coder-gif.mjs";
+import { languageSetting } from "./coder-languages.mjs";
 import { enterNewScript, markOf, freshBase, worktreeSettingsFrom, shq, WORKTREE_DIR, worktreeDirLinkText, worktreeDirOutsideText } from "./coder-worktree.mjs";
 import { SCRATCH } from "./coder-tools.mjs";
 import { spawnSync } from "node:child_process";
@@ -369,7 +370,8 @@ export function withUserRules(rules, settings) {
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
 // (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff"]);
+// (replyLanguage, 2026-12-17: Settings, General, Language: Coder's default answer language, a code of coder-languages.mjs.)
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "replyLanguage"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -382,7 +384,7 @@ export function withAccount(account, { settings = {}, mine = { personal: "", rul
   const off = typeof settings.disableAllHooks === "boolean" ? settings.disableAllHooks : typeof ah.disableAllHooks === "boolean" ? ah.disableAllHooks : null;
   const hooks = { ...(Object.keys(merged).length ? { hooks: merged } : {}), ...(off === null ? {} : { disableAllHooks: off }) };
   const ap = obj(a.prefs) || {}, out = {};
-  for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60) || (k === "checkinMin" && [5, 10, 30, 60].includes(ap[k])) || (k === "chatSendMax" && Number.isInteger(ap[k]) && ap[k] >= 1 && ap[k] <= 100_000)) out[k] = ap[k];
+  for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60) || (k === "checkinMin" && [5, 10, 30, 60].includes(ap[k])) || (k === "chatSendMax" && Number.isInteger(ap[k]) && ap[k] >= 1 && ap[k] <= 100_000) || (k === "replyLanguage" && languageSetting(ap[k]) !== "")) out[k] = ap[k];
   return { personal, personalRules, hooks, prefs: { ...out, ...(obj(prefs) || {}) } };
 }
 /** A saved environment's other folders added to the turn's extra folders. */

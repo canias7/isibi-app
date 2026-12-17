@@ -9,6 +9,47 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Language picker, 50 languages (on the branch helper-lang-1217, not live yet)
+
+- **What you asked:** "add like the 50 most used languages for now, translating the app coder speaks about and how coder
+  talks both, that doesnt mean it cant speak other languages, but that is gonna set the default in it".
+- **Where:** Settings, General, the first row: **Language**. A button opens a list you can search; each language is in
+  its own name with the English name in grey (日本語 · Japanese). **Automatic** is first and is the default: it follows the
+  computer's (or browser's) language when that is one of the 50, otherwise English. The choice is saved with your account,
+  so the desktop app, the phone and the browser all use it.
+- **What it changes, both at once:**
+  - **The app's words.** Sidebar, the chat screen (message box, buttons, model and effort menu, mode menu, cards like
+    Allow / Deny / Approve plan, "Just now", "5m ago"), the welcome screen, sign-in, Settings' headings and short rows,
+    the Permissions page's sections and groups, Plugins, Memory and Pages headings. Dates and times follow the language too.
+    Arabic, Urdu, Persian and Hebrew turn the whole page right to left (sidebar on the right).
+  - **The language Coder answers in by default.** One line is added to Coder's instructions: answer in that language by
+    default, but if you write in another language or ask for one, answer in that one; code, commands, file names and
+    quoted output stay as they are. English adds nothing. A repository's own language setting still wins.
+- **Never translated:** your messages and Coder's answers, chat names, code, and the names Go Farther, Coder, Grok, GitHub,
+  Git, Bash and PowerShell.
+- **The 50:** English, Chinese (Simplified), Chinese (Traditional), Hindi, Spanish, French, Arabic, Bengali, Portuguese
+  (Brazil), Portuguese (Portugal), Russian, Urdu, Indonesian, German, Japanese, Swahili, Marathi, Telugu, Turkish, Tamil,
+  Vietnamese, Korean, Italian, Thai, Gujarati, Persian, Polish, Ukrainian, Kannada, Malayalam, Punjabi, Filipino (Tagalog),
+  Hausa, Burmese, Romanian, Dutch, Greek, Czech, Hungarian, Swedish, Hebrew, Malay, Amharic, Yoruba, Nepali, Sinhala,
+  Khmer, Danish, Finnish, Norwegian.
+- **How much is translated:** 312 of the app's everyday words and short sentences, in all 49 languages (written in this change, not by a
+  paid AI call). That is every button, menu, heading and label on the main screens, and about 40% of all
+  the text on those screens counted line by line.
+- **Still English for now:** the long explanation under many Settings rows, the long description of each tool on the
+  Permissions page, some sentences with bold words or code inside them, the dictation language list, Coder's own step
+  lines in a chat ("Read 3 files", and so on), the guide at /docs, and the desktop app's own menus (File, Edit, ...). These
+  can follow in a second round. In right-to-left languages, an English sentence that is not translated yet shows its full
+  stop on the left.
+- **For you to decide:** (1) whether Automatic should also set Coder's reply language from the computer's language (it
+  does now: a Spanish computer with Automatic gets Spanish answers), or only when a language is picked by hand; (2) whether
+  "Norwegian" should be Bokmål only (it is now) and Portuguese two entries (Brazil and Portugal, as now); (3) a native
+  speaker's look at the translations before release, at least for the biggest ones.
+- **Tests:** `coder/test/lang-1217.test.mjs` (all 50 files valid with the same placeholders and product names; the setting
+  saves and loads; the fallback to English; Arabic turns the page right to left; the language line in Coder's
+  instructions for Spanish, none for English; the picker searches and saves, in the browser).
+- **Screenshots:** the Language row and its list in Settings, the chat in Spanish, Japanese and Arabic, Permissions in
+  German.
+
 ## 2026-12-17: Permissions moved to the sidebar, sorted by subject, each group folded
 
 - **What you asked:** take Permissions out of Settings and put it in the chat's left sidebar under a "More" menu; put each

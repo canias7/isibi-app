@@ -95,6 +95,31 @@ What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
 The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
 `HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
 
+### Language (2026-12-17)
+
+General's first row is **Language**: a searchable list of 50 languages, each in its own name with its English name in
+grey, and **Automatic** first (the default: the computer's or browser's language when it is one of the 50, else English).
+The choice is the account setting `language` (`prefsOf`/`prefsChange` in `src/coder-routes.mjs`: one of the 50 codes,
+or "" for Automatic), so the desktop app, the phone and the browser agree. It does two things:
+
+- **The page's words.** `public/i18n.js` (loaded in `<head>`, after `theme-boot.js`) holds the list and a small
+  translator: `public/i18n/<code>.json` maps the page's English texts to that language's, and once a language other than
+  English is on, every text node and `placeholder`/`title`/`aria-label` the page shows is looked up as it appears (a
+  `MutationObserver`). A key with `{n}` or `{name}` matches texts with a number or name in it. Anything a file lacks stays
+  English; the chat's own words, chat names, code and what is typed are never touched (`SKIP`). `GF_I18N.t(text, vars)`
+  gives a translated string directly. Dates and times the page writes use `GF_I18N.locale()`. Arabic, Urdu, Persian and
+  Hebrew set `<html dir="rtl">`; `coder.css` has the few right-to-left rules (`[dir="rtl"]`). The choice and the current
+  file are also kept in the browser (`gf-lang`, `gf-lang-table`) so the next start shows the language at once; bump
+  `VERSION` in `i18n.js` when the files change. The guide at /docs and the desktop app's menus stay English for now.
+- **Coder's default reply language.** `machinePrefs` and the local-setup route send it to the desktop runner as
+  `replyLanguage` (Automatic uses the browser's `Accept-Language`; English sends nothing); `coder-local.mjs` and
+  `server.mjs` (`prefsIn`) pass it on, and `languageNote` in `container/coder-languages.mjs` adds one line to Coder's
+  instructions: answer in that language by default, but in another one when the person writes in it or asks for it, and
+  keep code, commands, file names and quoted output as they are. A repository's own `language` setting
+  (`.coder/settings.json`) still wins.
+
+The 50 lists in `container/coder-languages.mjs` and `public/i18n.js` must stay the same. Tests: `test/lang-1217.test.mjs`.
+
 ## How it works
 
 Now (local only, since 2026-12-03):
@@ -1171,6 +1196,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `chatSendMax`: "Messages a chat can send to other chats before waiting for you" (Settings, General, Helpers, the owner 2026-12-14): the loop brake for messages between chats, default 100 (it was a fixed 20), a whole number from 1 to 100,000. Sent to the machine only when not 100 (local-setup's `account.prefs`, coder-local.mjs ACCOUNT_PREFS, server.mjs prefsIn); the refusal text is unchanged. Tests: `test/chatmsg2-1214.test.mjs`.
 - `netReads`: Reading from network drives (Settings, 2026-12-09): `ask` (default) shows the outside card before a read, grep or glob on a network path (\\server\share, //server/share, /net/...), as the reference app asks; `allow` reads them with no card.
 - `mcpOutputTokens`: the largest connector answer, in tokens (Settings; the reference app's MAX_MCP_OUTPUT_TOKENS, default 25000, 1,000 to 1,000,000): a longer answer from a connector tool is cut to that.
+- `language`: Language (Settings ▸ General, 2026-12-17): one of the 50 language codes in `container/coder-languages.mjs`, or empty for Automatic (the computer's language if it is one of the 50, else English). It sets the page's words (`public/i18n.js`) and the language Coder answers in by default (`replyLanguage`, a line in the agent's instructions; none for English).
 Each message takes them to the machine (`machinePrefs`, then `prefsIn` and
 `usePrefs` in `container/server.mjs`), and the Worker keeps a chat's machine awake
 as long as its background limit allows (`watchBackground`'s `maxMs`). Tests: `test/settings.test.mjs`.
