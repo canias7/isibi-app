@@ -23,8 +23,20 @@ under "Built".
   5. The same key that starts it (double Shift) stops it; Esc twice too.
   6. A live video feed of the screen instead of screenshots: later, when a model takes video. For now, small fast
      screenshots plus the accessibility list.
-- Still to decide: turning it on (a switch, plus Accessibility and Screen Recording on a Mac), per-app approval and
-  levels, the denied-apps list, the glowing border while it works, one chat at a time.
+- **What it adds** (explained to the owner): today Coder works behind the screen (files, commands, opening an app by
+  command, its own Browser pane, connectors). Computer control lets it work on the screen: see any app, move the mouse,
+  click, type, use shortcuts, drag and scroll inside real apps.
+- **Turning it on (owner, 2026-12-17: "lets do it like that, with how our permission work"):** no separate switch. A
+  "Computer control" row on the Permissions page, with its own Manual and Auto choice like every row: Never (the default,
+  off), Ask (the first time Coder needs an app, a card: Allow for this chat / Deny), Always allow. Whatever the row says:
+  risky apps (terminals, Finder / File Explorer, System Settings, password managers) still ask; denied apps are never
+  touched; the Skydive rules stay on. On a Mac the first Ask or Always allow asks for Accessibility and Screen Recording.
+  A difference from Claude Code, which always asks per app.
+- **Video:** needs a model that takes a live video stream (OpenAI's own for Skydive; Google's Gemini Live may; Grok, as far
+  as known, does not). With the per-model picker, such a model gets the video feed; Grok uses fast screenshots plus the
+  button list. The tools stay the same.
+- Still to decide: app levels (view / click / full), the denied-apps list, the glowing border while it works, one chat at
+  a time.
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
 
