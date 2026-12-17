@@ -1,0 +1,247 @@
+// COMPUTER CONTROL ON A REAL WINDOWS MACHINE (2026-12-17). Run by the Windows test button (.github/workflows/test-windows.yml,
+// job "computer"). Not part of `npm test`: it moves the real mouse and types on the real screen.
+//
+// It drives the real computer-win.ps1 through the app's own code, the way main.js does: computer-native.js's makeNative
+// (one PowerShell kept running, a line of JSON in and out per step, Electron's screen converting points and pixels), and the
+// screen feed (computer-feed.js) fed by computer-shot.js's capture and probe on Electron's desktopCapturer. Steps, on Notepad:
+// open it, list its elements, click into it, type, ctrl+a, scroll, drag, frames before and after typing, read the text back
+// (UI Automation, in a separate PowerShell that is only the checker), close it. The DPI and scale factor are logged.
+//
+//   node test/win-computer-live.mjs            (from coder/desktop, after npm ci: starts Electron on this same file)
+// Out: WINCC_OUT (default ./wincc-out): frame-before.jpg, frame-after.jpg, frame-scroll.jpg, log.txt, results.json.
+// Exit code 0 only when every check passed. No AI call, no network.
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from "node:fs";
+import { spawn, execFile } from "node:child_process";
+
+const require = createRequire(import.meta.url);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DESK = resolve(HERE, "..");
+const OUT = resolve(process.env.WINCC_OUT || join(process.cwd(), "wincc-out"));
+
+// ── Under plain Node: start Electron on this file, then print its log and pass on its result. ──
+if (!process.versions.electron) {
+  mkdirSync(OUT, { recursive: true });
+  const electron = require("electron"); // the path of the Electron that npm ci installed
+  const env = { ...process.env, WINCC_OUT: OUT };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const c = spawn(electron, [fileURLToPath(import.meta.url)], { cwd: DESK, env, stdio: "inherit", windowsHide: false });
+  const killer = setTimeout(() => { console.log("TIMEOUT: Electron ran over 6 minutes"); try { c.kill(); } catch { /* gone */ } }, 360_000);
+  c.on("exit", (code) => {
+    clearTimeout(killer);
+    const log = join(OUT, "log.txt");
+    if (existsSync(log)) { console.log("──── log.txt ────"); console.log(readFileSync(log, "utf8")); }
+    let res = null; try { res = JSON.parse(readFileSync(join(OUT, "results.json"), "utf8")); } catch { /* none */ }
+    if (!res) { console.log("No results.json: Electron exited with " + code + " before finishing."); process.exit(1); }
+    const failed = res.checks.filter((c) => !c.ok);
+    console.log("\n" + res.checks.length + " checks, " + failed.length + " failed" + (failed.length ? ": " + failed.map((f) => f.name).join(", ") : ""));
+    process.exit(failed.length ? 1 : 0);
+  });
+} else {
+  runInElectron();
+}
+
+function runInElectron() {
+  const { app, screen, desktopCapturer } = require("electron");
+  const { makeNative } = require("../computer-native.js");
+  const { makeCapture, makeProbe } = require("../computer-shot.js");
+  const F = require("../computer-feed.js");
+  const C = require("../computer.js");
+
+  mkdirSync(OUT, { recursive: true });
+  const LOG = join(OUT, "log.txt");
+  writeFileSync(LOG, "");
+  const checks = [];
+  const log = (...a) => { const s = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "); appendFileSync(LOG, s + "\n"); try { process.stdout.write(s + "\n"); } catch { /* no console */ } };
+  const check = (name, ok, detail = "") => { checks.push({ name, ok: !!ok, detail }); log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : "")); return !!ok; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const save = () => writeFileSync(join(OUT, "results.json"), JSON.stringify({ checks }, null, 2));
+
+  // The checker (not the app's code): UI Automation on Notepad's window, in its own PowerShell, to read the text back.
+  function uia(pid) {
+    const ps = `
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$A=[System.Windows.Automation.AutomationElement]
+$c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${Number(pid) | 0})
+$w=$A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $c)
+if (-not $w) { @{ error='no window for pid' } | ConvertTo-Json -Compress; exit }
+$ed=$null
+foreach ($t in @([System.Windows.Automation.ControlType]::Edit,[System.Windows.Automation.ControlType]::Document)) {
+  $ed=$w.FindFirst([System.Windows.Automation.TreeScope]::Descendants,(New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty,$t)))
+  if ($ed) { break }
+}
+if (-not $ed) { @{ error='no edit area' } | ConvertTo-Json -Compress; exit }
+$out=@{ control=$ed.Current.ControlType.ProgrammaticName; cls=$ed.Current.ClassName }
+$o=$null
+if ($ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$o)) { $out.value=$o.Current.Value }
+$tp=$null
+if ($ed.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern,[ref]$tp)) {
+  $out.text=$tp.DocumentRange.GetText(-1)
+  $sel=$tp.GetSelection(); $out.selection=(@($sel) | ForEach-Object { $_.GetText(-1) }) -join ''
+}
+$out | ConvertTo-Json -Compress`;
+    const exe = join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const enc = Buffer.from(ps, "utf16le").toString("base64");
+    return new Promise((ok) => execFile(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc], { timeout: 30_000, windowsHide: true }, (err, stdout, stderr) => {
+      const line = String(stdout || "").trim().split(/\r?\n/).pop();
+      try { ok(JSON.parse(line)); } catch { ok({ error: String((err && err.message) || stderr || stdout || "no answer").slice(0, 300) }); }
+    }));
+  }
+
+  app.disableHardwareAcceleration();
+  app.on("window-all-closed", () => { /* there are none; keep running */ });
+  app.whenReady().then(async () => {
+    let native = null, notepadPid = 0;
+    const timer = setTimeout(() => { check("finished within 5 minutes", false); save(); app.exit(1); }, 300_000);
+    try {
+      // ── The screen, its DPI and scale, the way main.js sees it ──
+      const d = screen.getPrimaryDisplay();
+      const physW = Math.round(d.bounds.width * d.scaleFactor), physH = Math.round(d.bounds.height * d.scaleFactor);
+      log("display", { id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor, dpi: Math.round(96 * d.scaleFactor), physical: physW + "x" + physH, all: screen.getAllDisplays().length });
+      const want = C.shotSize(d.bounds.width, d.bounds.height);
+      log("frame size the app aims for on this screen (computer.js shotSize):", want, "cap:", C.SHOT_MAX_W + "x" + C.SHOT_MAX_H);
+      const dip = { x: Math.round(d.bounds.x + d.bounds.width / 2), y: Math.round(d.bounds.y + d.bounds.height / 2) };
+      const phys = typeof screen.dipToScreenPoint === "function" ? screen.dipToScreenPoint(dip) : dip;
+      log("scaling: screen point", dip, "→ physical pixel", phys, "(identity at 100%)");
+      check("DPI scaling converts points to pixels by the scale factor", Math.abs(phys.x - dip.x * d.scaleFactor) <= 2 && Math.abs(phys.y - dip.y * d.scaleFactor) <= 2, "scale " + d.scaleFactor);
+
+      // ── The app's own wiring (main.js comp()) ──
+      native = makeNative({ platform: process.platform, dir: DESK, toPhys: (p) => (typeof screen.dipToScreenPoint === "function" ? screen.dipToScreenPoint(p) : p), fromPhysRect: (r) => (typeof screen.screenToDipRect === "function" ? screen.screenToDipRect(null, r) : r) });
+      check("the helper is supported on this system", native.supported === true, process.platform);
+      const capture = makeCapture({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id, bounds: x.bounds }; }, compose: () => Promise.reject(new Error("no masks in this test")) });
+      const probe = makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id }; } });
+      const probes = [];
+      const feed = F.makeFeed({ probe: async () => { const p = await probe(); if (p) probes.push(p); return p; }, frame: ({ grid }) => capture({ mask: [], grid }) });
+      const jpg = (name, f) => { writeFileSync(join(OUT, name), Buffer.from(f.data, "base64")); log("saved", name, f.width + "x" + f.height); };
+      const diffLast = () => (probes.length >= 2 ? F.probeDiff(probes[probes.length - 2], probes[probes.length - 1]) : NaN);
+
+      // ── Is there a desktop at all? ──
+      const front0 = await native.frontApp().catch((e) => ({ error: e.message }));
+      log("front app at start", front0);
+      check("the PowerShell helper answers (frontApp)", front0 && !front0.error, JSON.stringify(front0));
+      const before = await feed.view("test", { force: true }).catch((e) => ({ error: e.message }));
+      if (!check("a frame can be captured from the screen", before && before.frame, before && before.error)) throw new Error("no screen capture: the runner has no interactive desktop the app can see");
+
+      // ── open_app ──
+      const openR = await native.openApp("notepad").then(() => true, (e) => e.message);
+      check("open_app notepad", openR === true, String(openR));
+      let np = null;
+      for (let i = 0; i < 40 && !np; i++) {
+        await sleep(250);
+        const ws = await native.windows().catch(() => []);
+        np = ws.find((w) => /notepad/i.test(String(w.process || "")) && w.width > 50);
+      }
+      if (!check("Notepad's window appears in the windows list", !!np, JSON.stringify(np))) throw new Error("Notepad never showed a window");
+      notepadPid = np.pid;
+      log("notepad window (points)", np);
+      const inside = (r) => r.x >= d.bounds.x - 50 && r.y >= d.bounds.y - 50 && r.x + r.width <= d.bounds.x + d.bounds.width + 50 && r.y + r.height <= d.bounds.y + d.bounds.height + 50;
+      check("Notepad's window is on the screen (points)", inside(np), JSON.stringify(np));
+      const front1 = await native.frontApp().catch((e) => ({ error: e.message }));
+      log("front app after open_app", front1, "(Windows may keep the focus elsewhere when the opener is a hidden process)");
+
+      // ── Click into it so it is in front, then list its elements ──
+      const cx = Math.round(np.x + np.width / 2), cy = Math.round(np.y + np.height / 2);
+      await native.click(cx, cy);
+      await sleep(500);
+      const front2 = await native.frontApp().catch((e) => ({ error: e.message }));
+      check("after a click on it, Notepad is the app in front", /notepad/i.test(String(front2.process || front2.name || "")), JSON.stringify(front2));
+      const at = await native.appAt(cx, cy).catch((e) => ({ error: e.message }));
+      check("appAt the click point is Notepad", /notepad/i.test(String(at.process || at.name || "")), JSON.stringify(at));
+
+      const els = await native.elements().catch((e) => ({ error: e.message, elements: [] }));
+      log("elements: app", els.app, "count", (els.elements || []).length);
+      for (const e of (els.elements || []).slice(0, 60)) log("  ", e.role, JSON.stringify(e.name), e.x, e.y, e.width, e.height);
+      const edit = (els.elements || []).filter((e) => e.role === "text field" || e.role === "document").sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      const menus = (els.elements || []).filter((e) => e.role === "menu item");
+      check("the edit area is in the list", !!edit, JSON.stringify(edit));
+      check("the menu is in the list (menu items such as File, Edit)", menus.length >= 2 && menus.some((m) => /file/i.test(m.name)), menus.map((m) => m.name).join(", "));
+      const within = (e) => e && e.x >= np.x - 2 && e.y >= np.y - 2 && e.x + e.width <= np.x + np.width + 2 && e.y + e.height <= np.y + np.height + 2;
+      check("the edit area's coordinates sit inside Notepad's window", within(edit) && edit.width > 100 && edit.height > 50, JSON.stringify(edit) + " in " + JSON.stringify(np));
+      check("the menu items sit inside Notepad's window, above the edit area", menus.length > 0 && menus.every(within) && (!edit || menus.some((m) => m.y < edit.y)), JSON.stringify(menus.slice(0, 3)));
+
+      // ── Click into the edit area, frame before, type, frame after ──
+      const ex = edit ? Math.round(edit.x + 40) : cx, ey = edit ? Math.round(edit.y + 20) : cy;
+      await native.click(ex, ey);
+      await sleep(400);
+      const b2 = await feed.view("test", { force: true });
+      jpg("frame-before.jpg", b2.frame);
+      check("frame size matches the app's target for this screen (about 1372x887 at most)", b2.frame.width === want.width && b2.frame.height === want.height && b2.frame.width <= C.SHOT_MAX_W && b2.frame.height <= C.SHOT_MAX_H, b2.frame.width + "x" + b2.frame.height + " vs " + want.width + "x" + want.height);
+      if (d.bounds.width < C.SHOT_MAX_W) log("NOTE: this screen is " + d.bounds.width + "x" + d.bounds.height + " points, smaller than 1372x887, so the frame is not shrunk (the app never enlarges).");
+      const seqBefore = feed.seq();
+      await feed.tick(); // a quiet look: the caret blinking must not count as a change
+      log("probe difference with nothing typed (caret only):", diffLast().toFixed(3), "threshold", F.CHANGE_MIN);
+      const quiet = feed.seq() === seqBefore;
+
+      await native.type("hello from Coder");
+      await sleep(500);
+      const af = await feed.view("test");
+      log("probe difference after typing:", diffLast().toFixed(3), "threshold", F.CHANGE_MIN, "seq", seqBefore, "→", feed.seq());
+      check("a quiet screen is not a change", quiet, "seq " + seqBefore + " → " + feed.seq());
+      check("the feed detects the change after typing (a new frame, not 'same')", !af.same && af.frame, af.same ? "feed said same (diff " + diffLast().toFixed(3) + " < " + F.CHANGE_MIN + ")" : "seq " + af.seq);
+      const after = af.frame || (await feed.view("test", { force: true })).frame;
+      jpg("frame-after.jpg", after);
+
+      // ── Read it back (UI Automation, the checker) ──
+      let r = await uia(notepadPid);
+      log("read back", r);
+      const textOf = (x) => String(x.value != null ? x.value : x.text || "");
+      check("typing reached Notepad: the text reads back 'hello from Coder'", textOf(r).includes("hello from Coder"), JSON.stringify(textOf(r)));
+
+      // ── A key combo: ctrl+a selects it all ──
+      await native.key(["ctrl"], "a");
+      await sleep(300);
+      r = await uia(notepadPid);
+      check("ctrl+a selected the whole text", r.selection != null ? String(r.selection).includes("hello from Coder") : false, "selection " + JSON.stringify(r.selection));
+
+      // ── Scroll: enough lines to scroll, back to the top, then the wheel; the feed must see it move ──
+      await native.key([], "end");
+      await native.type("\n" + Array.from({ length: 80 }, (_, i) => "line " + (i + 1)).join("\n"));
+      await native.key(["ctrl"], "home");
+      await sleep(400);
+      await feed.view("test", { force: true });
+      const sTop = feed.seq();
+      const sc = await native.scroll(ex + 100, ey + 100, 0, 10).then(() => true, (e) => e.message);
+      await sleep(500);
+      const sv = await feed.view("test");
+      log("probe difference after scrolling:", diffLast().toFixed(3));
+      check("scroll ran", sc === true, String(sc));
+      check("the feed sees the scroll (the view moved)", !sv.same, "seq " + sTop + " → " + feed.seq());
+      if (sv.frame) jpg("frame-scroll.jpg", sv.frame);
+
+      // ── Drag: back to the top, drag across the first line to select part of it ──
+      await native.key(["ctrl"], "home");
+      await sleep(300);
+      const ed2 = (await native.elements().catch(() => ({ elements: [] }))).elements.filter((e) => e.role === "text field" || e.role === "document").sort((a, b) => b.width * b.height - a.width * a.height)[0] || edit;
+      const lx = Math.round(ed2.x + 6), ly = Math.round(ed2.y + 10);
+      const dr = await native.drag(lx, ly, lx + 90, ly).then(() => true, (e) => e.message);
+      await sleep(300);
+      r = await uia(notepadPid);
+      check("drag ran", dr === true, String(dr));
+      check("the drag selected part of the first line", r.selection != null && String(r.selection).length > 0 && "hello from Coder".startsWith(String(r.selection).trim().slice(0, 3)), "selection " + JSON.stringify(r.selection));
+
+      // ── Close Notepad: alt+f4, then "Don't save" ──
+      await native.key(["alt"], "f4");
+      await sleep(800);
+      const dlg = await native.elements().catch(() => ({ elements: [] }));
+      const dont = (dlg.elements || []).find((e) => e.role === "button" && /don.?t save/i.test(e.name));
+      log("after alt+f4: front", dlg.app, "buttons", (dlg.elements || []).filter((e) => e.role === "button").map((e) => e.name));
+      if (dont) await native.click(Math.round(dont.x + dont.width / 2), Math.round(dont.y + dont.height / 2));
+      else await native.key([], "n");
+      let gone = false;
+      for (let i = 0; i < 20 && !gone; i++) { await sleep(250); const ws = await native.windows().catch(() => []); gone = !ws.some((w) => w.pid === notepadPid); }
+      check("Notepad closed (alt+f4, Don't save)", gone, dont ? "clicked Don't save" : "pressed n");
+      if (gone) notepadPid = 0;
+    } catch (e) {
+      check("ran to the end", false, String((e && e.stack) || e));
+    } finally {
+      clearTimeout(timer);
+      if (notepadPid) { try { process.kill(notepadPid); log("killed Notepad", notepadPid); } catch { /* gone */ } }
+      try { if (native) native.stop(); } catch { /* gone */ }
+      save();
+      app.exit(checks.every((c) => c.ok) ? 0 : 1);
+    }
+  });
+}

@@ -11,7 +11,8 @@
 #   ps51       Git Bash and PowerShell 7 hidden: Windows PowerShell 5.1 alone
 # In each: echo, a pipeline, a file written and read back, a file named in another alphabet, a failing command's exit
 # code, the folder carrying over, a background command stopped, Coder's file tools, the project's and your own settings.
-# Then the desktop app's own unit tests, on Windows.
+# Then the desktop app's own unit tests, on Windows. And computer control (2026-12-17) on a real screen: Notepad driven
+# through the real computer-win.ps1 (coder/desktop/test/win-computer-live.mjs), its frames and log kept as an artifact.
 name: Test on Windows
 
 on:
@@ -21,6 +22,12 @@ on:
         description: "The branch to test"
         required: true
         default: "main"
+      only:
+        description: "Which tests: all, or only computer control"
+        required: false
+        default: "all"
+        type: choice
+        options: [all, computer]
 
 permissions:
   contents: read
@@ -28,6 +35,7 @@ permissions:
 jobs:
   shells:
     name: "Commands on Windows (${{ matrix.setup }})"
+    if: ${{ inputs.only != 'computer' }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -81,6 +89,7 @@ jobs:
 
   desktop:
     name: "The desktop app's unit tests on Windows"
+    if: ${{ inputs.only != 'computer' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -103,3 +112,56 @@ jobs:
           exit 0
       - name: Unit tests
         run: npm test
+
+  # COMPUTER CONTROL ON A REAL WINDOWS SCREEN (2026-12-17). The real computer-win.ps1, driven by the app's own code the way
+  # main.js drives it (computer-native.js, computer-shot.js, computer-feed.js, inside Electron): Notepad opened, its elements
+  # listed, clicks, typing, ctrl+a, scroll, drag, frames before and after typing, the text read back, Notepad closed. The
+  # frames and the log are kept as the run's artifact "computer-control-windows".
+  computer:
+    name: "Computer control on a real Windows screen"
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      # (Whether this machine has a desktop a program can see and type into: session 0 has none.)
+      - name: Is there a desktop?
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          $p = Get-Process -Id $PID
+          Write-Output "session: $($p.SessionId) | interactive: $([Environment]::UserInteractive) | user: $env:USERNAME"
+          Write-Output "explorer running: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
+          foreach ($s in [System.Windows.Forms.Screen]::AllScreens) { Write-Output "screen: $($s.DeviceName) $($s.Bounds.Width)x$($s.Bounds.Height) primary=$($s.Primary)" }
+          $dpi = (Get-ItemProperty 'HKCU:\Control Panel\Desktop' -Name LogPixels -ErrorAction SilentlyContinue).LogPixels
+          Write-Output "LogPixels (HKCU): $(if ($dpi) { $dpi } else { 'not set (96, 100%)' })"
+          if ($p.SessionId -eq 0) { Write-Output "::warning::This runner's steps run in session 0: no interactive desktop." }
+          exit 0
+      # (A larger screen, so the frame is shrunk to the app's 1372-wide size; the runner may not allow it.)
+      - name: Try a larger screen
+        continue-on-error: true
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1200 -Force -ErrorAction Stop; Write-Output "set 1920x1200" } catch { Write-Output "Set-DisplayResolution: $($_.Exception.Message)" }
+          Add-Type -AssemblyName System.Windows.Forms
+          foreach ($s in [System.Windows.Forms.Screen]::AllScreens) { Write-Output "screen now: $($s.Bounds.Width)x$($s.Bounds.Height)" }
+          exit 0
+      - name: Computer control on Notepad
+        env:
+          WINCC_OUT: ${{ runner.temp }}/wincc
+        run: node test/win-computer-live.mjs
+      - name: Keep the frames and the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: computer-control-windows
+          path: ${{ runner.temp }}/wincc
+          if-no-files-found: warn
