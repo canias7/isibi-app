@@ -90,4 +90,14 @@ test("VL6 the page: the voice's tools done as the phone's commands are; settings
   const send = js.slice(js.indexOf("if (op === 'send') {"), js.indexOf("if (op === 'send') {") + 700);
   assert.ok(send.includes("localSend(text)") && send.includes("ltBgTurn(id, { text })"));
   assert.doesNotMatch(send, /typed: true/);
+  // An approval by voice (owner, 2026-12-17): Yes is the card's one-time allow, No a plain No, anything else a No with the
+  // person's words, as the chat card's "No, and tell Coder what to do differently" sends them. Never "always".
+  const ans = js.slice(js.indexOf("if (op === 'answer') {"), js.indexOf("if (op === 'plan')"));
+  assert.match(ans, /ch === 'allow_once' \? 'yes' : 'no'/);
+  assert.match(ans, /ch === 'deny_with_instruction' \? String\(a\.instruction/);
+  assert.doesNotMatch(ans, /'always'/);
+  const va = js.slice(js.indexOf("async function vmAnswer("), js.indexOf("async function vmDo("));
+  assert.match(va, /S\.permNotes = \{ \.\.\.\(S\.permNotes \|\| \{\}\), \[c\.pid\]: comment \|\| '' \}; await answerPerm\(c\.pid, choice\)/);
+  assert.match(va, /x !== 'no' && x !== 'claudeDir'/);
+  assert.doesNotMatch(js.slice(js.indexOf("function vmWatch("), js.indexOf("async function vmFolder(")), /kind: 'cards'/);
 });

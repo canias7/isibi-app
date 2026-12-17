@@ -1,4 +1,4 @@
-// VOICE MODE'S OVERLAY (owner, 2026-12-17): the wave, its controls and the chats' cards, the microphone, and the line to the
+// VOICE MODE'S OVERLAY (owner, 2026-12-17): the wave, its controls, the microphone, and the line to the
 // voice model (xAI's Grok Voice, speech to speech, over a WebSocket with a token that works for one connection only).
 // The rules with no screen are in voice-logic.js; the app's side in voice.js and main.js.
 //   - The line is connected only while someone talks (VoiceLogic.makeLine): the person starts talking, it connects and sends
@@ -6,7 +6,7 @@
 //     gets a short summary of the talk so far. "Always connected" keeps it up while the bubble is open.
 //   - Mute: the microphone sends nothing and the wave goes flat; nothing connects for talking, but the AI can still speak.
 //   - Reports: a chat that finished or failed is said with one short spoken line (text to speech); a chat that needs the
-//     person connects the line so they can answer by voice; its card shows above the wave too.
+//     person connects the line so they can answer by voice.
 //   - Transcript (owner-approved, 2026-12-17): a pill at the end of the right side, off by default. Open, the darkness rises
 //     higher, the talk floats on it above the wave (no box) and the wave turns white. The talk is kept on this computer.
 (function () {
@@ -25,7 +25,7 @@
   const S = {
     open: false, settings: { voice: "eve", voiceModel: "grok-voice-latest", speed: 1, volume: 80, alwaysConnected: false },
     pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"] }], model: "grok-4.7", effort: "medium", mode: "manual" },
-    tools: [], muted: false, menu: "", cards: [], note: "", history: [], reports: [], transcript: false,
+    tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false,
     level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false,
   };
 
@@ -80,17 +80,9 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history).catch(() => {}); }, 800);
   }
-  function drawCards() {
-    $("cards").innerHTML = S.cards.slice(-3).map((c) => {
-      const plan = c.kind === "plan";
-      const btns = plan
-        ? '<button type="button" data-card="' + esc(c.chat + "|" + c.pid + "|reject") + '">Reject</button><button type="button" class="yes" data-card="' + esc(c.chat + "|" + c.pid + "|accept") + '">Accept plan</button>'
-        : '<button type="button" data-card="' + esc(c.chat + "|" + c.pid + "|deny") + '">Deny</button><button type="button" data-card="' + esc(c.chat + "|" + c.pid + "|always") + '">Always allow</button><button type="button" class="yes" data-card="' + esc(c.chat + "|" + c.pid + "|allow") + '">Allow</button>';
-      return '<div class="card" role="alertdialog" aria-label="' + esc(c.title || "A chat") + ' asks"><div class="from">' + esc(c.title || "A chat") + (plan ? " · plan ready" : " · wants to " + esc(c.tool || "go on")) + "</div>" +
-        (c.what ? '<div class="what">' + esc(String(c.what).slice(0, 300)) + "</div>" : "") +
-        '<div class="btns"><span class="say">or say it</span>' + btns + "</div></div>";
-    }).join("");
-  }
+  // NO CARDS ON SCREEN (owner, 2026-12-17: "in voice mode is voice, no need to show cards"): a chat's approval is asked out
+  // loud, in the voice's own short words, and answered by voice: yes (once), no, or no with what to do instead. The chat's
+  // own card stays in the app and is answered there too.
   // The wave: 64 bars, moved by the voice being heard (the person's) or played (the AI's), breathing slowly when idle.
   const bars = [];
   function makeWave() { const w = $("wave"); w.innerHTML = ""; for (let i = 0; i < L.BARS; i++) { const b = document.createElement("i"); b.style.opacity = L.barOpacity(i); w.appendChild(b); bars.push(b); } }
@@ -188,7 +180,7 @@
       W.send(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context ? "" : L.summarize(S.history), reports: news.map((r) => r.text) }));
       W.ready = true;
       for (const c of A.pre.take()) W.send({ type: "input_audio_buffer.append", audio: c });
-      if (news.length && !A.vad.talking()) W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly: " + news.map((r) => r.text).join(" ") } });
+      if (news.length && !A.vad.talking()) W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly, in your own words (no commands, paths or long text read out; a chat waiting for approval: say what it wants in a few words and ask if that's OK): " + news.map((r) => r.text).join(" ") } });
       say("");
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } onEvent(m); };
@@ -226,7 +218,7 @@
   // ── REPORTS ──
   async function report(r) {
     if (!r || !r.text) return;
-    if (W.ready) { W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly: " + r.text } }); return; }
+    if (W.ready) { W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly, in your own words (no commands, paths or long text read out; a chat waiting for approval: say what it wants in a few words and ask if that's OK): " + r.text } }); return; }
     if (r.kind === "needs") { S.reports.push(r); return; } // (the line connects for it: the person can answer by voice)
     // (A finished or failed chat: one short spoken line, cheaper than connecting.)
     remember("ai", r.text);
@@ -241,7 +233,8 @@
     const over = !!(e.target && e.target.closest && e.target.closest("[data-hit], .pop"));
     if (over !== hit) { hit = over; if (app) app.interactive(over); }
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (S.menu) { S.menu = ""; drawControls(); } else if (app) app.close(); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { if (S.menu) { S.menu = ""; drawControls(); } else if (app) app.close(); } });
   const saveSettings = (patch) => {
     S.settings = { ...S.settings, ...patch };
     if (A.gain && "volume" in patch) A.gain.gain.value = L.clampVolume(S.settings.volume) / 100;
@@ -265,7 +258,6 @@
     else if ((v = pick("data-effort")) !== null) { savePick({ effort: v }); S.menu = ""; }
     else if ((v = pick("data-mode")) !== null) { savePick({ mode: v }); S.menu = ""; }
     else if (el.closest("[data-mute]")) setMuted(!S.muted);
-    else if ((v = pick("data-card")) !== null) { const [chat, pid, choice] = v.split("|"); S.cards = S.cards.filter((c) => c.pid !== pid); drawCards(); if (app) app.answerCard({ chat, pid, choice }); return; }
     else if (!el.closest(".pop")) { if (!S.menu) return; S.menu = ""; }
     else return;
     drawControls();
@@ -280,12 +272,12 @@
   // ── OPEN AND CLOSE ──
   async function opened() {
     const st = app ? await app.state().catch(() => null) : null;
-    if (st) { S.settings = { ...S.settings, ...st.settings }; S.tools = st.tools || []; if (st.pick) S.pick = { ...S.pick, ...st.pick }; S.cards = st.cards || []; W.line.setAlways(!!S.settings.alwaysConnected); }
+    if (st) { S.settings = { ...S.settings, ...st.settings }; S.tools = st.tools || []; if (st.pick) S.pick = { ...S.pick, ...st.pick }; W.line.setAlways(!!S.settings.alwaysConnected); }
     const h = app ? await app.history().catch(() => []) : [];
     S.history = L.cleanHistory(h);
     S.open = true; S.menu = ""; S.transcript = false; S.note = st && st.note ? st.note : "";
     document.body.classList.add("on");
-    drawControls(); drawCards(); drawTranscript();
+    drawControls(); drawTranscript();
     await startAudio();
     const waiting = app ? await app.reports().catch(() => []) : [];
     for (const r of waiting || []) report(r);
@@ -302,10 +294,9 @@
     app.onOpen(() => { opened(); });
     app.onClosing(() => closing());
     app.onPick((p) => { if (p) { S.pick = { ...S.pick, ...p }; drawControls(); } });
-    app.onCards((c) => { S.cards = Array.isArray(c) ? c : []; drawCards(); });
     app.onReport((r) => { if (S.open) report(r); });
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
-  window.VoiceOverlay = { S, hear: (f32) => onMic(f32), show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawCards(); drawTranscript(); drawWave(t); } };
+  window.VoiceOverlay = { S, hear: (f32) => onMic(f32), show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); } };
 })();

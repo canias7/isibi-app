@@ -1,5 +1,5 @@
 // WHAT THE VOICE OVERLAY MAY ASK OF THE APP (2026-12-17; voice.js, voice.html). Only this window (the app's own file,
-// voice.html) gets it: its settings, a short-lived voice token, its tool calls and reports, the chats' cards, and whether
+// voice.html) gets it: its settings, a short-lived voice token, its tool calls and reports, and whether
 // its clicks go through to the app behind it.
 "use strict";
 
@@ -14,7 +14,6 @@ contextBridge.exposeInMainWorld("voiceApp", {
   tts: (text) => ipcRenderer.invoke("voice:tts", { text: String(text || "").slice(0, 600) }),
   sample: (voice) => ipcRenderer.invoke("voice:sample", { voice: String(voice || "") }),
   setPick: (o) => ipcRenderer.invoke("voice:setPick", o && typeof o === "object" ? { ...o } : {}),
-  answerCard: (o) => ipcRenderer.invoke("voice:answerCard", { chat: String((o && o.chat) || ""), pid: String((o && o.pid) || ""), choice: String((o && o.choice) || "") }),
   history: () => ipcRenderer.invoke("voice:history"),
   saveHistory: (h) => ipcRenderer.invoke("voice:saveHistory", Array.isArray(h) ? h.slice(-200) : []),
   reports: () => ipcRenderer.invoke("voice:reports"),
@@ -23,7 +22,6 @@ contextBridge.exposeInMainWorld("voiceApp", {
   onOpen: on("voice:opened"),
   onClosing: on("voice:closing"),
   onPick: on("voice:pick"),
-  onCards: on("voice:cards"),
   onReport: on("voice:report"),
   onSettings: on("voice:settings"),
 });

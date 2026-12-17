@@ -15,13 +15,13 @@ function fakes() {
   window.__log = log;
   const noop = () => {};
   window.voiceApp = {
-    state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: false }, tools: [{ type: "function", name: "list_chats", description: "x", parameters: { type: "object", properties: {} } }], pick: { model: "grok", effort: "medium", mode: "manual" }, cards: [] }),
-    set: async () => ({}), setPick: async () => ({}), answerCard: async () => ({}), interactive: noop, close: noop,
+    state: async () => ({ settings: { voice: "eve", speed: 1, volume: 80, alwaysConnected: false }, tools: [{ type: "function", name: "list_chats", description: "x", parameters: { type: "object", properties: {} } }], pick: { model: "grok", effort: "medium", mode: "manual" } }),
+    set: async () => ({}), setPick: async () => ({}), interactive: noop, close: noop,
     token: async () => { log.tokens++; return { token: "fake-secret", url: "wss://api.x.ai/v1/realtime?model=grok-voice-latest", context: "Status board: Tabs test needs you." }; },
     tool: async (name, args) => { log.tools.push([name, args]); return JSON.stringify({ chats: [{ title: "Tabs test", status: "waiting" }] }); },
     tts: async () => null, sample: async () => null,
     history: async () => [], saveHistory: async (h) => { log.saved.push(h); return true; }, reports: async () => [],
-    onOpen: (f) => { window.__open = f; }, onClosing: (f) => { window.__closing = f; }, onPick: noop, onCards: noop, onReport: noop, onSettings: noop,
+    onOpen: (f) => { window.__open = f; }, onClosing: (f) => { window.__closing = f; }, onPick: noop, onReport: noop, onSettings: noop,
   };
   class FakeWS {
     constructor(url, protocols) { this.readyState = 0; log.urls.push(url); log.protocols.push(protocols); window.__ws = this; setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); }

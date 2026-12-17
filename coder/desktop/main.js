@@ -446,7 +446,7 @@ app.on("web-contents-created", (_e, wc) => {
 // ── VOICE MODE FROM ANYWHERE ON THE COMPUTER (owner, 2026-12-17; voice.js, voice-key.js, voice-tools.js, voice-board.js) ──
 // The voice key opens a black sound wave above the Dock; the person talks; the voice hands work to the local chats (through
 // the page, which holds them), watches them and reports out loud. The bubble stays up until the person closes it.
-let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, voiceOpenedAt = 0, voiceNote = "", voicePick = null, voiceCards = [], voiceKeyCtl = null, voiceKeyNow = { using: "", why: "" }, voiceOpenChat = "", voiceReportTimer = null;
+let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, voiceOpenedAt = 0, voiceNote = "", voicePick = null, voiceKeyCtl = null, voiceKeyNow = { using: "", why: "" }, voiceOpenChat = "", voiceReportTimer = null;
 const voiceSet = () => voiceStore || (voiceStore = V.makeSettings(path.join(app.getPath("userData"), "voice.json")));
 const voiceTx = () => voiceTxStore || (voiceTxStore = V.makeTranscriptStore(path.join(app.getPath("userData"), "voice-transcript.json")));
 let voicePastStore = null;
@@ -541,7 +541,7 @@ const toVoice = (ch, v) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.w
 /** The waiting news, in one sentence (voice-board.js bundleReports). */
 function voiceBundle() { const xs = voiceReports.take(); return xs.length ? [{ kind: xs.some((x) => x.kind === "needs") ? "needs" : xs.some((x) => x.kind === "failed") ? "failed" : "finished", text: VB.bundleReports(xs), chats: xs.map((x) => x.chat) }] : []; }
 // (The overlay's asks.)
-ipcMain.handle("voice:state", voiceOnly(() => ({ settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...VT.XAI_TOOLS], pick: voicePick, cards: voiceCards, note: voiceNote })));
+ipcMain.handle("voice:state", voiceOnly(() => ({ settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...VT.XAI_TOOLS], pick: voicePick, note: voiceNote })));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 ipcMain.handle("voice:token", voiceOnly(async (o) => {
   const t = await voicePage.ask("session", { model: voiceSet().get().voiceModel });
@@ -552,7 +552,6 @@ ipcMain.handle("voice:tool", voiceOnly((o) => voiceTools.run(String(o.name || ""
 ipcMain.handle("voice:tts", voiceOnly((o) => voicePage.ask("tts", { text: String(o.text || "").slice(0, 600), voice: voiceSet().get().voice, speed: voiceSet().get().speed })));
 ipcMain.handle("voice:sample", voiceOnly((o) => voicePage.ask("sample", { voice: String(o.voice || "") })));
 ipcMain.handle("voice:setPick", voiceOnly((o) => voicePage.ask("setPick", o)));
-ipcMain.handle("voice:answerCard", voiceOnly((o) => { voiceCards = voiceCards.filter((c) => c.pid !== o.pid); return voicePage.ask("answer", { chat: String(o.chat || ""), pid: String(o.pid || ""), choice: String(o.choice || "") }); }));
 ipcMain.handle("voice:reports", voiceOnly(() => voiceBundle()));
 ipcMain.handle("voice:history", voiceOnly(() => voiceTx().get()));
 ipcMain.handle("voice:saveHistory", (e, h) => { if (!fromVoice(e)) throw new Error("not allowed"); return voiceTx().save(h); });
@@ -570,7 +569,6 @@ ipcMain.handle("voice:reply", allowed((o) => voicePage.reply(o && o.id, o && o.v
 ipcMain.handle("voice:event", allowed((o) => {
   if (!o || typeof o !== "object") return false;
   if (o.kind === "pick" && o.pick) { voicePick = o.pick; toVoice("voice:pick", voicePick); return true; }
-  if (o.kind === "cards" && Array.isArray(o.cards)) { voiceCards = o.cards.slice(0, 10); toVoice("voice:cards", voiceCards); return true; }
   if (o.kind === "open") { voiceOpenChat = String(o.chat || ""); return true; }
   if (o.kind === "chat") {
     const line = voiceReports.note(o);

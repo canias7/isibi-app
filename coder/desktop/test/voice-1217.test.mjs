@@ -362,7 +362,7 @@ test("V-app3 main.js: the overlay, the key, the tray, the page's routes; preload
   assert.match(main, /showInactive\(\)/, "never takes the focus");
   assert.match(main, /setIgnoreMouseEvents\(true, \{ forward: true \}\)/, "clicks go through");
   assert.match(main, /permission === "media" && w === wc/, "the overlay's microphone only");
-  for (const ch of ["voice:state", "voice:token", "voice:tool", "voice:tts", "voice:sample", "voice:answerCard", "voice:history", "voice:saveHistory"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly|"' + ch + '", \\(e'), ch);
+  for (const ch of ["voice:state", "voice:token", "voice:tool", "voice:tts", "voice:sample", "voice:history", "voice:saveHistory"]) assert.match(main, new RegExp('"' + ch + '", voiceOnly|"' + ch + '", \\(e'), ch);
   for (const ch of ["voice:settings", "voice:setSettings", "voice:reply", "voice:event", "voice:toggle"]) assert.match(main, new RegExp('"' + ch + '", allowed'), ch);
   assert.match(pre, /voice: \{[\s\S]*onCmd/);
   assert.match(vpre, /exposeInMainWorld\("voiceApp"/);
@@ -382,4 +382,23 @@ test("V-notes the next version's release notes tell of voice mode, with no assis
   const n = loadNotes(NOTES_DIR).find((x) => x.version === "0.1.66");
   assert.ok(n.new.some((t) => /Voice mode/.test(t)));
   for (const t of [...n.new, ...n.fixed]) assert.doesNotMatch(t, /Claude|Anthropic|\p{Extended_Pictographic}/u);
+});
+
+test("V-card approvals in voice are spoken, never shown: Yes (once), No, or No with what to do instead; no always-allow (owner, 2026-12-17)", () => {
+  const def = T.TOOL_DEFS.find((t) => t.name === "answer_approval");
+  assert.deepEqual(def.parameters.properties.choice.enum, ["allow_once", "deny", "deny_with_instruction"]);
+  assert.ok(def.parameters.properties.instruction, "the words for deny_with_instruction");
+  // Said briefly in the voice's own words, the command only when asked.
+  assert.match(L.INSTRUCTIONS, /nothing is shown on screen/);
+  assert.match(L.INSTRUCTIONS, /never the request word for word/);
+  assert.match(L.INSTRUCTIONS, /give the exact command or path only if the person asks/);
+  assert.match(L.INSTRUCTIONS, /yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction/);
+  assert.match(L.INSTRUCTIONS, /There is no always-allow by voice/);
+  // No card on the overlay, and no way for it to answer one by click.
+  const ov = read("voice-overlay.js"), html = read("voice.html"), pre = read("voice-preload.js"), main = read("main.js");
+  assert.doesNotMatch(ov, /data-card|drawCards|onCards|answerCard/);
+  assert.doesNotMatch(html, /id="cards"|\.card\{/);
+  assert.doesNotMatch(pre, /answerCard|voice:cards/);
+  assert.doesNotMatch(main, /voice:answerCard|voice:cards|voiceCards/);
+  assert.match(ov, /in your own words \(no commands, paths or long text read out/);
 });

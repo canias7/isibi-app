@@ -20,9 +20,14 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   the wave goes flat). Right: Grok, Medium, Manual (the same setting as the message box's, both ways), then Transcript.
   Transcript turns the pill white, deepens the darkness, turns the wave white, and floats the talk above it (the AI on the
   left with the voice's name, you on the right). The transcript is kept on the computer after closing.
-- **Approvals** show as cards above the wave: click Allow, Always allow or Deny, or just say it.
+- **Approvals are spoken, never shown** (your call: "in voice mode is voice, no need to show cards"). When a chat waits
+  for your OK, the voice says it briefly in its own words, like "Tabs test wants to run the tests, OK?", and reads out the
+  exact command only if you ask. You answer by voice: "yes" allows it once, "no" denies it, and anything else you say is a
+  No with your words sent to the chat as what to do instead (the same as the chat card's "No, and tell Coder what to do
+  differently"). There is no "always allow" by voice; that stays on the Permissions page. The chat's own card still shows
+  in the app, and answering by voice answers it there too. The transcript shows the spoken back and forth.
 - **What it can do (its tools):** start_chat, send_to_chat, stop_chat2, rename_chat2, list_chats, read_chat2,
-  answer_approval, approve_plan, open_chat, change_settings, memory_read, memory_save, Read2, Grep2, Glob2, git_info, and
+  answer_approval (allow_once, deny, deny_with_instruction), approve_plan, open_chat, change_settings, memory_read, memory_save, Read2, Grep2, Glob2, git_info, and
   xAI's own web_search and x_search. A name that Coder's agent already uses gets a "2" (stop_chat2, read_chat2,
   rename_chat2, Read2, Grep2, Glob2). The file tools only read, only inside folders you trust, never secret files, and they
   follow each folder's deny rules.

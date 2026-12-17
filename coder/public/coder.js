@@ -14125,7 +14125,7 @@
   // states, their cards and the message box's model, effort and mode go back to the app (DESKTOP_VOICE.event). The token for
   // the voice model comes from Coder's server (/api/coder/voice/session), so the xAI key never reaches the computer.
   const DESKTOP_VOICE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.voice ? window.gofartherDesktop.voice : null;
-  const VM = { st: null, loaded: false, err: '', rec: false, sent: {}, pickHash: '', cardsHash: '', openId: '' };
+  const VM = { st: null, loaded: false, err: '', rec: false, sent: {}, pickHash: '', openId: '' };
   const VM_MODE_IN = { manual: 'default', plan: 'plan', auto: 'auto' };
   const VM_MODE_OUT = { default: 'manual', plan: 'plan', auto: 'auto', acceptEdits: 'manual' };
   /** The message box's model, effort and mode for new chats, as the voice's right side shows them. */
@@ -14150,7 +14150,7 @@
     return { chat: id, title: String(p.title || p.name || 'Untitled chat').slice(0, 120), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
   }
   const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived);
-  /** Every 2 seconds: the chats' states that changed, their cards and the right side's settings, to the app. */
+  /** Every 2 seconds: the chats' states that changed and the right side's settings, to the app (no cards on the voice's screen: it asks out loud). */
   function vmWatch() {
     if (!DESKTOP_VOICE || GLOOPY) return;
     try {
@@ -14159,15 +14159,11 @@
       const openId = S.project && S.project.where === 'local' ? S.project.id : '';
       if (openId !== VM.openId) { VM.openId = openId; DESKTOP_VOICE.event({ kind: 'open', chat: openId }).catch(() => {}); }
       const ids = new Set([...vmChats().map((x) => x.id), ...LT.keys(), ...(openId ? [openId] : [])]);
-      const cards = [];
       for (const id of ids) {
         const st = vmState(id);
-        if (st.card) cards.push({ chat: id, title: st.title, ...st.card });
         const h = st.status + '|' + (st.card ? st.card.pid : '');
         if (VM.sent[id] !== h) { VM.sent[id] = h; DESKTOP_VOICE.event({ kind: 'chat', ...st }).catch(() => {}); }
       }
-      const ch = JSON.stringify(cards.map((c) => c.pid));
-      if (ch !== VM.cardsHash) { VM.cardsHash = ch; DESKTOP_VOICE.event({ kind: 'cards', cards }).catch(() => {}); }
     } catch (er) { /* next look */ }
   }
   /** The last-used trusted folder, or the one named (its name or path). */
@@ -14212,12 +14208,16 @@
     const ans = said ? String(said.text) : '';
     return { chat: id, title: st.title, status: st.status, asked: asked ? String(asked.text || '').slice(0, 300) : '', answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), recentSteps: steps, ...(st.card ? { waitingOn: st.card } : {}) };
   }
-  async function vmAnswer(id, choice, wantPlan, comment) {
+  async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const { evs, running, open } = vmEvents(id);
     const cards = rcCards(evs, running).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
     if (!cards.length) return { error: wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.' };
-    const c = cards[0];
-    if (open) { if (comment) S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment }; permPick(c.pid, choice); return { ok: true, answered: c.kind }; }
+    const c = (pid && cards.find((x) => x.pid === pid)) || cards[0];
+    // (VOICE'S YES, owner 2026-12-17: "yes and no and tell coder what to do different". Yes is the card's own one-time allow:
+    // 'yes', or the card's only allow when it has no 'yes'. Never a "don't ask again": that stays on the Permissions page.)
+    if (choice === 'yes' && !wantPlan) { const ch = (c.options || []).map((o) => o[0]); choice = ch.includes('yes') || !ch.length ? 'yes' : ch.find((x) => x !== 'no' && x !== 'claudeDir') || 'yes'; }
+    // (On the open chat: the chat card's own answer, with the words as its "No, and tell Coder what to do differently".)
+    if (open) { S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment || '' }; await answerPerm(c.pid, choice); return { ok: true, answered: c.kind }; }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
     return r && r.status === 200 ? { ok: true, answered: c.kind } : { error: 'The answer could not be sent.' };
   }
@@ -14256,10 +14256,15 @@
       return { error: 'It could not be renamed.' };
     }
     if (op === 'answer') {
-      // (From the voice's tool, or a card clicked above the wave: allow, deny, always; accept or reject a plan.)
+      // (From the voice's tool, or a card clicked above the wave: Yes (allow once), No, or No with what to do instead, sent
+      // as the chat card's "No, and tell Coder what to do differently" does; accept or reject a plan. No "always" by voice.)
       const ch = String(a.choice || '');
-      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? (vmPick().mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, '');
-      return vmAnswer(id, ch === 'allow' ? 'yes' : ch === 'always' ? 'always' : 'no', false, '');
+      const pid = String(a.pid || '');
+      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? (vmPick().mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, '', pid);
+      const words = ch === 'deny_with_instruction' ? String(a.instruction || '').trim().slice(0, 2000) : '';
+      if (ch === 'deny_with_instruction' && !words) return { error: 'Say what Coder should do instead.' };
+      if (ch !== 'allow_once' && ch !== 'deny' && ch !== 'deny_with_instruction') return { error: 'The answer is allow_once, deny or deny_with_instruction.' };
+      return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
     if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmPick().mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000));
     if (op === 'open') {
