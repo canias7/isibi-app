@@ -100,7 +100,9 @@ The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page h
 General's first row is **Language**: a searchable list of 50 languages, each in its own name with its English name in
 grey, and **Automatic** first (the default: the computer's or browser's language when it is one of the 50, else English).
 The choice is the account setting `language` (`prefsOf`/`prefsChange` in `src/coder-routes.mjs`: one of the 50 codes,
-or "" for Automatic), so the desktop app, the phone and the browser agree. It does two things:
+or "" for Automatic), so the desktop app, the phone and the browser agree. Portuguese is one entry, `pt`, for every
+pt-* language (the owner, 2026-12-17: "just portuguesse"); a setting saved as `pt-BR` or `pt-PT` earlier that day reads
+and saves as `pt`, and Uzbek (`uz`) took the freed place. It does two things:
 
 - **The page's words.** `public/i18n.js` (loaded in `<head>`, after `theme-boot.js`) holds the list and a small
   translator: `public/i18n/<code>.json` maps the page's English texts to that language's, and once a language other than

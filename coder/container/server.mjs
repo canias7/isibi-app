@@ -695,7 +695,7 @@ export function prefsIn(p) {
     // (Settings: "Messages a chat can send to other chats before waiting for you", 100 unless set; 1 to 100,000. 2026-12-14.)
     chatSendMax: sendMaxOf(x.chatSendMax),
     // (Settings: Language, Coder's default answer language, 2026-12-17; English or unknown sends nothing: coder-languages.mjs.)
-    ...(languageSetting(x.replyLanguage) && x.replyLanguage !== "en" ? { replyLanguage: x.replyLanguage } : {}),
+    ...(languageSetting(x.replyLanguage) && languageSetting(x.replyLanguage) !== "en" ? { replyLanguage: languageSetting(x.replyLanguage) } : {}),
     // (Settings: Claude Code's bashEditDiffEnabled, a user setting; a true counts only from here: bashEditDiffOn.)
     ...(x.bashEditDiffEnabled === true ? { bashEditDiffEnabled: true } : {}),
     // (Settings: "Use the browser by default", Claude Code's Chrome Enabled by default.)

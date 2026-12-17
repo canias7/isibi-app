@@ -38,15 +38,21 @@ test("languages: 50, each once, the same list on the page and in the agent, four
   assert.deepEqual(JSON.parse(JSON.stringify(page.LANGS)), LANGUAGES.map((l) => [l[0], l[1], l[2], l[3]]));
   assert.deepEqual(LANGUAGES.filter((l) => l[3]).map((l) => l[0]).sort(), ["ar", "fa", "he", "ur"]);
   assert.equal(LANGUAGE_CODES[0], "en");
-  for (const c of ["en", "es", "zh-CN", "zh-TW", "hi", "ar", "pt-BR", "pt-PT", "ja", "de", "fil", "nb"]) assert.ok(LANGUAGE_CODES.includes(c), c);
+  for (const c of ["en", "es", "zh-CN", "zh-TW", "hi", "ar", "pt", "uz", "ja", "de", "fil", "nb"]) assert.ok(LANGUAGE_CODES.includes(c), c);
 });
 
 test("languages: a computer's or browser's language tag finds its language, or none", () => {
   assert.equal(languageCode("es-MX"), "es");
   assert.equal(languageCode("zh"), "zh-CN");
   assert.equal(languageCode("zh-Hant-HK"), "zh-TW");
-  assert.equal(languageCode("pt"), "pt-BR");
-  assert.equal(languageCode("pt-PT"), "pt-PT");
+  // (One Portuguese since the owner's "just portuguesse", 2026-12-17: every pt-* computer language is it, and the
+  // two settings saved earlier that day, pt-BR and pt-PT, read as it.)
+  for (const t of ["pt", "pt-BR", "pt-PT", "pt_AO"]) assert.equal(languageCode(t), "pt", t);
+  assert.equal(languageFromAccept("pt-PT,pt;q=0.9"), "pt");
+  assert.equal(languageSetting("pt-BR"), "pt");
+  assert.equal(languageSetting("pt-PT"), "pt");
+  assert.ok(!LANGUAGE_CODES.includes("pt-BR") && !LANGUAGE_CODES.includes("pt-PT"));
+  assert.equal(languageCode("uz-Latn-UZ"), "uz");
   assert.equal(languageCode("tl"), "fil");
   assert.equal(languageCode("no"), "nb");
   assert.equal(languageCode("iw"), "he");
@@ -105,6 +111,9 @@ test("languages: the setting is saved with the account (any of the 50, or Automa
   assert.equal(prefsChange({ language: "ja" }, { language: "" }).prefs.language, "");
   assert.match(prefsChange({}, { language: "xx" }).error, /Language/);
   assert.match(prefsChange({}, { language: 5 }).error, /Language/);
+  assert.equal(prefsChange({}, { language: "pt-BR" }).prefs.language, "pt", "an old Portuguese setting is saved as the one Portuguese");
+  assert.equal(prefsOf({ language: "pt-PT" }).language, "pt");
+  assert.match(languageNote({ account: "pt-BR" }), /respond in Portuguese \(Português\)/);
   // (Coder's default reply language: the saved one, else Automatic = the browser's, English = none.)
   assert.equal(machinePrefs({ language: "de" }).replyLanguage, "de");
   assert.equal(machinePrefs({ language: "en" }).replyLanguage, undefined);

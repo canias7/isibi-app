@@ -18,7 +18,7 @@
   const LANGS = [
     ['en', 'English', 'English', false], ['zh-CN', '简体中文', 'Chinese (Simplified)', false], ['zh-TW', '繁體中文', 'Chinese (Traditional)', false],
     ['hi', 'हिन्दी', 'Hindi', false], ['es', 'Español', 'Spanish', false], ['fr', 'Français', 'French', false], ['ar', 'العربية', 'Arabic', true],
-    ['bn', 'বাংলা', 'Bengali', false], ['pt-BR', 'Português (Brasil)', 'Portuguese (Brazil)', false], ['pt-PT', 'Português (Portugal)', 'Portuguese (Portugal)', false],
+    ['bn', 'বাংলা', 'Bengali', false], ['pt', 'Português', 'Portuguese', false],
     ['ru', 'Русский', 'Russian', false], ['ur', 'اردو', 'Urdu', true], ['id', 'Bahasa Indonesia', 'Indonesian', false], ['de', 'Deutsch', 'German', false],
     ['ja', '日本語', 'Japanese', false], ['sw', 'Kiswahili', 'Swahili', false], ['mr', 'मराठी', 'Marathi', false], ['te', 'తెలుగు', 'Telugu', false],
     ['tr', 'Türkçe', 'Turkish', false], ['ta', 'தமிழ்', 'Tamil', false], ['vi', 'Tiếng Việt', 'Vietnamese', false], ['ko', '한국어', 'Korean', false],
@@ -29,11 +29,12 @@
     ['hu', 'Magyar', 'Hungarian', false], ['sv', 'Svenska', 'Swedish', false], ['he', 'עברית', 'Hebrew', true], ['ms', 'Bahasa Melayu', 'Malay', false],
     ['am', 'አማርኛ', 'Amharic', false], ['yo', 'Yorùbá', 'Yoruba', false], ['ne', 'नेपाली', 'Nepali', false], ['si', 'සිංහල', 'Sinhala', false],
     ['km', 'ខ្មែរ', 'Khmer', false], ['da', 'Dansk', 'Danish', false], ['fi', 'Suomi', 'Finnish', false], ['nb', 'Norsk', 'Norwegian', false],
+    ['uz', 'Oʻzbekcha', 'Uzbek', false],
   ];
   const BY = new Map(LANGS.map((l) => [l[0].toLowerCase(), l]));
-  const ALIASES = { zh: 'zh-CN', 'zh-hans': 'zh-CN', 'zh-sg': 'zh-CN', 'zh-hant': 'zh-TW', 'zh-hk': 'zh-TW', 'zh-mo': 'zh-TW', pt: 'pt-BR', tl: 'fil', no: 'nb', nn: 'nb', iw: 'he', in: 'id', 'pa-guru': 'pa' };
+  const ALIASES = { zh: 'zh-CN', 'zh-hans': 'zh-CN', 'zh-sg': 'zh-CN', 'zh-hant': 'zh-TW', 'zh-hk': 'zh-TW', 'zh-mo': 'zh-TW', tl: 'fil', no: 'nb', nn: 'nb', iw: 'he', in: 'id', 'pa-guru': 'pa' };
   // (The files' version: a new one is fetched, not the copy this device keeps, when it changes.)
-  const VERSION = '2026-12-17.1';
+  const VERSION = '2026-12-17.2';
   const KEY = 'gf-lang', TKEY = 'gf-lang-table';
   // The parts of the page never translated: the chat's own words, chat names, code, and what is typed.
   const SKIP = 'script,style,code,pre,kbd,samp,svg,[contenteditable="true"],[data-no-i18n],.cd-ai,.cd-bubble,.cd-peer-bubble,.gf-item-t,.cd-title-t';
@@ -56,7 +57,7 @@
   }
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private window */ } } };
 
-  let chosen = store.get(KEY) || '';           // the saved choice: a code, or '' for Automatic
+  let chosen = codeOf(store.get(KEY) || '');         // the saved choice: a code, or '' for Automatic
   if (chosen && !BY.has(chosen.toLowerCase())) chosen = '';
   let code = 'en', table = null, patterns = [], obs = null, asked = 0;
 
@@ -179,7 +180,8 @@
   }
   /** Use the account's saved choice (a code, or '' for Automatic). The page calls it once its settings are read, and on a change. */
   function setChoice(saved) {
-    chosen = typeof saved === 'string' && BY.has(saved.toLowerCase()) ? BY.get(saved.toLowerCase())[0] : '';
+    const old = { 'pt-br': 'pt', 'pt-pt': 'pt' }[String(saved).toLowerCase()]; // (the two Portuguese entries of earlier on 2026-12-17)
+    chosen = old || (typeof saved === 'string' && BY.has(saved.toLowerCase()) ? BY.get(saved.toLowerCase())[0] : '');
     store.set(KEY, chosen || null);
     relabel();
     const c = chosen || computerLang();

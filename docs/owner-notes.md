@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: One Portuguese, and Uzbek (on the branch helper-lang-1217, not live yet)
+
+- **What you said:** "just portuguesse" (the Language list had two: Brazil and Portugal).
+- **Now:** one **Português** (Portuguese), with the Brazil wording. Automatic picks it for any Portuguese computer
+  (Brazil, Portugal, Angola and so on), and anyone who had already picked one of the two old entries gets it.
+- **Still 50:** Uzbek (Oʻzbekcha) takes the freed place, with the same 312 everyday words as the others.
+- **Tests:** `coder/test/lang-1217.test.mjs` (every pt-* language finds Portuguese; old pt-BR and pt-PT settings read and
+  save as Portuguese; Uzbek's file has the same words and placeholders as the others).
+
 ## 2026-12-17: Language picker, 50 languages (on the branch helper-lang-1217, not live yet)
 
 - **What you asked:** "add like the 50 most used languages for now, translating the app coder speaks about and how coder
@@ -28,10 +37,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Never translated:** your messages and Coder's answers, chat names, code, and the names Go Farther, Coder, Grok, GitHub,
   Git, Bash and PowerShell.
 - **The 50:** English, Chinese (Simplified), Chinese (Traditional), Hindi, Spanish, French, Arabic, Bengali, Portuguese
-  (Brazil), Portuguese (Portugal), Russian, Urdu, Indonesian, German, Japanese, Swahili, Marathi, Telugu, Turkish, Tamil,
+  (one since the entry above; it was two, Brazil and Portugal), Russian, Urdu, Indonesian, German, Japanese, Swahili, Marathi, Telugu, Turkish, Tamil,
   Vietnamese, Korean, Italian, Thai, Gujarati, Persian, Polish, Ukrainian, Kannada, Malayalam, Punjabi, Filipino (Tagalog),
   Hausa, Burmese, Romanian, Dutch, Greek, Czech, Hungarian, Swedish, Hebrew, Malay, Amharic, Yoruba, Nepali, Sinhala,
-  Khmer, Danish, Finnish, Norwegian.
+  Khmer, Danish, Finnish, Norwegian, and Uzbek (added in the entry above).
 - **How much is translated:** 312 of the app's everyday words and short sentences, in all 49 languages (written in this change, not by a
   paid AI call). That is every button, menu, heading and label on the main screens, and about 40% of all
   the text on those screens counted line by line.
@@ -42,7 +51,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   stop on the left.
 - **For you to decide:** (1) whether Automatic should also set Coder's reply language from the computer's language (it
   does now: a Spanish computer with Automatic gets Spanish answers), or only when a language is picked by hand; (2) whether
-  "Norwegian" should be Bokmål only (it is now) and Portuguese two entries (Brazil and Portugal, as now); (3) a native
+  "Norwegian" should be Bokmål only (it is now) and Portuguese two entries (you chose one: see the entry above); (3) a native
   speaker's look at the translations before release, at least for the biggest ones.
 - **Tests:** `coder/test/lang-1217.test.mjs` (all 50 files valid with the same placeholders and product names; the setting
   saves and loads; the fallback to English; Arabic turns the page right to left; the language line in Coder's

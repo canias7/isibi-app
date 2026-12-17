@@ -19,8 +19,7 @@ export const LANGUAGES = Object.freeze([
   ["fr", "Français", "French", false],
   ["ar", "العربية", "Arabic", true],
   ["bn", "বাংলা", "Bengali", false],
-  ["pt-BR", "Português (Brasil)", "Portuguese (Brazil)", false],
-  ["pt-PT", "Português (Portugal)", "Portuguese (Portugal)", false],
+  ["pt", "Português", "Portuguese", false],
   ["ru", "Русский", "Russian", false],
   ["ur", "اردو", "Urdu", true],
   ["id", "Bahasa Indonesia", "Indonesian", false],
@@ -61,11 +60,12 @@ export const LANGUAGES = Object.freeze([
   ["da", "Dansk", "Danish", false],
   ["fi", "Suomi", "Finnish", false],
   ["nb", "Norsk", "Norwegian", false],
+  ["uz", "Oʻzbekcha", "Uzbek", false],
 ]);
 export const LANGUAGE_CODES = Object.freeze(LANGUAGES.map((l) => l[0]));
 const BY_CODE = new Map(LANGUAGES.map((l) => [l[0].toLowerCase(), l]));
 // (Other spellings a browser or computer uses for the same language.)
-const ALIASES = { zh: "zh-CN", "zh-hans": "zh-CN", "zh-sg": "zh-CN", "zh-hant": "zh-TW", "zh-hk": "zh-TW", "zh-mo": "zh-TW", pt: "pt-BR", tl: "fil", no: "nb", nn: "nb", iw: "he", in: "id", "pa-guru": "pa" };
+const ALIASES = { zh: "zh-CN", "zh-hans": "zh-CN", "zh-sg": "zh-CN", "zh-hant": "zh-TW", "zh-hk": "zh-TW", "zh-mo": "zh-TW", tl: "fil", no: "nb", nn: "nb", iw: "he", in: "id", "pa-guru": "pa" };
 
 /** One language tag ("es-MX", "zh-Hant-TW", "pt") → one of LANGUAGE_CODES, or "" when it is none of them. */
 export function languageCode(tag) {
@@ -79,7 +79,7 @@ export function languageCode(tag) {
     if (BY_CODE.has(p)) return BY_CODE.get(p)[0];
     if (ALIASES[p]) return ALIASES[p];
   }
-  // (zh-Hant-TW and zh-TW-x are Traditional, zh-anything-else Simplified; pt-PT is Portugal's.)
+  // (zh-Hant-TW and zh-TW-x are Traditional, zh-anything-else Simplified; every pt-* is Portuguese.)
   if (parts[0] === "zh") return parts.includes("hant") || parts.includes("tw") || parts.includes("hk") ? "zh-TW" : "zh-CN";
   return "";
 }
@@ -90,7 +90,9 @@ export function languageFromAccept(header) {
   return "en";
 }
 /** A saved setting: one of LANGUAGE_CODES, or "" (Automatic). */
-export const languageSetting = (v) => (typeof v === "string" && LANGUAGE_CODES.includes(v) ? v : "");
+// (Portuguese was two entries, pt-BR and pt-PT, for part of 2026-12-17; the owner kept one, "pt", so either old setting reads as it.)
+const OLD_SETTINGS = { "pt-BR": "pt", "pt-PT": "pt" };
+export const languageSetting = (v) => (typeof v === "string" ? (LANGUAGE_CODES.includes(v) ? v : OLD_SETTINGS[v] || "") : "");
 /** A code's English name, for Coder's instructions ("Spanish"), or "". */
 export const languageName = (code) => { const l = BY_CODE.get(String(code || "").toLowerCase()); return l ? l[2] : ""; };
 export const languageRtl = (code) => { const l = BY_CODE.get(String(code || "").toLowerCase()); return !!(l && l[3]); };
