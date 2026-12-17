@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, globalShortcut, systemPreferences } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, globalShortcut, systemPreferences, desktopCapturer } = require("electron");
 const { windowBounds } = require("./window-state");
 const os = require("node:os");
 const fs = require("node:fs");
@@ -33,6 +33,12 @@ const V = require("./voice");
 const VT = require("./voice-tools");
 const VB = require("./voice-board");
 const { makeVoiceKey, comboLabel } = require("./voice-key");
+const CS = require("./computer");
+const { makeComputer } = require("./computer-run");
+const { makeNative } = require("./computer-native");
+const { makeCapture, makeProbe } = require("./computer-shot");
+const { VOICE_COMPUTER_DEFS, makeVoiceComputer } = require("./computer-tools");
+const { makeHookHub } = require("./hook-hub");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -222,7 +228,7 @@ app.on("before-quit", (e) => {
 
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), onSched: (o) => sc().fromChat(o), onSent: (o) => sentFiles().add(o.chat, o.paths), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), onComputer: (o) => computerForChat(o), onSched: (o) => sc().fromChat(o), onSent: (o) => sentFiles().add(o.chat, o.paths), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
 let envStore = null;
@@ -475,6 +481,8 @@ const voiceTools = VT.makeVoiceTools({
   looks: VT.makeLooks({ trusted: trustedFolders, lastFolder }),
   memory: VT.makeMemoryTools({ memo: { list: (f) => memo().list(f), save: (f, n, t) => memo().save(f, n, t) }, trusted: trustedFolders, lastFolder }),
   match: async (q) => { const r = await voicePage.ask("list", {}); if (r && r.open) voiceOpenChat = r.open; return VB.matchChat((r && r.chats) || voiceReports.board(), q, (r && r.open) || voiceOpenChat); },
+  // (Computer control, 2026-12-17: computer-tools.js; refused when the setting is None.)
+  computer: (name, args) => voiceComputer()(name, args),
 });
 /** What the voice is told on each connection: the status board, Coder's memory notes, past talks, the talk so far kept short. */
 function voiceContext(history) {
@@ -487,10 +495,11 @@ function voiceContext(history) {
 const voiceKeeps = () => !quitting && voiceSet().get().enabled && !!voiceKeyNow.using;
 function voiceKeyLabel() { const u = voiceKeyNow.using; return u === "doubleShift" ? "Double Shift" : u === "custom" ? voiceSet().get().custom : comboLabel(); }
 const voiceKey = () => voiceKeyCtl || (voiceKeyCtl = makeVoiceKey({
-  loadHook: () => require("uiohook-napi"),
+  loadHook: () => hookHub,
   globalShortcut,
   trusted: () => { try { return systemPreferences.isTrustedAccessibilityClient(false); } catch { return false; } },
-  onToggle: () => voiceToggle(),
+  // (The same key stops computer control while it works: Skydive rule 5. 2026-12-17.)
+  onToggle: () => { if (computerKeyStops()) return; voiceToggle(); },
   onEscape: () => { if (voiceOpen) voiceClose(); },
   // (Told once: Double Shift couldn't start, so the fallback key is used.)
   onFallback: (why) => {
@@ -528,6 +537,8 @@ function voiceShow() {
 function voiceClose() {
   if (!voiceWin || !voiceOpen) return;
   voiceOpen = false; voiceKey().escape(false);
+  // (The voice lets go of the computer, and its answers about apps end with the talk.)
+  if (compCtl) compCtl.forget("voice");
   voiceWin.webContents.send("voice:closing", {});
   voiceWin.setIgnoreMouseEvents(true, { forward: true });
   // (THE TALK'S SHORT SUMMARY, kept for later talks, once the overlay saved its last lines.)
@@ -541,7 +552,7 @@ const toVoice = (ch, v) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.w
 /** The waiting news, in one sentence (voice-board.js bundleReports). */
 function voiceBundle() { const xs = voiceReports.take(); return xs.length ? [{ kind: xs.some((x) => x.kind === "needs") ? "needs" : xs.some((x) => x.kind === "failed") ? "failed" : "finished", text: VB.bundleReports(xs), chats: xs.map((x) => x.chat) }] : []; }
 // (The overlay's asks.)
-ipcMain.handle("voice:state", voiceOnly(() => ({ settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...VT.XAI_TOOLS], pick: voicePick, note: voiceNote })));
+ipcMain.handle("voice:state", voiceOnly(() => ({ settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePick, note: voiceNote })));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 ipcMain.handle("voice:token", voiceOnly(async (o) => {
   const t = await voicePage.ask("session", { model: voiceSet().get().voiceModel });
@@ -580,3 +591,115 @@ ipcMain.handle("voice:event", allowed((o) => {
 }));
 app.whenReady().then(() => { voiceApplyKey(); });
 app.on("will-quit", () => { try { if (voiceKeyCtl) voiceKeyCtl.stop(); } catch { /* gone */ } });
+
+// ── COMPUTER CONTROL (owner, 2026-12-17; computer.js, computer-run.js, computer-native.js, computer-shot.js, computer-tools.js) ──
+// Coder's chats and the voice can see the screen and use the mouse and keyboard in the person's apps, as the setting allows
+// (Settings, General, Computer control: None, Limited or Full, kept with the account; the page hands it here). One at a time;
+// while it works a glowing border and a tag show over everything (computer-overlay.html); the person moving the mouse pauses it;
+// Esc twice, the voice key or the tag's Stop stops it.
+const hookHub = makeHookHub(() => require("uiohook-napi"));
+let compStore = null, compCtl = null, compWin = null, compHelper = null, compNative = null, compWatching = false, compCount = 0, voiceComp = null;
+const compCounts = new Map();
+const compSet = () => compStore || (compStore = CS.makeSettingsStore(path.join(app.getPath("userData"), "computer.json")));
+const isGoFarther = (a) => !!a && (Number(a.pid) === process.pid || /^(go ?farther)$/i.test(String(a.name || "")) || (!app.isPackaged && /^electron$/i.test(String(a.name || ""))));
+function compOverlayWin() {
+  if (compWin && !compWin.isDestroyed()) return compWin;
+  const b = screen.getPrimaryDisplay().bounds;
+  compWin = new BrowserWindow({ ...b, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: path.join(__dirname, "computer-preload.js"), partition: "gofarther-computer", spellcheck: false } });
+  try { compWin.setAlwaysOnTop(true, "screen-saver"); compWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not on this system */ }
+  // (Left out of screenshots, its own and screen sharing's; clicks go through it except on the tag.)
+  try { compWin.setContentProtection(true); } catch { /* not on this system */ }
+  compWin.setIgnoreMouseEvents(true, { forward: true });
+  const wc = compWin.webContents;
+  wc.on("will-navigate", (e) => e.preventDefault());
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  compWin.loadFile(path.join(__dirname, "computer-overlay.html"));
+  compWin.on("closed", () => { compWin = null; });
+  return compWin;
+}
+const toComp = (ch, v) => { const w = compOverlayWin(); const go = () => { if (!w.isDestroyed()) w.webContents.send(ch, v); }; if (w.webContents.isLoading()) w.webContents.once("did-finish-load", go); else go(); };
+const compOverlay = {
+  show(v) { const w = compOverlayWin(); try { w.setBounds(screen.getPrimaryDisplay().bounds); } catch { /* same */ } toComp("computer:show", v); w.showInactive(); compWatch(true); try { if (win && !win.isDestroyed()) win.setContentProtection(true); } catch { /* not here */ } },
+  hide() { if (compWin && !compWin.isDestroyed()) { toComp("computer:hide", {}); compWin.hide(); } compWatch(false); try { if (win && !win.isDestroyed()) win.setContentProtection(false); } catch { /* not here */ } },
+  countdown(ms, what) { const id = "c" + (++compCount); return new Promise((ok) => { compCounts.set(id, ok); toComp("computer:countdown", { id, ms, what }); setTimeout(() => { if (compCounts.has(id)) { compCounts.delete(id); ok(true); } }, ms + 1500); }); },
+  cancelCountdown() { toComp("computer:cancel", {}); for (const [id, ok] of compCounts) { compCounts.delete(id); ok(false); } },
+  draw(v) { const b = screen.getPrimaryDisplay().bounds; toComp("computer:draw", { ...v, x: v.x - b.x, y: v.y - b.y }); },
+};
+/** The hidden window that covers and grids screenshots (computer-shot.js COMPOSE_JS). */
+function compCompose(js) {
+  if (!compHelper || compHelper.isDestroyed()) { compHelper = new BrowserWindow({ show: false, width: 200, height: 200, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: "gofarther-computer-compose", offscreen: true } }); compHelper.loadURL("about:blank"); }
+  const w = compHelper, run = () => w.webContents.executeJavaScript(js, true);
+  return w.webContents.isLoading() ? new Promise((ok, no) => w.webContents.once("did-finish-load", () => run().then(ok, no))) : run();
+}
+function comp() {
+  if (compCtl) return compCtl;
+  compNative = makeNative({ platform: process.platform, dir: __dirname, toPhys: (p) => (typeof screen.dipToScreenPoint === "function" ? screen.dipToScreenPoint(p) : p), fromPhysRect: (r) => (typeof screen.screenToDipRect === "function" ? screen.screenToDipRect(null, r) : r) });
+  compCtl = makeComputer({
+    settings: () => compSet().get(),
+    native: compNative,
+    capture: makeCapture({ sources: (o) => desktopCapturer.getSources(o), display: () => { const d = screen.getPrimaryDisplay(); return { id: d.id, bounds: d.bounds }; }, compose: compCompose }),
+    // (THE SCREEN FEED's look a few times a second, computer-feed.js: a tiny picture of the screen to tell a change.)
+    probe: makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const d = screen.getPrimaryDisplay(); return { id: d.id }; } }),
+    overlay: compOverlay,
+    isSelf: isGoFarther,
+    selfRects: () => (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? [win.getBounds()] : []),
+  });
+  return compCtl;
+}
+const voiceComputer = () => voiceComp || (voiceComp = makeVoiceComputer(comp()));
+/** The voice key while computer control works: it stops it instead (true), and voice mode is not opened. */
+function computerKeyStops() { return !!compCtl && !!compCtl.holder() && compCtl.stop(); }
+// (The person's mouse and Esc, watched only while computer control works.)
+const compMove = (e) => { if (!compCtl || !e) return; const p = process.platform === "win32" && typeof screen.screenToDipPoint === "function" ? screen.screenToDipPoint({ x: e.x, y: e.y }) : { x: e.x, y: e.y }; compCtl.mouse(p.x, p.y, Date.now(), false); };
+const compClick = () => { if (compCtl) compCtl.mouse(NaN, NaN, Date.now(), true); };
+const compKey = (e) => { if (compCtl && e && e.keycode === 1) compCtl.escape(Date.now()); };
+function compWatch(on) {
+  if (on === compWatching) return;
+  try {
+    const h = hookHub.uIOhook;
+    if (on) { h.on("mousemove", compMove); h.on("mousedown", compClick); h.on("keydown", compKey); h.start(); }
+    else { h.removeListener("mousemove", compMove); h.removeListener("mousedown", compClick); h.removeListener("keydown", compKey); h.stop(); }
+    compWatching = on;
+  } catch { compWatching = false; /* no watcher: the tag's Stop and the voice key still stop it */ }
+}
+/** A local chat's computer step, from its runner (local.js "computer"). */
+const compViewers = new Map(); // chat → stop() of its live video (a model with the liveVideo flag)
+async function computerForChat({ chat, op, args, push }) {
+  const a = args || {};
+  // (LIVE VIDEO: the screen feed's frames streamed to this chat's runner while its model watches; computer-feed.js.)
+  if (op === "watch") { if (!compViewers.has(chat) && typeof push === "function") compViewers.set(chat, comp().watch((f) => push({ type: f.type, data: f.data, width: f.width, height: f.height, seq: f.seq }))); return true; }
+  if (op === "unwatch") { const st = compViewers.get(chat); compViewers.delete(chat); if (st) st(); return true; }
+  if (op === "state") { const s = compSet().get(); return { mode: s.mode, apps: s.apps, platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32" }; }
+  if (op === "forget") { const st = compViewers.get(chat); compViewers.delete(chat); if (st) st(); if (compCtl) compCtl.forget(chat); return true; }
+  if (op === "endTurn") { if (compCtl) compCtl.endTurn(chat); return true; }
+  if (op === "resume") return compCtl ? compCtl.resume(chat) : false;
+  if (op === "grant") return comp().grant(chat, String(a.app || ""), a.scope === "chat" ? "chat" : "once");
+  if (op === "act") return comp().act(chat, String(a.name || ""), a.args && typeof a.args === "object" ? a.args : {}, { label: String(a.label || "").slice(0, 80) });
+  throw new Error("not a computer step");
+}
+const fromCompWin = (e) => !!compWin && !compWin.isDestroyed() && e.sender === compWin.webContents;
+ipcMain.on("computer:stop", (e) => { if (fromCompWin(e) && compCtl) compCtl.stop(); });
+ipcMain.on("computer:resume", (e) => { if (fromCompWin(e) && compCtl) compCtl.resume(); });
+ipcMain.on("computer:interactive", (e, yes) => { if (fromCompWin(e)) compWin.setIgnoreMouseEvents(!yes, { forward: true }); });
+ipcMain.on("computer:countdownDone", (e, o) => { if (!fromCompWin(e) || !o) return; const ok = compCounts.get(String(o.id || "")); if (ok) { compCounts.delete(String(o.id)); ok(o.go === true); } });
+// (The page's side: Settings, General, Computer control.)
+const macAccess = () => { try { return systemPreferences.isTrustedAccessibilityClient(false); } catch { return false; } };
+const macScreen = () => { try { return systemPreferences.getMediaAccessStatus("screen"); } catch { return "unknown"; } };
+const compView = () => ({ ...compSet().get(), platform: process.platform, supported: process.platform === "darwin" || process.platform === "win32", ...(process.platform === "darwin" ? { access: macAccess(), screen: macScreen() } : {}) });
+ipcMain.handle("computer:settings", allowed(() => compView()));
+ipcMain.handle("computer:save", allowed((o) => { const s = compSet().set(o || {}); if (s.mode === "none" && compCtl) { const h = compCtl.holder(); if (h) compCtl.stop(); } return compView(); }));
+// (The first time Limited or Full is chosen on a Mac: the two permissions asked, and their System Settings panes.)
+ipcMain.handle("computer:askAccess", allowed(async () => {
+  if (process.platform === "darwin") {
+    try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* not here */ }
+    try { await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }); } catch { /* asked */ }
+  }
+  return compView();
+}));
+ipcMain.handle("computer:openSettings", allowed((which) => {
+  if (process.platform !== "darwin") return false;
+  shell.openExternal("x-apple.systempreferences:com.apple.preference.security?" + (which === "screen" ? "Privacy_ScreenCapture" : "Privacy_Accessibility"));
+  return true;
+}));
+app.on("will-quit", () => { try { if (compNative) compNative.stop(); compWatch(false); } catch { /* gone */ } });

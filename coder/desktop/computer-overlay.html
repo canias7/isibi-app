@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+<title>Go Farther computer control</title>
+<!-- COMPUTER CONTROL'S LOOK WHILE IT WORKS (owner, 2026-12-17: "ours"): a thin glowing border around the whole screen and a small
+     tag at the top, "<chat> · using your computer · Esc to stop". Clicks go through everything but the tag. Other apps are not
+     hidden. Also: the line of chats waiting, the pause after the person takes the mouse, the few seconds before a step that sends
+     or deletes, and the circle or arrow Coder draws to show something. Left out of Coder's own screenshots. -->
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+  .edge{position:fixed;inset:0;border:3px solid rgba(59,130,246,.95);border-radius:10px;box-shadow:inset 0 0 18px 4px rgba(59,130,246,.55),0 0 0 1px rgba(255,255,255,.25);pointer-events:none;opacity:0;transition:opacity .25s}
+  body.on .edge{opacity:1;animation:glow 2.4s ease-in-out infinite}
+  body.paused .edge{border-color:rgba(160,160,160,.9);box-shadow:inset 0 0 14px 3px rgba(160,160,160,.45);animation:none}
+  @keyframes glow{50%{box-shadow:inset 0 0 26px 7px rgba(59,130,246,.7),0 0 0 1px rgba(255,255,255,.25)}}
+  .tag{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:999px;background:rgba(24,24,24,.92);color:#f4f4f4;box-shadow:0 4px 18px rgba(0,0,0,.35);white-space:nowrap;max-width:80vw}
+  body.on .tag{display:flex}
+  .dot{width:8px;height:8px;border-radius:50%;background:#3b82f6;flex:none;animation:pulse 1.4s ease-in-out infinite}
+  body.paused .dot{background:#a0a0a0;animation:none}
+  @keyframes pulse{50%{opacity:.35}}
+  .txt{overflow:hidden;text-overflow:ellipsis}
+  .txt b{font-weight:600}
+  .muted{color:#b9b9b9}
+  .btn{border:0;border-radius:999px;padding:4px 10px;font:inherit;font-weight:600;cursor:pointer;background:#f4f4f4;color:#111}
+  .btn.ghost{background:rgba(255,255,255,.14);color:#f4f4f4}
+  .wait{position:fixed;top:48px;left:50%;transform:translateX(-50%);display:none;padding:3px 10px;border-radius:999px;background:rgba(24,24,24,.8);color:#d8d8d8;font-size:12px}
+  body.on.has-wait .wait{display:block}
+  .mark{position:fixed;pointer-events:none;transform:translate(-50%,-50%);animation:fade 4s ease forwards}
+  .mark.circle{width:64px;height:64px;border:3px solid #3b82f6;border-radius:50%;box-shadow:0 0 12px rgba(59,130,246,.8)}
+  .mark.arrow{width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:28px solid #3b82f6;transform:translate(-50%,-115%);filter:drop-shadow(0 0 6px rgba(59,130,246,.8))}
+  .mark .lbl{position:absolute;top:100%;left:50%;transform:translate(-50%,10px);background:rgba(24,24,24,.92);color:#fff;padding:3px 8px;border-radius:6px;white-space:nowrap;font-size:12px}
+  .mark.arrow .lbl{transform:translate(-50%,40px)}
+  @keyframes fade{0%{opacity:0}8%{opacity:1}80%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+<div class="edge" aria-hidden="true"></div>
+<div class="tag" id="tag" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span class="txt" id="txt"></span><button type="button" class="btn ghost" id="resume" hidden>Resume</button><button type="button" class="btn" id="stop">Stop</button></div>
+<div class="wait" id="wait"></div>
+<script src="computer-overlay.js"></script>
+</body>
+</html>

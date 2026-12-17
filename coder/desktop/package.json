@@ -120,6 +120,18 @@
       "voice.html",
       "voice-overlay.js",
       "voice-worklet.js",
+      "computer.js",
+      "computer-run.js",
+      "computer-native.js",
+      "computer-shot.js",
+      "computer-feed.js",
+      "computer-tools.js",
+      "computer-overlay.html",
+      "computer-overlay.js",
+      "computer-preload.js",
+      "computer-mac.jxa",
+      "computer-win.ps1",
+      "hook-hub.js",
       "release-notes/*.md",
       "package.json"
     ],
@@ -144,7 +156,8 @@
       "x64ArchFiles": "{**/node_modules/node-pty/prebuilds/**,**/node_modules/uiohook-napi/prebuilds/**,**/ripgrep/**,**/uv/**}",
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message or talk in voice mode."
+        "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message or talk in voice mode.",
+        "NSAppleEventsUsageDescription": "Go Farther uses System Events only while computer control, turned on in Settings, works in your apps."
       }
     },
     "dmg": {
@@ -187,7 +200,9 @@
     "npmRebuild": true,
     "asarUnpack": [
       "node_modules/node-pty/**",
-      "node_modules/uiohook-napi/**"
+      "node_modules/uiohook-napi/**",
+      "computer-mac.jxa",
+      "computer-win.ps1"
     ]
   },
   "dependencies": {

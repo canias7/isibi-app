@@ -1,0 +1,142 @@
+// COMPUTER CONTROL ON A MAC (owner, 2026-12-17; computer-native.js runs this with `osascript -l JavaScript`, one step a run).
+// In: one argument, JSON { op, ... } with screen points. Out: one line of JSON { ok, value } or { ok: false, error }.
+// Mouse and scrolling: Core Graphics events. Keys and typing: System Events. Which app is where: NSWorkspace and the window
+// list. The buttons list: System Events' UI elements of the front window, a level at a time. Nothing is kept between runs.
+ObjC.import("Cocoa");
+ObjC.import("CoreGraphics");
+
+var MOUSE = { leftDown: 1, leftUp: 2, rightDown: 3, rightUp: 4, moved: 5, leftDragged: 6 };
+var FLAGS = { cmd: 1 << 20, shift: 1 << 17, ctrl: 1 << 18, alt: 1 << 19, fn: 1 << 23 };
+var USING = { cmd: "command down", shift: "shift down", ctrl: "control down", alt: "option down" };
+var KEYCODES = { "return": 36, tab: 48, space: 49, backspace: 51, escape: 53, "delete": 117, left: 123, right: 124, down: 125, up: 126, home: 115, end: 119, pageup: 116, pagedown: 121,
+  f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111, f13: 105, f14: 107, f15: 113, f16: 106, f17: 64, f18: 79, f19: 80, f20: 90 };
+var ROLES = { AXButton: "button", AXTextField: "text field", AXTextArea: "text area", AXSearchField: "search field", AXSecureTextField: "password field", AXCheckBox: "checkbox", AXRadioButton: "radio button", AXPopUpButton: "pop-up button", AXMenuButton: "menu button", AXComboBox: "combo box", AXLink: "link", AXMenuItem: "menu item", AXMenuBarItem: "menu", AXTab: "tab", AXSlider: "slider", AXCell: "cell", AXRow: "row", AXDisclosureTriangle: "disclosure", AXIncrementor: "stepper", AXImage: "image", AXStaticText: "text" };
+
+function post(e) { $.CGEventPost(0, e); }
+function mouse(type, x, y, button, clicks, flags) {
+  var e = $.CGEventCreateMouseEvent(null, type, $.CGPointMake(x, y), button);
+  if (clicks) $.CGEventSetIntegerValueField(e, 1, clicks); // kCGMouseEventClickState
+  if (flags) $.CGEventSetFlags(e, flags);
+  post(e);
+}
+function flagsOf(mods) { var f = 0; (mods || []).forEach(function (m) { f |= FLAGS[m] || 0; }); return f; }
+function pause(s) { delay(s); }
+
+function frontApp() {
+  var a = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  return { name: ObjC.unwrap(a.localizedName) || "", bundle: ObjC.unwrap(a.bundleIdentifier) || "", pid: a.processIdentifier };
+}
+function windows() {
+  // kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements; front to back.
+  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0))) || [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var w = list[i];
+    if (!w || w.kCGWindowLayer !== 0 || !w.kCGWindowBounds) continue;
+    var b = w.kCGWindowBounds;
+    if (b.Width < 4 || b.Height < 4) continue;
+    out.push({ name: w.kCGWindowOwnerName || "", pid: w.kCGWindowOwnerPID, title: w.kCGWindowName || "", x: b.X, y: b.Y, width: b.Width, height: b.Height });
+  }
+  return out;
+}
+function appAt(x, y) {
+  var ws = windows();
+  for (var i = 0; i < ws.length; i++) { var w = ws[i]; if (x >= w.x && y >= w.y && x < w.x + w.width && y < w.y + w.height) return { name: w.name, pid: w.pid }; }
+  return frontApp();
+}
+function click(o) {
+  var right = o.button === "right", n = Math.max(1, Math.min(3, o.count || 1)), f = flagsOf(o.mods);
+  mouse(MOUSE.moved, o.x, o.y, 0, 0, 0);
+  pause(0.05);
+  for (var i = 1; i <= n; i++) {
+    mouse(right ? MOUSE.rightDown : MOUSE.leftDown, o.x, o.y, right ? 1 : 0, i, f);
+    mouse(right ? MOUSE.rightUp : MOUSE.leftUp, o.x, o.y, right ? 1 : 0, i, f);
+  }
+  return true;
+}
+function drag(o) {
+  mouse(MOUSE.moved, o.x, o.y, 0, 0, 0); pause(0.05);
+  mouse(MOUSE.leftDown, o.x, o.y, 0, 1, 0); pause(0.08);
+  var steps = 12;
+  for (var i = 1; i <= steps; i++) { mouse(MOUSE.leftDragged, o.x + (o.x2 - o.x) * i / steps, o.y + (o.y2 - o.y) * i / steps, 0, 0, 0); pause(0.02); }
+  mouse(MOUSE.leftUp, o.x2, o.y2, 0, 1, 0);
+  return true;
+}
+function scroll(o) {
+  mouse(MOUSE.moved, o.x, o.y, 0, 0, 0); pause(0.05);
+  // CGEventCreateScrollWheelEvent2 (not the variadic one): lines; positive is up / left, so the signs flip.
+  var e = $.CGEventCreateScrollWheelEvent2(null, 1, 2, -(o.dy || 0), -(o.dx || 0), 0);
+  post(e);
+  return true;
+}
+function usingOf(mods) { return (mods || []).map(function (m) { return USING[m]; }).filter(Boolean); }
+function key(o) {
+  var se = Application("System Events");
+  var using = usingOf(o.mods), k = String(o.key || ""), n = Math.max(1, Math.min(20, o.repeat || 1));
+  for (var i = 0; i < n; i++) {
+    if (KEYCODES[k] !== undefined) se.keyCode(KEYCODES[k], using.length ? { using: using } : {});
+    else se.keystroke(k, using.length ? { using: using } : {});
+  }
+  return true;
+}
+function type(o) {
+  var t = String(o.text || ""), se = Application("System Events");
+  // (Plain text is typed; anything else, or a long text, is pasted, with the clipboard put back after.)
+  if (/^[\x20-\x7e\n\t]*$/.test(t) && t.length <= 200) {
+    t.split("\n").forEach(function (line, i) { if (i) se.keyCode(36); if (line) se.keystroke(line); });
+    return true;
+  }
+  var pb = $.NSPasteboard.generalPasteboard, before = ObjC.unwrap(pb.stringForType($.NSPasteboardTypeString));
+  pb.clearContents; pb.setStringForType($(t), $.NSPasteboardTypeString);
+  se.keystroke("v", { using: ["command down"] });
+  pause(0.3);
+  pb.clearContents; if (before !== undefined && before !== null) pb.setStringForType($(before), $.NSPasteboardTypeString);
+  return true;
+}
+function openApp(o) {
+  var name = String(o.name || "");
+  try { var a = Application(name); a.activate(); return true; } catch (e) { /* by its file */ }
+  var ok = $.NSWorkspace.sharedWorkspace.launchApplication($(name));
+  if (!ok) throw new Error("no app called " + name + " on this Mac");
+  return true;
+}
+/** Flattens a nested array (System Events' answers for "every UI element of every UI element …"). */
+function flat(a, out) { if (Array.isArray(a)) { for (var i = 0; i < a.length; i++) flat(a[i], out); } else out.push(a); return out; }
+function elements() {
+  var se = Application("System Events");
+  var p = se.applicationProcesses.whose({ frontmost: true })[0];
+  var front = p.name();
+  var roots = [];
+  try { if (p.windows.length) roots.push(p.windows[0]); } catch (e) { /* none */ }
+  try { roots.push(p.menuBars[0]); } catch (e) { /* none */ }
+  var out = [];
+  for (var r = 0; r < roots.length && out.length < 300; r++) {
+    var spec = roots[r].uiElements;
+    for (var depth = 1; depth <= 7 && out.length < 300; depth++) {
+      var roles, names, descs, pos, size;
+      try { roles = flat(spec.role(), []); names = flat(spec.name(), []); descs = flat(spec.description(), []); pos = flat(spec.position(), []); size = flat(spec.size(), []); } catch (e) { break; }
+      // (position and size are pairs: flat() opened them too, so they are read two by two.)
+      if (!roles.length) break;
+      for (var i = 0; i < roles.length && out.length < 300; i++) {
+        var role = ROLES[roles[i]];
+        if (!role) continue;
+        var nm = names[i] || descs[i] || "";
+        if (role === "text" && !nm) continue;
+        var x = pos[i * 2], y = pos[i * 2 + 1], w = size[i * 2], h = size[i * 2 + 1];
+        if (typeof x !== "number" || typeof w !== "number" || w < 2 || h < 2) continue;
+        out.push({ role: role, name: String(nm).slice(0, 80), x: x, y: y, width: w, height: h });
+      }
+      spec = spec.uiElements;
+    }
+  }
+  return { app: front, elements: out };
+}
+
+var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y); }, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, elements: elements };
+function run(argv) {
+  var req = {};
+  try { req = JSON.parse(argv[0] || "{}"); } catch (e) { return JSON.stringify({ ok: false, error: "bad request" }); }
+  var f = OPS[req.op];
+  if (!f) return JSON.stringify({ ok: false, error: "no such step: " + req.op });
+  try { return JSON.stringify({ ok: true, value: f(req) }); } catch (e) { return JSON.stringify({ ok: false, error: String(e && e.message || e) }); }
+}

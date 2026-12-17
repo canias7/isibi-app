@@ -9,6 +9,40 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Computer control (built on a branch, not deployed)
+
+- **What it is:** Coder's chats and voice mode can now use your apps on screen: see the screen, move the mouse, click,
+  type, press shortcuts, scroll, drag and open apps. It is the last resort: Coder is told to try a connector first, then a
+  command, then its Browser pane, and only then your screen.
+- **Turning it on:** Settings, General, Computer control, with the same Full / Limited / None control as an
+  environment's Network access. None is the default (off). Limited: a list of apps, one per line; those are used freely,
+  and any other app asks first with a card in the chat, "Coder wants to use Excel. Allow?": Allow once (until that
+  message's work ends), Always in this chat, or Deny. Neither answer changes your list. Full: any app. Under it, the
+  blocked apps (password managers, banking apps, Keychain Access to start with), never used in Limited or Full; x
+  removes one, + Add adds one. On a Mac, the first Limited or Full asks for Accessibility and Screen Recording, with
+  "Open System Settings" buttons. Kept with your account; the desktop app enforces it.
+- **Seeing the screen: a live feed, never screenshots** (your call: "add it with the video only, not the screenshots").
+  While computer control works, the app watches the screen a few times a second, like a video, with Go Farther's own
+  window left out and blocked apps covered in grey. How a model gets it depends on the model: Grok takes still pictures,
+  so after each step (and when it looks) it gets the newest frame, only if the screen changed, about 1372x887. A model
+  that takes live video (like Gemini Live) would get the stream itself: the slot is built and tested with a stand-in
+  model, and no model of ours has it yet. There is no screenshot tool. The list of buttons and fields stays, so Coder
+  clicks "Save" by name instead of guessing pixels.
+- **The tools:** chats: look (see the screen now, or wait up to 30 seconds for it to change), list_elements, click,
+  double_click, right_click, type, key, scroll, drag, open_app, show_on_screen (a circle or arrow on your screen). They
+  are loaded only when needed. Voice mode: the same with a 2 (look2, click2, ...), plus allow_app (your spoken answer to
+  "Coder wants to use Excel. Allow?") and resume_computer. Plan mode only looks.
+- **While it works:** a thin glowing blue border around the screen and a tag at the top, "Fill in the March budget ·
+  using your computer · Esc to stop", with a Stop button. Other apps are not hidden. One chat at a time; the next one
+  waits, and the tag says who is waiting.
+- **Safety (the Skydive ideas):** move the mouse and Coder pauses at once until you say to go on (a new message, Resume
+  on the tag, or by voice); a step that sends a message or deletes for good waits three seconds with Stop on the tag;
+  Esc twice, the voice key or Stop ends it for that message.
+- **How it acts:** on a Mac through the system's own scripting (no extra install); on Windows through PowerShell. Neither
+  has been tried on a real Mac or Windows computer yet: that is the next step, then a live test with Grok.
+- Screenshots: Settings with None, Limited and Full, the Excel card, and the border and tag over a spreadsheet (sent in
+  the chat). Tests: `coder/desktop/test/computer-1217.test.mjs` and `coder/test/computer-1217.test.mjs`.
+
 ## 2026-12-17: Voice mode from anywhere on the computer (built on a branch, not deployed)
 
 - **What it is:** with the desktop app open or in the menu bar/tray, tap Shift twice (a clean double tap, no other key

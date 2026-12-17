@@ -1,0 +1,100 @@
+// COMPUTER CONTROL ON EACH SYSTEM (owner, 2026-12-17): the mouse, the keyboard, which app is where, opening an app, and the
+// screen's list of buttons and fields (its accessibility list), done by the system's own tools, with nothing to build:
+//   - Mac: a small JavaScript for Automation script (computer-mac.jxa) run by the Mac's own `osascript` for each step: Core
+//     Graphics events for the mouse and scrolling, System Events for keys and typing and the buttons list, NSWorkspace and the
+//     window list for which app is where. It needs the Accessibility permission (and Screen Recording for the window names and
+//     the screenshots), asked when Limited or Full is first chosen.
+//   - Windows: one PowerShell kept running while computer control is used (computer-win.ps1), with .NET's SendInput for the
+//     mouse and keys and UI Automation for the buttons list. Windows asks for no permission.
+// Why not a native add-on: one would need building for each Electron and each system; these ship as text files, run on every
+// supported version, and a failure is only a step that says it couldn't be done. A faster helper can replace this file later
+// with the same functions.
+// Coordinates here are the screen's points (Electron's DIP). On Windows the helper works in physical pixels, so they are
+// converted with the functions main.js gives (screen.dipToScreenPoint / screenToDipRect).
+"use strict";
+
+const path = require("node:path");
+const { spawn: nodeSpawn, execFile: nodeExecFile } = require("node:child_process");
+
+const MAC_SCRIPT = "computer-mac.jxa";
+const WIN_SCRIPT = "computer-win.ps1";
+const STEP_MS = 15_000;
+
+/** The app's own copy of a script (unpacked from the app's archive, so the system can read it). */
+const scriptPath = (dir, f) => path.join(String(dir).replace(/app\.asar(?=[\\/]|$)/, "app.asar.unpacked"), f);
+
+/** Mac: each step is one `osascript -l JavaScript <script> <json>`; the script answers one line of JSON. */
+function macRunner({ dir, execFile = nodeExecFile, ms = STEP_MS }) {
+  const file = scriptPath(dir, MAC_SCRIPT);
+  return (op, args = {}) => new Promise((ok, no) => {
+    execFile("/usr/bin/osascript", ["-l", "JavaScript", file, JSON.stringify({ op, ...args })], { timeout: ms, maxBuffer: 4_000_000, windowsHide: true }, (err, stdout) => {
+      if (err && !stdout) return no(new Error(/not allowed|assistive|1002|-25211|-1719/i.test(String(err.message || "")) ? "the Mac's Accessibility permission isn't on for Go Farther (System Settings, Privacy & Security, Accessibility)" : String(err.message || err).split("\n")[0].slice(0, 200)));
+      let r; try { r = JSON.parse(String(stdout || "").trim().split("\n").pop()); } catch { return no(new Error("the Mac's helper gave no answer")); }
+      if (!r || r.ok !== true) return no(new Error(String((r && r.error) || "the Mac's helper couldn't do it").slice(0, 300)));
+      ok(r.value);
+    });
+  });
+}
+
+/** Windows: one PowerShell kept running; each step is a line of JSON in, a line of JSON out, by id. */
+function winRunner({ dir, spawn = nodeSpawn, ms = STEP_MS }) {
+  let child = null, buf = "", n = 0;
+  const waiting = new Map();
+  function start() {
+    if (child) return child;
+    const exe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    child = spawn(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath(dir, WIN_SCRIPT)], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        let r; try { r = JSON.parse(line); } catch { continue; }
+        const w = waiting.get(r && r.id); if (!w) continue;
+        waiting.delete(r.id); w(r);
+      }
+    });
+    const gone = () => { child = null; buf = ""; for (const w of waiting.values()) w({ ok: false, error: "the Windows helper stopped" }); waiting.clear(); };
+    child.on("exit", gone); child.on("error", gone);
+    return child;
+  }
+  const run = (op, args = {}) => new Promise((ok, no) => {
+    let c; try { c = start(); } catch (e) { return no(e); }
+    const id = ++n;
+    const t = setTimeout(() => { waiting.delete(id); no(new Error("the Windows helper didn't answer")); }, ms);
+    waiting.set(id, (r) => { clearTimeout(t); if (r && r.ok === true) ok(r.value); else no(new Error(String((r && r.error) || "the Windows helper couldn't do it").slice(0, 300))); });
+    try { c.stdin.write(JSON.stringify({ id, op, ...args }) + "\n"); } catch (e) { clearTimeout(t); waiting.delete(id); no(e); }
+  });
+  run.stop = () => { if (child) { try { child.stdin.end(); child.kill(); } catch { /* gone */ } child = null; } };
+  return run;
+}
+
+/**
+ * The helper for this system. `toPhys({x,y})` and `fromPhysRect({x,y,width,height})` convert for Windows (identity elsewhere).
+ * Every function takes and gives screen points.
+ */
+function makeNative({ platform = process.platform, dir = __dirname, run = null, toPhys = (p) => p, fromPhysRect = (r) => r } = {}) {
+  const r = run || (platform === "darwin" ? macRunner({ dir }) : platform === "win32" ? winRunner({ dir }) : null);
+  const none = () => Promise.reject(new Error("computer control works on Mac and Windows only"));
+  if (!r) return { supported: false, frontApp: none, appAt: none, windows: none, click: none, type: none, key: none, scroll: none, drag: none, openApp: none, elements: none, stop() {} };
+  const win = platform === "win32";
+  const P = (x, y) => (win ? toPhys({ x, y }) : { x, y });
+  const R = (o) => (win && o ? { ...o, ...fromPhysRect({ x: o.x, y: o.y, width: o.width, height: o.height }) } : o);
+  return {
+    supported: true,
+    frontApp: () => r("frontApp"),
+    appAt: (x, y) => r("appAt", P(x, y)),
+    windows: async () => ((await r("windows")) || []).map(R),
+    click: (x, y, button = "left", count = 1, mods = []) => r("click", { ...P(x, y), button, count, mods }),
+    type: (text) => r("type", { text }),
+    key: (mods, key, repeat = 1) => r("key", { mods, key, repeat }),
+    scroll: (x, y, dx, dy) => r("scroll", { ...P(x, y), dx, dy }),
+    drag: (x1, y1, x2, y2) => { const a = P(x1, y1), b = P(x2, y2); return r("drag", { x: a.x, y: a.y, x2: b.x, y2: b.y }); },
+    openApp: (name) => r("openApp", { name }),
+    elements: async () => { const v = (await r("elements")) || {}; return { ...v, elements: (Array.isArray(v.elements) ? v.elements : []).map(R) }; },
+    stop() { if (typeof r.stop === "function") r.stop(); },
+  };
+}
+
+module.exports = { makeNative, macRunner, winRunner, scriptPath, MAC_SCRIPT, WIN_SCRIPT, STEP_MS };

@@ -15,6 +15,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { VOICE_COMPUTER_NAMES } = require("./computer-tools");
 
 /** Coder's own tool names the voice's would clash with (coder/container: coder-agents.mjs, coder-tools.mjs). */
 const CODER_CLASHES = ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"];
@@ -236,7 +237,7 @@ function memoryText(memo, folder, max = 1500) {
   try { const r = memo.list(folder); const t = r && r.ok && r.files && r.files["MEMORY.md"]; return t ? "Coder's memory notes for " + path.basename(folder) + " (MEMORY.md):\n" + String(t).slice(0, max) : ""; } catch { return ""; }
 }
 
-function makeVoiceTools({ page, looks, memory = null, match = null }) {
+function makeVoiceTools({ page, looks, memory = null, match = null, computer = null }) {
   const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan", open_chat: "open", change_settings: "setPick" };
   return {
     async run(name, argsText) {
@@ -245,6 +246,8 @@ function makeVoiceTools({ page, looks, memory = null, match = null }) {
       if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
       try {
         if (LOCAL_TOOLS.has(name)) return JSON.stringify(looks[name](args)).slice(0, 12000);
+        // (COMPUTER CONTROL, 2026-12-17: computer-tools.js, answered by computer-run.js as the caller "voice".)
+        if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Settings, General, Computer control." });
         if (MEMORY_TOOLS.has(name)) return JSON.stringify(memory ? memory[name](args) : { error: "Memory isn't available." }).slice(0, 12000);
         if (PAGE_TOOLS.has(name)) {
           // (WHICH CHAT: "this chat" is the open one; a name is matched on the titles; two matches are asked about.)

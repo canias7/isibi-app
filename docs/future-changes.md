@@ -3,6 +3,70 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Computer control (owner, 2026-12-17)
+
+**Status:** built on the branch `helper-computer-1217` (2026-12-17, made from `helper-voice-1217`), not merged or deployed. It needs a real test on a Mac and on Windows (the clicks, keys and button lists go through each system's own helper), then a live test with Grok. See owner-notes 2026-12-17 "Computer control". The owner wants it for Coder's chats and for the voice command center.
+
+- **Like Claude Code's computer use** (docs read first): the last resort after connectors, terminal commands and the
+  Browser pane; for native apps, settings panels and tools with no API. Browsers view only, terminals and code editors
+  click only through it.
+- **Our own tools**, because xAI's API has no built-in computer tool (as far as known): screenshot (shrunk to about
+  1372x887), click / double_click / right_click, type, key, scroll, drag, open_app, wait. Voice versions follow the "2"
+  naming rule. Later, other models get their own picker (owner: "it wont be an issue").
+- **Accuracy:** use the screen's accessibility list of buttons ("button Save at 512,300") so Grok clicks by name; a grid
+  on the screenshot as backup; check after every action and retry.
+- **Ideas taken from OpenAI's Skydive** (launched 2026-12-14; owner: "all of those"):
+  1. Moving the mouse takes over at once; the person always wins.
+  2. A few seconds' pause, with a chance to stop, before sending a message or permanently deleting.
+  3. Drawing on the dark overlay: circle or point at things on the screen.
+  4. Start on the first step while the person is still talking.
+  5. The same key that starts it (double Shift) stops it; Esc twice too.
+  6. A live video feed of the screen, not screenshots (owner, 2026-12-17: "add it with the video only, not the
+     screenshots"). See Video below.
+- **What it adds** (explained to the owner): today Coder works behind the screen (files, commands, opening an app by
+  command, its own Browser pane, connectors). Computer control lets it work on the screen: see any app, move the mouse,
+  click, type, use shortcuts, drag and scroll inside real apps.
+- **Turning it on (owner, 2026-12-17: "lets do it like that, with how our permission work"):** no separate switch. A
+  "Computer control" row on the Permissions page, with its own Manual and Auto choice like every row: Never (the default,
+  off), Ask (the first time Coder needs an app, a card: Allow for this chat / Deny), Always allow. Whatever the row says:
+  risky apps (terminals, Finder / File Explorer, System Settings, password managers) still ask; denied apps are never
+  touched; the Skydive rules stay on. On a Mac the first Ask or Always allow asks for Accessibility and Screen Recording.
+  A difference from Claude Code, which always asks per app.
+- **Video only (owner, 2026-12-17: "the code is built just different model will handel it differently"; "add it with
+  the video only, not the screenshots"):** one screen feed, built once: while computer control runs, the app records the
+  screen as a live video stream. The model in the picker decides how it is used. A model that takes live video (like
+  Google's Astra / Gemini Live, OpenAI's for Skydive) gets the stream itself: fast and smooth. Grok takes no video
+  (xAI's voice line is sound only; its chat models take still pictures), so for Grok the feed hands over its newest
+  frames, only when the screen changed: slower and rougher, but the same feature and the same code. No separate
+  screenshot tool. The button list stays for accuracy. The tools stay the same.
+- **App levels (owner, 2026-12-17: "full"):** no view-only or click-only levels, unlike Claude Code: every allowed app
+  gets full control (click, type, drag, shortcuts). The risky apps still always ask first.
+- **Denied apps (owner, 2026-12-17: "yes, like the environment for sites"):** a list of apps computer control never
+  touches, shown and edited like the environment's list of sites (+ Add, x to remove). It starts with password managers
+  (1Password, Bitwarden), banking apps and Keychain Access, which the person can remove.
+- **While it works (owner, 2026-12-17: "ours"):** a thin glowing border around the whole screen and a small "Coder is
+  using your computer · Esc to stop" tag at the top. Other apps are not hidden (unlike Claude Code). Coder's own window
+  is left out of its screenshots.
+- **One chat at a time (owner, 2026-12-17: "lets leave it at 1 for now"):** only one chat controls the computer; a second
+  one waits in line and goes when the first is done; the tag says which chat is in control. Later idea: background control
+  (the screen-reader controls on Mac and Windows press buttons without the real mouse) on Coder's own Space / virtual
+  desktop, so several chats could work at once and only real-mouse jobs wait.
+- **CHANGED (owner, 2026-12-17): a switch in Settings, not a Permissions row.** One on/off switch for the whole app,
+  like Remote Control's, in Settings; off by default. No Ask cards per app (so no question of how long an Allow lasts).
+  The apps list sits with it and works like the environment's list of sites. Supersedes the Permissions-row and
+  per-app-card bullets above.
+- **Both can use it:** Coder's chats and the voice command center. The voice's copies follow the "2" naming rule.
+- **Apps (owner, 2026-12-17: "full, limited and none"), like the environment's network access:** Computer control in
+  Settings has three choices instead of a bare switch: None (the default: off), Limited (a list of apps, one per line;
+  listed apps are used freely, any other app asks first: "Coder wants to use Excel. Allow?"), Full (any app). Password
+  managers, banking apps and Keychain Access stay blocked in Full and Limited unless the person removes them.
+- **The Limited question (owner, 2026-12-17):** "Coder wants to use Excel. Allow?" has two answers, both for that chat
+  only: Allow once (this time; it asks again next time) and Always in this chat (no more asking about that app in that
+  chat). Neither adds the app to the Limited list; a new chat asks again. Plus Deny.
+- Still to decide: nothing; ready to build when the owner says.
+- (old list of open items, now settled):, the glowing border while it works, one chat at
+  a time.
+
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
 
 **Status:** built on the branch `helper-voice-1217` (2026-12-17), not merged or deployed; needs a live paid test with the owner. See owner-notes 2026-12-17 "Voice mode from anywhere".

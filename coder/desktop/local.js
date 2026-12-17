@@ -63,7 +63,7 @@ const scratchFor = (chat, platform = process.platform) => (platform !== "win32" 
 // and its Worktree default.
 // `onSched({ chat, folder, op, args })` (2026-12-15): a chat's list_scheduled_tasks, create_scheduled_task and update_scheduled_task,
 // answered by the Schedule page's tasks (scheduled.js fromChat); `folder` is the chat's own.
-function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onSched = null, onSent = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onComputer = null, onSched = null, onSent = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
   // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
   const procEnv = env;
   const runners = new Map();
@@ -174,6 +174,12 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
         if (typeof onBrowser !== "function") answer({ ok: false, error: "there is no Browser pane" });
         else Promise.resolve().then(() => onBrowser({ chat, folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, lane: Number(m.lane) || 0 })).then((value) => answer({ ok: true, value }), (e) => answer({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
       }
+      // (COMPUTER CONTROL, 2026-12-17: this chat's screen steps, done by the app (computer-run.js); never through the network.)
+      else if (m.type === "computer" && Number.isInteger(m.id)) {
+        const answer = (x) => { try { child.send({ type: "computerReply", id: m.id, ...x }); } catch { /* gone */ } };
+        if (typeof onComputer !== "function") answer({ ok: false, error: "This copy of the app has no computer control. Update the app." });
+        else Promise.resolve().then(() => onComputer({ chat, folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, push: (frame) => { try { child.send({ type: "computerFrame", frame }); } catch { /* gone */ } } })).then((value) => answer({ ok: true, value }), (e) => answer({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
+      }
       // (THE OWNER'S OTHER CHATS, 2026-12-11: this chat lists them or messages one; passed on here, never through the network.)
       else if (m.type === "peer" && Number.isInteger(m.id)) { Promise.resolve().then(() => peer(chat, String(m.op || ""), m.args && typeof m.args === "object" ? m.args : {})).then((value) => { try { child.send({ type: "peerReply", id: m.id, value }); } catch { /* gone */ } }, () => { try { child.send({ type: "peerReply", id: m.id, value: null }); } catch { /* gone */ } }); }
       // (A FILE SEND_USER_FILE SENT, 2026-12-17: its paths, kept for this chat only (sent-files.js); never another chat's.)
@@ -187,6 +193,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (!gone.has(chat) || runners.get(chat) === r) gone.set(chat, why);
       if (runners.get(chat) === r) runners.delete(chat);
       letGo();
+      // (Its hold on the computer and its answers about apps go with it: computer-run.js forget.)
+      if (typeof onComputer === "function") Promise.resolve().then(() => onComputer({ chat, folder, op: "forget", args: {} })).catch(() => {});
       r.no(new Error(why)); for (const w of r.waiting.values()) w({ status: 503, body: { error: why } }); r.waiting.clear(); });
     // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
     child.on("error", (e) => { started(); const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });

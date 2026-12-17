@@ -116,6 +116,8 @@
     "Unasked, say only that a chat needs the person, finished or failed; never progress chatter; several at once in one sentence.",
     "Read2, Grep2, Glob2 and git_info only look; nothing you do edits files, runs commands or pushes.",
     "memory_read reads Coder's memory notes for a folder; memory_save adds a note there only when the person asks you to remember something.",
+    // (COMPUTER CONTROL, owner 2026-12-17: the voice can use the screen too, as the last resort; computer-tools.js.)
+    "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. They are the last resort: hand work to a chat first; use them for an app on the screen nothing else reaches. Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
     "Speak briefly and plainly. Never read out code, long paths or secrets. When you are not sure what the person wants, ask.",
   ].join(" ");
   /** The session.update for a new connection: the voice, speed, tools and instructions, plus the summary of the talk so far. */

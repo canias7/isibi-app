@@ -8,6 +8,7 @@
 //     line under its title says what a skill is and how to run one.
 // Both pages are opened in a local chat in the desktop app (its bridge stubbed); no model calls. TS_SHOTS=<dir> writes the
 // owner's screenshots (TS_SHOT_TAG names them, e.g. "before" or "after").
+import { COMPUTER_TOOL_NAMES as CU_NAMES } from "../container/coder-computer.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -96,7 +97,9 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
 
 test("every tool a local chat offers has a row, except the helper-only hand-off; Install plugin and Save skill stay hidden", () => {
   const covered = new Set(TOOL_ROWS.flatMap((r) => r.rules));
-  const left = [...LOCAL_TOOLS].filter((n) => n !== "powershell" && n !== "skill" && !covered.has(n) && !covered.has(ccName(n)));
+  // (Computer control's tools have no row: Settings, General, Computer control decides them, the owner's call of 2026-12-17
+  // "instead of it being in the permissions, just an on and off switch"; computer-1217.test.mjs.)
+  const left = [...LOCAL_TOOLS].filter((n) => n !== "powershell" && n !== "skill" && !CU_NAMES.includes(n) && !covered.has(n) && !covered.has(ccName(n)));
   assert.deepEqual(left.filter((n) => !["resize_window", "exit_plan_mode"].includes(n)), ["subagent_handback"]);
   for (const id of ["install-plugin", "save-skill"]) assert.ok(TOOL_ROWS.find((r) => r.id === id).hidden, id);
 });

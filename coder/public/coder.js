@@ -195,6 +195,8 @@
       S.planClearPref = !!(r.data.prefs && r.data.prefs.showClearContextOnPlanAccept === true);
       // (Question auto-continue, the reference app's askUserQuestionTimeout: "never" waits for an answer.)
       S.askTimeout = ASK_TIMEOUT_MS[r.data.prefs && r.data.prefs.askTimeout] || 0;
+      // (Computer control's setting, kept with the account, handed to the desktop app that enforces it. 2026-12-17.)
+      if (r.data.prefs && r.data.prefs.computer && typeof cuPush === 'function') cuPush(r.data.prefs.computer);
     }
   }
   // QUESTION AUTO-CONTINUE (the reference app's askUserQuestionTimeout, 2026-11-23): an unanswered question card that Coder waits on
@@ -1987,7 +1989,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        deskAppSetHTML() + vmodeSetHTML() + rcSettingsHTML() + '</div>' +
+        deskAppSetHTML() + vmodeSetHTML() + compSetHTML(prefs) + rcSettingsHTML() + '</div>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -2000,6 +2002,7 @@
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       deskAppSetWire(box, paint);
       vmodeSetWire(box, paint);
+      compSetWire(box, paint, prefs, save);
       rcSettingsWire(box, paint);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
@@ -10041,6 +10044,9 @@
     // (request_access, the reference app's built-in browser, 2026-12-09: Allow or Deny; Allow is remembered unless asked once.)
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
+    // (COMPUTER CONTROL'S LIMITED QUESTION, owner 2026-12-17: "Coder wants to use Excel. Allow?" Both allows are for this chat
+    // only and never change the Limited list: Allow once lasts until this turn ends.)
+    if (e.tool === 'computer_app') return [['yes', 'Allow once'], ['always', 'Always in this chat'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
     // (THE SANDBOX'S TWO CARDS, the owner, 2026-12-05: Allow and Deny only. A site: Allow is for this chat, the lasting list
@@ -10206,6 +10212,7 @@
     // (The browser ask's three lines, mockup 44h: "Browser" and the site, grey "in Coder's own browser"; "Let Coder open <url>?".)
     if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: [] };
     if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
+    if (e.tool === 'computer_app') return { icon: MONITOR_IC, verb: 'Computer control', obj: e.app || '', file: true, wf: true, br: true, count: 'on your screen', ask: 'Coder wants to use ' + (e.app || 'this app') + '. Allow?', detail: [] };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
     if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) return { icon: PL_ICON.file, verb: (PERM_TITLE[e.tool] || 'Read'), obj: e.path || '', mono: true, detail: [why].filter(Boolean) };
@@ -10248,7 +10255,7 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree'];
+  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree', 'computer_app'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -10260,6 +10267,8 @@
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (c === 'yes' && e.tool === 'sandbox_host') return '<span class="cd-perm-ok">Allowed for this chat</span>' + said;
+    if (c === 'yes' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed once</span> · ' + esc(e.app || '') + ' for this message';
+    if (c === 'always' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed for this chat</span> · ' + esc(e.app || '');
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
     if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Permission rules page';
@@ -14327,6 +14336,59 @@
       };
       document.addEventListener('keydown', onKey, true);
     };
+  }
+  // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): Coder's chats and the voice can use the screen, mouse and
+  // keyboard in the person's apps, as this section allows: None (off, the default), Limited (a list of apps, one per line;
+  // any other app asks first) or Full (any app), in the same control as an environment's Network access; and the blocked apps,
+  // never used in Limited or Full unless removed here (+ Add, ×). Kept with the account (prefs.computer), handed to the desktop
+  // app, which enforces it. On a Mac the first Limited or Full asks for Accessibility and Screen Recording.
+  const DESKTOP_COMPUTER = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.computer ? window.gofartherDesktop.computer : null;
+  const CU = { st: null, loaded: false, add: '', appsDraft: null, err: '' };
+  const CU_LABEL = { full: 'Full', limited: 'Limited', none: 'None' };
+  const cuApps = (t) => [...new Set(String(t || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 100);
+  /** The account's computer setting, handed to the desktop app (on load and after each change). */
+  function cuPush(c) { if (DESKTOP_COMPUTER && c && typeof c === 'object') DESKTOP_COMPUTER.save(c).then((v) => { CU.st = v; }, () => {}); }
+  function compSetHTML(prefs) {
+    if (GLOOPY || !DESKTOP_COMPUTER) return '';
+    const c = prefs.computer || { mode: 'none', apps: [], blocked: [] };
+    const st = CU.st || {};
+    const help = c.mode === 'limited' ? 'One app per line. Coder uses these freely; any other app asks first (“Coder wants to use Excel. Allow?”). Coder tries connectors, commands and the Browser pane first.'
+      : c.mode === 'full' ? 'Coder may use any app except the blocked ones. It tries connectors, commands and the Browser pane first.'
+      : 'Coder can’t see your screen or use your mouse and keyboard.';
+    const perm = (on, title, text, which) => '<div class="cd-set-row cd-cu-perm"><span><b>' + title + '</b><br>' + text + '</span>' + (on ? '<span class="cd-cu-ok">On</span>' : '<button type="button" class="cd-set-link" data-cu-open="' + which + '">Open System Settings</button>') + '</div>';
+    return '<div class="cd-set-head" id="cdSetCu">Computer control</div>' +
+      '<p class="cd-set-fact">Lets Coder’s chats and voice mode see your screen and use your mouse and keyboard in your apps, one chat at a time. A glowing border shows while it works; move the mouse to take over, press Esc twice to stop.</p>' +
+      '<div class="cd-envnet-seg cd-cu-seg" role="radiogroup" aria-label="Computer control" id="cdSetCuMode">' + ['full', 'limited', 'none'].map((m) => '<button type="button" role="radio" aria-checked="' + (c.mode === m) + '" class="cd-envnet-opt' + (c.mode === m ? ' is-cur' : '') + '" data-cu-mode="' + m + '">' + CU_LABEL[m] + '</button>').join('') + '</div>' +
+      (c.mode === 'limited' ? '<textarea id="cdSetCuApps" class="cd-envdlg-vars cd-envnet-sites cd-cu-apps" rows="4" spellcheck="false" autocomplete="off" aria-label="Apps, one per line" placeholder="Excel&#10;Notes">' + esc(CU.appsDraft != null ? CU.appsDraft : (c.apps || []).join('\n')) + '</textarea>' : '') +
+      '<p class="cd-set-fact" id="cdSetCuHelp">' + esc(help) + '</p>' +
+      (c.mode !== 'none' && st.platform === 'darwin' ? perm(st.access === true, 'Accessibility', 'Lets Coder click, type and scroll.', 'access') + perm(st.screen === 'granted', 'Screen Recording', 'Lets Coder see what’s on your screen.', 'screen') : '') +
+      (c.mode !== 'none' && st.supported === false ? '<p class="cd-set-fact">Computer control works on Mac and Windows.</p>' : '') +
+      '<div class="cd-set-row cd-cu-blk"><span><b>Blocked apps</b><br>Never used, in Limited or Full: password managers, banking apps and Keychain Access to start with. Remove one to allow it.</span></div>' +
+      '<div class="cd-cu-list" id="cdSetCuBlocked">' + (c.blocked || []).map((b) => '<span class="cd-cu-chip">' + esc(b) + '<button type="button" class="cd-cu-x" data-cu-unblock="' + esc(b) + '" aria-label="Remove ' + esc(b) + '" title="Remove">×</button></span>').join('') +
+        '<span class="cd-cu-add"><input type="text" id="cdSetCuAdd" placeholder="App name" aria-label="App to block" autocomplete="off" value="' + esc(CU.add) + '"><button type="button" class="cd-set-link" id="cdSetCuAddBtn">+ Add</button></span></div>' +
+      (CU.err ? '<p class="cd-set-err" role="alert">' + esc(CU.err) + '</p>' : '');
+  }
+  function compSetWire(box, paint, prefs, save) {
+    if (GLOOPY || !DESKTOP_COMPUTER) return;
+    if (!CU.loaded) { CU.loaded = true; DESKTOP_COMPUTER.settings().then((v) => { CU.st = v; if (box.isConnected) paint(); }, () => {}); }
+    const cur = () => ({ mode: 'none', apps: [], blocked: [], ...(prefs.computer || {}) });
+    const put = async (next) => { CU.err = ''; await save('computer', next); if (prefs.computer) cuPush(prefs.computer); };
+    box.querySelectorAll('[data-cu-mode]').forEach((b) => { b.onclick = async () => {
+      const m = b.dataset.cuMode, was = cur().mode;
+      if (m === was) return;
+      CU.appsDraft = null;
+      await put({ ...cur(), mode: m });
+      // (The first Limited or Full on a Mac asks for the two permissions.)
+      if (was === 'none' && m !== 'none' && CU.st && CU.st.platform === 'darwin' && (CU.st.access !== true || CU.st.screen !== 'granted')) { try { CU.st = await DESKTOP_COMPUTER.askAccess(); } catch (er) { /* as it was */ } if (box.isConnected) paint(); }
+    }; });
+    const apps = box.querySelector('#cdSetCuApps');
+    if (apps) { apps.oninput = (e) => { CU.appsDraft = e.currentTarget.value; }; apps.onchange = async (e) => { const list = cuApps(e.currentTarget.value); CU.appsDraft = null; await put({ ...cur(), apps: list }); }; }
+    box.querySelectorAll('[data-cu-unblock]').forEach((b) => { b.onclick = () => put({ ...cur(), blocked: (cur().blocked || []).filter((x) => x !== b.dataset.cuUnblock) }); });
+    const add = box.querySelector('#cdSetCuAdd');
+    const addNow = () => { const v = String(CU.add || '').replace(/\s+/g, ' ').trim(); if (!v) return; if ((cur().blocked || []).some((x) => x.toLowerCase() === v.toLowerCase())) { CU.err = v + ' is already blocked.'; return paint(); } CU.add = ''; put({ ...cur(), blocked: [...(cur().blocked || []), v.slice(0, 80)] }); };
+    if (add) { add.oninput = (e) => { CU.add = e.currentTarget.value; }; add.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addNow(); } }; }
+    const addBtn = box.querySelector('#cdSetCuAddBtn'); if (addBtn) addBtn.onclick = addNow;
+    box.querySelectorAll('[data-cu-open]').forEach((b) => { b.onclick = async () => { try { await DESKTOP_COMPUTER.openSettings(b.dataset.cuOpen); } catch (er) { /* none */ } }; });
   }
   /** A card the phone can answer: permission and plan cards (their choices as this page draws them) and questions. */
   function rcCards(evs, live) {

@@ -1,0 +1,54 @@
+// COMPUTER CONTROL FOR THE VOICE (owner, 2026-12-17: "make sure that the tool can be called by the command center with the
+// voice and with chat, both"). The voice's copies of the chat's computer tools (container/coder-computer.mjs), named by the
+// voice's naming rule: each has a 2, as Coder's chats already have a tool by that name (look2, click2, …). Two more are
+// the voice's own: resume_computer (the person said to go on after taking the mouse) and allow_app (the person's answer to
+// "Coder wants to use Excel. Allow?", asked out loud).
+// The screen is seen through the same feed as the chats' (computer-feed.js, "frames" for this model). The voice model hears text:
+// a step's answer is its words, the app in front and, for list_elements2, the buttons and fields with their positions, so it
+// can click by name. Frames are not sent to the voice model yet (VOICE_PICTURES): whether xAI's voice model takes a picture in
+// the conversation needs a paid check first.
+"use strict";
+
+const C = require("./computer");
+
+const VOICE_PICTURES = false;
+const str = (description, extra = {}) => ({ type: "string", description, ...extra });
+const int = (description) => ({ type: "integer", description });
+const XY = { x: int("Pixels from the left of the last view."), y: int("Pixels from the top of the last view."), element: str("Or a button or field: its number or name from list_elements2.") };
+const RISKY = { risky: str("Say send when this step sends a message, email or post; delete when it deletes something for good. It then waits a few seconds with a Stop.", { enum: ["send", "delete"] }) };
+const fn = (name, description, properties = {}, required = []) => ({ type: "function", name, description, parameters: { type: "object", properties, required } });
+
+const VOICE_COMPUTER_DEFS = [
+  fn("look2", "Look at the screen through computer control's live feed: tells you the app in front, and whether the screen changed. With seconds, waits up to that long for it to change (an app loading). Computer control is the last resort: use the chats first.", { seconds: { type: "number", description: "Wait up to this long for the screen to change, up to 30." } }),
+  fn("list_elements2", "List the buttons and fields of the app in front, with their names and positions, so you can click one by its number or name."),
+  fn("click2", "Click a point or a button.", { ...XY, ...RISKY }),
+  fn("double_click2", "Double-click a point or an item.", XY),
+  fn("right_click2", "Right-click a point or an item.", XY),
+  fn("type2", "Type text into the app in front, where the cursor is.", { text: str("The text.") }, ["text"]),
+  fn("key2", "Press a key or a shortcut, like cmd+s, ctrl+c, Return or Escape.", { keys: str("The key, with modifiers joined by +."), ...RISKY }, ["keys"]),
+  fn("scroll2", "Scroll at a point (or the middle of the screen).", { ...XY, direction: str("Which way.", { enum: ["up", "down", "left", "right"] }), amount: int("How far, in lines (default 5).") }, ["direction"]),
+  fn("drag2", "Drag from a point to another.", { x: int("Start, from the left."), y: int("Start, from the top."), to_x: int("Drop, from the left."), to_y: int("Drop, from the top.") }, ["x", "y", "to_x", "to_y"]),
+  fn("open_app2", "Open an app by its name and bring it to the front.", { name: str("The app's name, like Excel or Notes.") }, ["name"]),
+  fn("show_on_screen2", "Draw a circle or an arrow on the person's screen for a few seconds, to show them something.", { ...XY, shape: str("circle or arrow.", { enum: ["circle", "arrow"] }), label: str("A few words beside it.") }),
+  fn("allow_app", "The person's answer when computer control asked to use an app (you asked out loud, \"Coder wants to use Excel. Allow?\"): once (this time), always (for this talk), or deny.", { app: str("The app's name, as asked."), answer: str("What the person said.", { enum: ["once", "always", "deny"] }) }, ["app", "answer"]),
+  fn("resume_computer", "The person took the mouse, and now says to go on: carry on using the computer."),
+];
+const VOICE_COMPUTER_NAMES = VOICE_COMPUTER_DEFS.map((t) => t.name);
+
+/** The voice's computer tools, answered by computer-run.js as the caller "voice". → a string for the function_call_output. */
+function makeVoiceComputer(comp, { label = "Voice mode" } = {}) {
+  return async function run(name, args) {
+    const a = args && typeof args === "object" ? args : {};
+    if (name === "resume_computer") return JSON.stringify(comp.resume("voice") ? { ok: true } : { ok: false, note: "Nothing was paused." });
+    if (name === "allow_app") {
+      if (a.answer === "deny") return JSON.stringify({ ok: true, note: "Not used. Tell the person you won't use " + C.cleanApp(a.app) + "." });
+      comp.grant("voice", a.app, a.answer === "always" ? "chat" : "once");
+      return JSON.stringify({ ok: true, note: "Allowed. Do the step again now." });
+    }
+    const r = await comp.act("voice", C.base(name), a, { label });
+    if (r.ask) return JSON.stringify({ ask: r.ask.question, note: "Ask the person this out loud, then call allow_app with their answer." });
+    return JSON.stringify({ ok: !!r.ok, ...(r.ok ? { text: r.text } : { error: r.error || r.text }), ...(VOICE_PICTURES && r.image ? { _image: "data:image/jpeg;base64," + r.image.data } : {}) }).slice(0, 12000);
+  };
+}
+
+module.exports = { VOICE_COMPUTER_DEFS, VOICE_COMPUTER_NAMES, VOICE_PICTURES, makeVoiceComputer };

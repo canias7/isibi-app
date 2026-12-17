@@ -64,6 +64,7 @@
 import { inputErrorText, typeIssue, valueIssue } from "./coder-zodtext.mjs";
 import { PLUGIN_DEFERRED, PLUGIN_HINTS } from "./coder-plugin-names.mjs";
 import { EXTRA_DEFERRED, EXTRA_HINTS } from "./coder-extra-names.mjs";
+import { COMPUTER_TOOL_NAMES, COMPUTER_HINTS } from "./coder-computer.mjs";
 
 /** The tool's name in Coder (Claude Code's ToolSearch). */
 export const TOOL_SEARCH = "tool_search";
@@ -73,7 +74,7 @@ export const TOOL_SEARCH = "tool_search";
 // used only when a key is the problem, is held back too and loaded by tool_search when needed (the cloud environment tools
 // held back with it were deleted on 2026-12-05). Claude Code's cloud sends its remote tools on every call; Coder holds them back to save
 // that cost. A chat whose requests already carried them keeps them, as upfrontTools keeps tools that leave.)
-export const DEFERRED_TOOLS = Object.freeze(["lsp", "web_fetch", "web_search", "monitor", "stop_job", "todo_write", "task_create", "task_get", "task_list", "task_update", "enter_plan_mode", "exit_plan_mode", "request_secret", "notebook_edit", "send_user_file", "cron_create", "cron_delete", "cron_list", "remote_trigger", "enter_worktree", "exit_worktree", "send_feedback", "send_message", "read_chat", "rename_peer_chat", "stop_chat", "list_scheduled_tasks", "create_scheduled_task", "update_scheduled_task", "open_in_split_view", ...PLUGIN_DEFERRED, "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir", "refresh_mcp_tools", ...EXTRA_DEFERRED]);
+export const DEFERRED_TOOLS = Object.freeze(["lsp", "web_fetch", "web_search", "monitor", "stop_job", "todo_write", "task_create", "task_get", "task_list", "task_update", "enter_plan_mode", "exit_plan_mode", "request_secret", "notebook_edit", "send_user_file", "cron_create", "cron_delete", "cron_list", "remote_trigger", "enter_worktree", "exit_worktree", "send_feedback", "send_message", "read_chat", "rename_peer_chat", "stop_chat", "list_scheduled_tasks", "create_scheduled_task", "update_scheduled_task", "open_in_split_view", ...COMPUTER_TOOL_NAMES, ...PLUGIN_DEFERRED, "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir", "refresh_mcp_tools", ...EXTRA_DEFERRED]);
 
 /** Their search hints, Claude Code's own (its `searchHint`, matched by a keyword search), with Coder's swaps. */
 export const SEARCH_HINTS = Object.freeze({
@@ -116,6 +117,8 @@ export const SEARCH_HINTS = Object.freeze({
   update_scheduled_task: "change, pause or resume a scheduled task on the Schedule page",
   // (Another chat in split view, held back as the reference app's MCP tool is: coder-splitview.mjs, 2026-12-15.)
   open_in_split_view: "open or show another chat in split view, side by side with this one",
+  // (Computer control's tools, held back as the reference's computer-use tools are: coder-computer.mjs, 2026-12-17.)
+  ...COMPUTER_HINTS,
   // (Claude Code's plugin and skill tools held back: coder-plugins.mjs, 2026-11-23.)
   ...PLUGIN_HINTS,
   // (Claude in Chrome's tools, held back: coder-chrome.mjs, 2026-11-23.)

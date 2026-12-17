@@ -1145,6 +1145,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `autoMode`: the owner's rules for Auto mode's checker (none by default);
 - `denyInstead`: refuse a step that would ask, instead of asking (off);
 - `autoOff`: Auto mode turned off (off);
+- `computer`: Computer control (2026-12-17): `{ mode, apps, blocked }`, mode `none` (default), `limited` (the apps listed; any other asks first) or `full`; `blocked` starts with password managers, banking apps and Keychain Access. The desktop app enforces it (`desktop/computer*.js`); the screen is seen through a live feed, never screenshots (`desktop/computer-feed.js`).
 - `suggestOff`: prompt suggestions turned off (off, so suggestions are on).
 - `codeMode`: Code Mode, the repl tool for local chats (off by default; `CODER_EXPERIMENTAL_CODE_MODE` on the computer decides over it).
 - `bashEditDiffEnabled`: Claude Code's key of that name, a user setting: the files a command changed show under its step in every mode (off: only in Auto and Bypass permissions; a repository's `false` still turns it off; CODER_BASH_EDIT_DIFF beats it).

@@ -1,0 +1,205 @@
+// COMPUTER CONTROL, THE STEPS (owner, 2026-12-17; computer.js has the rules). One place both callers come through:
+//   - a local chat's agent, through its runner's IPC channel (local.js "computer" → main.js → act(chat, …));
+//   - the voice command center (voice-tools.js → main.js → act("voice", …)).
+// Each step: the setting allows it, it is this caller's turn on the computer (one at a time), the person has not taken over or
+// stopped it, the app it touches may be used (or the person is asked), a step that sends or deletes waits a few seconds with a
+// Stop, then the system helper does it (computer-native.js) and the screen feed's newest frame comes back to check it, when the
+// screen changed (computer-feed.js: the screen is seen through the feed only, never a screenshot tool; owner, 2026-12-17).
+// Everything outside is given: the setting, the helper, the feed's probe and frames, the overlay, the clock. No Electron here.
+"use strict";
+
+const C = require("./computer");
+const F = require("./computer-feed");
+
+/** A short pause after a step, so the screen has changed before the check's frame. */
+const SETTLE_MS = 350;
+const TYPE_MAX = 4000;
+
+/** A number, or NaN. */
+const num = (v) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
+
+/**
+ * `settings()` → { mode, apps, blocked }. `native`: computer-native.js's helper. `capture({ mask, grid })` → a frame { data, type,
+ * width, height, bounds } (bounds: the screen's, in points). `probe()` → the feed's tiny picture (computer-feed.js); without one
+ * every look counts as a change. `overlay`: show/hide/countdown/draw (computer-overlay.html). `isSelf(app)`: whether an app is
+ * Go Farther itself. `selfRects()`: Go Farther's windows (covered in every frame).
+ */
+function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, overlay = null, isSelf = () => false, selfRects = () => [], now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), platform = process.platform, idleMs, waitMs, riskyMs = C.RISKY_PAUSE_MS, settleMs = SETTLE_MS }) {
+  const grants = new Map(); // who → makeGrants()
+  const elements = new Map(); // who → [{ id, name, role, x, y, width, height }] in screen points
+  const shots = new Map(); // who → { width, height, bounds } of the last frame it got
+  let paused = null; // { who, at } after the person moved the mouse
+  let stopped = null; // who was stopped (Esc twice, the voice key, the tag's Stop)
+  const takeover = C.makeTakeover();
+  const esc = C.makeEscTwice();
+  const show = () => {
+    const h = line.holder();
+    if (feed) feed.hold(!!h);
+    if (!overlay) return;
+    if (!h) { overlay.hide(); return; }
+    overlay.show({ label: h.label || (h.who === "voice" ? "Voice mode" : "A chat"), waiting: line.waiting().map((w) => w.label || "another chat"), paused: !!paused });
+  };
+  let n = 0;
+  /** The frame's covers: Go Farther's own windows and the blocked apps' windows. */
+  async function maskNow() {
+    let wins = [];
+    try { wins = (await native.windows()) || []; } catch { wins = []; }
+    const s = C.cleanSettings(settings());
+    return [...selfRects(), ...wins.filter((w) => w && (isSelf(w) || s.blocked.some((b) => C.appMatches(b, C.namesOf(w))))).map((w) => ({ x: w.x, y: w.y, width: w.width, height: w.height }))];
+  }
+  // THE SCREEN FEED (computer-feed.js): watched while someone holds the computer; frames handed on when the screen changed.
+  const feed = F.makeFeed({ probe: probe || (async () => Uint8Array.of(++n % 2 ? 0 : 255)), frame: async ({ grid }) => capture({ mask: await maskNow(), grid: grid === true }), ...feedOpts });
+  const line = C.makeLine({ now, ...(idleMs ? { idleMs } : {}), ...(waitMs ? { waitMs } : {}), onChange: show });
+  const grantsOf = (who) => { if (!grants.has(who)) grants.set(who, C.makeGrants()); return grants.get(who); };
+  const WAIT_MAX_S = 30;
+  const fail = (text) => ({ ok: false, error: text, text: "error: " + text });
+
+  /** The screen point a step aims at: x, y in the last view's pixels, or an element from the last list. */
+  function target(who, a) {
+    const shot = shots.get(who);
+    if (a.element !== undefined && a.element !== null && a.element !== "") {
+      const list = elements.get(who) || [];
+      const n = num(a.element);
+      const el = Number.isInteger(n) ? list.find((e) => e.id === n) : list.find((e) => String(e.name || "").toLowerCase() === String(a.element).toLowerCase()) || list.find((e) => String(e.name || "").toLowerCase().includes(String(a.element).toLowerCase()));
+      if (!el) return { error: list.length ? "No element \"" + String(a.element).slice(0, 60) + "\" in the last list_elements. Call list_elements again." : "Call list_elements first, or give x and y from the view." };
+      return { x: Math.round(el.x + el.width / 2), y: Math.round(el.y + el.height / 2), element: el };
+    }
+    const x = num(a.x), y = num(a.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { error: "Give x and y (pixels in the last view) or an element from list_elements." };
+    if (!shot) return { error: "Look at the screen first (look): x and y are pixels in the view." };
+    return C.toScreen(x, y, shot, shot.bounds);
+  }
+  async function appAt(p) { try { return (p ? await native.appAt(p.x, p.y) : null) || (await native.frontApp()); } catch { return null; } }
+  /** The feed's view for `who`: its newest frame when the screen changed since `who` last saw it (or `force`), else none. */
+  async function see(who, o = {}) {
+    const v = await feed.view(who, o);
+    if (v.frame) shots.set(who, { width: v.frame.width, height: v.frame.height, bounds: v.frame.bounds });
+    let front = null; try { front = await native.frontApp(); } catch { front = null; }
+    return { pic: v.frame || null, front };
+  }
+  const viewText = (pic, front, lead = "") => (lead ? lead + " " : "") + (pic ? "The screen now, " + pic.width + "x" + pic.height + " (x and y in later steps are pixels in this view)." : "The screen hasn't changed since your last view.") + (front ? " The app in front: " + C.shownName(front) + "." : "") + (pic ? " Covered in grey: Go Farther's own window and blocked apps." : "");
+
+  /** One step. → { ok, text, image?, ask?, error? }. `ctx.label`: the chat's name for the tag. */
+  async function act(who, name0, args0 = {}, ctx = {}) {
+    const name = C.base(name0);
+    const a = args0 && typeof args0 === "object" && !Array.isArray(args0) ? args0 : {};
+    if (!C.CHAT_TOOL_NAMES.includes(name)) return fail("There is no computer tool named " + String(name0).slice(0, 40) + ".");
+    const s = C.cleanSettings(settings());
+    if (s.mode === "none") return fail("Computer control is off. The person can turn it on in Settings, General, Computer control (Limited or Full).");
+    if (stopped === who) return fail("The person stopped computer control. Don't use the computer again in this turn; say what you did and ask how to go on.");
+    // (ONE AT A TIME: wait in line; the tag says who is waiting.)
+    const h = line.holder();
+    if (h && h.who !== who && typeof ctx.waiting === "function") { try { ctx.waiting(h.label || "another chat"); } catch { /* told */ } }
+    const got = await line.take(who, ctx.label || "");
+    if (!got) return fail("Another chat used the computer for too long, so this step was not done. Try again later.");
+    if (stopped === who) return fail("The person stopped computer control. Don't use the computer again in this turn.");
+    if (paused && paused.who === who) return fail("Paused: the person took over the mouse. Don't use the computer until they say to go on (they say so in the chat, or with Resume on the tag). End your turn and ask them.");
+    line.touch(who);
+    show();
+    if (name === "look") {
+      // (With seconds: wait up to that long for the screen to change, an app loading. The first look always gets a frame.)
+      const sec = Math.min(WAIT_MAX_S, Math.max(0, num(a.seconds) || 0));
+      let lead = "";
+      if (sec > 0 && shots.has(who)) lead = (await feed.waitChange(who, sec * 1000)) ? "The screen changed." : "Nothing changed in " + sec + " s.";
+      const { pic, front } = await see(who, { grid: a.grid === true, force: !shots.has(who) });
+      return { ok: true, text: viewText(pic, front, lead) + (pic && a.grid === true ? " Grid lines every 100 pixels, labelled, to read positions." : ""), ...(pic ? { image: pic } : {}) };
+    }
+    if (name === "show_on_screen") {
+      const p = target(who, a); if (p.error) return fail(p.error);
+      if (overlay && typeof overlay.draw === "function") overlay.draw({ x: p.x, y: p.y, shape: a.shape === "arrow" ? "arrow" : "circle", label: String(a.label || "").slice(0, 80) });
+      return { ok: true, text: "Shown on the screen for a few seconds" + (a.label ? ": " + String(a.label).slice(0, 80) : "") + "." };
+    }
+    // (WHICH APP the step touches: the one named, the one under the pointer's target, or the one in front.)
+    let app = null, p = null;
+    if (name === "open_app") { const n = C.cleanApp(a.name); if (!n) return fail("Give the app's name."); app = { name: n }; }
+    else if (name === "type" || name === "key" || name === "list_elements") { try { app = await native.frontApp(); } catch { app = null; } }
+    else {
+      // (A scroll with no place scrolls the middle of the screen.)
+      const sh = shots.get(who);
+      p = name === "scroll" && a.x === undefined && a.y === undefined && a.element === undefined && sh ? { x: Math.round(sh.bounds.x + sh.bounds.width / 2), y: Math.round(sh.bounds.y + sh.bounds.height / 2) } : target(who, a);
+      if (p.error) return fail(p.error);
+      app = await appAt(p);
+    }
+    if (!app) return fail("Couldn't tell which app is there. Look at the screen and try again.");
+    const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app) });
+    if (d.verdict === "off" || d.verdict === "self" || d.verdict === "blocked") return fail(d.why);
+    if (d.verdict === "ask") return { ok: false, ask: { app: d.app, question: d.why }, text: "Not done yet: " + d.why };
+    // (A STEP THAT SENDS OR DELETES: a few seconds with a Stop first.)
+    const risky = C.riskyStep(name, a, p && p.element);
+    if (risky && overlay && typeof overlay.countdown === "function") {
+      const go = await overlay.countdown(riskyMs, risky === "send" ? "Sending" : "Deleting");
+      if (!go) { stopped = who; show(); return fail("The person stopped this step (it would have " + (risky === "send" ? "sent a message" : "deleted something") + "). Don't try it again; ask them."); }
+    } else if (risky) await sleep(riskyMs);
+    if (stopped === who) return fail("The person stopped computer control.");
+    try {
+      const quiet = (ms) => takeover.ours(p ? p.x : NaN, p ? p.y : NaN, now() + ms);
+      if (name === "list_elements") {
+        quiet(0);
+        const r = (await native.elements()) || { elements: [] };
+        const list = (Array.isArray(r.elements) ? r.elements : []).filter((e) => e && Number.isFinite(e.x) && Number.isFinite(e.y) && e.width > 0 && e.height > 0).slice(0, 300).map((e, i) => ({ id: i + 1, name: String(e.name || "").slice(0, 80), role: String(e.role || "").slice(0, 30), x: e.x, y: e.y, width: e.width, height: e.height }));
+        elements.set(who, list);
+        let shot = shots.get(who);
+        if (!shot) { await see(who, { force: true }); shot = shots.get(who); }
+        const lines = list.map((e) => { const c = C.toShot(Math.round(e.x + e.width / 2), Math.round(e.y + e.height / 2), shot, shot.bounds); return c ? e.id + ". " + (e.role || "item") + (e.name ? " \"" + e.name + "\"" : "") + " at " + c.x + "," + c.y : ""; }).filter(Boolean);
+        return { ok: true, text: "Buttons and fields of " + d.app + " (" + lines.length + "; positions are pixels in your last view; click one by its number with element):\n" + (lines.join("\n") || "(none found: use the view)") };
+      }
+      if (name === "open_app") { quiet(1500); await native.openApp(app.name); await sleep(900); }
+      else if (name === "type") { const t = String(a.text == null ? "" : a.text); if (!t) return fail("Give the text to type."); if (t.length > TYPE_MAX) return fail("That is too much to type at once (" + TYPE_MAX + " characters at most)."); quiet(200 + t.length * 15); await native.type(t); }
+      else if (name === "key") { const k = C.parseKeys(a.keys || a.key); if (k.error) return fail(k.error); quiet(300); await native.key(k.mods, k.key, Math.min(20, Math.max(1, Math.round(num(a.repeat) || 1)))); }
+      else if (name === "scroll") { const dx = Math.round(num(a.dx) || 0), dy = Math.round(num(a.dy) || 0); const dir = String(a.direction || ""); const amt = Math.min(50, Math.max(1, Math.round(num(a.amount) || 5))); const sx = dx || (dir === "left" ? -amt : dir === "right" ? amt : 0), sy = dy || (dir === "up" ? -amt : dir === "down" ? amt : sx ? 0 : amt); quiet(600); await native.scroll(p.x, p.y, sx, sy); }
+      else if (name === "drag") {
+        const shot = shots.get(who);
+        const tx = num(a.to_x), ty = num(a.to_y);
+        if (!Number.isFinite(tx) || !Number.isFinite(ty)) return fail("Give to_x and to_y: where to drop, in the view's pixels.");
+        const q = C.toScreen(tx, ty, shot, shot.bounds);
+        const dd = C.decide({ settings: s, app: (await appAt(q)) || app, grants: grantsOf(who), self: false });
+        if (dd.verdict === "blocked" || dd.verdict === "off") return fail(dd.why);
+        takeover.ours(q.x, q.y, now() + 1500);
+        await native.drag(p.x, p.y, q.x, q.y);
+      } else {
+        const button = name === "right_click" ? "right" : "left", count = name === "double_click" ? 2 : 1;
+        quiet(500);
+        const mods = a.modifiers ? C.parseKeys(String(a.modifiers) + "+a").mods || [] : [];
+        await native.click(p.x, p.y, button, count, mods);
+      }
+    } catch (e) { return fail("The step couldn't be done on this computer: " + String((e && e.message) || e).slice(0, 300)); }
+    line.touch(who);
+    await sleep(settleMs);
+    const { pic, front } = await see(who);
+    return { ok: true, text: viewText(pic, front, "Done: " + name.replace("_", " ") + (p && p.element ? " on \"" + p.element.name + "\"" : "") + " in " + d.app + "." + (pic ? " Check in the view that it worked." : "")), ...(pic ? { image: pic } : {}) };
+  }
+
+  return {
+    act,
+    /** The person's answer to "Coder wants to use Excel. Allow?": "once" | "chat". */
+    grant(who, app, scope) { return grantsOf(who).give(app, scope === "chat" ? "chat" : "once"); },
+    /** A chat's turn ended (or the voice bubble closed): its "once" answers go, it lets the next in line go, a stop is cleared. */
+    endTurn(who) { if (grants.has(who)) grants.get(who).endTurn(); if (stopped === who) stopped = null; elements.delete(who); line.release(who); show(); },
+    /** A chat was closed or removed: everything of it goes. */
+    forget(who) { feed.forget(who); grants.delete(who); elements.delete(who); shots.delete(who); if (stopped === who) stopped = null; if (paused && paused.who === who) paused = null; line.release(who); show(); },
+    /** The person said to go on (a new message in that chat, the voice, or Resume on the tag). */
+    resume(who) { if (paused && (!who || paused.who === who)) { paused = null; takeover.reset(); show(); return true; } return false; },
+    /** Stop now: Esc twice, the voice key, the tag's Stop. The holder's later steps are refused until its turn ends. */
+    stop() { const h = line.holder(); if (!h) return false; stopped = h.who; paused = null; if (overlay && typeof overlay.cancelCountdown === "function") overlay.cancelCountdown(); line.release(h.who); show(); return true; },
+    /** The real mouse moved (or clicked): the person takes over at once. */
+    mouse(x, y, at = now(), click = false) {
+      const h = line.holder();
+      if (!h || paused) return false;
+      const theirs = click ? takeover.click(at) : takeover.move(x, y, at);
+      if (theirs) { paused = { who: h.who, at }; show(); }
+      return theirs;
+    },
+    /** Esc: twice stops. */
+    escape(at = now()) { if (!line.holder()) return false; return esc.down(at) ? this.stop() : false; },
+    holder: () => line.holder(),
+    /** LIVE VIDEO (computer-feed.js "live-video"): every changed frame, as it comes, for a model that takes a video stream. → stop(). */
+    watch(fn) { return feed.stream(fn); },
+    feed,
+    waiting: () => line.waiting(),
+    paused: () => (paused ? { ...paused } : null),
+    stopped: () => stopped,
+    platform,
+  };
+}
+
+module.exports = { makeComputer, SETTLE_MS };

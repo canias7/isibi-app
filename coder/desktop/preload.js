@@ -182,6 +182,14 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     event: (o) => ipcRenderer.invoke("voice:event", JSON.parse(JSON.stringify(o || {}))),
     onCmd: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, c) => fn(JSON.parse(JSON.stringify(c))); ipcRenderer.on("voice:cmd", h); return () => ipcRenderer.removeListener("voice:cmd", h); },
   },
+  // COMPUTER CONTROL (2026-12-17; computer.js): Settings, General's section (None, Limited, Full, the apps and the blocked
+  // apps, kept with the account and handed to the app, which enforces it), and the Mac's two permissions.
+  computer: {
+    settings: () => ipcRenderer.invoke("computer:settings"),
+    save: (o) => ipcRenderer.invoke("computer:save", JSON.parse(JSON.stringify(o || {}))),
+    askAccess: () => ipcRenderer.invoke("computer:askAccess"),
+    openSettings: (which) => ipcRenderer.invoke("computer:openSettings", which === "screen" ? "screen" : "access"),
+  },
   scheduled: {
     list: () => ipcRenderer.invoke("sched:list"),
     create: (o) => ipcRenderer.invoke("sched:create", JSON.parse(JSON.stringify(o || {}))),

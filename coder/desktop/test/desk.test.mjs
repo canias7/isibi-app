@@ -106,7 +106,7 @@ test("DK5d a terminal that can't start says why (node-pty missing or the shell r
 test("DK5e the packed app carries node-pty outside the archive, built for Electron by the build workflow", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(pkg.dependencies["node-pty"], "1.1.0");
-  assert.deepEqual(pkg.build.asarUnpack, ["node_modules/node-pty/**", "node_modules/uiohook-napi/**"]); // (uiohook-napi, the voice key, 2026-12-17: voice-1217.test.mjs)
+  assert.deepEqual(pkg.build.asarUnpack, ["node_modules/node-pty/**", "node_modules/uiohook-napi/**", "computer-mac.jxa", "computer-win.ps1"]); // (uiohook-napi, the voice key, 2026-12-17: voice-1217.test.mjs) // (computer control's system helpers, run by osascript and PowerShell, 2026-12-17: computer-1217.test.mjs)
   assert.equal(pkg.build.npmRebuild, true);
   assert.match(pkg.scripts["rebuild:pty"], /electron-builder install-app-deps && node fix-pty\.js/);
   const wf = readFileSync(new URL("../../../.github/workflows/build-desktop.yml", import.meta.url), "utf8");
