@@ -157,11 +157,11 @@ test("list_agents in the main chat lists the other open chats; a subagent's does
   const a = kit(chats);
   await A.agentToolCall({ id: "l", name: "list_agents", args: {} }, a.k);
   assert.match(a.said[0], /^- main \(you\)/);
-  assert.match(a.said[0], /other open chats on this computer[^\n]*\n- Payments · chat on this computer · idle/);
+  assert.match(a.said[0], /other chats on this computer, running or not[^\n]*\n- Payments · chat on this computer · idle/);
   const b = kit(chats, { isSub: true });
   await A.agentToolCall({ id: "l", name: "list_agents", args: {} }, b.k);
   assert.doesNotMatch(b.said[0], /Payments/);
-  assert.match(A.LIST_AGENTS_TOOL.function.description, /other open chats on this computer/);
+  assert.match(A.LIST_AGENTS_TOOL.function.description, /other chats on this computer \(folder chats and chats on a GitHub repository.s working copy\), whether or not they are running/);
 });
 
 test("send_message to a chat: idle, busy, refused; notify_when_idle only for chats; no permission laundering in its words", async () => {

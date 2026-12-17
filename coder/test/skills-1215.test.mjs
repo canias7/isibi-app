@@ -485,7 +485,7 @@ test("PG3 page in Chromium: /list-agents and /peers list this chat and the other
   try {
     const { page, errors } = await openChat(browser);
     await send(page, "/peers");
-    await page.waitForFunction(() => /Your other open chats on this computer:/.test(document.body.textContent || "") && /Docs work/.test(document.body.textContent || ""));
+    await page.waitForFunction(() => /Your other chats on this computer:/.test(document.body.textContent || "") && /Docs work/.test(document.body.textContent || ""));
     assert.ok((await page.evaluate(() => window.__calls)).some((c) => /agents=1/.test(c[1] || "")));
     assert.ok(!(await page.evaluate(() => window.__calls)).some((c) => c[1] === "/turn"));
     assert.deepEqual(errors, []);

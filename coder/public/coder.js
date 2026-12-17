@@ -9184,7 +9184,8 @@
   async function listAgentsCmd() {
     const p = S.project;
     if (!p || p.where !== 'local' || !DESKTOP_LOCAL || !localHere(p)) return note('/list-agents works in a chat on this computer, in the desktop app.');
-    const ask = () => localCall('GET', '/state?agents=1&project=' + encodeURIComponent(p.id), null, p.id).catch(() => null);
+    // (With this computer's chats from the page, so the ones not running are listed too: chatPeerList, live test 2026-12-17.)
+    const ask = () => localCall('POST', '/state?agents=1&project=' + encodeURIComponent(p.id), { chats: chatPeerList(p.id) }, p.id).catch(() => null);
     let r = await ask();
     if (r && r.body && r.body.notRunning) { try { await localRunner(p); r = await ask(); } catch (er) { r = null; } }
     const b = r && r.status === 200 && r.body && r.body.ok ? r.body : null;
@@ -9209,8 +9210,8 @@
     if (b && b.self) lines.push(String(b.self));
     lines.push('', 'Helpers in this chat:');
     lines.push(...(helpers.length ? helpers.map((h) => '- ' + (h.name ? h.name + ' (' + h.id + ')' : h.id) + ' · ' + h.type + ' · ' + h.status + (h.desc ? ' · ' + h.desc : '')) : ['(none)']));
-    lines.push('', 'Your other open chats on this computer:');
-    lines.push(...(!b ? ['(the desktop app did not answer)'] : Array.isArray(b.chats) && b.chats.length ? b.chats.map(String) : ['(none open now)']));
+    lines.push('', 'Your other chats on this computer:');
+    lines.push(...(!b ? ['(the desktop app did not answer)'] : Array.isArray(b.chats) && b.chats.length ? b.chats.map(String) : ['(none)']));
     return lines.join('\n');
   }
   function mentionHTML() {
@@ -13679,6 +13680,8 @@
         for (const e of fresh) if (e && e.type === 'chatrenamed' && typeof e.chat === 'string' && e.chat && e.text) saveChatTitle(e.chat, String(e.text), { now: true });
         // (OPEN IN SPLIT VIEW FROM A CHAT, open_in_split_view, 2026-12-15: the runner's question, answered here: splitAskAnswer.)
         for (const e of fresh) if (e && e.type === 'splitview' && e.sid) splitAskAnswer(run, e);
+        // (THE OWNER'S CHATS THAT ARE NOT RUNNING, list_agents, read_chat and send_message, live test 2026-12-17: chatPeerAnswer.)
+        for (const e of fresh) if (e && e.type === 'chatpeer' && e.sid) chatPeerAnswer(run, e);
         for (const e of fresh) if (e && e.type === 'renamed' && e.text) {
           const title = String(e.text).slice(0, 80);
           run.renamed = { title, by: e.by === 'plan' ? 'plan' : 'name' };
@@ -17666,6 +17669,49 @@
       : e.op === 'open' ? (why ? { ok: false, why } : splitAskOpen(run.id, String(e.chat || ''))) : null;
     if (!value) return;
     ltCall(run.id, 'POST', '/answer', { pid: sid, choice: 'splitview', value }).catch(() => null);
+  }
+  // ── THE OWNER'S CHATS THAT ARE NOT RUNNING, FOR THE OTHER-CHAT TOOLS (live test 2026-12-17) ─────────────────────────────
+  // After the desktop app restarted, only chats whose runner had been started existed for list_agents, read_chat,
+  // send_message and stop_chat: a chat nobody had opened since was "(none open now)" and "no open chat on this computer". A
+  // local chat's runner asks the page that follows its turn, through a "chatpeer" step (container/server.mjs chatAsker):
+  // "list" → this computer's local chats (not archived, not this one); "read" → one chat's saved conversation (its owner's
+  // and Coder's words, the last few); "start" → its runner started as opening it does (DESKTOP_LOCAL.start, then its title
+  // and conversation, peerMetaGive), no turn: the message the runner then delivers wakes it, and its turn runs here in the
+  // background (localWake) and is saved. Only the same person's local chats on this computer. Answered through the runner's
+  // /answer, choice "chatpeer". Each question once, and only while new.
+  const CHAT_PEER_ASKED = new Set();
+  const chatPeerList = (self) => (S.projects || []).filter((x) => x && x.id && x.id !== self && x.where === 'local' && !x.archived && localHere(x)).slice(0, 200)
+    .map((x) => ({ id: String(x.id), title: String(x.title || x.name || '').slice(0, 120), where: String(x.folder || '').split(/[\\/]/).filter(Boolean).pop() || '' }));
+  async function chatPeerOne(self, id) {
+    if (!id || id === self) return null;
+    const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null);
+    const p = g && g.status === 200 && g.data ? g.data.project : null;
+    if (!p || p.id !== id || p.where !== 'local' || p.archived || !localHere(p)) return null;
+    return { p, msgs: Array.isArray(g.data.messages) ? g.data.messages : [] };
+  }
+  async function chatPeerValue(run, e) {
+    if (GLOOPY || !DESKTOP_LOCAL) return { ok: false, why: 'only in the desktop app' };
+    if (e.op === 'list') return { ok: true, chats: chatPeerList(run.id) };
+    const id = String(e.chat || '');
+    if (e.op !== 'read' && e.op !== 'start') return null;
+    const one = await chatPeerOne(run.id, id);
+    if (!one) return { ok: false, why: 'that chat is not one of your chats on this computer' };
+    if (e.op === 'read') return { ok: true, title: String(one.p.title || '').slice(0, 120), messages: peerMetaMsgs(one.msgs) };
+    try {
+      await DESKTOP_LOCAL.start({ chat: id, folder: one.p.folder, ...(await authPair()) });
+    } catch (er) { return { ok: false, why: ipcWhy(er).slice(0, 300) }; }
+    peerMetaGive(one.p, one.msgs);
+    return { ok: true, title: String(one.p.title || '').slice(0, 120) };
+  }
+  function chatPeerAnswer(run, e) {
+    const sid = String(e.sid || '');
+    if (!/^q[0-9a-z]{4,30}$/.test(sid) || CHAT_PEER_ASKED.has(sid)) return;
+    CHAT_PEER_ASKED.add(sid);
+    // (A question from a turn taken up again after a reload, long answered or given up: left alone.)
+    if (Number(e.at) > 0 && Date.now() - Number(e.at) > 60000) return;
+    Promise.resolve().then(() => chatPeerValue(run, e)).catch(() => ({ ok: false, why: 'the page could not answer' })).then((value) => {
+      if (value) ltCall(run.id, 'POST', '/answer', { pid: sid, choice: 'chatpeer', value }).catch(() => null);
+    });
   }
   // ── THE HOOK chat.js CALLS ────────────────────────────────────────────────
   const view = {

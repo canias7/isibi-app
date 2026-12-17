@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Other chats you haven't opened since the app started now count
+
+From the live test of the "other chats" tools: after the desktop app restarted, a chat that was in the sidebar but had not
+been opened since ("Peer retest") did not exist for the tools. list_agents said "(none open now)", and read_chat,
+send_message and stop_chat said "no open chat on this computer is called Peer retest". Why: only the desktop app passed
+these tools between chats, and it only knows chats whose Coder is running; a chat's Coder starts when you open it.
+
+Now, as in the reference app, where any chat can be listed, read and messaged:
+
+- **list_agents** lists all your chats on this computer, running or not. One that isn't running shows as "not started
+  (a message starts it)". The list comes from the page's own chat list (not archived, this computer only).
+- **read_chat** on a chat that isn't running reads its saved conversation. It starts nothing.
+- **send_message** to a chat that isn't running starts it, the same way opening it does, then delivers. The message
+  wakes it, its turn runs in the background and is saved. Coder is told "it was not running, so it was started".
+- **stop_chat** on such a chat says it is not running, and stops nothing. rename_peer_chat renames it as before.
+- **/list-agents** shows those chats too.
+
+Still only your own local chats, only on this computer. How: the chat's Coder asks the page that follows its turn, the
+same way "Open in split view" asks. Changes are in the agent code and the page, so a deploy is enough: installed apps
+get the agent code with the deploy, and no desktop build is needed. Tests: `coder/test/peerlist-1217.test.mjs`.
+
 ## 2026-12-17: Other chats after a restart, a message to a chat not on screen, the idle notice, and forks with connectors
 
 Four things from the live test of the "other chats" tools (desktop app 0.1.65):

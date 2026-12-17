@@ -239,7 +239,7 @@ test("CM4 read_chat, rename_peer_chat and stop_chat: main chat only, their words
   x = await call("rename_peer_chat", { to: "Login fix", title: "x".repeat(81) });
   assert.match(x.said[0], /title of 1 to 80 characters/);
   x = await call("read_chat", { to: "Nobody" });
-  assert.match(x.said[0], /no open chat on this computer is called Nobody/);
+  assert.match(x.said[0], /no chat on this computer is called Nobody/);
   // A helper (subagent) is refused all three.
   for (const n of A.OTHER_CHAT_TOOL_NAMES) {
     x = await call(n, { to: "Login fix", title: "y" }, { isSub: true });
