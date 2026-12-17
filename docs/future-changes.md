@@ -35,7 +35,9 @@ under "Built".
 - **Video:** needs a model that takes a live video stream (OpenAI's own for Skydive; Google's Gemini Live may; Grok, as far
   as known, does not). With the per-model picker, such a model gets the video feed; Grok uses fast screenshots plus the
   button list. The tools stay the same.
-- Still to decide: app levels (view / click / full), the denied-apps list, the glowing border while it works, one chat at
+- **App levels (owner, 2026-12-17: "full"):** no view-only or click-only levels, unlike Claude Code: every allowed app
+  gets full control (click, type, drag, shortcuts). The risky apps still always ask first.
+- Still to decide: the denied-apps list, the glowing border while it works, one chat at
   a time.
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
