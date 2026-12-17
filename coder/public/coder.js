@@ -14349,24 +14349,62 @@
   }
   /** What the person asked: their typed message, or the voice's message passed on for them (a "voice" chatmsg, 2026-12-17). */
   function vmAsked(x) { return !!x && (x.type === 'user' || (x.type === 'chatmsg' && x.kind === 'voice')); }
+  /** Words Coder said in the chat: its final answer (the `done` step) or words between its steps; not a helper's. */
+  function vmSaid(x) { return !!x && !x.agent && typeof x.text === 'string' && !!x.text.trim() && (x.type === 'done' || (x.type === 'text' && x.quiet !== true)); }
+  /**
+   * THE ANSWER OF THE TURN THE VOICE'S MESSAGE STARTED (live paid test, 2026-12-17: the voice was told "finished" with no answer
+   * and guessed "it didn't produce the file list", while the chat showed the list). Coder's final answer is the turn's `done`
+   * step; the old read looked only at `text` steps, so it found an older line or nothing. The turn is the one after what was
+   * asked: the voice's own message when `voiceText` is given (matched on its words), else the last thing asked; it ends at the
+   * next thing asked. → { found, asked, askedVoice, answer, done, stopped }: `found` false when the voice's message is not in
+   * the chat yet (it waits in the queue behind another turn); `done` when the turn's final answer is there.
+   */
+  function vmTurnAnswer(evs, voiceText) {
+    const list = Array.isArray(evs) ? evs : [];
+    const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 200).toLowerCase();
+    const want = voiceText ? norm(voiceText) : '';
+    let i = -1;
+    for (let k = list.length - 1; k >= 0; k--) {
+      const x = list[k];
+      if (!vmAsked(x)) continue;
+      if (!want) { i = k; break; }
+      if (x.type === 'chatmsg' && norm(x.text) === want) { i = k; break; }
+    }
+    if (want && i < 0) return { found: false, asked: '', askedVoice: false, answer: '', done: false, stopped: false };
+    let end = list.length;
+    for (let k = i + 1; k < list.length; k++) if (vmAsked(list[k])) { end = k; break; }
+    const turn = list.slice(i + 1, end);
+    const fin = [...turn].reverse().find((x) => x && x.type === 'done' && !x.agent);
+    const words = [...turn].reverse().find((x) => vmSaid(x));
+    const asked = i >= 0 ? list[i] : null;
+    return { found: true, asked: asked ? String(asked.text || '') : '', askedVoice: !!asked && asked.type === 'chatmsg', answer: fin ? String(fin.text || '').trim() : words ? String(words.text).trim() : '', done: !!fin, stopped: turn.some((x) => x && x.type === 'stopped') };
+  }
   /** The chat's recent messages for the voice (history seeding): what the person typed and what Coder answered, oldest first. */
   async function vmHistory(id) {
     let { evs } = vmEvents(id);
     if (!evs.length) { const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null); evs = g && g.status === 200 && g.data && Array.isArray(g.data.events) ? g.data.events : []; }
     // (The voice's own messages, shown as from "Voice", count as what the person asked: vmAsked.)
-    const out = evs.filter((x) => x && ((vmAsked(x) && x.text) || (x.type === 'text' && x.text && x.quiet !== true))).slice(-12).map((x) => ({ who: vmAsked(x) ? 'person' : 'coder', text: String(x.text).slice(0, 600) }));
+    // (Coder's final answer is its `done` step, not a `text` one: vmSaid. Live test 2026-12-17.)
+    const out = evs.filter((x) => x && ((vmAsked(x) && x.text) || vmSaid(x))).slice(-12).map((x) => ({ who: vmAsked(x) ? 'person' : 'coder', text: String(x.text).slice(0, 600) }));
     return { messages: out };
   }
   /** A chat as a short summary: its state, what it was last asked, and the start of its last answer (all of it with `whole`). */
-  async function vmRead(id, whole) {
+  async function vmRead(id, whole, o) {
+    const opt = o && typeof o === 'object' ? o : {};
+    const saved = async () => { const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null); return g && g.status === 200 && g.data && Array.isArray(g.data.events) ? g.data.events : []; };
     let { evs } = vmEvents(id);
-    if (!evs.length) { const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null); evs = g && g.status === 200 && g.data && Array.isArray(g.data.events) ? g.data.events : []; }
+    if (!evs.length) evs = await saved();
+    let t = vmTurnAnswer(evs, opt.voiceText);
+    // (THE TURN JUST ENDED, `wait` from the app's report: its final answer is waited for a moment if it is not here yet, then
+    // taken from the chat's saved copy; a chat that ran in the background may only have an older copy on this page.)
+    if (opt.wait === true && t.found && !t.done && !t.stopped) {
+      for (let k = 0; k < 10 && !t.done; k++) { await new Promise((ok) => setTimeout(ok, 300)); evs = vmEvents(id).evs; t = vmTurnAnswer(evs, opt.voiceText); }
+      if (!t.done) { const sv = await saved(); const t2 = vmTurnAnswer(sv, opt.voiceText); if (t2.found && (t2.done || (!t.answer && t2.answer))) { evs = sv; t = t2; } }
+    }
     const st = vmState(id);
-    const asked = [...evs].reverse().find((x) => vmAsked(x));
-    const said = [...evs].reverse().find((x) => x && x.type === 'text' && x.text);
-    const steps = evs.slice(-40).filter((x) => x && x.type && !['text', 'user', 'note'].includes(x.type)).slice(-6).map((x) => x.type + (x.command ? ': ' + String(x.command).slice(0, 60) : x.path ? ': ' + String(x.path).split(/[\\/]/).pop() : ''));
-    const ans = said ? String(said.text) : '';
-    return { chat: id, title: st.title, status: st.status, asked: asked ? String(asked.text || '').slice(0, 300) : '', answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), recentSteps: steps, ...(st.card ? { waitingOn: st.card } : {}) };
+    const steps = evs.slice(-40).filter((x) => x && x.type && !['text', 'user', 'note', 'done'].includes(x.type)).slice(-6).map((x) => x.type + (x.command ? ': ' + String(x.command).slice(0, 60) : x.path ? ': ' + String(x.path).split(/[\\/]/).pop() : ''));
+    const ans = t.answer;
+    return { chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true } : {}), recentSteps: steps, ...(st.card ? { waitingOn: st.card } : {}) };
   }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const { evs, running, open } = vmEvents(id);
@@ -14395,7 +14433,7 @@
     if (op === 'history') return vmHistory(id);
     if (!vmChats().some((x) => x.id === id) && !(S.project && S.project.id === id)) return { error: 'That chat isn’t on this computer.' };
     const open = S.project && S.project.id === id && S.project.where === 'local';
-    if (op === 'read') return vmRead(id, a.whole === true);
+    if (op === 'read') return vmRead(id, a.whole === true, { wait: a.wait === true, voiceText: typeof a.voiceText === 'string' ? a.voiceText : '' });
     if (op === 'send') {
       const text = String(a.text || '');
       // (With the chat's own settings from the voice's pills: they go with this turn only; the message box keeps its own.)

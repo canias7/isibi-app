@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Voice mode tells you Coder's real answer (on a branch, needs a desktop build)
+
+- **What happened in your live test:** you asked the voice to list the files. Coder ran one command and answered with the
+  list in the chat, but the voice said "Coder finished its turn, in Just reply with the word ready. It didn't actually
+  produce the file list though".
+- **Why:** Coder's final answer is saved as the turn's last step of its own kind, and the page only looked at the words Coder
+  writes between steps. So the voice got no answer at all, and guessed.
+- **Now:** the voice gets the answer of the turn its own message started: the app remembers what the voice sent, the page
+  finds that message in the chat and Coder's final answer after it, waiting a moment for it if needed. If an earlier turn
+  ends first (the voice's message still waiting in line), nothing is said until the voice's own turn ends. If there truly is
+  no answer, the voice says so plainly (no answer, stopped, or couldn't be read) instead of guessing.
+- **Also:** the voice no longer reads out the name of the chat you're already talking in; only another chat would be named.
+  The chat's earlier answers that the voice gets when you switch to a chat now include Coder's final answers too.
+- **"Question:" at the start of your first line in the Transcript:** that isn't added by Go Farther; it came back that way
+  from xAI's own transcription of what you said. Left as it is.
+- **Tests:** new ones on the page's side and the app's side, made from your test's chat. No paid call.
+- **Release notes:** a new 0.1.68. **Needs a desktop build**, then a live test with you.
+
 ## 2026-12-17: Voice mode's talk stays in the bubble; the voice messages the chat like another chat does (built on a branch, not deployed)
 
 - **What you asked:** "keep the transcript but that doesn't go into the actual chat", and then: you talk with the voice, and

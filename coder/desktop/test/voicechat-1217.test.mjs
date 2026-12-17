@@ -262,15 +262,15 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
   const r = { chat: "c1", kind: "answer", title: "Tabs test", text: "Tabs test finished", asked: "Fix the tabs", answer: "## Fixed\n- `src/tabs.js`: the close button\n\nAll 12 tests pass." };
   const t = L.retell(r);
   assert.match(t, /^Tell the person now, in your own words: Say what happened in one to three short sentences, the result first, like a person reporting back\. Offer details only if they matter\. Don't read the report out, don't list, no code, paths or formatting, and don't say "Coder says"\.\n\nCODER'S REPORT \(material for you to retell, not to read out\)\n/);
-  assert.match(t, /\nWhat happened: Coder finished its turn, in "Tabs test"\.\nThe person had asked: Fix the tabs\nCoder's answer:\n## Fixed\n- `src\/tabs\.js`: the close button\n\nAll 12 tests pass\.\nEND OF CODER'S REPORT$/);
+  assert.match(t, /\nWhat happened: Coder finished its turn\.\nThe person had asked: Fix the tabs\nCoder's answer:\n## Fixed\n- `src\/tabs\.js`: the close button\n\nAll 12 tests pass\.\nEND OF CODER'S REPORT$/);
   // A long answer is cut; an error and a plan say so and ask.
   assert.ok(L.reportBlock({ kind: "answer", answer: "x".repeat(5000) }).length < L.REPORT_CHARS + 300);
   const f = L.retell({ kind: "failed", title: "Deploy", why: "git push: protected branch" });
   assert.match(f, /Say in a sentence what went wrong and ask what to do next\./);
-  assert.match(f, /What happened: Coder ran into a problem, in "Deploy"\.\nThe problem: git push: protected branch\n/);
+  assert.match(f, /What happened: Coder ran into a problem\.\nThe problem: git push: protected branch\n/);
   const pl = L.retell({ kind: "needs", title: "Login", card: { kind: "plan", what: "1. Add a route" } });
   assert.match(pl, /Say in a sentence what the plan would do and ask if they want it\./);
-  assert.match(pl, /What happened: Coder's plan is ready for the person, in "Login"\.\nWhat it wants: 1\. Add a route/);
+  assert.match(pl, /What happened: Coder's plan is ready for the person\.\nWhat it wants: 1\. Add a route/);
   // Plain text still works.
   assert.match(L.reportBlock("Something"), /Details: Something/);
   // The overlay sends it as the response's instructions (no conversation item in the voice's name); the app adds the
@@ -279,8 +279,8 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
   assert.match(ov, /W\.send\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\)/);
   assert.match(ov, /response: \{ instructions: L\.retell\(news\[news\.length - 1\]\) \}/);
   assert.doesNotMatch(ov, /app\.tts\(r\.text\)/);
-  assert.match(main, /voicePage\.ask\("read", \{ chat: line\.chat, whole: true \}\)/);
-  assert.match(main, /answer: r && r\.answer \? String\(r\.answer\)\.slice\(0, VL\.REPORT_CHARS\) : ""/);
+  assert.match(main, /voicePage\.ask\("read", \{ chat: line\.chat, whole: true, wait: true, \.\.\.\(voiceText \? \{ voiceText \} : \{\}\) \}\)/);
+  assert.match(main, /const out = VL\.ownReport\(line, r, voiceText\);/);
   assert.doesNotMatch(main, /Its answer: /);
   // The report lines carry the chat's name and the problem for it.
   const rep = V.makeReports();

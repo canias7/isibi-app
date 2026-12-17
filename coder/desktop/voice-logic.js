@@ -154,17 +154,22 @@
   // it instead of reading it out. `r`: a report from the app ({ kind, title, text, asked, answer, why, what }) or plain text.
   const REPORT_CHARS = 2000;
   const KIND_WORDS = { answer: "Coder finished its turn", needs: "Coder is waiting for the person's approval", plan: "Coder's plan is ready for the person", failed: "Coder ran into a problem" };
+  // (THE CHAT'S NAME ONLY FOR ANOTHER CHAT, live paid test 2026-12-17: "Coder finished its turn, in Just reply with the word
+  // ready" read the picked chat's title out. The picked chat's news is never named; a report about another chat, `elsewhere`, is.)
+  // (NO ANSWER, SAID PLAINLY, same test: a report with no answer made the voice guess "it didn't produce the file list". An
+  // answer report always says what Coder wrote, or plainly that the turn ended with no words, or was stopped.)
   function reportBlock(r) {
     const o = r && typeof r === "object" ? r : { text: String(r || "") };
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
     const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
     const lines = ["CODER'S REPORT (material for you to retell, not to read out)"];
-    lines.push("What happened: " + (KIND_WORDS[kind] || "News from the chat") + (o.title ? ", in \"" + cut(o.title, 120) + "\"" : "") + ".");
+    lines.push("What happened: " + (kind === "answer" && o.stopped ? "Coder's turn was stopped" : KIND_WORDS[kind] || "News from the chat") + (o.elsewhere && o.title ? ", in the chat \"" + cut(o.title, 120) + "\"" : "") + ".");
     if (o.asked) lines.push("The person had asked: " + cut(o.asked, 300));
     if (o.answer) lines.push("Coder's answer:\n" + cut(o.answer, REPORT_CHARS));
+    else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now. Say the turn finished and offer to look at it again." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder. Say exactly that; don't guess what it did or didn't do.");
     else if (o.why) lines.push("The problem: " + cut(o.why, 400));
     else if (o.card && o.card.what) lines.push("What it wants: " + cut(o.card.what, 400));
-    else if (o.text) lines.push("Details: " + cut(o.text, 400));
+    else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
     lines.push("END OF CODER'S REPORT");
     return lines.join("\n");
   }
@@ -175,6 +180,18 @@
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
       : "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
     return "Tell the person now, in your own words: " + how + " Don't read the report out, don't list, no code, paths or formatting, and don't say \"Coder says\".\n\n" + reportBlock(o);
+  }
+  /**
+   * The picked chat's finished turn as a report: `line` from the app's reports ({ chat, kind: "answer", title, text }), `r` the
+   * page's read of the turn the voice's message started (voiceText) or of the last turn. null when the voice's message is
+   * not in the chat yet (`found: false`: an earlier turn ended; the voice's own turn reports when it ends).
+   */
+  function ownReport(line, r, voiceText = "") {
+    if (!line) return null;
+    if (voiceText && r && r.found === false) return null;
+    const x = r && typeof r === "object" && !r.error ? r : null;
+    if (!x) return { ...line, asked: "", answer: "", unread: true };
+    return { ...line, asked: x.asked ? String(x.asked).slice(0, 300) : "", answer: x.answer ? String(x.answer).slice(0, REPORT_CHARS) : "", ...(x.stopped === true ? { stopped: true } : {}) };
   }
   // ── KEYTERMS (xAI: audio.input.transcription.keyterms, "Max 100 terms, each up to 50 characters") ──
   const KEYTERMS_MAX = 100, KEYTERM_LEN = 50;
@@ -316,5 +333,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

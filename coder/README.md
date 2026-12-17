@@ -3975,7 +3975,12 @@ explanation in the bubble (`voice:accessAnswer`).
   sends Coder's report (what was asked and the whole answer, cut at 2,000 characters, or the problem or the card) as the
   `instructions` of a `response.create`, inside "CODER'S REPORT … END OF CODER'S REPORT" markers with how to say it:
   one to three short sentences, the result first, no code, paths, lists or formatting, details only if they matter
-  (`retell` and `reportBlock` in `voice-logic.js`). It is never put in the conversation as the voice's own words. "Read it
+  (`retell` and `reportBlock` in `voice-logic.js`). The answer is the one of the turn the voice's own message started: the app
+  keeps the voice's last message per chat (`voiceSent` in `main.js`), and the page finds that message in the chat and the
+  turn's final answer, its `done` step, waiting a moment for it and then reading the saved chat (`vmTurnAnswer`, `vmRead` with
+  `wait` and `voiceText`; `ownReport` in `voice-logic.js`). An earlier turn that ends while the voice's message still waits is
+  not reported. No answer is said plainly (none, stopped, or couldn't be read), never guessed. The picked chat is never named
+  in its own report; only another chat's would be (`elsewhere`). It is never put in the conversation as the voice's own words. "Read it
   exactly" reads it word for word (`read_chat2` with `whole: true`). Finished and failed chats are no longer read by text to
   speech: the line connects so the voice can retell them.
 - **Settings per chat:** the model, effort and mode pills are the target chat's own, kept by the app in
@@ -4005,8 +4010,8 @@ explanation in the bubble (`voice:accessAnswer`).
 - **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
   characters), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
-- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`;
-  `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`. No test calls xAI.
+- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`;
+  `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
 
 ## Voice dictation (Workers AI)
 
