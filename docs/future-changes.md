@@ -5,7 +5,7 @@ under "Built".
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
 
-**Status:** on hold (owner: "hold" for the voice thing). Design picked; nothing built.
+**Status:** being built (owner, 2026-12-17: "u can start building it already").
 
 - **What it is: a command center, not dictation.** The person talks; it hands the work to Coder's chats, watches them and
   reports back out loud when they finish or need the person ("a quicker way to use coder"). It does not write code itself.
@@ -34,6 +34,16 @@ under "Built".
   - Settings offers: Double Shift (default), Option+Space on Mac / Ctrl+Space on Windows, hold a key to talk, or record your
     own shortcut.
   - The app keeps running in the menu bar or tray for this.
+- **Mute and volume** (owner, 2026-12-17): a mic button (red with a slash when muted; the wave goes flat) and a speaker
+  button that opens a volume slider for the AI's voice only; both on the left, after the speed pill.
+- **Transcript** (owner, 2026-12-17, docs/screens/voice-mode-transcript-1217.png): a "Transcript" pill at the end of the
+  right side, off by default. Open, there is no box: the bottom darkness rises much higher and the conversation floats on it
+  above the wave, the AI on the left and the person on the right, older lines fading. While it is open the wave turns white
+  so it shows on the dark.
+- **Context:** the voice remembers while connected; the app keeps the transcript and sends a short summary plus the last
+  few exchanges each time the line reconnects. Chats keep their own context; the voice reads them only as summaries.
+- **Status (2026-12-17):** the owner said to start building; a helper is building it on a branch. Computer control is planned
+  separately.
 - Open questions for later: which chat a request goes to (a new one or the last used), and whether the wave also shows text.
 
 ## The 33 connectors taken off Discover (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now")
