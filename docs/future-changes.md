@@ -3,6 +3,29 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Computer control (owner, 2026-12-17)
+
+**Status:** planning; nothing built. The owner wants it for Coder's chats and for the voice command center.
+
+- **Like Claude Code's computer use** (docs read first): the last resort after connectors, terminal commands and the
+  Browser pane; for native apps, settings panels and tools with no API. Browsers view only, terminals and code editors
+  click only through it.
+- **Our own tools**, because xAI's API has no built-in computer tool (as far as known): screenshot (shrunk to about
+  1372x887), click / double_click / right_click, type, key, scroll, drag, open_app, wait. Voice versions follow the "2"
+  naming rule. Later, other models get their own picker (owner: "it wont be an issue").
+- **Accuracy:** use the screen's accessibility list of buttons ("button Save at 512,300") so Grok clicks by name; a grid
+  on the screenshot as backup; check after every action and retry.
+- **Ideas taken from OpenAI's Skydive** (launched 2026-12-14; owner: "all of those"):
+  1. Moving the mouse takes over at once; the person always wins.
+  2. A few seconds' pause, with a chance to stop, before sending a message or permanently deleting.
+  3. Drawing on the dark overlay: circle or point at things on the screen.
+  4. Start on the first step while the person is still talking.
+  5. The same key that starts it (double Shift) stops it; Esc twice too.
+  6. A live video feed of the screen instead of screenshots: later, when a model takes video. For now, small fast
+     screenshots plus the accessibility list.
+- Still to decide: turning it on (a switch, plus Accessibility and Screen Recording on a Mac), per-app approval and
+  levels, the denied-apps list, the glowing border while it works, one chat at a time.
+
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
 
 **Status:** being built (owner, 2026-12-17: "u can start building it already").
