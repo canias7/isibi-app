@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: Memory has a brain icon
+
+You asked for the Memory tab's logo to be a brain. Memory in the left sidebar now shows a line
+drawing of a brain instead of the book, the same size, line thickness and colour as New chat,
+Pages, Schedule and Plugins, in light and dark. Nothing else used that icon, so only the sidebar
+changed (the Skills book in Plugins stays). Before and after:
+[`brain-1216-before.png`](screens/brain-1216-before.png),
+[`brain-1216-after.png`](screens/brain-1216-after.png),
+[`brain-1216-after-dark.png`](screens/brain-1216-after-dark.png). Test: `coder/test/brain-1216.test.mjs`.
+
 ## 2026-12-16: Pipeboard keeps its 4 ad networks
 
 You said Pipeboard should keep all 4, because they are 4 different ad networks, not copies.
