@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Translation, round 2 begins: counts and right-to-left full stops (branch helper-lang-1217, not live)
+
+- **What you said:** "it's gotta 100 percent right": every word a person sees in Coder translated, in all 50 languages.
+- **Done in this step:** (1) in Arabic, Urdu, Persian and Hebrew, a sentence still in English keeps its full stop and
+  brackets at its own end (it showed them on the wrong side); (2) the page can now say counts the right way in each
+  language ("1 file", "2 files"; Polish and Russian have three forms, Arabic six), so lines like "Ran 2 commands" can be
+  translated properly once they are rewritten to use it.
+- **How big the rest is:** about 5,000 separate texts (about 38,000 words) in the page and the desktop app, plus the
+  6,300-word guide at /docs. Most of the page's sentences are built from pieces in the code, so each one has to be rewritten
+  before it can be translated. In 49 languages that is roughly 2 million words, too much for one helper; it needs to be
+  split up (see the report). A speaker of each language should check before release: the bigger languages can be checked
+  by translating back, but Hausa, Yoruba, Amharic, Sinhala, Khmer, Burmese and others need a person to be sure.
+- **Tests:** `coder/test/lang-1217.test.mjs` (counts in English; the right-to-left rule is in the style sheet).
+
 ## 2026-12-17: One Portuguese, and Uzbek (on the branch helper-lang-1217, not live yet)
 
 - **What you said:** "just portuguesse" (the Language list had two: Brazil and Portugal).

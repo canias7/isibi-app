@@ -59,12 +59,14 @@
 
   let chosen = codeOf(store.get(KEY) || '');         // the saved choice: a code, or '' for Automatic
   if (chosen && !BY.has(chosen.toLowerCase())) chosen = '';
-  let code = 'en', table = null, patterns = [], obs = null, asked = 0;
+  let code = 'en', table = null, plural = new Map(), patterns = [], obs = null, asked = 0;
 
   function setTable(obj) {
-    table = new Map(); patterns = [];
+    table = new Map(); plural = new Map(); patterns = [];
     for (const k of Object.keys(obj || {})) {
       const v = obj[k];
+      // (A count's words, by the language's plural forms: { one, few, many, other, ... }, as Intl.PluralRules names them.)
+      if (v && typeof v === 'object' && typeof v.other === 'string') { plural.set(k, v); continue; }
       if (typeof v !== 'string' || !v) continue;
       if (/\{\w+\}/.test(k)) {
         const names = [];
@@ -77,6 +79,18 @@
   const fill = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m)) : String(s));
   /** The English text in the page's language (English when there is no translation), with {name}s filled in. */
   function t(text, vars) { const s = String(text); return fill((table && table.get(s)) || s, vars); }
+  /** A count in words, with the plural form the page's language uses for that number ({n} is the number, written the
+   *  language's way). `text` is the English for many ("{n} files"), `one` the English for one ("{n} file"). Never add an
+   *  "s": Arabic has six forms, Polish and Russian three, Japanese one. */
+  function tn(text, n, vars, one) {
+    const num = Number(n), s = String(text), forms = table ? plural.get(s) : null;
+    let rule = 'other';
+    try { rule = new Intl.PluralRules(forms ? code : 'en').select(num); } catch (e) { /* an old browser: other */ }
+    const pick = forms ? (forms[rule] || forms.other) : (rule === 'one' && one ? one : s);
+    let shown = String(n);
+    try { shown = Number.isFinite(num) ? num.toLocaleString(code === 'en' ? 'en-US' : code) : shown; } catch (e) { /* as it is */ }
+    return fill(pick, Object.assign({}, vars || {}, { n: shown }));
+  }
   // One shown text → its translation, or null.
   function look(s) {
     if (!table) return null;
@@ -248,7 +262,7 @@
     };
   }
 
-  window.GF_I18N = { LANGS, VERSION, codeOf, computerLang, t, setChoice, locale, picker, choice: () => chosen, code: () => code, rtl: () => { const l = BY.get(code.toLowerCase()); return !!(l && l[3]); }, look };
+  window.GF_I18N = { LANGS, VERSION, codeOf, computerLang, t, tn, setChoice, locale, picker, choice: () => chosen, code: () => code, rtl: () => { const l = BY.get(code.toLowerCase()); return !!(l && l[3]); }, look };
   // At once, from this device's copy: no English flash before the account's settings are read.
   const first = chosen || computerLang();
   if (first !== 'en') { const have = cached(first); if (have) apply(first, have.table); else { code = first; mark(); } load(first); } else mark();

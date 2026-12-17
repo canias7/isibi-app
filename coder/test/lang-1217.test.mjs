@@ -165,6 +165,7 @@ test("languages: the page loads i18n.js first; Settings ▸ General has the Lang
   assert.match(js, /await save\('language', code\)/);
   assert.doesNotMatch(js, /toLocale(?:Time|Date)String\(\[\]/, "every date the page writes follows the chosen language");
   assert.match(css, /\.gf-langpop\s*\{/);
+  assert.match(css, /html\[dir="rtl"\] :is\(#gfApp, #gfSideWrap\) :is\([^)]*\bp\b[^)]*select\) \{ unicode-bidi: plaintext; \}/, "an English sentence in a right-to-left page keeps its full stop at its end");
   assert.match(css, /\[dir="rtl"\]/);
   assert.match(read("public/coder-dark.css"), /gf-langpop/, "the dark style sheet is made again");
 });
@@ -218,6 +219,8 @@ test("languages (browser): t() falls back to English; English needs no file and 
     assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
     assert.equal(await page.evaluate(() => document.documentElement.dir), "ltr");
     assert.equal(await page.evaluate(() => window.GF_I18N.t("New chat")), "New chat");
+    // (Counts: tn() picks the plural form by Intl.PluralRules, never by adding an "s"; English's own two forms here.)
+    assert.deepEqual(await page.evaluate(() => [1, 2, 1234].map((n) => window.GF_I18N.tn("{n} files", n, null, "{n} file"))), ["1 file", "2 files", "1,234 files"]);
     await page.evaluate(() => window.GF_I18N.setChoice("es"));
     await page.waitForFunction(() => document.documentElement.lang === "es");
     assert.equal(await page.evaluate(() => window.GF_I18N.t("New chat")), "Nuevo chat");

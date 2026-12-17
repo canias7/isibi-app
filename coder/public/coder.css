@@ -3786,3 +3786,6 @@ html[dir="rtl"] #gfApp .cd-attach { left: auto; right: 8px; }
 html[dir="rtl"] #gfApp .cd-attach-menu { left: auto; right: 6px; }
 html[dir="rtl"] #gfApp .cd-attach-menu button { text-align: right; }
 html[dir="rtl"] #gfApp .cd-nl-form > .cd-attach { left: auto; right: 10px; }
+/* (An English sentence not translated yet, in a right-to-left page, keeps its full stop and brackets at its own end:
+   each text block takes the direction of its first letters. 2026-12-17.) */
+html[dir="rtl"] :is(#gfApp, #gfSideWrap) :is(p, li, label, small, h1, h2, h3, h4, dd, dt, td, th, .cd-set-fact, .cd-set-hint, .cd-set-row > span:first-child, select) { unicode-bidi: plaintext; }
