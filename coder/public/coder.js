@@ -15086,11 +15086,16 @@
   }
 
   // ── THE BROWSER PANE: the app draws the page in the room left here (a web view of its own, beside the chat) ──
+  /** Which turn of the open chat this is (its messages so far): a pane you close stays closed for the rest of it. */
+  function brTurnKey() { return (S.project ? S.project.id : '') + ':' + (S.events || []).filter((e) => e && e.type === 'user').length; }
   function deskBrowser(open) {
     const p = S.project; if (!deskOk(p)) return;
     const B = S.desk.br = S.desk.br || { open: false, url: '', title: '', menu: '' };
+    const was = !!B.open;
     B.open = open === undefined ? !B.open : !!open;
     if (!B.open) B.big = false; // (closed, it opens at its side size again)
+    // (You closed it: Coder's next steps in this turn leave it closed; they still see the page. 2026-12-16.)
+    if (was && !B.open) B.shut = brTurnKey();
     B.folder = p.folder;
     // (Opening the Browser closes the terminal pane; its shells keep running.)
     if (B.open && S.desk.term) { S.desk.term.open = false; S.desk.term.min = false; }
@@ -15654,13 +15659,21 @@
     }, true);
     window.addEventListener('resize', () => deskLayout());
     DESKTOP_DESK.onPreview(() => { if (deskOk(S.project)) deskServers(S.project.folder); });
-    // CODER OPENED SOMETHING IN THE PANE (its browser steps, or a server it started): the pane's page is kept for when you open it.
+    // CODER USES THE BROWSER (its browser steps, or a server it started): the pane follows its page.
     DESKTOP_DESK.onBrowser((m) => {
       const p = S.project; if (!deskOk(p) || m.folder !== p.folder) return;
       S.desk.br = S.desk.br || { open: false, menu: '' };
-      S.desk.br.url = m.url; S.desk.br.title = m.title; S.desk.br.folder = m.folder;
-      // (IT DOES NOT OPEN BY ITSELF, live test 2026-12-12: the pane opened when Coder's run ended. You open it with Watch on
-      // a browser step, or the globe; m.open only says the page asked to be seen.)
+      if (m.url || !S.desk.br.url) { S.desk.br.url = m.url; S.desk.br.title = m.title; }
+      S.desk.br.folder = m.folder;
+      // IT OPENS BY ITSELF (2026-12-16; the reference desktop app: the preview opens when it starts using it, so you can watch):
+      // when Coder starts using the browser in the chat on screen, the pane opens beside the chat, without taking the message
+      // box's focus. Closed by you in this turn, it stays closed (Coder's steps still see the page; Watch or the globe opens it).
+      if (m.open && !S.desk.br.open && S.desk.br.shut !== brTurnKey() && S.root && S.root.isConnected) {
+        const f = document.activeElement;
+        deskBrowser(true);
+        if (f && f !== document.activeElement && f.isConnected && typeof f.focus === 'function') f.focus({ preventScroll: true });
+        return;
+      }
       deskBrowserPaint();
     });
   }

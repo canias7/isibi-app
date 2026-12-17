@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-16: The Browser pane opens by itself and its screenshots work
+
+In the live test (Auto, Grok, "search DuckDuckGo for best tacos in Austin") Coder used the browser 5 times, the Browser
+pane never appeared, Coder's screenshot came back blank, and opening the pane later showed a white page.
+
+- **Why it was blank:** the pane's web page was only put into the window when you opened the pane. A web page that has
+  never been on screen gets no picture at all: the screenshot fails, the page is laid out at zero size (so "read the
+  page" finds nothing visible), and its animations wait. Hiding it does the same.
+- **Now:** each chat's browser page is in the window from Coder's first browser step, at the pane's size. While the pane
+  is closed it sits just outside the window's top left corner (one pixel inside, under the rounded corner), so it keeps
+  drawing. Coder's screenshots work with the pane open, closed, or for a chat that is not on screen. Opening the pane
+  shows the same page Coder is on, drawn fresh. If a picture still can't be taken (say the window is minimized), Coder is
+  told so in words instead of getting a blank one.
+- **Opens by itself, as in the reference desktop app:** when Coder starts using the browser in the chat on screen, the
+  pane opens beside the chat so you can watch, and the message box keeps your cursor. If you close it, it stays closed
+  for the rest of that turn (Coder's steps still work); Watch or the globe opens it again, and the next turn opens it
+  again. This replaces the 2026-12-12 rule "the pane does not open by itself" (back then it only opened when the run
+  ended). Opening it closes the terminal, Changes or Files pane, as the globe always has.
+- **Address bar:** a page that changes its own address (as search results do) now updates the bar too.
+- Tried in a real Electron run (under xvfb): pane never opened, other site, animation, another chat, close and reopen,
+  focus kept. Desktop code changed, so this needs a new desktop build. Tests: `coder/desktop/test/browser-pane-1216.test.mjs`
+  (BP1 to BP4; BP4 runs a real Electron), `coder/desktop/test/desk.test.mjs` (DK8, DK11) and
+  `coder/test/live-turn-1212.test.mjs` (LS2, LS3).
+
 ## 2026-12-16: Pipeboard keeps its 4 ad networks
 
 You said Pipeboard should keep all 4, because they are 4 different ad networks, not copies.
