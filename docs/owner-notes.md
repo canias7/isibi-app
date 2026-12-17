@@ -20,14 +20,25 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   instructions, each memory file with its size), with the sizes in the number column.
 - **System tools (deferred):** its number is now grey, and hovering it says "Loaded only when needed, so not counted
   in the window". It never counted toward the 9%, the bar or the free space; that was already right.
+- **"Compact now" left the old numbers (fixed):** it sends /compact as before, but the summary turn ended before Coder
+  counted the chat, so the button and the panel kept showing the numbers from before the summary until your next
+  message. Now the summary turn counts the chat when it ends, and the button and the panel drop to the new size at once.
+  Same for the other turns that end early (a /compact that is too short to summarize, a message a hook blocked).
 - **Checked and fine, no change:** the rows add up (the used parts make "45.2k", and used + free space + autocompact
-  buffer = 500k); 500k is Grok 4.7's window; the 33k buffer and "summarises the chat at 93%" are the same point, where
-  Coder really compacts (500k less 20k kept for the answer, less 13k); the button's 9% and the header's "9% used" are
-  the same number; "Compact now" sends /compact and the numbers are counted again when it finishes; dark mode and a
-  narrower window look right.
-- **A difference from the reference app, left as it is for you to decide:** its list puts Memory files before Skills;
-  the panel design you picked on 2026-11-25 has Skills first. Say if you want them swapped.
+  buffer = 500k); 500k is Grok 4.7's window (xAI's limit for it); the 33k buffer and "summarises the chat at 93%" are
+  the same point, where Coder really compacts (500k less 20k kept for the answer, less 13k = 467k); the button's 9% and
+  the header's "9% used" are the same number; dark mode, and a 1280-wide window with a list open, are not cut off.
+- **Differences from the reference app, left as they are for you to decide:**
+  - its list puts Memory files before Skills; the panel design you picked on 2026-11-25 has Skills first.
+  - its names are System tools, MCP tools and Messages; the design you picked says Tools (built-in), Connector / MCP
+    tools and Files read / tool results. "System tools (deferred)" keeps the reference's name, so it reads a little
+    differently from "Tools (built-in)" just above it.
+  - the reference also counts custom helpers in their own row; Coder lists them only in /context, not in the panel.
+  - connector tools held back until needed are not listed under "System tools (deferred)" (only built-in ones are).
+  - names with an arrow start one arrow-width to the right of names without one (the arrow sits before the name).
+  Say if you want any of these changed.
 - Not deployed yet: it is on the branch helper-ctxwin-1217. Tests: coder/test/ctxwin-1217.test.mjs.
+- Pictures (before and after, light and dark, one list open) are in the chat.
 
 ## 2026-12-17: Tabs in the Browser pane
 

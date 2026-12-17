@@ -152,11 +152,16 @@ test("CW3 the panel: every row lines up, arrow rows open to their items, deferre
       assert.deepEqual(errors, []);
       await page.context().close();
     }
-    // At a narrower window the panel stays on the page.
-    const { page } = await openChat(browser, { width: 1024 });
-    const r = await page.$eval(".cd-ctxc", (e) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top }; });
-    assert.ok(r.left >= 0 && r.right <= 1024 && r.top >= 0, "not clipped: " + JSON.stringify(r));
-    await page.context().close();
+    // At 1280 (the owner's window) and a narrower one the panel stays on the page, an arrow row open too.
+    for (const [width, dark] of [[1280, false], [1280, true], [1024, false]]) {
+      const { page } = await openChat(browser, { width, dark });
+      await page.click('[data-ctx-part="tools"]');
+      await page.waitForSelector(".cd-ctxc-sub .cd-ctxc-memf");
+      const r = await page.$eval(".cd-ctxc", (e) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, sw: e.scrollWidth, cw: e.clientWidth }; });
+      assert.ok(r.left >= 0 && r.right <= width && r.top >= 0 && r.bottom <= 900, width + (dark ? " dark" : "") + ": not clipped: " + JSON.stringify(r));
+      assert.ok(r.sw <= r.cw, "nothing runs past its right edge");
+      await page.context().close();
+    }
   } finally { await browser.close(); }
 });
 
@@ -165,4 +170,91 @@ test("CW4 the style sheet: only a row's own label grows, not the arrow inside a 
   assert.match(CSS, /#gfApp \.cd-ctxc-list li > span \{[^}]*flex: 1/);
   assert.match(CSS, /#gfApp \.cd-ctxc-car \{[^}]*flex: none/);
   assert.match(JS, /Loaded only when needed, so not counted in the window/);
+});
+
+// "COMPACT NOW" AND THE NUMBERS AFTER IT (2026-12-17). The owner's /compact (Compact now sends it) ended the agent's job before
+// the job's limits were made, so its result carried no numbers and the panel kept those from before the summary.
+test("CW5 the owner's /compact (Compact now) ends with the numbers counted again, the summary's, and so do other early ends", async () => {
+  const { runCoder } = await import("../container/coder-agent.mjs");
+  const big = "x".repeat(40_000);
+  const history = [{ role: "user", content: "fix the totals " + big }, { role: "assistant", content: "Fixed. " + big }, { role: "user", content: "thanks" }, { role: "assistant", content: "Done." }];
+  const run = (opts) => runCoder({
+    send: async (req) => ({ message: { role: "assistant", content: K.isCompactRequest(req) ? "<summary>The totals were fixed.</summary>" : "ok" }, usage: { in: 5, out: 3 } }),
+    exec: async () => ({ code: 0, output: "ok\n" }), emit: () => {},
+    here: () => "/work/shop", root: "/work/shop", chatId: "c1", where: (p) => (p.startsWith("/") ? p : "/work/shop/" + p),
+  }, { text: "", messages: history, ...opts });
+  const before = await run({ text: "hi" });
+  assert.ok(before.context && before.context.used > 20_000, "a normal turn has its numbers");
+  const after = await run({ compact: { focus: "" } });
+  assert.equal(after.compact.done, true);
+  assert.ok(after.context, "the /compact job carries the numbers");
+  assert.equal(after.context.window, 500_000);
+  assert.equal(after.context.buffer, 33_000);
+  assert.ok(after.context.used < before.context.used - 15_000, "counted after the summary: " + after.context.used + " < " + before.context.used);
+  assert.equal(after.context.used + after.context.free + after.context.buffer, 500_000);
+  // One too short to summarize ends early too, with its numbers.
+  const short = await runCoder({ send: async () => ({ message: { role: "assistant", content: "ok" } }), exec: async () => ({ code: 0, output: "" }), emit: () => {}, here: () => "/w", root: "/w", chatId: "c2", where: (p) => p }, { text: "", messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }], compact: { focus: "" } });
+  assert.equal(short.compact.done, false);
+  assert.ok(short.context && short.context.window === 500_000, "a /compact that made no summary still carries the numbers");
+});
+
+test("CW6 in the page: Compact now closes the panel, sends /compact, and the panel shows the new numbers once it is done", { skip: !chromium && "playwright not installed" }, async () => {
+  const CID = "0123456789abcdef0123456789abcdef";
+  const AFTER = { ...ctx, used: 26000, free: 500000 - 33000 - 26000, parts: ctx.parts.map((x) => (x.name === "Messages" ? { ...x, tokens: 1800 } : x.name === "Tool results" ? { ...x, tokens: 0 } : x)) };
+  const BRIDGE = `(() => { window.__calls = []; let ev = [], last = null;
+    window.gofartherDesktop = { local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin' }), recent: async () => [{ path: '/Users/ana/shop', label: '~/shop', name: 'shop', trusted: true }],
+      choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: '' }), signin: async () => ({ ok: true, computerId: '${CID}' }),
+      start: async () => ({ ok: true }), stop: async () => ({ ok: true }),
+      call: async (o) => { window.__calls.push(['call', o.method, o.path.split('?')[0], o.body]);
+        if (o.path === '/turn') { last = o.body; ev = [{ type: 'user', text: o.body.shown || o.body.text, ...(o.body.compact ? { compact: true } : {}) }]; return { status: 200, body: { ok: true } }; }
+        if (o.path.startsWith('/state')) { ev.push({ type: 'note', text: 'Conversation compacted', compacted: { trigger: 'manual' } });
+          return { status: 200, body: { running: false, events: ev.slice(0), next: ev.length, result: { status: 'done', messages: [{ role: 'user', content: 'SUMMARY' }], context: ${JSON.stringify(AFTER)}, compact: { done: true, from: 0, to: 1 } } } }; }
+        return { status: 200, body: { ok: true } }; } } }; })();`;
+  const LOCALP = { id: "local-shop1", name: "shop", repo: "", title: "Shop fixes", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: "/Users/ana/shop", mode: "default", turn: 2, at, status: "idle", context: ctx };
+  const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
+  const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+  const browser = await chromium.launch();
+  try {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, serviceWorkers: "block" });
+    await c.addInitScript(BRIDGE);
+    let meta = { ...LOCALP };
+    const errors = [];
+    await c.route("https://gofarther.test/**", async (route) => {
+      const req = route.request(), u = new URL(req.url()), m = req.method();
+      const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
+      if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
+      if (m === "POST" && u.pathname.endsWith("/local-save")) { const b = JSON.parse(req.postData() || "{}"); if ("context" in b) meta = { ...meta, context: b.context }; return j({ ok: true, project: meta }); }
+      if (u.pathname === "/api/coder/projects/local-shop1/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
+      if (/^\/api\/coder\/projects\/local-shop1\/./.test(u.pathname)) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
+      if (u.pathname.startsWith("/api/")) return j({
+        "GET /api/coder/github": { connected: true, login: "ana" },
+        "GET /api/coder/projects": { projects: [{ id: "local-shop1", title: "Shop fixes", repo: "", where: "local", computer: "Ana’s MacBook", computerId: CID, at }] },
+        "GET /api/coder/projects/local-shop1": { project: meta, events: [{ type: "user", text: "Fix the cart" }, { type: "done", text: "Fixed." }, { type: "user", text: "Add a test" }, { type: "done", text: "Added." }], messages: [{ role: "user", content: "Fix the cart" }, { role: "assistant", content: "Fixed." }, { role: "user", content: "Add a test" }, { role: "assistant", content: "Added." }], queue: [] },
+        "GET /api/coder/settings": { prefs: {} },
+      }[m + " " + u.pathname] || {});
+      const file = path.join(PUB, u.pathname === "/" || !/\.\w+$/.test(u.pathname) ? "index.html" : u.pathname);
+      if (!file.startsWith(PUB) || !existsSync(file)) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
+    });
+    await c.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
+    const p = await c.newPage();
+    p.on("pageerror", (e) => errors.push(String(e)));
+    await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
+    await p.click('.gf-item[data-chat="local-shop1"]');
+    await p.waitForSelector("#cdCtxChip");
+    assert.equal((await p.textContent("#cdCtxChip")).trim(), "9%");
+    await p.click("#cdCtxChip");
+    await p.waitForSelector("#cdCtxCompact");
+    await p.click("#cdCtxCompact");
+    assert.equal(await p.$(".cd-ctxc"), null, "the panel closes");
+    await p.waitForFunction(() => window.__calls.some((x) => x[2] === "/turn" && x[3] && x[3].compact));
+    // Once the summary is in, the chip and the panel show the numbers counted after it.
+    await p.waitForFunction(() => { const b = document.querySelector("#cdCtxChip"); return b && b.textContent.trim() === "5%"; }, null, { timeout: 15000 });
+    await p.click("#cdCtxChip");
+    await p.waitForSelector(".cd-ctxc-list");
+    assert.equal((await p.textContent(".cd-ctxc-h span")).trim(), "5% used");
+    assert.ok((await p.textContent(".cd-ctxc-n")).includes("26k of 500k tokens"));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
 });
