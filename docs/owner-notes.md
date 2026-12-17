@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Three bugs from the helper and other-chat live tests
+
+- **A workflow's command showed in the main chat.** After a workflow with two agents ("md" and "txt") ran, a stray row
+  ">_ Count .txt files in this folder — no result was recorded" showed under the turn. Cause: a workflow agent's commands
+  were sent to the chat as the chat's own steps; for a workflow still running after the answer, the command reached the
+  chat but its result was never kept with it. Now a workflow agent's steps never go to the main chat (as the reference
+  app: they show only in the workflow's own block and its agents' transcripts). Its permission cards still reach you. The
+  page also hides any such step an earlier version saved in a chat.
+- **"Background workflow “workflow “two-counts”” finished."** Cause: the line took the workflow's description
+  (workflow “two-counts”) as its name and wrapped it again. Now it reads "Background workflow “two-counts” finished.", in
+  the turn and after it; a name that already says workflow or helper is never wrapped twice.
+- **A chat renamed by another chat could not be found by its new name.** Two causes: a chat whose runner had not had a turn
+  yet kept nothing (the rename still said ok), and the chat's next turn took its title from the page, which could still
+  have an older name, and put that back. Now the new name is kept at once, an older name the chat had does not come back
+  until the page has the new one, a plan's title does not replace it, and the page shows the new name in the sidebar and
+  split view's list at once. read_chat, rename_peer_chat, stop_chat, send_message, open_in_split_view and list_agents
+  all find it by its new name.
+- Tests: `coder/test/helperbugs-1217.test.mjs`. Needs a deploy only (no desktop build).
+
 ## 2026-12-17: Tabs in the Browser pane
 
 - **What you asked:** tabs in the desktop app's Browser pane, as the reference app has ("The Browser pane is a tabbed
