@@ -1249,8 +1249,10 @@ export function chatArrived(project, t, body) {
     // ends the chat has news (chatNewsOf), the page wakes it, and the new turn reads every message waiting, together.)
     if (r.status === "delivered" && busy) r = { status: "queued" };
   }
-  // (Idle now: the idle notice goes at once.)
-  if (sub && !busy) setTimeout(() => chatTellIdle(project, null), 0);
+  // (Idle now: the idle notice goes at once, unless a message came with it: that message starts a turn here, and the notice
+  // goes when that turn ends (chatTurnEnded). Live test 2026-12-17: a message with notify_when_idle got "is idle now: it
+  // finished its turn" at once, before any turn had read the message, and read_chat still showed nothing of it.)
+  if (sub && !busy && r.status !== "delivered") setTimeout(() => chatTellIdle(project, null), 0);
   return { ok: r.status !== "refused", ...r, ...(sub ? { subscribed: true } : {}), busy };
 }
 /** Tells the chats waiting for this one's idle (one notice each). */
@@ -1261,7 +1263,7 @@ export function chatTellIdle(project, result) {
   if (!subs.length) return;
   const line = result && typeof result.text === "string" ? result.text.trim().split("\n")[0].slice(0, 160) : "";
   const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const text = "chat “" + (m.name || "unnamed chat") + "” (chat:" + chatRef(project) + ") is idle now: it finished its turn at " + at + "." + (line ? " Its last words: " + line : "");
+  const text = "chat “" + (m.name || "unnamed chat") + "” (chat:" + chatRef(project) + ") is idle now: " + (result ? "it finished its turn at " + at + "." + (line ? " Its last words: " + line : "") : "no turn is running there (as of " + at + ").");
   for (const to of subs) Promise.resolve(CHAT_PEER("deliver", { to, text, kind: "notice", fromName: m.name || "" })).catch(() => {});
 }
 /** The turn ended: unread messages from other chats go back to the inbox (they wake it); the idle notices go out. */
@@ -1338,6 +1340,21 @@ export function chatRenamedBy(project, body) {
   const olds = [...new Set([...(m.peerTitle && Array.isArray(m.peerTitle.olds) ? m.peerTitle.olds : []), ...(m.peerTitle && m.peerTitle.title ? [m.peerTitle.title] : []), ...(m.name ? [String(m.name)] : [])])].filter((x) => x && x !== title).slice(-10);
   CHAT_META.set(project, { ...m, name: title, peerTitle: { title, olds, at: Date.now() } });
   return { ok: true, status: "renamed", title };
+}
+/**
+ * WHAT THE PAGE KNOWS OF THIS CHAT, GIVEN TO ITS RUNNER WITHOUT A TURN (/state?peermeta=1, live test 2026-12-17): after the
+ * desktop app restarts, a chat's runner has no record until its first turn, so the other chats saw it as "(unnamed chat)"
+ * and read_chat said "(none yet)" for a chat with a long history. The page now hands its title and its saved conversation
+ * to the runner whenever it starts or opens it. A record the runner already has wins: a name another chat gave it
+ * (peerTitle, as a turn's title does) and the log its turns keep. `body`: { chatTitle, messages }. -> { ok, name, lines }.
+ */
+export function chatMetaFromPage(project, body, dir = "") {
+  const b = body && typeof body === "object" ? body : {};
+  const was = CHAT_META.get(project) || {};
+  const name = chatNameFrom(was.name || "", { chatTitle: typeof b.chatTitle === "string" ? b.chatTitle : "", wake: true }, was.peerTitle);
+  const log = Array.isArray(was.log) && was.log.length ? was.log : chatLogFrom(Array.isArray(b.messages) ? b.messages : []);
+  CHAT_META.set(project, { ...was, name, ...(peerTitleKept(was.peerTitle, b) ? {} : { peerTitle: undefined }), log, ...(!was.dir && dir ? { dir } : {}) });
+  return { ok: true, name, lines: log.length };
 }
 /** Whether a peer's rename still waits for the page's title (kept), or the page has it or the owner renamed the chat since. */
 export function peerTitleKept(peerTitle, body) {

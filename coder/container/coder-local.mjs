@@ -936,6 +936,18 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // loaded again now, in the background; the next turn uses it. Asked as /state?reload=1, which every installed desktop
       // app passes on.)
       if (p === "/state" && /[?&]reload=1(?:&|$)/.test(String(path || ""))) { accountChanged(); return { status: 200, body: { ok: true, reloading: true } }; }
+      // (THE CHAT'S TITLE AND SAVED CONVERSATION FROM THE PAGE, live test 2026-12-17: after the app restarted, the other chats
+      // saw this one as "(unnamed chat)" and read_chat as "(none yet)" until its first turn. server.mjs chatMetaFromPage. Asked
+      // as POST /state?peermeta=1, which every installed desktop app passes on.)
+      if (p === "/state" && /[?&]peermeta=1(?:&|$)/.test(String(path || ""))) {
+        const pj = String((body && body.project) || "");
+        if (!CHAT_ID.test(pj) || method !== "POST") return { status: 400, body: { ok: false, error: "bad request" } };
+        return { status: 200, body: S.chatMetaFromPage(pj, body, real) };
+      }
+      // (A MESSAGE FROM ANOTHER CHAT WAKES THIS ONE, live test 2026-12-17: the wake's look covered only the chats this runner had
+      // started a turn for, so after the app restarted a message to an idle chat that was not on screen was delivered and never
+      // read: no turn started there. The chat is looked at from the first message on, as after a turn.)
+      if (p === "/peerin" && typeof wake === "function" && CHAT_ID.test(String((body && body.project) || "")) && !S.WAKES.has(String(body.project))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
       // (/output-style AND SETTINGS, GENERAL'S "Output style", 2026-12-15: the styles this chat can pick and the one in use
       // (GET /state?styles=1), or the owner's pick saved to the folder's .coder/settings.local.json (POST /state?styles=save,
       // { style }), as the reference's command and menus save it. No turn and no model call. Asked through /state, which every

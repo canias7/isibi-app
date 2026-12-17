@@ -3839,6 +3839,8 @@
       // (IN THE PHONE APP, a chat of another computer with Remote Control on, that computer online: the remote view instead of
       // "This chat lives on …". Live test, 2026-12-10: the restored last chat showed only that line.)
       if (IN_PHONE_APP && !localHere(S.project)) rcpAutoOpen(id).catch(() => {});
+      // (Its title and saved conversation to its runner, when that is running: peerMetaGive.)
+      if (localHere(S.project)) peerMetaGive(S.project, S.localMsgs);
       localAttach(id).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); } });
       // (ITS "Sandboxed" MARK, from how the folder's sandbox is set now: sbxOpen.)
       if (!GLOOPY) sbxOpen(S.project, false).catch(() => {});
@@ -12370,7 +12372,17 @@
     const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
     if (how) S.localStartHow = null;
     if (st && st.worktree && st.worktree.path) { S.localWt = { ...(S.localWt || {}), [p.id]: st.worktree }; draw(); }
+    if (!(st && st.again)) peerMetaGive(p, S.project && S.project.id === p.id ? S.localMsgs : null);
     return a;
+  }
+  // WHAT THE OTHER CHATS SEE OF A CHAT BEFORE ITS FIRST TURN (live test 2026-12-17): after the app restarted, a chat's runner
+  // knew nothing of it until it ran a turn, so list_agents called it "(unnamed chat)" and read_chat said "(none yet)" for a
+  // chat with a long history. Its title and its saved conversation (the owner's and Coder's words only, the last few) go to
+  // its runner when the page starts it or opens the chat; a runner that is not running is not started for it. Nothing else.
+  const peerMetaMsgs = (msgs) => (Array.isArray(msgs) ? msgs : []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && !m.appNote && !m.agentNote).map((m) => ({ role: m.role, content: (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && typeof x.text === 'string' ? x.text : '')).filter(Boolean).join('\n') : '').slice(0, 2000) })).filter((m) => m.content.trim()).slice(-40);
+  function peerMetaGive(p, msgs) {
+    if (!DESKTOP_LOCAL || GLOOPY || !p || !p.id || p.where !== 'local') return;
+    ltCall(p.id, 'POST', '/state?peermeta=1', { chatTitle: String(p.title || '').slice(0, 120), ...(Array.isArray(msgs) ? { messages: peerMetaMsgs(msgs) } : {}) }).catch(() => null);
   }
   // (An error from the desktop app's bridge, without Electron's "Error invoking remote method 'local:start': Error: " in front.)
   const ipcWhy = (er) => String((er && er.message) || er).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');

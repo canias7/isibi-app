@@ -9,6 +9,31 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Other chats after a restart, a message to a chat not on screen, the idle notice, and forks with connectors
+
+Four things from the live test of the "other chats" tools (desktop app 0.1.65):
+
+- **A chat's name and messages after a restart.** After the app restarted, list_agents called a chat with a title
+  "(unnamed chat)", and read_chat said "Recent messages: (none yet)" for a chat with a long history. Why: each chat's
+  runner learned its name and messages only from a turn, and none had run since the restart. Now the page gives the
+  runner the chat's title and its saved messages (the person's and Coder's words, the last few) when it starts the
+  runner or the chat is opened. A name another chat just gave it, or what a turn already kept, still wins.
+- **A message to an idle chat that is not on screen really starts its turn.** send_message said "it was idle, so the
+  message starts a turn there", but nothing ever ran. Why: the runner only asked the page to wake chats it had run a
+  turn for, and after the restart the peer had none. Now a message from another chat makes the runner watch that chat
+  too, so the page wakes it in the background as it does for a finished background command, the turn reads the
+  message, is saved, and stop_chat can stop it. Before the restart it worked because that chat had had turns.
+- **The idle notice no longer comes too early.** send_message with notify_when_idle to an idle chat gave "is idle now:
+  it finished its turn" at once, before any turn had read the message (so read_chat still showed nothing). Now, when a
+  message comes with the request, the notice waits for the end of the turn that message starts. A request with no
+  message to an idle chat is answered at once with "is idle now: no turn is running there", not "finished its turn".
+- **Forks with connectors.** Starting a fork of the chat failed at once: Grok answered "Duplicate function definition
+  provided: mcp__context7__resolve-library-id". Why: the fork took the chat's tools (connector tools among them) and then
+  added the connectors' tools again. Now the fork's list has each tool once, and every request to Grok drops a repeated
+  tool name too, so this can't happen anywhere else.
+- Nothing in the desktop app itself changed (the page's new call goes through a path every installed app already passes
+  on), so a deploy is enough; installed apps get the runner's code with it. Tests: `coder/test/peerdeliver-1217.test.mjs`.
+
 ## 2026-12-17: Permissions moved to the sidebar, sorted by subject, each group folded
 
 - **What you asked:** take Permissions out of Settings and put it in the chat's left sidebar under a "More" menu; put each
