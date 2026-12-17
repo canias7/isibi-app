@@ -1,8 +1,8 @@
 // THE BROWSER PANE (2026-12-03; the reference app's desktop docs, "Preview your app"): a local chat's running app, shown in a
 // pane inside the main window, beside the chat. You use it yourself, and Coder uses it with its browser tools (navigate,
 // read_page, find, computer, form_input, javascript_tool, read_console_messages, read_network_requests…), the same ones its
-// cloud browser answers (container/coder-chrome.mjs), here answered by this pane: one web view per folder, in its own
-// partition (no bridge to this app, its own cookies), placed where the page draws the pane.
+// cloud browser answers (container/coder-chrome.mjs), here answered by this pane: each chat's own tabs (2026-12-17, a web
+// view each), in its own partition (no bridge to this app, its own cookies), the selected tab placed where the page draws the pane.
 // Nothing here listens on a port (owner rule): the agent's runner asks over its IPC channel (local.js onBrowser).
 "use strict";
 const fs = require("fs");
@@ -263,7 +263,6 @@ const STAGED_RE = /^u[0-9a-f]{12}$/, STAGED_MS = 24 * 3600 * 1000, STAGE_MAX = 1
 const ZOOM_MAX = 4;
 const KEYS = { Enter: "Enter", Escape: "Escape", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Space: "Space", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", PageUp: "PageUp", PageDown: "PageDown", Home: "Home", End: "End" };
 const NOT_HERE = "that is not available in the Browser pane: use the other browser tools";
-const LANE_NOTE = "the Browser pane has one tab: leave tabId out";
 
 // PARKED, NOT HIDDEN (2026-12-16, from a live test: Coder used the browser five times, its screenshot came back blank and the
 // pane opened on a white page). A web view that has never been on screen has no picture at all: Chromium gives it no surface,
@@ -282,76 +281,159 @@ function sideSize(content) {
   return { width: Math.max(PARK_MIN.width, Math.round(cw * 0.45)), height: Math.max(PARK_MIN.height, ch - 60) };
 }
 
+// TABS (2026-12-17, the owner approved it; the reference app's desktop docs: "The Browser pane is a tabbed browser, so you can
+// open documentation, issue trackers, or any other site next to your running app"): each chat's pane has its own tabs, each
+// tab its own web view (its own page, history and address), only the selected one shown, the others loaded and parked.
+// Tab ids are 1 to TABS_MAX, the lowest free one, as Coder's tabId takes them. A chat has at most TABS_MAX tabs.
+const TABS_MAX = 10;
+const tabsFull = () => "the Browser pane already has " + TABS_MAX + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
+const noTab = (id) => "there is no tab " + id + " in the Browser pane (tabs_context_mcp lists them)";
+
 function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads") }) {
-  const views = new Map(); // folder → { view, wc, console: [], network: [], win }
+  // Each chat's tabs (by its chat id; a caller that names no chat, by its folder): key → { key, folder, chat, tabs: Map(id →
+  // { id, view, wc, console, network, win }), sel }.
+  const sets = new Map();
   let shown = "", bounds = null, size = null; // size: the pane's last width and height, kept while it is closed
   const contentOf = (w) => { try { const c = w.getContentSize(); if (Array.isArray(c) && c[0] > 0 && c[1] > 0) return c; } catch { /* a test's window */ } return [1280, 800]; };
-  function viewOf(folder, make = true) {
-    let v = views.get(folder);
-    if (v || !make) return v || null;
+  const keyOf = (chat, folder) => (chat ? "chat:" + String(chat) : String(folder || ""));
+  function setOf(chat, folder) {
+    const key = keyOf(chat, folder);
+    let s = sets.get(key);
+    if (!s) { s = { key, folder: String(folder || ""), chat: chat ? String(chat) : "", tabs: new Map(), sel: 0 }; sets.set(key, s); }
+    return s;
+  }
+  /** A folder's address from the app itself (a dev server Started from the pane's menu): the chat on screen when it is that folder's. */
+  function setForFolder(folder, chat) {
+    if (chat) return setOf(chat, folder);
+    const on = sets.get(shown);
+    return on && on.folder === String(folder || "") ? on : setOf("", folder);
+  }
+  const selTab = (s) => s.tabs.get(s.sel) || null;
+  const tabList = (s) => [...s.tabs.values()].map((t) => ({ id: t.id, url: t.wc.getURL(), title: t.wc.getTitle() }));
+  const snap = (s) => { const t = selTab(s); return { folder: s.folder, ...(s.chat ? { chat: s.chat } : {}), url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", tabs: tabList(s), sel: t ? t.id : 0 }; };
+  const tell = (s, extra = {}) => send("desk:browser", { ...snap(s), ...extra });
+  /** A new tab in this chat's pane (the lowest free id), selected unless `select` is false. */
+  function newTab(s, { select = true } = {}) {
+    if (s.tabs.size >= TABS_MAX) throw new Error(tabsFull());
+    let id = 1;
+    while (s.tabs.has(id)) id++;
     // (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
     const view = new View({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition, backgroundThrottling: false } });
     const wc = view.webContents;
-    v = { view, wc, console: [], network: [] };
-    views.set(folder, v);
+    const t = { id, view, wc, console: [], network: [] };
+    s.tabs.set(id, t);
+    if (select || !s.sel) s.sel = id;
+    // (A page's own new window opens in this tab, as before.)
     wc.setWindowOpenHandler(({ url }) => { wc.loadURL(url); return { action: "deny" }; });
-    wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); v.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (v.console.length > 500) v.console.shift(); });
-    wc.on("did-navigate", (_e, url) => send("desk:browser", { folder, url, title: wc.getTitle() }));
+    wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
+    const live = () => s.tabs.get(id) === t;
+    wc.on("did-navigate", () => { if (!live()) return; place(); tell(s); });
     // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
-    wc.on("did-navigate-in-page", (_e, url, main) => { if (main !== false) send("desk:browser", { folder, url, title: wc.getTitle() }); });
-    wc.on("page-title-updated", () => send("desk:browser", { folder, url: wc.getURL(), title: wc.getTitle() }));
+    wc.on("did-navigate-in-page", (_e, _url, main) => { if (main !== false && live()) tell(s); });
+    wc.on("page-title-updated", () => { if (live()) tell(s); });
+    try { wc.on("did-start-navigation", () => { if (live()) place(); }); } catch { /* a test's view */ }
+    // (Cmd/Ctrl+T and Cmd/Ctrl+W while the tab's own page has the keys: a new tab, or this one closed, as the strip's + and x.)
+    try {
+      wc.on("before-input-event", (e, input) => {
+        if (!live() || !input || input.type !== "keyDown" || input.alt || input.shift) return;
+        const mod = process.platform === "darwin" ? input.meta && !input.control : input.control && !input.meta;
+        const k = String(input.key || "").toLowerCase();
+        if (!mod || (k !== "t" && k !== "w")) return;
+        e.preventDefault();
+        if (k === "t") { if (s.tabs.size < TABS_MAX) newTab(s); } else closeTab(s, id);
+        place();
+        tell(s);
+      });
+    } catch { /* a test's view */ }
     try {
       const ses = wc.session;
-      ses.webRequest.onCompleted({ urls: ["<all_urls>"] }, (d) => { if (d.webContentsId !== wc.id) return; v.network.push({ method: d.method, url: String(d.url).slice(0, 500), status: d.statusCode, type: d.resourceType || "", ms: null }); if (v.network.length > 500) v.network.shift(); });
-      ses.webRequest.onErrorOccurred({ urls: ["<all_urls>"] }, (d) => { if (d.webContentsId !== wc.id) return; v.network.push({ method: d.method, url: String(d.url).slice(0, 500), status: null, failed: d.error, type: d.resourceType || "" }); });
+      ses.webRequest.onCompleted({ urls: ["<all_urls>"] }, (d) => { const o = ownerOf(d.webContentsId); if (!o) return; o.network.push({ method: d.method, url: String(d.url).slice(0, 500), status: d.statusCode, type: d.resourceType || "", ms: null }); if (o.network.length > 500) o.network.shift(); });
+      ses.webRequest.onErrorOccurred({ urls: ["<all_urls>"] }, (d) => { const o = ownerOf(d.webContentsId); if (!o) return; o.network.push({ method: d.method, url: String(d.url).slice(0, 500), status: null, failed: d.error, type: d.resourceType || "" }); });
     } catch { /* no session events in a test */ }
     place(); // (in the window at once, parked: see PARKED, NOT HIDDEN)
-    return v;
+    return t;
   }
-  /** Each folder's view in the window: the shown one where the page draws the pane, the others parked at the pane's size. */
+  // (The partition's one session is shared by every tab: a request is put with the tab whose page made it.)
+  function ownerOf(wcId) { for (const s of sets.values()) for (const t of s.tabs.values()) { try { if (t.wc.id === wcId) return t; } catch { /* gone */ } } return null; }
+  /** A tab of this chat's pane by its id; with none at all, the first one is opened. Throws for a tab that isn't there. */
+  function tabOf(s, id = 0, make = true) {
+    if (id && s.tabs.has(id)) return s.tabs.get(id);
+    if (!id && selTab(s)) return selTab(s);
+    if (!s.tabs.size && make && (!id || id === 1)) return newTab(s);
+    if (!make) return null;
+    throw new Error(noTab(id));
+  }
+  function closeTab(s, id) {
+    const t = s.tabs.get(id);
+    if (!t) return;
+    const order = [...s.tabs.keys()], k = order.indexOf(id);
+    s.tabs.delete(id);
+    if (s.sel === id) s.sel = order[k + 1] || order[k - 1] || 0;
+    try { if (t.win && t.win.contentView && typeof t.win.contentView.removeChildView === "function") t.win.contentView.removeChildView(t.view); } catch { /* window gone */ }
+    try { t.wc.close(); } catch { /* gone */ }
+  }
+  /** Each tab in the window: the shown chat's selected tab, once it has a page, where the page draws the pane; every other tab
+   *  parked at the pane's size (still painting, so Coder's pictures of it work; never where the pane is). */
   function place() {
     const w = win();
     if (!w) return;
     const park = parkBounds(size || sideSize(contentOf(w)));
-    for (const [f, v] of views) {
+    for (const s of sets.values()) for (const t of s.tabs.values()) {
       try {
-        if (v.win !== w) { w.contentView.addChildView(v.view); v.win = w; }
-        v.view.setBounds(f === shown && bounds && bounds.width > 0 && bounds.height > 0 ? bounds : park);
-        v.view.setVisible(true);
+        if (t.win !== w) { w.contentView.addChildView(t.view); t.win = w; }
+        const on = s.key === shown && t.id === s.sel && bounds && bounds.width > 0 && bounds.height > 0 && !!t.wc.getURL();
+        t.view.setBounds(on ? bounds : park);
+        t.view.setVisible(true);
       } catch { /* window gone */ }
     }
   }
 
-  // FROM THE PAGE: where the pane is (CSS pixels of the window), shown or hidden, the address bar, back, forward, reload.
-  function setBounds({ folder, x, y, width, height }) {
+  // FROM THE PAGE: where the pane is (CSS pixels of the window), shown or hidden, the address bar, back, forward, reload, tabs.
+  function setBounds({ folder, chat, x, y, width, height }) {
     if (!folder) { shown = ""; bounds = null; place(); return { ok: true }; }
     const n = (v) => Math.max(0, Math.round(Number(v) || 0));
-    shown = String(folder); bounds = { x: n(x), y: n(y), width: n(width), height: n(height) };
+    const s = setOf(chat, folder);
+    shown = s.key; bounds = { x: n(x), y: n(y), width: n(width), height: n(height) };
     if (bounds.width > 0 && bounds.height > 0) size = { width: bounds.width, height: bounds.height };
-    viewOf(shown);
     place();
-    const v = views.get(shown);
+    const t = selTab(s);
     // (Shown again: its page is drawn afresh, never a stale or white picture.)
-    try { if (typeof v.wc.invalidate === "function") v.wc.invalidate(); } catch { /* gone */ }
-    return { ok: true, url: v.wc.getURL(), title: v.wc.getTitle() };
+    try { if (t && typeof t.wc.invalidate === "function") t.wc.invalidate(); } catch { /* gone */ }
+    return { ok: true, ...snap(s) };
   }
-  async function load(folder, url) {
-    const v = viewOf(folder);
-    await v.wc.loadURL(url).catch(() => {});
-    send("desk:browser", { folder, url: v.wc.getURL(), title: v.wc.getTitle(), open: true });
-    return { ok: true, url: v.wc.getURL() };
+  async function load(folder, url, chat = "") {
+    const s = setForFolder(folder, chat);
+    const t = tabOf(s);
+    await t.wc.loadURL(url).catch(() => {});
+    place();
+    tell(s, { open: true });
+    return { ok: true, url: t.wc.getURL(), ...snap(s) };
   }
-  async function nav({ folder, action, url }) {
-    const v = viewOf(String(folder || ""));
-    if (action === "back" && v.wc.navigationHistory.canGoBack()) v.wc.navigationHistory.goBack();
-    else if (action === "forward" && v.wc.navigationHistory.canGoForward()) v.wc.navigationHistory.goForward();
-    else if (action === "reload") v.wc.reload();
-    else if (action === "go") return load(folder, String(url || ""));
+  async function nav({ folder, chat, action, url }) {
+    const s = setOf(chat, String(folder || ""));
+    if (action === "go") return load(folder, String(url || ""), chat);
+    const t = selTab(s);
+    if (!t) return { ok: true };
+    if (action === "back" && t.wc.navigationHistory.canGoBack()) t.wc.navigationHistory.goBack();
+    else if (action === "forward" && t.wc.navigationHistory.canGoForward()) t.wc.navigationHistory.goForward();
+    else if (action === "reload") t.wc.reload();
     return { ok: true };
   }
-  /** The person picks an element in the folder's pane (or gives up: Esc, the page's own Esc, two minutes, or a new page). */
-  async function pick({ folder }) {
-    const v = views.get(String(folder || ""));
+  /** The tab strip: "new" (an empty tab, selected), "close" (a tab; the last one leaves the pane empty), "select". */
+  function tab({ folder, chat, action, id }) {
+    const s = setOf(chat, String(folder || ""));
+    const n = Number(id) || 0;
+    if (action === "new") newTab(s);
+    else if (action === "close") closeTab(s, n);
+    else if (action === "select") { if (!s.tabs.has(n)) throw new Error(noTab(n)); s.sel = n; const t = s.tabs.get(n); try { if (typeof t.wc.invalidate === "function") t.wc.invalidate(); } catch { /* gone */ } }
+    else throw new Error("not a tab step");
+    place();
+    tell(s);
+    return { ok: true, ...snap(s) };
+  }
+  /** The person picks an element in the chat's selected tab (or gives up: Esc, the page's own Esc, two minutes, or a new page). */
+  async function pick({ folder, chat }) {
+    const v = selTab(setOf(chat, String(folder || "")));
     if (!v || !v.wc.getURL()) return { ok: false, why: "nothing is open in the Browser" };
     try { v.wc.focus(); } catch { /* not shown */ }
     let quit = () => {};
@@ -362,8 +444,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const s = (x, n) => String(x == null ? "" : x).slice(0, n);
     return { ok: true, url: v.wc.getURL(), title: v.wc.getTitle(), element: { tag: s(el.tag, 40), path: s(el.path, 500), text: s(el.text, 300), html: s(el.html, 1500) } };
   }
-  async function pickCancel({ folder }) { const v = views.get(String(folder || "")); if (v) await v.wc.executeJavaScript(PICK_CANCEL_JS).catch(() => {}); return { ok: true }; }
-  async function clearData() { const v = [...views.values()][0]; if (v) await v.wc.session.clearStorageData(); return { ok: true }; }
+  async function pickCancel({ folder, chat }) { const v = selTab(setOf(chat, String(folder || ""))); if (v) await v.wc.executeJavaScript(PICK_CANCEL_JS).catch(() => {}); return { ok: true }; }
+  async function clearData() { for (const s of sets.values()) for (const t of s.tabs.values()) { await t.wc.session.clearStorageData(); return { ok: true }; } return { ok: true }; }
 
   // FOR CODER: one folder's pane, answering what coder-chrome.mjs asks of a browser.
   async function settle(wc) { const end = Date.now() + 10000; while (wc.isLoading() && Date.now() < end) await wait(100); }
@@ -514,15 +596,17 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   };
   // (An element's name, as the page told it: a card number in it blanked.)
   const clean = (r) => (r && typeof r === "object" && typeof r.name === "string" ? { ...r, name: redactCardText(r.name) } : r);
-  function hub(folder) {
-    const V = () => viewOf(folder);
-    const one = (lane) => { if (lane) throw new Error(LANE_NOTE); };
-    const showMe = () => send("desk:browser", { folder, url: V().wc.getURL(), title: V().wc.getTitle(), open: true });
+  // (Coder's tabId is lane + 1. Lane 0 with no tab 1, as an older runner asks: the selected tab, or the first one opened.)
+  function hub(folder, chat = "") {
+    const s = setOf(chat, folder);
+    const tabFor = (lane) => { const id = (Number(lane) || 0) + 1; return id === 1 && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, id); };
+    const showMe = () => tell(s, { open: true });
     return {
-      running: async () => { const v = viewOf(folder, false); return !!(v && v.wc.getURL()); },
+      running: async () => [...s.tabs.values()].some((t) => !!t.wc.getURL()),
+      tabs: async () => ({ tabs: tabList(s), sel: selTab(s) ? s.sel : 0, max: TABS_MAX }),
+      newTab: async () => { const t = newTab(s); place(); showMe(); return { tabId: t.id, tabs: tabList(s), sel: s.sel, max: TABS_MAX }; },
       async act(a, lane = 0) {
-        one(lane);
-        const v = V(), wc = v.wc, act = String((a && a.action) || "");
+        const v = tabFor(lane), wc = v.wc, act = String((a && a.action) || "");
         showMe();
         if (act === "look") { if (!wc.getURL()) await wc.loadURL("about:blank").catch(() => {}); return look(v, "Looked at the page"); }
         if (act === "open") {
@@ -541,6 +625,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
             did = r.already ? "Opened " + url + (moved ? " (" + c.name + " is running on port " + r.port + ")" : "") : moved ? "Started " + c.name + " on port " + r.port + " (its port was in use) and opened " + url : "Started " + c.name + " (.coder/launch.json) and opened " + url;
           }
           await wc.loadURL(url).catch(() => {});
+          place();
+          tell(s);
           return look(v, did);
         }
         if (act === "back") { if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); await wait(300); return look(v, "Went back"); }
@@ -567,8 +653,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         throw new Error(NOT_HERE);
       },
       async cc(op, a = {}, lane = 0) {
-        one(lane);
-        const v = V(), wc = v.wc;
+        const v = tabFor(lane), wc = v.wc;
         if (op === "text") { await settle(wc); const t = await wc.executeJavaScript("(() => { const m = document.querySelector('main, article') || document.body; return m ? m.innerText : ''; })()"); return { text: redactCardText(String(t || "")), title: wc.getTitle(), url: wc.getURL() }; }
         if (op === "console") {
           let items = v.console.slice();
@@ -599,6 +684,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           const r = await desk.previewStart({ folder, name: c.name, open: false });
           showMe();
           await wc.loadURL(r.url).catch(() => {});
+          place();
           const seen = await look(v, (c.running ? "Opened " : "Started and opened ") + r.url);
           return { name: c.name, url: r.url, port: r.port, moved: !!r.moved, already: !!c.running, text: seen.text, shot: seen.shot };
         }
@@ -669,28 +755,29 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         throw new Error(NOT_HERE);
       },
       async describe(ref, lane = 0) {
-        one(lane);
-        const v = V();
+        const v = tabFor(lane);
         const element = ref ? await v.wc.executeJavaScript(elJs(ref, INFO_JS)).catch(() => null) : null;
         return { url: v.wc.getURL(), title: v.wc.getTitle(), ...(element && !element.missing ? { element: clean(element) } : {}) };
       },
-      async evaluate(code, lane = 0) { one(lane); const r = await V().wc.executeJavaScript(String(code)); return { result: typeof r === "string" ? r : JSON.stringify(r) ?? String(r) }; },
+      async evaluate(code, lane = 0) { const r = await tabFor(lane).wc.executeJavaScript(String(code)); return { result: typeof r === "string" ? r : JSON.stringify(r) ?? String(r) }; },
       async stage(x) { return stage(x || {}); },
     };
   }
   /** One of Coder's browser steps for a chat in `folder` (local.js onBrowser). */
-  async function forAgent({ folder, op, args, lane }) {
-    const h = hub(folder);
+  async function forAgent({ chat, folder, op, args, lane }) {
+    const h = hub(folder, chat);
     if (op === "act") return h.act(args || {}, lane || 0);
     if (op === "cc") { const { op: o, ...rest } = args || {}; return h.cc(String(o || ""), rest, lane || 0); }
     if (op === "describe") return h.describe(String((args && args.ref) || ""), lane || 0);
     if (op === "evaluate") return h.evaluate(String((args && args.code) || ""), lane || 0);
     if (op === "running") return h.running();
     if (op === "stage") return h.stage(args || {});
+    if (op === "tabs") return h.tabs();
+    if (op === "newTab") return h.newTab();
     throw new Error("not a browser step");
   }
-  function closeAll() { for (const v of views.values()) { try { v.wc.close(); } catch { /* gone */ } } views.clear(); }
-  return { setBounds, load, nav, pick, pickCancel, clearData, hub, forAgent, closeAll, place, shown: () => shown };
+  function closeAll() { for (const s of sets.values()) for (const t of s.tabs.values()) { try { t.wc.close(); } catch { /* gone */ } } sets.clear(); }
+  return { setBounds, load, nav, tab, pick, pickCancel, clearData, hub, forAgent, closeAll, place, shown: () => shown };
 }
 
-module.exports = { makePane, parkBounds, sideSize, OUTLINE_JS, PICK_JS, NOT_HERE, LANE_NOTE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };
+module.exports = { makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };

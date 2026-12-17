@@ -80,7 +80,7 @@ import { posix as pathPosix } from "node:path";
 import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
 import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
-import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
+import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool, TABS_MAX as CHROME_TABS_MAX, PANE_TABS_MAX } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
 import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
@@ -2355,16 +2355,21 @@ const LOCAL_TOOL_WORDS = [
   ["Commands run with no secrets in their environment; every one has", "Commands run in the owner's own environment (their PATH, tools and logins); every one has"],
   ["and to find files and text (find, grep, rg)", "and to find files and text (find, grep, and rg when it is installed)"],
   ["a scratch folder for crops and conversions that is never saved to the branch)", "this chat's scratch folder for crops and conversions, outside the project)"],
-  [/\(a cloud Chrome of this chat's, not the owner's\)/g, "(the Browser pane of the desktop app, beside this chat: one tab, not the owner's own browser)"],
-  ["tabs_context_mcp, tabs_create_mcp, navigate", "tabs_context_mcp, navigate"],
+  // (The Browser pane has tabs since 2026-12-17: each chat its own, the person's and Coder's alike, one of them selected.)
+  [/\(a cloud Chrome of this chat's, not the owner's\)/g, "(the Browser pane of the desktop app, beside this chat: its tabs, not the owner's own browser)"],
+  ["with each tab's address and title. Call it first", "with each tab's address and title, and which one is selected (shown in the pane; the other browser tools act on it when tabId is left out). Call it first"],
+  ["At most " + CHROME_TABS_MAX + " tabs; in Plan mode the owner is asked first.", "The new tab is selected (shown in the pane). At most " + PANE_TABS_MAX + " tabs in a chat; in Plan mode the owner is asked first."],
   ["read_network_requests, resize_window, upload_image", "read_network_requests, upload_image"],
   ["(the machine's CODER_MAX_CONCURRENT_SUBAGENTS", "(the owner's CODER_MAX_CONCURRENT_SUBAGENTS"],
   ["The script runs in the chat's sandbox, not with your tools.", "The script runs on its own, not with your tools."],
   ["Save as personal command (kept on their account, in every repository, visible only to them)", "Save as personal command (~/.coder/workflows/<name>.js on this computer, in every project, visible only to them)"],
   [": never write it by hand under ~/.coder/commands or ~/.coder/workflows on your machine (a file there is not kept and is not in other chats' / list)", ""],
 ];
-/** The browser tools the desktop app's Browser pane cannot do: it has one tab, and its size follows the window. */
-export const LOCAL_BROWSER_OFF = Object.freeze(["tabs_create_mcp", "resize_window"]);
+/** The browser tools the desktop app's Browser pane cannot do: its size follows the window. (tabs_create_mcp is on since
+ *  2026-12-17: the pane has tabs.) */
+export const LOCAL_BROWSER_OFF = Object.freeze(["resize_window"]);
+/** A browser tool's tabId in a local chat: the pane's tabs, the selected one when it is left out. */
+export const LOCAL_TAB_ID = Object.freeze({ type: "integer", minimum: 1, maximum: PANE_TABS_MAX, description: "The tab (tabs_context_mcp lists them); the selected tab when omitted" });
 const swapWords = (text, pairs) => pairs.reduce((t, [a, b]) => (typeof a === "string" ? t.split(a).join(b) : t.replace(a, b)), String(text || ""));
 /** What a local chat's bash tool says of dangerouslyDisableSandbox (the cloud's says it changes nothing there). */
 export const LOCAL_UNSANDBOXED_DESC = "Run this one command outside the owner's sandbox. It only matters while the sandbox is on (your instructions then have a part named THE SANDBOX); otherwise commands already run on the owner's computer and it changes nothing. Set it to true only when a command has just failed because of the sandbox, or when the owner asks for it. The command then goes through the usual permission check, and the owner may be asked to approve it. It is ignored when the owner has turned off running outside the sandbox";
@@ -2393,6 +2398,7 @@ export function localTool(t) {
     if (pr.dangerouslyDisableSandbox && typeof pr.dangerouslyDisableSandbox.description === "string") pr.dangerouslyDisableSandbox = { ...pr.dangerouslyDisableSandbox, description: LOCAL_UNSANDBOXED_DESC };
     params = { ...params, properties: pr };
   }
+  if (params && params.properties && params.properties.tabId && CHROME_TOOL_NAMES.includes(f.name)) params = { ...params, properties: { ...params.properties, tabId: LOCAL_TAB_ID } };
   return d === f.description && params === f.parameters ? t : { ...t, function: { ...f, description: d, parameters: params } };
 }
 /** A local chat's tools: without the two the Browser pane cannot do, each in the computer's words. */

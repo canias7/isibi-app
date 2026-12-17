@@ -619,6 +619,10 @@ export function makePaneHub(ask, { gifTick } = {}) {
     evaluate: (code, lane = 0) => ask("evaluate", { code: String(code || "") }, lane),
     running: () => ask("running", {}, 0),
     stage: (x) => ask("stage", x || {}, 0),
+    // THE PANE'S TABS (2026-12-17): this chat's tabs ({ tabs: [{ id, url, title }], sel, max }) and a new one, selected. An
+    // older desktop app has neither: it answers "not a browser step", and coder-chrome.mjs then works with one tab.
+    tabs: () => ask("tabs", {}, 0),
+    newTab: () => ask("newTab", {}, 0),
   };
 }
 /**

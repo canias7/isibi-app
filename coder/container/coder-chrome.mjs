@@ -4,7 +4,8 @@
  * (gloopy-browser.mjs), run by a SECOND hub in a folder of its own (server.mjs, `coderBrowser`), so it shares no sign-in,
  * page or setting with Gloopy's, and Gloopy's browser is as it was. Its outline's numbered refs ("e5") name elements.
  *   tabs_context_mcp       the tabs (createIfEmpty starts the browser when it has none)
- *   tabs_create_mcp        a new tab (up to 4 beside the first)
+ *   tabs_create_mcp        a new tab (up to 4 beside the first; in the desktop app's Browser pane, 2026-12-17, up to
+ *                          PANE_TABS_MAX in a chat, the new one selected; tabId then defaults to the selected tab)
  *   navigate               a web address, "back" or "forward"
  *   read_page              the page as an outline of numbered elements (filter "interactive" | "all", depth, ref_id)
  *   find                   the outline's elements matching words or a /regex/ (no model call: a plain search)
@@ -65,6 +66,8 @@ export const UPLOAD_TOTAL_MAX = 10 * 1024 * 1024;
 /** Claude Code: "javascript_tool results of up to 60,000 characters stay in the conversation instead of being saved to a file". */
 export const JS_INLINE_MAX = 60_000;
 export const TABS_MAX = 5, BATCH_MAX = 20;
+/** The desktop app's Browser pane (2026-12-17): each chat's tabs, at most this many (desktop/browser-pane.js TABS_MAX). */
+export const PANE_TABS_MAX = 10;
 /** Claude Code's changelog: "a long `browser_batch` call now has 150 seconds to answer, up from 90". */
 export const BATCH_SECONDS = 150;
 
@@ -252,7 +255,22 @@ export function keysOf(text) {
   return out;
 }
 
-const laneOf = (args) => { const t = args && Number.isInteger(args.tabId) ? args.tabId : 1; return t >= 1 && t <= TABS_MAX ? t - 1 : -1; };
+/**
+ * THE BROWSER PANE'S TABS (2026-12-17; the reference app's desktop docs: "The Browser pane is a tabbed browser"): a local
+ * chat's hub lists the tabs the desktop app holds for the chat, the person's own and Coder's alike ({ tabs: [{ id, url,
+ * title }], sel, max }). null: a cloud browser, or a desktop app from before tabs (one tab, as before).
+ */
+async function liveTabs(hub) {
+  if (!hub || typeof hub.tabs !== "function") return null;
+  try { const r = await hub.tabs(); return r && Array.isArray(r.tabs) ? r : null; } catch { return null; }
+}
+/** The tab a call acts on, as a lane (tabId - 1): its tabId, else the pane's selected tab (the cloud's first one). -1: out of range. */
+function laneFor(args, live) {
+  const max = live ? Number(live.max) || PANE_TABS_MAX : TABS_MAX;
+  if (args && Number.isInteger(args.tabId)) return args.tabId >= 1 && args.tabId <= max ? args.tabId - 1 : -1;
+  return live && live.sel > 0 ? live.sel - 1 : 0;
+}
+const paneFull = (max) => "the Browser pane already has " + max + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
 /** Each browser's chat state (one machine per chat, one Coder hub per machine): its tabs, sites, screenshots. */
 const stateOf_ = new WeakMap();
 export function chromeState(hub) {
@@ -490,9 +508,11 @@ export function gifLabel(name, a = {}) {
   return (act.replace(/_/g, " ").replace(/^left /, "").replace(/^./, (c) => c.toUpperCase()) || "Step") + (a.ref ? " " + a.ref : "");
 }
 
-async function step(name, args, env) {
-  const { hub, st } = env;
-  const lane = laneOf(args);
+async function step(name, args, env0) {
+  const { hub, st } = env0;
+  const live = await liveTabs(hub);
+  const env = { ...env0, live };
+  const lane = laneFor(args, live);
   if (!GIF_STEPS.includes(name) || !st.rec.has(lane) || typeof hub.cc !== "function") return stepOne(name, args, env);
   let click = null, drag = null, label = gifLabel(name, args);
   // Claude in Chrome's gif_creator showDragPaths: a drag's start and end go with its frame.
@@ -563,15 +583,33 @@ async function gifStep(args, { hub, st, ctx }, lane) {
   return "Saved the GIF to " + full + " (" + facts + "). It is shown in the chat. To give it to the owner, send it with send_user_file, or commit it. " + GIF_REVIEW_NOTE;
 }
 
-async function stepOne(name, args, { hub, st, ctx }) {
+async function stepOne(name, args, { hub, st, ctx, live = null }) {
   const tabs = st.tabs;
-  const lane = laneOf(args);
-  if (lane < 0) throw new Error("tabId is 1 to " + TABS_MAX);
-  if (lane > 0 && !tabs.has(lane) && !["tabs_context_mcp", "tabs_create_mcp", "browser_batch", "update_plan", "preview_start", "request_access"].includes(name)) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)");
+  const lane = laneFor(args, live);
+  if (lane < 0) throw new Error("tabId is 1 to " + (live ? Number(live.max) || PANE_TABS_MAX : TABS_MAX));
+  const anyTab = ["tabs_context_mcp", "tabs_create_mcp", "browser_batch", "update_plan", "preview_start", "request_access"].includes(name);
+  // (The Browser pane's tabs are the desktop app's: a tab the owner closed is gone. With none at all, tab 1 opens.)
+  if (live) { if (Number.isInteger(args.tabId) && !anyTab && !live.tabs.some((t) => t.id === args.tabId) && !(args.tabId === 1 && !live.tabs.length)) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)"); }
+  else if (lane > 0 && !tabs.has(lane) && !anyTab) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)");
   const guard = (t, scan = true) => guardPage(t, { hub, lane, ctx, st, scan });
   const page = (r) => guard(String(r.text || ""));
   const cc = (op, a = {}) => { if (typeof hub.cc !== "function") throw new Error("that is not available in this browser"); return hub.cc(op, a, lane); };
   if (ON_PAGE_TOOLS.includes(name)) await pageGate(lane, { hub, st, ctx });
+  if (name === "tabs_context_mcp" && live) {
+    let L = live;
+    if (!L.tabs.length) {
+      if (args.createIfEmpty !== true) return JSON.stringify({ tabs: [], notice: "The Browser pane has no tabs. Call tabs_context_mcp with createIfEmpty: true to open one." });
+      L = await hub.newTab();
+    }
+    return JSON.stringify({ tabs: L.tabs.map((t) => ({ tabId: t.id, url: t.url, title: t.title, ...(t.id === L.sel ? { selected: true } : {}) })), selectedTabId: L.sel || null });
+  }
+  if (name === "tabs_create_mcp" && typeof hub.newTab === "function") {
+    if (!live) throw new Error("this version of the desktop app's Browser pane has one tab: the owner can update the app to get tabs. Leave tabId out.");
+    const max = Number(live.max) || PANE_TABS_MAX;
+    if (live.tabs.length >= max) throw new Error(paneFull(max));
+    const r = await hub.newTab();
+    return JSON.stringify({ tabId: r.tabId });
+  }
   if (name === "tabs_context_mcp") {
     const on = await hub.running().catch(() => false);
     if (!on && args.createIfEmpty !== true) return JSON.stringify({ tabs: [], notice: "The browser has no tabs. Call tabs_context_mcp with createIfEmpty: true to open one." });

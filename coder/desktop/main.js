@@ -330,18 +330,20 @@ ipcMain.handle("desk:previewLog", allowed((o) => desk().previewLog(o || {})));
 ipcMain.handle("desk:paneBounds", allowed((o) => { const f = String((o && o.folder) || ""); if (f && !fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return pane().setBounds({ ...(o || {}), folder: f }); }));
 ipcMain.handle("desk:paneNav", allowed(async (o) => {
   const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used.");
-  const a = String((o && o.action) || "");
-  if (a !== "go") return pane().nav({ folder: f, action: a });
+  const a = String((o && o.action) || ""), chat = String((o && o.chat) || "");
+  if (a !== "go") return pane().nav({ folder: f, chat, action: a });
   let url = String((o && o.url) || "").trim(); if (!/^[a-z]+:/i.test(url)) url = (/^(localhost|127\.0\.0\.1)(:|$)/.test(url) ? "http://" : "https://") + url;
   if (!/^https?:/i.test(url)) throw new Error("Only http and https addresses open here.");
   const u = new URL(url);
   if (!require("./desk").LOCALHOST(u.hostname) && (await dialog.showMessageBox(win, { type: "question", message: "Open " + u.host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response !== 0) return { ok: false };
-  return pane().load(f, u.href);
+  return pane().load(f, u.href, chat);
 }));
-ipcMain.handle("desk:paneFile", allowed((o) => { const f = String((o && o.folder) || ""); return pane().load(f, desk().fileUrl({ folder: f, file: String((o && o.file) || "") })); }));
+ipcMain.handle("desk:paneFile", allowed((o) => { const f = String((o && o.folder) || ""); return pane().load(f, desk().fileUrl({ folder: f, file: String((o && o.file) || "") }), String((o && o.chat) || "")); }));
+// (The pane's tabs, 2026-12-17: a new empty tab, closing one, picking one. Each chat has its own.)
+ipcMain.handle("desk:paneTab", allowed((o) => { const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return pane().tab({ folder: f, chat: String((o && o.chat) || ""), action: String((o && o.action) || ""), id: Number((o && o.id) || 0) }); }));
 ipcMain.handle("desk:paneClear", allowed(() => pane().clearData()));
 // (Select an element in the Browser, Cmd/Ctrl+Shift+S: the page waits for the person's click in the pane, or Esc.)
-ipcMain.handle("desk:panePick", allowed((o) => { const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return o && o.cancel === true ? pane().pickCancel({ folder: f }) : pane().pick({ folder: f }); }));
+ipcMain.handle("desk:panePick", allowed((o) => { const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); const chat = String((o && o.chat) || ""); return o && o.cancel === true ? pane().pickCancel({ folder: f, chat }) : pane().pick({ folder: f, chat }); }));
 // A NOTIFICATION CLICKED: the window comes to the front (the page opens the chat).
 ipcMain.handle("desk:focus", allowed(() => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } return true; }));
 app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if (awakeCtl) awakeCtl.stop(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });

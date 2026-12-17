@@ -29,6 +29,36 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   the panel design you picked on 2026-11-25 has Skills first. Say if you want them swapped.
 - Not deployed yet: it is on the branch helper-ctxwin-1217. Tests: coder/test/ctxwin-1217.test.mjs.
 
+## 2026-12-17: Tabs in the Browser pane
+
+- **What you asked:** tabs in the desktop app's Browser pane, as the reference app has ("The Browser pane is a tabbed
+  browser, so you can open documentation, issue trackers, or any other site next to your running app"), and Coder able to
+  open its own tabs.
+- **Now:** each chat's Browser pane has its own tabs. A small strip above the address bar shows each tab's page title (or
+  address), cut short, with a small x; + opens an empty tab and puts the cursor in the address bar; a click switches. A tab
+  Coder opened looks like any other. Closing the last tab leaves the pane empty ("No page yet"). Nothing in the strip is a
+  card: no boxes or borders; the tab on screen sits on the address bar's light grey.
+- **Each tab is its own page** (its own history and address). Only the one on screen is shown; the others stay loaded and
+  hidden. Another chat, even in the same folder, has its own tabs. At most 10 tabs in a chat.
+- **Keys:** Cmd+T (Ctrl+T on Windows) opens a tab and Cmd+W (Ctrl+W) closes the one on screen, only while the pane has the
+  focus (its address bar, or the page in it). Elsewhere Ctrl+T is still the task list and Cmd+W still closes the chat.
+- **Coder's tools:** `tabs_create_mcp` is on in chats on your computer (it was off: the pane had one tab); it opens a new
+  tab and switches to it. `tabs_context_mcp` lists every tab with its id, title and address and marks the one on screen;
+  with createIfEmpty it opens one when there are none. Every browser tool that takes `tabId` acts on that tab; without it,
+  on the tab on screen. The tools' inputs are the reference app's. In Plan mode, a new tab asks you first, and so does
+  `tabs_context_mcp` with createIfEmpty. An 11th tab is refused with a clear message.
+- **Kept as it was:** the pane hides for Settings and other pages; grey boxes over password and card fields in every
+  picture Coder takes, on every tab (also on a tab that isn't on screen, whose picture is always its own page); the site card;
+  high-density screens.
+- **Reopening the app:** chats open cleanly with an empty pane. Tabs' addresses are not brought back yet (nice to have,
+  not done).
+- **Desktop app:** needs the new build (0.1.65). With an older app the page shows no strip and Coder keeps one tab (it says
+  so if it tries to open another). Release notes: `coder/desktop/release-notes/0.1.65.md`.
+- **Pictures (for your OK before it goes live):** `docs/screens/browser-tabs-1217-three.png` (three tabs),
+  `browser-tabs-1217-closed-one.png` (after closing one), `browser-tabs-1217-empty.png` (all closed).
+- **Tests:** `coder/desktop/test/browser-tabs-1217.test.mjs` (with a real Electron: two tabs), `coder/test/browser-tabs-1217.test.mjs`.
+- **Not done yet:** the live test in the desktop app with Grok, on video (needs the new build); not merged or deployed.
+
 ## 2026-12-17: Coder can show you pictures and files in the chat again
 
 - **What you asked:** turn on "send you a file" for chats on your computer, made for local

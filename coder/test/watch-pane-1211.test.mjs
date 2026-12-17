@@ -17,7 +17,7 @@ test("the selected class follows the open pane on the right button", () => {
 test("only one pane is open: opening one closes the other", () => {
   const term = js.slice(js.indexOf("function deskTerm(open)"), js.indexOf("function deskTerm(open)") + 1200);
   assert.match(term, /if \(T\.open && S\.desk\.br\) S\.desk\.br\.open = false;/);
-  const br = js.slice(js.indexOf("function deskBrowser(open)"), js.indexOf("function deskBrowser(open)") + 800);
+  const br = js.slice(js.indexOf("function deskBrowser(open)"), js.indexOf("function deskBrowser(open)") + 1100); // (wider since the tabs line, 2026-12-17)
   assert.match(br, /if \(B\.open && S\.desk\.term\) \{ S\.desk\.term\.open = false;/);
 });
 
