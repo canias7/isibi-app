@@ -2850,6 +2850,31 @@ export async function toolSendFile({ path, max }) {
 }
 
 /**
+ * A FILE SENT TO THE OWNER IN A LOCAL CHAT (send_user_file, 2026-12-17): the file is already on the owner's computer, so
+ * nothing is read or uploaded; this only says it is there and is a regular file (not a folder), with its full path, name and
+ * size, and a PDF's page count when that is cheap (a PDF of at most 20 MB, its "/Type /Page" marks counted). The path is
+ * checked as read's is (inside the chat's folders, or outside when the owner allowed it: `outside`).
+ */
+export const SENT_PAGES_MAX = 20 * 1024 * 1024;
+export async function toolFileFacts({ path }) {
+  let abs;
+  try { ({ abs } = await inside(path, { mustExist: true, tool: "read" })); }
+  catch (e) { if (e instanceof ToolError && /^no such file/i.test(String(e.message || ""))) fail("there is no file at " + String(path)); throw e; }
+  // (Its real path, links followed: the desktop app opens only that, and refuses a link put there later.)
+  try { abs = await realpath(abs); } catch { fail("there is no file at " + String(path)); }
+  let st;
+  try { st = await stat(abs); } catch { fail("there is no file at " + String(path)); }
+  if (st.isDirectory()) fail(String(path) + " is a folder, not a file");
+  if (!st.isFile()) fail(String(path) + " is not a regular file");
+  const name = abs.split(sep).pop();
+  let pages = 0;
+  if (/\.pdf$/i.test(name) && st.size > 0 && st.size <= SENT_PAGES_MAX) {
+    try { const m = (await readFile(abs)).toString("latin1").match(/\/Type\s*\/Page(?![s\w])/g); pages = m ? m.length : 0; } catch { pages = 0; }
+  }
+  return JSON.stringify({ path: abs, name, size: st.size, ...(pages ? { pages } : {}) });
+}
+
+/**
  * A TOOL'S FAILURE AS CODER IS TOLD IT: "error: " and its words, the first 600 characters; a search's (coder-search.mjs's
  * SearchError, `long`) the first 4,000; a page fetch's own (coder-webfetch.mjs's requestError, `whole`: Claude Code's texts,
  * such as its words for a host that does not resolve or one the network list blocks, which name the host) all of it.
@@ -2930,7 +2955,7 @@ async function toolWhere({ path, tool } = {}) {
 
 // A WORKFLOW SCRIPT, ONE PASS (Claude Code's Workflow, 2026-11-23; coder-agents.mjs): run here, as `dev`, never in Coder's service.
 async function toolWorkflowStep(args) { return JSON.stringify(await workflowStep(args)); }
-export const TOOLS = { where: toolWhere, page_file: toolPageFile, save_file: toolSaveFile, save_upload: toolSaveUpload, save_at: toolSaveAt, send_file: toolSendFile, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
+export const TOOLS = { where: toolWhere, page_file: toolPageFile, save_file: toolSaveFile, save_upload: toolSaveUpload, save_at: toolSaveAt, send_file: toolSendFile, file_facts: toolFileFacts, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
 
 // Run as a command: node coder-tools.mjs <base64 of {"tool": ..., "args": {...}}>
 // (isMain: the old check, import.meta.url against "file://" + the path, never matched a path with a space, so in the

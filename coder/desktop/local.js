@@ -63,7 +63,7 @@ const scratchFor = (chat, platform = process.platform) => (platform !== "win32" 
 // and its Worktree default.
 // `onSched({ chat, folder, op, args })` (2026-12-15): a chat's list_scheduled_tasks, create_scheduled_task and update_scheduled_task,
 // answered by the Schedule page's tasks (scheduled.js fromChat); `folder` is the chat's own.
-function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onSched = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onSched = null, onSent = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
   // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
   const procEnv = env;
   const runners = new Map();
@@ -176,6 +176,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       }
       // (THE OWNER'S OTHER CHATS, 2026-12-11: this chat lists them or messages one; passed on here, never through the network.)
       else if (m.type === "peer" && Number.isInteger(m.id)) { Promise.resolve().then(() => peer(chat, String(m.op || ""), m.args && typeof m.args === "object" ? m.args : {})).then((value) => { try { child.send({ type: "peerReply", id: m.id, value }); } catch { /* gone */ } }, () => { try { child.send({ type: "peerReply", id: m.id, value: null }); } catch { /* gone */ } }); }
+      // (A FILE SEND_USER_FILE SENT, 2026-12-17: its paths, kept for this chat only (sent-files.js); never another chat's.)
+      else if (m.type === "sent" && typeof onSent === "function") { try { onSent({ chat, paths: Array.isArray(m.paths) ? m.paths.filter((x) => typeof x === "string").slice(0, 50) : [] }); } catch { /* the page shows the names */ } }
       else if (m.type === "wake" && m.chat === chat && typeof onWake === "function") { try { onWake({ chat }); } catch { /* the page looks again itself */ } }
       else if (m.type === "reply" && r.waiting.has(m.id)) { const w = r.waiting.get(m.id); r.waiting.delete(m.id); w({ status: m.status, body: m.body }); }
     });

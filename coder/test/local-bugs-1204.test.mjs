@@ -7,7 +7,7 @@
 //   LB4  publishing a page, page data, connector resources and the plugin list all said "Coder's server could not be
 //        reached": the local runner was never given its way to Coder's server;
 //   LB5  /mcp typed in a local chat went to the AI as words, so a project's .mcp.json servers could not be approved; /resume too;
-//   LB6  send_user_file was offered and always failed;
+//   LB6  send_user_file was offered and always failed (on again since 2026-12-17, working from the computer: sendfile-local-1217);
 //   LB7  a helper was not told the chat is local (its `gh pr create` refused, no "THIS COMPUTER" text);
 //   LB8  code that reads /proc, which a Mac does not have: the plan file with plansDirectory, and exit_worktree's check for
 //        commands still running in the worktree;
@@ -185,7 +185,7 @@ test("LB3 lsp in a local chat (no time limit on its turn) is not stopped after 1
 });
 
 // ── 4 + 6. CODER'S SERVER FROM A LOCAL CHAT; send_user_file ────────────────────────────────────────────────────────────────────
-test("LB4+LB6 through the runner to Coder's Worker (its real handler): a local chat publishes a page and lists it, lists plugins and connector resources, with the desktop app's sign-in; send_user_file is not offered", async () => {
+test("LB4+LB6 through the runner to Coder's Worker (its real handler): a local chat publishes a page and lists it, lists plugins and connector resources, with the desktop app's sign-in; send_user_file works from the computer (2026-12-17), never through Coder's server", async () => {
   const folder = project();
   const r = await turn({
     folder, worker: true,
@@ -208,11 +208,12 @@ test("LB4+LB6 through the runner to Coder's Worker (its real handler): a local c
   assert.ok(r.hits.includes("POST /api/coder/environment"));
   assert.ok(r.bucket.some((k) => /^coder\/user-1234567890abcdef\/artifacts\/pages\/\w+\.html$/.test(k)), r.bucket.join(" "));
   assert.ok(r.bucket.includes("coder/user-1234567890abcdef/artifacts/pages.json"));
-  // send_user_file: off in a local chat (it uploads with a cloud job's pass, so it always failed).
-  assert.ok(LOCAL_OFF_TOOLS.includes("send_user_file"));
-  assert.equal(r.tools.includes("send_user_file"), false);
-  assert.doesNotMatch(r.reply(5), /can't be sent to the owner from this computer/);
-  assert.match(r.reply(5), /No such tool available: send_user_file/);
+  // send_user_file: it was off in a local chat from 2026-12-04 (it uploaded with a cloud job's pass, so it always failed). On
+  // again since 2026-12-17: the file stays on the computer, and nothing goes to Coder's server for it.
+  assert.equal(LOCAL_OFF_TOOLS.includes("send_user_file"), false);
+  assert.doesNotMatch(r.reply(5), /can't be sent to the owner from this computer|No such tool available/);
+  assert.match(r.reply(5), /^sent: “a\.html” \(1 KB\) — shown to the owner in the chat from their own computer \(nothing was uploaded\)\.$/);
+  assert.equal(r.bucket.filter((k) => /\/files\//.test(k)).length, 0);
   // The wiring: the runner gives the service its own caller, with the sign-in it renews in place.
   assert.match(src("container/coder-local.mjs"), /localServer: envCaller\(via, fetchFn\)/);
   assert.match(src("container/server.mjs"), /LOCAL && !gloopy && typeof localServer === "function" \? \{ envApi: lmResources \? withLocalResources\(localServer, lmResources\) : localServer \}/);

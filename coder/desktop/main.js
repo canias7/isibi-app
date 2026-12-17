@@ -20,6 +20,7 @@ const { makeEnvs } = require("./envs");
 const { makeUpdater } = require("./updater");
 const { makeDesk } = require("./desk");
 const { makeDeskFiles } = require("./desk-files.js");
+const { makeSentFiles } = require("./sent-files");
 const { makePane } = require("./browser-pane");
 const { makeScheduled } = require("./scheduled");
 const { makeAwake } = require("./awake");
@@ -213,7 +214,7 @@ app.on("before-quit", (e) => {
 
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), onSched: (o) => sc().fromChat(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), onSched: (o) => sc().fromChat(o), onSent: (o) => sentFiles().add(o.chat, o.paths), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
 let envStore = null;
@@ -287,6 +288,15 @@ ipcMain.handle("desk:changes", allowed((o) => dfiles().changes(o || {})));
 ipcMain.handle("desk:fileWrite", allowed((o) => dfiles().fileWrite(o || {})));
 ipcMain.handle("desk:reveal", allowed((o) => { shell.showItemInFolder(dfiles().revealPath(o || {})); return { ok: true }; }));
 ipcMain.handle("desk:open", allowed((o) => desk().openIn(o || {})));
+// FILES CODER SENT YOU (2026-12-17; sent-files.js): a picture read for the chat, Open, Show in Finder / Explorer, and which are
+// still there, for the paths this chat's send_user_file sent only.
+let sentStore = null;
+const sentFiles = () => sentStore || (sentStore = makeSentFiles({ file: path.join(app.getPath("userData"), "sent-files.json"), openPath: (f) => shell.openPath(f), showItem: (f) => shell.showItemInFolder(f) }));
+const sentArgs = (o) => ({ chat: String((o && o.chat) || ""), path: String((o && o.path) || "") });
+ipcMain.handle("sent:read", allowed((o) => sentFiles().read(sentArgs(o))));
+ipcMain.handle("sent:open", allowed((o) => sentFiles().open(sentArgs(o))));
+ipcMain.handle("sent:show", allowed((o) => sentFiles().show(sentArgs(o))));
+ipcMain.handle("sent:check", allowed((o) => sentFiles().check({ chat: String((o && o.chat) || ""), paths: Array.isArray(o && o.paths) ? o.paths.map((x) => String(x)) : [] })));
 ipcMain.handle("desk:termStart", allowed((o) => desk().termStart(o || {})));
 ipcMain.handle("desk:termInput", allowed((o) => desk().termInput(o || {})));
 ipcMain.handle("desk:termResize", allowed((o) => desk().termResize(o || {})));

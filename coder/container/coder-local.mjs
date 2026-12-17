@@ -755,7 +755,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -792,6 +792,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const { createApp } = S;
   // (THE OWNER'S OTHER CHATS ON THIS COMPUTER, 2026-12-11: listed and messaged through the desktop app, coder-chatmsg.mjs.)
   if (typeof peer === "function") S.setChatPeer(peer);
+  // (send_user_file's paths, for the desktop app's list of what this chat sent: desktop/sent-files.js. 2026-12-17.)
+  if (typeof sent === "function") S.setFileSent(sent);
   // THE PERSON'S PLUGINS AND MCP SERVERS (2026-12-02): read before each message (plugins), and the servers kept running for
   // the runner's life, started again when their configuration changes (local-mcp.mjs). The account's connectors from Coder's
   // Settings come through Coder's Worker with the same sign-in as the AI calls (accountConnectors).
@@ -1208,7 +1210,7 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, net: runner.net, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, sent: (chat, paths) => { process.send({ type: "sent", chat: String(chat || ""), paths: (Array.isArray(paths) ? paths : []).filter((x) => typeof x === "string").slice(0, 50) }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, net: runner.net, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

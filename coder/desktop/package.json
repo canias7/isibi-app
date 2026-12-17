@@ -95,6 +95,7 @@
       "fix-pty.js",
       "desk.js",
       "desk-files.js",
+      "sent-files.js",
       "browser-pane.js",
       "term.html",
       "term.js",

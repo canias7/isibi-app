@@ -9,6 +9,40 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Coder can show you pictures and files in the chat again
+
+- **What you asked:** turn on "send you a file" for chats on your computer, made for local
+  ("CAN WE TURN IT ON AND CUZTOMIZE IT FOR LOCAL?"), with the design you approved.
+- **Why it was off:** on 2026-12-04 it was switched off in local chats, because it sent the
+  file up to Coder's server with a cloud job's pass and always failed on a computer. The note
+  in the code also said the reference app has it only in cloud sessions; that was wrong. Its
+  tools page says it "Requires the desktop app, Remote Control, or a cloud session", so its
+  desktop app has it. The note is fixed.
+- **Now:** Coder can send you a file again. Nothing is uploaded: the file is already on your
+  computer. Under the step line ("Sent 2 files ›", or "Ran 2 commands, sent 2 files"):
+  - the caption, if Coder wrote one, as normal text;
+  - a picture (png, jpg, gif, webp) right in the chat, about 240px wide, with
+    "<name> · tap to see it full size" under it. A tap opens it full size over the page;
+    Escape or a click outside closes it;
+  - any other file (PDF, HTML, zip, ...) as a line: its type, name, size (pages for a PDF),
+    and two plain buttons, Open (your computer's default app) and Show in Finder (Show in
+    Explorer on Windows). Nothing is a white card: it floats, like the rest of the chat.
+- **Files outside the chat's folder** are asked about as reading them would be: in Manual you
+  get the usual card; your rules on the Permissions page apply. Coder is told which files were
+  sent and which were not, and why (not there, a folder, you said no).
+- **Safety:** the desktop app opens, shows or reads only the files that chat sent, never any
+  other path the page names; a picture is read for the chat only up to 20 MB.
+- **Reopened later:** the files show again. One deleted since shows "File no longer there".
+- **On the phone (Remote Control) or in a browser:** the names only, with "Open it on your
+  computer". No uploads.
+- **Desktop app:** needs the new build (0.1.64), as the app gained the calls that open and show
+  the files. Release notes: `coder/desktop/release-notes/0.1.64.md`.
+- **Pictures:** `docs/screens/sendfile-1217-picture.png` (the chat), `sendfile-1217-files.png`
+  (the picture and the file line), `sendfile-1217-lightbox.png` (full size),
+  `sendfile-1217-phone.png` (names only).
+- **Tests:** `coder/test/sendfile-local-1217.test.mjs`, `coder/desktop/test/sent-files-1217.test.mjs`. All of Coder's tests: 5050 passed, 1 failed (DS3, an old one); the desktop app's: 208 passed, 1 failed (DK5, an old one). Two older tests were brought up to date: the steps line now counts sent files, and the What's new narrow-window test no longer depends on how long the newest notes are.
+- **Not done yet:** the live test in the desktop app with Grok, on video (needs the new build).
+
 ## 2026-12-17: The Browser pane no longer follows you to Settings and other pages
 
 - **What you saw:** with the Browser pane open in a chat, you went to Settings, Profile, and

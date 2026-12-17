@@ -1196,6 +1196,12 @@ const CHAT_STREAKS = new Map();
 const streakOf = (project) => { if (!CHAT_STREAKS.has(project)) CHAT_STREAKS.set(project, makeStreak()); return CHAT_STREAKS.get(project); };
 let CHAT_PEER = null;
 export const setChatPeer = (fn) => { CHAT_PEER = typeof fn === "function" ? fn : null; };
+/**
+ * WHERE A LOCAL CHAT'S SENT FILES ARE TOLD (send_user_file, 2026-12-17): the desktop app keeps, per chat, the paths
+ * send_user_file sent, and opens, shows or reads for the page only those (desktop/sent-files.js). `fn(chat, paths)`.
+ */
+let FILE_SENT = null;
+export const setFileSent = (fn) => { FILE_SENT = typeof fn === "function" ? fn : null; };
 // (Its mark changes every CHAT_REWAKE_MS while messages wait, so an idle chat whose wake the page could not take then (its last
 // turn still being saved: live test 2026-12-11, a reply that never arrived) is woken again until a turn reads them.)
 export const CHAT_REWAKE_MS = 15_000;
@@ -8316,6 +8322,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (MESSAGES FROM THE OWNER'S OTHER CHATS that waited while it was idle: read when the turn begins. coder-chatmsg.mjs.)
         chatNews: () => chatInboxOf(project).take(),
         chats: chatTools(project, t),
+        // (A local chat's send_user_file: the desktop app is told the paths it may open for this chat. 2026-12-17.)
+        ...(LOCAL && FILE_SENT ? { sentFiles: async (paths) => FILE_SENT(project, paths) } : {}),
         // (Whether a message of the owner's waits, without taking it: a running page fetch or search moves to the background. Batch 8 WF4.)
         queuedWaiting: () => t.queue.some((q) => !q.read && typeof q.text === "string" && q.text.trim()),
         // THE PERMISSION MODE (the owner's pick; they may change it while Coder works: /mode), and THE OWNER'S ANSWERS TO

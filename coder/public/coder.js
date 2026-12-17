@@ -640,6 +640,9 @@
   // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; coder/desktop/desk.js): Open in, the terminal pane, Preview.
   const DESKTOP_DESK = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.desk ? window.gofartherDesktop.desk : null;
   const DESKTOP_KEY = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.securityKey ? window.gofartherDesktop.securityKey : null;
+  // FILES CODER SENT YOU IN A LOCAL CHAT (2026-12-17; coder/desktop/sent-files.js): a picture's bytes, Open, Show in Finder,
+  // and whether each is still there, for the paths that chat's send_user_file sent only. Not on the phone or in a browser.
+  const DESKTOP_SENT = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.sentFiles ? window.gofartherDesktop.sentFiles : null;
   // WHAT'S NEW AFTER AN UPDATE (2026-12-15; coder/desktop/whats-new.js): only the desktop app has it, never a plain browser.
   const DESKTOP_NEWS = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.whatsNew ? window.gofartherDesktop.whatsNew : null;
   // What became of the app's try, in words.
@@ -5120,14 +5123,17 @@
     // "Listed"; a command the person asked to run reads "Ran 1 command".)
     return null;
   }
+  // (How many files a send_user_file step sent, for "Sent 2 files": its result's count. 2026-12-17.)
+  const sentN = (e, r) => (e && e.tool === 'send_file' && r && Number.isInteger(r.sentCount) && r.sentCount > 0 ? r.sentCount : 0);
   function groupWords(steps) {
-    const W = { bash: ['ran', 'command', 'commands', 'command'], read: ['read', 'file', 'files', 'read'], write: ['wrote', 'file', 'files', 'write'], create: ['created', 'file', 'files', 'write'], edit: ['edited', 'file', 'files', 'edit'], notebook_edit: ['edited', 'notebook', 'notebooks', 'edit'], grep: ['searched for', 'pattern', 'patterns', 'search'], bash_search: ['searched for', 'pattern', 'patterns', 'search'], bash_list: ['listed', 'directory', 'directories', 'list'], glob: ['searched for', 'pattern', 'patterns', 'search'], lsp: ['made', 'code lookup', 'code lookups', 'lookup'], web_fetch: ['fetched', 'page', 'pages', 'fetch'], browser: ['took', 'browser step', 'browser steps', 'browser step'], browser_used: ['used the browser', '', '', 'browser step'], sign_in: ['asked you to sign in', '', '', 'sign-in'], sign_in_saved: ['signed in with a saved login', '', '', 'sign-in'], pay: ['asked you for a card', '', '', 'card request'], pay_saved: ['filled in your saved card', '', '', 'card fill'], pay_result: ['said how the order went', '', '', 'order note'], vault: ['updated your Vault', '', '', 'Vault change'], webhook: ['worked with', 'webhook', 'webhooks', 'webhook step'], files: ['worked with', 'file', 'files', 'file step'], handoff: ['asked you to take over', '', '', 'handoff'], schedule: ['worked with', 'schedule', 'schedules', 'schedule step'], helpers: ['started', 'helper team', 'helper teams', 'helper team'], page: ['published', 'page', 'pages', 'page'], web_search: ['searched the web', '', '', 'web search'], monitor: ['checked', 'background job', 'background jobs', 'check'], monitor_start: ['started', 'monitor', 'monitors', 'monitor'], stop_job: ['stopped', 'background job', 'background jobs', 'stop'], review: ['reviewed the changes', '', '', 'review'], undo: ['undid the last job', '', '', 'undo'], setup: ['ran the setup script', '', '', 'setup'] };
+    const W = { bash: ['ran', 'command', 'commands', 'command'], read: ['read', 'file', 'files', 'read'], write: ['wrote', 'file', 'files', 'write'], create: ['created', 'file', 'files', 'write'], edit: ['edited', 'file', 'files', 'edit'], notebook_edit: ['edited', 'notebook', 'notebooks', 'edit'], grep: ['searched for', 'pattern', 'patterns', 'search'], bash_search: ['searched for', 'pattern', 'patterns', 'search'], bash_list: ['listed', 'directory', 'directories', 'list'], glob: ['searched for', 'pattern', 'patterns', 'search'], lsp: ['made', 'code lookup', 'code lookups', 'lookup'], web_fetch: ['fetched', 'page', 'pages', 'fetch'], browser: ['took', 'browser step', 'browser steps', 'browser step'], browser_used: ['used the browser', '', '', 'browser step'], sign_in: ['asked you to sign in', '', '', 'sign-in'], sign_in_saved: ['signed in with a saved login', '', '', 'sign-in'], pay: ['asked you for a card', '', '', 'card request'], pay_saved: ['filled in your saved card', '', '', 'card fill'], pay_result: ['said how the order went', '', '', 'order note'], vault: ['updated your Vault', '', '', 'Vault change'], webhook: ['worked with', 'webhook', 'webhooks', 'webhook step'], files: ['worked with', 'file', 'files', 'file step'], send_file: ['sent', 'file', 'files', 'send'], handoff: ['asked you to take over', '', '', 'handoff'], schedule: ['worked with', 'schedule', 'schedules', 'schedule step'], helpers: ['started', 'helper team', 'helper teams', 'helper team'], page: ['published', 'page', 'pages', 'page'], web_search: ['searched the web', '', '', 'web search'], monitor: ['checked', 'background job', 'background jobs', 'check'], monitor_start: ['started', 'monitor', 'monitors', 'monitor'], stop_job: ['stopped', 'background job', 'background jobs', 'stop'], review: ['reviewed the changes', '', '', 'review'], undo: ['undid the last job', '', '', 'undo'], setup: ['ran the setup script', '', '', 'setup'] };
     const said = new Map(), bad = new Map();
     for (const s of steps) {
       const w = Object.prototype.hasOwnProperty.call(W, s.tool || 'bash') ? W[s.tool || 'bash'] : ['did', 'step', 'steps', 'step'];
       const key = w[0] + '|' + w[1];
       const had = said.get(key) || { w, n: 0, files: new Set() };
-      if (!s.file || !had.files.has(s.file)) had.n++;
+      // (A step that counts several, send_user_file's files: "Sent 2 files". 2026-12-17.)
+      if (!s.file || !had.files.has(s.file)) had.n += Number.isInteger(s.n) && s.n > 0 ? s.n : 1;
       if (s.file) had.files.add(s.file);
       said.set(key, had);
       if (s.failed) bad.set(w[3], (bad.get(w[3]) || 0) + 1);
@@ -5330,7 +5336,7 @@
       rest.push(it);
     }
     const parts = clones.slice();
-    if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind === 'browser' ? 'browser_used' : it.kind, failed: it.failed, file: stepFile(it.e) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
+    if (rest.length) { const g = groupWords(rest.map((it) => ({ tool: it.kind === 'browser' ? 'browser_used' : it.kind, failed: it.failed, file: stepFile(it.e), n: sentN(it.e, it.r) }))).line; parts.push(g.charAt(0).toLowerCase() + g.slice(1)); }
     const VERB = { skill: 'loaded', workflow: 'ran', connector: 'queried' };
     for (const [k, m] of more) parts.push(VERB[k] + ' ' + m + ' ' + (k === 'connector' ? 'connector' : k) + (m === 1 ? '' : 's'));
     const line = parts.join(', ');
@@ -5500,7 +5506,7 @@
         // The line names each kind of step and what failed, as the reference app's does (groupWords).
         // A sign-in Gloopy did with a saved login, with no card (2026-11-09), is said so, not "asked you to sign in"; a saved card
         // that filled itself in, or Gloopy saying how an order went, is not "asked you for a card" (live test, 2026-11-13).
-        const words = groupWords(group.map(([e, i]) => ({ tool: kindOf(e), failed: stateOf(e, i) === 'bad', file: stepFile(e) })));
+        const words = groupWords(group.map(([e, i]) => ({ tool: kindOf(e), failed: stateOf(e, i) === 'bad', file: stepFile(e), n: sentN(e, results[e.id]) })));
         out.push('<div class="cd-group' + (shut ? ' is-shut' : '') + '">' +
           '<button type="button" class="cd-group-head" data-group="' + esc(gk) + '">' + esc(words.line) + ' <span class="cd-caret">' + (shut ? '▸' : '▾') + '</span>' + (words.failed ? '<span class="cd-bad">' + esc(words.failed) + '</span>' : '') + '</button>' +
           (shut ? '' : '<div class="cd-group-box">' + group.map(([e, i]) => cmdHTML(e, results[e.id], stateOf(e, i), String(e.id || i))).join('') + '</div>') +
@@ -5845,6 +5851,10 @@
         // (Coder's SendUserFile, batch 8: "attach" is a download card only; in a Coder chat a picture only, as data: addresses.)
         const preview = viewable && e.display !== 'attach' && (GLOOPY || !/^pdf$/i.test(ext));
         out.push('<div class="cd-filecard"><span class="cd-filecard-icon">' + ICON.doc + (ext ? '<b>' + esc(ext.toUpperCase()) + '</b>' : '') + '</span><span class="cd-filecard-t"><b>' + esc(e.name || 'File') + '</b><small>' + esc(sizeWords(Number(e.size) || 0)) + (e.caption ? ' · ' + esc(String(e.caption).slice(0, 300)) : '') + '</small></span>' + (preview ? '<button type="button" class="cd-card-no cd-filecard-view" data-file-view="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Preview</button>' : '') + '<button type="button" class="cd-card-yes cd-filecard-get" data-file-get="' + esc(e.id) + '" data-file-name="' + esc(e.name || 'file') + '">Download</button></div>' + fileInline(e, preview, ext));
+      }
+      else if (e.type === 'sent_files') {
+        // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17): under the steps line, floating, no card.
+        out.push(sentFilesHTML(e));
       }
       else if (e.type === 'hook') {
         // A WEBHOOK GLOOPY SET UP (2026-11-09: "2"; Grok Bot's routine webhook fields): its address, and its key when the
@@ -6361,6 +6371,67 @@
     return '<div class="cd-view" id="cdView" role="dialog" aria-modal="true" aria-label="' + esc(v.name) + '"><div class="cd-view-box">' +
       '<div class="cd-view-bar"><b>' + esc(v.name) + '</b><button type="button" class="cd-card-no cd-sched-btn" data-file-get="' + esc(v.id) + '" data-file-name="' + esc(v.name) + '">Download</button><button type="button" class="cd-view-x" id="cdViewClose" aria-label="Close">×</button></div>' +
       '<div class="cd-view-body">' + (v.type === 'application/pdf' ? '<iframe src="' + esc(v.url) + '" title="' + esc(v.name) + '"></iframe>' : '<img src="' + esc(v.url) + '" alt="' + esc(v.name) + '">') + '</div></div></div>';
+  }
+
+  // FILES CODER SENT YOU IN A LOCAL CHAT (send_user_file, 2026-12-17; the owner approved the design): the caption as plain
+  // text, then each file. In the desktop app, on the computer the chat runs on: a picture (png, jpg, jpeg, gif, webp) drawn
+  // right in the chat, about 240px wide, with "<name> · tap to see it full size" under it (a tap opens it full size over the
+  // page); any other file a line with its type, name, size (a PDF's pages too), Open and Show in Finder (Explorer on Windows).
+  // A file deleted since: "File no longer there". On the phone (Remote Control) and in a plain browser: the names only, and
+  // "Open it on your computer". Nothing is a white card (the owner's rule, 2026-12-16): it floats, lined up with Coder's words.
+  const SENT_PIC = /\.(png|jpe?g|gif|webp)$/i;
+  const SENT_REVEAL = /Mac/.test(navigator.platform || '') ? 'Show in Finder' : /Win/.test(navigator.platform || '') ? 'Show in Explorer' : 'Show in folder';
+  const sentKey = (chat, path) => chat + '\n' + path;
+  const sentHere = () => !!(DESKTOP_SENT && S.project && localHere(S.project));
+  // (What the desktop app said of each: { gone } | { there, url? } | { unknown }; asked once per path, then drawn again.)
+  function sentLook(chat, files) {
+    const st = S.sentState || (S.sentState = {});
+    const want = files.filter((f) => st[sentKey(chat, f.path)] === undefined);
+    if (!want.length) return;
+    for (const f of want) st[sentKey(chat, f.path)] = { wait: true };
+    queueMicrotask(async () => {
+      let c = null;
+      try { c = await DESKTOP_SENT.check({ chat, paths: want.map((f) => f.path) }); } catch (e) { c = null; }
+      const seen = c && c.paths && typeof c.paths === 'object' ? c.paths : {};
+      for (const f of want) {
+        const k = sentKey(chat, f.path);
+        if (!Object.prototype.hasOwnProperty.call(seen, f.path)) { st[k] = { unknown: true }; continue; }
+        if (!seen[f.path]) { st[k] = { gone: true }; continue; }
+        st[k] = { there: true };
+        if (SENT_PIC.test(f.path) && f.display !== 'attach') {
+          let r = null;
+          try { r = await DESKTOP_SENT.read({ chat, path: f.path }); } catch (e) { r = null; }
+          st[k] = r && r.ok && typeof r.url === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(r.url) ? { there: true, url: r.url } : r && r.gone ? { gone: true } : { there: true };
+        }
+      }
+      if (S.project && S.project.id === chat) draw();
+    });
+  }
+  function sentFilesHTML(e) {
+    const files = (Array.isArray(e.files) ? e.files : []).filter((f) => f && typeof f.path === 'string' && f.path).slice(0, 20).map((f) => ({ ...f, display: e.display }));
+    if (!files.length) return '';
+    const chat = (S.project && S.project.id) || '', here = sentHere();
+    if (here) sentLook(chat, files);
+    const st = S.sentState || {};
+    const nameOf = (f) => String(f.name || String(f.path).split(/[\\/]/).pop() || 'file');
+    const badge = (n) => { const x = (/\.([A-Za-z0-9]{1,5})$/.exec(n) || [])[1] || ''; return '<span class="cd-sentf-badge">' + esc(x ? x.toUpperCase() : 'FILE') + '</span>'; };
+    const row = (n, sub, btns) => '<div class="cd-sentf-row">' + badge(n) + '<span class="cd-sentf-t"><b>' + esc(n) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + (btns ? '<span class="cd-sentf-btns">' + btns + '</span>' : '') + '</div>';
+    const one = (f) => {
+      const n = nameOf(f);
+      if (!here) return row(n, '', '');
+      const s = st[sentKey(chat, f.path)] || { wait: true };
+      if (s.gone) return row(n, 'File no longer there', '');
+      if (s.unknown) return row(n, '', '');
+      if (s.url) return '<div class="cd-sentf-pic"><button type="button" class="cd-sentf-img" data-sent-view="' + esc(f.path) + '" data-sent-name="' + esc(n) + '" title="See it full size"><img src="' + esc(s.url) + '" alt="' + esc(n) + '"></button><small>' + esc(n) + ' · tap to see it full size</small></div>';
+      if (s.wait && SENT_PIC.test(f.path) && f.display !== 'attach') return '<div class="cd-sentf-pic is-wait"><span class="cd-sentf-ph" aria-hidden="true"></span><small>' + esc(n) + '</small></div>';
+      const size = (Number(f.pages) > 0 ? f.pages + (Number(f.pages) === 1 ? ' page' : ' pages') + ' · ' : '') + sizeWords(Number(f.size) || 0);
+      return row(n, size, '<button type="button" class="cd-sentf-btn" data-sent-open="' + esc(f.path) + '">Open</button><button type="button" class="cd-sentf-btn" data-sent-show="' + esc(f.path) + '">' + esc(SENT_REVEAL) + '</button>');
+    };
+    return '<div class="cd-sentf">' + (e.caption ? '<p class="cd-sentf-cap">' + esc(String(e.caption).slice(0, 300)) + '</p>' : '') + files.map(one).join('') + (!here ? '<p class="cd-sentf-away">Open it on your computer</p>' : '') + '</div>';
+  }
+  function sentLightboxHTML() {
+    const v = S.sentView;
+    return '<div class="cd-sent-lb" id="cdSentLb" role="dialog" aria-modal="true" aria-label="' + esc(v.name) + '"><img src="' + esc(v.url) + '" alt="' + esc(v.name) + '"><button type="button" class="cd-sent-lb-x" id="cdSentLbX" aria-label="Close">×</button></div>';
   }
 
   // A PAGE GLOOPY MADE, OPENED (2026-11-09; src/gloopy-pages.mjs): over the chat, from its own short-lived address, in a
@@ -6959,7 +7030,9 @@
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
-    (S.view ? viewHTML() : '');
+    (S.view ? viewHTML() : '') +
+    // (A picture sent in a local chat, full size over the page: 2026-12-17.)
+    (S.sentView ? sentLightboxHTML() : '');
   }
 
   // THE SIDEBAR: New chat, Repositories, and Recents (the chats).
@@ -16510,6 +16583,24 @@
       draw();
     });
     on('#cdViewClose', 'click', () => { S.view = null; draw(); });
+    // FILES SENT IN A LOCAL CHAT (2026-12-17): the picture full size; Open; Show in Finder. The desktop app answers only for
+    // the paths this chat sent; one deleted since is drawn as "File no longer there".
+    on('[data-sent-view]', 'click', (e) => { const b = e.currentTarget, chat = (S.project && S.project.id) || ''; const s = S.sentState && S.sentState[sentKey(chat, b.dataset.sentView)]; if (s && s.url) { S.sentView = { url: s.url, name: b.dataset.sentName || '' }; draw(); } });
+    const sentDo = async (b, how) => {
+      const chat = (S.project && S.project.id) || '', path = how === 'open' ? b.dataset.sentOpen : b.dataset.sentShow;
+      if (!DESKTOP_SENT || !chat || !path) return;
+      b.disabled = true;
+      let r = null;
+      try { r = await DESKTOP_SENT[how]({ chat, path }); } catch (x) { r = null; }
+      b.disabled = false;
+      if (r && r.gone) { (S.sentState || (S.sentState = {}))[sentKey(chat, path)] = { gone: true }; draw(); return; }
+      if (!r || !r.ok) note((r && r.error) || 'That file could not be opened.');
+    };
+    on('[data-sent-open]', 'click', (e) => sentDo(e.currentTarget, 'open'));
+    on('[data-sent-show]', 'click', (e) => sentDo(e.currentTarget, 'show'));
+    on('#cdSentLb', 'click', (e) => { if (e.target === e.currentTarget) { S.sentView = null; draw(); } });
+    on('#cdSentLbX', 'click', () => { S.sentView = null; draw(); });
+    if (!S.sentEsc) { S.sentEsc = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sentView) { S.sentView = null; draw(); } }); }
     on('#cdGset', 'click', () => { showGloopySettings(); });
     on('[data-web-lane]', 'click', (e) => { const w = S.web; if (!w || w.control) return; const k = Number(e.currentTarget.dataset.webLane) || 0; if ((w.lane || 0) === k) return; w.lane = k; w.hash = ''; w.shot = ''; w.marking = false; w.touched = Date.now(); w.paused = false; if (S.webAbort) S.webAbort.abort(); draw(); webTick(); });
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });

@@ -1405,6 +1405,11 @@ export const WRITE_CHECKS_MAX = 30;
 const FILES_PER_TURN = 10;
 /** Claude Code's SendUserFile description, word for word but for "the owner" and Coder's page (it has no side panel). Batch 8. */
 export const SEND_USER_FILE_DESCRIPTION = "Send files to the owner. Use this for any file the owner would want to see — a generated diagram, a report, a screenshot, a built artifact — and you want it surfaced, not just mentioned. Send deliverables as they are produced, not batched at the end of the task: a complete draft or a meaningfully updated version of the thing the owner asked for is worth sending mid-task, so they can follow progress and redirect early. Do NOT send routine working files — scratch files, debug output, partial fragments, or every incremental save of something you're still actively editing; each call renders a file card in the conversation, and a stream of cards for one file is noise. Re-send a file only when it has meaningfully changed since the last send. Paths can be absolute or relative to the current working directory.\n\nAdd a `caption` when a one-liner of context helps (\"the failing case is row 42\", \"before vs after\"). Skip it if the file speaks for itself.\n\nSet `status` on every call. Use `proactive` when you're initiating — the owner is away and you want this to reach their phone (build artifact ready, report generated). Use `normal` when replying to something the owner just said.\n\nSet `display` to choose how the file is presented. Use `'render'` when the owner should see the content in the chat's preview right now — a chart, a diagram, an image, a PDF. Use `'attach'` when the file is something they'll save and open elsewhere — source code, a spreadsheet, a document for another app — and a preview would just be noise. Leave it unset to let the page decide by file type.\n\nFiles must already exist on the local filesystem — the tool sends files, it doesn't fetch URLs or render content. When unsure of a path, verify with ls first; absolute paths avoid ambiguity about the working directory. Each file is at most 5 MB.";
+/**
+ * WHAT DIFFERS IN A LOCAL CHAT (2026-12-17), added to the description there (localTool): nothing is uploaded, so the cloud's
+ * 5 MB limit goes; where the files show; a file outside the chat's folders is asked about as reading it would be.
+ */
+export const SEND_USER_FILE_LOCAL_NOTE = "\n\nIn this chat the files are on the owner's own computer, and nothing is uploaded. Pictures (png, jpg, gif, webp) show right in the chat; any other file shows as a line the owner can open with one click or show in its folder. A file outside this chat's folders is asked about as reading it would be. On the owner's phone only the file's name shows.";
 export const visibleChars = (s) => String(s).replace(/[\u0000-\u001f\u007f]/g, (c) => ({ "\0": "\\0", "\n": "\\n", "\r": "\\r", "\t": "\\t" })[c] || "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0"));
 /** The small copy of a picture the chat shows under a Read step (the owner, 2026-11-08: "Fix those 3"): a JPEG data URL. */
 export const THUMB_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
@@ -2266,16 +2271,19 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
 // (And, since 2026-12-04, the scheduling tools: cron_create, cron_delete, cron_list, schedule_wakeup and remote_trigger were
 // kept by Coder's server and run on a cloud machine, and a local chat's page dropped what they asked for, so Coder said
 // "Scheduled" and nothing ever ran. A local chat's schedules are the desktop app's own: the Schedule page and /loop.)
-// (And send_user_file, 2026-12-04: it uploads to Coder's server with a cloud job's pass, so in a local chat it was offered
-// and always failed, "files can't be sent to the owner from this computer right now". The file is already on the owner's
-// computer; Claude Code has SendUserFile only in cloud sessions and Remote Control, not in a plain local session.)
+// (send_user_file was off here from 2026-12-04 to 2026-12-17: it uploaded to Coder's server with a cloud job's pass, so in a
+// local chat it was offered and always failed, "files can't be sent to the owner from this computer right now". BACK SINCE
+// 2026-12-17, the owner: "can we turn it on and customize it for local?": Claude Code's tools reference says SendUserFile
+// "Requires the desktop app, Remote Control, or a cloud session", so its desktop app has it. In a local chat nothing is
+// uploaded: the file is already on the owner's computer, and the page shows it through the desktop app (the send_user_file
+// branch for isLocal, desktop/sent-files.js).)
 // (BACK SINCE 2026-12-07, owner: "we gotta match claude code": cron_create, cron_delete, cron_list and schedule_wakeup are a
 // local chat's again, session-scoped as Claude Code's are. The open desktop app keeps them for as long as it is open and
 // sends each run between turns (public/coder.js, LOCAL CRONS); closing the app ends them. remote_trigger stays off: it made
 // cloud scheduled tasks.)
 // (And wait_for_mcp_servers, 2026-12-09: Coder's server refuses its wait from a local chat (src/coder-envapi.mjs
 // LOCAL_ENV_REFUSED), so every call failed; a local chat's connectors are connected before its turn starts.)
-export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), "request_secret", "remote_trigger", "send_user_file", WAIT_SERVERS]);
+export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), "request_secret", "remote_trigger", WAIT_SERVERS]);
 // (A LOCAL GITHUB CHAT'S OWN TOOLS, 2026-12-10: a folder cloned from github.com gets push_branch and pull_request back, the
 // cloud's, through the runner's push (local-git.mjs localPushNow) and Coder's server (src/coder-envapi.mjs localPrOpen).)
 // (A GITHUB WORKSPACE'S CONNECTOR TOOLS, owner 2026-12-11, "the workspace decides how GitHub works": a local chat started on a
@@ -2368,6 +2376,8 @@ export const SANDBOX_HOST_WHY = "A sandboxed command wants to reach a site that 
 export function localTool(t) {
   if (!t || !t.function || typeof t.function.description !== "string") return t;
   if (LOCAL_CRON_TOOLS.includes(t.function.name)) return localCronTool(t);
+  // (send_user_file, 2026-12-17: its own words, and what differs on the owner's computer.)
+  if (t.function.name === "send_user_file") return { ...t, function: { ...t.function, description: SEND_USER_FILE_DESCRIPTION.replace(" Each file is at most 5 MB.", "") + SEND_USER_FILE_LOCAL_NOTE } };
   // (A local GitHub chat's two, 2026-12-10: their words for the person's own folder; nothing is pushed for Coder at a turn's end.)
   if (t.function.name === "push_branch") return { ...t, function: { ...t.function, description: "Commit what is in the folder and push this chat's own branch (coder/<chat>) to GitHub. The owner is always asked first. Nothing is pushed for you otherwise: call it when the owner asks for a push. Never pushes the default branch. message: the commit's title (optional)." } };
   if (t.function.name === "pull_request") return { ...t, function: { ...t.function, description: "Push this chat's own branch and open a DRAFT pull request on GitHub into the default branch (or base). The owner is always asked first. Use it ONLY when the owner asks for a pull request. Write a clear title and a description: what changed, why, how to test it. The answer gives its number and address. Coder never merges; the owner merges on GitHub.", parameters: { type: "object", properties: { title: { type: "string" }, body: { type: "string" }, base: { type: "string", description: "The branch to merge into. Leave it out for the repository's default branch." } }, required: ["title", "body"] } } };
@@ -7645,7 +7655,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // `Bash` command".)
       if (!offered && SEARCH_NAMES.has(c.name) && !chatHas(c.name) && !c.repl) { reply("Error: No such tool available: " + c.name); continue; }
       // (A TOOL A LOCAL CHAT DOES NOT HAVE, called anyway, LOCAL_OFF_TOOLS: the same answer, instead of a cloud-only step that
-      // fails halfway, such as send_user_file's "files can't be sent to the owner from this computer right now". 2026-12-04.)
+      // fails halfway, as send_user_file did until 2026-12-17. 2026-12-04.)
       if (!offered && ((isLocal && (localToolOff(c.name, deps) || localCronGone(c.name))) || cloudGhOff(c.name, isLocal))) { reply("Error: No such tool available: " + c.name); continue; }
       if (!c.rerun && isTaskTool(c.name)) {
         const v = checkTaskInput(c.name, c.args);
@@ -10561,6 +10571,83 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           emit(wtEvent()); await quietSeen();
           reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: backTo, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? Math.max(0, st.commits) : 0, message: said }));
         }
+      } else if (c.name === "send_user_file" && isLocal) {
+        // SEND_USER_FILE IN A LOCAL CHAT (2026-12-17, the owner: "can we turn it on and customize it for local?"; Claude Code's
+        // SendUserFile "Requires the desktop app, Remote Control, or a cloud session"): the file is already on the owner's
+        // computer, so nothing is read or uploaded to Coder's server. Each path is checked (there, a regular file, not a folder)
+        // by the tools script (file_facts), as read checks it: a path outside the chat's folders goes through read's check for
+        // it (the owner's Read rules, the Permissions page's row for reading outside, Manual's card), a password and key
+        // folder through its special permission. The page shows a picture in the chat and any other file as a line with Open
+        // and Show in Finder, through the desktop app, which opens only the paths this chat sent (deps.sentFiles tells it).
+        const args = c.args || {};
+        const list = (Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : []).map((x) => x.trim());
+        const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 300);
+        const display = args.display === "render" || args.display === "attach" ? args.display : "";
+        emit({ type: "bash", id: c.id, tool: "send_file", verb: "Send", command: plain(list.join(", ")).slice(0, 200) });
+        if (!list.length) { const m = "error: files must name at least one file"; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+        const facts = async (path, outside) => {
+          let r;
+          try { r = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "file_facts", args: { path }, ...(outside ? { outside: true } : {}) })).toString("base64"), timeoutS: 60, tool: true, here: true }); }
+          catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
+          let f = null;
+          try { f = r && r.code === 0 ? JSON.parse(r.output) : null; } catch { f = null; }
+          if (!f || typeof f.path !== "string") return { error: String((r && r.output) || "the file could not be found").trim().replace(/^error:\s*/, "").slice(0, 300) };
+          return { path: f.path, name: String(f.name || ""), size: Number(f.size) || 0, ...(Number(f.pages) > 0 ? { pages: Number(f.pages) } : {}) };
+        };
+        const sentNow = [], failed = [];
+        let ended = null;
+        for (const path of list) {
+          if (filesSent >= FILES_PER_TURN) { failed.push(path + ": at most " + FILES_PER_TURN + " files in one message"); continue; }
+          const where = scrub(visibleChars(path)).slice(0, 300);
+          // (The owner's Read deny rules, as for read: before anything is looked at.)
+          const dec = !github ? fileToolDecision("read", targetFor("read", { path }), { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: { path }, mode: modeNow(), roots: workdirs.slice(1) }) : null;
+          if (dec && dec.verdict === "deny") { failed.push(path + ": " + dec.why); continue; }
+          let f = await facts(path, false);
+          const how = f.error ? (/^that path (is|leads) outside the project\b/.exec(f.error) || [])[1] || "" : "";
+          if (how) {
+            // READ'S CHECK FOR A PATH OUTSIDE (outsidePlan): Never refuses; bypass permissions, the row's Always allow, Auto (with
+            // the row unset), the owner's switch off, or an allow rule the owner wrote read with no card; otherwise the card.
+            const m1 = modeNow(), orv = outsideReadOf();
+            const never = orv === "deny";
+            const ruleOpen = outsideReadAllowed(withoutPageRules(ownRules), "read", targetFor("read", { path }), { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) });
+            const ok = !never && (m1 === "bypassPermissions" || orv === "allow" || (!orv && (outsideReadsAsk === false || m1 === "auto")) || ruleOpen);
+            if (never) { failed.push(path + ": " + outsideNeverWhy(true, where)); continue; }
+            if (!ok) {
+              if (m1 === "dontAsk") { failed.push(path + ": " + outsideTold("read", where)); continue; }
+              const card = { tool: "read", hookTool: "SendUserFile", id: c.id, path: where, what: "Send you " + where, why: outsideWhy("read", where), told: outsideTold("read", where) };
+              const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+              if (!a) { failed.push(path + ": " + card.told); continue; }
+              const o = answerOutcome(a);
+              if (o === "stop") { ended = "stop"; break; }
+              if (o === "said") { failed.push(path + ": " + saidReply(a)); continue; }
+              if (o === "no" || o === "time") { failed.push(path + ": the owner said no to sending a file from outside this chat's folders"); continue; }
+            }
+            f = await facts(path, true);
+          } else if (dec && dec.verdict === "ask" && !f.error) {
+            // (An ask rule on reading it asks, as for read.)
+            const card = { tool: "read", hookTool: "SendUserFile", id: c.id, path: where, what: "Send you " + where, why: dec.why, told: dec.why, byRule: true };
+            const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+            if (!a) { failed.push(path + ": " + dec.why); continue; }
+            const o = answerOutcome(a);
+            if (o === "stop") { ended = "stop"; break; }
+            if (o !== "go") { failed.push(path + ": the owner said no"); continue; }
+          }
+          if (f.error) { failed.push(path + ": " + f.error); continue; }
+          // (A password and key folder: its special permission, Never refuses.)
+          { const kf = keyFolderOf(pathPosix.normalize(String(f.path).replace(/\\/g, "/")), String(deps.home || "").replace(/\\/g, "/")); if (kf && specialOf("keys") === "deny") { failed.push(path + ": " + keysDeniedWhy(kf)); continue; } }
+          if (sentNow.some((x) => x.path === f.path)) continue;
+          filesSent++;
+          sentNow.push(f);
+        }
+        if (ended === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
+        if (sentNow.length) {
+          emit({ type: "sent_files", id: c.id, files: sentNow.map((f) => ({ path: f.path, name: plain(f.name).slice(0, 200), size: f.size, ...(f.pages ? { pages: f.pages } : {}) })), ...(caption ? { caption } : {}), ...(display ? { display } : {}) });
+          if (typeof deps.sentFiles === "function") { try { await deps.sentFiles(sentNow.map((f) => f.path)); } catch { /* the page still names them */ } }
+          if (args.status === "proactive") emit({ type: "notify", text: ("Coder sent you " + (sentNow.length === 1 ? "“" + plain(sentNow[0].name).slice(0, 80) + "”" : sentNow.length + " files") + (caption ? ": " + caption : "")).slice(0, 200) });
+        }
+        const said = (sentNow.length ? "sent: " + sentNow.map((f) => "“" + f.name + "” (" + sizeWords(f.size) + ")").join(", ") + " — shown to the owner in the chat from their own computer (nothing was uploaded)." : "") + (failed.length ? (sentNow.length ? "\n" : "") + "error: not sent: " + failed.join("; ") : "");
+        emit({ type: "result", id: c.id, code: sentNow.length ? 0 : 1, output: said, sentCount: sentNow.length, ...(sentNow.length ? { label: ("Sent " + sentNow.map((f) => plain(f.name)).join(", ")).slice(0, 160) } : {}) });
+        reply(said);
       } else if (c.name === "send_user_file") {
         // CLAUDE CODE'S SENDUSERFILE (batch 8, MISS-55): each file read as `dev` from inside the chat's folders (coder-tools.mjs
         // send_file, never through a link out of them; at most 5 MB), handed to Coder's Worker by Coder's service with this job's

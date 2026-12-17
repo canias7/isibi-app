@@ -174,7 +174,9 @@ test("WNP4 See all updates: every version newest first, in the same card; scroll
   } finally { await browser.close(); }
   const b2 = await chromium.launch();
   try {
-    const { p, errors } = await site(b2, { W: 390, H: 560 });
+    // (A long note, every version's lines in one, so the check does not hang on how long the newest notes are: 0.1.64 has two. 2026-12-17.)
+    const LONG = { version: NOTES[0].version, new: ALL.flatMap((v) => v.new || []), fixed: ALL.flatMap((v) => v.fixed || []) };
+    const { p, errors } = await site(b2, { W: 390, H: 560, news: { pending: LONG } });
     await release(p);
     const c = card(p), box = await c.boundingBox();
     assert.ok(box.x >= 15 && box.x + box.width <= 390 - 15, "inside a narrow window: " + JSON.stringify(box));

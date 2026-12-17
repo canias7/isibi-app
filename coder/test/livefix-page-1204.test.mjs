@@ -619,11 +619,12 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   assert.equal(asked, "/Users/ana/blog: " + trust, "one text, in both places");
   assert.deepEqual(errors, []);
 }));
-test("LP7b the Tools page's rows: SendUserFile is not offered (a local chat has no such tool) but keeps its value; the notification row says what it does here", () => {
+test("LP7b the Tools page's rows: SendUserFile is not offered (it needs no permission, as the reference app's; a local chat has it again since 2026-12-17) but keeps its value; the notification row says what it does here", () => {
   const row = (id) => TOOL_ROWS.find((r) => r.id === id);
   assert.equal(SHOWN_TOOL_ROWS.some((r) => r.id === "senduserfile"), false);
   assert.equal(row("senduserfile").hidden, true); assert.equal(row("senduserfile").def, "allow");
-  assert.ok(LOCAL_OFF_TOOLS.includes("send_user_file") && !LOCAL_OFF_TOOLS.includes("notify"));
+  // (send_user_file is a local chat's tool again since 2026-12-17: sendfile-local-1217.test.mjs.)
+  assert.ok(!LOCAL_OFF_TOOLS.includes("send_user_file") && !LOCAL_OFF_TOOLS.includes("notify"));
   assert.equal(SHOWN_TOOL_ROWS.some((r) => r.id === "pushnotification"), true, "notify is a tool a local chat has");
   assert.doesNotMatch(JSON.stringify(row("pushnotification")), /phone/);
   assert.doesNotMatch(PAGE_JS, /In Auto, each tool does what this page says/);

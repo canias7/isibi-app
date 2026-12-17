@@ -153,6 +153,14 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     onBrowser: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ folder: String((m && m.folder) || ""), url: String((m && m.url) || ""), title: String((m && m.title) || ""), open: !!(m && m.open) }); ipcRenderer.on("desk:browser", h); return () => ipcRenderer.removeListener("desk:browser", h); },
     focus: () => ipcRenderer.invoke("desk:focus"),
   },
+  // FILES CODER SENT YOU IN A LOCAL CHAT (2026-12-17; sent-files.js): only the paths that chat's send_user_file sent. read: a
+  // picture as a data: address (at most 20 MB); open: in the computer's default app; show: in its folder; check: still there?
+  sentFiles: {
+    read: (o) => ipcRenderer.invoke("sent:read", { chat: String((o && o.chat) || ""), path: String((o && o.path) || "") }),
+    open: (o) => ipcRenderer.invoke("sent:open", { chat: String((o && o.chat) || ""), path: String((o && o.path) || "") }),
+    show: (o) => ipcRenderer.invoke("sent:show", { chat: String((o && o.chat) || ""), path: String((o && o.path) || "") }),
+    check: (o) => ipcRenderer.invoke("sent:check", { chat: String((o && o.chat) || ""), paths: Array.isArray(o && o.paths) ? o.paths.map((x) => String(x)).slice(0, 100) : [] }),
+  },
   // LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): list, make, edit, pause, delete and run them; the app hands each due run
   // to the page (onRun), which starts it as a new local chat and says so (started, failed), and when its turn ended (ended).
   // KEEP COMPUTER AWAKE (2026-12-15; awake.js): Settings, General, Desktop app.
