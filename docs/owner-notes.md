@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Your answers: write after a partial read, brain icon, glob order
+
+- **Write after a partial read:** matches Claude Code (your word: "1 match claude code"). Nothing changes: the stricter fix on branch helper-partialwrite-1217 is not used.
+- **Memory's sidebar icon is now a brain** ("3 yes live").
+- **Glob lists the oldest files first**, like Claude Code ("4 match claude code"). This replaces "newest first" from 2026-12-08.
+
 ## 2026-12-17: Glob now lists the oldest files first, like Claude Code
 
 - **What changed:** Glob's list now starts with the file changed longest ago and ends with
@@ -6890,7 +6896,4 @@ One more pass over scheduling, behind the scenes only, so the Schedule page can 
 - **To go over later (your word, 2026-11-15: "this is something we are gonna go over later on, note it"): permission rules.** In Coder they're kept on our server, one list per repository, opened from the gear menu (or /permissions for the mode). In Claude Code they live in settings files (yours, and the project's .claude/settings.json). We'll decide together how ours should work.
 
 - **To decide (added 2026-12-17, "note that stuff"):**
-  1. **Write after a partial read.** Claude Code lets write replace a file once any later read of another part ran, even if most lines were never seen (tried in Claude Code). A stricter fix is ready on branch helper-partialwrite-1217: write waits until every line was seen. Keep it, or match Claude Code?
-  2. **Bot checks in the browser.** In a live test, DuckDuckGo showed "select all squares containing a duck"; Coder ran a script on the page and got past it without solving it. Claude Code's browser stops and asks you to solve it. Match that?
-  3. **Brain icon for Memory.** Ready on branch helper-brain-1216 (screenshots docs/screens/brain-1216-*.png). Put it live?
-  4. **Glob's file order.** On 2026-12-08 you approved newest files first. Claude Code's own Glob lists the oldest first (its tool text: "sorted by modification time, oldest first"; its code passes ripgrep --sort=modified). A change to oldest first is ready on branch helper-globorder-1217. Match Claude Code, or keep newest first?
+  1. **Bot checks in the browser.** In a live test, DuckDuckGo showed "select all squares containing a duck"; Coder ran a script on the page and got past it without solving it. Claude Code's browser stops and asks you to solve it. Match that?
