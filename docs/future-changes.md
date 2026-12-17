@@ -56,7 +56,11 @@ under "Built".
   Settings has three choices instead of a bare switch: None (the default: off), Limited (a list of apps, one per line;
   listed apps are used freely, any other app asks first: "Coder wants to use Excel. Allow?"), Full (any app). Password
   managers, banking apps and Keychain Access stay blocked in Full and Limited unless the person removes them.
-- Still to decide:, the glowing border while it works, one chat at
+- **The Limited question (owner, 2026-12-17):** "Coder wants to use Excel. Allow?" has two answers, both for that chat
+  only: Allow once (this time; it asks again next time) and Always in this chat (no more asking about that app in that
+  chat). Neither adds the app to the Limited list; a new chat asks again. Plus Deny.
+- Still to decide: nothing; ready to build when the owner says.
+- (old list of open items, now settled):, the glowing border while it works, one chat at
   a time.
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
