@@ -5379,6 +5379,8 @@
       steps.map(([e]) => sbxViolations(results[e.id]) + sbxNoteLine(results[e.id])).join('') +
       (open ? '<div class="cd-sf-box">' + steps.map(([e, i]) => stepFoldRow(e, results[e.id], isBad(e, i), k + ':' + String(e.id || i))).join('') + '</div>' : '') + '</div>';
   }
+  /** A step of a workflow's agent (its id under the run's agent, `wf_<run>-<agent>-…`): never drawn as the chat's own. */
+  const wfAgentStep = (e) => !!e && (e.type === 'bash' || e.type === 'result') && /^wf_\d+-\d+-/.test(String(e.id || ''));
   function stepsHTML() {
     S.permInline = [];
     const out = [];
@@ -5565,6 +5567,10 @@
       if (i < foldEnd) return;
       if (folds.has(i)) { const f = folds.get(i); foldEnd = f.end; flush(); out.push(wakeFoldHTML(f.n)); return; }
       if (e.type === 'bash') {
+        // (A WORKFLOW AGENT'S STEP IS NOT THE CHAT'S OWN, helper bugs 1217: one kept by an earlier version, its id under the
+        // run's agent (`wf_1-2-…`), showed under the turn as "no result was recorded". Its workflow's block and transcripts
+        // hold it.)
+        if (!GLOOPY && wfAgentStep(e)) return;
         if (e.id && lastStep[e.id] !== i) return;
         if (e.id && cardAfter[e.id] > i && !heldStep[e.id]) { heldStep[e.id] = [e, i]; return; }
         const kid = kidOf(e);
@@ -7200,10 +7206,13 @@
     i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } });
     i.addEventListener('blur', () => { if (S.sideRename === id && document.getElementById('cdSideRenameIn') === i) end(true); });
   }
-  async function saveChatTitle(id, v) {
+  async function saveChatTitle(id, v, o = {}) {
     const x = (S.projects || []).find((q) => q.id === id); if (!x) return;
     const t = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    if (!t || t === (x.title || '')) return;
+    if (!t || (t === (x.title || '') && !o.now)) return;
+    // (A NAME ANOTHER CHAT GAVE IT, rename_peer_chat (helper bugs 1217): on this page at once, so the sidebar, split view's list
+    // and the title the chat's next turn sends all have it before the save comes back.)
+    if (o.now) { S.projects = S.projects.map((q) => (q.id === id ? { ...q, title: t } : q)); if (S.project && S.project.id === id) S.project = { ...S.project, title: t, titleCustom: true }; drawSide(); }
     const r = await call('/projects/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ title: t }) });
     if (r.status === 200 && r.data && r.data.project) {
       S.projects = S.projects.map((q) => (q.id === id ? { ...q, title: r.data.project.title } : q));
@@ -13559,7 +13568,7 @@
         // (THE CHAT'S SANDBOX, as its runner says it at the turn's start and when it changes: the "Sandboxed" mark. 2026-12-05.)
         for (const e of fresh) if (e && e.type === 'sandbox') sbxSee(run.id, e);
         // (ANOTHER CHAT RENAMED BY THIS ONE, rename_peer_chat, 2026-12-14: its title saved, and the sidebar redrawn.)
-        for (const e of fresh) if (e && e.type === 'chatrenamed' && typeof e.chat === 'string' && e.chat && e.text) saveChatTitle(e.chat, String(e.text));
+        for (const e of fresh) if (e && e.type === 'chatrenamed' && typeof e.chat === 'string' && e.chat && e.text) saveChatTitle(e.chat, String(e.text), { now: true });
         // (OPEN IN SPLIT VIEW FROM A CHAT, open_in_split_view, 2026-12-15: the runner's question, answered here: splitAskAnswer.)
         for (const e of fresh) if (e && e.type === 'splitview' && e.sid) splitAskAnswer(run, e);
         for (const e of fresh) if (e && e.type === 'renamed' && e.text) {

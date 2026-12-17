@@ -1118,7 +1118,9 @@ export function helpersAdd(project, list, now = Date.now, events = null) {
       // turn ended still showed "running 9m 34s" with an agent running, and had no Save buttons, because its last view and
       // its saved run went into the ended turn's steps, which were already kept).
       // (Its description too, when the note has no name, for the chat's line: live fix 1215, never the raw id.)
-      row.note = { ...row.note, ...(row.note.name || !row.desc || row.desc === row.id ? {} : { name: row.desc }), late: helperLateSteps(row) };
+      // (A workflow's own name, never its description 'workflow “name”', which the line would wrap again: helper bugs 1217.)
+      const ownName = row.kind === "workflow" ? String((h.b.entry && h.b.entry.wfName) || "") : row.desc;
+      row.note = { ...row.note, ...(row.note.name || !ownName || ownName === row.id ? {} : { name: ownName }), late: helperLateSteps(row) };
     });
   }
   return rows;
@@ -1207,8 +1209,14 @@ export const setFileSent = (fn) => { FILE_SENT = typeof fn === "function" ? fn :
 export const CHAT_REWAKE_MS = 15_000;
 export const chatNewsOf = (project, now = Date.now()) => { const ib = CHAT_INBOXES.get(project); return ib && ib.count() ? [{ id: "chatmsg", end: null, readAt: ib.count() + ":" + Math.floor(now / CHAT_REWAKE_MS) }] : []; };
 /** The name other chats see: the page's title for the chat (as Recents shows it), else its first message, as Recents names a new chat. */
-export function chatNameFrom(was, body) {
+export function chatNameFrom(was, body, peerTitle = null) {
   const t = typeof body.chatTitle === "string" ? body.chatTitle.trim() : "";
+  // (A NAME ANOTHER CHAT GAVE THIS ONE, rename_peer_chat (helper bugs 1217): the page that sends this turn may not have it yet,
+  // and its older title put the old name back, so the new one was "no open chat on this computer". Until the page's title is
+  // the new one, a title the chat had before does not count; one it never had (the owner renamed it since) does.)
+  if (peerTitle && typeof peerTitle.title === "string" && peerTitle.title) {
+    if (!t || t === peerTitle.title || peerTitleStale(peerTitle, t)) return peerTitle.title.slice(0, 120);
+  }
   if (t) return t.slice(0, 120);
   if (was) return was;
   const first = String((typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text) || "").trim();
@@ -1259,7 +1267,8 @@ export function chatTellIdle(project, result) {
 /** The turn ended: unread messages from other chats go back to the inbox (they wake it); the idle notices go out. */
 export function chatTurnEnded(project, t, result = t.result) {
   // (A title the turn gave the chat, as Recents takes it: the name other chats see from now on.)
-  { const m = CHAT_META.get(project); const nt = result && (result.sessionTitle || result.planTitle); if (m && typeof nt === "string" && nt.trim()) m.name = nt.trim().slice(0, 120); }
+  // (A plan's title never replaces a name another chat gave it: the page keeps a chat's own name over a plan's too.)
+  { const m = CHAT_META.get(project); const nt = result && (result.sessionTitle || (m && m.peerTitle ? "" : result.planTitle)); if (m && typeof nt === "string" && nt.trim()) { m.name = nt.trim().slice(0, 120); if (result.sessionTitle) m.peerTitle = undefined; } }
   // (Coder's answer joins what read_chat shows of this chat. 2026-12-14.)
   { const m = CHAT_META.get(project); if (m && result && typeof result.text === "string" && result.text.trim()) m.log = chatLogAdd(m.log, "coder", result.text); }
   const left = (t.queue || []).filter((q) => q.peer && !q.read);
@@ -1314,12 +1323,34 @@ export function chatReadOf(project, t) {
   const steps = busy && Array.isArray(t.events) ? t.events.filter((e) => e && e.type === "bash").map((e) => (String(e.verb || "Ran") + " " + String(e.desc || e.command || "")).replace(/\s+/g, " ").trim().slice(0, 160)) : [];
   return { ok: true, status: "read", text: readChatText({ name: m.name || "", ref: chatRef(project), busy, log: m.log || [], steps }) };
 }
-/** rename_peer_chat on this chat (/peerrename): the name the other chats see now; the page saves the title. */
+/**
+ * rename_peer_chat on this chat (/peerrename): the name the other chats see now; the page saves the title.
+ * (KEPT AT ONCE AND AFTER, helper bugs 1217: a chat with no turn yet since its runner started had no record here, so the rename
+ * answered ok and kept nothing; and the next turn's title from the page, older than the rename, put the old name back. Now the
+ * record is made when missing, and `peerTitle` holds the new name until the page's title is the same: chatNameFrom.)
+ */
 export function chatRenamedBy(project, body) {
   const title = String((body && body.title) || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
   if (!title || title.length > 80) return { ok: false, status: "refused", why: "Not renamed: give a title of 1 to 80 characters." };
-  const m = CHAT_META.get(project); if (m) m.name = title;
+  const m = CHAT_META.get(project) || {};
+  // (Every name it had before, for a second rename before the page has the first: helper bugs 1217's "Peer test chat", then
+  // "Peer chat renamed".)
+  const olds = [...new Set([...(m.peerTitle && Array.isArray(m.peerTitle.olds) ? m.peerTitle.olds : []), ...(m.peerTitle && m.peerTitle.title ? [m.peerTitle.title] : []), ...(m.name ? [String(m.name)] : [])])].filter((x) => x && x !== title).slice(-10);
+  CHAT_META.set(project, { ...m, name: title, peerTitle: { title, olds, at: Date.now() } });
   return { ok: true, status: "renamed", title };
+}
+/** Whether a peer's rename still waits for the page's title (kept), or the page has it or the owner renamed the chat since. */
+export function peerTitleKept(peerTitle, body) {
+  if (!peerTitle || !peerTitle.title) return false;
+  const t = body && typeof body.chatTitle === "string" ? body.chatTitle.trim() : "";
+  return !t || (t !== peerTitle.title && peerTitleStale(peerTitle, t));
+}
+/** The page's title is older than the peer's rename: a name it had before, or, when it had none here, within PEER_TITLE_MS. */
+export const PEER_TITLE_MS = 120_000;
+function peerTitleStale(peerTitle, t, now = Date.now()) {
+  const olds = Array.isArray(peerTitle.olds) ? peerTitle.olds : [];
+  if (olds.includes(t)) return true;
+  return !olds.length && now - (Number(peerTitle.at) || 0) < PEER_TITLE_MS;
 }
 /** stop_chat on this chat (/peerstop): as its Stop button, with a row saying which chat stopped it; nothing when it is idle. */
 export function chatStoppedBy(project, t, body) {
@@ -6762,7 +6793,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (This job's pass, for the chat's wake once it has ended: wakeIdle.)
     noteWake(project, body.egress);
     // (What the other chats see of this one, and its loop brake: a message the owner typed lets it send to other chats again.)
-    { const was = CHAT_META.get(project) || {}; CHAT_META.set(project, { ...was, name: chatNameFrom(was.name || "", body), mode: t.mode, dir: projectDir(project) }); }
+    { const was = CHAT_META.get(project) || {}; const name = chatNameFrom(was.name || "", body, was.peerTitle); CHAT_META.set(project, { ...was, name, ...(peerTitleKept(was.peerTitle, body) ? {} : { peerTitle: undefined }), mode: t.mode, dir: projectDir(project) }); }
     // (What read_chat shows of this chat: its saved conversation as the page sends it, and this message. 2026-12-14.)
     { const m = CHAT_META.get(project); const said = String((typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text) || "").trim(); m.log = Array.isArray(body.messages) && body.messages.length ? chatLogFrom(body.messages) : m.log || []; if (said && body.wake !== true) m.log = chatLogAdd(m.log, "owner", said); }
     streakOf(project).turn(typeof body.text === "string" && !!body.text.trim() && body.wake !== true, body.wake === true && chatNewsOf(project).length > 0);

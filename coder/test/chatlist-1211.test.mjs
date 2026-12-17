@@ -47,7 +47,7 @@ test("CL2 the row menu has Rename, Pin, a line and Delete (owner, 2026-12-11; Ar
   assert.match(PAGE, /data-rename="' \+ esc\(x\.id\) \+ '">Rename<\/button><button type="button" role="menuitem" data-pin="' \+ esc\(x\.id\) \+ '">' \+ \(isPinned\(x\.id\) \? 'Unpin' : 'Pin'\) \+ '<\/button><div class="gf-rowmenu-sep" role="separator"><\/div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="/);
   assert.match(PAGE, /\[data-delete\]', 'click', \(e\) => \{ e\.stopPropagation\(\); S\.rowMenu = ''; drawSide\(\); removeChat\(/);
   assert.match(PAGE, /\[data-rename\]', 'click', \(e\) => \{ e\.stopPropagation\(\); renameChat\(/);
-  assert.match(grab("  async function saveChatTitle(id, v)", "  // PINNED CHATS"), /method: 'POST', body: JSON\.stringify\(\{ title: t \}\)/);
+  assert.match(grab("  async function saveChatTitle(id, v, o = {})", "  // PINNED CHATS"), /method: 'POST', body: JSON\.stringify\(\{ title: t \}\)/);
   assert.match(grab("  async function removeChat(id)", "if (x.removing) return;"), /askSure\('Delete this chat\?', "This can't be undone\. "/);
 });
 

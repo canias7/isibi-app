@@ -2409,6 +2409,7 @@ export async function agentToolCall(c, k) {
     if (k.wfLive instanceof Map) k.wfLive.set(runId, control);
     const holdFor = prefixHolds(prefixStaggerMsOf(k.env));
     const idleMs = streamIdleMsOf(k.env);
+    const wfAgentSteps = [];
     const runAll = async () => {
       const stoppedHere = async () => record.stopReq || (await stopped());
       // (ONE ATTEMPT, watched for stalls: Claude Code's "An agent whose output stops arriving for long enough starts over from
@@ -2416,7 +2417,11 @@ export async function agentToolCall(c, k) {
       const attempt = (o, messages, prompt, stallMs) => wb.run(async () => { const held = await holdFor(prefixKeyOf(o)); return new Promise((resolve) => {
         let last = Date.now(), stalled = false, fin = false, cut = false, lost = false;
         const open = new Set();
-        const tagged = taggedEmit(emit, o.tag, o.label);
+        // (A WORKFLOW AGENT'S STEPS NEVER SHOW AS THE CHAT'S OWN, helper bugs 1217: they were sent to the chat untagged by any
+        // parent, so a command of a workflow left running after the turn showed directly under the turn, its result never kept
+        // with it ("no result was recorded"). As the reference app, a workflow's agents show only in its own block and their
+        // transcripts; their steps are kept here, and their permission cards still reach the owner.)
+        const tagged = taggedEmit(emit, o.tag, o.label, { background: () => true, steps: wfAgentSteps });
         const watch = (e) => { held.begun(); last = Date.now(); if (e && e.type === "bash") open.add(e.id); else if (e && e.type === "result") open.delete(e.id); tagged(e); };
         // (THE OWNER'S RESTART STARTS IT OVER AT ONCE, live test 2026-12-02: the restarted agent's attempt waited for its old
         // run to end, and that run sat on a card and a 60-second command, so the workflow stayed at "1 agent running". Now the
@@ -2563,7 +2568,7 @@ export async function agentToolCall(c, k) {
       view.status = "done"; view.result = out.slice(0, 4000); showView(true);
       return { code: 0, text: head + logText + "\nresult:\n" + out, usage: own };
     };
-    const entry = { id: taskId, name: "", description: "workflow" + (meta0 && meta0.name ? " “" + meta0.name + "”" : ""), type: "workflow", status: "running", record };
+    const entry = { id: taskId, name: "", ...(meta0 && meta0.name ? { wfName: String(meta0.name) } : {}), description: "workflow" + (meta0 && meta0.name ? " “" + meta0.name + "”" : ""), type: "workflow", status: "running", record };
     const p = runAll().catch((e) => ({ code: 1, text: "error: " + String((e && e.message) || e).slice(0, 300), usage: own }));
     if (k.bg instanceof Map) {
       const b = { entry, done: false, out: null, kind: "workflow" };
@@ -2651,7 +2656,7 @@ export function takeBgAgents(bg) {
     const o = b.out || { code: 1, text: "(no report)", usage: [] };
     const st = b.entry.stopReq || o.killed ? "killed" : o.code === 0 ? "completed" : "failed";
     const what = b.kind === "workflow" ? "Workflow " + (b.entry.record && b.entry.record.runId ? b.entry.record.runId : id) : "Agent “" + (b.entry.name || b.entry.description) + "”";
-    out.push({ id, ...(b.kind !== "workflow" && b.entry && (b.entry.name || b.entry.description) ? { name: String(b.entry.name || b.entry.description) } : {}), kind: b.kind || "agent", usage: o.usage || [], ok: o.code === 0, text: "<task-notification>\n<task-id>" + id + "</task-id>\n" + (b.kind === "workflow" ? "<task-type>local_workflow</task-type>\n" : "") + "<status>" + st + "</status>\n<summary>" + what + " " + (st === "killed" ? "was stopped" : st) + "</summary>\n" + (b.entry.outputFile ? "<output-file>" + b.entry.outputFile + "</output-file>\n" : "") + "<result>\n" + (b.kind === "workflow" ? o.text : frameReport(o.text)) + "\n</result>\n</task-notification>" });
+    out.push({ id, ...(b.kind !== "workflow" && b.entry && (b.entry.name || b.entry.description) ? { name: String(b.entry.name || b.entry.description) } : b.kind === "workflow" && b.entry && b.entry.wfName ? { name: String(b.entry.wfName) } : {}), kind: b.kind || "agent", usage: o.usage || [], ok: o.code === 0, text: "<task-notification>\n<task-id>" + id + "</task-id>\n" + (b.kind === "workflow" ? "<task-type>local_workflow</task-type>\n" : "") + "<status>" + st + "</status>\n<summary>" + what + " " + (st === "killed" ? "was stopped" : st) + "</summary>\n" + (b.entry.outputFile ? "<output-file>" + b.entry.outputFile + "</output-file>\n" : "") + "<result>\n" + (b.kind === "workflow" ? o.text : frameReport(o.text)) + "\n</result>\n</task-notification>" });
   }
   return out;
 }
