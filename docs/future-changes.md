@@ -3,6 +3,22 @@
 Ideas the owner wants kept for later, in plain English. Newest first. An entry that has since been built says so
 under "Built".
 
+## Voice mode from anywhere on the computer (owner, 2026-12-17)
+
+**Status:** on hold (owner: "hold" for the voice thing). Design picked; nothing built.
+
+- A person with the desktop app presses a shortcut anywhere on the computer (a key combination such as Option+Space; a single
+  key like Command or Fn alone needs a low-level key hook and, on a Mac, Input Monitoring permission). The app keeps running in
+  the menu bar or tray for this.
+- **Voice mode, not dictation:** they talk, Coder works in a chat and answers out loud, and they can talk back; Esc or the key
+  ends it. (Dictation in the message box, `/voice`, already exists.)
+- **The look the owner picked** (mockup "1", docs/screens/voice-mode-bar-1217.png): no bar or box, only a black sound wave
+  floating above the Dock at the bottom centre, and the screen going dark from the bottom up, fading out about halfway up
+  ("like if the computer was possessed"). The wave has a thin light edge so it shows on the dark. It moves with the voice.
+- Open questions for later: which chat it talks to (last used or a new one), whether it also shows text, which voice speaks
+  (the computer's own voices are free; an AI voice costs money per use, so the owner approves any paid test), and how Claude's
+  and ChatGPT's voice modes work, checked first.
+
 ## The 33 connectors taken off Discover (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now")
 
 **Status:** removed from the page, the connectors API and the catalog; their logo files deleted. Kept here so they can come back.
