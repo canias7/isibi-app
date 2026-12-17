@@ -37,7 +37,10 @@ under "Built".
   button list. The tools stay the same.
 - **App levels (owner, 2026-12-17: "full"):** no view-only or click-only levels, unlike Claude Code: every allowed app
   gets full control (click, type, drag, shortcuts). The risky apps still always ask first.
-- Still to decide: the denied-apps list, the glowing border while it works, one chat at
+- **Denied apps (owner, 2026-12-17: "yes, like the environment for sites"):** a list of apps computer control never
+  touches, shown and edited like the environment's list of sites (+ Add, x to remove). It starts with password managers
+  (1Password, Bitwarden), banking apps and Keychain Access, which the person can remove.
+- Still to decide:, the glowing border while it works, one chat at
   a time.
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
