@@ -217,8 +217,8 @@ function fakeView(page) {
   return { View, sent, loads };
 }
 
-test("DK11 the Browser pane answers Coder's browser steps: a launch.json address starts its server first, the outline with refs, a click at the element, typing, one tab", async () => {
-  const { makePane, LANE_NOTE } = require("../browser-pane.js");
+test("DK11 the Browser pane answers Coder's browser steps: a launch.json address starts its server first, the outline with refs, a click at the element, typing, a tab that isn't there", async () => {
+  const { makePane } = require("../browser-pane.js");
   const page = (js) => (js.includes("data-cdref") && js.includes("getBoundingClientRect") ? { x: 40, y: 60 } : js.includes("el.focus()") ? { ok: true } : '- heading "Welcome" [level=1] [ref=e1]\n- button "Sign in" [ref=e2]');
   const { View, sent, loads } = fakeView(page);
   const started = [], told = [];
@@ -236,7 +236,7 @@ test("DK11 the Browser pane answers Coder's browser steps: a launch.json address
   assert.deepEqual(sent.filter((e) => e.type !== "mouseMove").map((e) => [e.type, e.x, e.y]), [["mouseDown", 40, 60], ["mouseUp", 40, 60]]);
   await pane.forAgent({ folder: "/w", op: "act", args: { action: "type", ref: "e3", text: "ana" } });
   assert.deepEqual(sent.at(-1), { type: "text", t: "ana" });
-  await assert.rejects(pane.forAgent({ folder: "/w", op: "act", args: { action: "look" }, lane: 1 }), new RegExp(LANE_NOTE));
+  await assert.rejects(pane.forAgent({ folder: "/w", op: "act", args: { action: "look" }, lane: 1 }), /there is no tab 2 in the Browser pane \(tabs_context_mcp lists them\)/, "tabs since 2026-12-17: browser-tabs-1217");
   // The page places it: shown where the page says, in this window.
   pane.setBounds({ folder: "/w", x: 700, y: 90, width: 500, height: 600 });
   assert.equal(added.length, 1);

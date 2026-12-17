@@ -15199,7 +15199,9 @@
     if (!B.open) B.big = false; // (closed, it opens at its side size again)
     // (You closed it: Coder's next steps in this turn leave it closed; they still see the page. 2026-12-16.)
     if (was && !B.open) B.shut = brTurnKey();
-    B.folder = p.folder;
+    // (Each chat has its own tabs, 2026-12-17: another chat's are never shown here.)
+    if (B.chat && B.chat !== p.id) { B.tabs = []; B.sel = 0; B.url = ''; B.title = ''; }
+    B.folder = p.folder; B.chat = p.id;
     // (Opening the Browser closes the terminal pane; its shells keep running.)
     if (B.open && S.desk.term) { S.desk.term.open = false; S.desk.term.min = false; }
     if (B.open) { if (S.desk.chg) S.desk.chg.open = false; if (S.desk.fl) S.desk.fl.open = false; deskSidePaint(); }
@@ -15216,10 +15218,10 @@
     if (!(S.desk.br && S.desk.br.url)) { keyHint('Open a page in the Browser first, then select an element on it.'); return; }
     S.deskPicking = p.id;
     keyHint('Select an element in the Browser: click it, or press Esc to cancel.');
-    const esc0 = (e) => { if (e.key === 'Escape' && S.deskPicking) DESKTOP_DESK.panePick({ folder: p.folder, cancel: true }).catch(() => {}); };
+    const esc0 = (e) => { if (e.key === 'Escape' && S.deskPicking) DESKTOP_DESK.panePick({ folder: p.folder, chat: p.id, cancel: true }).catch(() => {}); };
     document.addEventListener('keydown', esc0, true);
     let r = null;
-    try { r = await DESKTOP_DESK.panePick({ folder: p.folder }); } catch (er) { r = null; }
+    try { r = await DESKTOP_DESK.panePick({ folder: p.folder, chat: p.id }); } catch (er) { r = null; }
     document.removeEventListener('keydown', esc0, true);
     S.deskPicking = '';
     if (!S.project || S.project.id !== p.id) return;
@@ -15242,7 +15244,29 @@
     const B = S.desk.br = S.desk.br || { open: false, url: '', title: '', menu: '' };
     const go = u && B.url !== u && B.url !== u + '/';
     deskBrowser(true);
-    if (go && DESKTOP_DESK.paneNav) DESKTOP_DESK.paneNav({ folder: p.folder, action: 'go', url: u }).catch(() => {});
+    if (go && DESKTOP_DESK.paneNav) DESKTOP_DESK.paneNav({ folder: p.folder, chat: p.id, action: 'go', url: u }).catch(() => {});
+  }
+  // THE PANE'S TABS (2026-12-17): the app keeps each chat's tabs; the page shows them ({ tabs: [{ id, url, title }], sel }).
+  const BRW_TABS = !!(DESKTOP_DESK && typeof DESKTOP_DESK.paneTab === 'function');
+  /** The app's word on the chat's tabs, kept for the strip (the selected tab's address in the bar). → whether it had them. */
+  function brTabsTake(B, x) {
+    if (!B || !x || !Array.isArray(x.tabs) || (x.chat && B.chat && x.chat !== B.chat)) return false;
+    B.tabs = x.tabs.slice(0, 10); B.sel = Number(x.sel) || 0; B.url = String(x.url || ''); B.title = String(x.title || '');
+    return true;
+  }
+  /** A tab's name in the strip: its page's title, else its address without https://, else "New tab"; cut short. */
+  function brTabName(t) {
+    const n = String((t && t.title) || '').trim() || String((t && t.url) || '').replace(/^https?:\/\//i, '').replace(/\/$/, '') || 'New tab';
+    return n.length > 28 ? n.slice(0, 27) + '…' : n;
+  }
+  /** A tab step from the strip or the keys: "new" (then the address bar takes the keys), "close", "select". */
+  async function brTab(action, id) {
+    const B = S.desk && S.desk.br; if (!B || !BRW_TABS || !B.folder) return;
+    let r = null;
+    try { r = await DESKTOP_DESK.paneTab({ folder: B.folder, chat: B.chat || '', action, id: id || 0 }); B.note = ''; } catch (e) { B.note = deskErr(e); }
+    brTabsTake(B, r);
+    deskBrowserPaint();
+    if (action === 'new') { const i = document.getElementById('cdBrwUrl'); if (i) { i.value = ''; i.focus(); } }
   }
   const BRW_BIG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>', BRW_SMALL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
   /** The browser pane bigger (the chat area) or back to its side size: its header button, or Esc. */
@@ -15261,7 +15285,10 @@
     pane = document.createElement('div'); pane.id = 'cdBrowser'; pane.className = 'cd-bw cd-bw-local'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', 'Coder’s browser');
     // THE HEADER (owner, 2026-12-12, mock 44f): the globe, one address bar with "● Live" inside it, ↻ and ×. "● Live" opens the
     // dev servers (and Clear browsing data); with no page yet, they show on the pane's empty page.
+    // THE TABS (owner, 2026-12-17; the reference app's "tabbed browser"): a small strip above the address bar, each tab its
+    // page's title (or address) and a small x, then +. Only with a desktop app that has tabs (paneTab).
     pane.innerHTML = '<div class="cd-web cd-bw-web">' +
+      (BRW_TABS ? '<div class="cd-brw-tabs" id="cdBrwTabs" role="tablist" aria-label="Browser tabs"></div>' : '') +
       '<div class="cd-web-bar cd-bw-title cd-brw-head"><span class="cd-brw-globe" aria-hidden="true">' + SIDE_ICON.globe + '</span>' +
         '<form class="cd-brw-url" id="cdBrwForm"><input class="cd-web-in" id="cdBrwUrl" type="text" inputmode="url" placeholder="No page yet" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address">' +
           '<button type="button" class="cd-brw-live" id="cdBrwMore" aria-label="Dev servers" title="Dev servers" aria-expanded="false"><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span></button></form>' +
@@ -15275,8 +15302,27 @@
     const B = () => S.desk.br;
     // (It floats in the panes' one place, set by deskLayout; nothing to drag.)
     pane.place = () => deskBrowserPlace();
-    pane.querySelectorAll('[data-bn]').forEach((b) => { b.onclick = () => DESKTOP_DESK.paneNav({ folder: B().folder, action: b.dataset.bn }).catch(() => null); });
-    pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (v) DESKTOP_DESK.paneNav({ folder: B().folder, action: 'go', url: v }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
+    pane.querySelectorAll('[data-bn]').forEach((b) => { b.onclick = () => DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: b.dataset.bn }).catch(() => null); });
+    pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (v) DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: 'go', url: v }).then((x) => { if (brTabsTake(B(), x)) deskBrowserPaint(); }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
+    const strip = pane.querySelector('#cdBrwTabs');
+    if (strip) strip.addEventListener('click', (e) => {
+      const t = e.target.closest && e.target.closest('[data-btab], [data-btabx], [data-btabnew]'); if (!t) return;
+      e.preventDefault();
+      if (t.dataset.btabx) return brTab('close', Number(t.dataset.btabx));
+      if (t.dataset.btabnew !== undefined) return brTab('new');
+      brTab('select', Number(t.dataset.btab));
+    });
+    // Cmd/Ctrl+T opens a tab and Cmd/Ctrl+W closes the one on screen, only while the pane holds the focus (elsewhere Ctrl+T is
+    // the task list and Cmd/Ctrl+W closes the chat). In the pane's page itself the app takes them: browser-pane.js.
+    if (BRW_TABS && !S.brTabKeys) { S.brTabKeys = true; window.addEventListener('keydown', (e) => {
+      const bp = document.getElementById('cdBrowser'), f = document.activeElement;
+      if (!bp || bp.hidden || !f || !bp.contains(f) || e.altKey || e.shiftKey || !cmdKey(e)) return;
+      const k = String(e.key || '').toLowerCase(), t = e.code === 'KeyT' || k === 't', w = e.code === 'KeyW' || k === 'w';
+      if (!t && !w) return;
+      e.preventDefault(); e.stopPropagation();
+      const B0 = S.desk && S.desk.br;
+      if (t) brTab('new'); else if (B0 && B0.sel) brTab('close', B0.sel);
+    }, true); }
     pane.querySelector('#cdBrwMore').onclick = () => { B().menu = B().menu === 'more' ? '' : 'more'; B().note = ''; deskBrowserPaint(); if (B().menu) deskServers(B().folder); };
     pane.querySelector('#cdBrwClose').onclick = () => deskBrowser(false);
     pane.querySelector('#cdBrwBig').onclick = () => deskBrowserBig();
@@ -15293,6 +15339,9 @@
     const pane = document.getElementById('cdBrowser'), B = S.desk.br; if (!pane || !B) return;
     const url = pane.querySelector('#cdBrwUrl'); if (document.activeElement !== url) url.value = B.url || '';
     pane.querySelector('#cdBrwEmpty').hidden = !!B.url;
+    const strip = pane.querySelector('#cdBrwTabs');
+    if (strip) strip.innerHTML = (B.tabs || []).map((t) => { const on = t.id === B.sel, name = brTabName(t); return '<span class="cd-brw-tab' + (on ? ' on' : '') + '" role="presentation"><button type="button" role="tab" aria-selected="' + on + '" data-btab="' + t.id + '" title="' + esc(t.title || t.url || 'New tab') + '"><span class="cd-ell">' + esc(name) + '</span></button><button type="button" class="cd-brw-tx" data-btabx="' + t.id + '" aria-label="Close ' + esc(name) + '" title="Close tab">×</button></span>'; }).join('') +
+      '<button type="button" class="cd-brw-tnew" data-btabnew aria-label="New tab" title="New tab (' + (IS_MAC ? '⌘' : 'Ctrl+') + 'T)">+</button>';
     pane.querySelector('#cdBrwMore').setAttribute('aria-expanded', B.menu === 'more');
     const st = pane.querySelector('#cdBrwSt'); st.className = 'cd-web-st' + (B.url ? ' is-work' : ''); st.innerHTML = '<i></i>' + (B.url ? 'Live' : 'Closed');
     const m = pane.querySelector('#cdBrwMenu'), L = S.desk.launch && S.desk.launch.folder === B.folder ? S.desk.launch : null;
@@ -15342,9 +15391,9 @@
     const r0 = on ? pane.querySelector('#cdBrwView').getBoundingClientRect() : null;
     const show = on && !deskBrowserCovered(pane, r0);
     const r = show ? r0 : null;
-    const key = r ? [B.folder, r.left, r.top, r.width, r.height].map(Math.round).join(',') : '';
+    const key = r ? [B.folder, B.chat || '', ...[r.left, r.top, r.width, r.height].map(Math.round)].join(',') : '';
     if (key === S.deskPlaced) return; S.deskPlaced = key;
-    DESKTOP_DESK.paneBounds(r ? { folder: B.folder, x: r.left, y: r.top, width: r.width, height: r.height } : { folder: '' }).then((x) => { if (x && x.url && B && !B.url) { B.url = x.url; deskBrowserPaint(); } }).catch(() => null);
+    DESKTOP_DESK.paneBounds(r ? { folder: B.folder, chat: B.chat || '', x: r.left, y: r.top, width: r.width, height: r.height } : { folder: '' }).then((x) => { if (brTabsTake(B, x)) return deskBrowserPaint(); if (x && x.url && B && !B.url) { B.url = x.url; deskBrowserPaint(); } }).catch(() => null);
   }
   async function deskPreview(how, name) {
     const p = S.project; if (!deskOk(p)) return;
@@ -15365,7 +15414,7 @@
     const p = S.project; if (!deskOk(p)) return;
     if (!S.desk.br || !S.desk.br.open) deskBrowser(true);
     const f = file.startsWith(p.folder + '/') ? file.slice(p.folder.length + 1) : file;
-    try { await DESKTOP_DESK.paneFile({ folder: p.folder, file: f }); S.desk.br.note = ''; } catch (e) { S.desk.br.note = deskErr(e); }
+    try { brTabsTake(S.desk.br, await DESKTOP_DESK.paneFile({ folder: p.folder, chat: p.id, file: f })); S.desk.br.note = ''; } catch (e) { S.desk.br.note = deskErr(e); }
     deskBrowserPaint();
   }
 
@@ -15793,10 +15842,12 @@
     DESKTOP_DESK.onPreview(() => { if (deskOk(S.project)) deskServers(S.project.folder); });
     // CODER USES THE BROWSER (its browser steps, or a server it started): the pane follows its page.
     DESKTOP_DESK.onBrowser((m) => {
-      const p = S.project; if (!deskOk(p) || m.folder !== p.folder) return;
+      const p = S.project; if (!deskOk(p) || m.folder !== p.folder || (m.chat && m.chat !== p.id)) return;
       S.desk.br = S.desk.br || { open: false, menu: '' };
-      if (m.url || !S.desk.br.url) { S.desk.br.url = m.url; S.desk.br.title = m.title; }
-      S.desk.br.folder = m.folder;
+      if (m.chat && S.desk.br.chat && S.desk.br.chat !== m.chat) { S.desk.br.tabs = []; S.desk.br.sel = 0; S.desk.br.url = ''; }
+      if (Array.isArray(m.tabs)) brTabsTake(S.desk.br, m);
+      else if (m.url || !S.desk.br.url) { S.desk.br.url = m.url; S.desk.br.title = m.title; }
+      S.desk.br.folder = m.folder; if (m.chat) S.desk.br.chat = m.chat;
       // IT OPENS BY ITSELF (2026-12-16; the reference desktop app: the preview opens when it starts using it, so you can watch):
       // when Coder starts using the browser in the chat on screen, the pane opens beside the chat, without taking the message
       // box's focus. Closed by you in this turn, it stays closed (Coder's steps still see the page; Watch or the globe opens it).
@@ -15814,7 +15865,7 @@
     if (!DESKTOP_DESK || !S.desk) return;
     const p = S.project, ok = deskOk(p);
     if (S.desk.term && S.desk.term.open && (!ok || S.desk.term.folder !== p.folder)) { S.desk.term.open = false; }
-    if (S.desk.br && S.desk.br.open && (!ok || S.desk.br.folder !== p.folder)) { S.desk.br.open = false; S.desk.br.url = ''; }
+    if (S.desk.br && S.desk.br.open && (!ok || S.desk.br.folder !== p.folder || (S.desk.br.chat && S.desk.br.chat !== p.id))) { S.desk.br.open = false; S.desk.br.url = ''; S.desk.br.tabs = []; S.desk.br.sel = 0; }
     for (const k of ['chg', 'fl']) if (S.desk[k] && S.desk[k].open && (!ok || S.desk[k].folder !== p.folder)) S.desk[k].open = false;
     // (Changes looks again when a turn has ended.)
     if (S.desk.chg && S.desk.chg.open && !S.running && S.desk.chg.seen !== (S.events || []).length) { S.desk.chg.seen = (S.events || []).length; deskChgLoad(); }

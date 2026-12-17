@@ -1637,6 +1637,14 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-bw-local .cd-brw-live .cd-web-st.is-work { color: #71d598 }
 #gfApp .cd-bw-local .cd-brw-head .cd-web-x { color: #a3a29e }
 #gfApp .cd-bw-local .cd-brw-head .cd-web-x:hover { background: #32312f }
+#gfApp .cd-bw-local .cd-brw-tabs { background: #252525 }
+#gfApp .cd-bw-local .cd-brw-tab { color: #85837f }
+#gfApp .cd-bw-local .cd-brw-tab:hover { background: #2e2c2a; color: #c5c3c0 }
+#gfApp .cd-bw-local .cd-brw-tab.on { background: #302f2c; color: #ecebeb }
+#gfApp .cd-bw-local .cd-brw-tx { color: #85837f }
+#gfApp .cd-bw-local .cd-brw-tx:hover { background: #3a3836; color: #ecebeb }
+#gfApp .cd-bw-local .cd-brw-tnew { color: #a3a29e }
+#gfApp .cd-bw-local .cd-brw-tnew:hover { background: #32312f; color: #ecebeb }
 #gfApp .cd-boxatt .cd-pic button { border: 1px solid #4e4b46; background: #252525; color: #abb1ba; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) }
 #gfApp .cd-boxatt .cd-file-chip,#gfApp .cd-user-att .cd-file-chip { background: #252525; border: 1px solid #45433f; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); color: #ecebeb }
 #gfApp .cd-boxatt .cd-file-chip svg,#gfApp .cd-user-att .cd-file-chip svg { color: #abb1ba }

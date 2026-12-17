@@ -97,7 +97,7 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
 test("every tool a local chat offers has a row, except the helper-only hand-off; Install plugin and Save skill stay hidden", () => {
   const covered = new Set(TOOL_ROWS.flatMap((r) => r.rules));
   const left = [...LOCAL_TOOLS].filter((n) => n !== "powershell" && n !== "skill" && !covered.has(n) && !covered.has(ccName(n)));
-  assert.deepEqual(left.filter((n) => !["tabs_create_mcp", "resize_window", "exit_plan_mode"].includes(n)), ["subagent_handback"]);
+  assert.deepEqual(left.filter((n) => !["resize_window", "exit_plan_mode"].includes(n)), ["subagent_handback"]);
   for (const id of ["install-plugin", "save-skill"]) assert.ok(TOOL_ROWS.find((r) => r.id === id).hidden, id);
 });
 

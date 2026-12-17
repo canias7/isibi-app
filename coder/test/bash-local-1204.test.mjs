@@ -404,11 +404,13 @@ test("BL10 no cloud wording in what a local chat's Coder is told: its instructio
   } finally { await r.close(); c.done(); }
   // Every tool Coder can have, said for the computer; the cloud's own texts are as they were (they still compile and read the same).
   const local = localTools(CODER_TOOLS), names = local.map((t) => t.function.name);
-  for (const n of LOCAL_BROWSER_OFF) { assert.equal(names.includes(n), false, n + ": the Browser pane has one tab and its size follows the window"); assert.ok(CODER_TOOLS.some((t) => t.function.name === n)); }
+  for (const n of LOCAL_BROWSER_OFF) { assert.equal(names.includes(n), false, n + ": the Browser pane's size follows the window"); assert.ok(CODER_TOOLS.some((t) => t.function.name === n)); }
   const allLocal = JSON.stringify([...local, localTool(SEND_MESSAGE_TOOL), localTool(WORKFLOW_TOOL)]);
   for (const w of CLOUD_WORDS) assert.equal(allLocal.includes(w), false, w);
-  assert.ok(allLocal.includes("the Browser pane of the desktop app, beside this chat: one tab"));
-  assert.equal(/tabs_create_mcp|resize_window/.test(JSON.stringify(local.find((t) => t.function.name === "browser_batch").function.description)), false);
+  assert.ok(allLocal.includes("the Browser pane of the desktop app, beside this chat: its tabs"));
+  // (tabs_create_mcp is on in local chats since 2026-12-17: the pane has tabs. browser-tabs-1217.)
+  assert.ok(names.includes("tabs_create_mcp"));
+  assert.equal(/resize_window/.test(JSON.stringify(local.find((t) => t.function.name === "browser_batch").function.description)), false);
   assert.ok(allLocal.includes("Save as personal command (~/.coder/workflows/<name>.js on this computer, in every project, visible only to them)"));
   assert.ok(allLocal.includes("The script runs on its own, not with your tools."));
   const cloud = JSON.stringify([...CODER_TOOLS, SEND_MESSAGE_TOOL, WORKFLOW_TOOL]) + CODER_SYSTEM + AGENT_TYPES["coder-guide"].note;

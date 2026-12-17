@@ -158,7 +158,7 @@ test("U8 the desktop app leaves Cmd+W to the page (close the chat): Close Window
   assert.ok(main.includes('mac ? { role: "windowMenu" } : { label: "Window", submenu: [{ role: "minimize" }, { role: "close", accelerator: "Ctrl+Shift+W" }] },'));
   assert.equal(/accelerator: "(CmdOrCtrl|Cmd|Ctrl)\+(\/|W|;|O|Shift\+(I|E|S|\]|\[))"/.test(main), false, "no menu item takes the page's keys");
   assert.ok(main.includes('ipcMain.handle("desk:panePick", allowed('));
-  assert.ok(src("../desktop/preload.js").includes('panePick: (o) => ipcRenderer.invoke("desk:panePick", { folder: String((o && o.folder) || ""), cancel: !!(o && o.cancel) }),'));
+  assert.ok(src("../desktop/preload.js").includes('panePick: (o) => ipcRenderer.invoke("desk:panePick", { folder: String((o && o.folder) || ""), chat: String((o && o.chat) || ""), cancel: !!(o && o.cancel) }),'), "(chat since 2026-12-17: each chat's own tabs)");
 });
 test("U9 the Browser pane's element picker: a click gives the element, Esc or a new page gives nothing", async () => {
   const { makePane, PICK_JS } = require("../desktop/browser-pane.js");
@@ -168,6 +168,7 @@ test("U9 the Browser pane's element picker: a click gives the element, Esc or a 
   class View { constructor() { this.webContents = wc; } setBounds() {} setVisible() {} }
   const pane = makePane({ View, win: () => ({ contentView: { addChildView: () => {} } }), desk: {}, wait: async () => {} });
   pane.setBounds({ folder: "/f", x: 0, y: 0, width: 10, height: 10 });
+  pane.tab({ folder: "/f", action: "new" }); // (since 2026-12-17 the pane's place alone opens no tab: browser-tabs-1217.test.mjs)
   answer = { tag: "button", path: "main > button.go", text: "Go", html: "<button class=\"go\">Go</button>" };
   assert.deepEqual(await pane.pick({ folder: "/f" }), { ok: true, url: "http://localhost:3000/", title: "Shop", element: answer });
   answer = null;

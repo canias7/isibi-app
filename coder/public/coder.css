@@ -3280,6 +3280,20 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-bw-local .cd-brw-live .cd-web-st.is-work { color: #2f9e5b; }
 #gfApp .cd-bw-local .cd-brw-head .cd-web-x { flex: none; width: 26px; height: 26px; border: 0; background: none; color: #6b6a66; border-radius: 6px; cursor: pointer; font-size: 14px; }
 #gfApp .cd-bw-local .cd-brw-head .cd-web-x:hover { background: #f1eee8; }
+/* THE BROWSER'S TABS (owner, 2026-12-17): a small strip above the address bar, in the reference app's plain style: each tab
+   its page's title, a small x; the selected one sits on the address bar's grey; then +. No boxes or borders. */
+#gfApp .cd-bw-local .cd-brw-tabs { display: flex; align-items: center; gap: 2px; padding: 8px 10px 0; background: #fff; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; min-width: 0; }
+#gfApp .cd-bw-local .cd-brw-tabs::-webkit-scrollbar { display: none; }
+#gfApp .cd-bw-local .cd-brw-tab { display: inline-flex; align-items: center; min-width: 56px; max-width: 168px; flex: 1 1 0; height: 26px; border-radius: 7px; color: #8a8884; }
+#gfApp .cd-bw-local .cd-brw-tab:hover { background: #f6f4f1; color: #4a4844; }
+#gfApp .cd-bw-local .cd-brw-tab.on { background: #f3f1ed; color: #1f1e1d; }
+#gfApp .cd-bw-local .cd-brw-tab > button[data-btab] { display: inline-flex; align-items: center; min-width: 0; flex: 1; height: 26px; border: 0; background: none; color: inherit; padding: 0 2px 0 10px; font: 12.5px Inter, system-ui, sans-serif; cursor: pointer; text-align: left; }
+#gfApp .cd-bw-local .cd-brw-tab .cd-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-bw-local .cd-brw-tx { flex: none; width: 20px; height: 20px; margin-right: 3px; border: 0; background: none; color: #8a8884; border-radius: 5px; padding: 0; font: 14px/20px Inter, system-ui, sans-serif; cursor: pointer; opacity: 0; }
+#gfApp .cd-bw-local .cd-brw-tab.on .cd-brw-tx, #gfApp .cd-bw-local .cd-brw-tab:hover .cd-brw-tx, #gfApp .cd-bw-local .cd-brw-tx:focus-visible { opacity: 1; }
+#gfApp .cd-bw-local .cd-brw-tx:hover { background: #e6e2db; color: #1f1e1d; }
+#gfApp .cd-bw-local .cd-brw-tnew { flex: none; width: 26px; height: 26px; border: 0; background: none; color: #6b6a66; border-radius: 7px; padding: 0; font: 17px/26px Inter, system-ui, sans-serif; cursor: pointer; }
+#gfApp .cd-bw-local .cd-brw-tnew:hover { background: #f1eee8; color: #1f1e1d; }
 /* ATTACHMENTS INSIDE THE BOX and the floating preview (owner, 2026-12-11). */
 #gfApp .cd-boxatt{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:4px 0 8px}
 #gfApp .cd-boxatt .cd-pics,#gfApp .cd-boxatt .cd-attach-list{display:contents}
