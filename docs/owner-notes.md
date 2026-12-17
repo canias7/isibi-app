@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Live tests of the file tools, recorded
+
+Tested live in the desktop app with Grok, each one recorded on video and sent to you:
+- **Browser retest** after the fixes (desktop 0.1.59; 0.1.60 for a Mac test fix): all 16 browser steps and all 7 permission checks pass. The site card is back to Yes / No, as you chose ("we dont need the allow for this chat thing"); Browser set to Always allow stops the asking; local test sites never ask.
+- **edit:** 26 of 26 pass.
+- **notebook_edit:** 18 tests; 2 bugs found (wrong error for a missing notebook, "Created" shown after inserting a cell), fixed, put live and retested.
+- **grep:** 25 of 25 pass. **glob:** 18 pass. On Mac and Linux Coder doesn't get these two and searches with commands, as Claude Code does; Windows users get them. For the test they were turned on by setting "Any other command" to Never, then set back. Glob's order is a question for you (Waiting on you, item 4).
+- **lsp:** 23 of 23 pass (Python and TypeScript, every operation).
+
 ## 2026-12-17: Notebook edit: two fixes from the live test
 
 - **A notebook that isn't there:** asking Coder to change a cell in a notebook that
@@ -6861,3 +6870,4 @@ One more pass over scheduling, behind the scenes only, so the Schedule page can 
   1. **Write after a partial read.** Claude Code lets write replace a file once any later read of another part ran, even if most lines were never seen (tried in Claude Code). A stricter fix is ready on branch helper-partialwrite-1217: write waits until every line was seen. Keep it, or match Claude Code?
   2. **Bot checks in the browser.** In a live test, DuckDuckGo showed "select all squares containing a duck"; Coder ran a script on the page and got past it without solving it. Claude Code's browser stops and asks you to solve it. Match that?
   3. **Brain icon for Memory.** Ready on branch helper-brain-1216 (screenshots docs/screens/brain-1216-*.png). Put it live?
+  4. **Glob's file order.** On 2026-12-08 you approved newest files first. Claude Code's own Glob lists the oldest first (its tool text: "sorted by modification time, oldest first"; its code passes ripgrep --sort=modified). A change to oldest first is ready on branch helper-globorder-1217. Match Claude Code, or keep newest first?
