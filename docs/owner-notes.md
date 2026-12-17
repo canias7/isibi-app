@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Glob now lists the oldest files first, like Claude Code
+
+- **What changed:** Glob's list now starts with the file changed longest ago and ends with
+  the newest. Since 2026-12-08 it was the other way round. Claude Code's own Glob says
+  "Returns matching file paths sorted by modification time, oldest first.", and its
+  program asks the search for that order. Coder's Glob description now says the same
+  words. The 100-file limit now keeps the 100 oldest, as Claude Code's does.
+- **Not changed:** Grep's list of files stays newest first, because Claude Code's Grep
+  sorts that list newest first (ties by name).
+- **Docs:** Claude Code's docs say only "Results are sorted by modification time and
+  capped", with no direction, and nothing in its changelog changes the order.
+- **Tests:** `coder/test/globorder-1217.test.mjs`. Older tests that expected newest first
+  were changed (`search.test.mjs` SR1, SR6, SR7; `glob-1208.test.mjs` G1;
+  `local-bugs-1204.test.mjs` LB1+LB2).
+
 ## 2026-12-17: Notebook edit: two fixes from the live test
 
 - **A notebook that isn't there:** asking Coder to change a cell in a notebook that

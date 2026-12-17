@@ -16,13 +16,13 @@ const insideOf = (root) => async (p) => {
   return { abs: p, rel };
 };
 
-test("G1 Glob lists the newest files first, and the 100 cap and its note still hold", { skip: !hasRg }, async () => {
+test("G1 Glob lists the oldest files first (2026-12-17; newest first from 2026-12-08), and the 100 cap and its note still hold", { skip: !hasRg }, async () => {
   const d = mkdtempSync(join(tmpdir(), "g1208-"));
   mkdirSync(join(d, "src"));
   const put = (p, month) => { writeFileSync(join(d, p), "x"); const t = new Date(Date.UTC(2026, month, 1)); utimesSync(join(d, p), t, t); };
   put("old.js", 0); put("src/mid.js", 4); put("new.js", 9);
   const r = await S.globTool({ pattern: "**/*.js" }, { base: d, inside: insideOf(d) });
-  assert.deepEqual(r.facts.filenames, ["new.js", "src/mid.js", "old.js"], "newest first");
+  assert.deepEqual(r.facts.filenames, ["old.js", "src/mid.js", "new.js"], "oldest first");
   for (let k = 0; k < 105; k++) put("f" + String(k).padStart(3, "0") + ".txt", k % 12);
   const many = await S.globTool({ pattern: "*.txt" }, { base: d, inside: insideOf(d) });
   assert.equal(many.facts.filenames.length, S.GLOB_LIMIT);
@@ -31,8 +31,8 @@ test("G1 Glob lists the newest files first, and the 100 cap and its note still h
   assert.match(many.text, /Showing 100 of 105 matching files; 5 more are not listed/);
   const first = many.facts.filenames[0], last = many.facts.filenames[99];
   const mt = (n) => Number(spawnSync("stat", ["-c", "%Y", join(d, n)]).stdout.toString().trim());
-  assert.ok(mt(first) >= mt(last), "the newest are the ones kept");
-  assert.ok(readFileSync(new URL("../container/coder-search.mjs", import.meta.url), "utf8").includes('"--sortr=modified"'));
+  assert.ok(mt(first) <= mt(last), "the oldest are the ones kept");
+  assert.ok(readFileSync(new URL("../container/coder-search.mjs", import.meta.url), "utf8").includes('"--sort=modified"'));
 });
 
 test("G2 the search time limit: 60 s on WSL (/proc/version or WSL_DISTRO_NAME), 20 s elsewhere; CODER_GLOB_TIMEOUT_SECONDS overrides", () => {
