@@ -15213,6 +15213,7 @@
       e.preventDefault(); deskPreview(t.dataset.desk, t.dataset.deskName || '');
     });
     if (window.ResizeObserver) new ResizeObserver(() => deskBrowserPlace()).observe(pane.querySelector('#cdBrwView'));
+    deskBrowserWatch();
     return pane;
   }
   function deskBrowserPaint() {
@@ -15236,10 +15237,38 @@
     deskBrowserPlace();
   }
   /** Tells the app where the web view goes (the empty area under the pane's bar), or that it is hidden. */
+  // THE PANE STAYS WITH ITS CHAT (owner, 2026-12-17, on a Mac: "where ever i went the page went with me"): the app's web view is
+  // drawn over the whole window, so the page tells it to hide whenever its chat's pane is not what you see: Settings, Pages,
+  // Schedule, Plugins or Memory open over the chat (PAGE.cur), a window or menu over the pane (an open dialog anywhere, or
+  // something else where the pane's page area is), the new-chat screen or another chat. Hidden, its page stays loaded; when the
+  // pane shows again its place is sent again (S.deskPlaced is the last one sent).
+  function deskBrowserCovered(pane, r) {
+    if (PAGE.cur || S.phase !== 'chat') return true;
+    for (const m of document.querySelectorAll('[aria-modal="true"]')) if (!pane.contains(m) && m.getClientRects().length) return true;
+    if (!r || !(r.width > 0 && r.height > 0) || typeof document.elementFromPoint !== 'function') return false;
+    for (const [fx, fy] of [[0.5, 0.5], [0.15, 0.1], [0.85, 0.1], [0.15, 0.9], [0.85, 0.9]]) {
+      const x = r.left + r.width * fx, y = r.top + r.height * fy;
+      if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
+      const el = document.elementFromPoint(x, y);
+      if (el && !pane.contains(el)) return true;
+    }
+    return false;
+  }
+  /** Any change to the page (a screen, a window or a menu opened or closed) looks again at where the pane is, once per tick. */
+  function deskBrowserWatch() {
+    if (S.brCoverObs || typeof MutationObserver !== 'function' || !document.body) return;
+    let q = 0;
+    const look = () => { if (q) return; q = setTimeout(() => { q = 0; if (S.desk && S.desk.br && (S.desk.br.open || S.deskPlaced)) deskBrowserPlace(); }, 0); };
+    S.brCoverObs = new MutationObserver(look);
+    S.brCoverObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'style', 'open', 'aria-modal'] });
+    window.addEventListener('popstate', look); window.addEventListener('gf:route', look); window.addEventListener('resize', look);
+  }
   function deskBrowserPlace() {
     const B = S.desk && S.desk.br, pane = document.getElementById('cdBrowser');
-    const show = B && B.open && pane && !pane.hidden && S.root && S.root.isConnected && S.root.getClientRects().length && deskOk(S.project) && S.project.folder === B.folder;
-    const r = show ? pane.querySelector('#cdBrwView').getBoundingClientRect() : null;
+    const on = B && B.open && pane && !pane.hidden && S.root && S.root.isConnected && S.root.getClientRects().length && deskOk(S.project) && S.project.folder === B.folder;
+    const r0 = on ? pane.querySelector('#cdBrwView').getBoundingClientRect() : null;
+    const show = on && !deskBrowserCovered(pane, r0);
+    const r = show ? r0 : null;
     const key = r ? [B.folder, r.left, r.top, r.width, r.height].map(Math.round).join(',') : '';
     if (key === S.deskPlaced) return; S.deskPlaced = key;
     DESKTOP_DESK.paneBounds(r ? { folder: B.folder, x: r.left, y: r.top, width: r.width, height: r.height } : { folder: '' }).then((x) => { if (x && x.url && B && !B.url) { B.url = x.url; deskBrowserPaint(); } }).catch(() => null);

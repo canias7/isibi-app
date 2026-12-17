@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: The Browser pane no longer follows you to Settings and other pages
+
+- **What you saw:** with the Browser pane open in a chat, you went to Settings, Profile, and
+  the pane's checkout page stayed drawn on the right, over Settings. The pane's page is the
+  desktop app's own window part, laid over everything, so it only hides when Coder's page
+  tells it to. Coder's page only told it when the chat itself changed, never when Settings,
+  Pages, Schedule, Plugins or Memory opened over the chat, nor on the new-chat screen.
+- **Now:** the pane's page shows only while its chat is on screen with the pane open. It
+  hides for Settings (Profile, General, Permissions), Pages, Schedule, Plugins, Memory, the
+  new-chat screen, another chat, and any window or menu that opens over the pane (What's
+  new, search, menus). Back in the chat, it shows again in the same place, with its page
+  still loaded (nothing reloads, nothing is lost).
+- **How:** whenever anything on Coder's page changes, it looks again at whether the pane is
+  what you see, and tells the app to show or hide it. Same on Mac and Windows.
+- **Desktop app:** no new build needed; the fix is in the page, which updates on deploy.
+- **Pictures:** before, `docs/screens/pane-hide-1217-before-settings.png`; after,
+  `docs/screens/pane-hide-1217-after-settings.png`; the chat with the pane,
+  `docs/screens/pane-hide-1217-chat-with-pane.png`.
+- **Tests:** `coder/test/pane-hide-1217.test.mjs`.
+
 ## 2026-12-17: Hiding password and card fields in Browser pictures
 
 - **What changed:** every picture Coder takes of the Browser pane (its screenshots, zoom and
