@@ -3,7 +3,8 @@
 // shapes: tool "browser", chrome "navigate" / "get_page_text"). The steps line rule (owner 2026-12-12): a steps line holds
 // the steps that run back to back; Coder's words close it and later steps start a new one below them, each live with its own
 // timer while it runs and its own grey summary after; the browser's summary is "Used the browser 2 times" with Watch; the
-// Browser pane does not open by itself; no second Changes card under the answer. LIVE_SHOT=<dir> saves pictures.
+// Browser pane opens by itself when Coder starts using the browser (2026-12-16), not when closed by you in that turn; no
+// second Changes card under the answer. LIVE_SHOT=<dir> saves pictures.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -139,7 +140,7 @@ test("LS1 a real-shaped local turn: words, steps line 1, words, steps line 2 (li
   } finally { await browser.close(); }
 });
 
-test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows \"Opened <url>\" with Watch and \"Read the page text\"; the pane never opens by itself; Watch opens it on that page", skip, async () => {
+test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows \"Opened <url>\" with Watch and \"Read the page text\"; the pane opens by itself while Coder works, keeps the message box's focus, and stays closed once you close it in that turn; Watch opens it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -147,15 +148,30 @@ test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows
     await sendText(p, "Open https://example.com in your browser tool and tell me the heading.");
     await p.locator(".cd-sf-live:not(.cd-thinkline)").waitFor({ timeout: 15000 });
     assert.match(await txt(p.locator(".cd-sf-live:not(.cd-thinkline)")), /^Opening https:\/\/example\.com \d+s ›/);
+    const paneShown = () => p.evaluate(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden && b.getClientRects().length > 0; });
+    assert.equal(await paneShown(), false);
+    // The desktop app says Coder's browser is in use: the pane opens at once, while the step still runs, beside the chat.
+    await p.focus("#cdIn");
+    await p.evaluate(() => window.__onBrowser && window.__onBrowser({ folder: "/Users/ana/work/calc", url: "https://example.com/", title: "Example Domain", open: true }));
+    await p.waitForFunction(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden && b.getClientRects().length > 0; }, null, { timeout: 3000 });
+    assert.equal(await p.locator(".cd-sf-live:not(.cd-thinkline)").count(), 1, "open while Coder works, not when it ends");
+    assert.equal(await p.inputValue("#cdBrwUrl"), "https://example.com/");
+    assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.id), "cdIn", "the message box keeps its focus");
+    await shot(p, "live-3a-pane-opened.png");
+    // You close it: Coder's next step in this turn leaves it closed.
+    await p.click("#cdBrwClose");
+    assert.equal(await paneShown(), false);
     await p.evaluate(() => window.__next());
     await p.waitForFunction(() => /^Reading the page text/.test((document.querySelector(".cd-sf-live:not(.cd-thinkline)") || {}).textContent || ""), null, { timeout: 15000 });
     assert.equal(await p.locator(".cd-sf-live:not(.cd-thinkline)").count(), 1);
-    // The desktop app says Coder's browser opened a page: the pane keeps it but does not open.
     await p.evaluate(() => window.__onBrowser && window.__onBrowser({ folder: "/Users/ana/work/calc", url: "https://example.com/", title: "Example Domain", open: true }));
+    // (Another folder's chat using its browser never opens this chat's pane.)
+    await p.evaluate(() => window.__onBrowser && window.__onBrowser({ folder: "/Users/ana/work/other", url: "https://other.test/", title: "Other", open: true }));
+    await p.waitForTimeout(200);
+    assert.equal(await paneShown(), false, "closed by you in this turn: stays closed");
     await p.evaluate(() => window.__next());
     await p.locator(".cd-ai", { hasText: "Example Domain" }).waitFor({ timeout: 15000 });
     await p.waitForFunction(() => !document.querySelector(".cd-sf-live:not(.cd-thinkline)"), null, { timeout: 15000 });
-    assert.equal(await p.evaluate(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden && b.getClientRects().length > 0; }), false, "the Browser pane did not open by itself");
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Used the browser 2 times ›"]);
     await p.locator(".cd-sf-sum").click();
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-rh").all()).map(txt)), ["Opened https://example.com", "Read the page text ›"]);
@@ -164,15 +180,22 @@ test("LS2 a browser turn: one live line, then \"Used the browser 2 times\"; rows
     assert.equal(await p.locator(".cd-thread #cdLpr").count(), 0);
     await p.locator(".cd-sf-watch").click();
     await p.waitForFunction(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden; }, null, { timeout: 5000 });
+    // A new turn: Coder using the browser opens it again (closed first, by you, in the last turn).
+    await p.click("#cdBrwClose");
+    await sendText(p, "Open https://example.com in your browser tool again.");
+    await p.locator(".cd-msg-u, .cd-user, .cd-log *", { hasText: "in your browser tool again." }).first().waitFor({ timeout: 15000 });
+    await p.evaluate(() => window.__onBrowser && window.__onBrowser({ folder: "/Users/ana/work/calc", url: "https://example.com/", title: "Example Domain", open: true }));
+    await p.waitForFunction(() => { const b = document.getElementById("cdBrowser"); return !!b && !b.hidden && b.getClientRects().length > 0; }, null, { timeout: 3000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("LS3 the source: steps go into the open steps line, Coder's words close it; no auto-open; Coder's browser steps name their tool; no Claude", () => {
+test("LS3 the source: steps go into the open steps line, Coder's words close it; the pane opens by itself unless closed by you in this turn; Coder's browser steps name their tool; no Claude", () => {
   const js = readFileSync(join(PUB, "coder.js"), "utf8");
   assert.match(js, /if \(!GLOOPY\) return turnAdd\(\[e, i\]\);/);
   assert.match(js, /if \(!GLOOPY && \(e\.type === 'user' \|\| e\.type === 'text' \|\| e\.type === 'done'\)\) closeTurn\(\);/);
-  assert.doesNotMatch(js, /if \(m\.open && !S\.desk\.br\.open\) deskBrowser\(true\)/);
+  assert.match(js, /if \(m\.open && !S\.desk\.br\.open && S\.desk\.br\.shut !== brTurnKey\(\) && S\.root && S\.root\.isConnected\) \{/);
+  assert.match(js, /if \(was && !B\.open\) B\.shut = brTurnKey\(\);/);
   assert.match(readFileSync(new URL("../container/coder-chrome.mjs", import.meta.url), "utf8"), /tool: "browser", chrome: name,/);
   assert.ok(!/Claude|Anthropic/.test(js));
 });

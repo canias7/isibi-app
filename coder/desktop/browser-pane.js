@@ -83,32 +83,60 @@ const KEYS = { Enter: "Enter", Escape: "Escape", Tab: "Tab", Backspace: "Backspa
 const NOT_HERE = "that is not available in the Browser pane: use the other browser tools";
 const LANE_NOTE = "the Browser pane has one tab: leave tabId out";
 
+// PARKED, NOT HIDDEN (2026-12-16, from a live test: Coder used the browser five times, its screenshot came back blank and the
+// pane opened on a white page). A web view that has never been on screen has no picture at all: Chromium gives it no surface,
+// so capturePage fails ("Current display surface not available for capture"), its page is laid out at 0 by 0 (the outline
+// finds nothing visible), and its timers and animation frames wait. Hiding it with setVisible(false), or moving it wholly
+// outside the window, does the same. So every folder's view is in the window from the start, at the pane's last size (or a
+// side-pane size of the window), and while the pane is closed it is parked: still shown, all but its last pixel outside the
+// window's top left corner (under the title bar's rounded corner), so its page keeps painting and Coder's screenshots work.
+// (That one pixel is the page's bottom right one; the corner stays in the window whatever its size.)
+const PARK_MIN = { width: 480, height: 400 };
+function parkBounds(size) {
+  return { x: 1 - size.width, y: 1 - size.height, width: size.width, height: size.height };
+}
+function sideSize(content) {
+  const [cw, ch] = content;
+  return { width: Math.max(PARK_MIN.width, Math.round(cw * 0.45)), height: Math.max(PARK_MIN.height, ch - 60) };
+}
+
 function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
-  const views = new Map(); // folder → { view, wc, console: [], network: [] }
-  let shown = "", bounds = null;
+  const views = new Map(); // folder → { view, wc, console: [], network: [], win }
+  let shown = "", bounds = null, size = null; // size: the pane's last width and height, kept while it is closed
+  const contentOf = (w) => { try { const c = w.getContentSize(); if (Array.isArray(c) && c[0] > 0 && c[1] > 0) return c; } catch { /* a test's window */ } return [1280, 800]; };
   function viewOf(folder, make = true) {
     let v = views.get(folder);
     if (v || !make) return v || null;
-    const view = new View({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition } });
+    // (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
+    const view = new View({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition, backgroundThrottling: false } });
     const wc = view.webContents;
     v = { view, wc, console: [], network: [] };
     views.set(folder, v);
     wc.setWindowOpenHandler(({ url }) => { wc.loadURL(url); return { action: "deny" }; });
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); v.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (v.console.length > 500) v.console.shift(); });
     wc.on("did-navigate", (_e, url) => send("desk:browser", { folder, url, title: wc.getTitle() }));
+    // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
+    wc.on("did-navigate-in-page", (_e, url, main) => { if (main !== false) send("desk:browser", { folder, url, title: wc.getTitle() }); });
     wc.on("page-title-updated", () => send("desk:browser", { folder, url: wc.getURL(), title: wc.getTitle() }));
     try {
       const ses = wc.session;
       ses.webRequest.onCompleted({ urls: ["<all_urls>"] }, (d) => { if (d.webContentsId !== wc.id) return; v.network.push({ method: d.method, url: String(d.url).slice(0, 500), status: d.statusCode, type: d.resourceType || "", ms: null }); if (v.network.length > 500) v.network.shift(); });
       ses.webRequest.onErrorOccurred({ urls: ["<all_urls>"] }, (d) => { if (d.webContentsId !== wc.id) return; v.network.push({ method: d.method, url: String(d.url).slice(0, 500), status: null, failed: d.error, type: d.resourceType || "" }); });
     } catch { /* no session events in a test */ }
+    place(); // (in the window at once, parked: see PARKED, NOT HIDDEN)
     return v;
   }
+  /** Each folder's view in the window: the shown one where the page draws the pane, the others parked at the pane's size. */
   function place() {
     const w = win();
+    if (!w) return;
+    const park = parkBounds(size || sideSize(contentOf(w)));
     for (const [f, v] of views) {
-      const on = f === shown && bounds && w;
-      try { if (on) { if (!v.attached) { w.contentView.addChildView(v.view); v.attached = true; } v.view.setBounds(bounds); v.view.setVisible(true); } else if (v.attached) v.view.setVisible(false); } catch { /* window gone */ }
+      try {
+        if (v.win !== w) { w.contentView.addChildView(v.view); v.win = w; }
+        v.view.setBounds(f === shown && bounds && bounds.width > 0 && bounds.height > 0 ? bounds : park);
+        v.view.setVisible(true);
+      } catch { /* window gone */ }
     }
   }
 
@@ -117,9 +145,12 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (!folder) { shown = ""; bounds = null; place(); return { ok: true }; }
     const n = (v) => Math.max(0, Math.round(Number(v) || 0));
     shown = String(folder); bounds = { x: n(x), y: n(y), width: n(width), height: n(height) };
+    if (bounds.width > 0 && bounds.height > 0) size = { width: bounds.width, height: bounds.height };
     viewOf(shown);
     place();
     const v = views.get(shown);
+    // (Shown again: its page is drawn afresh, never a stale or white picture.)
+    try { if (typeof v.wc.invalidate === "function") v.wc.invalidate(); } catch { /* gone */ }
     return { ok: true, url: v.wc.getURL(), title: v.wc.getTitle() };
   }
   async function load(folder, url) {
@@ -158,8 +189,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     await settle(v.wc);
     const outline = await v.wc.executeJavaScript(OUTLINE_JS).catch((e) => "(the page could not be read: " + String(e.message || e) + ")");
     let shot = "";
-    try { shot = (await v.wc.capturePage()).toJPEG(70).toString("base64"); } catch { shot = ""; }
-    return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + "\n\n" + outline, shot };
+    try { const img = await v.wc.capturePage(); shot = img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toJPEG(70).toString("base64") : ""; } catch { shot = ""; }
+    // (No picture, said plainly, never a blank one: for example while the app's window is minimized. The outline still holds the page.)
+    const none = shot ? "" : "\n\n(No screenshot this time: the Browser pane could not take a picture of the page, for example while the app's window is minimized. The outline above is current.)";
+    return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + "\n\n" + outline + none, shot };
   }
   async function point(v, ref) { const p = await v.wc.executeJavaScript(POINT_JS(ref)); if (!p || p.missing) throw new Error("there is no element " + ref + " on the page now: read_page again"); return p; }
   const mouse = async (wc, x, y, button = "left", clicks = 1, modifiers = []) => {
@@ -306,7 +339,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     throw new Error("not a browser step");
   }
   function closeAll() { for (const v of views.values()) { try { v.wc.close(); } catch { /* gone */ } } views.clear(); }
-  return { setBounds, load, nav, pick, pickCancel, clearData, hub, forAgent, closeAll, shown: () => shown };
+  return { setBounds, load, nav, pick, pickCancel, clearData, hub, forAgent, closeAll, place, shown: () => shown };
 }
 
-module.exports = { makePane, OUTLINE_JS, PICK_JS, NOT_HERE, LANE_NOTE };
+module.exports = { makePane, parkBounds, sideSize, OUTLINE_JS, PICK_JS, NOT_HERE, LANE_NOTE };
