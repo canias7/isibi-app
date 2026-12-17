@@ -6782,3 +6782,8 @@ One more pass over scheduling, behind the scenes only, so the Schedule page can 
 - Only when you want the apps in the stores (added 2026-11-07): an Apple Developer account ($99 a year) and a Google Play Console account ($25 once).
 
 - **To go over later (your word, 2026-11-15: "this is something we are gonna go over later on, note it"): permission rules.** In Coder they're kept on our server, one list per repository, opened from the gear menu (or /permissions for the mode). In Claude Code they live in settings files (yours, and the project's .claude/settings.json). We'll decide together how ours should work.
+
+- **To decide (added 2026-12-17, "note that stuff"):**
+  1. **Write after a partial read.** Claude Code lets write replace a file once any later read of another part ran, even if most lines were never seen (tried in Claude Code). A stricter fix is ready on branch helper-partialwrite-1217: write waits until every line was seen. Keep it, or match Claude Code?
+  2. **Bot checks in the browser.** In a live test, DuckDuckGo showed "select all squares containing a duck"; Coder ran a script on the page and got past it without solving it. Claude Code's browser stops and asks you to solve it. Match that?
+  3. **Brain icon for Memory.** Ready on branch helper-brain-1216 (screenshots docs/screens/brain-1216-*.png). Put it live?
