@@ -170,6 +170,18 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     get: () => ipcRenderer.invoke("awake:get"),
     set: (on) => ipcRenderer.invoke("awake:set", on === true),
   },
+  // VOICE MODE (2026-12-17; voice.js): its settings for Settings, General (on/off, the key, Always connected), and the page's
+  // side of the voice's tools: the app asks (onCmd) and the page answers (reply); the page tells the chats' states (event).
+  voice: {
+    settings: () => ipcRenderer.invoke("voice:settings"),
+    save: (o) => ipcRenderer.invoke("voice:setSettings", JSON.parse(JSON.stringify(o || {}))),
+    askAccess: () => ipcRenderer.invoke("voice:askAccess"),
+    toggle: () => ipcRenderer.invoke("voice:toggle"),
+    show: () => ipcRenderer.invoke("voice:showWin"),
+    reply: (id, value) => ipcRenderer.invoke("voice:reply", { id: String(id || ""), value: JSON.parse(JSON.stringify(value === undefined ? null : value)) }),
+    event: (o) => ipcRenderer.invoke("voice:event", JSON.parse(JSON.stringify(o || {}))),
+    onCmd: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, c) => fn(JSON.parse(JSON.stringify(c))); ipcRenderer.on("voice:cmd", h); return () => ipcRenderer.removeListener("voice:cmd", h); },
+  },
   scheduled: {
     list: () => ipcRenderer.invoke("sched:list"),
     create: (o) => ipcRenderer.invoke("sched:create", JSON.parse(JSON.stringify(o || {}))),

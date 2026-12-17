@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src wss://api.x.ai; media-src blob: data:; img-src data:">
+<title>Go Farther voice</title>
+<style>
+/* VOICE MODE'S OVERLAY (owner-approved look, 2026-12-17: docs/screens/voice-mode-bar-1217.png): no bar or box, only a black
+   sound wave above the Dock with a thin light edge, the screen going dark from the bottom up and fading out about halfway,
+   and the controls in a row level with the wave. */
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+.dark{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to top,rgba(0,0,0,.95) 0,rgba(0,0,0,.75) 10%,rgba(0,0,0,.4) 24%,rgba(0,0,0,.12) 38%,rgba(0,0,0,0) 50%)}
+body.on .dark{opacity:1}
+/* THE TRANSCRIPT (owner-approved, 2026-12-17, mockup "F, the white one"): no box; the darkness rises much higher, the talk
+   floats on it above the wave (the AI's lines on the left with the voice's name, the person's on the right with "You"), older
+   lines fading toward the top; the wave turns white. */
+.dark2{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to top,rgba(0,0,0,.97) 0,rgba(0,0,0,.92) 25%,rgba(0,0,0,.75) 45%,rgba(0,0,0,.35) 60%,rgba(0,0,0,0) 72%)}
+body.on.tr .dark2{opacity:1}
+body.on.tr .dark{opacity:0}
+.tx{position:fixed;left:50%;bottom:196px;transform:translateX(-50%);width:600px;max-height:44vh;overflow-y:auto;display:none;flex-direction:column;gap:14px;scrollbar-width:none;-webkit-mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%);mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%)}
+.tx::-webkit-scrollbar{display:none}
+body.on.tr .tx{display:flex}
+.tx .ln{max-width:78%;color:#fff;font:400 16px/1.4 inherit;text-shadow:0 1px 3px #000,0 0 14px #000}
+.tx .ln small{display:block;color:rgba(255,255,255,.45);font-size:11px;margin-bottom:4px}
+.tx .ln.me{align-self:flex-end;text-align:right}
+.tx .none{color:rgba(255,255,255,.5);font:400 14px inherit;text-align:center;text-shadow:0 1px 3px #000}
+body.tr .wave{z-index:2}
+body.tr .wave i{background:#e9e9e9;box-shadow:0 0 6px rgba(255,255,255,.5),0 0 16px rgba(255,255,255,.25)}
+.pill.is-white{background:rgba(255,255,255,.9);color:#111;border-color:rgba(255,255,255,.9)}
+.pill.is-white:hover{background:#fff}
+.stage{position:fixed;left:0;right:0;bottom:96px;height:90px;opacity:0;transform:translateY(16px);transition:opacity .35s ease,transform .35s ease}
+body.on .stage{opacity:1;transform:none}
+.wave{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;height:80px}
+.wave i{display:block;width:3px;border-radius:2px;background:#0a0a0a;box-shadow:0 0 3px rgba(255,255,255,.9),0 0 12px rgba(255,255,255,.45);transition:height .08s linear}
+.side{position:absolute;top:50%;transform:translateY(-50%);display:flex;gap:8px;align-items:center}
+.side.l{right:calc(50% + 252px)}.side.r{left:calc(50% + 252px)}
+.pill{display:flex;align-items:center;gap:6px;height:34px;box-sizing:border-box;padding:0 13px;border-radius:999px;background:rgba(10,10,10,.72);color:#f2f2f2;font:500 14px/1 inherit;border:1px solid rgba(255,255,255,.14);box-shadow:0 0 14px rgba(0,0,0,.6);white-space:nowrap;cursor:pointer;outline:none}
+.pill:hover,.pill:focus-visible{background:rgba(30,30,30,.85)}
+.pill .ch{opacity:.6;font-size:10px}
+.pill.icon{width:34px;padding:0;justify-content:center}
+.pill.icon svg{width:16px;height:16px}
+.pill.off{background:rgba(120,20,20,.85);border-color:rgba(255,120,120,.35)}
+.pop{position:absolute;bottom:calc(100% + 10px);background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;color:#eee;font:500 14px/1.2 inherit;min-width:150px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.pop .hd{color:rgba(255,255,255,.45);font-size:12px;padding:5px 10px}
+.pop .it{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:7px 10px;border-radius:8px;cursor:pointer}
+.pop .it:hover{background:rgba(255,255,255,.08)}.pop .it.is-on{background:rgba(255,255,255,.14)}
+.pop.voices{max-height:340px;overflow-y:auto;min-width:170px}
+.pop.voices::-webkit-scrollbar{width:6px}.pop.voices::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:3px}
+.play{border:0;background:transparent;color:rgba(255,255,255,.55);font-size:11px;cursor:pointer;padding:2px 4px;border-radius:6px}
+.play:hover{color:#fff;background:rgba(255,255,255,.1)}
+.slider{width:220px;padding:12px 14px}
+.slider .row{display:flex;justify-content:space-between;color:rgba(255,255,255,.5);font-size:11px;margin-top:8px}
+.slider input{width:100%;margin-top:10px;accent-color:#f2f2f2}
+.cards{position:absolute;left:50%;bottom:calc(100% + 14px);transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;align-items:center}
+.card{width:440px;box-sizing:border-box;background:rgba(14,14,14,.9);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;color:#f2f2f2;font:400 13px/1.4 inherit;box-shadow:0 8px 30px rgba(0,0,0,.55)}
+.card b{font-weight:600}.card .from{color:rgba(255,255,255,.5);font-size:12px;margin-bottom:4px}
+.card .what{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:rgba(255,255,255,.06);border-radius:8px;padding:6px 8px;margin:6px 0 10px;max-height:70px;overflow:hidden;word-break:break-all}
+.card .btns{display:flex;gap:8px;justify-content:flex-end}
+.card button{height:28px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#f2f2f2;font:500 12px inherit;cursor:pointer}
+.card button.yes{background:#f2f2f2;color:#0a0a0a;border-color:#f2f2f2}
+.card .say{color:rgba(255,255,255,.45);font-size:11px;margin-right:auto;align-self:center}
+.note{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);color:rgba(255,255,255,.55);font:500 12px inherit;white-space:nowrap}
+</style></head>
+<body>
+<div class="dark"></div>
+<div class="dark2"></div>
+<div class="tx" id="tx" data-hit role="log" aria-label="Transcript" aria-live="polite"></div>
+<div class="stage" id="stage">
+  <div class="cards" id="cards" data-hit></div>
+  <div class="side l" id="left" data-hit></div>
+  <div class="wave" id="wave" aria-hidden="true"></div>
+  <div class="side r" id="right" data-hit></div>
+  <div class="note" id="note" role="status"></div>
+</div>
+<script src="voice-logic.js"></script>
+<script src="voice-overlay.js"></script>
+</body></html>

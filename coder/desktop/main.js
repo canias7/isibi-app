@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, globalShortcut, systemPreferences } = require("electron");
 const { windowBounds } = require("./window-state");
 const os = require("node:os");
 const fs = require("node:fs");
@@ -29,6 +29,10 @@ const { bundledRipgrep } = require("./ripgrep");
 const { bundledTools } = require("./tool-path");
 const { makeRemote, hideOnClose, loginItem, startedHidden } = require("./remote");
 const { makeLauncherSetup } = require("./launcher-setup");
+const V = require("./voice");
+const VT = require("./voice-tools");
+const VB = require("./voice-board");
+const { makeVoiceKey, comboLabel } = require("./voice-key");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -54,7 +58,8 @@ function createWindow() {
   // KEEP RUNNING WHEN WINDOW IS CLOSED (Remote Control, 2026-12-10): with the setting on and a chat connected, closing hides
   // the app to the tray (Windows) or the menu bar (Mac); only Quit stops it. Otherwise closing works as before.
   win.on("close", (e) => {
-    if (hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting })) { e.preventDefault(); win.hide(); runHidden = true; trayUpdate(); return; }
+    // (And with voice mode on: its key works only while the app runs, so closing hides it to the tray or menu bar. 2026-12-17.)
+    if (hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting }) || (!quitting && voiceKeeps())) { e.preventDefault(); win.hide(); runHidden = true; trayUpdate(); return; }
   });
   win.on("close", () => { try { fs.writeFileSync(stateFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() })); } catch { /* not saved */ } });
   win.on("closed", () => { win = null; });
@@ -170,10 +175,13 @@ const rc = () => remoteCtl || (remoteCtl = makeRemote({ server: HOME.replace(/\/
 function showWin() { runHidden = false; if (!win) createWindow(); else { win.show(); win.focus(); } trayUpdate(); }
 function trayUpdate() {
   const n = remoteCtl ? remoteCtl.connectedCount() : 0;
-  if (!n || !rc().settings().keepRunning) { if (tray) { tray.destroy(); tray = null; } return; }
+  const rcOn = !!n && rc().settings().keepRunning;
+  // (VOICE MODE, 2026-12-17: its key needs the app running, so the tray or menu bar icon stays while it is on.)
+  const vOn = voiceKeeps();
+  if (!rcOn && !vOn) { if (tray) { tray.destroy(); tray = null; } return; }
   if (!tray) { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "build", "icon.png")).resize({ width: 16, height: 16 })); tray.on("click", showWin); }
-  tray.setToolTip("Go Farther · Remote Control is on (" + n + (n === 1 ? " chat" : " chats") + ")");
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: "Remote Control is on", enabled: false }, { label: "Open Go Farther", click: showWin }, { type: "separator" }, ...quitItems()]));
+  tray.setToolTip(rcOn ? "Go Farther · Remote Control is on (" + n + (n === 1 ? " chat" : " chats") + ")" : "Go Farther · Voice mode is on (" + voiceKeyLabel() + ")");
+  tray.setContextMenu(Menu.buildFromTemplate([...(rcOn ? [{ label: "Remote Control is on", enabled: false }] : []), ...(vOn ? [{ label: "Voice mode (" + voiceKeyLabel() + ")", click: () => voiceToggle() }] : []), { label: "Open Go Farther", click: showWin }, { type: "separator" }, ...quitItems()]));
 }
 // LET MY PHONE OPEN THE APP (2026-12-10; launcher-setup.js, launcher/launcher.js): the open-the-app helper, off by default.
 let launcherCtl = null;
@@ -411,7 +419,7 @@ app.whenReady().then(() => {
   awake();
   // (The computer woke: each task's missed runs are looked for, scheduled.js.)
   powerMonitor.on("resume", () => { if (sched) sched.woke(); });
-  app.on("activate", () => { if (!win) createWindow(); });
+  app.on("activate", () => { if (!win) createWindow(); else if (runHidden && !win.isVisible()) showWin(); });
 });
 // THE SIGN-IN COMES BACK (2026-12-11): gofarther://signin?id=… from the computer's browser. Only that exact form is read; the
 // page then takes the sign-in with the secret it kept (coder-oauth.mjs), so a link from anywhere else signs nobody in.
@@ -434,3 +442,143 @@ app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(
 app.on("web-contents-created", (_e, wc) => {
   wc.on("will-attach-webview", (e) => e.preventDefault());
 });
+
+// ── VOICE MODE FROM ANYWHERE ON THE COMPUTER (owner, 2026-12-17; voice.js, voice-key.js, voice-tools.js, voice-board.js) ──
+// The voice key opens a black sound wave above the Dock; the person talks; the voice hands work to the local chats (through
+// the page, which holds them), watches them and reports out loud. The bubble stays up until the person closes it.
+let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, voiceOpenedAt = 0, voiceNote = "", voicePick = null, voiceCards = [], voiceKeyCtl = null, voiceKeyNow = { using: "", why: "" }, voiceOpenChat = "", voiceReportTimer = null;
+const voiceSet = () => voiceStore || (voiceStore = V.makeSettings(path.join(app.getPath("userData"), "voice.json")));
+const voiceTx = () => voiceTxStore || (voiceTxStore = V.makeTranscriptStore(path.join(app.getPath("userData"), "voice-transcript.json")));
+let voicePastStore = null;
+const voicePast = () => voicePastStore || (voicePastStore = V.makePastTalks(path.join(app.getPath("userData"), "voice-past.json")));
+const voiceReports = V.makeReports();
+const voicePage = V.makePageBridge({ post: (m) => { if (!win || win.isDestroyed() || !isAppRoute(win.webContents.getURL())) return false; win.webContents.send("voice:cmd", m); return true; } });
+const trustedFolders = () => { try { return fold().recent().filter((x) => x.trusted).map((x) => x.path); } catch { return []; } };
+const lastFolder = () => trustedFolders()[0] || "";
+/** The page's tools, with what the voice started or worked with tracked for its reports, and the list in the board's order. */
+async function voicePageTool(op, a) {
+  const r = await voicePage.ask(op, a);
+  if (op === "start" && r && r.chat) voiceReports.track(r.chat);
+  if (a && a.chat && op !== "list") voiceReports.track(a.chat);
+  if (op === "read" && a && a.chat) voiceReports.seen(a.chat);
+  if (op === "list" && r && Array.isArray(r.chats)) {
+    const unseen = new Map(voiceReports.board().map((x) => [x.chat, x.unseen]));
+    const f = String((a && a.filter) || "all");
+    const rows = VB.statusBoard(r.chats.map((c) => ({ ...c, unseen: unseen.get(c.chat) === true, open: c.chat === r.open })), { withDone: true });
+    const keep = f === "running" ? rows.filter((x) => x.group === "working") : f === "waiting" ? rows.filter((x) => x.group === "needs") : f === "failed" ? rows.filter((x) => x.failed) : f === "done" ? rows.filter((x) => x.group === "done" || x.group === "fresh") : rows;
+    return { chats: keep, open: r.open || "" };
+  }
+  return r;
+}
+const voiceTools = VT.makeVoiceTools({
+  page: voicePageTool,
+  looks: VT.makeLooks({ trusted: trustedFolders, lastFolder }),
+  memory: VT.makeMemoryTools({ memo: { list: (f) => memo().list(f), save: (f, n, t) => memo().save(f, n, t) }, trusted: trustedFolders, lastFolder }),
+  match: async (q) => { const r = await voicePage.ask("list", {}); if (r && r.open) voiceOpenChat = r.open; return VB.matchChat((r && r.chats) || voiceReports.board(), q, (r && r.open) || voiceOpenChat); },
+});
+/** What the voice is told on each connection: the status board, Coder's memory notes, past talks, the talk so far kept short. */
+function voiceContext(history) {
+  const board = VB.boardText(voiceReports.board().map((c) => ({ ...c, open: c.chat === voiceOpenChat })));
+  const mem = VT.memoryText(memo(), lastFolder());
+  const past = VB.pastText(voicePast().get());
+  const talk = VB.compactHistory(history);
+  return ["Status board of the chats (needs you first):\n" + board, mem, past ? "Earlier voice talks (newest first):\n" + past : "", talk.summary, talk.recent ? "The talk so far (latest last):\n" + talk.recent : ""].filter(Boolean).join("\n\n");
+}
+const voiceKeeps = () => !quitting && voiceSet().get().enabled && !!voiceKeyNow.using;
+function voiceKeyLabel() { const u = voiceKeyNow.using; return u === "doubleShift" ? "Double Shift" : u === "custom" ? voiceSet().get().custom : comboLabel(); }
+const voiceKey = () => voiceKeyCtl || (voiceKeyCtl = makeVoiceKey({
+  loadHook: () => require("uiohook-napi"),
+  globalShortcut,
+  trusted: () => { try { return systemPreferences.isTrustedAccessibilityClient(false); } catch { return false; } },
+  onToggle: () => voiceToggle(),
+  onEscape: () => { if (voiceOpen) voiceClose(); },
+  // (Told once: Double Shift couldn't start, so the fallback key is used.)
+  onFallback: (why) => {
+    voiceNote = why + " Using " + comboLabel() + " for now; Settings, General can turn Double Shift on.";
+    if (voiceSet().get().toldFallback) return;
+    voiceSet().set({ toldFallback: true });
+    try { new Notification({ title: "Voice mode", body: "Double Shift needs one more permission. Until then, press " + comboLabel() + " to talk. Settings, General has the switch." }).show(); } catch { /* no notifications */ }
+  },
+}));
+function voiceApplyKey() { const s = voiceSet().get(); try { voiceKeyNow = voiceKey().apply({ enabled: s.enabled, choice: s.key, custom: s.custom }); } catch (e) { voiceKeyNow = { using: "", why: String((e && e.message) || e) }; } trayUpdate(); return voiceKeyNow; }
+function voiceWindow() {
+  if (voiceWin && !voiceWin.isDestroyed()) return voiceWin;
+  voiceWin = new BrowserWindow(V.overlayOptions(V.overlayBounds(screen), path.join(__dirname, "voice-preload.js")));
+  try { voiceWin.setAlwaysOnTop(true, "screen-saver"); voiceWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not on this system */ }
+  voiceWin.setIgnoreMouseEvents(true, { forward: true });
+  // (Its own session: the microphone for this window only, nothing else; it loads only its own file.)
+  const wc = voiceWin.webContents;
+  wc.session.setPermissionRequestHandler((w, permission, done) => done(permission === "media" && w === wc));
+  wc.session.setPermissionCheckHandler((w, permission) => permission === "media" && w === wc);
+  wc.on("will-navigate", (e) => e.preventDefault());
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  voiceWin.loadFile(path.join(__dirname, "voice.html"));
+  voiceWin.on("closed", () => { voiceWin = null; voiceOpen = false; });
+  return voiceWin;
+}
+function voiceShow() {
+  const w = voiceWindow();
+  voiceOpen = true; voiceOpenedAt = Date.now();
+  try { w.setBounds(V.overlayBounds(screen)); } catch { /* same screen */ }
+  w.setIgnoreMouseEvents(true, { forward: true });
+  const go = () => { if (!voiceOpen) return; w.showInactive(); w.webContents.send("voice:opened", {}); };
+  if (w.webContents.isLoading()) w.webContents.once("did-finish-load", go); else go();
+  voiceKey().escape(true);
+}
+function voiceClose() {
+  if (!voiceWin || !voiceOpen) return;
+  voiceOpen = false; voiceKey().escape(false);
+  voiceWin.webContents.send("voice:closing", {});
+  voiceWin.setIgnoreMouseEvents(true, { forward: true });
+  // (THE TALK'S SHORT SUMMARY, kept for later talks, once the overlay saved its last lines.)
+  const since = voiceOpenedAt;
+  setTimeout(() => { voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); if (voiceWin && !voiceOpen) voiceWin.hide(); }, 600);
+}
+function voiceToggle() { if (voiceOpen) voiceClose(); else voiceShow(); }
+const fromVoice = (e) => !!voiceWin && !voiceWin.isDestroyed() && e.sender === voiceWin.webContents;
+const voiceOnly = (f) => (e, arg) => { if (!fromVoice(e)) throw new Error("not allowed"); return f(arg || {}); };
+const toVoice = (ch, v) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send(ch, v); };
+/** The waiting news, in one sentence (voice-board.js bundleReports). */
+function voiceBundle() { const xs = voiceReports.take(); return xs.length ? [{ kind: xs.some((x) => x.kind === "needs") ? "needs" : xs.some((x) => x.kind === "failed") ? "failed" : "finished", text: VB.bundleReports(xs), chats: xs.map((x) => x.chat) }] : []; }
+// (The overlay's asks.)
+ipcMain.handle("voice:state", voiceOnly(() => ({ settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...VT.XAI_TOOLS], pick: voicePick, cards: voiceCards, note: voiceNote })));
+ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
+ipcMain.handle("voice:token", voiceOnly(async (o) => {
+  const t = await voicePage.ask("session", { model: voiceSet().get().voiceModel });
+  if (!t || !t.token) return t || { error: "Open Go Farther and sign in to use voice mode." };
+  return { ...t, context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get()) };
+}));
+ipcMain.handle("voice:tool", voiceOnly((o) => voiceTools.run(String(o.name || ""), String(o.args || "{}"))));
+ipcMain.handle("voice:tts", voiceOnly((o) => voicePage.ask("tts", { text: String(o.text || "").slice(0, 600), voice: voiceSet().get().voice, speed: voiceSet().get().speed })));
+ipcMain.handle("voice:sample", voiceOnly((o) => voicePage.ask("sample", { voice: String(o.voice || "") })));
+ipcMain.handle("voice:setPick", voiceOnly((o) => voicePage.ask("setPick", o)));
+ipcMain.handle("voice:answerCard", voiceOnly((o) => { voiceCards = voiceCards.filter((c) => c.pid !== o.pid); return voicePage.ask("answer", { chat: String(o.chat || ""), pid: String(o.pid || ""), choice: String(o.choice || "") }); }));
+ipcMain.handle("voice:reports", voiceOnly(() => voiceBundle()));
+ipcMain.handle("voice:history", voiceOnly(() => voiceTx().get()));
+ipcMain.handle("voice:saveHistory", (e, h) => { if (!fromVoice(e)) throw new Error("not allowed"); return voiceTx().save(h); });
+ipcMain.on("voice:interactive", (e, yes) => { if (fromVoice(e)) voiceWin.setIgnoreMouseEvents(!yes, { forward: true }); });
+ipcMain.on("voice:close", (e) => { if (fromVoice(e)) voiceClose(); });
+// (The page's side: its Settings, its answers, and the chats' states.)
+const voiceAccess = () => process.platform !== "darwin" || (() => { try { return systemPreferences.isTrustedAccessibilityClient(false); } catch { return false; } })();
+const voiceView = () => ({ ...voiceSet().get(), using: voiceKeyNow.using, why: voiceKeyNow.why || "", platform: process.platform, comboLabel: comboLabel(), access: voiceAccess() });
+ipcMain.handle("voice:settings", allowed(() => voiceView()));
+ipcMain.handle("voice:setSettings", allowed((o) => { const r = voiceSet().set(o || {}); if (r.error) return { ...voiceView(), error: r.error }; voiceApplyKey(); toVoice("voice:settings", voiceSet().get()); if (!r.enabled) voiceClose(); return voiceView(); }));
+ipcMain.handle("voice:askAccess", allowed(() => { try { if (process.platform === "darwin") systemPreferences.isTrustedAccessibilityClient(true); } catch { /* not on this system */ } setTimeout(voiceApplyKey, 4000); return voiceView(); }));
+ipcMain.handle("voice:showWin", allowed(() => { showWin(); return true; }));
+ipcMain.handle("voice:toggle", allowed(() => { voiceToggle(); return { open: voiceOpen }; }));
+ipcMain.handle("voice:reply", allowed((o) => voicePage.reply(o && o.id, o && o.value)));
+ipcMain.handle("voice:event", allowed((o) => {
+  if (!o || typeof o !== "object") return false;
+  if (o.kind === "pick" && o.pick) { voicePick = o.pick; toVoice("voice:pick", voicePick); return true; }
+  if (o.kind === "cards" && Array.isArray(o.cards)) { voiceCards = o.cards.slice(0, 10); toVoice("voice:cards", voiceCards); return true; }
+  if (o.kind === "open") { voiceOpenChat = String(o.chat || ""); return true; }
+  if (o.kind === "chat") {
+    const line = voiceReports.note(o);
+    // (Said now when the bubble is up, several at once in one sentence; otherwise it waits for the next time it opens.)
+    if (line && voiceOpen) { clearTimeout(voiceReportTimer); voiceReportTimer = setTimeout(() => { if (voiceOpen) voiceBundle().forEach((r) => toVoice("voice:report", r)); }, 1500); }
+    return !!line;
+  }
+  return false;
+}));
+app.whenReady().then(() => { voiceApplyKey(); });
+app.on("will-quit", () => { try { if (voiceKeyCtl) voiceKeyCtl.stop(); } catch { /* gone */ } });

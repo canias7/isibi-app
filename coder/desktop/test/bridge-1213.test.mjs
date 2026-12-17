@@ -146,8 +146,9 @@ test("BR5 main.js follows these rules: the window's links, every handler, and wh
   // (Every handler the page can call is behind the check, or behind another window's own check.)
   for (const line of main.split("\n")) {
     if (!/^\s*ipcMain\.(handle|on)\(/.test(line)) continue;
-    assert.match(line, /allowed\(|plugCall\(|fromTermWin\(|fromApp\(e\)/, line.slice(0, 120));
+    assert.match(line, /allowed\(|plugCall\(|fromTermWin\(|fromApp\(e\)|voiceOnly\(|fromVoice\(e\)/, line.slice(0, 120)); // (voiceOnly, fromVoice: the voice overlay's own window, 2026-12-17: voice-1217.test.mjs)
   }
   assert.match(main, /const plugCall = \(fn\) => allowed\(/);
+  assert.match(main, /const fromVoice = \(e\) => !!voiceWin && !voiceWin\.isDestroyed\(\) && e\.sender === voiceWin\.webContents;/);
   assert.match(main, /const allowed = \(f\) => \(e, arg\) => \{ if \(!fromApp\(e\)\) throw new Error\("not allowed"\); return f\(arg\); \};/);
 });

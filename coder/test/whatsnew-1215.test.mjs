@@ -105,7 +105,7 @@ test("WNP2 the card after an update: version, title, the Fixed and New lists, bi
     assert.equal(await txt(c.locator(".cd-news-pill")), "Version " + NOTES[0].version);
     assert.equal(await txt(c.locator(".cd-news-t")), "What’s new in Coder");
     assert.match(await txt(c.locator(".cd-news-sub")), /^The app updated while it was closed\./);
-    assert.deepEqual(await c.locator(".cd-news-sec h3").allInnerTexts().then((x) => x.map((t) => t.toUpperCase())), ["FIXED", "NEW"]);
+    assert.deepEqual(await c.locator(".cd-news-sec h3").allInnerTexts().then((x) => x.map((t) => t.toUpperCase())), [...(NOTES[0].fixed.length ? ["FIXED"] : []), ...(NOTES[0].new.length ? ["NEW"] : [])], "a version with only New lines has no Fixed heading (0.1.66, 2026-12-17)");
     const items = await c.locator(".cd-news-sec li").allInnerTexts();
     assert.deepEqual(items, [...NOTES[0].fixed, ...NOTES[0].new]);
     assert.equal(await txt(c.locator(".cd-news-all")), "See all updates");

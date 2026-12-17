@@ -1,0 +1,104 @@
+// VOICE MODE'S PAID LINE, KEPT ON THIS SERVER'S SIDE (owner, 2026-12-17; coder/desktop/voice.js). The desktop app's voice
+// mode talks to xAI's Grok Voice (speech to speech, wss://api.x.ai/v1/realtime) straight from the person's computer, but the
+// xAI key never goes there: this route asks xAI for a client secret that lives a short time and is good for starting one
+// connection (POST /v1/realtime/client_secrets, "Short-lived tokens for client-side apps"), and hands only that out.
+// Also: a short spoken line for a report (POST /v1/tts), and the voice list's ▶ samples, kept in the bucket once made so each
+// voice's sample is paid for once.
+// Behind sign-in and CODER_USERS (handleCoder checks them before this). Each account has a daily cap on new connections and
+// on spoken characters, counted before any paid call. Nothing said is kept here.
+
+export const VOICE_LIVE_MODEL = "grok-voice-latest";
+export const VOICE_LIVE_MODELS = Object.freeze(["grok-voice-latest"]);
+export const VOICE_LIVE_URL = "wss://api.x.ai/v1/realtime";
+/** How long a client secret lives: long enough to open one connection, no more. */
+export const VOICE_SECRET_SECONDS = 120;
+/** Each account's new connections a day (each one starts when the person starts talking). */
+export const VOICE_SESSIONS_DAY = 400;
+/** Each account's spoken characters a day for report lines (about 25 minutes of speech). */
+export const VOICE_TTS_DAY_CHARS = 20_000;
+export const VOICE_TTS_MAX = 600;
+/** xAI's built-in voices (the owner's list, 2026-12-17), as ids. */
+export const VOICE_IDS = Object.freeze(["eve", "ara", "rex", "leo", "sal", "carina", "zagan", "helix", "orion", "luna", "iris", "altair", "zenith", "perseus", "helios", "lux", "kepler", "rigel", "cosmo", "celeste", "ursa", "sirius", "lumen", "castor", "naksh", "atlas"]);
+export const SAMPLE_TEXT = "Hi, I'm your Go Farther voice. Tell me what to work on, and I'll keep you posted.";
+/** Where a voice's sample is kept, shared by every account (it is the same words for everyone). */
+export const sampleKey = (voice) => "coder-shared/voice-samples/v1/" + voice + ".mp3";
+export const voiceLiveDayKey = (uid, now = Date.now()) => "coder/" + uid + "/voice-live/" + new Date(now).toISOString().slice(0, 10) + ".json";
+
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+function toBase64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+function fromBase64(b64) { const bin = atob(String(b64 || "")); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+
+async function readDay(bucket, key) { try { const o = await bucket.get(key); return o ? await o.json() : {}; } catch { return {}; } }
+async function count(bucket, uid, now, field, add, cap) {
+  const key = voiceLiveDayKey(uid, now);
+  const d = await readDay(bucket, key);
+  const used = Number(d[field]) || 0;
+  if (used + add > cap) return false;
+  await bucket.put(key, JSON.stringify({ ...d, [field]: used + add }), { httpMetadata: { contentType: "application/json" } }).catch(() => {});
+  return true;
+}
+async function body(request) { try { const b = await request.json(); return b && typeof b === "object" ? b : {}; } catch { return {}; } }
+
+/**
+ * POST /api/coder/voice/session { model? } → { token, expiresAt, url, model }: a client secret for one connection.
+ */
+export async function voiceSessionRoute(request, env, bucket, uid, now = Date.now(), fetchFn = fetch) {
+  if (request.method !== "POST") return json({ error: "POST to start a voice connection." }, 405);
+  const key = String((env && env.XAI_API_KEY) || "");
+  if (!key) return json({ error: "Voice mode is not set up on this server yet." }, 503);
+  const b = await body(request);
+  const model = VOICE_LIVE_MODELS.includes(b.model) ? b.model : VOICE_LIVE_MODEL;
+  if (!(await count(bucket, uid, now, "sessions", 1, VOICE_SESSIONS_DAY))) return json({ error: "Voice mode has reached today's limit. It starts again tomorrow (UTC).", limit: true }, 429);
+  let r;
+  try {
+    r = await fetchFn("https://api.x.ai/v1/realtime/client_secrets", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify({ expires_after: { seconds: VOICE_SECRET_SECONDS }, session: { model } }) });
+  } catch { return json({ error: "Voice couldn't connect. Try again." }, 502); }
+  const j = await r.json().catch(() => null);
+  const value = j && (typeof j.value === "string" ? j.value : j.client_secret && typeof j.client_secret.value === "string" ? j.client_secret.value : "");
+  // (Never xAI's own message: it is not for the person, and it never holds the key, but it is not passed on either.)
+  if (!r.ok || !value) return json({ error: "Voice couldn't connect. Try again." }, 502);
+  const exp = Number(j.expires_at || (j.client_secret && j.client_secret.expires_at)) || Math.floor(now / 1000) + VOICE_SECRET_SECONDS;
+  return json({ token: value, expiresAt: exp, url: VOICE_LIVE_URL + "?model=" + encodeURIComponent(model), model });
+}
+
+async function tts(env, fetchFn, { text, voice, speed }) {
+  const r = await fetchFn("https://api.x.ai/v1/tts", { method: "POST", headers: { authorization: "Bearer " + String(env.XAI_API_KEY), "content-type": "application/json" }, body: JSON.stringify({ text, voice_id: voice, language: "auto", output_format: { codec: "mp3" }, ...(speed && speed !== 1 ? { speed } : {}) }) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || typeof j.audio !== "string" || !j.audio) return null;
+  return { audio: j.audio, type: typeof j.content_type === "string" && /^audio\//.test(j.content_type) ? j.content_type : "audio/mpeg" };
+}
+
+/** POST /api/coder/voice/tts { text, voice, speed } → { audio (base64), type }: one short spoken report line. */
+export async function voiceTtsRoute(request, env, bucket, uid, now = Date.now(), fetchFn = fetch) {
+  if (request.method !== "POST") return json({ error: "POST the words." }, 405);
+  if (!env || !env.XAI_API_KEY) return json({ error: "Voice mode is not set up on this server yet." }, 503);
+  const b = await body(request);
+  const text = String(b.text || "").replace(/\s+/g, " ").trim();
+  if (!text) return json({ error: "Nothing to say." }, 400);
+  if (text.length > VOICE_TTS_MAX) return json({ error: "That is too long to say." }, 413);
+  const voice = VOICE_IDS.includes(b.voice) ? b.voice : "eve";
+  const sp = Number(b.speed); const speed = Number.isFinite(sp) ? Math.min(1.5, Math.max(0.7, sp)) : 1;
+  if (!(await count(bucket, uid, now, "ttsChars", text.length, VOICE_TTS_DAY_CHARS))) return json({ error: "Spoken reports have reached today's limit.", limit: true }, 429);
+  let out = null;
+  try { out = await tts(env, fetchFn, { text, voice, speed }); } catch { out = null; }
+  return out ? json(out) : json({ error: "That couldn't be spoken." }, 502);
+}
+
+/**
+ * POST /api/coder/voice/sample { voice } → { audio, type, cached }: the voice list's ▶. Made once per voice and kept in the
+ * bucket for everyone; each later play is free. Counted against the account's spoken characters only when it is made.
+ */
+export async function voiceSampleRoute(request, env, bucket, uid, now = Date.now(), fetchFn = fetch) {
+  if (request.method !== "POST" && request.method !== "GET") return json({ error: "Ask for a voice." }, 405);
+  const b = request.method === "POST" ? await body(request) : {};
+  const voice = String(b.voice || new URL(request.url).searchParams.get("voice") || "");
+  if (!VOICE_IDS.includes(voice)) return json({ error: "There is no such voice." }, 400);
+  try { const o = await bucket.get(sampleKey(voice)); if (o) return json({ audio: toBase64(new Uint8Array(await o.arrayBuffer())), type: "audio/mpeg", cached: true }); } catch { /* make it */ }
+  if (!env || !env.XAI_API_KEY) return json({ error: "Voice mode is not set up on this server yet." }, 503);
+  if (!(await count(bucket, uid, now, "ttsChars", SAMPLE_TEXT.length, VOICE_TTS_DAY_CHARS))) return json({ error: "Spoken reports have reached today's limit.", limit: true }, 429);
+  let out = null;
+  try { out = await tts(env, fetchFn, { text: SAMPLE_TEXT, voice, speed: 1 }); } catch { out = null; }
+  if (!out) return json({ error: "The sample couldn't be made." }, 502);
+  await bucket.put(sampleKey(voice), fromBase64(out.audio), { httpMetadata: { contentType: out.type } }).catch(() => {});
+  return json({ ...out, cached: false });
+}

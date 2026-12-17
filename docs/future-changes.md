@@ -5,7 +5,7 @@ under "Built".
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
 
-**Status:** on hold (owner: "hold" for the voice thing). Design picked; nothing built.
+**Status:** built on the branch `helper-voice-1217` (2026-12-17), not merged or deployed; needs a live paid test with the owner. See owner-notes 2026-12-17 "Voice mode from anywhere".
 
 - A person with the desktop app presses a shortcut anywhere on the computer (a key combination such as Option+Space; a single
   key like Command or Fn alone needs a low-level key hook and, on a Mac, Input Monitoring permission). The app keeps running in

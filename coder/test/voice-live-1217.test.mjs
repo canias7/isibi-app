@@ -1,0 +1,93 @@
+// VOICE MODE'S SERVER SIDE (owner, 2026-12-17; src/coder-voice-live.mjs): a short-lived client secret for one connection to
+// xAI's voice model (the xAI key never leaves the Worker), spoken report lines and the voice samples (made once, kept).
+// xAI is a stand-in here: no paid call is ever made by these tests. Also the page's voice code (coder.js) and its settings.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { voiceSessionRoute, voiceTtsRoute, voiceSampleRoute, VOICE_SECRET_SECONDS, VOICE_SESSIONS_DAY, VOICE_TTS_DAY_CHARS, VOICE_IDS, sampleKey, voiceLiveDayKey, VOICE_LIVE_URL } from "../src/coder-voice-live.mjs";
+
+const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+const mem = () => { const m = new Map(); return { m, async get(k) { if (!m.has(k)) return null; const v = m.get(k); return { json: async () => JSON.parse(v), arrayBuffer: async () => (v instanceof Uint8Array ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : new TextEncoder().encode(v).buffer) }; }, async put(k, v) { m.set(k, v instanceof Uint8Array ? v : String(v)); } }; };
+const KEY = "test-key-not-real";
+const fakeXai = (answer) => { const calls = []; const f = async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); const a = typeof answer === "function" ? answer(url) : answer; return new Response(JSON.stringify(a.body), { status: a.status || 200 }); }; f.calls = calls; return f; };
+const post = (body) => new Request("https://gofarther.dev/api/coder/voice/x", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+const NOW = Date.UTC(2026, 11, 17, 10);
+
+test("VL1 a client secret for one connection: xAI asked with the key, only the short-lived secret handed out", async () => {
+  const bucket = mem(), x = fakeXai({ body: { value: "eph-123", expires_at: 1_900_000_000 } });
+  const r = await voiceSessionRoute(post({ model: "grok-voice-latest" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.deepEqual(j, { token: "eph-123", expiresAt: 1_900_000_000, url: VOICE_LIVE_URL + "?model=grok-voice-latest", model: "grok-voice-latest" });
+  assert.equal(x.calls[0].url, "https://api.x.ai/v1/realtime/client_secrets");
+  assert.equal(x.calls[0].init.headers.authorization, "Bearer " + KEY);
+  assert.deepEqual(x.calls[0].body, { expires_after: { seconds: VOICE_SECRET_SECONDS }, session: { model: "grok-voice-latest" } });
+  assert.ok(VOICE_SECRET_SECONDS <= 300);
+  assert.doesNotMatch(JSON.stringify(j), new RegExp(KEY), "the key never goes out");
+  // A model it doesn't know: the default one.
+  await voiceSessionRoute(post({ model: "something-else" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  assert.equal(x.calls[1].body.session.model, "grok-voice-latest");
+});
+test("VL2 refused plainly: no key, not POST, xAI failing (its words not passed on), the day's cap counted before the call", async () => {
+  assert.equal((await voiceSessionRoute(post(), {}, mem(), "u1", NOW, fakeXai({ body: {} }))).status, 503);
+  assert.equal((await voiceSessionRoute(new Request("https://gofarther.dev/x"), { XAI_API_KEY: KEY }, mem(), "u1", NOW, fakeXai({ body: {} }))).status, 405);
+  const bad = await voiceSessionRoute(post(), { XAI_API_KEY: KEY }, mem(), "u1", NOW, fakeXai({ status: 401, body: { error: "bad key " + KEY } }));
+  assert.equal(bad.status, 502); assert.doesNotMatch(await bad.text(), /bad key/);
+  const bucket = mem();
+  await bucket.put(voiceLiveDayKey("u1", NOW), JSON.stringify({ sessions: VOICE_SESSIONS_DAY }));
+  const x = fakeXai({ body: { value: "v" } });
+  const r = await voiceSessionRoute(post(), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  assert.equal(r.status, 429); assert.equal(x.calls.length, 0, "no paid call over the cap");
+});
+test("VL3 a spoken report line: the voice and speed passed, length and the day's characters capped", async () => {
+  const bucket = mem(), x = fakeXai({ body: { audio: "QUJD", content_type: "audio/mpeg" } });
+  const r = await voiceTtsRoute(post({ text: "Sign-in fix finished.", voice: "luna", speed: 1.2 }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  assert.deepEqual(await r.json(), { audio: "QUJD", type: "audio/mpeg" });
+  assert.equal(x.calls[0].url, "https://api.x.ai/v1/tts");
+  assert.deepEqual(x.calls[0].body, { text: "Sign-in fix finished.", voice_id: "luna", language: "auto", output_format: { codec: "mp3" }, speed: 1.2 });
+  assert.equal((await voiceTtsRoute(post({ text: "x".repeat(601) }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).status, 413);
+  assert.equal((await voiceTtsRoute(post({ text: " " }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).status, 400);
+  await voiceTtsRoute(post({ text: "hi", voice: "nobody" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  assert.equal(x.calls.at(-1).body.voice_id, "eve");
+  await bucket.put(voiceLiveDayKey("u2", NOW), JSON.stringify({ ttsChars: VOICE_TTS_DAY_CHARS - 2 }));
+  const n = x.calls.length;
+  assert.equal((await voiceTtsRoute(post({ text: "three" }), { XAI_API_KEY: KEY }, bucket, "u2", NOW, x)).status, 429);
+  assert.equal(x.calls.length, n);
+});
+test("VL4 the voice samples: 26 voices, each made once and kept for everyone, later plays free", async () => {
+  assert.equal(VOICE_IDS.length, 26);
+  const bucket = mem(), x = fakeXai({ body: { audio: btoa("mp3bytes"), content_type: "audio/mpeg" } });
+  const a = await (await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).json();
+  assert.equal(a.cached, false); assert.equal(atob(a.audio), "mp3bytes");
+  assert.ok(bucket.m.has(sampleKey("rex")));
+  const b = await (await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY }, bucket, "u9", NOW, x)).json();
+  assert.equal(b.cached, true); assert.equal(atob(b.audio), "mp3bytes");
+  assert.equal(x.calls.length, 1, "paid for once");
+  assert.equal((await voiceSampleRoute(post({ voice: "../x" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).status, 400);
+});
+test("VL5 the routes are behind sign-in and CODER_USERS (after handleCoder's checks)", () => {
+  const src = read("src/coder-routes.mjs");
+  const at = src.indexOf('parts[0] === "voice" && parts.length === 2 && parts[1] === "session"');
+  assert.ok(at > 0);
+  assert.ok(src.indexOf("if (!coderAllowed(env, user))") < at, "after the CODER_USERS check");
+});
+test("VL6 the page: the voice's tools done as the phone's commands are; settings with switches, never tick boxes", () => {
+  const js = read("public/coder.js");
+  assert.match(js, /const DESKTOP_VOICE = /);
+  for (const op of ["'session'", "'tts' || op === 'sample'", "'list'", "'setPick'", "'start'", "'read'", "'send'", "'stop'", "'rename'", "'answer'", "'plan'", "'open'"]) assert.ok(js.includes("op === " + op), op);
+  assert.match(js, /call\('\/voice\/session', \{ method: 'POST'/);
+  // The right side is the message box's own model, effort and mode (one source).
+  assert.match(js, /function vmPick\(\) \{[\s\S]{0,400}S\.pick[\s\S]{0,200}nlModeNow\(\)/);
+  assert.match(js, /S\.pick = \{ \.\.\.S\.pick, model: mm\.id, effort: eff \}; S\.pickTouched = true; savePick\(\);/);
+  const html = js.slice(js.indexOf("function vmodeSetHTML"), js.indexOf("function vmAccel"));
+  const boxes = html.match(/type="checkbox"[^>]*>/g) || [];
+  assert.equal(boxes.length, 2);
+  for (const b of boxes) assert.match(b, /class="cd-switch" role="switch"/);
+  assert.match(html, /Double Shift/); assert.match(html, /Always connected/); assert.match(html, /Hold a key to talk \(later\)/);
+  assert.doesNotMatch(html, /Claude|Anthropic/);
+  assert.match(js, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ rcSettingsHTML\(\)/);
+  // What the voice model sends is its own wording, not typed by the person: a "!" in it never runs as a shell command.
+  const send = js.slice(js.indexOf("if (op === 'send') {"), js.indexOf("if (op === 'send') {") + 700);
+  assert.ok(send.includes("localSend(text)") && send.includes("ltBgTurn(id, { text })"));
+  assert.doesNotMatch(send, /typed: true/);
+});

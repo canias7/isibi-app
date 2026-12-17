@@ -93,6 +93,8 @@ must exist and be read.
 | sax | 1.6.1 | BlueOak-1.0.0 | Notice | Yes (new) | — |
 | node-pty, node-addon-api | 1.1.0, 7.1.1 | MIT | Notice | Yes (new) | — |
 | winpty, ConPTY/OpenConsole (inside node-pty, Windows) | node-pty's | MIT | Notice | Yes (new) | — |
+| uiohook-napi, node-gyp-build (voice mode's key, 2026-12-17, branch helper-voice-1217) | 1.5.5, 4.8.4 | MIT | Notice | Yes (in the notices file) | — |
+| libuiohook (inside uiohook-napi's `uiohook_napi.node`) | uiohook-napi's | **LGPL-3.0-or-later** | Notice; may be replaced by the user (a separate file, unpacked from app.asar, so yes); source available | Mostly | Named in the notices file with where its source is; the lawyer can say whether to add it to the written offer, as for FFmpeg |
 | ripgrep (`rg`) | 14.1.1 | MIT OR Unlicense (Rust crates MIT/Apache-2.0) | Notice | Yes (new) | — |
 | npm (`resources/node`, both systems, since 2026-12-14) | 11.21.3 | **Artistic-2.0**; its 143 bundled packages MIT, ISC, BlueOak-1.0.0, Apache-2.0, BSD-2/3-Clause, CC0-1.0, CC-BY-3.0 (spdx-exceptions, data only) | Notice; Artistic-2.0 allows unmodified redistribution with the licence | Yes | Shipped unmodified with its own `LICENSE` and every bundled package's licence file; listed package by package in our notices (`coder/desktop/licenses/npm-packages.json`) |
 | uv and uvx (`resources/uv`, both systems, since 2026-12-14) | 0.13.12 | MIT OR Apache-2.0 (Rust crates MIT/Apache-2.0 and other permissive) | Notice | Yes | In our notices; source https://github.com/astral-sh/uv/tree/0.13.12 |

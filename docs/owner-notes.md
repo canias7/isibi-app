@@ -9,6 +9,43 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Voice mode from anywhere on the computer (built on a branch, not deployed)
+
+- **What it is:** with the desktop app open or in the menu bar/tray, tap Shift twice (a clean double tap, no other key
+  between, so typing capitals never sets it off). A black sound wave appears above the Dock and the screen darkens from the
+  bottom, as in your mockup. You talk; Grok Voice answers out loud and can work your chats. The same key or Esc closes it;
+  nothing else does.
+- **The controls:** left: Grok Voice, the voice (Eve first, 26 voices, each with a play button for a sample), speed
+  (0.7 to 1.5 times), the AI's volume (0 to 100%, only the AI's voice) and the microphone (red with a slash when muted, and
+  the wave goes flat). Right: Grok, Medium, Manual (the same setting as the message box's, both ways), then Transcript.
+  Transcript turns the pill white, deepens the darkness, turns the wave white, and floats the talk above it (the AI on the
+  left with the voice's name, you on the right). The transcript is kept on the computer after closing.
+- **Approvals** show as cards above the wave: click Allow, Always allow or Deny, or just say it.
+- **What it can do (its tools):** start_chat, send_to_chat, stop_chat2, rename_chat2, list_chats, read_chat2,
+  answer_approval, approve_plan, open_chat, change_settings, memory_read, memory_save, Read2, Grep2, Glob2, git_info, and
+  xAI's own web_search and x_search. A name that Coder's agent already uses gets a "2" (stop_chat2, read_chat2,
+  rename_chat2, Read2, Grep2, Glob2). The file tools only read, only inside folders you trust, never secret files, and they
+  follow each folder's deny rules.
+- **Which chat:** "this chat" is the one open on screen; other chats by their title, and if two match it asks which.
+  Reading a chat gives a short summary unless you ask for the whole thing.
+- **Memory and context:** it reads your Memory notes when it connects and can save new ones (they show on the Memory
+  page). Each time it connects it gets a fresh status board (needs you first, then just finished or failed, then still
+  working and for how long; done earlier only if asked), a short summary of past talks, and the talk so far, with older
+  parts squeezed. On closing it saves a short summary of the talk on the computer.
+- **News without asking:** only "needs you", "finished" and "failed", bundled into one sentence; never progress.
+  Finished and failed are told only for chats voice started or touched; "needs you" for any chat.
+- **Cost:** the line to xAI is open only while you talk. The app listens on the computer (with echo cancelling) and
+  connects when you start speaking, keeping the first half second so nothing is cut; it hangs up after 10 seconds of
+  quiet. News when the line is closed is spoken with the cheaper text-to-speech. An "Always connected" switch in Settings
+  (off by default) keeps it open. Voice samples are made once and kept. Daily limits per person: 400 connections and
+  20,000 characters of text-to-speech. xAI's key stays on the server: the app gets a two-minute key for each connection.
+- **Settings, Voice mode:** a switch to turn it on or off, the key (Double Shift, Option+Space / Ctrl+Space, or record
+  your own), the Mac permission button, and the Always connected switch. On a Mac, Double Shift needs Accessibility
+  permission; until it is given, Option+Space works and the app says so once. Keys are never recorded or sent anywhere.
+- **Not built yet:** "Hold a key to talk" (shown as later), controlling the computer, and GPT voices.
+- **Next:** a live test with you (it is paid: about 8 cents a minute of talking, so a 5-minute test is about 40 cents,
+  plus a few cents at most for the 26 samples, made once). Release notes are ready for desktop version 0.1.66.
+
 ## 2026-12-17: The Context window panel's rows line up again
 
 - **What you saw:** in the panel that opens from the "9%" button, the rows with a small arrow (System prompt,

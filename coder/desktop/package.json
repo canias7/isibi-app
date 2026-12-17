@@ -111,6 +111,15 @@
       "updater.js",
       "plugin-sync.js",
       "whats-new.js",
+      "voice.js",
+      "voice-key.js",
+      "voice-tools.js",
+      "voice-board.js",
+      "voice-logic.js",
+      "voice-preload.js",
+      "voice.html",
+      "voice-overlay.js",
+      "voice-worklet.js",
       "release-notes/*.md",
       "package.json"
     ],
@@ -132,10 +141,10 @@
       ],
       "artifactName": "GoFarther-mac.${ext}",
       "identity": "-",
-      "x64ArchFiles": "{**/node_modules/node-pty/prebuilds/**,**/ripgrep/**,**/uv/**}",
+      "x64ArchFiles": "{**/node_modules/node-pty/prebuilds/**,**/node_modules/uiohook-napi/prebuilds/**,**/ripgrep/**,**/uv/**}",
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message."
+        "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message or talk in voice mode."
       }
     },
     "dmg": {
@@ -177,13 +186,15 @@
     ],
     "npmRebuild": true,
     "asarUnpack": [
-      "node_modules/node-pty/**"
+      "node_modules/node-pty/**",
+      "node_modules/uiohook-napi/**"
     ]
   },
   "dependencies": {
     "@xterm/addon-fit": "0.10.0",
     "@xterm/xterm": "5.5.0",
     "electron-updater": "6.8.11",
-    "node-pty": "1.1.0"
+    "node-pty": "1.1.0",
+    "uiohook-napi": "1.5.5"
   }
 }

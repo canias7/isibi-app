@@ -1987,7 +1987,7 @@
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
-        deskAppSetHTML() + rcSettingsHTML() + '</div>' +
+        deskAppSetHTML() + vmodeSetHTML() + rcSettingsHTML() + '</div>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
@@ -1999,6 +1999,7 @@
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       deskAppSetWire(box, paint);
+      vmodeSetWire(box, paint);
       rcSettingsWire(box, paint);
       $('cdSetFbDraft').onchange = async (e) => {
         const want = !e.currentTarget.checked;
@@ -14117,6 +14118,209 @@
       RC.settings = { ...(RC.settings || {}), launcher: !!(r && r.launcher), launcherRevoke: false };
       rcSoon(0);
       if (box.isConnected) paint();
+    };
+  }
+  // ── VOICE MODE (owner, 2026-12-17; desktop/voice.js): the desktop app's voice command center. The page holds the chats, so
+  // the voice's tools come here (DESKTOP_VOICE.onCmd) and are done as the phone's commands are (rcApply's ways); the chats'
+  // states, their cards and the message box's model, effort and mode go back to the app (DESKTOP_VOICE.event). The token for
+  // the voice model comes from Coder's server (/api/coder/voice/session), so the xAI key never reaches the computer.
+  const DESKTOP_VOICE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.voice ? window.gofartherDesktop.voice : null;
+  const VM = { st: null, loaded: false, err: '', rec: false, sent: {}, pickHash: '', cardsHash: '', openId: '' };
+  const VM_MODE_IN = { manual: 'default', plan: 'plan', auto: 'auto' };
+  const VM_MODE_OUT = { default: 'manual', plan: 'plan', auto: 'auto', acceptEdits: 'manual' };
+  /** The message box's model, effort and mode for new chats, as the voice's right side shows them. */
+  function vmPick() {
+    const m = MODELS.find((x) => x.id === (S.pick && S.pick.model)) || MODELS[0];
+    let mode = 'auto'; try { mode = nlModeNow(); } catch (er) { mode = 'default'; }
+    return { models: MODELS.map((x) => ({ id: x.id, name: x.name, efforts: x.efforts, effort: x.effort })), model: m.id, effort: (S.pick && S.pick.effort) || m.effort, mode: VM_MODE_OUT[mode] || 'manual', autoOff: !!S.autoOff };
+  }
+  /** One chat's events as this page has them now: the open chat's, a running one's, or its last copy. */
+  function vmEvents(id) {
+    const open = S.project && S.project.id === id && S.project.where === 'local';
+    if (open) return { evs: S.events.filter((x) => x && !x.local), running: !!S.running, open: true };
+    const run = LT.get(id);
+    return { evs: run ? run.evs : (RC.cache[id] || []), running: !!run, open: false };
+  }
+  function vmState(id) {
+    const { evs, running, open } = vmEvents(id);
+    const cards = rcCards(evs, running);
+    const last = [...evs].reverse().find((x) => x && ['error', 'text', 'done', 'result', 'stopped', 'user'].includes(x.type));
+    const status = cards.length ? 'waiting' : running ? 'working' : last && last.type === 'error' ? 'failed' : 'idle';
+    const p = (S.projects || []).find((x) => x.id === id) || (open ? S.project : {}) || {};
+    return { chat: id, title: String(p.title || p.name || 'Untitled chat').slice(0, 120), status, open, folder: p.folder || '', card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
+  }
+  const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived);
+  /** Every 2 seconds: the chats' states that changed, their cards and the right side's settings, to the app. */
+  function vmWatch() {
+    if (!DESKTOP_VOICE || GLOOPY) return;
+    try {
+      const pk = vmPick(), ph = JSON.stringify(pk);
+      if (ph !== VM.pickHash) { VM.pickHash = ph; DESKTOP_VOICE.event({ kind: 'pick', pick: pk }).catch(() => {}); }
+      const openId = S.project && S.project.where === 'local' ? S.project.id : '';
+      if (openId !== VM.openId) { VM.openId = openId; DESKTOP_VOICE.event({ kind: 'open', chat: openId }).catch(() => {}); }
+      const ids = new Set([...vmChats().map((x) => x.id), ...LT.keys(), ...(openId ? [openId] : [])]);
+      const cards = [];
+      for (const id of ids) {
+        const st = vmState(id);
+        if (st.card) cards.push({ chat: id, title: st.title, ...st.card });
+        const h = st.status + '|' + (st.card ? st.card.pid : '');
+        if (VM.sent[id] !== h) { VM.sent[id] = h; DESKTOP_VOICE.event({ kind: 'chat', ...st }).catch(() => {}); }
+      }
+      const ch = JSON.stringify(cards.map((c) => c.pid));
+      if (ch !== VM.cardsHash) { VM.cardsHash = ch; DESKTOP_VOICE.event({ kind: 'cards', cards }).catch(() => {}); }
+    } catch (er) { /* next look */ }
+  }
+  /** The last-used trusted folder, or the one named (its name or path). */
+  async function vmFolder(name) {
+    S.local = S.local || {};
+    if (!S.local.folders || !S.local.folders.length) await loadLocal().catch(() => {});
+    const list = (S.local.folders || []).filter((f) => f && f.trusted);
+    const q = String(name || '').trim().toLowerCase();
+    if (!q) return list[0] || null;
+    return list.find((f) => f.path.toLowerCase() === q) || list.find((f) => String(f.name || '').toLowerCase() === q) || list.find((f) => String(f.name || '').toLowerCase().includes(q)) || null;
+  }
+  async function vmStart(a) {
+    const text = String(a.request || '').trim();
+    if (!text) return { error: 'Say what the chat should do.' };
+    const f = await vmFolder(a.folder);
+    if (!f) return { error: a.folder ? 'No trusted folder called ' + String(a.folder).slice(0, 60) + '. Trust it in the app first.' : 'No trusted folder yet. Pick one in the app first.' };
+    const pk = vmPick();
+    const a2 = await authPair();
+    const si = await DESKTOP_LOCAL.signin(a2).catch(() => null);
+    if (!si || !si.ok) return { error: 'The desktop app could not be signed in. Open it and sign in again.' };
+    const info = (S.local && S.local.info) || {};
+    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: f.path, computer: info.computer || '', computerId: si.computerId || info.computerId || '' }) });
+    if (r.status !== 200 || !r.data || !r.data.project) return { error: (r.data && r.data.error) || 'The chat could not be made.' };
+    const p = r.data.project, chat = p.id;
+    // (The right side's mode: Plan for this chat only; Manual or Auto remembered for the folder, as the mode switch does.)
+    keepChatPlan(chat, pk.mode === 'plan');
+    if (pk.mode !== 'plan') devSet(folderModeKey({ folder: f.path }), VM_MODE_IN[pk.mode] === 'auto' && !S.autoOff ? 'auto' : 'default');
+    S.projects = [{ ...entryOf(p), empty: false, title: p.title || text.slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== chat)];
+    drawSide();
+    const ok = await ltBgTurn(chat, { text, model: pk.model, effort: pk.effort });
+    if (!ok) return { error: 'The chat was made but could not start. Open it in the app.', chat };
+    return { ok: true, chat, title: p.title || text.slice(0, 80), folder: f.name || f.path, model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
+  }
+  /** A chat as a short summary: its state, what it was last asked, and the start of its last answer (all of it with `whole`). */
+  async function vmRead(id, whole) {
+    let { evs } = vmEvents(id);
+    if (!evs.length) { const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null); evs = g && g.status === 200 && g.data && Array.isArray(g.data.events) ? g.data.events : []; }
+    const st = vmState(id);
+    const asked = [...evs].reverse().find((x) => x && x.type === 'user');
+    const said = [...evs].reverse().find((x) => x && x.type === 'text' && x.text);
+    const steps = evs.slice(-40).filter((x) => x && x.type && !['text', 'user', 'note'].includes(x.type)).slice(-6).map((x) => x.type + (x.command ? ': ' + String(x.command).slice(0, 60) : x.path ? ': ' + String(x.path).split(/[\\/]/).pop() : ''));
+    const ans = said ? String(said.text) : '';
+    return { chat: id, title: st.title, status: st.status, asked: asked ? String(asked.text || '').slice(0, 300) : '', answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), recentSteps: steps, ...(st.card ? { waitingOn: st.card } : {}) };
+  }
+  async function vmAnswer(id, choice, wantPlan, comment) {
+    const { evs, running, open } = vmEvents(id);
+    const cards = rcCards(evs, running).filter((c) => (wantPlan === null ? true : wantPlan ? c.kind === 'plan' : c.kind === 'permission'));
+    if (!cards.length) return { error: wantPlan ? 'That chat has no plan waiting.' : 'That chat isn’t waiting for an approval.' };
+    const c = cards[0];
+    if (open) { if (comment) S.permNotes = { ...(S.permNotes || {}), [c.pid]: comment }; permPick(c.pid, choice); return { ok: true, answered: c.kind }; }
+    const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
+    return r && r.status === 200 ? { ok: true, answered: c.kind } : { error: 'The answer could not be sent.' };
+  }
+  async function vmDo(c) {
+    const a = (c && c.args) || {};
+    const op = String((c && c.op) || '');
+    if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
+    if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
+    if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };
+    if (op === 'setPick') {
+      const m = MODELS.find((x) => x.id === a.model || String(x.name).toLowerCase().startsWith(String(a.model || '').toLowerCase())) || null;
+      if (a.model && !m) return { error: 'There is no model called ' + String(a.model).slice(0, 40) + '.' };
+      if (m || a.effort) { const mm = m || MODELS.find((x) => x.id === S.pick.model) || MODELS[0]; const eff = a.effort && mm.efforts.includes(a.effort) ? a.effort : mm.efforts.includes(S.pick.effort) ? S.pick.effort : mm.effort; S.pick = { ...S.pick, model: mm.id, effort: eff }; S.pickTouched = true; savePick(); }
+      if (a.mode && VM_MODE_IN[a.mode]) { const want = a.mode === 'auto' && S.autoOff ? 'default' : VM_MODE_IN[a.mode]; S.nlPlan = want === 'plan'; S.nlMode = want === 'plan' ? '' : want; }
+      draw(); vmWatch();
+      return { ok: true, ...vmPick(), models: undefined };
+    }
+    if (op === 'start') return vmStart(a);
+    const id = String(a.chat || '');
+    if (!vmChats().some((x) => x.id === id) && !(S.project && S.project.id === id)) return { error: 'That chat isn’t on this computer.' };
+    const open = S.project && S.project.id === id && S.project.where === 'local';
+    if (op === 'read') return vmRead(id, a.whole === true);
+    if (op === 'send') {
+      const text = String(a.text || '');
+      if (open) { if (!S.running) await localSend(text); else { const qid = 'q' + Date.now().toString(36); await localCall('POST', '/queue', { qid, text }).catch(() => null); } return { ok: true }; }
+      if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text }).catch(() => null); return { ok: true, queued: true }; }
+      return (await ltBgTurn(id, { text }).catch(() => false)) ? { ok: true } : { error: 'The message could not be sent now. Try again in a moment.' };
+    }
+    if (op === 'stop') { if (open) { if (S.running) await localStop(); return { ok: true }; } if (LT.has(id)) await ltCall(id, 'POST', '/stop', {}).catch(() => null); return { ok: true }; }
+    if (op === 'rename') {
+      const title = String(a.title || '').trim().slice(0, 120);
+      if (!title) return { error: 'Say the new name.' };
+      if (open) { await renameCmd(title); return { ok: true }; }
+      const r = await call('/projects/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ title }) });
+      if (r.status === 200) { S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, title, titleCustom: true } : x)); drawSide(); return { ok: true }; }
+      return { error: 'It could not be renamed.' };
+    }
+    if (op === 'answer') {
+      // (From the voice's tool, or a card clicked above the wave: allow, deny, always; accept or reject a plan.)
+      const ch = String(a.choice || '');
+      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? (vmPick().mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, '');
+      return vmAnswer(id, ch === 'allow' ? 'yes' : ch === 'always' ? 'always' : 'no', false, '');
+    }
+    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmPick().mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000));
+    if (op === 'open') {
+      if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
+      if (!open) await openProject(id);
+      if (a.beside && a.beside !== id) splitOpen(String(a.beside));
+      return { ok: true };
+    }
+    return { error: 'Unknown request.' };
+  }
+  if (DESKTOP_VOICE && !GLOOPY) {
+    DESKTOP_VOICE.onCmd((c) => { Promise.resolve().then(() => vmDo(c)).then((v) => DESKTOP_VOICE.reply(c.id, v), (er) => DESKTOP_VOICE.reply(c.id, { error: String((er && er.message) || er).slice(0, 200) })).catch(() => {}); });
+    setInterval(vmWatch, 2000);
+  }
+  // THE SETTINGS' VOICE MODE SECTION (desktop app only): on or off, the key, and Always connected. Every on/off is a switch.
+  function vmodeSetHTML() {
+    if (GLOOPY || !DESKTOP_VOICE) return '';
+    const s = VM.st || {};
+    const combo = s.comboLabel || (IS_MAC ? 'Option+Space' : 'Ctrl+Space');
+    const keyNow = s.using === 'doubleShift' ? 'Double Shift' : s.using === 'custom' ? s.custom : s.using === 'combo' ? combo : '';
+    const opt = (v, l, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(l) + '</option>';
+    return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmOn"' + (s.enabled !== false ? ' checked' : '') + '><span><b>Voice mode</b><br>Press the voice key anywhere on this computer and talk: Coder’s chats do the work and you hear back. The app keeps running in the ' + (IS_MAC ? 'menu bar' : 'tray') + ' for it.</span></label>' +
+      (s.enabled !== false ? '<label class="cd-set-row"><span><b>Voice key</b><br>' + (keyNow ? 'Now: ' + esc(keyNow) + '.' : 'Not working right now.') + (s.why ? ' ' + esc(s.why) : '') + '</span>' +
+        '<select id="cdSetVmKey" aria-label="Voice key">' + opt('doubleShift', 'Double Shift (tap Shift twice)', s.key === 'doubleShift' || !s.key) + opt('combo', combo, s.key === 'combo') + opt('custom', s.custom ? 'Your own: ' + s.custom : 'Record your own…', s.key === 'custom') + '<option value="" disabled>Hold a key to talk (later)</option></select></label>' +
+        (VM.rec ? '<p class="cd-set-hint" role="status">Press the keys you want now (one or more of ' + (IS_MAC ? '⌘, ⌥, ⌃' : 'Ctrl, Alt') + ', ⇧ with one key). Esc cancels.</p>' : '') +
+        (s.platform === 'darwin' && s.key === 'doubleShift' && s.access === false ? '<p class="cd-set-hint">Double Shift needs the Mac’s Accessibility permission. <button type="button" class="cd-set-link" id="cdSetVmAccess">Turn it on</button></p>' : '') +
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' : '') +
+      (VM.err ? '<p class="cd-set-err" role="alert">' + esc(VM.err) + '</p>' : '');
+  }
+  /** A key press as an Electron shortcut ("Alt+Shift+V"), or '' while only modifiers are down. */
+  function vmAccel(e) {
+    const k = e.key;
+    if (['Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(k)) return '';
+    const mods = [e.ctrlKey ? 'Control' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.metaKey ? 'Command' : ''].filter(Boolean);
+    if (!mods.length) return '';
+    const code = String(e.code || '');
+    const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit[0-9]$/.test(code) ? code.slice(5) : /^F([1-9]|1[0-9]|2[0-4])$/.test(code) ? code : code === 'Space' ? 'Space' : '';
+    return key ? mods.join('+') + '+' + key : '';
+  }
+  function vmodeSetWire(box, paint) {
+    if (GLOOPY || !DESKTOP_VOICE) return;
+    if (!VM.loaded) DESKTOP_VOICE.settings().then((v) => { VM.loaded = true; VM.st = v; if (box.isConnected) paint(); }, () => { VM.loaded = true; });
+    const save = async (patch) => { try { const v = await DESKTOP_VOICE.save(patch); VM.st = v; VM.err = (v && v.error) || ''; } catch (er) { VM.err = 'It could not be changed. Try again.'; } if (box.isConnected) paint(); };
+    const $ = (id) => box.querySelector('#' + id);
+    if ($('cdSetVmOn')) $('cdSetVmOn').onchange = (e) => save({ enabled: !!e.currentTarget.checked });
+    if ($('cdSetVmAlways')) $('cdSetVmAlways').onchange = (e) => save({ alwaysConnected: !!e.currentTarget.checked });
+    if ($('cdSetVmAccess')) $('cdSetVmAccess').onclick = async () => { try { VM.st = await DESKTOP_VOICE.askAccess(); } catch (er) { /* as it was */ } if (box.isConnected) paint(); };
+    if ($('cdSetVmKey')) $('cdSetVmKey').onchange = (e) => {
+      const v = e.currentTarget.value;
+      if (v !== 'custom') return save({ key: v });
+      VM.rec = true; paint();
+      const onKey = (k) => {
+        k.preventDefault(); k.stopPropagation();
+        if (k.key === 'Escape') { document.removeEventListener('keydown', onKey, true); VM.rec = false; return paint(); }
+        const acc = vmAccel(k);
+        if (!acc) return;
+        document.removeEventListener('keydown', onKey, true); VM.rec = false;
+        save({ key: 'custom', custom: acc });
+      };
+      document.addEventListener('keydown', onKey, true);
     };
   }
   /** A card the phone can answer: permission and plan cards (their choices as this page draws them) and questions. */
