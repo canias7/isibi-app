@@ -7,17 +7,34 @@ under "Built".
 
 **Status:** on hold (owner: "hold" for the voice thing). Design picked; nothing built.
 
-- A person with the desktop app presses a shortcut anywhere on the computer (a key combination such as Option+Space; a single
-  key like Command or Fn alone needs a low-level key hook and, on a Mac, Input Monitoring permission). The app keeps running in
-  the menu bar or tray for this.
-- **Voice mode, not dictation:** they talk, Coder works in a chat and answers out loud, and they can talk back; Esc or the key
-  ends it. (Dictation in the message box, `/voice`, already exists.)
-- **The look the owner picked** (mockup "1", docs/screens/voice-mode-bar-1217.png): no bar or box, only a black sound wave
-  floating above the Dock at the bottom centre, and the screen going dark from the bottom up, fading out about halfway up
-  ("like if the computer was possessed"). The wave has a thin light edge so it shows on the dark. It moves with the voice.
-- Open questions for later: which chat it talks to (last used or a new one), whether it also shows text, which voice speaks
-  (the computer's own voices are free; an AI voice costs money per use, so the owner approves any paid test), and how Claude's
-  and ChatGPT's voice modes work, checked first.
+- **What it is: a command center, not dictation.** The person talks; it hands the work to Coder's chats, watches them and
+  reports back out loud when they finish or need the person ("a quicker way to use coder"). It does not write code itself.
+  (Dictation in the message box, `/voice`, already exists. Claude's desktop app has a voice call inside one chat, "Talk to
+  Claude"; ours works from anywhere and oversees every chat.)
+- **How it talks: speech to speech**, xAI's Grok Voice (`grok-voice-latest`, WebSocket `wss://api.x.ai/v1/realtime`), with
+  function tools such as start a chat, send to a chat, what is running, stop a chat, read a result. $0.08 a minute while the
+  wave is up; the chats it starts cost tokens as usual. Any paid test needs the owner's approval first.
+- **The look** (mockup "1", docs/screens/voice-mode-bar-1217.png): only a black sound wave with a thin light edge floating
+  above the Dock, the screen going dark from the bottom up and fading out about halfway ("like if the computer was possessed").
+- **Controls beside the wave** (docs/screens/voice-mode-controls-1217.png):
+  - Left, the voice only: voice model (Grok Voice), the voice (all 26 of xAI's voices, Eve by default, each with a play-a-sample
+    button; docs/screens/voice-mode-voices-1217.png), and a small "1.0x" pill that opens a speed slider from 0.7x to 1.5x
+    (docs/screens/voice-mode-speed-1217.png). No effort setting on this side.
+  - Right, Coder's chat: model (Grok now; GPT models later), effort, and Manual / Plan / Auto. These are the same setting as
+    the message box's, not a copy: changing either changes both.
+  - In Manual, an approval card pops up just above the wave and can also be answered by voice ("yes, allow it").
+  - xAI's voices: Eve, Ara, Rex, Leo, Sal, Carina, Zagan, Helix, Orion, Luna, Iris, Altair, Zenith, Perseus, Helios, Lux,
+    Kepler, Rigel, Cosmo, Celeste, Ursa, Sirius, Lumen, Castor, Naksh, Atlas. Every voice speaks all 20+ languages. Custom
+    (cloned) voices exist (US only, not Illinois; 30 free made in xAI's console) and could be a later extra.
+- **The key: double Shift by default, changeable in Settings.**
+  - Only a clean double tap counts: Shift pressed and released twice within about a third of a second, with no other key in
+    between, so typing capitals or ALL CAPS never fires it. Press once more, or Esc, to close.
+  - It needs a low-level key hook. On a Mac the first use asks for Input Monitoring; if the person says no, the app falls back
+    to Option+Space and says so once. On Windows there is no prompt; the app must never record anything but that tap.
+  - Settings offers: Double Shift (default), Option+Space on Mac / Ctrl+Space on Windows, hold a key to talk, or record your
+    own shortcut.
+  - The app keeps running in the menu bar or tray for this.
+- Open questions for later: which chat a request goes to (a new one or the last used), and whether the wave also shows text.
 
 ## The 33 connectors taken off Discover (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now")
 
