@@ -64,6 +64,7 @@ function runInElectron() {
     const ps = `
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+try { [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([System.Reflection.AssemblyName]'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35') } catch { }
 $A=[System.Windows.Automation.AutomationElement]
 $c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${Number(pid) | 0})
 $w=$A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $c)
@@ -96,6 +97,7 @@ $out | ConvertTo-Json -Compress`;
     const ps = `
 $ErrorActionPreference='Continue'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+try { [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([System.Reflection.AssemblyName]'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35') } catch { }
 $o=@{}
 try { $asm=[System.Reflection.Assembly]::Load('UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'); $o.csp=$asm.Location } catch { $o.csp='not loadable: ' + $_.Exception.Message }
 $A=[System.Windows.Automation.AutomationElement]
@@ -217,7 +219,7 @@ $o | ConvertTo-Json -Compress -Depth 4`;
       const af = await feed.view("test");
       log("probe difference after typing:", statLast(), "threshold", F.CHANGE_MIN, "seq", seqBefore, "→", feed.seq());
       check("a quiet screen is not a change", quiet, "seq " + seqBefore + " → " + feed.seq());
-      check("the feed detects the change after typing (a new frame, not 'same')", !af.same && af.frame, af.same ? "feed said same (diff " + diffLast().toFixed(3) + " < " + F.CHANGE_MIN + ")" : "seq " + af.seq);
+      check("the feed detects the change after typing (a new frame, not 'same')", !af.same && af.frame, af.same ? "feed said same: " + JSON.stringify(statLast()) : "seq " + af.seq);
       const after = af.frame || (await feed.view("test", { force: true })).frame;
       jpg("frame-after.jpg", after);
 

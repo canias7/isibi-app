@@ -14,6 +14,10 @@
 const FPS = 3;
 /** The mean difference per byte (0-255) between two probes that counts as the screen changing: a blinking cursor doesn't. */
 const CHANGE_MIN = 1.5;
+/** A small change that is still a change (2026-12-17, found on a real Windows screen: typing "hello from Coder" in Notepad moved
+ *  the mean only 0.22 and a scroll 0.17, so the feed said "same"): this many bytes of the probe moving by CHANGE_BYTE or more. A
+ *  blinking caret moved none there; a flicker moves every byte a little, not a few a lot. */
+const CHANGE_BYTE = 24, CHANGE_COUNT = 6;
 const FEED_MODES = Object.freeze(["frames", "live-video"]);
 
 /** The mean absolute difference of two equal-sized byte pictures (Infinity when they can't be compared). */
@@ -22,6 +26,15 @@ function probeDiff(a, b) {
   let sum = 0;
   for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
   return sum / a.length;
+}
+/** Whether two probes differ enough to count as the screen changing: the mean moved (a big change), or a few bytes moved a lot
+ *  (a small one: a word typed, a line scrolled). Probes that can't be compared always count. */
+function probeChanged(a, b, changeMin = CHANGE_MIN) {
+  const mean = probeDiff(a, b);
+  if (mean >= changeMin) return true;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) >= CHANGE_BYTE && ++n >= CHANGE_COUNT) return true;
+  return false;
 }
 /** How a model is handed the feed: "live-video" when it takes a video stream (its capability flag), else "frames". */
 const feedMode = (caps) => (caps && caps.liveVideo === true ? "live-video" : "frames");
@@ -45,7 +58,7 @@ function makeFeed({ probe, frame, fps = FPS, changeMin = CHANGE_MIN, setI = setI
     busy = (async () => {
       let p = null;
       try { p = await probe(); } catch { p = null; }
-      const changed = !!p && probeDiff(p, last) >= changeMin;
+      const changed = !!p && probeChanged(p, last, changeMin);
       if (p) last = p;
       if (changed) {
         seq++;
@@ -96,4 +109,4 @@ function makeFeed({ probe, frame, fps = FPS, changeMin = CHANGE_MIN, setI = setI
   };
 }
 
-module.exports = { makeFeed, probeDiff, feedMode, FEED_MODES, FPS, CHANGE_MIN };
+module.exports = { makeFeed, probeDiff, probeChanged, feedMode, FEED_MODES, FPS, CHANGE_MIN, CHANGE_BYTE, CHANGE_COUNT };

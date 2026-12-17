@@ -4,6 +4,9 @@
 # its process. The buttons list: UI Automation on the window in front. Nothing is kept between steps; nothing is logged.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# (The client-side providers turn plain Windows controls, such as Notepad's text area and its menu, into fields and menu items. On a
+# real Windows machine, 2026-12-17, they weren't loaded by themselves: Notepad showed only two blank panes and no elements.)
+try { [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([System.Reflection.AssemblyName]'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35') } catch { }
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
