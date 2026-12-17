@@ -59,38 +59,11 @@ function runInElectron() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const save = () => writeFileSync(join(OUT, "results.json"), JSON.stringify({ checks }, null, 2));
 
-  // The checker (not the app's code): UI Automation on Notepad's window, in its own PowerShell, to read the text back.
-  function uia(pid) {
-    const ps = `
-$ErrorActionPreference='Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-try { [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([System.Reflection.AssemblyName]'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35') } catch { }
-$A=[System.Windows.Automation.AutomationElement]
-$c=New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${Number(pid) | 0})
-$w=$A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $c)
-if (-not $w) { @{ error='no window for pid' } | ConvertTo-Json -Compress; exit }
-$ed=$null
-foreach ($t in @([System.Windows.Automation.ControlType]::Edit,[System.Windows.Automation.ControlType]::Document)) {
-  $ed=$w.FindFirst([System.Windows.Automation.TreeScope]::Descendants,(New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty,$t)))
-  if ($ed) { break }
-}
-if (-not $ed) { @{ error='no edit area' } | ConvertTo-Json -Compress; exit }
-$out=@{ control=$ed.Current.ControlType.ProgrammaticName; cls=$ed.Current.ClassName }
-$o=$null
-if ($ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$o)) { $out.value=$o.Current.Value }
-$tp=$null
-if ($ed.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern,[ref]$tp)) {
-  $out.text=$tp.DocumentRange.GetText(-1)
-  $sel=$tp.GetSelection(); $out.selection=(@($sel) | ForEach-Object { $_.GetText(-1) }) -join ''
-}
-$out | ConvertTo-Json -Compress`;
-    const exe = join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-    const enc = Buffer.from(ps, "utf16le").toString("base64");
-    return new Promise((ok) => execFile(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc], { timeout: 30_000, windowsHide: true }, (err, stdout, stderr) => {
-      const line = String(stdout || "").trim().split(/\r?\n/).pop();
-      try { ok(JSON.parse(line)); } catch { ok({ error: String((err && err.message) || stderr || stdout || "no answer").slice(0, 300) }); }
-    }));
-  }
+  // The checker (not the app's code): the clipboard, read and reset in its own PowerShell. Notepad's text comes back by ctrl+c
+  // (sent through the helper like any key), so what was typed, what ctrl+a selected and what the drag selected can be read.
+  const clipReset = () => runPs("Set-Clipboard -Value '(nothing copied)'; '{}'");
+  const clipRead = () => runPs("$t = Get-Clipboard -Raw; @{ text = [string]$t } | ConvertTo-Json -Compress");
+  async function copied() { await native.key(["ctrl"], "c"); await sleep(400); const r = await clipRead(); return r && typeof r.text === "string" ? r.text.replace(/\r\n/g, "\n").replace(/\n$/, "") : "(" + JSON.stringify(r) + ")"; }
 
   /** Why the elements list is empty: what UI Automation sees under Notepad's window, raw, with the client-side providers. */
   function uiaDiag(pid) {
@@ -223,17 +196,14 @@ $o | ConvertTo-Json -Compress -Depth 4`;
       const after = af.frame || (await feed.view("test", { force: true })).frame;
       jpg("frame-after.jpg", after);
 
-      // ── Read it back (UI Automation, the checker) ──
-      let r = await uia(notepadPid);
-      log("read back", r);
-      const textOf = (x) => String(x.value != null ? x.value : x.text || "");
-      check("typing reached Notepad: the text reads back 'hello from Coder'", textOf(r).includes("hello from Coder"), JSON.stringify(textOf(r)));
-
-      // ── A key combo: ctrl+a selects it all ──
+      // ── A key combo, ctrl+a, then read it back: ctrl+c and the clipboard ──
+      await clipReset();
       await native.key(["ctrl"], "a");
       await sleep(300);
-      r = await uia(notepadPid);
-      check("ctrl+a selected the whole text", r.selection != null ? String(r.selection).includes("hello from Coder") : false, "selection " + JSON.stringify(r.selection));
+      const all = await copied();
+      log("ctrl+a, ctrl+c: the clipboard holds", JSON.stringify(all));
+      check("typing reached Notepad: the text reads back 'hello from Coder'", all.includes("hello from Coder"), JSON.stringify(all));
+      check("ctrl+a selected the whole text (exactly what was typed)", all === "hello from Coder", JSON.stringify(all));
 
       // ── Scroll: enough lines to scroll, back to the top, then the wheel; the feed must see it move ──
       await native.key([], "end");
@@ -255,11 +225,13 @@ $o | ConvertTo-Json -Compress -Depth 4`;
       await sleep(300);
       const ed2 = (await native.elements().catch(() => ({ elements: [] }))).elements.filter((e) => e.role === "text field" || e.role === "document").sort((a, b) => b.width * b.height - a.width * a.height)[0] || edit || { x: np.x + 10, y: np.y + 60 };
       const lx = Math.round(ed2.x + 6), ly = Math.round(ed2.y + 10);
+      await clipReset();
       const dr = await native.drag(lx, ly, lx + 90, ly).then(() => true, (e) => e.message);
       await sleep(300);
-      r = await uia(notepadPid);
+      const part = await copied();
+      log("drag, ctrl+c: the clipboard holds", JSON.stringify(part));
       check("drag ran", dr === true, String(dr));
-      check("the drag selected part of the first line", r.selection != null && String(r.selection).length > 0 && "hello from Coder".startsWith(String(r.selection).trim().slice(0, 3)), "selection " + JSON.stringify(r.selection));
+      check("the drag selected part of the first line", part.length >= 3 && part.length < "hello from Coder".length && "hello from Coder".startsWith(part), JSON.stringify(part));
 
       // ── Close Notepad: alt+f4, then "Don't save" ──
       await native.key(["alt"], "f4");

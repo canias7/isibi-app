@@ -1,8 +1,9 @@
 // COMPUTER CONTROL ON A REAL WINDOWS SCREEN (2026-12-17): what the Windows test button's computer-control job found, kept here.
 //   - The screen feed missed small changes: typing "hello from Coder" in Notepad moved the probe's mean 0.22 and a scroll 0.17,
 //     under CHANGE_MIN (1.5), so the feed said "same". Now a few bytes moving a lot also count (computer-feed.js probeChanged).
-//   - The elements list was empty on Windows: UI Automation showed Notepad's text area and status bar as blank panes and no menu,
-//     because its client-side providers weren't loaded. computer-win.ps1 now registers them.
+//   - The elements list was empty on Windows: .NET's managed UI Automation showed Notepad's text area and status bar as blank
+//     panes and no menu (registering its client-side providers didn't help). computer-win.ps1 now lists them through Windows'
+//     own COM UI Automation, as Inspect and Narrator do, and keeps the managed walk only as a fallback.
 // The live run itself is coder/desktop/test/win-computer-live.mjs (not part of npm test: it moves the real mouse).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -45,12 +46,19 @@ test("WINCC-4 the feed uses it: a small change moves the frame number on", async
   assert.ok(!v.same && f.seq() === s + 1);
   assert.equal((await f.view("t")).same, true, "and nothing new after it");
 });
-test("WINCC-5 the Windows helper loads UI Automation's client-side providers before listing elements", () => {
+test("WINCC-5 the Windows helper lists elements through COM UI Automation first, the managed walk only as a fallback", () => {
   const ps = read("computer-win.ps1");
-  const reg = ps.indexOf("RegisterClientSideProviderAssembly");
-  assert.ok(reg > 0 && reg < ps.indexOf("function Step"), "registered once, at the start");
-  assert.match(ps, /UIAutomationClientsideProviders, Version=4\.0\.0\.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35/);
-  assert.match(ps, /try \{ \[System\.Windows\.Automation\.ClientSettings\]::RegisterClientSideProviderAssembly\([^\n]+\} catch \{ \}/, "a failure there never stops the helper");
+  assert.match(ps, /ff48dba4-60ef-4201-aa87-54103eef594e/, "CUIAutomation");
+  for (const iid of ["30cbe57d-d9d0-452a-ab13-7ac5ac4825ee", "d22108aa-8ac5-49a5-837b-37bbb3d7591e", "4042c624-389c-4afc-a630-9df854a541fc"]) assert.ok(ps.includes(iid), iid);
+  const el = ps.slice(ps.indexOf("'elements' {"));
+  assert.ok(el.indexOf("[GfUia.Uia]::List(") < el.indexOf("AutomationElement]::FromHandle"), "COM first, managed after");
+  // The element interface's slots: the properties sit at their places in IUIAutomationElement's table.
+  const body = ps.slice(ps.indexOf("interface IEl {"), ps.indexOf("interface IWalker"));
+  const slots = body.replace(/\[return:[^\]]*\]/g, "").match(/void s\d+\(\);|\w+ Current\w+ \{\s*get;\s*\}/g);
+  const at = (n) => slots.findIndex((x) => x.includes(n));
+  assert.deepEqual([at("CurrentProcessId"), at("CurrentControlType"), at("CurrentName"), at("CurrentClassName"), at("CurrentIsPassword"), at("CurrentIsOffscreen"), at("CurrentBoundingRectangle")], [17, 18, 20, 27, 32, 35, 40]);
+  // The same roles both ways.
+  for (const [id, role] of [[50000, "button"], [50004, "text field"], [50011, "menu item"], [50030, "document"]]) assert.match(ps, new RegExp(id + " = '" + role + "'"));
 });
 test("WINCC-6 the Windows test button runs the live driver and keeps its frames", () => {
   const wf = readFileSync(new URL("../../../.github/workflows/test-windows.yml", import.meta.url), "utf8");

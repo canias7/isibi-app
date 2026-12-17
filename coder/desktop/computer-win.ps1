@@ -4,9 +4,6 @@
 # its process. The buttons list: UI Automation on the window in front. Nothing is kept between steps; nothing is logged.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-# (The client-side providers turn plain Windows controls, such as Notepad's text area and its menu, into fields and menu items. On a
-# real Windows machine, 2026-12-17, they weren't loaded by themselves: Notepad showed only two blank panes and no elements.)
-try { [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([System.Reflection.AssemblyName]'UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35') } catch { }
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -39,11 +36,74 @@ public static class GfInput {
   public static bool Cloaked(IntPtr h) { int v; return DwmGetWindowAttribute(h, 14, out v, 4) == 0 && v != 0; }
 }
 '@
+# THE BUTTONS LIST through Windows' own UI Automation (its COM side, as Inspect and Narrator use). .NET's managed copy, tried first
+# (2026-12-17), saw a real Windows machine's Notepad as two blank panes, no text area and no menu; the COM side sees them.
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+namespace GfUia {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IEl {
+    void s0(); void s1(); void s2(); void s3(); void s4(); void s5(); void s6(); void s7(); void s8(); void s9(); void s10(); void s11(); void s12(); void s13(); void s14(); void s15(); void s16();
+    int CurrentProcessId { get; }
+    int CurrentControlType { get; }
+    void s19();
+    string CurrentName { [return: MarshalAs(UnmanagedType.BStr)] get; }
+    void s21(); void s22(); void s23(); void s24(); void s25(); void s26();
+    string CurrentClassName { [return: MarshalAs(UnmanagedType.BStr)] get; }
+    void s28(); void s29(); void s30(); void s31();
+    int CurrentIsPassword { get; }
+    void s33(); void s34();
+    int CurrentIsOffscreen { get; }
+    void s36(); void s37(); void s38(); void s39();
+    RECT CurrentBoundingRectangle { get; }
+  }
+  [ComImport, Guid("4042c624-389c-4afc-a630-9df854a541fc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IWalker { void s0(); IEl GetFirstChildElement(IEl e); void s2(); IEl GetNextSiblingElement(IEl e); }
+  [ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IUia { void s0(); void s1(); void s2(); IEl ElementFromHandle(IntPtr h); void s4(); void s5(); void s6(); void s7(); void s8(); void s9(); void s10(); IWalker ControlViewWalker { get; } }
+  public class Item { public int Type; public string Name; public int X; public int Y; public int W; public int H; }
+  public static class Uia {
+    static IUia uia;
+    // The controls on the window, breadth first, at most maxOut kept of maxSeen looked at, maxDepth deep. Kept: the types in keep,
+    // on screen, at least 2x2, not a password field, and not a nameless text (type 50020).
+    public static List<Item> List(IntPtr h, int[] keep, int maxOut, int maxSeen, int maxDepth) {
+      if (uia == null) uia = (IUia)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e")));
+      var walker = uia.ControlViewWalker;
+      var want = new HashSet<int>(keep);
+      var outp = new List<Item>();
+      var q = new Queue<KeyValuePair<IEl, int>>();
+      q.Enqueue(new KeyValuePair<IEl, int>(uia.ElementFromHandle(h), 0));
+      int seen = 0;
+      while (q.Count > 0 && outp.Count < maxOut && seen < maxSeen) {
+        var kv = q.Dequeue(); var e = kv.Key; seen++;
+        try {
+          int t = e.CurrentControlType;
+          if (want.Contains(t)) {
+            var r = e.CurrentBoundingRectangle;
+            int w = r.Right - r.Left, hh = r.Bottom - r.Top;
+            string n = e.CurrentName ?? "";
+            if (w >= 2 && hh >= 2 && e.CurrentIsOffscreen == 0 && e.CurrentIsPassword == 0 && !(t == 50020 && n.Length == 0))
+              outp.Add(new Item { Type = t, Name = n.Length > 80 ? n.Substring(0, 80) : n, X = r.Left, Y = r.Top, W = w, H = hh });
+          }
+        } catch { }
+        if (kv.Value < maxDepth) {
+          try { var c = walker.GetFirstChildElement(e); int g = 0; while (c != null && g++ < 1000) { q.Enqueue(new KeyValuePair<IEl, int>(c, kv.Value + 1)); c = walker.GetNextSiblingElement(c); } } catch { }
+        }
+      }
+      return outp;
+    }
+  }
+}
+'@
 try { [void][GfInput]::SetProcessDpiAwarenessContext([IntPtr](-4)) } catch { }
 
 $VK = @{ 'return' = 0x0D; 'tab' = 0x09; 'space' = 0x20; 'backspace' = 0x08; 'escape' = 0x1B; 'delete' = 0x2E; 'insert' = 0x2D; 'left' = 0x25; 'up' = 0x26; 'right' = 0x27; 'down' = 0x28; 'home' = 0x24; 'end' = 0x23; 'pageup' = 0x21; 'pagedown' = 0x22 }
 1..20 | ForEach-Object { $VK["f$_"] = 0x6F + $_ }
 $MODVK = @{ 'ctrl' = 0x11; 'shift' = 0x10; 'alt' = 0x12; 'cmd' = 0x5B }
+$ROLEID = @{ 50000 = 'button'; 50004 = 'text field'; 50002 = 'checkbox'; 50013 = 'radio button'; 50003 = 'combo box'; 50005 = 'link'; 50011 = 'menu item'; 50019 = 'tab'; 50007 = 'list item'; 50024 = 'tree item'; 50015 = 'slider'; 50031 = 'button'; 50029 = 'cell'; 50030 = 'document'; 50020 = 'text' }
 $ROLES = @{ 'ControlType.Button' = 'button'; 'ControlType.Edit' = 'text field'; 'ControlType.CheckBox' = 'checkbox'; 'ControlType.RadioButton' = 'radio button'; 'ControlType.ComboBox' = 'combo box'; 'ControlType.Hyperlink' = 'link'; 'ControlType.MenuItem' = 'menu item'; 'ControlType.TabItem' = 'tab'; 'ControlType.ListItem' = 'list item'; 'ControlType.TreeItem' = 'tree item'; 'ControlType.Slider' = 'slider'; 'ControlType.SplitButton' = 'button'; 'ControlType.DataItem' = 'cell'; 'ControlType.Document' = 'document'; 'ControlType.Text' = 'text' }
 
 function AppOf([IntPtr]$h) {
@@ -123,6 +183,12 @@ function Step($q) {
     }
     'elements' {
       $fg = [GfInput]::GetForegroundWindow()
+      try {
+        $list = [GfUia.Uia]::List($fg, [int[]]@($ROLEID.Keys), 300, 3000, 14)
+        $els = @($list | ForEach-Object { @{ role = $ROLEID[$_.Type]; name = $_.Name; x = $_.X; y = $_.Y; width = $_.W; height = $_.H } })
+        return @{ app = (AppOf $fg).name; elements = $els }
+      } catch { }
+      # (The managed copy, if the COM side can't be had.)
       $root = [System.Windows.Automation.AutomationElement]::FromHandle($fg)
       $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
       $out = New-Object System.Collections.ArrayList
