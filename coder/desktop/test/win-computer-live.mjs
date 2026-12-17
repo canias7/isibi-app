@@ -91,6 +91,33 @@ $out | ConvertTo-Json -Compress`;
     }));
   }
 
+  /** Why the elements list is empty: what UI Automation sees under Notepad's window, raw, with the client-side providers. */
+  function uiaDiag(pid) {
+    const ps = `
+$ErrorActionPreference='Continue'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$o=@{}
+try { $asm=[System.Reflection.Assembly]::Load('UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'); $o.csp=$asm.Location } catch { $o.csp='not loadable: ' + $_.Exception.Message }
+$A=[System.Windows.Automation.AutomationElement]
+$w=$A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children,(New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${Number(pid) | 0})))
+$o.window= if ($w) { $w.Current.ControlType.ProgrammaticName + ' ' + $w.Current.ClassName + ' ' + $w.Current.Name } else { 'none' }
+$tree=New-Object System.Collections.ArrayList
+function Walk($e,$d) { if ($d -gt 3 -or $tree.Count -gt 60) { return }; $c=[System.Windows.Automation.TreeWalker]::RawViewWalker.GetFirstChild($e); while ($c) { try { [void]$tree.Add(('  '*$d) + $c.Current.ControlType.ProgrammaticName + ' [' + $c.Current.ClassName + '] ' + $c.Current.Name) } catch { [void]$tree.Add('err ' + $_.Exception.Message) }; Walk $c ($d+1); $c=[System.Windows.Automation.TreeWalker]::RawViewWalker.GetNextSibling($c) } }
+if ($w) { try { Walk $w 0 } catch { [void]$tree.Add('walk failed: ' + $_.Exception.Message) } }
+$o.tree=$tree.ToArray()
+try { $o.all=$w.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition).Count } catch { $o.all='err ' + $_.Exception.Message }
+$o | ConvertTo-Json -Compress -Depth 4`;
+    return runPs(ps);
+  }
+  function runPs(ps) {
+    const exe = join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const enc = Buffer.from(ps, "utf16le").toString("base64");
+    return new Promise((ok) => execFile(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc], { timeout: 30_000, windowsHide: true }, (err, stdout, stderr) => {
+      const line = String(stdout || "").trim().split(/\r?\n/).pop();
+      try { ok(JSON.parse(line)); } catch { ok({ error: String((err && err.message) || stderr || stdout || "no answer").slice(0, 600) }); }
+    }));
+  }
+
   app.disableHardwareAcceleration();
   app.on("window-all-closed", () => { /* there are none; keep running */ });
   app.whenReady().then(async () => {
@@ -117,6 +144,14 @@ $out | ConvertTo-Json -Compress`;
       const feed = F.makeFeed({ probe: async () => { const p = await probe(); if (p) probes.push(p); return p; }, frame: ({ grid }) => capture({ mask: [], grid }) });
       const jpg = (name, f) => { writeFileSync(join(OUT, name), Buffer.from(f.data, "base64")); log("saved", name, f.width + "x" + f.height); };
       const diffLast = () => (probes.length >= 2 ? F.probeDiff(probes[probes.length - 2], probes[probes.length - 1]) : NaN);
+      /** How the last two probes differ, in detail: the mean, the largest byte difference, and how many bytes moved a lot. */
+      const statLast = () => {
+        if (probes.length < 2) return {};
+        const a = probes[probes.length - 2], b = probes[probes.length - 1];
+        let max = 0, n8 = 0, n24 = 0, n48 = 0;
+        for (let i = 0; i < a.length; i++) { const v = Math.abs(a[i] - b[i]); if (v > max) max = v; if (v >= 8) n8++; if (v >= 24) n24++; if (v >= 48) n48++; }
+        return { mean: +F.probeDiff(a, b).toFixed(3), max, bytesOver8: n8, bytesOver24: n24, bytesOver48: n48, bytes: a.length };
+      };
 
       // ── Is there a desktop at all? ──
       const front0 = await native.frontApp().catch((e) => ({ error: e.message }));
@@ -154,6 +189,7 @@ $out | ConvertTo-Json -Compress`;
       const els = await native.elements().catch((e) => ({ error: e.message, elements: [] }));
       log("elements: app", els.app, "count", (els.elements || []).length);
       for (const e of (els.elements || []).slice(0, 60)) log("  ", e.role, JSON.stringify(e.name), e.x, e.y, e.width, e.height);
+      if (!(els.elements || []).length) log("UI Automation's view of Notepad (diagnosis):", await uiaDiag(notepadPid));
       const edit = (els.elements || []).filter((e) => e.role === "text field" || e.role === "document").sort((a, b) => b.width * b.height - a.width * a.height)[0];
       const menus = (els.elements || []).filter((e) => e.role === "menu item");
       check("the edit area is in the list", !!edit, JSON.stringify(edit));
@@ -172,13 +208,14 @@ $out | ConvertTo-Json -Compress`;
       if (d.bounds.width < C.SHOT_MAX_W) log("NOTE: this screen is " + d.bounds.width + "x" + d.bounds.height + " points, smaller than 1372x887, so the frame is not shrunk (the app never enlarges).");
       const seqBefore = feed.seq();
       await feed.tick(); // a quiet look: the caret blinking must not count as a change
-      log("probe difference with nothing typed (caret only):", diffLast().toFixed(3), "threshold", F.CHANGE_MIN);
+      log("probe difference with nothing typed (caret only):", statLast(), "threshold", F.CHANGE_MIN);
+      for (let i = 0; i < 4; i++) { await sleep(270); await feed.tick(); log("  caret look " + (i + 1) + ":", statLast()); }
       const quiet = feed.seq() === seqBefore;
 
       await native.type("hello from Coder");
       await sleep(500);
       const af = await feed.view("test");
-      log("probe difference after typing:", diffLast().toFixed(3), "threshold", F.CHANGE_MIN, "seq", seqBefore, "→", feed.seq());
+      log("probe difference after typing:", statLast(), "threshold", F.CHANGE_MIN, "seq", seqBefore, "→", feed.seq());
       check("a quiet screen is not a change", quiet, "seq " + seqBefore + " → " + feed.seq());
       check("the feed detects the change after typing (a new frame, not 'same')", !af.same && af.frame, af.same ? "feed said same (diff " + diffLast().toFixed(3) + " < " + F.CHANGE_MIN + ")" : "seq " + af.seq);
       const after = af.frame || (await feed.view("test", { force: true })).frame;
@@ -206,7 +243,7 @@ $out | ConvertTo-Json -Compress`;
       const sc = await native.scroll(ex + 100, ey + 100, 0, 10).then(() => true, (e) => e.message);
       await sleep(500);
       const sv = await feed.view("test");
-      log("probe difference after scrolling:", diffLast().toFixed(3));
+      log("probe difference after scrolling:", statLast());
       check("scroll ran", sc === true, String(sc));
       check("the feed sees the scroll (the view moved)", !sv.same, "seq " + sTop + " → " + feed.seq());
       if (sv.frame) jpg("frame-scroll.jpg", sv.frame);
@@ -214,7 +251,7 @@ $out | ConvertTo-Json -Compress`;
       // ── Drag: back to the top, drag across the first line to select part of it ──
       await native.key(["ctrl"], "home");
       await sleep(300);
-      const ed2 = (await native.elements().catch(() => ({ elements: [] }))).elements.filter((e) => e.role === "text field" || e.role === "document").sort((a, b) => b.width * b.height - a.width * a.height)[0] || edit;
+      const ed2 = (await native.elements().catch(() => ({ elements: [] }))).elements.filter((e) => e.role === "text field" || e.role === "document").sort((a, b) => b.width * b.height - a.width * a.height)[0] || edit || { x: np.x + 10, y: np.y + 60 };
       const lx = Math.round(ed2.x + 6), ly = Math.round(ed2.y + 10);
       const dr = await native.drag(lx, ly, lx + 90, ly).then(() => true, (e) => e.message);
       await sleep(300);
