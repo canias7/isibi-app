@@ -153,3 +153,31 @@ test("BG5 in Electron on a high-density screen (scale 2): screenshots are in the
   assert.deepEqual(o.drag.down, [40, 340]);
   assert.ok(o.zoom.rgb.every((c, i) => Math.abs(c - [204, 0, 204][i]) <= 8));
 });
+
+// THE MAC (2026-12-17, build 0.1.59's BP4 on the Mac runner: "a picture with the pane never opened", null). On a Mac a
+// resize of the capture can give an empty picture; a screenshot is never lost to the resize: the full-size one is used.
+test("BG6 a screenshot that can't be resized to the pane's size is sent at full size, never dropped (resize empty or failing)", async () => {
+  const added = [];
+  class View {
+    constructor() { const wc = this.webContents = { url: "", on() {}, setWindowOpenHandler() {}, session: { webRequest: { onCompleted() {}, onErrorOccurred() {} } },
+      getURL: () => wc.url, getTitle: () => "T", isLoading: () => false, loadURL: async (u) => { wc.url = u; }, invalidate() {},
+      executeJavaScript: async () => "- heading \"Hi\" [ref=e1]", capturePage: async () => wc.img, navigationHistory: { canGoBack: () => false, canGoForward: () => false } }; added.push(this); }
+    setBounds(b) { this.bounds = b; } getBounds() { return this.bounds; } setVisible() {}
+  }
+  const w = { getContentSize: () => [1200, 800], contentView: { addChildView() {} } };
+  const pane = makePane({ View, win: () => w, desk: { configFor: () => null }, send() {}, wait: async () => {} });
+  await pane.forAgent({ folder: "/a", op: "act", args: { action: "open", url: "https://example.com" } });
+  const wc = added[0].webContents, bw = added[0].bounds.width;
+  const pic = (resize) => ({ isEmpty: () => false, getSize: () => ({ width: bw * 2, height: 800 }), toJPEG: () => Buffer.from("full"), toPNG: () => Buffer.from("full"), resize });
+  const shot = async () => (await pane.forAgent({ folder: "/a", op: "act", args: { action: "screenshot" } })).shot;
+  wc.img = pic(() => ({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }), toJPEG: () => Buffer.alloc(0) }));
+  assert.equal(await shot(), Buffer.from("full").toString("base64"), "an empty resize: the full-size picture");
+  wc.img = pic(() => { throw new Error("no 1x picture"); });
+  assert.equal(await shot(), Buffer.from("full").toString("base64"), "a failing resize: the full-size picture");
+  let asked = null;
+  wc.img = pic((o) => { asked = o; return { isEmpty: () => false, getSize: () => ({ width: o.width, height: o.height }), toJPEG: () => Buffer.from("small") }; });
+  assert.equal(await shot(), Buffer.from("small").toString("base64"), "a good resize: the pane's size");
+  assert.deepEqual(asked, { width: bw, height: 400, quality: "good" });
+  const g = await pane.forAgent({ folder: "/a", op: "cc", args: { op: "gifShot" } }).catch((e) => ({ err: e.message }));
+  assert.ok(g && (g.png !== undefined || g.err), JSON.stringify(g));
+});

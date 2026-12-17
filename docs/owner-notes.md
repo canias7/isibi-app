@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: The Mac build's screenshot test fixed (Browser pane, pane never opened)
+
+- **What happened:** the desktop build 0.1.59 stopped on the Mac. Its test BP4 (Coder's
+  browser steps with the Browser pane never opened must still give real screenshots) got
+  no picture at all. Windows passed. 0.1.58 passed on the Mac.
+- **Why:** today's change makes screenshots the pane's own size on high-density screens
+  (so clicks land where Coder read them). On a Mac the screen capture is held as a
+  double-density picture, and shrinking that one can give an empty picture, so the
+  screenshot was dropped.
+- **Fix:** the capture is first turned into a plain picture and shrunk from that. If the
+  shrinking still gives nothing, or fails, the full-size picture is sent: a picture always
+  beats none. Zoom's enlarging works the same way. This is desktop code, so it needs a new
+  app build (0.1.60).
+- **Tests:** BG6 (new) makes the shrinking give an empty picture, then fail, and checks
+  the screenshot still comes back; BP4 and the other Electron tests pass here. This
+  computer is Linux, so the Mac failure itself could not be run here: the Mac build is the
+  check.
+
 ## 2026-12-17: The browser tools that failed in the live test now work in the Browser pane, and one card per site
 
 From the live full test of the browser tools (desktop app, Manual, Grok). Not merged or deployed yet: branch

@@ -255,11 +255,29 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // SCREENSHOTS IN THE PAGE'S OWN PIXELS (2026-12-17): on a high-density screen capturePage gives two pixels (or more) for
   // each of the page's, so a point Coder read off a screenshot would land elsewhere; the picture is made the pane's size, the
   // pixels clicks, drags and zoom regions are in (Claude in Chrome's coordinates are the screenshot's).
+  // (The Mac, 2026-12-17: build 0.1.59's test BP4 got no picture at all from a parked view. On a Mac the capture holds its
+  // pixels as a 2x picture, and resizing that can give an empty image, so the picture is first made a plain one (through
+  // PNG) and resized from there; and when a resize gives nothing, or fails, the full-size picture is used: a picture
+  // always beats none.)
   function cssPicture(v, img) {
     if (!img || typeof img.getSize !== "function" || typeof img.resize !== "function") return img;
+    if (typeof img.isEmpty === "function" && img.isEmpty()) return img;
     let b = null; try { b = v.view.getBounds(); } catch { b = null; }
-    const s = img.getSize();
-    return b && b.width > 0 && b.height > 0 && s.width > b.width + 1 ? img.resize({ width: b.width, height: Math.round(s.height * (b.width / s.width)), quality: "good" }) : img;
+    if (!b || !(b.width > 0) || !(b.height > 0)) return img;
+    try {
+      const flat = plainPicture(img);
+      const s = flat.getSize();
+      if (!(s.width > b.width + 1)) return img;
+      const out = flat.resize({ width: b.width, height: Math.max(1, Math.round(s.height * (b.width / s.width))), quality: "good" });
+      return out && !(typeof out.isEmpty === "function" && out.isEmpty()) && out.getSize().width > 0 ? out : img;
+    } catch { return img; }
+  }
+  // A picture's pixels as a plain picture of the same pixel size (one representation, scale 1).
+  function plainPicture(img) {
+    let ni = null; try { ni = require("electron").nativeImage; } catch { ni = null; }
+    if (!ni || typeof ni.createFromBuffer !== "function" || typeof img.toPNG !== "function") return img;
+    const flat = ni.createFromBuffer(img.toPNG());
+    return flat && !flat.isEmpty() ? flat : img;
   }
   // THE PAGE'S OWN DEBUGGER (Chrome DevTools Protocol, webContents.debugger), for what the page's own events can't do: a
   // real drag and drop (Input.setInterceptDrags, Input.dispatchDragEvent), files in a file field (DOM.setFileInputFiles).
@@ -496,7 +514,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           if (!img || (typeof img.isEmpty === "function" && img.isEmpty())) throw new Error("the Browser pane could not take a picture of the page (for example while the app's window is minimized)");
           const k = Math.max(1, Math.min(ZOOM_MAX, W / cw, H / ch)), s = img.getSize();
           const tw = Math.round(cw * k), th = Math.round(ch * k);
-          if (s.width < tw) img = img.resize({ width: tw, height: th, quality: "best" });
+          if (s.width < tw) { try { const big = plainPicture(img).resize({ width: tw, height: th, quality: "best" }); if (big && !big.isEmpty()) img = big; } catch { /* the region at its own size */ } }
           return { picture: { type: "png", data: img.toPNG().toString("base64") }, region: [cx, cy, cx + cw, cy + ch] };
         }
         if (op === "upload") return upload(v, String(a.ref || ""), Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")]);
