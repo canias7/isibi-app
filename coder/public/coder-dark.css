@@ -66,6 +66,8 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .gf-search-k { color: #898276 }
 .gf-rowmenu .gf-rowmenu-del { color: #d8646c }
 .gf-rowmenu .gf-rowmenu-sep { background: #3a3836 }
+.gf-more-nav .gf-more-chev { color: #8d887f }
+.gf-rowmenu.gf-moremenu button { color: #ebedef }
 .gf-item-in { color: #ebedef; background: #252525 }
 .gf-prov { border: 1px solid #57554f; background: #252525; color: #ebecef }
 .gf-prov:hover { background: #2e2d2a }
@@ -915,6 +917,16 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-pm .cd-pm-was { color: #aba69f; background: #33322f }
 #gfApp .cd-pm .cd-pm-risk { color: #d86565; background: #2d2a2a }
 #gfApp .cd-pm .cd-tl-t small.cd-pm-always { color: #aba69f }
+#gfApp .cd-pm .cd-pm-fold { background: #252525; border: 1px solid #404040 }
+#gfApp .cd-pm .cd-pm-fh { color: #eaeaea }
+#gfApp .cd-pm .cd-pm-fh:hover { background: #2b2a28 }
+#gfApp .cd-pm .cd-pm-chev { color: #8d887f }
+#gfApp .cd-pm .cd-pm-fc { color: #808080 }
+#gfApp .cd-pm .cd-pm-fc .is-ask { color: #dda478 }
+#gfApp .cd-pm .cd-pm-fc .is-deny { color: #d86565 }
+#gfApp .cd-pm .cd-pm-fb { border-top: 1px solid #45423e }
+#gfApp .cd-pm .cd-pm-fnote { color: #d9af6f }
+#gfApp .cd-pm .cd-pm-h3 { color: #c8c5c0 }
 #gfApp .cd-filecard-inline { border: 1px solid #4e4b46; background: #252525 }
 #gfApp .cd-mode-btn.is-default { color: #e4c394 }
 #gfApp .cd-loading-chat { color: #8c877f }
@@ -1879,6 +1891,16 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-pm .cd-pm-h { color: #eeece6; }
 #gfApp .cd-pm .cd-pm-sec + .cd-pm-sec { border-top-color: #3a3936; }
 #gfApp .cd-pm .cd-pm-risk { background: #4a2523; color: #f2877e; }
+/* coder.css */
+#gfApp .cd-pm .cd-pm-fold { background: #2f2e2b; border-color: #3a3936; }
+#gfApp .cd-pm .cd-pm-fh { color: #eeece6; }
+#gfApp .cd-pm .cd-pm-fh:hover { background: #353431; }
+#gfApp .cd-pm .cd-pm-fb { border-top-color: #3a3936; }
+#gfApp .cd-pm .cd-pm-fc, #gfApp .cd-pm .cd-pm-chev { color: #a8a49c; }
+#gfApp .cd-pm .cd-pm-fc .is-ask { color: #f0b061; }
+#gfApp .cd-pm .cd-pm-fc .is-deny { color: #f2877e; }
+#gfApp .cd-pm .cd-pm-h3 { color: #d8d5ce; }
+#gfApp .cd-pm .cd-pm-fnote { color: #d9a95a; }
 /* coder.css */
 #gfApp .cd-trust { background: #262624; }
 #gfApp .cd-trust .cd-sure-title { color: #eeece6; }

@@ -362,7 +362,7 @@ test("LP3 the schedule form offers Manual, Plan or Auto (not five modes; the own
   await p.selectOption("#cdLscMode", "default");
   const hint = await p.textContent("#cdLscModeHint");
   assert.match(hint, /A card not answered in 5 minutes stops the run, and History says “Needs your answer”/);
-  assert.match(hint, /pick Auto, or set what it needs to Always allow \(Settings, then Permissions\)/);
+  assert.match(hint, /pick Auto, or set what it needs to Always allow \(Permissions, in the sidebar under More\)/);
   await p.fill("#cdLscName", "morning-check"); await p.fill("#cdLscDesc", "Look at the build"); await p.fill("#cdLscPrompt", "Check the build and say what failed.");
   await p.selectOption("#cdLscFolder", FOLDER);
   await p.selectOption("#cdLscEffort", "high");
@@ -579,7 +579,7 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   await first(p);
   // The Tools page.
   await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-  await p.waitForSelector(".cd-tools .cd-tl-row");
+  await p.waitForSelector(".cd-tools .cd-pm-fold"); // (its groups fold since 2026-12-17; their text is there, folded)
   const tools = await p.textContent(".cd-tools");
   // (The Permissions page of 2026-12-15, the owner: a Manual|Auto control picks the list being edited, and each list says
   // what its choices do. The old "Each tool does what this page says" box went with it.)
@@ -589,7 +589,7 @@ test("LP7 words: the Tools page names no mode for its rules and speaks of your P
   assert.doesNotMatch(tools, /SendUserFile|your phone/);
   assert.match(tools, /PushNotification!?.*Send you a notification/);
   await shot(p, "6a-tools-page");
-  await p.click(".cd-set-back"); await first(p);
+  await p.click(".cd-page-back"); await first(p); // (its own page since 2026-12-17, not a Settings section)
   // Settings.
   await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSetStop", { timeout: 20000 });

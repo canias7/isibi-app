@@ -6,6 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS } from "../container/coder-toolchoices.mjs";
+import { openPermsPage } from "./pm-open-all.mjs";
 
 const require = createRequire(import.meta.url);
 let chromium = null;
@@ -122,8 +123,8 @@ test("FP2 page: the Permissions page's WebFetch row starts at Ask and says it is
   try {
     const { p, errors } = await site(browser, 1280, 900);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-    await p.click("#gfGear");
-    await p.click('.cd-set-item[data-set="permissions"]');
+    // (Permissions, in the sidebar under More since 2026-12-17.)
+    await openPermsPage(p);
     const row = p.locator('.cd-tools .cd-tl-row[data-tool="webfetch"]');
     await row.waitFor({ timeout: 15000 });
     assert.equal(await row.locator("select").inputValue(), "ask");
@@ -132,9 +133,9 @@ test("FP2 page: the Permissions page's WebFetch row starts at Ask and says it is
     assert.match(await row.locator(".cd-ti-tip").textContent(), /asks the first time it wants to open each new site/);
     const read = p.locator('.cd-tools .cd-tl-row[data-tool="read"]');
     // (Whether it asks is the switch at the top of Settings, General, 2026-12-14: outsideread-1214.test.mjs.)
-    assert.equal(await txt(read.locator(".cd-tl-note")), "A file outside your folders follows Folders, below.", "the Folders section decides, 2026-12-15");
-    // (The Permissions page, 2026-12-15: the Tools section's line for the list being edited.)
-    assert.match(await p.textContent("#cdPm-tools .cd-pm-lede"), /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\./);
+    assert.equal(await txt(read.locator(".cd-tl-note")), "A file outside your folders follows Folders, just below.", "the Folders group decides, 2026-12-15 (right below Files since 2026-12-17)");
+    // (The Permissions page, 2026-12-15: the line for the list being edited, under the switch since 2026-12-17.)
+    assert.match(await p.textContent(".cd-pm-hint"), /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\./);
     assert.doesNotMatch(await p.textContent(".cd-tools"), /claude|anthropic/i);
     await row.scrollIntoViewIfNeeded();
     await row.evaluate((el) => el.scrollIntoView({ block: "center" }));

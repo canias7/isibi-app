@@ -2546,7 +2546,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   return { verdict: "ask", why, suggest, ...(safety ? { safety: true } : {}), ...(outW ? { outsideWrite: { why: outW.why, path: outW.outside } } : {}) };
 }
 /**
- * WHETHER A BASH COMMAND CHANGES A FILE OUTSIDE THE CHAT'S FOLDERS (Settings, Permissions, Special permissions, "Changing
+ * WHETHER A BASH COMMAND CHANGES A FILE OUTSIDE THE CHAT'S FOLDERS (the Permissions page, Special permissions, "Changing
  * files outside this chat's folders"; the owner, 2026-12-15: it "asks in Manual and in Auto to start, as it always asked;
  * Never refuses"). The same path checks bashDecision makes before any rule (redirections and tee, the file commands, the
  * programs that change files, a write after a cd out, a link that leads out), with no rule but the owner's own Edit rules

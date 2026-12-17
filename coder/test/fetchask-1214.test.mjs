@@ -418,7 +418,7 @@ test("FA17 the Permissions page and the guide say what happens, and name no othe
   assert.match(PAGE, /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\. Never: Coder can’t use it\./);
   const read = TC.SHOWN_TOOL_ROWS.find((r) => r.id === "read");
   // (The Folders section's row decides whether it asks, 2026-12-15: it replaced Settings, General's switch.)
-  assert.equal(read.note, "A file outside your folders follows Folders, below.");
+  assert.equal(read.note, "A file outside your folders follows Folders, just below.");
   assert.match(DOCS, /once for each new site/);
   assert.match(DOCS, /Reading a file outside your folders follows <b>Folders<\/b>/);
   for (const r of TC.SHOWN_TOOL_ROWS) assert.ok(!/claude|anthropic/i.test(r.tip + " " + r.line + " " + (r.note || "")), r.id);

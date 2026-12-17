@@ -451,7 +451,7 @@ test("SP6 the same switches in Settings, and the Tools page's Bash row says when
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     assert.deepEqual(await until(p, () => { const n = [...document.querySelectorAll(".cd-tools .cd-tl-sbx")]; return n.length ? n.map((x) => [x.closest(".cd-tl-row").dataset.tool, x.textContent]) : false; }), [["cmd:bash:other", "Sandboxed commands run without asking, except in Auto and Plan"]]); // (on "Any other command" since 2026-12-15)
     await shot("12-tools-bash-row");
-    await p.click(".cd-set-back");
+    await p.click(".cd-page-back"); // (Permissions is its own page since 2026-12-17)
     // Turned back to "ask as usual": the line goes.
     await openPanel(p);
     await p.click('.cd-sbx input[name="cdSbxMode"][value="regular"]');
@@ -586,6 +586,8 @@ test("SP-hookcheck the Permissions page's Editing safety hook scripts row (2026-
       assert.equal(await until(p, (q) => { const x = document.querySelector(q); return x ? x.value : false; }, sel), "ask");
       assert.deepEqual(await p.$$eval(sel + " option", (o) => o.map((x) => x.value)), ["ask", "deny"]);
       assert.equal(await p.$("#cdTlHookCheck"), null, "the old switch is gone");
+      // (Special permissions fold since 2026-12-17: opened to show and pick the row.)
+      await p.evaluate(() => { const f = document.querySelector('.cd-pm-fold[data-pm-fold="special"]'); if (f && !f.classList.contains("is-open")) f.querySelector(".cd-pm-fh").click(); });
       await p.$eval(sel, (x) => x.closest(".cd-tl-row").scrollIntoView({ block: "center" }));
       await shot("17-permissions-hook-scripts");
       if (!dark) {

@@ -128,10 +128,11 @@ test("PR2 browser: add, move and delete a rule; Other; working folders; trust", 
       await page.evaluate(() => { const m = document.querySelector(".cd-set-main"); if (m) m.scrollTop = 0; });
       await page.screenshot({ path: SHOT.replace(/\.png$/, "-top.png") });
     }
-    assert.equal(new URL(page.url()).pathname, "/settings/permissions");
-    assert.equal((await page.textContent(".cd-set-item.on")).trim(), "Permissions");
+    // (Since 2026-12-17 Permissions is its own page, from the sidebar's More menu, at /permissions.)
+    assert.equal(new URL(page.url()).pathname, "/permissions");
+    assert.equal(await page.locator(".cd-set-page").count(), 0);
     assert.equal(await page.textContent(".cd-set-sub"), "Rules");
-    assert.ok(await page.$(".cd-set-page .cd-tools .cd-tl-row"), "the Tools section above the rules");
+    assert.ok(await page.$('.cd-page[data-page="permissions"] .cd-tools .cd-tl-row'), "the lists above the rules");
     await page.click(R + " .cd-rules-dirs [data-rule-del]");
     await page.waitForFunction(() => !/~\/shared/.test(document.querySelector(".cd-rules .cd-rules-dirs").textContent));
     assert.deepEqual(rules.dirs, []);
@@ -139,18 +140,20 @@ test("PR2 browser: add, move and delete a rule; Other; working folders; trust", 
   } finally { await browser.close(); }
 });
 
-// SETTINGS → PERMISSIONS (owner, 2026-12-13): Tools and the rules are one settings item; the sidebar's More (which held
-// only Tools) is gone, with its state and styles.
-test("PR3 More is gone; Settings has one Permissions item; every old address and caller opens it", () => {
+// SETTINGS → PERMISSIONS (owner, 2026-12-13): Tools and the rules are one item; the sidebar's old More (which held only
+// Tools) is gone, with its state and styles. Since 2026-12-17 (owner) the item is the Permissions page, in a new More menu
+// in the sidebar (SIDE_MORE), and Settings no longer lists it.
+test("PR3 the old More is gone; Permissions is one page, in the sidebar's new More menu; every old address and caller opens it", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.doesNotMatch(js, /cdSideMore|gf-sidemore|gf-more-sub|gf-more-item|moreOpen|setMoreOpen|gf_side_more/);
-  assert.doesNotMatch(css, /gf-more-chev|gf-more-item/);
-  assert.match(js, /\['App', \[\['settings', 'General', 'general'\], \['permissions', 'Permissions', 'permissions'\]\]\],/); // (Memory left Settings for the sidebar, 2026-12-13)
+  assert.doesNotMatch(js, /gf-sidemore|gf-more-sub|gf-more-item|moreOpen|setMoreOpen|gf_side_more/);
+  assert.doesNotMatch(css, /gf-more-item/);
+  assert.match(js, /\['App', \[\['settings', 'General', 'general'\]\]\],/); // (Memory left Settings for the sidebar, 2026-12-13; Permissions 2026-12-17)
+  assert.match(js, /const SIDE_MORE = \[\['permissions', 'Permissions', 'shield', \(\) => showSetTools\(\)\]\];/);
   assert.doesNotMatch(js, /'Tools & permissions'/);
-  assert.match(js, /const OLD = \{ '\/tools': 'permissions', '\/permissions': 'permissions', '\/permission-rules': 'permissions', '\/settings\/tools': 'permissions',/);
+  assert.match(js, /const OLD = \{ '\/tools': 'permissions', '\/permission-rules': 'permissions', '\/settings\/tools': 'permissions', '\/settings\/permissions': 'permissions',/);
   assert.match(js, /tools: showSetTools, permissions: showSetTools,/);
   assert.match(js, /test\(text\)\) \{ boxEmpty\(\); showSetTools\(\); return; \}/);
-  assert.match(js, /addEventListener\('gf:rules', [^\n]*showSetTools\(\)/);
+  assert.match(js, /addEventListener\('gf:rules', [^\n]*showSetTools\(/);
   assert.match(js, /head\.textContent = 'Rules';/);
 });

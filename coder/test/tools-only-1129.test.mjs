@@ -17,7 +17,7 @@ const KEPT = ["connector-files", "read", "write", "edit", "notebookedit", "lsp",
 test("TO1 only the agent's tools are shown; the rest are hidden, not removed", () => {
   assert.deepEqual(TOOL_ROWS.filter((r) => r.hidden).map((r) => r.id), HIDDEN);
   assert.deepEqual(SHOWN_TOOL_ROWS.map((r) => r.id).sort(), [...KEPT].sort());
-  assert.deepEqual(SHOWN_TOOL_GROUPS, ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Connectors", "Other"]);
+  assert.deepEqual(SHOWN_TOOL_GROUPS, ["Files", "Running and stopping", "Web", "Browser", "Helpers", "Scheduling", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Connector files", "Other"]); // (renamed and split 2026-12-17: perm-sidebar-1217)
   assert.ok(!SHOWN_TOOL_ROWS.some((r) => r.group === "GitHub" || r.connector));
 });
 

@@ -16,7 +16,8 @@ test("settings: the account pop-up, More and Plugins' drop-down are gone; no Del
   const html = read("index.html"), js = read("coder.js"), app = read("app.js");
   assert.doesNotMatch(html, /id="gfMenu"|id="gfOut"|id="gfSettings"/);
   assert.doesNotMatch(app, /gfMenu/);
-  assert.doesNotMatch(js, /cdSideMore|SIDE_MORE|SIDE_PLUGINS|sidePlugins|gf-sinfo/);
+  // (A new More, holding Permissions, came back to the sidebar on 2026-12-17 at the owner's word: perm-sidebar-1217.)
+  assert.doesNotMatch(js, /SIDE_PLUGINS|sidePlugins|gf-sinfo/);
   assert.doesNotMatch(js + app, /Delete account/);
   assert.match(js, /\['Account', \[\['profile', 'Profile'/);
   // (Connectors left Settings on 2026-12-12: only the Plugins page's Connectors tab.)
@@ -82,7 +83,7 @@ test("settings: gear opens Profile full page; menu moves between sections with a
     assert.equal((await page.textContent(".cd-set-title")).trim(), "Profile");
     assert.equal((await page.textContent(".cd-set-item.on")).trim(), "Profile");
     assert.deepEqual(await page.$$eval(".cd-set-group", (x) => x.map((y) => y.textContent)), ["Account", "App"]);
-    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((y) => y.textContent)), ["Profile", "General", "Permissions"]);
+    assert.deepEqual(await page.$$eval(".cd-set-item", (x) => x.map((y) => y.textContent)), ["Profile", "General"]); // (Permissions left for the sidebar's More, 2026-12-17)
     assert.equal(await page.textContent("#cdSetName"), "Ana Silva");
     assert.equal(await page.textContent("#cdSetMail"), "ana@test.dev");
     assert.equal(await page.textContent("#cdSetProv"), "Google");
@@ -95,19 +96,14 @@ test("settings: gear opens Profile full page; menu moves between sections with a
     assert.equal(at(page), "/settings/general");
     assert.equal(await page.isVisible(".cd-settings .cd-set-ghpart"), false, "GitHub rows are in their own section");
     await shot(page, "general");
-    await page.click('.cd-set-item[data-set="permissions"]');
-    await page.waitForSelector(".cd-set-page .cd-tools .cd-tl-row");
-    await page.waitForSelector(".cd-set-page .cd-rules");
-    assert.equal(at(page), "/settings/permissions");
-    assert.equal(await page.textContent(".cd-set-sub"), "Rules");
-    assert.equal(await page.$$eval(".cd-page", (x) => x.length), 1);
-    await shot(page, "tools");
     // (Appearance is a section of General since 2026-12-13.)
+    await page.click('.cd-set-item[data-set="profile"]');
+    await page.waitForSelector(".cd-set-page .cd-set-profile");
     await page.click('.cd-set-item[data-set="settings"]');
     await page.waitForSelector(".cd-set-genpart #cdSetTheme");
     await shot(page, "appearance");
     await page.goBack();
-    await page.waitForSelector(".cd-set-page .cd-tools");
+    await page.waitForSelector(".cd-set-page .cd-set-profile");
     await page.click(".cd-set-back");
     await page.waitForFunction(() => !document.querySelector(".cd-page") && location.pathname === "/");
     assert.ok(await page.isVisible("#gfSideWrap"));
@@ -123,10 +119,17 @@ test("settings: gear opens Profile full page; menu moves between sections with a
 test("settings: old addresses redirect to sections; Plugins opens Skills; Sign out; theme", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
+    // (The Permissions addresses open its own page since 2026-12-17, not a Settings section.)
     const { page, errors } = await openApp(browser, "/tools");
-    await page.waitForSelector(".cd-set-page .cd-tools .cd-tl-row", { timeout: 15000 });
-    assert.equal(at(page), "/settings/permissions");
-    for (const [from, to, sel] of [["/settings", "/settings/profile", ".cd-set-profile"], ["/notifications", "/settings/general", ".cd-settings #cdSetNotifyHead"], ["/settings/notifications", "/settings/general", ".cd-settings #cdSetNotifyHead"], ["/settings/appearance", "/settings/general", ".cd-settings #cdSetTheme"], ["/permission-rules", "/settings/permissions", ".cd-tools"], ["/settings/tools", "/settings/permissions", ".cd-tools"], ["/permissions", "/settings/permissions", ".cd-tools"]]) {
+    await page.waitForSelector('.cd-page[data-page="permissions"] .cd-tools .cd-pm-fold', { timeout: 15000 });
+    assert.equal(at(page), "/permissions");
+    for (const from of ["/permission-rules", "/settings/tools", "/settings/permissions", "/permissions"]) {
+      await page.goto("https://gofarther.test" + from, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector('.cd-page[data-page="permissions"] .cd-tools', { timeout: 15000 });
+      assert.equal(at(page), "/permissions", from);
+      assert.equal(await page.locator(".cd-set-page").count(), 0, from);
+    }
+    for (const [from, to, sel] of [["/settings", "/settings/profile", ".cd-set-profile"], ["/notifications", "/settings/general", ".cd-settings #cdSetNotifyHead"], ["/settings/notifications", "/settings/general", ".cd-settings #cdSetNotifyHead"], ["/settings/appearance", "/settings/general", ".cd-settings #cdSetTheme"]]) {
       await page.goto("https://gofarther.test" + from, { waitUntil: "domcontentloaded" });
       await page.waitForSelector(".cd-set-page " + sel, { timeout: 15000 });
       assert.equal(at(page), to, from);
