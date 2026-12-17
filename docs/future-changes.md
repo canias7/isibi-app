@@ -21,8 +21,8 @@ under "Built".
   3. Drawing on the dark overlay: circle or point at things on the screen.
   4. Start on the first step while the person is still talking.
   5. The same key that starts it (double Shift) stops it; Esc twice too.
-  6. A live video feed of the screen instead of screenshots: later, when a model takes video. For now, small fast
-     screenshots plus the accessibility list.
+  6. A live video feed of the screen, not screenshots (owner, 2026-12-17: "add it with the video only, not the
+     screenshots"). See Video below.
 - **What it adds** (explained to the owner): today Coder works behind the screen (files, commands, opening an app by
   command, its own Browser pane, connectors). Computer control lets it work on the screen: see any app, move the mouse,
   click, type, use shortcuts, drag and scroll inside real apps.
@@ -32,9 +32,13 @@ under "Built".
   risky apps (terminals, Finder / File Explorer, System Settings, password managers) still ask; denied apps are never
   touched; the Skydive rules stay on. On a Mac the first Ask or Always allow asks for Accessibility and Screen Recording.
   A difference from Claude Code, which always asks per app.
-- **Video:** needs a model that takes a live video stream (OpenAI's own for Skydive; Google's Gemini Live may; Grok, as far
-  as known, does not). With the per-model picker, such a model gets the video feed; Grok uses fast screenshots plus the
-  button list. The tools stay the same.
+- **Video only (owner, 2026-12-17: "the code is built just different model will handel it differently"; "add it with
+  the video only, not the screenshots"):** one screen feed, built once: while computer control runs, the app records the
+  screen as a live video stream. The model in the picker decides how it is used. A model that takes live video (like
+  Google's Astra / Gemini Live, OpenAI's for Skydive) gets the stream itself: fast and smooth. Grok takes no video
+  (xAI's voice line is sound only; its chat models take still pictures), so for Grok the feed hands over its newest
+  frames, only when the screen changed: slower and rougher, but the same feature and the same code. No separate
+  screenshot tool. The button list stays for accuracy. The tools stay the same.
 - **App levels (owner, 2026-12-17: "full"):** no view-only or click-only levels, unlike Claude Code: every allowed app
   gets full control (click, type, drag, shortcuts). The risky apps still always ask first.
 - **Denied apps (owner, 2026-12-17: "yes, like the environment for sites"):** a list of apps computer control never
