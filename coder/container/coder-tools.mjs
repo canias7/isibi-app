@@ -1875,9 +1875,11 @@ async function notebookFirst(a) {
     fail("Refusing to write " + rel + ": it is a symbolic link. Write to the link's target path instead" + (to ? ": " + to : "") + ".");
   }
   if (await brokenLinkOnTheWay(abs)) fail("Refusing to write " + rel + ": where it leads on disk could not be determined (a link on the way could not be examined, or the links do not resolve).");
+  // (A NOTEBOOK THAT ISN'T THERE is told so before the read-first rule, as Claude Code's NotebookEdit checks it in its
+  // validateInput: "Notebook file does not exist." Live test 2026-12-17: a missing notebook said "File has not been read yet".)
+  if (!st) fail(NB_MISSING);
   const seen = await seenEntry(abs);
   if (!seen || seen.partial) fail(EDIT_NOT_READ);
-  if (!st) fail(NB_MISSING);
   if (st.isDirectory()) fail(folderError(abs));
   if (!st.isFile()) fail(rel + " " + NOT_REGULAR + " notebook_edit only changes regular files.");
   if (st.size > NOTEBOOK_MAX_BYTES) fail(rel + " is " + kb(st.size) + ", over the " + ccSize(NOTEBOOK_MAX_BYTES) + " a notebook may be: change it with a short python3 script that loads it with the json module");
@@ -1935,7 +1937,9 @@ export async function toolNotebookEdit(args) {
   await remember(abs, bytes);
   const said = edit_mode === "delete" ? "Deleted cell " + cell_id : edit_mode === "insert" ? "Inserted " + (newId ? "cell " + newId : "a new cell") + " with " + new_source : "Updated cell " + cell_id + " with " + new_source;
   // (The cell's own lines for the step's change, as Claude Code's cell-relative diff: the notebook's JSON is not shown.)
-  const change = a.show_change === true ? await writeChange(oldSource === undefined ? null : oldSource, edit_mode === "delete" ? "" : new_source).catch(() => null) : null;
+  // (An insert changes a notebook that was there: its change is an "update" whose lines are all added, never a "create",
+  // which the chat's files card counts as a new file. Live test 2026-12-17: an insert said "Created 1 file".)
+  const change = a.show_change === true ? await writeChange(oldSource === undefined ? "" : oldSource, edit_mode === "delete" ? "" : new_source).catch(() => null) : null;
   const answer = change ? WRITE_MARK + JSON.stringify({ text: said, change }) : said;
   if (a.facts !== true) return answer;
   // (Its result object for the PostToolUse hooks: Claude Code's NotebookEdit output.)

@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Notebook edit: two fixes from the live test
+
+- **A notebook that isn't there:** asking Coder to change a cell in a notebook that
+  doesn't exist said "File has not been read yet. Read it first before writing to it."
+  It now says "Notebook file does not exist.", as the reference app does: whether the
+  file is there is checked before the "read it first" rule. The other checks keep their
+  order and words.
+- **Adding a cell said "Created 1 file":** adding a cell to a notebook that was already
+  there showed "Created 1 file" under the answer (and an "A" for added in Changes),
+  because the tool reported the new cell as if it were a new file. It now reports a
+  change with the cell's lines added, so the card says "Changed 1 file", like replacing
+  or deleting a cell. Only a brand-new file says "Created".
+- **Tests:** `coder/test/notebookfix-1217.test.mjs`.
+
 ## 2026-12-17: The Mac build's screenshot test fixed (Browser pane, pane never opened)
 
 - **What happened:** the desktop build 0.1.59 stopped on the Mac. Its test BP4 (Coder's
