@@ -51,7 +51,7 @@ async function site(browser, { desktop, openLocal } = {}) {
       const API = {
         "GET /api/coder/github": { connected: true, login: "ana" },
         "GET /api/coder/github/repos": { repos: [{ repo: "ana/shop" }] },
-        "GET /api/coder/projects": { projects: made.v ? [{ id: "local-shop1", title: openLocal ? "Fix the cart" : "", repo: "", where: "local", computer: "Ana’s MacBook", at: Date.now() }] : [] },
+        "GET /api/coder/projects": { projects: made.v ? [{ id: "local-shop1", title: openLocal ? "Fix the cart" : "", repo: "", where: "local", computer: "Ana’s MacBook", computerId: CID, at: Date.now() }] : [] },
         "GET /api/coder/projects/local-shop1": { project: openLocal ? { ...LOCAL, title: "Fix the cart" } : LOCAL, events: openLocal ? [{ type: "user", text: "Fix the cart" }, { type: "done", text: "Fixed the cart total." }] : [], messages: [], queue: [] },
         "GET /api/coder/projects/local-shop1/local-setup": { ok: true, toolsPage: {}, rules: { allow: ["Bash(npm test)"] }, mode: "default" },
         "GET /api/coder/settings": { prefs: {} },
@@ -136,7 +136,7 @@ test("browser: in a plain browser a local chat is read-only and says it lives on
     const { p, errors } = await site(browser, { desktop: false, openLocal: true });
     await p.click('.gf-item[data-chat="local-shop1"]');
     await p.waitForSelector("#cdLocalAway");
-    assert.equal(await p.textContent("#cdLocalAway"), "🖥 This chat lives on Ana’s MacBook. Open it in the desktop app there to continue.");
+    assert.equal(await p.textContent("#cdLocalAway"), "This chat lives on Ana’s MacBook. Open it in the desktop app there to continue.");
     assert.equal(await p.$("#cdIn"), null, "no message box");
     assert.ok((await p.textContent("body")).includes("Fixed the cart total."), "its messages are shown");
     await shot(p, "3-browser-readonly");

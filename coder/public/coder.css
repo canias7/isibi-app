@@ -2179,7 +2179,9 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @media (prefers-reduced-motion: reduce) { .cd-bgp { animation: none; } }
 
 #gfApp .cd-local-conn { margin: 0; font: 12.5px Inter, system-ui, sans-serif; color: #8a857c; }
-#gfApp .cd-local-away { margin: 8px auto 14px; max-width: 720px; padding: 12px 14px; border: 1px dashed #d9d4ca; border-radius: 12px; font: 13.5px Inter, system-ui, sans-serif; color: #6f6a61; text-align: center; }
+/* ("This chat lives on …" floats as plain grey text, no box or border: nothing in the chat is a card. Owner, 2026-12-17.) */
+#gfApp .cd-local-away { margin: 8px 0 14px; max-width: none; padding: 0 0 0 42px; border: 0; border-radius: 0; background: none; font: 13.5px Inter, system-ui, sans-serif; color: #8a857c; text-align: left; }
+@media (max-width: 640px) { #gfApp .cd-local-away { padding-left: 32px; } }
 #gfApp .cd-cloud-paused { margin: 8px auto 14px; max-width: 520px; padding: 12px 14px; border: 1px solid #d9d4ca; border-radius: 12px; font: 14px Inter, system-ui, sans-serif; color: #4a463f; text-align: center; }
 #gfApp .cd-btn:disabled { opacity: .5; cursor: not-allowed; }
 #gfApp .cd-trust-path { display: block; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f4f2ee; border-radius: 8px; padding: 8px 10px; margin: 8px 0 4px; word-break: break-all; color: #0d1b2a; }

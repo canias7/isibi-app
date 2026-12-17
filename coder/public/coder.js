@@ -485,13 +485,13 @@
     if (!S.projectsFailed || S.projectsRetrying) return false;
     S.projectsRetrying = true; drawSide();
     let p = null;
-    try { p = await call('/projects'); } catch (er) { p = null; } finally { S.projectsRetrying = false; }
+    try { [p] = await Promise.all([call('/projects'), hereEnsure()]); } catch (er) { p = null; } finally { S.projectsRetrying = false; }
     if (!(p && p.status === 200 && p.data && Array.isArray(p.data.projects))) { drawSide(); projectsRetrySoon(typeof n === 'number' ? n : PROJECTS_RETRY_MS.length); return false; }
     clearTimeout(S.projectsRetryTimer);
     S.projectsFailed = false;
     // (Chats made on this page meanwhile stay, in front.)
-    const got = new Set(p.data.projects.map((x) => x.id));
-    S.projects = [...(S.projects || []).filter((x) => !got.has(x.id)), ...p.data.projects];
+    const mine = onlyHere(p.data.projects), got = new Set(mine.map((x) => x.id));
+    S.projects = [...(S.projects || []).filter((x) => !got.has(x.id) && !notHere(x)), ...mine];
     S.cloudPaused = !!p.data.cloudPaused;
     drawSide();
     if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {});
@@ -501,9 +501,9 @@
     if (GLOOPY || S.refreshingProjects) return;
     S.refreshingProjects = true;
     let r;
-    try { r = await call('/projects'); } finally { S.refreshingProjects = false; }
+    try { [r] = await Promise.all([call('/projects'), hereEnsure()]); } finally { S.refreshingProjects = false; }
     if (!r || r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) return;
-    const fresh = new Map(r.data.projects.map((x) => [x.id, x]));
+    const mine = onlyHere(r.data.projects), fresh = new Map(mine.map((x) => [x.id, x]));
     S.projects = S.projects.filter((x) => fresh.has(x.id) || x.removing).map((x) => {
       const f = fresh.get(x.id);
       if (!f) return x;
@@ -512,7 +512,7 @@
       // (A chat that joined Recents on its first message stays, though the server's copy is still empty. 2026-12-12.)
       return { ...x, ...entryOf(f), ...(open ? { status: S.running ? 'running' : f.status === 'running' ? 'idle' : f.status } : {}), title: f.title || x.title, ...(x.empty === false ? { empty: false } : {}) };
     });
-    for (const f of r.data.projects) if (!S.projects.some((x) => x.id === f.id)) S.projects.push(entryOf(f));
+    for (const f of mine) if (!S.projects.some((x) => x.id === f.id)) S.projects.push(entryOf(f));
     drawSide();
     if (S.projectsTimer) clearTimeout(S.projectsTimer);
     S.projectsTimer = S.projects.some((x) => x.status === 'running' && !(S.project && S.project.id === x.id && S.running)) ? setTimeout(refreshProjects, 20000) : 0;
@@ -540,6 +540,26 @@
     ? '<p class="cd-sub" id="' + id + 'Fail">GitHub’s status could not be checked. <button type="button" class="cd-btn-2" id="' + id + 'Retry">Try again</button></p>'
     : '<p class="cd-sub" id="' + id + 'Wait"><span class="gf-loading">Loading…</span></p>';
 
+  // ONLY THIS COMPUTER'S CHATS IN THE DESKTOP APP (owner, 2026-12-17: "it shouldnt show chats of other computers here right ?";
+  // the reference app: a local session is seen only on the computer it runs on). The account's list (GET /projects) has every
+  // local chat of every computer; in the desktop app the ones whose computer is not this one (the app's own machine id, as
+  // localHere checks it, never the computer's name) are left out of Recents, search, Archived (N), @ mentions, notifications
+  // and everything else that lists chats, and one opened by its link or as the last chat falls back to a new chat. Nothing
+  // stored changes: the other computer still lists its own. The phone app and a plain browser have no DESKTOP_LOCAL and list
+  // as before (the phone's Remote Control view of another computer's chats is unchanged).
+  function hereCid() { return (S.local && S.local.info && S.local.info.computerId) || S.hereId || ''; }
+  /** This desktop app's own machine id, asked of the app once (calls share one ask); '' outside the desktop app. */
+  function hereEnsure() {
+    if (!DESKTOP_LOCAL) return Promise.resolve('');
+    if (hereCid()) return Promise.resolve(hereCid());
+    if (!S.hereAsk) S.hereAsk = Promise.resolve().then(() => DESKTOP_LOCAL.info()).then((i) => { S.hereId = (i && i.computerId) || ''; return S.hereId; }, () => '').finally(() => { S.hereAsk = null; });
+    return S.hereAsk;
+  }
+  /** A local chat of another computer, seen from the desktop app (no id known yet: none is this computer's). */
+  function notHere(p) { return !!(DESKTOP_LOCAL && p && p.where === 'local' && !(hereCid() && p.computerId === hereCid())); }
+  /** The account's chats this page may list: in the desktop app, only this computer's local chats (and the paused cloud ones). */
+  function onlyHere(list) { const a = Array.isArray(list) ? list : []; return DESKTOP_LOCAL ? a.filter((p) => !notHere(p)) : a; }
+
   // ── LOADING: who am I on GitHub, which projects ───────────────────────────
   async function load() {
     if (GLOOPY) return loadGloopy();
@@ -560,8 +580,8 @@
     if (g.status !== 200) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
     S.github = g.data; S.ghAt = Date.now(); S.ghFail = false;
     // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
-    const p = await call('/projects');
-    S.projects = (p.data && p.data.projects) || [];
+    const [p] = await Promise.all([call('/projects'), hereEnsure()]);
+    S.projects = onlyHere(p.data && p.data.projects);
     // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
     S.cloudPaused = !!(p.data && p.data.cloudPaused);
     if (S.projects.some((x) => x.status === 'running')) { if (S.projectsTimer) clearTimeout(S.projectsTimer); S.projectsTimer = setTimeout(refreshProjects, 20000); }
@@ -3477,7 +3497,7 @@
       if (!seen.some((c) => c.status === 'running')) { seen = S.projects.slice(); if (!seen.some((c) => c.status === 'running')) return; }
       const r = await call('/projects');
       if (r.status !== 200) return;
-      const now = (r.data.projects || []).map(entryOf);
+      const now = onlyHere(r.data.projects).map(entryOf);
       const info = S.pushInfo || { decides: true, actions: true };
       for (const n of desktopNews(seen, now, { decides: info.decides !== false, actions: info.actions !== false, openId: S.project && S.project.id, focused: document.hasFocus() })) showLocal(n);
       seen = now;
@@ -3793,6 +3813,13 @@
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
     if (r.status !== 200) { S.sendAfterOpen = null; S.openFailed = id; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    // (ANOTHER COMPUTER'S CHAT, opened by its link, a notification or as the last chat in the desktop app (owner, 2026-12-17):
+    // not shown here; a new chat instead, as for a chat that doesn't exist. hereEnsure/notHere above.)
+    if (DESKTOP_LOCAL && r.data && r.data.project && r.data.project.where === 'local') {
+      await hereEnsure();
+      if (seq !== S.openSeq) return;
+      if (notHere(r.data.project)) { S.sendAfterOpen = null; S.openFailed = ''; S.error = ''; S.projects = (S.projects || []).filter((x) => x.id !== id); S.mru = (S.mru || []).filter((x) => x !== id); return showPicker('new'); }
+    }
     S.openFailed = '';
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
@@ -11511,7 +11538,7 @@
   }
   function composerHTML() {
     // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
-    if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap">' + permInlineHTML() + '<p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
+    if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) { const rk = rcpKeyOf(S.project.id); return '<div class="cd-composewrap">' + permInlineHTML() + '<p class="cd-local-away" id="cdLocalAway">' + esc(livesOnText(S.project)) + '</p>' + (rk ? '<button type="button" class="cd-btn" id="cdRcvOpenHere" data-rc-open="' + esc(rk.key) + '">Open in remote view</button>' : '') + '</div>'; }
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();

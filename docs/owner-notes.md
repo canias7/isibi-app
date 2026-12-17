@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: The desktop app lists only this computer's chats
+
+You asked: "it shouldnt show chats of other computers here right ?". Right, and now it doesn't, like Claude Code (a
+local session is seen only on the computer it runs on).
+
+- **Why it showed:** the account keeps one list of every chat, from every computer, and the page drew all of it. A chat
+  from your Windows PC (DESKTOP-R1DR3A4) was in your Mac app's Recents, and opening it showed its old messages and the
+  dashed "This chat lives on …" box.
+- **Now, in the desktop app:** Recents, search (Ctrl/Cmd K), Archived (N), @ chat mentions, the desktop notifications
+  and anything else that lists chats keep only this computer's chats. It checks the app's own machine id, not the
+  computer's name. The last chat opened at start is this computer's. Another computer's chat opened by its link or a
+  notification shows a new chat instead, the same as a chat that doesn't exist.
+- **Not changed:** no chat is deleted or changed. The other computer still sees its own chats. The phone app's Remote
+  Control view is untouched. The plain browser page lists as before (it can't run any chat).
+- **"This chat lives on …"** (it can still show in a plain browser, or on the phone without Remote Control): no 🖥, and
+  it floats as plain grey text, lined up with Coder's words, with no box or border.
+- **Pictures:** [before](screens/otherpc-1217-before.png), [after](screens/otherpc-1217-after.png), [the line in a
+  browser](screens/otherpc-1217-browser-lives-on.png).
+- **Tests:** `coder/test/otherpc-1217.test.mjs`. Only the page changed (`coder.js`, `coder.css`): no new desktop build
+  is needed, it goes out with the next deploy.
+
 ## 2026-12-17: Your answers: write after a partial read, brain icon, glob order
 
 - **Write after a partial read:** matches Claude Code (your word: "1 match claude code"). Nothing changes: the stricter fix on branch helper-partialwrite-1217 is not used.
