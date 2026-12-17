@@ -43,6 +43,10 @@ under "Built".
 - **While it works (owner, 2026-12-17: "ours"):** a thin glowing border around the whole screen and a small "Coder is
   using your computer · Esc to stop" tag at the top. Other apps are not hidden (unlike Claude Code). Coder's own window
   is left out of its screenshots.
+- **One chat at a time (owner, 2026-12-17: "lets leave it at 1 for now"):** only one chat controls the computer; a second
+  one waits in line and goes when the first is done; the tag says which chat is in control. Later idea: background control
+  (the screen-reader controls on Mac and Windows press buttons without the real mouse) on Coder's own Space / virtual
+  desktop, so several chats could work at once and only real-mouse jobs wait.
 - Still to decide:, the glowing border while it works, one chat at
   a time.
 
