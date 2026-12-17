@@ -6283,7 +6283,41 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const takeLiveLaunch = () => { for (const t of liveLaunch.splice(0)) convo.push({ role: "user", appNote: true, content: t }); };
   // (After Claude Code's auto-compact, the Worker drops the Rewind marks of what was summarized: every one before this job's
   // end, as the whole conversation was.)
-  // (What fills the conversation as the job ends, for the page's /context: usageNow, made once the job's limits are known.)
+  // (What fills the conversation as the job ends, for the page's /context: usageNow. Its limits are known from here, so a job that
+  // ends early (the owner's /compact or Compact now, a blocked message, a quiet command) still carries the numbers: before
+  // 2026-12-17 they were made further down, and such a job ended with none, so the card kept the numbers from before the summary.)
+  const cset = offered ? null : compactSettings(compactVars);
+  const ctxWindow = modelWindow(model);
+  /**
+   * THIS ROUND'S LIMITS (coder-compact.mjs compactLimits). `deps.compactAt`, a test's or the operator's own: 0, no automatic
+   * summary (nor a limit); a number, the conversation's size in characters (as before 2026-11-14) at which to make one.
+   */
+  const limitsNow = () => {
+    if (!cset) return null;
+    const L = compactLimits({ contextWindow: ctxWindow, window: cset.window, pct: cset.pct, enabled: !cset.autoOff });
+    if (deps.compactAt === 0) return { ...L, enabled: false, warn: Infinity, blocked: Infinity, chars: false };
+    const room = Number(deps.compactAt);
+    return Number.isFinite(room) && room > 0 ? { ...L, threshold: room, warn: Infinity, blocked: Infinity, chars: true } : { ...L, chars: false };
+  };
+  /**
+   * WHAT FILLS THE CONVERSATION NOW, for the page's /context (batch 7 of "Go Claude Code way", MISS-62; coder-compact.mjs
+   * contextUsage): the request's system message and tools (the connectors' apart), the instruction files and memory as loaded
+   * (Claude Code's "Memory files": the repository's files and the memory, not the chat's state), and the conversation. Coder's
+   * own chats only; handed to the Worker with the job's result.
+   */
+  // (Each file by its full path, as Claude Code's /context lists "Memory files"; the owner, 2026-11-30.)
+  const memoryName = (key) => { const t = String(key).slice(2); return t === "YOUR MEMORY FOR THIS REPO" ? (typeof deps.memFile === "string" && deps.memFile ? deps.memFile : "Auto memory") : t === "THE OWNER'S STYLE" ? "Your style" : t === "THE OWNER'S PERSONAL INSTRUCTIONS" ? "Personal instructions" : /[./]/.test(t) ? (t.startsWith("/") ? t : pathPosix.join(deps.root || "/", t)) : ""; };
+  const usageNow = () => {
+    if (offered || github || !cset) return null;
+    const sending = roundTools(modeNow(), null).sending.tools;
+    const isMcp = (t) => t && t.function && (mcpByName.has(t.function.name) || t.function.name === "connector_search");
+    const L = limitsNow();
+    const shown = Math.min(ctxWindow, Number.isFinite(cset.window) && cset.window > 0 ? cset.window : ctxWindow);
+    // (Claude Code's "System tools (deferred)": tools tool search holds back, listed apart and not counted in the window. 2026-11-30.)
+    let deferred = [];
+    if (tsOn) { try { const pool = tsPool(modeNow() === "plan" ? !!planBox : !!planBox), dn = new Set(tsDeferred(pool)), sent = new Set(sending.map((t) => t && t.function && t.function.name)); deferred = pool.filter((t) => t && t.function && dn.has(t.function.name) && !sent.has(t.function.name) && !isMcp(t)); } catch { deferred = []; } }
+    return contextUsage({ deferred, system: systemText(), tools: sending.filter((t) => !isMcp(t)), connectors: sending.filter(isMcp).map((t) => ({ name: t.function.name, ...t })), memory: (Array.isArray(ctxNow) ? ctxNow : []).filter((p) => String(p.key).startsWith("i:") && memoryName(p.key)).map((p) => ({ name: memoryName(p.key), text: p.text })), messages: convo, limits: L && !L.chars ? L : null, window: shown, model });
+  };
   const ctxUsage = () => { try { return usageNow(); } catch { return null; } };
   const end = (status, extra = {}) => ((jobOver = true), takeLiveLaunch(), replEnd(), draftClear(), unlinkRules && unlinkRules(), { status, messages: convo.map(saved), rounds, usage, summary: "", ...(() => { const c = ctxUsage(); return c ? { context: c } : {}; })(), ...(autoCompacted ? { compact: { done: true, auto: true, from: 0, to: (Array.isArray(messages) ? messages.length : 0) + 1 } } : {}), ...(approvalRequest ? { approvalRequest } : {}), ...(signinRequest ? { signinRequest } : {}), ...(cardRequest ? { cardRequest } : {}), ...(handoffRequest ? { handoffRequest } : {}), ...(keyRequest ? { keyRequest } : {}), ...(scheduleRemovals.length ? { scheduleRemovals } : {}), ...(scheduleAdds.length ? { scheduleAdds } : {}), ...(scheduleEdits.length ? { scheduleEdits } : {}), ...(schedulePauses.length ? { schedulePauses } : {}), ...(signedIn.length ? { signedIn } : {}), ...(webhookAdds.length ? { webhookAdds } : {}), ...(webhookRemovals.length ? { webhookRemovals } : {}), ...(pageRequests.length ? { pageRequests } : {}), edited: [...edited], ...(editedCut ? { editedCut: true } : {}), ...(checkpoints ? {} : { checkpointsOff: true }), ...(prRequest ? { prRequest } : {}), ...(pushRequest ? { push: true } : {}), ...(midPushes.length ? { midPushes } : {}), ...(midNotes.length ? { midNotes } : {}), ...(undoRequest ? { undoRequest } : {}), ...(reviewPost ? { reviewPost } : {}), ...(prExtra.length ? { prExtra } : {}), ...(autofixRequest ? { autofixRequest } : {}), ...(reviewReplies.length ? { reviewReplies } : {}), ...(github ? {} : { mode: modeNow() }), ...(rulesAdded.length ? { rulesAdded } : {}), ...(hadSession || ["allow", "ask", "deny"].some((k) => hookSession[k].length) ? { sessionRules: { allow: hookSession.lost ? [] : hookSession.allow, ask: hookSession.ask, deny: hookSession.deny } } : {}), ...(Object.values(hookSaved).some((l) => l.length) ? { rulesSaved: hookSaved } : {}), ...(sessionTitle ? { sessionTitle } : {}), ...(planTitle && !sessionTitle ? { planTitle } : {}), ...cronResult(cronSt), ...(isLocal && schedule && schedule.off === true ? { cronOff: true } : {}), ...(modelKept ? { modelKept } : {}), ...(goalState ? { goal: { ...goalState, turns: goalTurns, tokens: usage.reduce((n, u) => n + (u && typeof u === "object" ? ["in", "out"].reduce((k, f) => k + (Number(u[f]) > 0 ? Math.round(Number(u[f])) : 0), 0) : 0), 0) } } : {}), ...extra });
   // A ROUND THAT ENDS EARLY (round 5; the owner, 2026-11-14: "Yes pls"; coder-parallel.mjs). Claude Code 2.1.325, in its cloud
@@ -6497,50 +6531,18 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // "Context limit reached" and the job ends. Its breakers: 3 failures in a row stop it for the job; refilled to the
   // threshold within 3 rounds of the last summary, 3 times in a row, the job ends with its "Autocompact is thrashing" error.
   // Not Gloopy's (its job keeps its own summary of its older steps, below).
-  const cset = offered ? null : compactSettings(compactVars);
   // (A subagent's own auto-compaction, Claude Code's: coder-compact.mjs subagentCompactRoom, from the chat's compact settings and
   // the agent file's autoCompactWindow; undefined for Gloopy's helpers, which keep their own. And how many times in a row its
   // answer was cut off at the output limit and asked again. 2026-11-28.)
   const subRoom = offered && subagent && typeof subagent === "object" ? subagentCompactRoom({ vars: compactVars, window: Number(subagent.compactWindow) || 0, contextWindow: modelWindow(model) }) : undefined;
   let subCuts = 0;
   if (cset && cset.warning && (!(Array.isArray(messages) && messages.length) || resumed === true)) emit({ type: "note", text: cset.warning });
-  const ctxWindow = modelWindow(model);
   // WHAT GOES BEFORE THE CONVERSATION IN A REQUEST, for a count with no answer in it to count from (a chat's first request, or
   // right after a summary): the system message and the tools the request carries (the last one's; before any, those the next
   // will carry), not every tool of the chat. (The coordinator's follow-up of 2026-11-15: the tools held back for tool_search,
   // never sent until loaded, were counted, some 12,000 tokens too many, enough for a needless second summary just after one.)
   const overheadOf = (list) => Math.ceil((systemText().length + JSON.stringify(list).length) / CHARS_PER_TOKEN);
   let overheadTokens = offered ? 0 : overheadOf(roundTools(modeNow(), null).sending.tools);
-  /**
-   * THIS ROUND'S LIMITS (coder-compact.mjs compactLimits). `deps.compactAt`, a test's or the operator's own: 0, no automatic
-   * summary (nor a limit); a number, the conversation's size in characters (as before 2026-11-14) at which to make one.
-   */
-  const limitsNow = () => {
-    if (!cset) return null;
-    const L = compactLimits({ contextWindow: ctxWindow, window: cset.window, pct: cset.pct, enabled: !cset.autoOff });
-    if (deps.compactAt === 0) return { ...L, enabled: false, warn: Infinity, blocked: Infinity, chars: false };
-    const room = Number(deps.compactAt);
-    return Number.isFinite(room) && room > 0 ? { ...L, threshold: room, warn: Infinity, blocked: Infinity, chars: true } : { ...L, chars: false };
-  };
-  /**
-   * WHAT FILLS THE CONVERSATION NOW, for the page's /context (batch 7 of "Go Claude Code way", MISS-62; coder-compact.mjs
-   * contextUsage): the request's system message and tools (the connectors' apart), the instruction files and memory as loaded
-   * (Claude Code's "Memory files": the repository's files and the memory, not the chat's state), and the conversation. Coder's
-   * own chats only; handed to the Worker with the job's result.
-   */
-  // (Each file by its full path, as Claude Code's /context lists "Memory files"; the owner, 2026-11-30.)
-  const memoryName = (key) => { const t = String(key).slice(2); return t === "YOUR MEMORY FOR THIS REPO" ? (typeof deps.memFile === "string" && deps.memFile ? deps.memFile : "Auto memory") : t === "THE OWNER'S STYLE" ? "Your style" : t === "THE OWNER'S PERSONAL INSTRUCTIONS" ? "Personal instructions" : /[./]/.test(t) ? (t.startsWith("/") ? t : pathPosix.join(deps.root || "/", t)) : ""; };
-  const usageNow = () => {
-    if (offered || github || !cset) return null;
-    const sending = roundTools(modeNow(), null).sending.tools;
-    const isMcp = (t) => t && t.function && (mcpByName.has(t.function.name) || t.function.name === "connector_search");
-    const L = limitsNow();
-    const shown = Math.min(ctxWindow, Number.isFinite(cset.window) && cset.window > 0 ? cset.window : ctxWindow);
-    // (Claude Code's "System tools (deferred)": tools tool search holds back, listed apart and not counted in the window. 2026-11-30.)
-    let deferred = [];
-    if (tsOn) { try { const pool = tsPool(modeNow() === "plan" ? !!planBox : !!planBox), dn = new Set(tsDeferred(pool)), sent = new Set(sending.map((t) => t && t.function && t.function.name)); deferred = pool.filter((t) => t && t.function && dn.has(t.function.name) && !sent.has(t.function.name) && !isMcp(t)); } catch { deferred = []; } }
-    return contextUsage({ deferred, system: systemText(), tools: sending.filter((t) => !isMcp(t)), connectors: sending.filter(isMcp).map((t) => ({ name: t.function.name, ...t })), memory: (Array.isArray(ctxNow) ? ctxNow : []).filter((p) => String(p.key).startsWith("i:") && memoryName(p.key)).map((p) => ({ name: memoryName(p.key), text: p.text })), messages: convo, limits: L && !L.chars ? L : null, window: shown, model });
-  };
   /** What an allow_large read may give (Claude Code: "sized against the room left in the session's context window"), in characters. */
   const readRoom = () => {
     const L = limitsNow();

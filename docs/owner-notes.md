@@ -9,6 +9,36 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: The Context window panel's rows line up again
+
+- **What you saw:** in the panel that opens from the "9%" button, the rows with a small arrow (System prompt,
+  Tools (built-in), System tools (deferred), Memory files) had their name pushed far right, next to the number.
+- **Why:** one style rule made every piece of text in a row stretch, and that included the little arrow, so the
+  arrow took all the room and shoved the name right.
+- **Now:** every row is the same: square, the arrow if it has one, the name from the left, then the number and the
+  percent each in their own column. Clicking an arrow still opens the list under it (each tool, each section of the
+  instructions, each memory file with its size), with the sizes in the number column.
+- **System tools (deferred):** its number is now grey, and hovering it says "Loaded only when needed, so not counted
+  in the window". It never counted toward the 9%, the bar or the free space; that was already right.
+- **"Compact now" left the old numbers (fixed):** it sends /compact as before, but the summary turn ended before Coder
+  counted the chat, so the button and the panel kept showing the numbers from before the summary until your next
+  message. Now the summary turn counts the chat when it ends, and the button and the panel drop to the new size at once.
+  Same for the other turns that end early (a /compact that is too short to summarize, a message a hook blocked).
+- **Checked and fine, no change:** the rows add up (the used parts make "45.2k", and used + free space + autocompact
+  buffer = 500k); 500k is Grok 4.7's window (xAI's limit for it); the 33k buffer and "summarises the chat at 93%" are
+  the same point, where Coder really compacts (500k less 20k kept for the answer, less 13k = 467k); the button's 9% and
+  the header's "9% used" are the same number; dark mode, and a 1280-wide window with a list open, are not cut off.
+- **Differences from the reference app, left as they are for you to decide:**
+  - its list puts Memory files before Skills; the panel design you picked on 2026-11-25 has Skills first.
+  - its names are System tools, MCP tools and Messages; the design you picked says Tools (built-in), Connector / MCP
+    tools and Files read / tool results. "System tools (deferred)" keeps the reference's name, so it reads a little
+    differently from "Tools (built-in)" just above it.
+  - the reference also counts custom helpers in their own row; Coder lists them only in /context, not in the panel.
+  - connector tools held back until needed are not listed under "System tools (deferred)" (only built-in ones are).
+  - names with an arrow start one arrow-width to the right of names without one (the arrow sits before the name).
+  Say if you want any of these changed.
+- Not deployed yet: it is on the branch helper-ctxwin-1217. Tests: coder/test/ctxwin-1217.test.mjs.
+- Pictures (before and after, light and dark, one list open) are in the chat.
 ## 2026-12-17: Three bugs from the helper and other-chat live tests
 
 - **A workflow's command showed in the main chat.** After a workflow with two agents ("md" and "txt") ran, a stray row
