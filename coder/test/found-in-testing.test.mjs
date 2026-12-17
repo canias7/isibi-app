@@ -1617,8 +1617,11 @@ test("CD250 a file read only partly stays so after a command shows it (cat, head
   await writeFile(join(dir, "big.txt"), big + "one more\n");
   assert.equal(JSON.parse(await tool("changed", {})).changed.length, 1);
   assert.match(await tool("write", { path: "big.txt", content: "short\n" }), /^error: big\.txt has not been read yet/);
-  // Reading the rest clears it.
+  // Reading the rest clears it. (The file changed after its PARTIAL view, so the lines seen before the change no longer
+  // count: every line of it as it is now is read, in two parts. Owner's live test, 2026-12-17, partialwrite-1217.)
   await tool("read", { path: "big.txt", offset: 1000 });
+  assert.match(await tool("write", { path: "big.txt", content: "short\n" }), /^error: big\.txt has not been read yet/);
+  await tool("read", { path: "big.txt", offset: 1, limit: 999 });
   assert.match(await tool("write", { path: "big.txt", content: "short\n" }), /^The file big\.txt has been updated successfully\./);
   // A file read whole and then shown by a command: followed as before.
   await writeFile(join(dir, "small.txt"), "a\n");

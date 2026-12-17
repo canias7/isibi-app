@@ -1112,7 +1112,7 @@ export async function toolRead({ path, offset, limit, pages = "", allow_large = 
   // (The owner, 2026-11-14: "Fix base on Claude Code docs, please".)
   // (truncatedByTokenCap: true when a whole-file read was paged because it passed the limit, as Claude Code's Read sets it.)
   const told = (t, content, numLines, startLine, totalLines, capped = false) => (facts === true && content.length <= FACTS_TEXT_MAX ? { text: t, facts: { type: "text", file: { filePath: abs, content, numLines, startLine, totalLines, ...(capped ? { truncatedByTokenCap: true } : {}) } } } : t);
-  if (!text.length) { await remember(abs, buf, { whole: false }); await clearStart(abs); return told(rel + " exists, but it is empty.", "", 0, 1, 0); }
+  if (!text.length) { await remember(abs, buf, { whole: false }); await coverPart(abs, 1, 0, 0); await clearStart(abs); return told(rel + " exists, but it is empty.", "", 0, 1, 0); }
   const lines = text.split("\n");
   if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop(); // the last newline ends a line; it is not one
   const total = lines.length;
@@ -1151,12 +1151,13 @@ export async function toolRead({ path, offset, limit, pages = "", allow_large = 
   // A part that was asked for and does not fit is refused, as in Claude Code; a whole-file read gets its first part.
   if (asked && last < end) fail("lines " + from + "-" + end + " of " + rel + " come to more than about " + Math.round(cap / 1000) + ",000 characters: ask for fewer lines (limit), search with grep" + (large ? "" : ", or set allow_large when you truly need them all at once"));
   await remember(abs, buf, { whole: false });
+  await coverPart(abs, from, last, total); // lines owed since a PARTIAL view: these are seen now
   const body = rows.join("\n");
   const gave = (t) => told(t, lines.slice(from - 1, last).join("\n"), rows.length, from, total, !asked && last < total);
   if (asked && (from > 1 || last < total)) await markPart(abs);
   if (last >= total) { if (!asked) await clearStart(abs); return gave(body + oldText); }
   const next = "offset " + (last + 1) + " and limit " + fitting(last);
-  if (!asked) await markPartial(abs); // write will not replace it until the rest is read
+  if (!asked) await markPartial(abs, from, last, total); // write will not replace it until the rest is read
   return gave(body + (asked
     ? "\n[lines " + from + "-" + last + " of " + total + "; read more with " + next + "]"
     : "\n[PARTIAL view: lines " + from + "-" + last + " of " + total + " (about " + kb(Buffer.byteLength(lines.slice(from - 1, last).join("\n")) + 1) + " of " + kb(size) + "). Read more with " + next + ". " + PARTIAL_HINT + "]") + oldText);
@@ -1185,6 +1186,7 @@ async function readBigPart(abs, rel, offset, limit) {
   await remember(abs, { length: Infinity }, { whole: false });
   await markPart(abs);
   const last = from - 1 + rows.length;
+  await coverPart(abs, from, last, n);
   return rows.join("\n") + (last < n ? "\n[lines " + from + "-" + last + " of " + n + "; read more with offset " + (last + 1) + "]" : "");
 }
 /**
@@ -1480,7 +1482,8 @@ async function writeFirst(args, { guard = false } = {}) {
   if (!st.isFile()) fail(rel + " " + NOT_REGULAR + " Write only creates or overwrites regular files.");
   const seen = await seenEntry(abs);
   if (seen && seen.start) fail(rel + ": " + WRITE_START);
-  if (seen && seen.partial) fail(rel + " " + WRITE_NOT_READ + ": you read only part of it (a PARTIAL view), and replacing it would lose the rest. Read the rest of it first.");
+  // (`owed`: lines not seen since a PARTIAL view, kept through later reads of other parts: owner's live test, 2026-12-17.)
+  if (seen && (seen.partial || seen.owed)) fail(rel + " " + WRITE_NOT_READ + ": you read only part of it (a PARTIAL view), and replacing it would lose the rest. Read the rest of it first.");
   if (seen === null && extname(abs).toLowerCase() === ".ipynb") fail(rel + " " + WRITE_NOT_READ + ": a notebook is read before it is replaced, so no cell or output is lost.");
   // AN EXISTING FILE THIS CHAT NEVER READ, WROTE OR EDITED IS NOT REPLACED (the owner, 2026-12-14: match Claude Code, "Write
   // must have read an existing file first"; audit YELLOW-5: write replaced such a file and said its state was "current in
@@ -2204,13 +2207,18 @@ async function rememberNow(abs, buf, { whole = true, cmd = false } = {}) {
     const all = await seenList(dir);
     // Shown only in part (markStart), and not seen whole since: still so.
     const keepStart = !whole && all.some((x) => x.abs === abs && x.start === true);
+    // Lines still owed since a PARTIAL view (`owed`): kept by any read, a command that shows it, until they are all seen
+    // (coverPart); dropped only by Coder's own write or edit (whole). What was seen before counts only if the file is the same.
+    const was = all.find((x) => x.abs === abs);
+    const sameHash = was && was.hash && buf.length <= READ_WHOLE_MAX && was.hash === fingerprint(buf);
+    const owed = !whole && was && was.owed ? { owed: { total: was.owed.total, got: sameHash ? was.owed.got : [] } } : {};
     const list = all.filter((x) => x.abs !== abs);
     const real = st.isFile() ? await realOf(abs) : {};
     if (st.isFile() && buf.length <= READ_WHOLE_MAX) { // a bigger one is not followed
       // `cmd`: shown by a command (its output may have been cut), not read whole by the read tool.
-      list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: fingerprint(buf), ...real, ...(keepStart ? { start: true } : {}), ...(cmd ? { cmd: true } : {}) });
+      list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: fingerprint(buf), ...real, ...(keepStart ? { start: true } : {}), ...(cmd ? { cmd: true } : {}), ...owed });
       await writeFile(marksFile(dir, abs), marksOf(buf));
-    } else if (st.isFile()) list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: "", ...real, ...(keepStart ? { start: true } : {}) }); // a bigger one: its time and size only (audit L-machine-10)
+    } else if (st.isFile()) list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: "", ...real, ...(keepStart ? { start: true } : {}), ...owed }); // a bigger one: its time and size only (audit L-machine-10)
     while (list.length > SEEN_FILES) { const old = list.shift(); await unlink(marksFile(dir, old.abs)).catch(() => {}); }
     await seenSave(dir, list);
   } catch { /* never costs the tool */ }
@@ -2218,18 +2226,56 @@ async function rememberNow(abs, buf, { whole = true, cmd = false } = {}) {
 /**
  * A FILE CODER READ ONLY PART OF (a PARTIAL view): marked, so write does not replace it until it is read again (any
  * other read, a write or an edit of it makes a new record, without the mark), as Claude Code's Write refuses a file
- * read "only partially with a PARTIAL view notice".
+ * read "only partially with a PARTIAL view notice". `partial` is what edit and notebook_edit go by, unchanged.
+ *
+ * WRITE GOES BY `owed` TOO (the owner's live test, 2026-12-17: a PARTIAL view of a 3,000-line file, then a read of lines
+ * 2500-2509, then one with an offset past its end, and write replaced all 3,000 lines with "short"). The read of another
+ * part made a new record without the mark. Claude Code's own Write let the same thing through when tried (2026-12-17, its
+ * Read and Write in a Claude Code session: a PARTIAL view, a Read with offset and limit, then Write: "has been updated
+ * successfully"), so this is stricter than Claude Code, on purpose, so the lines never seen are never lost: the lines a
+ * PARTIAL view left out stay owed, through any later read of other parts, until every line has been seen (one whole read,
+ * allow_large, or the parts read together; coverPart), or Coder writes or edits the file itself.
  */
-async function markPartial(abs) { return seenLocked(() => markPartialNow(abs)); }
-async function markPartialNow(abs) {
+async function markPartial(abs, from, last, total) { return seenLocked(() => markPartialNow(abs, from, last, total)); }
+async function markPartialNow(abs, from, last, total) {
   const dir = seenDir();
   if (!dir) return;
   try {
     const list = await seenList(dir);
     const x = list.find((e) => e.abs === abs);
-    if (x) { x.partial = true; await seenSave(dir, list); }
+    if (!x) return;
+    x.partial = true;
+    if (total !== undefined) {
+      if (!x.owed || x.owed.total !== total) x.owed = { total, got: [] };
+      x.owed.got = addRange(x.owed.got, from, last);
+    } else if (!x.owed) x.owed = { total: -1, got: [] }; // shown by a command after a PARTIAL view: still owed, lines unknown
+    await seenSave(dir, list);
   } catch { /* never costs the tool */ }
 }
+/** Lines from..last (of total) seen by a read: struck off what is owed, and nothing owed once every line is seen. */
+async function coverPart(abs, from, last, total) { return seenLocked(() => coverPartNow(abs, from, last, total)); }
+async function coverPartNow(abs, from, last, total) {
+  const dir = seenDir();
+  if (!dir) return;
+  try {
+    const list = await seenList(dir);
+    const x = list.find((e) => e.abs === abs);
+    if (!x || !x.owed) return;
+    if (x.owed.total !== total) x.owed = { total, got: [] }; // the file's length changed: what was seen before no longer counts
+    x.owed.got = addRange(x.owed.got, from, last);
+    if (rangesCover(x.owed.got, total)) delete x.owed;
+    await seenSave(dir, list);
+  } catch { /* never costs the tool */ }
+}
+/** Line ranges [from, last], merged and sorted. */
+export function addRange(got, from, last) {
+  const all = [...(Array.isArray(got) ? got : []), ...(last >= from ? [[from, last]] : [])].sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const [a, b] of all) { const p = out[out.length - 1]; if (p && a <= p[1] + 1) p[1] = Math.max(p[1], b); else out.push([a, b]); }
+  return out;
+}
+/** Whether the ranges cover lines 1..total (an empty file: always). */
+export const rangesCover = (got, total) => total <= 0 || (got.length > 0 && got[0][0] <= 1 && got[0][1] >= total);
 /**
  * AN INSTRUCTION FILE SHOWN ONLY IN PART (Coder's app shows the start of one over its limit, with a note to read the rest:
  * the `seen` app tool with `start`): write does not replace it until it is read all at once, as Claude Code's Write (tried

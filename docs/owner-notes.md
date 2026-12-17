@@ -9,6 +9,24 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Write no longer wipes a file Coder only saw part of
+
+In your live test (desktop app, Grok, twice) Coder read lines2.txt (3,000 lines) and got lines 1-2000 with the PARTIAL
+view note, then read lines 2500-2509, then asked for line 5000 (past the end), then wrote "short" over the file. The write
+went through and the file became one line. Writing straight after the first read is refused, as it should be.
+
+- **Why:** every read made Coder's record of the file anew, and the new record forgot the "only part of it was seen"
+  mark. So the small read of lines 2500-2509 quietly cleared it. (The read past the end changed nothing.)
+- **Now:** after a PARTIAL view, the lines Coder hasn't seen stay owed, whatever other parts it reads. Write is refused
+  until every line has been seen: one whole read (allow_large), or the rest read in parts that together cover the whole
+  file. If the file changes in between, the lines seen before the change don't count. Coder's own edit or write of the
+  file still counts as knowing it, as before.
+- **Edit is unchanged.**
+- **A difference from the reference app, for you to OK:** I tried the same steps in Claude Code itself (a PARTIAL view,
+  then a read with offset and limit, then Write) and its Write went through too. So Coder is now stricter than Claude Code
+  here, so it can't lose lines it never saw. Say if you'd rather match Claude Code exactly.
+- Tests: `coder/test/partialwrite-1217.test.mjs`; one older test (CD250) now reads every line again after the file changed.
+
 ## 2026-12-16: The Browser pane opens by itself and its screenshots work
 
 In the live test (Auto, Grok, "search DuckDuckGo for best tacos in Austin") Coder used the browser 5 times, the Browser
