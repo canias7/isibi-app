@@ -8040,9 +8040,9 @@
       deferred: { key: 'def', items: arr(c.deferredTools), show: (m) => m.name, size: (m) => CTX_FMT(m.tokens) },
     };
     S.ctxOpenParts = S.ctxOpenParts || {};
-    const group = (cls, label, n, pct, kid) => {
+    const group = (cls, label, n, pct, kid, why) => {
       const open = !!S.ctxOpenParts[kid.key];
-      const head = '<li class="cd-ctxc-memh"><i class="cd-ctxc-sq ' + cls + '"></i><button type="button" class="cd-ctxc-tog" data-ctx-part="' + kid.key + '" aria-expanded="' + open + '"><span class="cd-ctxc-car">' + (open ? '\u25BE' : '\u25B8') + '</span>' + esc(label) + '</button><b>' + esc(CTX_FMT(n)) + '</b><em>' + pct + '</em></li>';
+      const head = '<li class="cd-ctxc-memh' + (why ? ' cd-ctxc-def" title="' + esc(why) + '"' : '"') + '><i class="cd-ctxc-sq ' + cls + '"></i><button type="button" class="cd-ctxc-tog" data-ctx-part="' + kid.key + '" aria-expanded="' + open + '"><span class="cd-ctxc-car">' + (open ? '\u25BE' : '\u25B8') + '</span>' + esc(label) + '</button><b>' + esc(CTX_FMT(n)) + '</b><em>' + pct + '</em></li>';
       const items = open ? kid.items.map((m) => '<li class="cd-ctxc-memf"><span title="' + esc(m.name) + '">' + esc(short(kid.show(m))) + '</span><b>' + esc(kid.size(m)) + '</b></li>').join('') : '';
       return head + (items ? '<li class="cd-ctxc-sub"><ul>' + items + '</ul></li>' : '');
     };
@@ -8050,7 +8050,8 @@
       const kid = KIDS[x.k];
       const main = kid && kid.items.length ? group('cd-ctxc-g' + x.i, x.label, x.n, pc(x.n), kid) : row('cd-ctxc-g' + x.i, x.label, x.n);
       if (x.k !== 'System tools' || !KIDS.deferred.items.length) return main;
-      return main + group('cd-ctxc-sqfree', 'System tools (deferred)', Number(c.deferredTokens) || 0, '\u2014', KIDS.deferred);
+      // (Not counted in "used", the bar or the free space: tool search sends them only when Coder loads one. 2026-12-17.)
+      return main + group('cd-ctxc-sqfree', 'System tools (deferred)', Number(c.deferredTokens) || 0, '\u2014', KIDS.deferred, 'Loaded only when needed, so not counted in the window');
     };
     const list = '<ul class="cd-ctxc-list">' + rows.map(memRow).join('') + row('cd-ctxc-sqfree', 'Free space', c.free) + (c.buffer > 0 ? row('cd-ctxc-sqbuf', 'Autocompact buffer', c.buffer) : '') + '</ul>';
     const at = Number(c.autoPct) || (c.buffer > 0 ? Math.round(((w - c.buffer) / w) * 100) : 0);

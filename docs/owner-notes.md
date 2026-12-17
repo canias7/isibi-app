@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: The Context window panel's rows line up again
+
+- **What you saw:** in the panel that opens from the "9%" button, the rows with a small arrow (System prompt,
+  Tools (built-in), System tools (deferred), Memory files) had their name pushed far right, next to the number.
+- **Why:** one style rule made every piece of text in a row stretch, and that included the little arrow, so the
+  arrow took all the room and shoved the name right.
+- **Now:** every row is the same: square, the arrow if it has one, the name from the left, then the number and the
+  percent each in their own column. Clicking an arrow still opens the list under it (each tool, each section of the
+  instructions, each memory file with its size), with the sizes in the number column.
+- **System tools (deferred):** its number is now grey, and hovering it says "Loaded only when needed, so not counted
+  in the window". It never counted toward the 9%, the bar or the free space; that was already right.
+- **Checked and fine, no change:** the rows add up (the used parts make "45.2k", and used + free space + autocompact
+  buffer = 500k); 500k is Grok 4.7's window; the 33k buffer and "summarises the chat at 93%" are the same point, where
+  Coder really compacts (500k less 20k kept for the answer, less 13k); the button's 9% and the header's "9% used" are
+  the same number; "Compact now" sends /compact and the numbers are counted again when it finishes; dark mode and a
+  narrower window look right.
+- **A difference from the reference app, left as it is for you to decide:** its list puts Memory files before Skills;
+  the panel design you picked on 2026-11-25 has Skills first. Say if you want them swapped.
+- Not deployed yet: it is on the branch helper-ctxwin-1217. Tests: coder/test/ctxwin-1217.test.mjs.
+
 ## 2026-12-17: Coder can show you pictures and files in the chat again
 
 - **What you asked:** turn on "send you a file" for chats on your computer, made for local
