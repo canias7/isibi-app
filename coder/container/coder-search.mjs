@@ -25,7 +25,7 @@ import { zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
 /** Grep's description: Claude Code's short one, its "via Bash" Coder's `bash` tool. */
 export const GREP_DESCRIPTION = 'Content search built on ripgrep. Prefer this over `grep`/`rg` via bash \u2014 results integrate with the permission UI and file links.\n\n- Full regex syntax (e.g. "log.*Error", "function\\s+\\w+"). Ripgrep, not grep \u2014 escape literal braces (`interface\\{\\}`).\n- Filter with `glob` (e.g. "**/*.tsx") or `type` (e.g. "js", "py", "rust").\n- `output_mode`: "content" (matching lines), "files_with_matches" (paths only, default), or "count".\n- `multiline: true` for patterns that span lines.';
 /** Glob's description: Claude Code's short one. */
-export const GLOB_DESCRIPTION = 'Fast file pattern matching. Supports glob patterns like "**/*.js" or "src/**/*.ts". Returns matching file paths sorted by modification time.';
+export const GLOB_DESCRIPTION = 'Fast file pattern matching. Supports glob patterns like "**/*.js" or "src/**/*.ts". Returns matching file paths sorted by modification time, oldest first.';
 /** Grep's inputs, in Claude Code's order, each with its own description (2.1.323's schema). */
 export const GREP_PROPERTIES = Object.freeze({
   pattern: { type: "string", description: "The regular expression pattern to search for in file contents" },
@@ -827,9 +827,10 @@ export async function globTool(args, env) {
     const r = relative(root.spawnCwd, root.target).split(sep).join("/");
     pattern = r === "" || r === ".." || r.startsWith("../") || isAbsolute(r) ? pattern.slice(1) : "/" + r + pattern;
   }
-  // RIPGREP'S ARGUMENTS (Claude Code's CPr): the files, newest first (as Grep's files mode), gitignored and hidden ones too unless the environment
+  // RIPGREP'S ARGUMENTS (Claude Code's CPr): the files, oldest first (ripgrep's --sort=modified, as Claude Code's Glob; ties in
+  // ripgrep's own order, as there; 2026-12-17), gitignored and hidden ones too unless the environment
   // says otherwise; Read deny rules left out; .git listed like any hidden folder, as Claude Code's Glob does (M-a-33).
-  const rg = ["--files", "--null", "--glob", pattern, "--sortr=modified", ...(env.noIgnore !== false ? ["--no-ignore"] : []), ...(env.hidden !== false ? ["--hidden"] : [])];
+  const rg = ["--files", "--null", "--glob", pattern, "--sort=modified", ...(env.noIgnore !== false ? ["--no-ignore"] : []), ...(env.hidden !== false ? ["--hidden"] : [])];
   const globs0 = rootDenyGlobs(env.deny, root);
   for (const g of globs0) rg.push("--iglob", g);
   rg.push(...gitFolderGlobs(dir0, dir));
