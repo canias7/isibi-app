@@ -63,7 +63,7 @@ function runInElectron() {
   // (sent through the helper like any key), so what was typed, what ctrl+a selected and what the drag selected can be read.
   const clipReset = () => runPs("Set-Clipboard -Value '(nothing copied)'; '{}'");
   const clipRead = () => runPs("$t = Get-Clipboard -Raw; @{ text = [string]$t } | ConvertTo-Json -Compress");
-  async function copied() { await native.key(["ctrl"], "c"); await sleep(400); const r = await clipRead(); return r && typeof r.text === "string" ? r.text.replace(/\r\n/g, "\n").replace(/\n$/, "") : "(" + JSON.stringify(r) + ")"; }
+  async function copied(native) { await native.key(["ctrl"], "c"); await sleep(400); const r = await clipRead(); return r && typeof r.text === "string" ? r.text.replace(/\r\n/g, "\n").replace(/\n$/, "") : "(" + JSON.stringify(r) + ")"; }
 
   /** Why the elements list is empty: what UI Automation sees under Notepad's window, raw, with the client-side providers. */
   function uiaDiag(pid) {
@@ -200,7 +200,7 @@ $o | ConvertTo-Json -Compress -Depth 4`;
       await clipReset();
       await native.key(["ctrl"], "a");
       await sleep(300);
-      const all = await copied();
+      const all = await copied(native);
       log("ctrl+a, ctrl+c: the clipboard holds", JSON.stringify(all));
       check("typing reached Notepad: the text reads back 'hello from Coder'", all.includes("hello from Coder"), JSON.stringify(all));
       check("ctrl+a selected the whole text (exactly what was typed)", all === "hello from Coder", JSON.stringify(all));
@@ -228,7 +228,7 @@ $o | ConvertTo-Json -Compress -Depth 4`;
       await clipReset();
       const dr = await native.drag(lx, ly, lx + 90, ly).then(() => true, (e) => e.message);
       await sleep(300);
-      const part = await copied();
+      const part = await copied(native);
       log("drag, ctrl+c: the clipboard holds", JSON.stringify(part));
       check("drag ran", dr === true, String(dr));
       check("the drag selected part of the first line", part.length >= 3 && part.length < "hello from Coder".length && "hello from Coder".startsWith(part), JSON.stringify(part));
