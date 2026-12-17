@@ -91,14 +91,17 @@ under "Built".
   4. The model, effort and mode pills are the picked chat's own (for New chat, what the new chat will use). Nothing shared.
   5. Other chats: only "needs you" is announced, as a small line above the bubble ("<chat> needs you · Switch ⌘N", amber dot),
      said once. Finished and failed chats elsewhere stay quiet. "Stop telling me about X" mutes X until the bubble closes.
-  6. The picked chat shows "Voice chat in progress" in the sidebar; on close a "Voice chat" item with the transcript is added.
+  6. The picked chat shows "Voice chat in progress" in the sidebar. The talk is not added to the chat (owner, 2026-12-17: "keep
+     the transcript but that doesn't go into the actual chat"): when the person wants something done, the voice sends the chat
+     its own message, shown like a message from another chat (purple bubble named "Voice", the voice's badge), and Coder's
+     answer comes back to the voice; the transcript stays in voice mode (the Transcript pill, kept on the computer).
   7. xAI: pinned to grok-voice-3.0; chat titles, "Coder" and folder and repo names sent as key terms; resumption within 30
      minutes, otherwise our own summary; approvals stay spoken.
   8. Natural talk (owner, 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing"): the voice
      retells Coder's answers, approvals, problems and plans in its own words, 1–3 short sentences with the result first, no
      code, paths, lists or formatting unless asked; "read it exactly" reads it word for word. Coder's answers reach the
      voice as a marked report to retell, never as its own words.
-- Still open: whether the "Transcript" pill stays (the picker mockup leaves it out).
+- The "Transcript" pill stays (owner, 2026-12-17: "keep the transcript"), and it is the only place the talk is shown.
 
 **The plan as written before the owner's decisions above** (kept from main; where it differs, the decisions win:
 one chat at a time, the picked chat's own settings, approvals spoken, not shown):

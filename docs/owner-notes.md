@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Voice mode's talk stays in the bubble; the voice messages the chat like another chat does (built on a branch, not deployed)
+
+- **What you asked:** "keep the transcript but that doesn't go into the actual chat", and then: you talk with the voice, and
+  when it's done the voice talks to the chat, shown the way a message from another chat is, "from both sides".
+- **Now:** you talk with the voice freely; that talk stays in the bubble (the Transcript pill and its view are as they were).
+  When you want something done, the voice sends the chat its own message. In the chat it looks like a message from another
+  chat: on the right in the purple bubble, named **Voice**, with a round black badge with a small sound wave where a chat's
+  message has Coder's logo (no link, the voice isn't a chat). Coder's answer shows under it, and comes back to the voice,
+  which tells you in a sentence or two. It is never shown as your own grey message.
+- **Coder reads it** as passed on by the voice: you asked for it out loud, so the work goes ahead, but it is no approval
+  (approvals are still asked out loud), and a slash command in it is only text.
+- **Gone:** the folded "Voice chat · N min" item that was added to the chat when the bubble closed. One saved by an earlier
+  build is no longer shown. Closing the bubble still keeps a short summary for the next talk, in voice mode's own files.
+- **Also changed:** the guide at /docs, README, future-changes; release notes in a new 0.1.67 (0.1.66 was being built).
+- **Screenshot:** a chat with the voice's message and Coder's answer, light and dark.
+- **Needs a desktop build** (the voice's files changed), then a live test with you.
 ## 2026-12-17: Computer control tried on a real Windows screen (two fixes; on a branch, needs a desktop build)
 
 The Windows test button (Actions, "Test on Windows") has a new part: computer control on a real Windows screen. It opens

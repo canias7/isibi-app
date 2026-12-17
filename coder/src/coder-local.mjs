@@ -258,13 +258,9 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   // STEPS SAVED AS THE TURN GOES (2026-12-04, `partial: true`): the page sends a running turn's new steps every few seconds,
   // so leaving, reloading or closing the app mid-turn keeps what was done so far. Only the steps are added (and the title of
   // a chat that has none): the conversation, the turn count and the rest wait for the turn's end.
-  // AN ITEM ADDED BY THE APP, NOT A TURN (`note: true`, 2026-12-17: voice mode's "Voice chat" item when the bubble closes): the
-  // steps are added at the end and nothing else about the chat changes (no turn counted, its state and conversation kept).
-  if (body.note === true && !replace) {
-    const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 20) : [];
-    if (add.length) await append(add);
-    return meta;
-  }
+  // (`note: true` was voice mode's "Voice chat" item, sent when the bubble closed. The owner, 2026-12-17: "keep the transcript
+  // but that doesn't go into the actual chat". Such a save, from an app not yet updated, now writes nothing and changes nothing.)
+  if (body.note === true && !replace) return meta;
   if (body.partial === true && !replace) {
     const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
     if (add.length) await append(add);
@@ -284,7 +280,7 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
  * Nothing is read or written here.
  */
 export function localTurnMeta(meta, body, now = Date.now()) {
-  // (An item added by the app, `note: true`: the chat's record stays as it is. 2026-12-17.)
+  // (`note: true`, the old voice chat item: the chat's record stays as it is. 2026-12-17.)
   if (body.note === true && body.replace !== true) return meta;
   if (body.partial === true && body.replace !== true) {
     const t = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;

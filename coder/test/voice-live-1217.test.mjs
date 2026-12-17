@@ -76,7 +76,7 @@ test("VL5 the routes are behind sign-in and CODER_USERS (after handleCoder's che
 test("VL6 the page: the voice's tools done as the phone's commands are; settings with switches, never tick boxes", () => {
   const js = read("public/coder.js");
   assert.match(js, /const DESKTOP_VOICE = /);
-  for (const op of ["'session'", "'tts' || op === 'sample'", "'list'", "'target'", "'pickOf'", "'history'", "'card'", "'start'", "'read'", "'send'", "'stop'", "'rename'", "'answer'", "'plan'", "'open'"]) assert.ok(js.includes("op === " + op), op);
+  for (const op of ["'session'", "'tts' || op === 'sample'", "'list'", "'target'", "'pickOf'", "'history'", "'start'", "'read'", "'send'", "'stop'", "'rename'", "'answer'", "'plan'", "'open'"]) assert.ok(js.includes("op === " + op), op);
   assert.match(js, /call\('\/voice\/session', \{ method: 'POST'/);
   // A new voice target starts from the message box's model, effort and mode; after that each chat keeps its own (the app
   // stores them, voicechat-1217.test.mjs), and the voice never changes the message box (no 'setPick' any more, 2026-12-17).
@@ -90,8 +90,8 @@ test("VL6 the page: the voice's tools done as the phone's commands are; settings
   assert.doesNotMatch(html, /Claude|Anthropic/);
   assert.match(js, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ compSetHTML\(prefs\) \+ rcSettingsHTML\(\)/); // (Computer control between them, 2026-12-17: computer-1217.test.mjs)
   // What the voice model sends is its own wording, not typed by the person: a "!" in it never runs as a shell command.
-  const send = js.slice(js.indexOf("if (op === 'send') {"), js.indexOf("if (op === 'send') {") + 1000);
-  assert.ok(send.includes("localSend(text, { auto: true, voicePick: turn })") && send.includes("ltBgTurn(id, { text, ...turn })"));
+  const send = js.slice(js.indexOf("if (op === 'send') {"), js.indexOf("if (op === 'send') {") + 1600);
+  assert.ok(send.includes("localSend(text, { auto: true, voicePick: turn, voice: true })") && send.includes("ltBgTurn(id, { text, ...turn, voice: true })"));
   assert.doesNotMatch(send, /typed: true/);
   // An approval by voice (owner, 2026-12-17): Yes is the card's one-time allow, No a plain No, anything else a No with the
   // person's words, as the chat card's "No, and tell Coder what to do differently" sends them. Never "always".

@@ -281,7 +281,7 @@
   function targeted(p) {
     if (!p || !p.target) return;
     const was = S.target.chat;
-    // (New chat became the chat it started: the talk so far belongs to it, for its Voice chat item.)
+    // (New chat became the chat it started: the talk so far is marked as said in it, in the voice's own Transcript only.)
     if (p.started && !was) for (const h of S.history) if (!h.chat && !(h.at < S.openedAt)) h.chat = p.target.chat;
     S.target = { chat: String(p.target.chat || ""), title: String(p.target.title || "") };
     if (p.pick) S.pick = { ...S.pick, ...p.pick };
