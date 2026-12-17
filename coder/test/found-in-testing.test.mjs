@@ -1487,7 +1487,8 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   const sections = [...page.matchAll(/<section id="([a-z-]+)"/g)].map((m) => m[1]);
   // (And "Your other chats", the owner's decisions of 2026-12-14 on messages between chats: chatmsg2-1214.)
   // (And "Scheduled tasks", 2026-12-15: sched-1215.)
-  assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "tool-search", "other-chats", "styles", "scheduled"]); // (styles: output styles, 2026-12-15)
+  // (And "Voice mode", the owner's one-chat-at-a-time design of 2026-12-17: voicechat-1217.)
+  assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "tool-search", "other-chats", "styles", "scheduled", "voice"]); // (styles: output styles, 2026-12-15)
   for (const other of ["Grep", "Glob", "Web fetch", "Testing", "Next"]) assert.ok(!new RegExp("<h[1-3][^>]*>" + other + "\\b").test(page) && !page.includes(">" + other + "</a>") && !page.includes(">" + other + "</span>"), other + " is not on the page yet");
   // Plain HTML and CSS, its links all go somewhere.
   assert.doesNotMatch(page, /<script|\son[a-z]+=|javascript:/i, "no script of any kind (script-src 'self' would refuse an inline one)");
@@ -1496,7 +1497,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   assert.match(page, /<a class="dc-open" href="\/">Open Coder<\/a>/);
   const ids = new Set([...page.matchAll(/ id="([a-z-]+)"/g)].map((m) => m[1]));
   const links = [...page.matchAll(/href="#([a-z-]+)"/g)].map((m) => m[1]);
-  assert.equal(links.length, 59); // (+1 for "Two chats side by side", 2026-12-15; +6 for "Your other chats" and its five parts, 2026-12-14; +5 for "Scheduled tasks" and its four parts, 2026-12-15; +5 for "Output styles" and its parts, 2026-12-15)
+  assert.equal(links.length, 65); // (+6 for "Voice mode" and its five parts, 2026-12-17; +1 for "Two chats side by side", 2026-12-15; +6 for "Your other chats" and its five parts, 2026-12-14; +5 for "Scheduled tasks" and its four parts, 2026-12-15; +5 for "Output styles" and its parts, 2026-12-15)
   for (const id of links) assert.ok(ids.has(id), "#" + id + " goes to a part that is there");
   assert.match(css, /@media \(max-width: 760px\)/, "a phone layout");
   // The numbers, from the code itself.

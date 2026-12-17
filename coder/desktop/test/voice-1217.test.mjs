@@ -188,7 +188,8 @@ test("V-tools1 the naming rule: a voice tool never has the name of one of Coder'
   const coder = coderToolNames();
   for (const n of ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"]) assert.ok(coder.has(n), "Coder has " + n);
   for (const n of T.toolNames()) assert.ok(!coder.has(n), n + " clashes with a Coder tool");
-  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat", "change_settings", "memory_read", "memory_save", "Read2", "Grep2", "Glob2", "git_info"]);
+  // (One chat at a time, 2026-12-17: switch_chat and mute_chat added; the acting tools take no chat. voicechat-1217.test.mjs.)
+  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "mute_chat", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat", "change_settings", "memory_read", "memory_save", "Read2", "Grep2", "Glob2", "git_info"]);
   assert.deepEqual(T.XAI_TOOLS, [{ type: "web_search" }, { type: "x_search" }]);
   for (const t of T.TOOL_DEFS) { assert.equal(t.type, "function"); assert.equal(t.parameters.type, "object"); assert.ok(t.description.length > 10); }
   // Nothing that edits, writes, runs commands or pushes.
@@ -244,20 +245,25 @@ test("V-tools3 memory: reads Coder's notes, saves a note the Memory page shows, 
   assert.match(m.memory_save({ text: "x", name: "MEMORY.md" }).error, /its own note/);
   assert.match(T.memoryText(memo, "/p/app"), /MEMORY\.md/);
 });
-test("V-tools4 the tool calls: the page's ops, chats matched on titles, bad arguments said plainly", async () => {
+test("V-tools4 the tool calls: the page's ops on the picked chat, looks matched on titles, bad arguments said plainly", async () => {
   const asked = [];
   const chats = [{ chat: "c-aaa", title: "Fix sign-in bug" }, { chat: "c-bbb", title: "Tabs test" }, { chat: "c-ccc", title: "Tabs layout" }];
+  let target = "c-bbb";
   const tools = T.makeVoiceTools({
     page: async (op, a) => { asked.push([op, a]); return { ok: true }; },
     looks: { Read2: () => ({ text: "x" }) },
-    match: async (q) => B.matchChat(chats, q, "c-bbb"),
+    match: async (q) => B.matchChat(chats, q, target),
+    target: () => target,
   });
   assert.equal(JSON.parse(await tools.run("stop_chat2", '{"chat":"sign-in"}')).ok, true);
-  assert.deepEqual(asked.at(-1), ["stop", { chat: "c-aaa" }]);
+  assert.deepEqual(asked.at(-1), ["stop", { chat: "c-bbb" }], "always the picked chat, never one the voice names");
   assert.match(JSON.parse(await tools.run("read_chat2", '{"chat":"tabs"}')).ask, /Tabs test; Tabs layout/);
-  await tools.run("send_to_chat", { chat: "this chat", text: "go" }); assert.deepEqual(asked.at(-1), ["send", { chat: "c-bbb", text: "go" }]);
-  assert.match(JSON.parse(await tools.run("open_chat", '{"chat":"zzz"}')).error, /No chat matches/);
+  await tools.run("read_chat2", '{"chat":"sign-in"}'); assert.deepEqual(asked.at(-1), ["read", { chat: "c-aaa" }], "a look may name any chat");
+  await tools.run("send_to_chat", { text: "go" }); assert.deepEqual(asked.at(-1), ["send", { text: "go", chat: "c-bbb" }]);
+  assert.match(JSON.parse(await tools.run("start_chat", '{"request":"fix it"}')).error, /talking in a chat already/);
+  target = "";
   await tools.run("start_chat", '{"request":"fix it"}'); assert.equal(asked.at(-1)[0], "start");
+  assert.match(JSON.parse(await tools.run("send_to_chat", '{"text":"x"}')).error, /New chat: start it with start_chat/);
   assert.match(JSON.parse(await tools.run("list_chats", "{bad")).error, /valid JSON/);
   assert.match(JSON.parse(await tools.run("bash", "{}")).error, /no tool named/);
   const none = T.makeVoiceTools({ page: async () => null, looks: {} });
@@ -295,26 +301,24 @@ test("V-board2 which chat: this chat is the open one, names match titles, two ma
   assert.deepEqual(B.matchChat(chats, "payments"), { none: true });
   assert.deepEqual(B.matchChat(chats, ""), { none: true });
 });
-test("V-board3 unasked news: needs you, finished and failed only, several in one sentence, needs first", () => {
+test("V-board3 unasked news: the picked chat's approvals, answers and failures; another chat only when it needs you; bundled in one sentence", () => {
   assert.equal(B.bundleReports([{ kind: "finished", text: "Readme finished" }]), "Readme finished.");
   assert.equal(B.bundleReports([{ kind: "finished", text: "Readme finished" }, { kind: "needs", text: "Tabs test needs you: npm test" }, { kind: "failed", text: "Lint failed." }]), "Tabs test needs you: npm test, Lint failed and Readme finished.");
   assert.equal(B.bundleReports([]), "");
   let t = 0;
   const r = V.makeReports({ now: () => t });
-  r.track("a");
+  r.setTarget("a");
   assert.equal(r.note({ chat: "a", title: "Sign-in fix", status: "working" }), null, "never progress");
   t = 5;
-  assert.equal(r.note({ chat: "a", title: "Sign-in fix", status: "working" }), null);
-  assert.equal(r.note({ chat: "a", status: "idle" }).text, "Sign-in fix finished");
-  r.note({ chat: "b", title: "Not mine", status: "working" });
-  assert.equal(r.note({ chat: "b", status: "idle" }), null, "a chat the voice didn't start or touch isn't reported unasked");
-  assert.equal(r.board().find((x) => x.chat === "b").unseen, true, "but it is on the board as just finished");
-  assert.match(r.note({ chat: "c", title: "Tabs", status: "waiting", card: { kind: "plan" } }).text, /Tabs needs you: its plan is ready/);
-  r.track("d"); r.note({ chat: "d", title: "Lint", status: "working" });
-  assert.match(r.note({ chat: "d", status: "failed", why: "exit 1" }).text, /Lint failed: exit 1/);
-  const q = r.take();
-  assert.deepEqual(q.map((x) => x.kind), ["finished", "needs", "failed"]);
-  assert.equal(r.board().find((x) => x.chat === "a").unseen, false, "told is seen");
+  assert.equal(r.note({ chat: "a", status: "idle" }).kind, "answer", "the picked chat's answer is read back");
+  r.note({ chat: "b", title: "Not picked", status: "working" });
+  assert.equal(r.note({ chat: "b", status: "idle" }), null, "another chat finishing stays quiet");
+  assert.equal(r.note({ chat: "b", status: "failed", why: "x" }), null, "another chat failing stays quiet");
+  assert.equal(r.board().find((x) => x.chat === "b").unseen, true, "but it is on the board");
+  assert.equal(r.note({ chat: "c", title: "Tabs", status: "waiting", card: { kind: "plan" } }).kind, "alert");
+  r.note({ chat: "a", status: "working" });
+  assert.match(r.note({ chat: "a", status: "failed", why: "exit 1" }).text, /Sign-in fix failed: exit 1/);
+  assert.deepEqual(r.take().map((x) => x.kind), ["answer", "alert", "failed"]);
   assert.equal(r.size(), 0);
 });
 test("V-board4 context: older talk squeezed, the last exchanges kept, a past talk's summary kept short", () => {
@@ -337,7 +341,7 @@ test("V-board4 context: older talk squeezed, the last exchanges kept, a past tal
 test("V-app1 settings: defaults, only known values, a bad shortcut refused", () => {
   const d = mkdtempSync(join(tmpdir(), "vs-"));
   const s = V.makeSettings(join(d, "v.json"));
-  assert.deepEqual(s.get(), { enabled: true, key: "doubleShift", custom: "", voice: "eve", voiceModel: "grok-voice-latest", speed: 1, volume: 80, alwaysConnected: false, toldFallback: false });
+  assert.deepEqual(s.get(), { enabled: true, key: "doubleShift", custom: "", voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false, toldFallback: false, askedAccess: false });
   s.set({ voice: "luna", speed: 3, volume: -4, alwaysConnected: true, evil: 1 });
   const again = V.makeSettings(join(d, "v.json")).get();
   assert.equal(again.voice, "luna"); assert.equal(again.speed, 1.5); assert.equal(again.volume, 0); assert.equal(again.alwaysConnected, true); assert.ok(!("evil" in again));

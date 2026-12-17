@@ -7,8 +7,9 @@
 // Behind sign-in and CODER_USERS (handleCoder checks them before this). Each account has a daily cap on new connections and
 // on spoken characters, counted before any paid call. Nothing said is kept here.
 
-export const VOICE_LIVE_MODEL = "grok-voice-latest";
-export const VOICE_LIVE_MODELS = Object.freeze(["grok-voice-latest"]);
+// (PINNED, owner 2026-12-17: grok-voice-3.0, not the alias grok-voice-latest, which xAI may point at a newer model.)
+export const VOICE_LIVE_MODEL = "grok-voice-3.0";
+export const VOICE_LIVE_MODELS = Object.freeze(["grok-voice-3.0"]);
 export const VOICE_LIVE_URL = "wss://api.x.ai/v1/realtime";
 /** How long a client secret lives: long enough to open one connection, no more. */
 export const VOICE_SECRET_SECONDS = 120;

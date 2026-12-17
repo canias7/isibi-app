@@ -5,7 +5,7 @@ Open Coder
 
 # Coder docs
 
-How Coder's tools work: read, write, edit, bash, connectors and your other chats so far, with more on the way.
+How Coder's tools work: read, write, edit, bash, connectors, your other chats and voice mode so far, with more on the way.
 
 ## Read
 
@@ -474,3 +474,39 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 ### Finished chats
 
 - The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.
+
+## Voice mode
+
+In the desktop app you can talk to Coder from anywhere on your computer. A sound wave floats at the bottom of the screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.
+
+### Starting and stopping
+
+- Tap Shift twice to start it, and again to stop it; Esc twice stops it too. It's on by default: turn it off, change its key or record your own in Settings, General, Voice mode.
+
+- On a Mac, the first time you tap Shift twice the wave asks for the Mac's Accessibility permission, and says why first: it only lets Go Farther notice two taps of Shift; nothing you type is kept. Not now leaves it off for now.
+
+### One chat at a time
+
+- The voice talks in one chat: the one open in the window when you start it, or a new chat. The line above the wave says which: Talking in and the chat's name.
+
+- Click it to pick another: New chat (⌘N, Ctrl+N on Windows) or one of your five most recent chats (⌘1 to ⌘5). Each shows if it's working or needs you. You can also say it: "switch to the login fix". When you switch, the voice reads that chat's recent messages so it knows where things are.
+
+- Everything you say goes to that chat, and the voice reads you its answers. To work in another chat, switch to it first. In New chat, the first thing you ask starts the chat in the folder you pick.
+
+- The model, effort and mode on the right are that chat's own; for New chat, what the new chat will use. Changing them doesn't change your message box or your other chats.
+
+### When another chat needs you
+
+- If another chat is waiting for your answer, a small line shows above the wave, "chat needs you · Switch", and the voice says it once. Click Switch or press its key to go there. Chats that finish or fail elsewhere stay quiet.
+
+- Say "stop telling me about chat" and that chat won't be mentioned again until you close the wave.
+
+### Approvals out loud
+
+- When the chat asks before doing something, the voice asks you in a few words. Yes allows it once; no says no; anything else you say goes back to Coder as what to do instead. There's no "always" by voice: use the chat's card for that.
+
+### After you close it
+
+- While the wave is open, the chat in the sidebar says Voice chat in progress. When you close it, a Voice chat item with what you both said is added to that chat; click it to read it.
+
+- If you start again within 30 minutes, the voice picks up where it left off.

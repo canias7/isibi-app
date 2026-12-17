@@ -69,7 +69,9 @@ under "Built".
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
 
-**Status:** built on the branch `helper-voice-1217` (2026-12-17), not merged or deployed; needs a live paid test with the owner. See owner-notes 2026-12-17 "Voice mode from anywhere".
+**Status:** built on the branch `helper-voice-1217` (2026-12-17); the owner's one-chat-at-a-time design built on
+`helper-voicechat-1217` (2026-12-17). Not merged or deployed; needs a live paid test with the owner. See owner-notes
+2026-12-17 "Voice mode from anywhere" and "Voice mode talks in one chat at a time".
 
 - A person with the desktop app presses a shortcut anywhere on the computer (a key combination such as Option+Space; a single
   key like Command or Fn alone needs a low-level key hook and, on a Mac, Input Monitoring permission). The app keeps running in
@@ -79,9 +81,22 @@ under "Built".
 - **The look the owner picked** (mockup "1", docs/screens/voice-mode-bar-1217.png): no bar or box, only a black sound wave
   floating above the Dock at the bottom centre, and the screen going dark from the bottom up, fading out about halfway up
   ("like if the computer was possessed"). The wave has a thin light edge so it shows on the dark. It moves with the voice.
-- Open questions for later: which chat it talks to (last used or a new one), whether it also shows text, which voice speaks
-  (the computer's own voices are free; an AI voice costs money per use, so the owner approves any paid test), and how Claude's
-  and ChatGPT's voice modes work, checked first.
+- **Decided (owner, 2026-12-17), and built:**
+  1. On by default. On a Mac, the Accessibility prompt comes the first time double Shift is needed, after a short explanation.
+  2. The voice talks in ONE chat at a time: the chat open on screen, or "New chat". Everything said goes there; the voice reads
+     back that chat's answers and approvals. No running or reporting on several chats. Acting on another chat means switching.
+  3. A picker pill above the wave, "Talking in <chat> ▾": New chat (⌘N), then Recent, the 5 newest local chats (⌘1–⌘5), ✓ on
+     the current one, dim "working" / "needs you". Switching by voice too (the app matches the title). On a switch the voice
+     gets the chat's recent messages and new instructions.
+  4. The model, effort and mode pills are the picked chat's own (for New chat, what the new chat will use). Nothing shared.
+  5. Other chats: only "needs you" is announced, as a small line above the bubble ("<chat> needs you · Switch ⌘N", amber dot),
+     said once. Finished and failed chats elsewhere stay quiet. "Stop telling me about X" mutes X until the bubble closes.
+  6. The picked chat shows "Voice chat in progress" in the sidebar; on close a "Voice chat" item with the transcript is added.
+  7. xAI: pinned to grok-voice-3.0; chat titles, "Coder" and folder and repo names sent as key terms; resumption within 30
+     minutes, otherwise our own summary; approvals stay spoken.
+- Still open: whether the "Transcript" pill stays (the picker mockup leaves it out); the xAI docs don't show an assistant
+  message for history seeding, so the chat's past answers are sent as assistant messages with output_text, which needs the
+  live test.
 
 ## The 33 connectors taken off Discover (owner, 2026-12-15: "dont put those 24 on the frontend, delete them for now")
 

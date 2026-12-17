@@ -9,6 +9,39 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Voice mode talks in one chat at a time (built on a branch, not deployed)
+
+Your seven decisions for voice mode, built on the branch `helper-voicechat-1217` (on top of computer control). Not merged or
+deployed; no paid voice call was made (the voice was faked in the tests).
+
+- **On by default.** On a Mac, the first time you tap Shift twice, the wave explains in one line why it needs the Mac's
+  Accessibility permission ("It only lets Go Farther notice two taps of Shift; nothing you type is kept."), with Allow and
+  Not now. Allow opens the Mac's own prompt.
+- **One chat at a time.** The voice talks in the chat open on screen, or "New chat" if none is. Everything you say goes to
+  that chat and the voice reads you only that chat's answers and approvals. To act on another chat you switch first; it can
+  still look things up (list chats, read a chat, your files, memory) without switching.
+- **The picker,** as your mockup: "Talking in <chat> ▾" above the wave ("Talking in" dim). The menu: New chat ⌘N, a line,
+  "Recent", your 5 newest chats ⌘1–⌘5, a ✓ on the current one, dim "working" or "needs you". Saying "switch to the login
+  fix" works too: the app finds the chat by its name. On a switch the voice gets that chat's last 12 messages and new
+  instructions, so it knows where things stand.
+- **The pills on the right** (model, effort, Manual/Plan/Auto) belong to the picked chat; for New chat, what the new chat
+  will use. Changing them never changes the message box or another chat.
+- **Other chats:** only "needs you" is announced, as a small line above the wave, "<chat> needs you · Switch ⌘N" with an
+  amber dot, and the voice says it once. Chats finishing or failing elsewhere stay quiet. "Stop telling me about X" quiets X
+  until you close the wave.
+- **Sidebar:** the picked chat says "Voice chat in progress" under its name while the wave is open. When you close it, a
+  "Voice chat · N min" item with what you both said is added to that chat (folded; click to read).
+- **xAI:** pinned to grok-voice-3.0. Chat names, "Coder" and folder and repo names are sent as key terms so they're heard
+  right. Starting again within 30 minutes picks up the same conversation; after that, our own short summary. Approvals stay
+  spoken, never shown.
+- **Also changed:** Settings, Voice mode text; the guide at /docs has a new Voice mode section; README; future-changes;
+  release notes for 0.1.66.
+- **Screenshots** of the real bubble: plain, picker open, needs-you line, New chat.
+- **To check with you:** the "Transcript" pill is still there (your mockup leaves it out; say if it should go). xAI's docs
+  don't show how to give the voice past answers from Coder, so they're sent in the closest shape; the live test will tell.
+  When another chat needs you, the voice line connects for a moment to say it, which is a small paid use.
+- **Still needed:** a live paid test with you on a Mac and on Windows.
+
 ## 2026-12-17: Computer control (built on a branch, not deployed)
 
 - **What it is:** Coder's chats and voice mode can now use your apps on screen: see the screen, move the mouse, click,

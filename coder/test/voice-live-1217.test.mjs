@@ -15,18 +15,20 @@ const NOW = Date.UTC(2026, 11, 17, 10);
 
 test("VL1 a client secret for one connection: xAI asked with the key, only the short-lived secret handed out", async () => {
   const bucket = mem(), x = fakeXai({ body: { value: "eph-123", expires_at: 1_900_000_000 } });
-  const r = await voiceSessionRoute(post({ model: "grok-voice-latest" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  const r = await voiceSessionRoute(post({ model: "grok-voice-3.0" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
   assert.equal(r.status, 200);
   const j = await r.json();
-  assert.deepEqual(j, { token: "eph-123", expiresAt: 1_900_000_000, url: VOICE_LIVE_URL + "?model=grok-voice-latest", model: "grok-voice-latest" });
+  assert.deepEqual(j, { token: "eph-123", expiresAt: 1_900_000_000, url: VOICE_LIVE_URL + "?model=grok-voice-3.0", model: "grok-voice-3.0" });
   assert.equal(x.calls[0].url, "https://api.x.ai/v1/realtime/client_secrets");
   assert.equal(x.calls[0].init.headers.authorization, "Bearer " + KEY);
-  assert.deepEqual(x.calls[0].body, { expires_after: { seconds: VOICE_SECRET_SECONDS }, session: { model: "grok-voice-latest" } });
+  assert.deepEqual(x.calls[0].body, { expires_after: { seconds: VOICE_SECRET_SECONDS }, session: { model: "grok-voice-3.0" } });
   assert.ok(VOICE_SECRET_SECONDS <= 300);
   assert.doesNotMatch(JSON.stringify(j), new RegExp(KEY), "the key never goes out");
-  // A model it doesn't know: the default one.
+  // A model it doesn't know, or the alias: the pinned one (owner, 2026-12-17: grok-voice-3.0, not grok-voice-latest).
   await voiceSessionRoute(post({ model: "something-else" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
-  assert.equal(x.calls[1].body.session.model, "grok-voice-latest");
+  assert.equal(x.calls[1].body.session.model, "grok-voice-3.0");
+  await voiceSessionRoute(post({ model: "grok-voice-latest" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  assert.equal(x.calls[2].body.session.model, "grok-voice-3.0");
 });
 test("VL2 refused plainly: no key, not POST, xAI failing (its words not passed on), the day's cap counted before the call", async () => {
   assert.equal((await voiceSessionRoute(post(), {}, mem(), "u1", NOW, fakeXai({ body: {} }))).status, 503);
@@ -74,11 +76,12 @@ test("VL5 the routes are behind sign-in and CODER_USERS (after handleCoder's che
 test("VL6 the page: the voice's tools done as the phone's commands are; settings with switches, never tick boxes", () => {
   const js = read("public/coder.js");
   assert.match(js, /const DESKTOP_VOICE = /);
-  for (const op of ["'session'", "'tts' || op === 'sample'", "'list'", "'setPick'", "'start'", "'read'", "'send'", "'stop'", "'rename'", "'answer'", "'plan'", "'open'"]) assert.ok(js.includes("op === " + op), op);
+  for (const op of ["'session'", "'tts' || op === 'sample'", "'list'", "'target'", "'pickOf'", "'history'", "'card'", "'start'", "'read'", "'send'", "'stop'", "'rename'", "'answer'", "'plan'", "'open'"]) assert.ok(js.includes("op === " + op), op);
   assert.match(js, /call\('\/voice\/session', \{ method: 'POST'/);
-  // The right side is the message box's own model, effort and mode (one source).
+  // A new voice target starts from the message box's model, effort and mode; after that each chat keeps its own (the app
+  // stores them, voicechat-1217.test.mjs), and the voice never changes the message box (no 'setPick' any more, 2026-12-17).
   assert.match(js, /function vmPick\(\) \{[\s\S]{0,400}S\.pick[\s\S]{0,200}nlModeNow\(\)/);
-  assert.match(js, /S\.pick = \{ \.\.\.S\.pick, model: mm\.id, effort: eff \}; S\.pickTouched = true; savePick\(\);/);
+  assert.ok(!js.includes("op === 'setPick'"));
   const html = js.slice(js.indexOf("function vmodeSetHTML"), js.indexOf("function vmAccel"));
   const boxes = html.match(/type="checkbox"[^>]*>/g) || [];
   assert.equal(boxes.length, 2);
@@ -87,8 +90,8 @@ test("VL6 the page: the voice's tools done as the phone's commands are; settings
   assert.doesNotMatch(html, /Claude|Anthropic/);
   assert.match(js, /deskAppSetHTML\(\) \+ vmodeSetHTML\(\) \+ compSetHTML\(prefs\) \+ rcSettingsHTML\(\)/); // (Computer control between them, 2026-12-17: computer-1217.test.mjs)
   // What the voice model sends is its own wording, not typed by the person: a "!" in it never runs as a shell command.
-  const send = js.slice(js.indexOf("if (op === 'send') {"), js.indexOf("if (op === 'send') {") + 700);
-  assert.ok(send.includes("localSend(text)") && send.includes("ltBgTurn(id, { text })"));
+  const send = js.slice(js.indexOf("if (op === 'send') {"), js.indexOf("if (op === 'send') {") + 1000);
+  assert.ok(send.includes("localSend(text, { auto: true, voicePick: turn })") && send.includes("ltBgTurn(id, { text, ...turn })"));
   assert.doesNotMatch(send, /typed: true/);
   // An approval by voice (owner, 2026-12-17): Yes is the card's one-time allow, No a plain No, anything else a No with the
   // person's words, as the chat card's "No, and tell Coder what to do differently" sends them. Never "always".

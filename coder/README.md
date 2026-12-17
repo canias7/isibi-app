@@ -3941,6 +3941,41 @@ answers a person's reply once; a push that changes no lines keeps the earlier
 result ("skipped — no new changes", or "not repeated — earlier findings still
 open"). Its permissions and events are in the steps under "The GitHub App".
 
+## Voice mode: one chat at a time (desktop app, 2026-12-17)
+
+Double Shift anywhere on the computer opens the voice bubble (`desktop/voice.html`, `voice-overlay.js`), a line to xAI's
+realtime voice pinned to `grok-voice-3.0` (the Worker issues a short-lived secret, `src/coder-voice-live.mjs`; no key leaves
+the server). On by default; on a Mac the Accessibility prompt comes the first time double Shift is needed, after a short
+explanation in the bubble (`voice:accessAnswer`).
+
+- **One chat at a time** (owner's decisions, 2026-12-17). The voice talks in its *target*: the chat open on screen when the
+  bubble opens, or "New chat". Everything said goes to that chat (`send_to_chat`), and only that chat's answers and approvals
+  are read out. `start_chat` works only in New chat and then makes the new chat the target. Tools that act on a chat
+  (`send_to_chat`, `stop_chat2`, `rename_chat2`, `answer_approval`, `approve_plan`, `open_chat`) always act on the target, never
+  a named one (`desktop/voice-tools.js`); acting on another chat means switching first (`switch_chat`, the app matches the
+  spoken title). Read-only tools (`list_chats`, `read_chat2`, memory, `Read2`/`Grep2`/`Glob2`, `git_info`) stay.
+- **The picker:** the pill above the wave, "Talking in <chat> ▾", opens New chat (⌘N / Ctrl+N), then Recent: the 5 most recent
+  local chats (⌘1–⌘5) with ✓ on the target and dim "working" / "needs you" (`pickerRows` in `voice-logic.js`). On a switch the
+  app sends `session.update` with the new instructions and keyterms, and the chat's last 12 messages as
+  `conversation.item.create` items (user: `input_text`, Coder: assistant `output_text`; `historyItems`), from the page's
+  `history` op.
+- **Settings per chat:** the model, effort and mode pills are the target chat's own, kept by the app in
+  `userData/voice-picks.json` (`makePicks` in `voice.js`; the first time, from the page's `pickOf`); New chat has its own. They go
+  with each voice turn (`voicePick` on `localSend`, `ltBgTurn`'s model/effort/mode) and never change the message box.
+- **Other chats:** only "needs you" is announced: a line above the bubble, "<chat> needs you · Switch ⌘N" with an amber dot
+  (`alertLine`), and the voice says it once as an xAI `force_message` item (no `response.create`). Finished or failed chats
+  elsewhere stay quiet. "Stop telling me about X" calls `mute_chat`; the app keeps X muted until the bubble closes
+  (`makeReports` in `voice.js`).
+- **Sidebar and the record:** the target's sidebar row shows "Voice chat in progress" (page op `target`). On close, the lines
+  said since opening are saved to that chat as a `voicechat` event (page op `card`, `POST /projects/<id>/local-save` with
+  `note: true`, which appends the event and leaves the chat's record, turn count and state as they were); the chat shows it as a
+  folded "Voice chat · N min" item.
+- **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
+  characters), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
+  otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
+- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`;
+  `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`. No test calls xAI.
+
 ## Voice dictation (Workers AI)
 
 Claude Code's `/voice`, on the page, in Coder's tab and Gloopy's (2026-12-01; the owner approved the cost). The mic button in

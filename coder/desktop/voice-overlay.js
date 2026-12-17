@@ -9,6 +9,13 @@
 //     person connects the line so they can answer by voice.
 //   - Transcript (owner-approved, 2026-12-17): a pill at the end of the right side, off by default. Open, the darkness rises
 //     higher, the talk floats on it above the wave (no box) and the wave turns white. The talk is kept on this computer.
+//   - ONE CHAT AT A TIME (owner, 2026-12-17; mockup scratchpad voice/pick.html): a pill above the wave, "Talking in <chat> ▾";
+//     its menu has New chat ⌘N, then Recent: the 5 newest chats with ⌘1–⌘5, a ✓ on the picked one and a dim "working" or
+//     "needs you". A switch (click, keys, or by voice) sends the voice new instructions and the chat's recent messages.
+//     Another chat that needs the person shows as a line above ("<chat> needs you · Switch ⌘N", amber dot) and is said once,
+//     word for word, with xAI's force_message. The right-side pills are the picked chat's own settings.
+//   - Resumption: a talk reopened within 30 minutes goes on where it was on xAI's side (?conversation_id=); otherwise the
+//     app's short summary is sent.
 (function () {
   "use strict";
   const L = window.VoiceLogic;
@@ -23,10 +30,13 @@
   const EFFORT_NAME = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" };
 
   const S = {
-    open: false, settings: { voice: "eve", voiceModel: "grok-voice-latest", speed: 1, volume: 80, alwaysConnected: false },
+    open: false, settings: { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false },
     pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"] }], model: "grok-4.7", effort: "medium", mode: "manual" },
     tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false,
     level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false,
+    // (One chat at a time: the picked chat ("" is New chat), the Recent list, the other chat that needs the person, the words
+    // the voice should hear right, the picked chat's messages to seed, xAI's conversation for resuming, alerts said this time.)
+    target: { chat: "", title: "" }, chats: [], alert: null, terms: [], items: [], conv: null, said: new Set(), force: [], access: null, mac: true, openedAt: 0,
   };
 
   // ── DRAWING ──
@@ -62,6 +72,25 @@
       '<button type="button" class="pill' + (S.transcript ? " is-white" : "") + '" data-transcript aria-pressed="' + S.transcript + '">Transcript</button>';
     document.body.classList.toggle("tr", !!S.transcript);
     $("note").textContent = S.note || "";
+    drawPicker();
+  }
+  // THE CHAT PICKER (owner-approved mockup, 2026-12-17): "Talking in <chat> ▾" above the wave, its menu, the needs-you line.
+  const kbd = (k) => (S.mac ? "&#8984;" : "Ctrl+") + esc(k);
+  function drawPicker() {
+    $("cp").innerHTML = '<button type="button" class="pill cpill" data-picker aria-haspopup="menu" aria-expanded="' + (S.menu === "chats") + '"><span class="dim">Talking in</span> <span class="ct">' + esc(L.pillTitle(S.target)) + "</span> " + CH + "</button>";
+    const rows = L.pickerRows(S.chats, S.target.chat);
+    $("cm").innerHTML = S.menu !== "chats" ? "" : rows.map((r, i) =>
+      (i === 1 ? '<hr><div class="hd">Recent</div>' : "") +
+      '<div class="row' + (r.on && r.chat ? " on" : "") + '" role="menuitemradio" aria-checked="' + r.on + '" data-switch="' + esc(r.chat) + '">' +
+        (r.on && r.chat ? '<span class="ck">&#10003;</span>' : "") + '<span class="t">' + esc(r.title) + "</span>" + (r.state ? '<span class="st">' + esc(r.state) + "</span>" : "") + '<span class="k">' + kbd(r.key) + "</span></div>").join("");
+    $("cm").hidden = S.menu !== "chats";
+    document.body.classList.toggle("picking", S.menu === "chats");
+    const a = S.alert && S.alert.chat !== S.target.chat ? L.alertLine(S.alert, S.mac) : null;
+    $("al").innerHTML = a ? '<i aria-hidden="true"></i>' + esc(a.text) + '<button type="button" class="go" data-switch="' + esc(S.alert.chat) + '">' + esc(a.go) + "</button>" : "";
+    $("al").hidden = !a;
+    // (On a Mac without the permission, the first time it is needed: what Double Shift needs, and why, before the Mac asks.)
+    $("ask").innerHTML = S.access && S.access.ask ? "<span>Double Shift needs the Mac\u2019s Accessibility permission. It only lets Go Farther notice two taps of Shift; nothing you type is kept.</span>" + '<button type="button" class="pill" data-access="yes">Allow</button><button type="button" class="pill" data-access="no">Not now</button>' : "";
+    $("ask").hidden = !(S.access && S.access.ask);
   }
   function drawTranscript() {
     const box = $("tx");
@@ -74,7 +103,7 @@
   }
   let saveTimer = null;
   function remember(who, text) {
-    S.history.push({ who, text: String(text || ""), at: Date.now() });
+    S.history.push({ who, text: String(text || ""), at: Date.now(), chat: S.target.chat });
     if (S.history.length > L.TRANSCRIPT_MAX) S.history = S.history.slice(-L.TRANSCRIPT_MAX);
     if (who !== "tool") drawTranscript();
     clearTimeout(saveTimer);
@@ -168,17 +197,26 @@
   async function connect() {
     if (W.ws || W.connecting) return;
     W.connecting = true;
-    const t = app ? await app.token(S.history).catch(() => null) : null;
+    const resume = !!(S.conv && S.conv.id && Date.now() - S.conv.at < L.RESUME_MS);
+    const t = app ? await app.token(S.history, resume).catch(() => null) : null;
     W.connecting = false;
     if (!S.open) { W.line.dropped(); return; }
     if (!t || !t.token) { W.line.dropped(); say((t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
-    const ws = new WebSocket(t.url, ["xai-client-secret." + t.token]);
+    // (RESUMPTION: within 30 minutes of the last talk, xAI's own copy of it goes on; the app's summary isn't needed.)
+    const ws = new WebSocket(L.lineUrl(t.url, resume ? S.conv : null), ["xai-client-secret." + t.token]);
     W.ws = ws;
     ws.onopen = () => {
       const news = S.reports.splice(0);
       // (The context comes with the token: the status board, memory notes, past talks, the talk so far kept short.)
-      W.send(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context ? "" : L.summarize(S.history), reports: news.map((r) => r.text) }));
+      if (Array.isArray(t.terms)) S.terms = t.terms;
+      W.send(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), reports: news.map((r) => r.text), target: S.target, pick: S.pick, terms: S.terms }));
+      // (HISTORY SEEDING: the picked chat's recent messages, unless xAI's resumed talk already has them.)
+      if (!(resume && S.conv && S.conv.seeded === S.target.chat)) for (const it of S.items) W.send(it);
+      W.seeded = S.target.chat;
+      if (S.conv) S.conv.seeded = S.target.chat;
       W.ready = true;
+      // (Another chat's "needs you", word for word: force_message is the turn, no response.create.)
+      for (const x of S.force.splice(0)) W.send(L.forceMessage(x));
       for (const c of A.pre.take()) W.send({ type: "input_audio_buffer.append", audio: c });
       if (news.length && !A.vad.talking()) W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly, in your own words (no commands, paths or long text read out; a chat waiting for approval: say what it wants in a few words and ask if that's OK): " + news.map((r) => r.text).join(" ") } });
       say("");
@@ -190,6 +228,8 @@
   function hangUp() { const ws = W.ws; W.ws = null; W.ready = false; S.aiBusy = false; try { if (ws) ws.close(); } catch (e) { /* closed */ } }
   async function onEvent(m) {
     const t = String((m && m.type) || "");
+    if (S.conv) S.conv.at = Date.now();
+    if (t === "conversation.created") { const id = String((m.conversation && m.conversation.id) || ""); if (id && (!S.conv || S.conv.id !== id)) S.conv = { id, at: Date.now(), seeded: W.seeded || "" }; return; }
     if (t === "response.output_audio.delta" || t === "response.audio.delta") { if (m.delta) play(m.delta); return; }
     if (t === "response.created") { S.aiBusy = true; S.callsInResponse = false; return; }
     if (t === "input_audio_buffer.speech_started") { stopPlayback(); return; } // (the person talks over the AI: it stops)
@@ -210,22 +250,61 @@
   }
   // Every 200 ms: connect when the person talks, hang up after the quiet time.
   setInterval(() => {
-    const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: S.aiBusy || playing() || S.calls > 0 || W.connecting, report: S.reports.some((r) => r.kind === "needs"), muted: S.muted, open: S.open });
+    const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: S.aiBusy || playing() || S.calls > 0 || W.connecting, report: S.reports.length > 0 || S.force.length > 0, muted: S.muted, open: S.open });
     if (act === "connect") connect();
     else if (act === "disconnect") hangUp();
   }, 200);
 
   // ── REPORTS ──
+  // THE PICKED CHAT'S NEWS (its approval, its answer, its failure), read back in the voice's own words.
   async function report(r) {
     if (!r || !r.text) return;
-    if (W.ready) { W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly, in your own words (no commands, paths or long text read out; a chat waiting for approval: say what it wants in a few words and ask if that's OK): " + r.text } }); return; }
-    if (r.kind === "needs") { S.reports.push(r); return; } // (the line connects for it: the person can answer by voice)
+    if (r.chat && r.chat !== S.target.chat) return; // (switched away since)
+    if (W.ready) { W.send({ type: "response.create", response: { instructions: "Tell the person this news now, briefly, in your own words (no commands, paths or long text read out; a chat waiting for approval: say what it wants in a few words and ask if that's OK; an answer: its gist in a sentence or two): " + r.text } }); return; }
+    if (r.kind === "needs" || r.kind === "answer") { S.reports.push(r); return; } // (the line connects for it: the person can answer by voice)
     // (A finished or failed chat: one short spoken line, cheaper than connecting.)
     remember("ai", r.text);
     const clip = app ? await app.tts(r.text).catch(() => null) : null;
     if (!(await playClip(clip))) say(r.text);
   }
   function say(text) { S.note = String(text || ""); $("note").textContent = S.note; }
+  // ANOTHER CHAT NEEDS THE PERSON: the line above the bubble, and said once, exactly, with force_message (cheap, no answer).
+  function alerted(a) {
+    S.alert = a && a.chat ? a : null;
+    drawPicker();
+    if (!S.alert || S.said.has(S.alert.chat) || !S.open) return;
+    S.said.add(S.alert.chat);
+    const text = String(S.alert.title || "A chat") + " needs you.";
+    remember("ai", text);
+    if (W.ready) W.send(L.forceMessage(text)); else S.force.push(text);
+  }
+  // A SWITCH (the picker, ⌘N / ⌘1–⌘5, or the voice's switch_chat): new instructions and the chat's messages for the voice.
+  function targeted(p) {
+    if (!p || !p.target) return;
+    const was = S.target.chat;
+    // (New chat became the chat it started: the talk so far belongs to it, for its Voice chat item.)
+    if (p.started && !was) for (const h of S.history) if (!h.chat && !(h.at < S.openedAt)) h.chat = p.target.chat;
+    S.target = { chat: String(p.target.chat || ""), title: String(p.target.title || "") };
+    if (p.pick) S.pick = { ...S.pick, ...p.pick };
+    if (Array.isArray(p.chats)) S.chats = p.chats;
+    if (Array.isArray(p.update && p.update.session && p.update.session.audio && p.update.session.audio.input.transcription.keyterms)) S.terms = p.update.session.audio.input.transcription.keyterms;
+    S.items = Array.isArray(p.items) ? p.items : [];
+    S.reports = S.reports.filter((r) => r.chat === S.target.chat);
+    if (W.ready && p.update) {
+      W.send(p.update);
+      if (!p.started && S.target.chat !== W.seeded) for (const it of S.items) W.send(it);
+      W.seeded = S.target.chat; if (S.conv) S.conv.seeded = S.target.chat;
+    }
+    alerted(p.alert === undefined ? S.alert : p.alert);
+    drawControls();
+  }
+  async function switchTo(chat) {
+    S.menu = "";
+    if (chat === S.target.chat) { drawControls(); return; }
+    drawControls();
+    const r = app ? await app.switchTo(chat).catch(() => null) : null;
+    if (r && r.error) say(r.error);
+  }
 
   // ── CLICKS ──
   let hit = false;
@@ -234,6 +313,12 @@
     if (over !== hit) { hit = over; if (app) app.interactive(over); }
   });
   document.addEventListener("keydown", (e) => {
+    // (The picker's keys, as its menu shows them: ⌘N New chat, ⌘1–⌘5 the Recent chats; Ctrl on Windows.)
+    if (S.open && (S.mac ? e.metaKey : e.ctrlKey) && !e.altKey) {
+      const k = String(e.key || "").toLowerCase();
+      if (k === "n") { e.preventDefault(); switchTo(""); return; }
+      if (/^[1-5]$/.test(k)) { const c = S.chats.filter((x) => x && x.chat)[Number(k) - 1]; if (c) { e.preventDefault(); switchTo(c.chat); } return; }
+    }
     if (e.key === "Escape") { if (S.menu) { S.menu = ""; drawControls(); } else if (app) app.close(); } });
   const saveSettings = (patch) => {
     S.settings = { ...S.settings, ...patch };
@@ -241,12 +326,22 @@
     if (app) app.set(patch);
     if (W.ready && ("voice" in patch || "speed" in patch)) W.send({ type: "session.update", session: { voice: S.settings.voice, audio: { output: { speed: L.clampSpeed(S.settings.speed) } } } });
   };
-  const savePick = (patch) => { S.pick = { ...S.pick, ...patch }; if (app) app.setPick(patch); };
+  // (THE PICKED CHAT'S OWN SETTINGS: kept by the app for that chat only; the message box and other chats keep theirs.)
+  const savePick = (patch) => { S.pick = { ...S.pick, ...patch }; if (app) app.setPick(patch).then((v) => { if (v && v.model) { S.pick = { ...S.pick, ...v }; drawControls(); } }).catch(() => {}); };
   document.addEventListener("click", async (e) => {
     const el = e.target && e.target.closest ? e.target : null;
     if (!el) return;
     const play1 = el.closest("[data-play]");
     if (play1) { e.stopPropagation(); const r = app ? await app.sample(play1.dataset.play).catch(() => null) : null; if (!(await playClip(r))) say((r && r.error) || "The sample couldn't be played."); return; }
+    const sw = el.closest("[data-switch]");
+    if (sw) { e.stopPropagation(); switchTo(sw.getAttribute("data-switch") || ""); return; }
+    const acc = el.closest("[data-access]");
+    if (acc) { const yes = acc.getAttribute("data-access") === "yes"; S.access = null; drawPicker(); if (app) app.accessAnswer(yes).catch(() => {}); return; }
+    if (el.closest("[data-picker]")) {
+      S.menu = S.menu === "chats" ? "" : "chats"; drawControls();
+      if (S.menu === "chats" && app) app.chats().then((r) => { if (r && Array.isArray(r.chats)) { S.chats = r.chats; drawPicker(); } }).catch(() => {});
+      return;
+    }
     const p = el.closest("[data-pill]");
     if (p) { S.menu = S.menu === p.dataset.pill ? "" : p.dataset.pill; drawControls(); return; }
     const pick = (attr) => { const x = el.closest("[" + attr + "]"); return x ? x.getAttribute(attr) : null; };
@@ -258,7 +353,7 @@
     else if ((v = pick("data-effort")) !== null) { savePick({ effort: v }); S.menu = ""; }
     else if ((v = pick("data-mode")) !== null) { savePick({ mode: v }); S.menu = ""; }
     else if (el.closest("[data-mute]")) setMuted(!S.muted);
-    else if (!el.closest(".pop")) { if (!S.menu) return; S.menu = ""; }
+    else if (!el.closest(".pop, .cm")) { if (!S.menu) return; S.menu = ""; }
     else return;
     drawControls();
   });
@@ -272,15 +367,20 @@
   // ── OPEN AND CLOSE ──
   async function opened() {
     const st = app ? await app.state().catch(() => null) : null;
-    if (st) { S.settings = { ...S.settings, ...st.settings }; S.tools = st.tools || []; if (st.pick) S.pick = { ...S.pick, ...st.pick }; W.line.setAlways(!!S.settings.alwaysConnected); }
+    if (st) {
+      S.settings = { ...S.settings, ...st.settings }; S.tools = st.tools || []; if (st.pick) S.pick = { ...S.pick, ...st.pick }; W.line.setAlways(!!S.settings.alwaysConnected);
+      if (st.target) S.target = { chat: String(st.target.chat || ""), title: String(st.target.title || "") };
+      S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.access = st.access || null; S.mac = st.mac !== false;
+    }
     const h = app ? await app.history().catch(() => []) : [];
     S.history = L.cleanHistory(h);
-    S.open = true; S.menu = ""; S.transcript = false; S.note = st && st.note ? st.note : "";
+    S.open = true; S.menu = ""; S.transcript = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
     document.body.classList.add("on");
     drawControls(); drawTranscript();
     await startAudio();
     const waiting = app ? await app.reports().catch(() => []) : [];
     for (const r of waiting || []) report(r);
+    alerted(st && st.alert);
   }
   function closing() {
     S.open = false; S.menu = ""; hit = false;
@@ -295,8 +395,10 @@
     app.onClosing(() => closing());
     app.onPick((p) => { if (p) { S.pick = { ...S.pick, ...p }; drawControls(); } });
     app.onReport((r) => { if (S.open) report(r); });
+    app.onTarget((p) => targeted(p));
+    app.onAlert((a) => { if (S.open) alerted(a); });
     app.onSettings((s) => { if (s) { S.settings = { ...S.settings, ...s }; W.line.setAlways(!!S.settings.alwaysConnected); drawControls(); } });
   }
   // (For pictures of the overlay with no app behind it, and its test: a state set and a still frame drawn; audio heard.)
-  window.VoiceOverlay = { S, hear: (f32) => onMic(f32), show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); } };
+  window.VoiceOverlay = { S, hear: (f32) => onMic(f32), targeted, alerted, show(patch, t = 1200) { Object.assign(S, patch || {}); S.open = true; S.still = true; document.body.classList.add("on"); drawControls(); drawTranscript(); drawWave(t); } };
 })();

@@ -1,6 +1,6 @@
 // WHAT THE VOICE OVERLAY MAY ASK OF THE APP (2026-12-17; voice.js, voice.html). Only this window (the app's own file,
-// voice.html) gets it: its settings, a short-lived voice token, its tool calls and reports, and whether
-// its clicks go through to the app behind it.
+// voice.html) gets it: its settings, a short-lived voice token, its tool calls and reports, the chat picker (one chat at a
+// time, 2026-12-17), and whether its clicks go through to the app behind it.
 "use strict";
 
 const { contextBridge, ipcRenderer } = require("electron");
@@ -9,11 +9,14 @@ const on = (ch) => (fn) => { if (typeof fn !== "function") return () => {}; cons
 contextBridge.exposeInMainWorld("voiceApp", {
   state: () => ipcRenderer.invoke("voice:state"),
   set: (patch) => ipcRenderer.invoke("voice:set", patch && typeof patch === "object" ? { ...patch } : {}),
-  token: (history) => ipcRenderer.invoke("voice:token", { history: Array.isArray(history) ? history.slice(-200) : [] }),
+  token: (history, resume) => ipcRenderer.invoke("voice:token", { history: Array.isArray(history) ? history.slice(-200) : [], resume: resume === true }),
   tool: (name, args) => ipcRenderer.invoke("voice:tool", { name: String(name || ""), args: typeof args === "string" ? args : JSON.stringify(args || {}) }),
   tts: (text) => ipcRenderer.invoke("voice:tts", { text: String(text || "").slice(0, 600) }),
   sample: (voice) => ipcRenderer.invoke("voice:sample", { voice: String(voice || "") }),
   setPick: (o) => ipcRenderer.invoke("voice:setPick", o && typeof o === "object" ? { ...o } : {}),
+  chats: () => ipcRenderer.invoke("voice:chats"),
+  switchTo: (chat) => ipcRenderer.invoke("voice:switch", { chat: String(chat || "") }),
+  accessAnswer: (allow) => ipcRenderer.invoke("voice:accessAnswer", { allow: allow === true }),
   history: () => ipcRenderer.invoke("voice:history"),
   saveHistory: (h) => ipcRenderer.invoke("voice:saveHistory", Array.isArray(h) ? h.slice(-200) : []),
   reports: () => ipcRenderer.invoke("voice:reports"),
@@ -23,5 +26,7 @@ contextBridge.exposeInMainWorld("voiceApp", {
   onClosing: on("voice:closing"),
   onPick: on("voice:pick"),
   onReport: on("voice:report"),
+  onTarget: on("voice:target"),
+  onAlert: on("voice:alert"),
   onSettings: on("voice:settings"),
 });

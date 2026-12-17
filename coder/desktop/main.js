@@ -30,6 +30,7 @@ const { bundledTools } = require("./tool-path");
 const { makeRemote, hideOnClose, loginItem, startedHidden } = require("./remote");
 const { makeLauncherSetup } = require("./launcher-setup");
 const V = require("./voice");
+const VL = require("./voice-logic");
 const VT = require("./voice-tools");
 const VB = require("./voice-board");
 const { makeVoiceKey, comboLabel } = require("./voice-key");
@@ -450,47 +451,130 @@ app.on("web-contents-created", (_e, wc) => {
 });
 
 // ── VOICE MODE FROM ANYWHERE ON THE COMPUTER (owner, 2026-12-17; voice.js, voice-key.js, voice-tools.js, voice-board.js) ──
-// The voice key opens a black sound wave above the Dock; the person talks; the voice hands work to the local chats (through
-// the page, which holds them), watches them and reports out loud. The bubble stays up until the person closes it.
-let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, voiceOpenedAt = 0, voiceNote = "", voicePick = null, voiceKeyCtl = null, voiceKeyNow = { using: "", why: "" }, voiceOpenChat = "", voiceReportTimer = null;
+// The voice key opens a black sound wave above the Dock; the person talks. ONE CHAT AT A TIME (owner, 2026-12-17, like Grok
+// Bot's voice chat): the voice talks in the chat picked above the wave ("Talking in <chat>"): the chat open in the window when
+// the bubble opens, or New chat. Everything said goes to that chat and its answers and approvals are read back; another chat
+// is only announced when it needs the person ("<chat> needs you · Switch ⌘N"). The bubble stays up until the person closes it;
+// then a "Voice chat" item with the talk is added to the chat.
+let voiceStore = null, voiceTxStore = null, voiceWin = null, voiceOpen = false, voiceOpenedAt = 0, voiceNote = "", voicePick = null, voiceKeyCtl = null, voiceKeyNow = { using: "", why: "" }, voiceOpenChat = "";
+let voiceTarget = { chat: "", title: "", folder: "", status: "" }, voiceChats = [], voiceReady = Promise.resolve(), voiceAlertNow = "";
 const voiceSet = () => voiceStore || (voiceStore = V.makeSettings(path.join(app.getPath("userData"), "voice.json")));
 const voiceTx = () => voiceTxStore || (voiceTxStore = V.makeTranscriptStore(path.join(app.getPath("userData"), "voice-transcript.json")));
-let voicePastStore = null;
+let voicePastStore = null, voicePicksStore = null;
 const voicePast = () => voicePastStore || (voicePastStore = V.makePastTalks(path.join(app.getPath("userData"), "voice-past.json")));
+const voicePicks = () => voicePicksStore || (voicePicksStore = V.makePicks(path.join(app.getPath("userData"), "voice-picks.json")));
 const voiceReports = V.makeReports();
 const voicePage = V.makePageBridge({ post: (m) => { if (!win || win.isDestroyed() || !isAppRoute(win.webContents.getURL())) return false; win.webContents.send("voice:cmd", m); return true; } });
 const trustedFolders = () => { try { return fold().recent().filter((x) => x.trusted).map((x) => x.path); } catch { return []; } };
 const lastFolder = () => trustedFolders()[0] || "";
-/** The page's tools, with what the voice started or worked with tracked for its reports, and the list in the board's order. */
+/** The person's chats, newest first, as the page lists them (the picker's Recent, the keyterms, the alert's ⌘ number). */
+async function voiceRecent() {
+  const r = await voicePage.ask("list", {});
+  if (r && Array.isArray(r.chats)) { voiceChats = r.chats.filter((c) => c && c.chat).map((c) => ({ chat: c.chat, title: c.title || "", status: c.status || "", folder: c.folder || "" })); if (typeof r.open === "string") voiceOpenChat = r.open; }
+  return voiceChats;
+}
+/** What the voice should hear right: "Coder", the chats' titles, the trusted folders' and the chats' folders' names. */
+const voiceTerms = () => VL.keyterms([...voiceChats.map((c) => c.title), ...trustedFolders().map((f) => path.basename(f)), ...voiceChats.map((c) => (c.folder ? path.basename(c.folder) : ""))]);
+/** The models the page offers (from the message box's list), for the right-side pills. */
+const voiceModels = () => (voicePick && Array.isArray(voicePick.models) && voicePick.models.length ? voicePick.models : [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"], effort: "medium" }]);
+/** THE PILLS ARE THE PICKED CHAT'S OWN (decision 4): its saved settings, or, the first time, the chat's as the page has them. */
+async function voicePickFor(chat) {
+  const had = voicePicks().get(chat);
+  if (had) return had;
+  const base = chat ? await voicePage.ask("pickOf", { chat }) : voicePick;
+  const m0 = voiceModels()[0];
+  return voicePicks().set(chat, { model: (base && base.model) || m0.id, effort: (base && base.effort) || m0.effort || "medium", mode: (base && base.mode) || "manual" }) || { model: m0.id, effort: m0.effort || "medium", mode: "manual" };
+}
+const voicePickView = (p) => { const m = voiceModels().find((x) => x.id === p.model) || voiceModels()[0]; return { models: voiceModels(), model: p.model, modelName: m.name, effort: p.effort, mode: p.mode, autoOff: !!(voicePick && voicePick.autoOff) }; };
+/** The line above the bubble: the newest other chat that needs the person (not muted), with its ⌘ number in the picker. */
+function voiceAlert() { const a = voiceReports.alerts()[0]; return a ? { chat: a.chat, title: a.title, key: VL.recentKey(voiceChats, a.chat) } : null; }
+function voiceAlertPush() { const a = voiceAlert(), k = a ? a.chat : ""; if (k === voiceAlertNow) return; voiceAlertNow = k; if (voiceOpen) toVoice("voice:alert", a); }
+/**
+ * TALK IN A CHAT (or New chat, ""): the sidebar marks it, its own settings come up on the right, and the voice gets new
+ * instructions (session.update) and the chat's recent messages (conversation.item.create) when `seed`.
+ */
+async function voiceSetTarget(chat, { seed = true, started = false } = {}) {
+  const id = String(chat || "");
+  if (!voiceChats.some((c) => c.chat === id)) await voiceRecent();
+  const row = voiceChats.find((c) => c.chat === id) || null;
+  if (id && !row) return { error: "That chat isn't on this computer." };
+  const was = voiceTarget.chat;
+  voiceTarget = row ? { chat: row.chat, title: row.title || "Untitled chat", folder: row.folder || "", status: row.status || "" } : { chat: "", title: "", folder: lastFolder(), status: "" };
+  voiceReports.setTarget(voiceTarget.chat);
+  if (was !== voiceTarget.chat || started) voicePage.ask("target", { chat: voiceOpen ? voiceTarget.chat : "" }).catch(() => null);
+  const pick = voicePickView(await voicePickFor(voiceTarget.chat));
+  const msgs = seed && voiceTarget.chat ? await voicePage.ask("history", { chat: voiceTarget.chat }) : null;
+  const items = VL.historyItems(msgs && Array.isArray(msgs.messages) ? msgs.messages : []);
+  const out = { target: voiceTarget, pick, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), started, update: VL.switchUpdate({ target: voiceTarget, pick, context: voiceContext(null, { resume: true }), terms: voiceTerms() }), items };
+  voiceAlertNow = out.alert ? out.alert.chat : "";
+  toVoice("voice:target", out);
+  return out;
+}
+/** The page's tools, with the picked chat's own settings sent along, the list in the board's order, and a started chat picked. */
 async function voicePageTool(op, a) {
+  if (op === "start" || op === "send" || op === "answer" || op === "plan") a = { ...a, pick: await voicePickFor(op === "start" ? "" : voiceTarget.chat) };
   const r = await voicePage.ask(op, a);
-  if (op === "start" && r && r.chat) voiceReports.track(r.chat);
-  if (a && a.chat && op !== "list") voiceReports.track(a.chat);
   if (op === "read" && a && a.chat) voiceReports.seen(a.chat);
+  if (op === "start" && r && r.ok && r.chat) { voicePicks().adopt(r.chat); await voiceRecent(); await voiceSetTarget(r.chat, { seed: false, started: true }); }
   if (op === "list" && r && Array.isArray(r.chats)) {
     const unseen = new Map(voiceReports.board().map((x) => [x.chat, x.unseen]));
     const f = String((a && a.filter) || "all");
-    const rows = VB.statusBoard(r.chats.map((c) => ({ ...c, unseen: unseen.get(c.chat) === true, open: c.chat === r.open })), { withDone: true });
+    const rows = VB.statusBoard(r.chats.map((c) => ({ ...c, unseen: unseen.get(c.chat) === true, open: c.chat === voiceTarget.chat })), { withDone: true });
     const keep = f === "running" ? rows.filter((x) => x.group === "working") : f === "waiting" ? rows.filter((x) => x.group === "needs") : f === "failed" ? rows.filter((x) => x.failed) : f === "done" ? rows.filter((x) => x.group === "done" || x.group === "fresh") : rows;
-    return { chats: keep, open: r.open || "" };
+    return { chats: keep, talkingIn: voiceTarget.chat ? voiceTarget.title : "New chat" };
   }
   return r;
+}
+/** The app's own voice tools: switch_chat, mute_chat, change_settings (the picked chat's own). */
+async function voiceAppTool(name, a) {
+  if (name === "switch_chat") {
+    const q = String(a.chat || "").trim();
+    if (/^(a )?new( chat)?$/i.test(q)) { await voiceSetTarget(""); return { ok: true, talkingIn: "New chat" }; }
+    await voiceRecent();
+    const m = VB.matchChat(voiceChats, q, voiceOpenChat);
+    if (m.ambiguous) return { ask: "Which one? These match: " + m.ambiguous.join("; ") };
+    if (!m.chat) return { error: "No chat matches \"" + q.slice(0, 60) + "\". Use list_chats to see them." };
+    const r = await voiceSetTarget(m.chat);
+    return r.error ? r : { ok: true, talkingIn: voiceTarget.title };
+  }
+  if (name === "mute_chat") {
+    if (a.chat === voiceTarget.chat) return { error: "That is the chat you are talking in." };
+    voiceReports.mute(a.chat); voiceAlertPush();
+    return { ok: true, muted: (voiceChats.find((c) => c.chat === a.chat) || {}).title || a.chat, until: "the voice is closed" };
+  }
+  if (name === "change_settings") {
+    const cur = await voicePickFor(voiceTarget.chat), models = voiceModels();
+    const m = a.model ? models.find((x) => x.id === a.model || String(x.name).toLowerCase().startsWith(String(a.model).toLowerCase())) : models.find((x) => x.id === cur.model) || models[0];
+    if (!m) return { error: "There is no model called " + String(a.model).slice(0, 40) + "." };
+    const effs = m.efforts || [];
+    const effort = a.effort && effs.includes(a.effort) ? a.effort : effs.includes(cur.effort) ? cur.effort : m.effort || cur.effort;
+    const mode = ["manual", "plan", "auto"].includes(a.mode) && !(a.mode === "auto" && voicePick && voicePick.autoOff) ? a.mode : cur.mode;
+    const p = voicePickView(voicePicks().set(voiceTarget.chat, { model: m.id, effort, mode }));
+    toVoice("voice:pick", p);
+    return { ok: true, chat: voiceTarget.chat ? voiceTarget.title : "New chat", model: m.name, effort, mode };
+  }
+  return null;
 }
 const voiceTools = VT.makeVoiceTools({
   page: voicePageTool,
   looks: VT.makeLooks({ trusted: trustedFolders, lastFolder }),
   memory: VT.makeMemoryTools({ memo: { list: (f) => memo().list(f), save: (f, n, t) => memo().save(f, n, t) }, trusted: trustedFolders, lastFolder }),
-  match: async (q) => { const r = await voicePage.ask("list", {}); if (r && r.open) voiceOpenChat = r.open; return VB.matchChat((r && r.chats) || voiceReports.board(), q, (r && r.open) || voiceOpenChat); },
+  match: async (q) => { await voiceRecent(); return VB.matchChat(voiceChats, q, voiceTarget.chat || voiceOpenChat); },
+  target: () => voiceTarget.chat,
+  app: voiceAppTool,
   // (Computer control, 2026-12-17: computer-tools.js; refused when the setting is None.)
   computer: (name, args) => voiceComputer()(name, args),
 });
-/** What the voice is told on each connection: the status board, Coder's memory notes, past talks, the talk so far kept short. */
-function voiceContext(history) {
-  const board = VB.boardText(voiceReports.board().map((c) => ({ ...c, open: c.chat === voiceOpenChat })));
-  const mem = VT.memoryText(memo(), lastFolder());
-  const past = VB.pastText(voicePast().get());
-  const talk = VB.compactHistory(history);
-  return ["Status board of the chats (needs you first):\n" + board, mem, past ? "Earlier voice talks (newest first):\n" + past : "", talk.summary, talk.recent ? "The talk so far (latest last):\n" + talk.recent : ""].filter(Boolean).join("\n\n");
+/**
+ * What the voice is told on each connection: the status board, Coder's memory notes, past talks, and the talk so far kept
+ * short. With `resume` (xAI kept the talk, within 30 minutes) the talk itself is left out.
+ */
+function voiceContext(history, { resume = false } = {}) {
+  const board = VB.boardText(voiceReports.board().map((c) => ({ ...c, open: c.chat === voiceTarget.chat })));
+  const mem = VT.memoryText(memo(), voiceTarget.folder || lastFolder());
+  const past = resume ? "" : VB.pastText(voicePast().get());
+  const talk = resume || !history ? { summary: "", recent: "" } : VB.compactHistory(history);
+  return ["Status board of the chats (needs you first; you only act in the one you are talking in):\n" + board, mem, past ? "Earlier voice talks (newest first):\n" + past : "", talk.summary, talk.recent ? "The talk so far (latest last):\n" + talk.recent : ""].filter(Boolean).join("\n\n");
 }
 const voiceKeeps = () => !quitting && voiceSet().get().enabled && !!voiceKeyNow.using;
 function voiceKeyLabel() { const u = voiceKeyNow.using; return u === "doubleShift" ? "Double Shift" : u === "custom" ? voiceSet().get().custom : comboLabel(); }
@@ -501,14 +585,12 @@ const voiceKey = () => voiceKeyCtl || (voiceKeyCtl = makeVoiceKey({
   // (The same key stops computer control while it works: Skydive rule 5. 2026-12-17.)
   onToggle: () => { if (computerKeyStops()) return; voiceToggle(); },
   onEscape: () => { if (voiceOpen) voiceClose(); },
-  // (Told once: Double Shift couldn't start, so the fallback key is used.)
-  onFallback: (why) => {
-    voiceNote = why + " Using " + comboLabel() + " for now; Settings, General can turn Double Shift on.";
-    if (voiceSet().get().toldFallback) return;
-    voiceSet().set({ toldFallback: true });
-    try { new Notification({ title: "Voice mode", body: "Double Shift needs one more permission. Until then, press " + comboLabel() + " to talk. Settings, General has the switch." }).show(); } catch { /* no notifications */ }
-  },
+  // (ON BY DEFAULT, owner 2026-12-17: no prompt and no notice when the app starts. On a Mac the Accessibility question comes the
+  // first time voice mode is opened, with a short explanation first (voiceAccessAsk); until then the fallback key works.)
+  onFallback: (why) => { voiceNote = why + " Using " + comboLabel() + " for now; Settings, General can turn Double Shift on."; },
 }));
+/** On a Mac without the permission: whether the bubble explains and asks for it (once, the first time it is needed). */
+const voiceAccessAsk = () => { const s = voiceSet().get(); return process.platform === "darwin" && s.enabled && s.key === "doubleShift" && voiceKeyNow.using !== "doubleShift" && !s.askedAccess && !voiceAccess(); };
 function voiceApplyKey() { const s = voiceSet().get(); try { voiceKeyNow = voiceKey().apply({ enabled: s.enabled, choice: s.key, custom: s.custom }); } catch (e) { voiceKeyNow = { using: "", why: String((e && e.message) || e) }; } trayUpdate(); return voiceKeyNow; }
 function voiceWindow() {
   if (voiceWin && !voiceWin.isDestroyed()) return voiceWin;
@@ -528,6 +610,8 @@ function voiceWindow() {
 function voiceShow() {
   const w = voiceWindow();
   voiceOpen = true; voiceOpenedAt = Date.now();
+  // (WHICH CHAT: the one open in the window, or New chat. Ready before the overlay asks for its state.)
+  voiceReady = voiceRecent().then(() => voiceSetTarget(voiceOpenChat && voiceChats.some((c) => c.chat === voiceOpenChat) ? voiceOpenChat : "")).catch(() => null);
   try { w.setBounds(V.overlayBounds(screen)); } catch { /* same screen */ }
   w.setIgnoreMouseEvents(true, { forward: true });
   const go = () => { if (!voiceOpen) return; w.showInactive(); w.webContents.send("voice:opened", {}); };
@@ -541,31 +625,58 @@ function voiceClose() {
   if (compCtl) compCtl.forget("voice");
   voiceWin.webContents.send("voice:closing", {});
   voiceWin.setIgnoreMouseEvents(true, { forward: true });
-  // (THE TALK'S SHORT SUMMARY, kept for later talks, once the overlay saved its last lines.)
+  // (Mutes last until the bubble closes; the sidebar stops saying "Voice chat in progress".)
+  voiceReports.unmuteAll(); voiceAlertNow = "";
+  voicePage.ask("target", { chat: "" }).catch(() => null);
+  // (THE TALK'S SHORT SUMMARY, kept for later talks, and THE VOICE CHAT ITEM in each chat it talked in, once the overlay saved
+  // its last lines.)
   const since = voiceOpenedAt;
-  setTimeout(() => { voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); if (voiceWin && !voiceOpen) voiceWin.hide(); }, 600);
+  setTimeout(() => {
+    const h = voiceTx().get().filter((x) => !(x.at < since));
+    voicePast().add(VB.pastSummary(h));
+    for (const chat of new Set(h.map((x) => x.chat).filter(Boolean))) { const c = V.voiceCard(h.filter((x) => x.chat === chat), since); if (c) voicePage.ask("card", { chat, ...c }).catch(() => null); }
+    if (voiceWin && !voiceOpen) voiceWin.hide();
+  }, 600);
 }
 function voiceToggle() { if (voiceOpen) voiceClose(); else voiceShow(); }
 const fromVoice = (e) => !!voiceWin && !voiceWin.isDestroyed() && e.sender === voiceWin.webContents;
 const voiceOnly = (f) => (e, arg) => { if (!fromVoice(e)) throw new Error("not allowed"); return f(arg || {}); };
 const toVoice = (ch, v) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send(ch, v); };
-/** The waiting news, in one sentence (voice-board.js bundleReports). */
-function voiceBundle() { const xs = voiceReports.take(); return xs.length ? [{ kind: xs.some((x) => x.kind === "needs") ? "needs" : xs.some((x) => x.kind === "failed") ? "failed" : "finished", text: VB.bundleReports(xs), chats: xs.map((x) => x.chat) }] : []; }
+/** The picked chat's waiting news (its approval, its answer, its failure), each said as it comes. */
+async function voiceOwn(line) {
+  if (!line) return null;
+  if (line.kind !== "answer") return line;
+  // (ITS ANSWER IS READ BACK: the start of the chat's last answer, said in the voice's own short words.)
+  const r = await voicePage.ask("read", { chat: line.chat }).catch(() => null);
+  voiceReports.seen(line.chat);
+  return { ...line, text: line.text + (r && r.answer ? ". Its answer: " + String(r.answer).slice(0, 600) : ".") };
+}
+async function voiceTake() { const out = []; for (const l of voiceReports.take()) if (l.kind !== "alert") out.push(await voiceOwn(l)); return out.filter(Boolean); }
 // (The overlay's asks.)
-ipcMain.handle("voice:state", voiceOnly(() => ({ settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePick, note: voiceNote })));
+ipcMain.handle("voice:state", voiceOnly(async () => {
+  await voiceReady;
+  const ask = voiceAccessAsk();
+  return { settings: voiceSet().get(), tools: [...VT.TOOL_DEFS, ...(compSet().get().mode !== "none" ? VOICE_COMPUTER_DEFS : []), ...VT.XAI_TOOLS], pick: voicePickView(await voicePickFor(voiceTarget.chat)), target: voiceTarget, chats: voiceChats.slice(0, VL.RECENT_MAX), alert: voiceAlert(), terms: voiceTerms(), note: ask ? "" : voiceNote, access: ask ? { ask: true } : null, mac: process.platform === "darwin" };
+}));
 ipcMain.handle("voice:set", voiceOnly((o) => voiceSet().set(o)));
 ipcMain.handle("voice:token", voiceOnly(async (o) => {
   const t = await voicePage.ask("session", { model: voiceSet().get().voiceModel });
   if (!t || !t.token) return t || { error: "Open Go Farther and sign in to use voice mode." };
-  return { ...t, context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get()) };
+  return { ...t, context: voiceContext(Array.isArray(o.history) ? o.history : voiceTx().get(), { resume: o.resume === true }), terms: voiceTerms() };
 }));
 ipcMain.handle("voice:tool", voiceOnly((o) => voiceTools.run(String(o.name || ""), String(o.args || "{}"))));
 ipcMain.handle("voice:tts", voiceOnly((o) => voicePage.ask("tts", { text: String(o.text || "").slice(0, 600), voice: voiceSet().get().voice, speed: voiceSet().get().speed })));
 ipcMain.handle("voice:sample", voiceOnly((o) => voicePage.ask("sample", { voice: String(o.voice || "") })));
-ipcMain.handle("voice:setPick", voiceOnly((o) => voicePage.ask("setPick", o)));
-ipcMain.handle("voice:reports", voiceOnly(() => voiceBundle()));
+// (A right-side pill changed: the picked chat's own setting, nobody else's.)
+ipcMain.handle("voice:setPick", voiceOnly(async (o) => { const r = await voiceAppTool("change_settings", { model: o.model, effort: o.effort, mode: o.mode }); return r && r.ok ? voicePickView(await voicePickFor(voiceTarget.chat)) : r; }));
+// (The picker: the Recent list now, and a switch picked by click or ⌘N / ⌘1–⌘5.)
+ipcMain.handle("voice:chats", voiceOnly(async () => ({ chats: (await voiceRecent()).slice(0, VL.RECENT_MAX), target: voiceTarget.chat })));
+ipcMain.handle("voice:switch", voiceOnly((o) => voiceSetTarget(String(o.chat || ""))));
+ipcMain.handle("voice:reports", voiceOnly(() => voiceTake()));
 ipcMain.handle("voice:history", voiceOnly(() => voiceTx().get()));
 ipcMain.handle("voice:saveHistory", (e, h) => { if (!fromVoice(e)) throw new Error("not allowed"); return voiceTx().save(h); });
+// (The Accessibility question for Double Shift, asked from the bubble with its short explanation: once.)
+ipcMain.handle("voice:accessAnswer", voiceOnly((o) => { voiceSet().set({ askedAccess: true }); if (o.allow === true) { try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* not on this system */ } setTimeout(voiceApplyKey, 4000); } return { ok: true }; }));
 ipcMain.on("voice:interactive", (e, yes) => { if (fromVoice(e)) voiceWin.setIgnoreMouseEvents(!yes, { forward: true }); });
 ipcMain.on("voice:close", (e) => { if (fromVoice(e)) voiceClose(); });
 // (The page's side: its Settings, its answers, and the chats' states.)
@@ -579,12 +690,16 @@ ipcMain.handle("voice:toggle", allowed(() => { voiceToggle(); return { open: voi
 ipcMain.handle("voice:reply", allowed((o) => voicePage.reply(o && o.id, o && o.value)));
 ipcMain.handle("voice:event", allowed((o) => {
   if (!o || typeof o !== "object") return false;
-  if (o.kind === "pick" && o.pick) { voicePick = o.pick; toVoice("voice:pick", voicePick); return true; }
+  if (o.kind === "pick" && o.pick) { voicePick = o.pick; return true; }
   if (o.kind === "open") { voiceOpenChat = String(o.chat || ""); return true; }
   if (o.kind === "chat") {
     const line = voiceReports.note(o);
-    // (Said now when the bubble is up, several at once in one sentence; otherwise it waits for the next time it opens.)
-    if (line && voiceOpen) { clearTimeout(voiceReportTimer); voiceReportTimer = setTimeout(() => { if (voiceOpen) voiceBundle().forEach((r) => toVoice("voice:report", r)); }, 1500); }
+    const i = voiceChats.findIndex((c) => c.chat === o.chat);
+    if (i >= 0) voiceChats[i] = { ...voiceChats[i], status: String(o.status || ""), title: String(o.title || voiceChats[i].title) };
+    if (o.chat === voiceTarget.chat) voiceTarget = { ...voiceTarget, status: String(o.status || ""), title: String(o.title || voiceTarget.title) };
+    // (Another chat that needs the person: the line above the bubble, said once. The picked chat's own news: read back now.)
+    voiceAlertPush();
+    if (line && line.kind !== "alert" && voiceOpen) voiceTake().then((xs) => xs.forEach((r) => toVoice("voice:report", r))).catch(() => {});
     return !!line;
   }
   return false;

@@ -15,7 +15,7 @@ body.on .dark{opacity:1}
 .dark2{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .45s ease;background:linear-gradient(to top,rgba(0,0,0,.97) 0,rgba(0,0,0,.92) 25%,rgba(0,0,0,.75) 45%,rgba(0,0,0,.35) 60%,rgba(0,0,0,0) 72%)}
 body.on.tr .dark2{opacity:1}
 body.on.tr .dark{opacity:0}
-.tx{position:fixed;left:50%;bottom:196px;transform:translateX(-50%);width:600px;max-height:44vh;overflow-y:auto;display:none;flex-direction:column;gap:14px;scrollbar-width:none;-webkit-mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%);mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%)}
+.tx{position:fixed;left:50%;bottom:284px;transform:translateX(-50%);width:600px;max-height:44vh;overflow-y:auto;display:none;flex-direction:column;gap:14px;scrollbar-width:none;-webkit-mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%);mask-image:linear-gradient(to top,#000 0,#000 60%,rgba(0,0,0,.35) 100%)}
 .tx::-webkit-scrollbar{display:none}
 body.on.tr .tx{display:flex}
 .tx .ln{max-width:78%;color:#fff;font:400 16px/1.4 inherit;text-shadow:0 1px 3px #000,0 0 14px #000}
@@ -49,12 +49,40 @@ body.on .stage{opacity:1;transform:none}
 .slider{width:220px;padding:12px 14px}
 .slider .row{display:flex;justify-content:space-between;color:rgba(255,255,255,.5);font-size:11px;margin-top:8px}
 .slider input{width:100%;margin-top:10px;accent-color:#f2f2f2}
+/* ONE CHAT AT A TIME (owner-approved mockup, 2026-12-17: scratchpad voice/pick.html, ?v=plain, chats, alert, newchat): the
+   picker pill "Talking in <chat>" just above the wave, its menu above it, and another chat's "needs you" line above that. */
+.top{position:fixed;left:0;right:0;bottom:0;height:0;opacity:0;transform:translateY(16px);transition:opacity .35s ease,transform .35s ease}
+body.on .top{opacity:1;transform:none}
+.cp{position:fixed;left:50%;bottom:196px;transform:translateX(-50%)}
+.cp .pill{font-size:14px;gap:5px}.cp .pill .dim{color:rgba(255,255,255,.5)}
+.cm{position:fixed;left:50%;bottom:236px;transform:translateX(-50%);background:rgba(14,14,14,.94);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:6px;width:308px;box-sizing:border-box;color:#eee;font:500 14px/1.2 inherit;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.cm[hidden],.al[hidden],.ask[hidden]{display:none}
+.cm .row{display:flex;align-items:center;padding:7px 10px;border-radius:8px;cursor:pointer}
+.cm .row:hover{background:rgba(255,255,255,.08)}.cm .row.on{background:rgba(255,255,255,.12)}
+.cm .ck{margin-right:6px}.cm .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm .st{font-size:10px;color:rgba(255,255,255,.45);margin-left:6px;white-space:nowrap}
+.cm .k{color:rgba(255,255,255,.4);font-size:11px;margin-left:auto;padding-left:10px;white-space:nowrap}
+.cm .hd{color:rgba(255,255,255,.45);font-size:11px;padding:6px 10px 3px}
+.cm hr{border:0;border-top:1px solid rgba(255,255,255,.12);margin:4px 6px}
+.al{position:fixed;left:50%;bottom:238px;transform:translateX(-50%);display:flex;align-items:center;gap:7px;height:32px;box-sizing:border-box;padding:0 13px;border-radius:999px;background:rgba(10,10,10,.8);color:#f2f2f2;font:500 14px/1 inherit;border:1px solid rgba(255,190,90,.45);box-shadow:0 0 16px rgba(0,0,0,.6);white-space:nowrap}
+.al i{width:7px;height:7px;border-radius:50%;background:#f5b040;display:block}
+.al .go{border:0;background:transparent;color:rgba(255,255,255,.55);font:500 12px/1 inherit;margin-left:4px;padding:0;cursor:pointer}
+.al .go:hover{color:#fff}
+body.picking .al{display:none}
+.ask{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:760px;color:rgba(255,255,255,.8);font:500 13px/1.35 inherit;text-shadow:0 1px 3px #000}
+.ask .pill{height:28px;font-size:13px}
 .note{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);color:rgba(255,255,255,.55);font:500 12px inherit;white-space:nowrap}
 </style></head>
 <body>
 <div class="dark"></div>
 <div class="dark2"></div>
 <div class="tx" id="tx" data-hit role="log" aria-label="Transcript" aria-live="polite"></div>
+<div class="top">
+  <div class="al" id="al" data-hit role="status" hidden></div>
+  <div class="cm" id="cm" data-hit role="menu" aria-label="Talk in" hidden></div>
+  <div class="cp" id="cp" data-hit></div>
+  <div class="ask" id="ask" data-hit hidden></div>
+</div>
 <div class="stage" id="stage">
   <div class="side l" id="left" data-hit></div>
   <div class="wave" id="wave" aria-hidden="true"></div>

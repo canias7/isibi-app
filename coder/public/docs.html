@@ -80,10 +80,16 @@
       <a class="dc-sub" href="#st-options">A task's options</a>
       <a class="dc-sub" href="#st-awake">Keeping the computer awake</a>
       <a class="dc-sub" href="#st-done">Finished chats</a>
+      <a href="#voice">Voice mode</a>
+      <a class="dc-sub" href="#vm-start">Starting and stopping</a>
+      <a class="dc-sub" href="#vm-chat">One chat at a time</a>
+      <a class="dc-sub" href="#vm-other">When another chat needs you</a>
+      <a class="dc-sub" href="#vm-approve">Approvals out loud</a>
+      <a class="dc-sub" href="#vm-after">After you close it</a>
     </nav>
     <main class="dc-main">
       <h1>Coder docs</h1>
-      <p class="dc-lead">How Coder's tools work: read, write, edit, bash, connectors and your other chats so far, with more on the way.</p>
+      <p class="dc-lead">How Coder's tools work: read, write, edit, bash, connectors, your other chats and voice mode so far, with more on the way.</p>
 
       <section id="read">
         <h2>Read</h2>
@@ -502,6 +508,42 @@
         <h3 id="st-done">Finished chats</h3>
         <ul>
           <li>The desktop app shows a notification whenever a chat finishes and you aren't looking at it, short jobs too. Turn it off in Settings, Notifications, When a job finishes.</li>
+        </ul>
+      </section>
+
+      <section id="voice">
+        <h2>Voice mode</h2>
+        <p class="dc-lead">In the desktop app you can talk to Coder from anywhere on your computer. A sound wave floats at the bottom of the screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.</p>
+
+        <h3 id="vm-start">Starting and stopping</h3>
+        <ul>
+          <li>Tap Shift twice to start it, and again to stop it; Esc twice stops it too. It's on by default: turn it off, change its key or record your own in Settings, General, Voice mode.</li>
+          <li>On a Mac, the first time you tap Shift twice the wave asks for the Mac's Accessibility permission, and says why first: it only lets Go Farther notice two taps of Shift; nothing you type is kept. <b>Not now</b> leaves it off for now.</li>
+        </ul>
+
+        <h3 id="vm-chat">One chat at a time</h3>
+        <ul>
+          <li>The voice talks in one chat: the one open in the window when you start it, or a new chat. The line above the wave says which: <b>Talking in</b> and the chat's name.</li>
+          <li>Click it to pick another: <b>New chat</b> (<code>⌘N</code>, <code>Ctrl+N</code> on Windows) or one of your five most recent chats (<code>⌘1</code> to <code>⌘5</code>). Each shows if it's working or needs you. You can also say it: "switch to the login fix". When you switch, the voice reads that chat's recent messages so it knows where things are.</li>
+          <li>Everything you say goes to that chat, and the voice reads you its answers. To work in another chat, switch to it first. In <b>New chat</b>, the first thing you ask starts the chat in the folder you pick.</li>
+          <li>The model, effort and mode on the right are that chat's own; for <b>New chat</b>, what the new chat will use. Changing them doesn't change your message box or your other chats.</li>
+        </ul>
+
+        <h3 id="vm-other">When another chat needs you</h3>
+        <ul>
+          <li>If another chat is waiting for your answer, a small line shows above the wave, "<i>chat</i> needs you · Switch", and the voice says it once. Click <b>Switch</b> or press its key to go there. Chats that finish or fail elsewhere stay quiet.</li>
+          <li>Say "stop telling me about <i>chat</i>" and that chat won't be mentioned again until you close the wave.</li>
+        </ul>
+
+        <h3 id="vm-approve">Approvals out loud</h3>
+        <ul>
+          <li>When the chat asks before doing something, the voice asks you in a few words. Yes allows it once; no says no; anything else you say goes back to Coder as what to do instead. There's no "always" by voice: use the chat's card for that.</li>
+        </ul>
+
+        <h3 id="vm-after">After you close it</h3>
+        <ul>
+          <li>While the wave is open, the chat in the sidebar says <b>Voice chat in progress</b>. When you close it, a <b>Voice chat</b> item with what you both said is added to that chat; click it to read it.</li>
+          <li>If you start again within 30 minutes, the voice picks up where it left off.</li>
         </ul>
       </section>
     </main>

@@ -8,6 +8,10 @@
 //     audio is kept so no words are lost), and hangs up after QUIET_MS of quiet; the wave stays up. "Always connected"
 //     (a switch, off by default) keeps it connected while the bubble is up.
 //   - The session settings sent on each connection, with a short summary of the talk so far.
+//   - ONE CHAT AT A TIME (owner, 2026-12-17): the voice talks in the chat picked above the wave ("Talking in <chat>"), or in
+//     "New chat". The picker's rows, the keyterms (chat and folder names, so they are heard right), the history of the picked
+//     chat sent as conversation items when it is picked, the exact "needs you" line said with xAI's force_message, and when a
+//     closed talk can be resumed on xAI's side (within 30 minutes).
 //   - The wave's bar heights.
 (function (root, factory) {
   const api = factory();
@@ -22,8 +26,8 @@
   const DEFAULT_VOICE = "eve";
   const isVoice = (id) => VOICES.some((v) => voiceId(v) === String(id || ""));
   const voiceName = (id) => VOICES.find((v) => voiceId(v) === String(id || "")) || "Eve";
-  /** The voice models the left pill offers (one for now). */
-  const VOICE_MODELS = [{ id: "grok-voice-latest", name: "Grok Voice" }];
+  /** The voice models the left pill offers (one for now). Pinned to grok-voice-3.0, not the alias (owner, 2026-12-17). */
+  const VOICE_MODELS = [{ id: "grok-voice-3.0", name: "Grok Voice" }];
   const REALTIME_URL = "wss://api.x.ai/v1/realtime";
   /** xAI's speaking speed range ("audio.output.speed: 0.7–1.5, default 1.0"). */
   const SPEED_MIN = 0.7, SPEED_MAX = 1.5;
@@ -105,39 +109,114 @@
   }
 
   // ── WHAT THE VOICE MODEL IS TOLD ──
+  // ONE CHAT AT A TIME (owner, 2026-12-17, like Grok Bot's voice chat): everything said goes to the picked chat; the voice
+  // reads back that chat's answers and approvals. Other chats are only announced when they need the person, by the app.
   const INSTRUCTIONS = [
-    "You are Go Farther's voice command center on the person's computer. You do not write code yourself.",
-    "You hand work to Coder's local chats with your tools, watch them, and report back out loud in a sentence or two.",
-    "Start work with start_chat; send more to a chat with send_to_chat; use list_chats and read_chat2 to see how they are doing.",
-    "A chat waiting for approval is asked out loud; nothing is shown on screen. Say what it wants briefly in your own words, never the request word for word (\"Tabs test wants to run the tests, OK?\" or \"Want me to approve that, or something else?\"); give the exact command or path only if the person asks.",
+    "You are Go Farther's voice on the person's computer. You do not write code yourself.",
+    "You talk in ONE of Coder's local chats at a time: the chat picked above the wave (\"Talking in ...\"), or New chat. Everything the person asks Coder to do goes to that chat; you read back that chat's answers and its approvals.",
+    "When the picked chat is New chat, start it with start_chat; from then on you are talking in it. Otherwise send the person's requests with send_to_chat (it goes to the picked chat only).",
+    "To work in another chat the person must switch first: call switch_chat with the name they said (\"switch to the tabs chat\") or \"new\" for New chat. The app matches the name; when it asks which one, ask the person. Never act on a chat you are not talking in.",
+    "list_chats and read_chat2 only look, at any chat, as short summaries; give a whole answer only when the person asks for it.",
+    "A chat waiting for approval is asked out loud; nothing is shown on screen. Say what it wants briefly in your own words, never the request word for word (\"It wants to run the tests, OK?\" or \"Want me to approve that, or something else?\"); give the exact command or path only if the person asks.",
     "Their answer goes to answer_approval: yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction with their words as the instruction. There is no always-allow by voice. A plan is the same with approve_plan.",
-    "\"This chat\" means the chat open in the app's window. Name chats by their titles; when two match, ask which.",
-    "Read a chat as a short summary; give its whole last answer only when the person asks for it.",
-    "Unasked, say only that a chat needs the person, finished or failed; never progress chatter; several at once in one sentence.",
+    "When another chat needs the person the app says so itself; do not repeat it. If the person says to stop telling them about a chat, call mute_chat with its name.",
     "Read2, Grep2, Glob2 and git_info only look; nothing you do edits files, runs commands or pushes.",
     "memory_read reads Coder's memory notes for a folder; memory_save adds a note there only when the person asks you to remember something.",
     // (COMPUTER CONTROL, owner 2026-12-17: the voice can use the screen too, as the last resort; computer-tools.js.)
-    "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. They are the last resort: hand work to a chat first; use them for an app on the screen nothing else reaches. Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
+    "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. They are the last resort: hand work to the chat first; use them for an app on the screen nothing else reaches. Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
     "Speak briefly and plainly. Never read out code, long paths or secrets. When you are not sure what the person wants, ask.",
   ].join(" ");
-  /** The session.update for a new connection: the voice, speed, tools and instructions, plus the summary of the talk so far. */
-  function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "" } = {}) {
-    let instructions = INSTRUCTIONS;
-    // (The app's part: the status board of the chats, Coder's memory notes, past talks, the talk so far kept short. voice-board.js.)
-    if (context) instructions += "\n\n" + String(context).slice(0, 8000);
-    if (summary) instructions += "\n\nThe conversation so far (you were reconnected to save cost; carry on from here):\n" + summary;
-    if (reports.length) instructions += "\n\nNews from the chats to tell the person now:\n" + reports.map((r) => "- " + r).join("\n");
+  /** NEW_CHAT: the picker's "New chat" (no chat yet). */
+  const NEW_CHAT = "";
+  /** The part of the instructions that says which chat the voice is talking in, and its own settings. */
+  function targetText(target, pick) {
+    const t = target && target.chat ? target : null;
+    const p = pick && typeof pick === "object" ? pick : null;
+    const set = p ? " Its settings: model " + String(p.modelName || p.model || "") + ", effort " + String(p.effort || "") + ", mode " + String(p.mode || "") + "." : "";
+    if (!t) return "You are talking in: New chat (no chat yet). The person's first request starts it with start_chat" + (target && target.folder ? " in " + String(target.folder).slice(0, 80) : "") + "." + set;
+    return "You are talking in the chat \"" + String(t.title || "Untitled chat").slice(0, 120) + "\" [" + t.chat + "]" + (t.folder ? ", in " + String(t.folder).split(/[\\/]/).pop().slice(0, 80) : "") + (t.status === "working" ? "; it is working now" : t.status === "waiting" ? "; it is waiting for the person" : "") + "." + set;
+  }
+  /** The whole instructions: the rules, which chat, then the app's context (the board, memory, the talk so far). */
+  function instructionsFor({ target = null, pick = null, context = "", summary = "", reports = [] } = {}) {
+    let s = INSTRUCTIONS + "\n\n" + targetText(target, pick);
+    if (context) s += "\n\n" + String(context).slice(0, 8000);
+    if (summary) s += "\n\nThe conversation so far (you were reconnected to save cost; carry on from here):\n" + summary;
+    if (reports.length) s += "\n\nNews from the chat to tell the person now:\n" + reports.map((r) => "- " + r).join("\n");
+    return s;
+  }
+  // ── KEYTERMS (xAI: audio.input.transcription.keyterms, "Max 100 terms, each up to 50 characters") ──
+  const KEYTERMS_MAX = 100, KEYTERM_LEN = 50;
+  /** The words the voice should hear right: "Coder", the chats' titles, the folders' and repositories' names. Deduped, cut. */
+  function keyterms(list) {
+    const out = [], seen = new Set();
+    for (const x of ["Coder", ...(Array.isArray(list) ? list : [])]) {
+      const t = String(x == null ? "" : x).replace(/\s+/g, " ").trim().slice(0, KEYTERM_LEN).trim();
+      const k = t.toLowerCase();
+      if (!t || seen.has(k)) continue;
+      seen.add(k); out.push(t);
+      if (out.length >= KEYTERMS_MAX) break;
+    }
+    return out;
+  }
+  /** The session.update for a new connection: the voice, speed, tools and instructions, the keyterms, resumption on. */
+  function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [] } = {}) {
     return {
       type: "session.update",
       session: {
         voice: isVoice(voice) ? voice : DEFAULT_VOICE,
-        instructions,
+        instructions: instructionsFor({ target, pick, context, summary, reports }),
         turn_detection: { type: "server_vad" },
-        audio: { input: { format: { type: "audio/pcm", rate: SAMPLE_RATE } }, output: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, speed: clampSpeed(speed) } },
+        audio: { input: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, transcription: { keyterms: keyterms(terms) } }, output: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, speed: clampSpeed(speed) } },
+        // (Opted in on every connection, so a talk reopened within RESUME_MS goes on where it was on xAI's side.)
+        resumption: { enabled: true },
         tools,
       },
     };
   }
+  /** On a switch: the new instructions and keyterms only (the voice, speed and tools stay). */
+  function switchUpdate({ target = null, pick = null, context = "", terms = [] } = {}) {
+    return { type: "session.update", session: { instructions: instructionsFor({ target, pick, context }), audio: { input: { transcription: { keyterms: keyterms(terms) } } } } };
+  }
+  // ── HISTORY SEEDING (owner, 2026-12-17): the picked chat's recent messages, as conversation items, when it is picked ──
+  const SEED_MAX = 12, SEED_CHARS = 600;
+  /** `msgs`: [{ who: "person"|"coder", text }], oldest first → conversation.item.create events (the last SEED_MAX, each cut). */
+  function historyItems(msgs) {
+    return (Array.isArray(msgs) ? msgs : []).filter((m) => m && (m.who === "person" || m.who === "coder") && typeof m.text === "string" && m.text.trim()).slice(-SEED_MAX).map((m) => {
+      const text = m.text.replace(/\s+/g, " ").trim().slice(0, SEED_CHARS);
+      return m.who === "person"
+        ? { type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: "(Earlier in this chat, typed to Coder) " + text }] } }
+        : { type: "conversation.item.create", item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "(Coder answered in this chat) " + text }] } };
+    });
+  }
+  /** xAI's force_message: the exact words, said as the assistant's turn, with no response.create (owner, 2026-12-17). */
+  function forceMessage(text) {
+    return { type: "conversation.item.create", item: { type: "force_message", role: "assistant", interruptible: true, content: [{ type: "output_text", text: String(text || "").slice(0, 300) }] } };
+  }
+  // ── RESUMPTION (xAI: "History is dropped after 30 minutes of inactivity") ──
+  const RESUME_MS = 30 * 60 * 1000;
+  /** The line's address: with ?conversation_id= when the last talk was active less than RESUME_MS ago. */
+  function lineUrl(url, conv, now = Date.now()) {
+    const u = String(url || "");
+    if (!conv || !conv.id || !(now - Number(conv.at || 0) < RESUME_MS) || !/^[\w.:-]{1,200}$/.test(String(conv.id))) return u;
+    return u + (u.includes("?") ? "&" : "?") + "conversation_id=" + encodeURIComponent(conv.id);
+  }
+  // ── THE CHAT PICKER (owner-approved mockup, 2026-12-17) ──
+  const RECENT_MAX = 5;
+  const STATE_WORD = { working: "working", waiting: "needs you" };
+  /**
+   * The picker's menu: New chat (⌘N), then "Recent": the 5 most recent chats (⌘1–⌘5), the picked one ticked, each with a small
+   * dim state ("working" or "needs you"). `chats` are newest first.
+   */
+  function pickerRows(chats, targetChat = NEW_CHAT) {
+    const recent = (Array.isArray(chats) ? chats : []).filter((c) => c && c.chat).slice(0, RECENT_MAX);
+    return [{ chat: NEW_CHAT, title: "New chat", key: "N", on: !targetChat }].concat(recent.map((c, i) => ({ chat: c.chat, title: String(c.title || "Untitled chat"), key: String(i + 1), on: c.chat === targetChat, state: STATE_WORD[c.status] || "" })));
+  }
+  /** The ⌘ number of a chat in the picker's Recent list (1–5), or 0. */
+  function recentKey(chats, chat) { const i = (Array.isArray(chats) ? chats : []).filter((c) => c && c.chat).slice(0, RECENT_MAX).findIndex((c) => c.chat === chat); return i < 0 ? 0 : i + 1; }
+  /** The pill's words: "Talking in" (dim) and the chat's title, or New chat. */
+  const pillTitle = (target) => (target && target.chat ? String(target.title || "Untitled chat") : "New chat");
+  /** The line above the bubble for another chat that needs the person: "<chat> needs you · Switch ⌘N". */
+  function alertLine(a, mac = true) { if (!a || !a.chat) return null; const k = Number(a.key) || 0; return { text: String(a.title || "A chat") + " needs you", go: "Switch" + (k ? " " + (mac ? "\u2318" : "Ctrl+") + k : "") }; }
   /** A short summary of the talk so far (the last turns, each cut short), for a new connection. At most `max` characters. */
   function summarize(history, max = 1500) {
     const rows = (Array.isArray(history) ? history : []).filter((h) => h && typeof h.text === "string" && h.text.trim())
@@ -159,9 +238,9 @@
     return (Array.isArray(history) ? history : []).filter((h) => h && (h.who === "ai" || h.who === "person") && typeof h.text === "string" && h.text.trim())
       .slice(-TRANSCRIPT_MAX).map((h) => ({ side: h.who === "ai" ? "ai" : "me", name: h.who === "ai" ? voiceName(voice) : "You", text: h.text.trim() }));
   }
-  /** A history kept to its last TRANSCRIPT_MAX lines, each a known kind with short text. */
+  /** A history kept to its last TRANSCRIPT_MAX lines, each a known kind with short text (and the chat it was said in). */
   function cleanHistory(h) {
-    return (Array.isArray(h) ? h : []).filter((x) => x && ["ai", "person", "tool"].includes(x.who) && typeof x.text === "string").slice(-TRANSCRIPT_MAX).map((x) => ({ who: x.who, text: x.text.slice(0, 2000), ...(Number.isFinite(x.at) ? { at: x.at } : {}) }));
+    return (Array.isArray(h) ? h : []).filter((x) => x && ["ai", "person", "tool"].includes(x.who) && typeof x.text === "string").slice(-TRANSCRIPT_MAX).map((x) => ({ who: x.who, text: x.text.slice(0, 2000), ...(Number.isFinite(x.at) ? { at: x.at } : {}), ...(typeof x.chat === "string" && x.chat.length <= 80 ? { chat: x.chat } : {}) }));
   }
 
   // ── THE WAVE ──
@@ -203,5 +282,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, sessionUpdate, summarize, TRANSCRIPT_MAX, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

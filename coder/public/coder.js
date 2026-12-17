@@ -1762,6 +1762,13 @@
     S.phase = 'error'; S.error = (r.data && r.data.error) || 'This chat could not be opened.'; draw();
   }
   // A SHARED CHAT, READ ONLY: your messages, Coder's answers, and each step as one line; nothing in it can be answered or changed.
+  /** A "Voice chat" item: the talk from voice mode, folded (owner, 2026-12-17). Floats like Coder's other lines: no card. */
+  function voiceChatHTML(e) {
+    const secs = Math.max(0, Number(e.secs) || 0), long = secs >= 60 ? Math.round(secs / 60) + ' min' : secs ? secs + ' s' : '';
+    const lines = e.lines.filter((l) => l && typeof l.text === 'string').slice(0, 100);
+    return '<details class="cd-voicechat"><summary>Voice chat' + (long ? ' · ' + esc(long) : '') + ' · ' + lines.length + (lines.length === 1 ? ' line' : ' lines') + '</summary>' +
+      lines.map((l) => '<p class="cd-vc-line' + (l.who === 'you' ? ' is-you' : '') + '"><b>' + (l.who === 'you' ? 'You' : 'Voice') + '</b> ' + esc(l.text) + '</p>').join('') + '</details>';
+  }
   function sharedHTML() {
     const d = S.shared || {}, c = d.shared || {}, out = [];
     for (const e of Array.isArray(d.events) ? d.events : []) {
@@ -5992,6 +5999,9 @@
       else if (e.type === 'diagnostics') out.push(diagnosticsHTML(e, i));
       // A MESSAGE FROM ANOTHER OF THE OWNER'S CHATS (coder-chatmsg.mjs, 2026-12-11): on the right in a purple bubble, never the owner's (chatMsgHTML).
       else if (e.type === 'chatmsg') out.push(chatMsgHTML(e));
+      // THE VOICE CHAT ITEM (owner, 2026-12-17): what was said in voice mode while it talked in this chat. It floats (no card):
+      // "Voice chat" with how long, folded open to the lines.
+      else if (e.type === 'voicechat' && Array.isArray(e.lines)) out.push(voiceChatHTML(e));
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
       // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
       else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '">' + (e.state === 'met' ? '◎ Goal achieved: ' + esc(e.condition || '') : e.state === 'impossible' ? '◎ Goal failed: judged impossible' : e.state === 'stalled' ? '◎ Goal loop stopped' : e.state === 'paused' ? '◎ Goal paused' : '◎ Goal not yet met · check ' + (Number(e.turns) || 1)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
@@ -7127,7 +7137,7 @@
   const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return !!permWaiting(); const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
   const row = (x) =>
       '<div class="gf-item' + (x.id === cur || (spl && x.id === spl.shown) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc(rowTip(x)) + '">' + whereIcon(x) +
-        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + '</span>') +
+        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? '<small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : chatWaits(x.id, cur) ? '<i class="gf-dot is-wait" title="Waiting for you"></i>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
@@ -13208,7 +13218,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
+      const body = ltBody(p, st, { ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -13788,7 +13798,7 @@
       const st = setup.data;
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
@@ -14129,12 +14139,15 @@
       if (box.isConnected) paint();
     };
   }
-  // ── VOICE MODE (owner, 2026-12-17; desktop/voice.js): the desktop app's voice command center. The page holds the chats, so
-  // the voice's tools come here (DESKTOP_VOICE.onCmd) and are done as the phone's commands are (rcApply's ways); the chats'
-  // states, their cards and the message box's model, effort and mode go back to the app (DESKTOP_VOICE.event). The token for
-  // the voice model comes from Coder's server (/api/coder/voice/session), so the xAI key never reaches the computer.
+  // ── VOICE MODE (owner, 2026-12-17; desktop/voice.js): the desktop app's voice. ONE CHAT AT A TIME (owner, 2026-12-17): it
+  // talks in the chat picked above the wave, or New chat. The page holds the chats, so the voice's tools come here
+  // (DESKTOP_VOICE.onCmd) and are done as the phone's commands are (rcApply's ways), always on the picked chat, with that chat's
+  // own model, effort and mode (kept by the app, `a.pick`), never the message box's. The chats' states and cards go back to the
+  // app (DESKTOP_VOICE.event). While the bubble is up the picked chat says "Voice chat in progress" in the sidebar; when it
+  // closes a "Voice chat" item with the talk is added to the chat. The token for the voice model comes from Coder's server
+  // (/api/coder/voice/session), so the xAI key never reaches the computer.
   const DESKTOP_VOICE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.voice ? window.gofartherDesktop.voice : null;
-  const VM = { st: null, loaded: false, err: '', rec: false, sent: {}, pickHash: '', openId: '' };
+  const VM = { st: null, loaded: false, err: '', rec: false, sent: {}, pickHash: '', openId: '', voiceChat: '' };
   const VM_MODE_IN = { manual: 'default', plan: 'plan', auto: 'auto' };
   const VM_MODE_OUT = { default: 'manual', plan: 'plan', auto: 'auto', acceptEdits: 'manual' };
   /** The message box's model, effort and mode for new chats, as the voice's right side shows them. */
@@ -14189,7 +14202,8 @@
     if (!text) return { error: 'Say what the chat should do.' };
     const f = await vmFolder(a.folder);
     if (!f) return { error: a.folder ? 'No trusted folder called ' + String(a.folder).slice(0, 60) + '. Trust it in the app first.' : 'No trusted folder yet. Pick one in the app first.' };
-    const pk = vmPick();
+    // (New chat's own settings from the voice's pills, not the message box's.)
+    const pk = vmOwnPick(a.pick);
     const a2 = await authPair();
     const si = await DESKTOP_LOCAL.signin(a2).catch(() => null);
     if (!si || !si.ok) return { error: 'The desktop app could not be signed in. Open it and sign in again.' };
@@ -14202,9 +14216,44 @@
     if (pk.mode !== 'plan') devSet(folderModeKey({ folder: f.path }), VM_MODE_IN[pk.mode] === 'auto' && !S.autoOff ? 'auto' : 'default');
     S.projects = [{ ...entryOf(p), empty: false, title: p.title || text.slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== chat)];
     drawSide();
-    const ok = await ltBgTurn(chat, { text, model: pk.model, effort: pk.effort });
+    const ok = await ltBgTurn(chat, { text, model: pk.model, effort: pk.effort, mode: vmRunMode(pk.mode) });
     if (!ok) return { error: 'The chat was made but could not start. Open it in the app.', chat };
     return { ok: true, chat, title: p.title || text.slice(0, 80), folder: f.name || f.path, model: modelNameOf(pk.model), effort: EFFORT_NAME[pk.effort] || pk.effort, mode: pk.mode };
+  }
+  /** The voice's own settings for a chat (`a.pick` from the app), checked; the message box's when none came. */
+  function vmOwnPick(p) {
+    const box = vmPick();
+    const m = MODELS.find((x) => p && x.id === p.model) || MODELS.find((x) => x.id === box.model) || MODELS[0];
+    const effort = p && m.efforts.includes(p.effort) ? p.effort : m.efforts.includes(box.effort) ? box.effort : m.effort;
+    const mode = p && VM_MODE_IN[p.mode] ? p.mode : box.mode;
+    return { model: m.id, effort, mode: mode === 'auto' && S.autoOff ? 'manual' : mode };
+  }
+  /** The runner's mode for the voice's mode word. */
+  const vmRunMode = (m) => (m === 'auto' && !S.autoOff ? 'auto' : m === 'plan' ? 'plan' : 'default');
+  /** A chat's own settings as the page has them, the first time the voice talks in it: the message box's model and effort, the chat's mode. */
+  function vmPickOf(id) {
+    const box = vmPick();
+    const open = S.project && S.project.id === id && S.project.where === 'local';
+    const p = open ? S.project : (S.projects || []).find((x) => x.id === id) || null;
+    let mode = box.mode;
+    try { mode = VM_MODE_OUT[open ? chatMode() : chatPlanKept(p) ? 'plan' : (p && p.localModeSet && p.mode) || closedLocalMode(p)] || box.mode; } catch (er) { /* the box's */ }
+    return { model: box.model, effort: box.effort, mode };
+  }
+  /** The chat's recent messages for the voice (history seeding): what the person typed and what Coder answered, oldest first. */
+  async function vmHistory(id) {
+    let { evs } = vmEvents(id);
+    if (!evs.length) { const g = await call('/projects/' + encodeURIComponent(id)).catch(() => null); evs = g && g.status === 200 && g.data && Array.isArray(g.data.events) ? g.data.events : []; }
+    const out = evs.filter((x) => x && ((x.type === 'user' && x.text) || (x.type === 'text' && x.text && x.quiet !== true))).slice(-12).map((x) => ({ who: x.type === 'user' ? 'person' : 'coder', text: String(x.text).slice(0, 600) }));
+    return { messages: out };
+  }
+  /** THE VOICE CHAT ITEM (owner, 2026-12-17): the talk, added to the chat when the bubble closes, saved with its steps. */
+  async function vmCard(id, a) {
+    const lines = (Array.isArray(a.lines) ? a.lines : []).filter((l) => l && (l.who === 'you' || l.who === 'voice') && typeof l.text === 'string' && l.text.trim()).slice(-100).map((l) => ({ who: l.who, text: l.text.slice(0, 1000) }));
+    if (!lines.length) return { error: 'Nothing was said.' };
+    const ev = { at: Date.now(), type: 'voicechat', lines, secs: Math.max(0, Math.round(Number(a.secs) || 0)) };
+    if (S.project && S.project.id === id) { S.events = S.events.concat([ev]); draw(true); }
+    const r = await call('/projects/' + encodeURIComponent(id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: [ev], note: true }) }).catch(() => null);
+    return r && r.status === 200 ? { ok: true } : { error: 'The voice chat could not be saved.' };
   }
   /** A chat as a short summary: its state, what it was last asked, and the start of its last answer (all of it with `whole`). */
   async function vmRead(id, whole) {
@@ -14236,24 +14285,23 @@
     if (op === 'session') { const r = await call('/voice/session', { method: 'POST', body: JSON.stringify({ model: String(a.model || '') }) }); return r.status === 200 && r.data && r.data.token ? r.data : { error: (r.data && r.data.error) || 'Voice could not connect.' }; }
     if (op === 'tts' || op === 'sample') { const r = await call('/voice/' + op, { method: 'POST', body: JSON.stringify(a) }); return r.status === 200 && r.data && r.data.audio ? r.data : { error: (r.data && r.data.error) || 'That could not be spoken.' }; }
     if (op === 'list') return { chats: vmChats().map((x) => vmState(x.id)), open: S.project && S.project.where === 'local' ? S.project.id : '' };
-    if (op === 'setPick') {
-      const m = MODELS.find((x) => x.id === a.model || String(x.name).toLowerCase().startsWith(String(a.model || '').toLowerCase())) || null;
-      if (a.model && !m) return { error: 'There is no model called ' + String(a.model).slice(0, 40) + '.' };
-      if (m || a.effort) { const mm = m || MODELS.find((x) => x.id === S.pick.model) || MODELS[0]; const eff = a.effort && mm.efforts.includes(a.effort) ? a.effort : mm.efforts.includes(S.pick.effort) ? S.pick.effort : mm.effort; S.pick = { ...S.pick, model: mm.id, effort: eff }; S.pickTouched = true; savePick(); }
-      if (a.mode && VM_MODE_IN[a.mode]) { const want = a.mode === 'auto' && S.autoOff ? 'default' : VM_MODE_IN[a.mode]; S.nlPlan = want === 'plan'; S.nlMode = want === 'plan' ? '' : want; }
-      draw(); vmWatch();
-      return { ok: true, ...vmPick(), models: undefined };
-    }
     if (op === 'start') return vmStart(a);
+    // (The sidebar's "Voice chat in progress" on the picked chat, or none.)
+    if (op === 'target') { VM.voiceChat = String(a.chat || ''); drawSide(); return { ok: true }; }
     const id = String(a.chat || '');
+    if (op === 'pickOf') return vmPickOf(id);
+    if (op === 'history') return vmHistory(id);
+    if (op === 'card') return vmCard(id, a);
     if (!vmChats().some((x) => x.id === id) && !(S.project && S.project.id === id)) return { error: 'That chat isn’t on this computer.' };
     const open = S.project && S.project.id === id && S.project.where === 'local';
     if (op === 'read') return vmRead(id, a.whole === true);
     if (op === 'send') {
       const text = String(a.text || '');
-      if (open) { if (!S.running) await localSend(text); else { const qid = 'q' + Date.now().toString(36); await localCall('POST', '/queue', { qid, text }).catch(() => null); } return { ok: true }; }
+      // (With the chat's own settings from the voice's pills: they go with this turn only; the message box keeps its own.)
+      const pk = vmOwnPick(a.pick), turn = { model: pk.model, effort: pk.effort, mode: vmRunMode(pk.mode) };
+      if (open) { if (!S.running) await localSend(text, { auto: true, voicePick: turn }); else { const qid = 'q' + Date.now().toString(36); await localCall('POST', '/queue', { qid, text }).catch(() => null); } return { ok: true }; }
       if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text }).catch(() => null); return { ok: true, queued: true }; }
-      return (await ltBgTurn(id, { text }).catch(() => false)) ? { ok: true } : { error: 'The message could not be sent now. Try again in a moment.' };
+      return (await ltBgTurn(id, { text, ...turn }).catch(() => false)) ? { ok: true } : { error: 'The message could not be sent now. Try again in a moment.' };
     }
     if (op === 'stop') { if (open) { if (S.running) await localStop(); return { ok: true }; } if (LT.has(id)) await ltCall(id, 'POST', '/stop', {}).catch(() => null); return { ok: true }; }
     if (op === 'rename') {
@@ -14269,17 +14317,16 @@
       // as the chat card's "No, and tell Coder what to do differently" does; accept or reject a plan. No "always" by voice.)
       const ch = String(a.choice || '');
       const pid = String(a.pid || '');
-      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? (vmPick().mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, '', pid);
+      if (ch === 'accept' || ch === 'reject') return vmAnswer(id, ch === 'accept' ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, '', pid);
       const words = ch === 'deny_with_instruction' ? String(a.instruction || '').trim().slice(0, 2000) : '';
       if (ch === 'deny_with_instruction' && !words) return { error: 'Say what Coder should do instead.' };
       if (ch !== 'allow_once' && ch !== 'deny' && ch !== 'deny_with_instruction') return { error: 'The answer is allow_once, deny or deny_with_instruction.' };
       return vmAnswer(id, ch === 'allow_once' ? 'yes' : 'no', false, words, pid);
     }
-    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmPick().mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000));
+    if (op === 'plan') return vmAnswer(id, a.accept === true ? (vmOwnPick(a.pick).mode === 'auto' && !S.autoOff ? 'auto' : 'acceptEdits') : 'no', true, a.accept === true ? '' : String(a.note || '').slice(0, 2000));
     if (op === 'open') {
       if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
       if (!open) await openProject(id);
-      if (a.beside && a.beside !== id) splitOpen(String(a.beside));
       return { ok: true };
     }
     return { error: 'Unknown request.' };
@@ -14296,11 +14343,11 @@
     const keyNow = s.using === 'doubleShift' ? 'Double Shift' : s.using === 'custom' ? s.custom : s.using === 'combo' ? combo : '';
     const opt = (v, l, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(l) + '</option>';
     return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' +
-      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmOn"' + (s.enabled !== false ? ' checked' : '') + '><span><b>Voice mode</b><br>Press the voice key anywhere on this computer and talk: Coder’s chats do the work and you hear back. The app keeps running in the ' + (IS_MAC ? 'menu bar' : 'tray') + ' for it.</span></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmOn"' + (s.enabled !== false ? ' checked' : '') + '><span><b>Voice mode</b><br>Press the voice key anywhere on this computer and talk in one chat at a time: the chat open in the window, or a new one. “Talking in” above the wave picks another; the voice reads back that chat’s answers and asks its approvals out loud, and tells you when another chat needs you. The app keeps running in the ' + (IS_MAC ? 'menu bar' : 'tray') + ' for it.</span></label>' +
       (s.enabled !== false ? '<label class="cd-set-row"><span><b>Voice key</b><br>' + (keyNow ? 'Now: ' + esc(keyNow) + '.' : 'Not working right now.') + (s.why ? ' ' + esc(s.why) : '') + '</span>' +
         '<select id="cdSetVmKey" aria-label="Voice key">' + opt('doubleShift', 'Double Shift (tap Shift twice)', s.key === 'doubleShift' || !s.key) + opt('combo', combo, s.key === 'combo') + opt('custom', s.custom ? 'Your own: ' + s.custom : 'Record your own…', s.key === 'custom') + '<option value="" disabled>Hold a key to talk (later)</option></select></label>' +
         (VM.rec ? '<p class="cd-set-hint" role="status">Press the keys you want now (one or more of ' + (IS_MAC ? '⌘, ⌥, ⌃' : 'Ctrl, Alt') + ', ⇧ with one key). Esc cancels.</p>' : '') +
-        (s.platform === 'darwin' && s.key === 'doubleShift' && s.access === false ? '<p class="cd-set-hint">Double Shift needs the Mac’s Accessibility permission. <button type="button" class="cd-set-link" id="cdSetVmAccess">Turn it on</button></p>' : '') +
+        (s.platform === 'darwin' && s.key === 'doubleShift' && s.access === false ? '<p class="cd-set-hint">Double Shift needs the Mac’s Accessibility permission, which only lets Go Farther notice two taps of Shift; nothing you type is kept. Until then ' + esc(combo) + ' opens voice mode, and the first time you use it the Mac asks. <button type="button" class="cd-set-link" id="cdSetVmAccess">Turn it on now</button></p>' : '') +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' : '') +
       (VM.err ? '<p class="cd-set-err" role="alert">' + esc(VM.err) + '</p>' : '');
   }

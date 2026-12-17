@@ -7,8 +7,11 @@
 //   - The settings (userData/voice.json): on/off, the key, the voice, speed, volume, the voice model, "Always connected".
 //   - The overlay window (voice.html): transparent, frameless, on top of everything, on the screen with the mouse, clicks going
 //     through it except on its controls, never taking the focus from the app in front.
-//   - The bridge to the page, which holds the chats: tool calls, the short-lived voice token, the right side's settings
-//     (model, effort, mode: the message box's own), and the chats' news ("finished", "failed", "needs you") for reports.
+//   - The bridge to the page, which holds the chats: tool calls, the short-lived voice token, and the chats' states.
+//   - ONE CHAT AT A TIME (owner, 2026-12-17): the voice talks in the picked chat (or New chat). Its right-side pills are that
+//     chat's own model, effort and mode, kept here per chat (`picks`), never the message box's or another chat's. The picked
+//     chat's answers, approvals and failures are read back; another chat is only announced when it needs the person, unless
+//     the person muted it (until the bubble closes).
 // The xAI key never comes to this computer: the page asks Coder's Worker for a token that works for one connection only
 // (src/coder-voice-live.mjs), and that is handed to the overlay.
 "use strict";
@@ -18,7 +21,10 @@ const path = require("node:path");
 const L = require("./voice-logic");
 const { KEY_CHOICES, validAccelerator } = require("./voice-key");
 
-const DEFAULTS = Object.freeze({ enabled: true, key: "doubleShift", custom: "", voice: L.DEFAULT_VOICE, voiceModel: "grok-voice-latest", speed: 1, volume: 80, alwaysConnected: false, toldFallback: false });
+const DEFAULTS = Object.freeze({ enabled: true, key: "doubleShift", custom: "", voice: L.DEFAULT_VOICE, voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false, toldFallback: false, askedAccess: false });
+/** At most this many chats keep their own voice settings (the oldest drop). */
+const PICKS_MAX = 60;
+const MODES = ["manual", "plan", "auto"];
 /** How long the page has to answer a tool call or a token request. */
 const PAGE_MS = 20_000;
 /** At most this many reports wait to be said; older ones drop. */
@@ -36,6 +42,42 @@ function cleanSettings(o) {
     volume: L.clampVolume(s.volume == null ? DEFAULTS.volume : s.volume),
     alwaysConnected: s.alwaysConnected === true,
     toldFallback: s.toldFallback === true,
+    askedAccess: s.askedAccess === true,
+  };
+}
+/** One chat's own model, effort and mode, or null when it isn't one. */
+function cleanPick(p) {
+  if (!p || typeof p !== "object") return null;
+  const model = String(p.model || "").slice(0, 80), effort = String(p.effort || "").slice(0, 20), mode = MODES.includes(p.mode) ? p.mode : "";
+  return model && effort && mode ? { model, effort, mode } : null;
+}
+/**
+ * THE PILLS ARE THE PICKED CHAT'S OWN (owner, 2026-12-17): each chat's model, effort and mode as the voice uses them, and
+ * New chat's (what the next chat the voice starts will use). Kept on this computer (userData/voice-picks.json). Nothing here
+ * is the message box's, so typing and talking never change each other's settings.
+ */
+function makePicks(file, fsx = fs) {
+  let cur = null;
+  const read = () => {
+    if (cur) return cur;
+    try { const j = JSON.parse(fsx.readFileSync(file, "utf8")); cur = { new: cleanPick(j.new), chats: Object.fromEntries(Object.entries(j.chats && typeof j.chats === "object" ? j.chats : {}).map(([k, v]) => [k, cleanPick(v)]).filter(([k, v]) => k && v)) }; } catch { cur = { new: null, chats: {} }; }
+    return cur;
+  };
+  const write = () => { try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(cur)); } catch { /* this run only */ } };
+  return {
+    /** The chat's own (or New chat's for ""), or null when it has none yet. */
+    get(chat) { const r = read(); return chat ? (r.chats[chat] ? { ...r.chats[chat] } : null) : r.new ? { ...r.new } : null; },
+    set(chat, p) {
+      const c = cleanPick(p);
+      if (!c) return null;
+      const r = read();
+      if (chat) { delete r.chats[chat]; r.chats[chat] = c; const ks = Object.keys(r.chats); for (const k of ks.slice(0, Math.max(0, ks.length - PICKS_MAX))) delete r.chats[k]; }
+      else r.new = c;
+      write();
+      return { ...c };
+    },
+    /** New chat's settings become the chat it started (that chat keeps them from then on). */
+    adopt(chat) { const r = read(); if (chat && r.new) { r.chats[chat] = { ...r.new }; write(); } },
   };
 }
 function makeSettings(file, fsx = fs) {
@@ -47,7 +89,7 @@ function makeSettings(file, fsx = fs) {
       const p = patch && typeof patch === "object" ? patch : {};
       // (Only the known settings; a shortcut that isn't one is refused, not saved.)
       if ("custom" in p && p.custom && !validAccelerator(p.custom)) return { error: "That shortcut can't be used. Use one or more of Ctrl, Alt, Shift, Command with one key." };
-      const allowed = ["enabled", "key", "custom", "voice", "voiceModel", "speed", "volume", "alwaysConnected", "toldFallback"];
+      const allowed = ["enabled", "key", "custom", "voice", "voiceModel", "speed", "volume", "alwaysConnected", "toldFallback", "askedAccess"];
       const next = cleanSettings({ ...read(), ...Object.fromEntries(Object.entries(p).filter(([k]) => allowed.includes(k))) });
       if (next.key === "custom" && !next.custom) next.key = "doubleShift";
       cur = next;
@@ -80,20 +122,25 @@ function makePageBridge({ post, ms = PAGE_MS, unref = true }) {
 }
 
 /**
- * The chats as the voice knows them, and their news for it to say (owner, 2026-12-17). The page sends each chat's state on
- * change ({ chat, title, status: "working"|"waiting"|"idle"|"failed", card?, why?, open? }).
- *   - Said unasked: "needs you" for any chat; "finished" and "failed" for the chats the voice started or worked with
- *     (`track`), never progress.
+ * The chats as the voice knows them, and what it says unasked (owner, 2026-12-17: ONE CHAT AT A TIME). The page sends each
+ * chat's state on change ({ chat, title, status: "working"|"waiting"|"idle"|"failed", card?, why?, open? }).
+ *   - The picked chat (`setTarget`): its approvals and plans ("needs"), its answer when a turn ends ("answer") and its
+ *     failure ("failed") are read back.
+ *   - Any other chat: only "needs you" ("alert"), said once, and never for a chat the person muted (`mute`, until the bubble
+ *     closes: `unmuteAll`). Finished and failed in other chats stay quiet.
  *   - `board()`: every chat for the status board (voice-board.js), with whether its ending was told yet (`unseen`).
- *   - `take()`: the waiting news, emptied.
+ *   - `take()`: the waiting news, emptied. `alerts()`: the other chats waiting for the person now (not muted).
  */
 function makeReports({ now = () => Date.now() } = {}) {
   const chats = new Map();
-  const tracked = new Set();
-  let q = [];
+  const muted = new Set();
+  let q = [], target = "";
   return {
-    track(chat) { if (chat) tracked.add(String(chat)); },
-    tracked: (chat) => tracked.has(String(chat || "")),
+    setTarget(chat) { target = String(chat || ""); q = q.filter((l) => l.kind === "alert" ? l.chat !== target : l.chat === target); },
+    target: () => target,
+    mute(chat) { const id = String(chat || ""); if (!id) return false; muted.add(id); q = q.filter((l) => !(l.kind === "alert" && l.chat === id)); return true; },
+    muted: (chat) => muted.has(String(chat || "")),
+    unmuteAll() { muted.clear(); },
     note({ chat, title = "", status = "", card = null, why = "", open = false } = {}) {
       const id = String(chat || "");
       if (!id || !["working", "waiting", "idle", "failed"].includes(status)) return null;
@@ -102,21 +149,39 @@ function makeReports({ now = () => Date.now() } = {}) {
       const row = { chat: id, title: String(title || (before && before.title) || "").slice(0, 120), status, card: card || null, open: !!open, since: was === status && before ? before.since : t, endedAt: status === "idle" || status === "failed" ? (was === status && before ? before.endedAt : t) : 0, unseen: before ? before.unseen : false };
       if (status === "working" || status === "waiting") row.unseen = false;
       chats.set(id, row);
-      if (status === was) return null;
+      // (A card answered elsewhere, or a new card in the same chat: the waiting line goes or changes.)
+      if (status !== "waiting") q = q.filter((l) => !(l.chat === id && (l.kind === "alert" || l.kind === "needs")));
+      const newCard = status === "waiting" && was === "waiting" && before && before.card && card && before.card.pid !== card.pid;
+      if (status === was && !newCard) return null;
       const name = row.title || "A chat";
       let line = null;
-      if (status === "waiting") line = { chat: id, kind: "needs", text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card: card || null };
-      else if (status === "failed" && was) { row.unseen = true; if (tracked.has(id)) line = { chat: id, kind: "failed", text: name + " failed" + (why ? ": " + String(why).slice(0, 160) : "") }; }
-      else if (status === "idle" && (was === "working" || was === "waiting")) { row.unseen = true; if (tracked.has(id)) line = { chat: id, kind: "finished", text: name + " finished" }; }
-      if (line) { q.push(line); if (q.length > REPORTS_MAX) q = q.slice(-REPORTS_MAX); }
+      if (id === target) {
+        if (status === "waiting") line = { chat: id, kind: "needs", text: name + " needs you" + (card && card.kind === "plan" ? ": its plan is ready" : card && card.what ? ": " + String(card.what).slice(0, 160) : ""), card: card || null };
+        else if (status === "failed" && was) line = { chat: id, kind: "failed", text: name + " failed" + (why ? ": " + String(why).slice(0, 160) : "") };
+        else if (status === "idle" && (was === "working" || was === "waiting")) line = { chat: id, kind: "answer", text: name + " finished" };
+      } else if (status === "waiting" && !muted.has(id)) line = { chat: id, kind: "alert", title: name, text: name + " needs you" };
+      if ((status === "failed" || status === "idle") && was && was !== status) row.unseen = id !== target;
+      if (line) { q = q.filter((l) => !(l.chat === id && l.kind === line.kind)); q.push(line); if (q.length > REPORTS_MAX) q = q.slice(-REPORTS_MAX); }
       return line;
     },
     /** The chat's ending was told (said, or read by the voice). */
     seen(chat) { const r = chats.get(String(chat || "")); if (r) r.unseen = false; },
     board: () => [...chats.values()].map((r) => ({ ...r })),
-    take() { const out = q; q = []; for (const l of out) if (l.kind !== "needs") this.seen(l.chat); return out; },
+    /** The other chats that need the person now, not muted, newest first. */
+    alerts: () => [...chats.values()].filter((r) => r.status === "waiting" && r.chat !== target && !muted.has(r.chat)).sort((a, b) => b.since - a.since).map((r) => ({ chat: r.chat, title: r.title || "A chat" })),
+    take() { const out = q; q = []; for (const l of out) if (l.kind !== "needs" && l.kind !== "alert") this.seen(l.chat); return out; },
     size: () => q.length,
   };
+}
+
+/**
+ * THE VOICE CHAT CARD (owner, 2026-12-17): when the bubble closes, the talk's lines (what was said, not the tool steps) go into
+ * the picked chat as one "Voice chat" item. → { lines, secs } or null when nothing was said.
+ */
+function voiceCard(history, since = 0, until = Date.now()) {
+  const lines = L.cleanHistory(history).filter((x) => (x.who === "person" || x.who === "ai") && !(x.at < since) && x.text.trim()).map((x) => ({ who: x.who === "ai" ? "voice" : "you", text: x.text.trim().slice(0, 1000) })).slice(-100);
+  if (!lines.length) return null;
+  return { lines, secs: Math.max(0, Math.round((until - (since || until)) / 1000)) };
 }
 
 /**
@@ -170,4 +235,4 @@ function overlayOptions(bounds, preload) {
   };
 }
 
-module.exports = { DEFAULTS, cleanSettings, makeSettings, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };
+module.exports = { DEFAULTS, cleanSettings, makeSettings, cleanPick, makePicks, voiceCard, PICKS_MAX, makeTranscriptStore, makePastTalks, makePageBridge, makeReports, overlayBounds, overlayOptions, PAGE_MS, REPORTS_MAX };

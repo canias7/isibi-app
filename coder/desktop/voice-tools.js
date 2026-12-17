@@ -1,8 +1,12 @@
 // THE VOICE'S TOOLS (owner, 2026-12-17: "give it some tools, not all of them").
-// The voice is a command center: it hands work to Coder's local chats, watches them and reports. It never edits, writes,
-// runs commands or pushes. Its tools:
-//   - Command center (done by the page, which holds the chats; main.js passes the call on): start_chat, send_to_chat,
-//     stop_chat2, rename_chat2, list_chats, read_chat2, answer_approval, approve_plan, open_chat, change_settings.
+// ONE CHAT AT A TIME (owner, 2026-12-17, like Grok Bot's voice chat): the voice talks in the chat picked above the wave, or
+// New chat. It never edits, writes, runs commands or pushes. Its tools:
+//   - The picked chat (done by the page, which holds the chats; main.js passes the call on with the picked chat filled in):
+//     start_chat (only while the pick is New chat), send_to_chat, stop_chat2, rename_chat2, answer_approval, approve_plan,
+//     open_chat, change_settings (the picked chat's own model, effort and mode). None of them takes another chat.
+//   - Switching and muting, done by the app: switch_chat (matched on the titles; "new" is New chat), mute_chat (another chat's
+//     "needs you" stays quiet until the bubble closes).
+//   - Looks at any chat, read-only: list_chats, read_chat2.
 //   - Quick looks, done here, read-only and only inside a trusted folder: Read2, Grep2, Glob2, git_info.
 //   - Coder's memory notes (the Memory page's), for a trusted folder: memory_read, memory_save (owner, 2026-12-17).
 //   - xAI's own web_search and x_search, run on xAI's side (their names are xAI's: they are tool types, not functions).
@@ -24,23 +28,25 @@ const voiceName = (base) => (CODER_CLASHES.includes(base) ? base + "2" : base);
 
 const str = (description, extra = {}) => ({ type: "string", description, ...extra });
 const fn = (base, description, properties = {}, required = []) => ({ type: "function", name: voiceName(base), description, parameters: { type: "object", properties, required } });
-const CHAT = str("The chat: its id from list_chats, or its name as the person said it.");
+const CHAT = str("A chat's name as the person said it, or its id from list_chats.");
 const MODES = ["manual", "plan", "auto"];
 const EFFORTS = ["low", "medium", "high", "xhigh"];
 
 /** The function tools sent in session.update, in the order the voice sees them. */
 const TOOL_DEFS = [
-  fn("start_chat", "Start a new Coder chat on this computer with a request. Uses the model, effort and mode on the right of the wave.", { request: str("What Coder should do, in the person's words."), folder: str("A folder's name or path the person named; leave out for the folder used last.") }, ["request"]),
-  fn("send_to_chat", "Send a message to one of the person's chats (it waits in the queue if the chat is busy).", { chat: CHAT, text: str("The message.") }, ["chat", "text"]),
-  fn("stop_chat", "Stop what a chat is doing now.", { chat: CHAT }, ["chat"]),
-  fn("rename_chat", "Rename a chat.", { chat: CHAT, title: str("The new name.") }, ["chat", "title"]),
-  fn("list_chats", "List the person's chats on this computer and how each is doing: running, waiting for the person, done or failed.", { filter: str("Only these.", { enum: ["all", "running", "waiting", "done", "failed"] }) }),
-  fn("read_chat", "Read a chat as a short summary: its state, what it was asked and the start of its last answer. whole: true gives the whole last answer, only when the person asks for it.", { chat: CHAT, whole: { type: "boolean", description: "The whole last answer." } }, ["chat"]),
+  fn("start_chat", "Start the chat, only while you are talking in New chat. It uses New chat's model, effort and mode; from then on you are talking in it.", { request: str("What Coder should do, in the person's words."), folder: str("A folder's name or path the person named; leave out for the folder used last.") }, ["request"]),
+  fn("send_to_chat", "Send the person's request to the chat you are talking in (it waits in the queue if the chat is busy).", { text: str("The message.") }, ["text"]),
+  fn("switch_chat", "Talk in another chat: the one the person named, or New chat. Use it before doing anything in another chat.", { chat: str("The chat's name as the person said it, or \"new\" for New chat.") }, ["chat"]),
+  fn("mute_chat", "Stop announcing that another chat needs the person, until the voice is closed. Only when the person asks.", { chat: CHAT }, ["chat"]),
+  fn("stop_chat", "Stop what the chat you are talking in is doing now."),
+  fn("rename_chat", "Rename the chat you are talking in.", { title: str("The new name.") }, ["title"]),
+  fn("list_chats", "List the person's chats on this computer and how each is doing: running, waiting for the person, done or failed (read-only).", { filter: str("Only these.", { enum: ["all", "running", "waiting", "done", "failed"] }) }),
+  fn("read_chat", "Read a chat as a short summary (read-only): its state, what it was asked and the start of its last answer. Leave chat out for the one you are talking in. whole: true gives the whole last answer, only when the person asks for it.", { chat: CHAT, whole: { type: "boolean", description: "The whole last answer." } }),
   // (owner, 2026-12-17: "is yes and no and tell coder what to do different": no "always" by voice.)
-  fn("answer_approval", "Answer a chat's waiting approval (asked out loud, in your own short words), only as the person said: yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction with their words as the instruction.", { chat: CHAT, choice: str("The person's answer.", { enum: ["allow_once", "deny", "deny_with_instruction"] }), instruction: str("With deny_with_instruction: what Coder should do instead, in the person's words.") }, ["chat", "choice"]),
-  fn("approve_plan", "Accept or reject a chat's plan, only as the person said.", { chat: CHAT, accept: { type: "boolean", description: "true accepts the plan, false rejects it." }, note: str("Words to send with a rejection.") }, ["chat", "accept"]),
-  fn("open_chat", "Bring the app to the front on a chat, or two chats side by side.", { chat: CHAT, beside: str("A second chat to show beside it (split view).") }, ["chat"]),
-  fn("change_settings", "Change the model, effort or mode new chats use (the same as the message box's).", { model: str("The model's name."), effort: str("The effort.", { enum: EFFORTS }), mode: str("The mode.", { enum: MODES }) }),
+  fn("answer_approval", "Answer the waiting approval of the chat you are talking in (asked out loud, in your own short words), only as the person said: yes is allow_once, no is deny, and anything else they say about it is deny_with_instruction with their words as the instruction.", { choice: str("The person's answer.", { enum: ["allow_once", "deny", "deny_with_instruction"] }), instruction: str("With deny_with_instruction: what Coder should do instead, in the person's words.") }, ["choice"]),
+  fn("approve_plan", "Accept or reject the plan of the chat you are talking in, only as the person said.", { accept: { type: "boolean", description: "true accepts the plan, false rejects it." }, note: str("Words to send with a rejection.") }, ["accept"]),
+  fn("open_chat", "Bring the app to the front on the chat you are talking in."),
+  fn("change_settings", "Change the model, effort or mode of the chat you are talking in (for New chat: what it will start with). Other chats and the message box keep theirs.", { model: str("The model's name."), effort: str("The effort.", { enum: EFFORTS }), mode: str("The mode.", { enum: MODES }) }),
   fn("memory_read", "Read Coder's memory notes for a folder (the Memory page's notes).", { folder: str("A folder's name or path; leave out for the folder used last."), name: str("One note's file name, like MEMORY.md; leave out for the list and MEMORY.md.") }),
   fn("memory_save", "Save a note in Coder's memory for a folder, only when the person asks you to remember something. It shows on the Memory page.", { text: str("What to remember, in a sentence or two."), name: str("A short file name for the note, like voice-notes.md; leave out to add to voice-notes.md."), folder: str("A folder's name or path; leave out for the folder used last.") }, ["text"]),
   fn("Read", "Read a text file in one of the person's trusted folders (read-only).", { path: str("The file's path, or a path inside the folder used last."), offset: { type: "integer", description: "First line (1-based)." }, limit: { type: "integer", description: "How many lines (at most 400)." } }, ["path"]),
@@ -50,11 +56,15 @@ const TOOL_DEFS = [
 ];
 /** xAI's own server-side tools (they run on xAI's side; names fixed by xAI). */
 const XAI_TOOLS = [{ type: "web_search" }, { type: "x_search" }];
-const PAGE_TOOLS = new Set(["start_chat", "send_to_chat", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat", "change_settings"]);
+const PAGE_TOOLS = new Set(["start_chat", "send_to_chat", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat"]);
 const LOCAL_TOOLS = new Set(["Read2", "Grep2", "Glob2", "git_info"]);
 const MEMORY_TOOLS = new Set(["memory_read", "memory_save"]);
-/** The page's tools that name a chat: the name is matched on the titles here first (voice-board.js matchChat). */
-const CHAT_TOOLS = new Set(["send_to_chat", "stop_chat2", "rename_chat2", "read_chat2", "answer_approval", "approve_plan", "open_chat"]);
+/** The tools that act, always on the picked chat (never a chat the voice names): main.js fills it in. */
+const TARGET_TOOLS = new Set(["send_to_chat", "stop_chat2", "rename_chat2", "answer_approval", "approve_plan", "open_chat"]);
+/** The app's own tools (switching, muting, the picked chat's settings). */
+const APP_TOOLS = new Set(["switch_chat", "mute_chat", "change_settings"]);
+/** Kept for the board's name matching (read_chat2 may name any chat; mute_chat names another chat). */
+const CHAT_TOOLS = new Set(["read_chat2", "mute_chat"]);
 const toolNames = () => TOOL_DEFS.map((t) => t.name);
 
 // ── THE READ-ONLY LOOKS ──
@@ -237,8 +247,12 @@ function memoryText(memo, folder, max = 1500) {
   try { const r = memo.list(folder); const t = r && r.ok && r.files && r.files["MEMORY.md"]; return t ? "Coder's memory notes for " + path.basename(folder) + " (MEMORY.md):\n" + String(t).slice(0, max) : ""; } catch { return ""; }
 }
 
-function makeVoiceTools({ page, looks, memory = null, match = null, computer = null }) {
-  const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan", open_chat: "open", change_settings: "setPick" };
+/**
+ * The voice's tool calls. `target()` is the picked chat's id ("" for New chat); `app(name, args)` does switch_chat, mute_chat
+ * and change_settings; `match(q)` matches a name on the chats' titles (voice-board.js matchChat).
+ */
+function makeVoiceTools({ page, looks, memory = null, match = null, computer = null, target = () => "", app = null }) {
+  const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", rename_chat2: "rename", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan", open_chat: "open" };
   return {
     async run(name, argsText) {
       let args = {};
@@ -249,18 +263,26 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
         // (COMPUTER CONTROL, 2026-12-17: computer-tools.js, answered by computer-run.js as the caller "voice".)
         if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Settings, General, Computer control." });
         if (MEMORY_TOOLS.has(name)) return JSON.stringify(memory ? memory[name](args) : { error: "Memory isn't available." }).slice(0, 12000);
-        if (PAGE_TOOLS.has(name)) {
-          // (WHICH CHAT: "this chat" is the open one; a name is matched on the titles; two matches are asked about.)
-          if (CHAT_TOOLS.has(name) && typeof match === "function") {
-            for (const k of name === "open_chat" ? ["chat", "beside"] : ["chat"]) {
-              if (!args[k]) continue;
-              const m = await match(String(args[k]));
-              if (m && m.ambiguous) return JSON.stringify({ ask: "Which one? These match: " + m.ambiguous.join("; ") });
-              if (m && m.noOpen) return JSON.stringify({ error: "No chat is open in the window. Which chat?" });
-              if (!m || !m.chat) return JSON.stringify({ error: "No chat matches \"" + String(args[k]).slice(0, 60) + "\". Use list_chats to see them." });
-              args[k] = m.chat;
-            }
+        const cur = String(target() || "");
+        if (name === "mute_chat" || (name === "read_chat2" && args.chat)) {
+          // (WHICH CHAT, for a look or a mute: a name is matched on the titles; two matches are asked about.)
+          if (typeof match === "function") {
+            const m = await match(String(args.chat || ""));
+            if (m && m.ambiguous) return JSON.stringify({ ask: "Which one? These match: " + m.ambiguous.join("; ") });
+            if (m && m.noOpen) return JSON.stringify({ error: "No chat is open in the window. Which chat?" });
+            if (!m || !m.chat) return JSON.stringify({ error: "No chat matches \"" + String(args.chat).slice(0, 60) + "\". Use list_chats to see them." });
+            args.chat = m.chat;
           }
+        }
+        if (APP_TOOLS.has(name)) return JSON.stringify(app ? (await app(name, args)) || { error: "That didn't work." } : { error: "That isn't available." }).slice(0, 12000);
+        if (PAGE_TOOLS.has(name)) {
+          // (ONE CHAT AT A TIME: start_chat only in New chat; everything that acts goes to the picked chat, never another.)
+          if (name === "start_chat" && cur) return JSON.stringify({ error: "You are talking in a chat already. Send the request with send_to_chat, or switch_chat to New chat first." });
+          if (TARGET_TOOLS.has(name)) {
+            if (!cur) return JSON.stringify({ error: name === "send_to_chat" ? "You are talking in New chat: start it with start_chat." : "You are talking in New chat, which has no chat yet. Switch to a chat first." });
+            args = { ...args, chat: cur };
+          }
+          if (name === "read_chat2" && !args.chat) { if (!cur) return JSON.stringify({ error: "You are talking in New chat. Name a chat to read." }); args.chat = cur; }
           const r = await page(OPS[name], args);
           return JSON.stringify(r == null ? { error: "Go Farther's window didn't answer. Open the app and try again." } : r).slice(0, 12000);
         }
@@ -270,4 +292,4 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
   };
 }
 
-module.exports = { TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, globRe, denyRules, SECRET };
+module.exports = { TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, globRe, denyRules, SECRET };
