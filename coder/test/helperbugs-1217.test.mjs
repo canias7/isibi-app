@@ -57,7 +57,7 @@ test("1. the same in the background: nothing of its agents in the chat while it 
 
 test("1. the page never draws a workflow agent's step (one an earlier version kept) as the chat's own", () => {
   assert.match(page, /const wfAgentStep = \(e\) => !!e && \(e\.type === 'bash' \|\| e\.type === 'result'\) && \/\^wf_\\d\+-\\d\+-\/\.test/);
-  assert.match(page, /if \(e\.type === 'bash'\) \{\n[^\n]*\n[^\n]*\n[^\n]*\n\s+if \(!GLOOPY && wfAgentStep\(e\)\) return;/);
+  assert.match(page, /if \(e\.type === 'bash'\) \{\n\s+if \(e\.id && lastStep\[e\.id\] !== i\) return;\n[^\n]*\n[^\n]*\n[^\n]*\n\s+if \(!GLOOPY && wfAgentStep\(e\)\) return;/);
   const wfAgentStep = (e) => !!e && (e.type === "bash" || e.type === "result") && /^wf_\d+-\d+-/.test(String(e.id || ""));
   assert.equal(wfAgentStep({ type: "bash", id: "wf_1-2-c1" }), true);
   assert.equal(wfAgentStep({ type: "bash", id: "wf_12-10-h3-c4" }), true);

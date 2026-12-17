@@ -5567,11 +5567,11 @@
       if (i < foldEnd) return;
       if (folds.has(i)) { const f = folds.get(i); foldEnd = f.end; flush(); out.push(wakeFoldHTML(f.n)); return; }
       if (e.type === 'bash') {
+        if (e.id && lastStep[e.id] !== i) return;
         // (A WORKFLOW AGENT'S STEP IS NOT THE CHAT'S OWN, helper bugs 1217: one kept by an earlier version, its id under the
         // run's agent (`wf_1-2-…`), showed under the turn as "no result was recorded". Its workflow's block and transcripts
         // hold it.)
         if (!GLOOPY && wfAgentStep(e)) return;
-        if (e.id && lastStep[e.id] !== i) return;
         if (e.id && cardAfter[e.id] > i && !heldStep[e.id]) { heldStep[e.id] = [e, i]; return; }
         const kid = kidOf(e);
         if (kid && doneHl.has(kid)) return;
