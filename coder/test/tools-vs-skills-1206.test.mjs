@@ -8,6 +8,7 @@
 //     line under its title says what a skill is and how to run one.
 // Both pages are opened in a local chat in the desktop app (its bridge stubbed); no model calls. TS_SHOTS=<dir> writes the
 // owner's screenshots (TS_SHOT_TAG names them, e.g. "before" or "after").
+import { openAllFolds } from "./pm-open-all.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -169,6 +170,9 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
   try {
     const { page, errors } = await openChat(browser);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
+    // (The page's groups fold since 2026-12-17: all opened here.)
+    await page.waitForSelector(".cd-tools .cd-pm-fold");
+    await openAllFolds(page);
     await page.waitForSelector(".cd-tools .cd-tl-row[data-tool='sendfeedback']");
     await shot(page, "tools-top.png");
     await page.evaluate(() => { const r = document.querySelector(".cd-tools [data-tool='skill']"); r.scrollIntoView({ block: "center" }); });
@@ -177,13 +181,13 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
       await page.evaluate((x) => document.querySelector(".cd-tools [data-tool='" + x + "']").scrollIntoView({ block: "center" }), id);
       await shot(page, name);
     }
-    // (2026-12-15: the Tools section of the Permissions page, its line right under its title.)
-    assert.equal(await page.textContent("#cdPm-tools .cd-pm-h"), "Tools");
-    assert.equal(await page.textContent("#cdPm-tools .cd-pm-lede"), "Your Manual list. Always allow: runs with no card. Ask: Coder asks you first. Never: Coder can’t use it.");
-    assert.ok(await page.$eval("#cdPm-tools .cd-pm-h + .cd-pm-lede", () => true), "right under the title");
-    const ids = await page.$$eval("#cdPm-tools .cd-tl-row", (x) => x.map((y) => y.dataset.tool));
+    // (2026-12-15: the list's line at the top of the Permissions page. Since 2026-12-17 the tool rows are in the groups of the
+    // server's rows ("g:<group>"), sorted by subject; the line is under the Manual | Auto switch.)
+    assert.match(await page.textContent(".cd-pm-hint"), /Your Manual list\. Always allow: runs with no card\. Ask: Coder asks you first\. Never: Coder can’t use it\.$/);
+    const G = '.cd-pm-fold[data-pm-fold^="g:"]';
+    const ids = await page.$$eval(G + " .cd-tl-row", (x) => x.map((y) => y.dataset.tool));
     assert.deepEqual(ids.slice().sort(), Object.keys(ROW_TOOL).sort());
-    const text = await page.textContent("#cdPm-tools");
+    const text = (await page.$$eval(G, (x) => x.map((y) => y.textContent))).join(" ");
     for (const w of ["Push branch", "pull request", "Auto-fix", "Install plugin", "Save skill", "Connector tools", "/batch", "/simplify"]) assert.ok(!text.includes(w), "not on the Tools page: " + w);
     assert.equal(await page.textContent("[data-tool='skill'] small"), "The tool that loads a skill");
     await page.hover("[data-tool='skill'] .cd-ti");

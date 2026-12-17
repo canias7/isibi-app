@@ -9,6 +9,32 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: Permissions moved to the sidebar, sorted by subject, each group folded
+
+- **What you asked:** take Permissions out of Settings and put it in the chat's left sidebar under a "More" menu; put each
+  row where it belongs ("tools on tools, commands on commands"); fold each group like the mockup you approved.
+- **Now:** the sidebar has **More** after Pages, Schedule, Plugins and Memory, with a small chevron. It opens a little menu
+  with **Permissions** in it (room for more later). Permissions opens as its own page, like Pages or Memory, with the
+  Manual | Auto switch at the top, the section buttons under it, and the Rules at the bottom as before. Settings now has
+  only Profile and General. The Browser pane hides while Permissions is open. On the phone it works from the drawer.
+- **Old ways in still work:** /permissions and /allowed-tools in a chat, the addresses /permissions, /settings/permissions,
+  /tools, /permission-rules and /settings/tools, and the Help screen's link. Every text that said "Settings, then
+  Permissions" now says "Permissions (in the sidebar, under More)": the app, the guide at /docs, and what Coder itself reads.
+- **Sections, in this order:** Files (Read, Write, Edit, NotebookEdit, LSP, then Folders: reading outside this chat's
+  folders and network drives); Commands (Bash commands and PowerShell commands, PowerShell first on Windows, then
+  Monitor, REPL and TaskStop as "Running and stopping", then Sandbox); Web and browser (WebFetch, WebSearch, then the four
+  Browser rows); Helpers and other chats; Scheduling; Pages and sharing; Side copies; Skills, plugins and connectors
+  (Loading skills, Plugins and connectors, Connector files, then one group per connector); Other; Special permissions last,
+  with its shield.
+- **Folded:** each group is one white rounded line: a chevron, the group's name in bold, and on the right a grey count like
+  "5 items · 3 Ask" (the Ask number in the Ask orange, and "· 1 Never" when any row is on Never). A tap opens it in place,
+  its rows in the same card under a thin line. Everything starts folded; the groups you open are remembered on that
+  computer, separately for Manual and Auto. Bash and PowerShell each fold into "Everyday commands" and "Risky commands"
+  (the risky ones keep their "Ask or Never only" line). A section button opens that section's first group and scrolls
+  there. Counts change as soon as you change a row.
+- **Not changed:** no row's choices, defaults or your saved choices; only where they sit. Two notes inside rows were fixed
+  to say where things are now (Read's "follows Folders, just below", Monitor's "Bash commands above").
+- **Tests:** coder/test/perm-sidebar-1217.test.mjs, and the older Permissions tests now open the page from the sidebar.
 ## 2026-12-17: The Context window panel's rows line up again
 
 - **What you saw:** in the panel that opens from the "9%" button, the rows with a small arrow (System prompt,

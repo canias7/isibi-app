@@ -74,7 +74,7 @@ deleted (the old file is in git history).
 - Model: Grok 4.7 with its effort levels (Low, Medium, High, Extra high). Anything Grok doesn't have is out, or needs
   a Coder-side answer the owner approves.
 - The chat's mode menu is Manual, Plan and Auto again (owner, 2026-12-15; it had only Plan and Auto from 2026-12-11).
-  Auto is the default. Settings, Permissions keeps a Manual list (Always allow, Ask, Never) and an Auto list (Always
+  Auto is the default. The Permissions page (in the sidebar, under More, since 2026-12-17; it was in Settings) keeps a Manual list (Always allow, Ask, Never) and an Auto list (Always
   allow, Never); risky commands and the special permissions are Ask or Never only. Plan has no list of its own.
   Plan uses Auto's checker by default (owner, 2026-12-16: "put a switch on the settings, but as default the safety
   check"): a command Plan would ask about is checked instead, runs if approved, refused if not; the switch "Use Auto's

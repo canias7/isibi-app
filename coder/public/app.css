@@ -181,6 +181,13 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-search-k { font: 11px Inter, system-ui, sans-serif; color: #a39e95; }
 .gf-rowmenu .gf-rowmenu-del { color: #cf222e; }
 .gf-rowmenu .gf-rowmenu-sep { height: 1px; background: #e6e2db; margin: 4px 2px; }
+/* THE SIDEBAR'S MORE (owner, 2026-12-17): a row like the others with a chevron; its small menu holds Permissions. */
+.gf-more-wrap { position: relative; }
+.gf-more-nav .gf-more-chev { margin-left: auto; display: inline-flex; color: #8a857c; transition: transform .15s; }
+.gf-more-nav.is-open .gf-more-chev { transform: rotate(180deg); }
+.gf-rowmenu.gf-moremenu { left: 8px; right: 8px; top: calc(100% + 2px); min-width: 0; }
+.gf-rowmenu.gf-moremenu button { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 8px 10px; color: #0d1b2a; }
+.gf-rowmenu.gf-moremenu button svg { flex: none; width: 16px; height: 16px; }
 .gf-item-in { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: #0d1b2a; background: #fff; border: 1px solid #2783f2; border-radius: 6px; padding: 2px 6px; outline: none; }
 .gf-pinned[hidden] { display: none; }
 .gf-pinned .gf-pin-h { padding-top: 12px; }

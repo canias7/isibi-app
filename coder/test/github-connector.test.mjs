@@ -207,9 +207,10 @@ test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads GitH
     assert.deepEqual(errors, []);
     ({ page, errors } = await open(browser, { choices: {}, posts: [] }));
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-    await page.waitForSelector(".cd-tools .cd-tl-row");
-    const secs = await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent));
-    assert.ok(!secs.includes("GitHub"));
+    // (The page's groups fold since 2026-12-17: each group's name is its header.)
+    await page.waitForSelector(".cd-tools .cd-pm-fold");
+    const secs = await page.$$eval(".cd-pm-fh b", (x) => x.map((y) => y.textContent));
+    assert.ok(secs.includes("Files") && !secs.includes("GitHub"), JSON.stringify(secs));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "4-tools-page.png"), fullPage: true });
     assert.deepEqual(errors, []);
     const events = [{ type: "user", text: "make a PR" }, { type: "bash", id: "s1", tool: "pull_request", verb: "Pull request", command: "git push and open the pull request" }, { type: "result", id: "s1", code: 0, output: "ok" }, { type: "answer", text: "Opened." }];

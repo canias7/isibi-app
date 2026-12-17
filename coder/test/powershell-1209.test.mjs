@@ -18,7 +18,7 @@ test("P1 the Tools page has its own PowerShell row, Ask by default, with the thr
   const row = TOOL_ROWS.find((r) => r.id === "powershell");
   assert.ok(row, "a PowerShell row");
   assert.equal(row.name, "PowerShell");
-  assert.equal(row.group, "Commands");
+  assert.equal(row.group, "Running and stopping"); // (the group's name since 2026-12-17; hidden either way)
   assert.deepEqual([...row.rules], ["PowerShell"]);
   assert.equal(row.def, "ask");
   assert.deepEqual([...TOOL_CHOICE_VALUES], ["allow", "ask", "deny"]);

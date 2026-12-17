@@ -1,6 +1,7 @@
 // NO SIZE NUMBERS ON THE TOOLS PAGE (the owner, 2026-12-07): the lines "Instructions N · Input N characters" under each
 // row, and under each of a Browser row's tools, are gone. A row keeps its name, its line, its (i) tip and its picker; a
 // row that stands for several tools still lists their names, with no numbers.
+import { openAllFolds } from "./pm-open-all.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
@@ -42,8 +43,11 @@ test("TN2 in the browser: no numbers under any row; Browser rows list their tool
     });
     await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
     await page.goto("https://gofarther.test/tools", { waitUntil: "domcontentloaded" });
+    // (The page's groups fold since 2026-12-17: all opened here.)
+    await page.waitForSelector(".cd-tools .cd-pm-fold", { timeout: 15000 });
+    await openAllFolds(page);
     await page.waitForSelector('.cd-tools .cd-tl-row[data-tool="browser"]', { timeout: 15000 });
-    const helpers = page.locator(".cd-tl-sec", { hasText: /^Helpers$/ }).locator("xpath=following-sibling::div[1]");
+    const helpers = page.locator('.cd-pm-fold[data-pm-fold="g:Helpers"]');
     const browserRow = page.locator('.cd-tl-row[data-tool="browser"]');
     if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await helpers.screenshot({ path: path.join(SHOTS, "helpers.png") }); await browserRow.evaluate((r) => r.scrollIntoView({ block: "center" })); await browserRow.screenshot({ path: path.join(SHOTS, "browser-row.png") }); }
     if (process.env.TOOLS_PUB) return; // (the "before" pictures, from the old page)
@@ -53,7 +57,7 @@ test("TN2 in the browser: no numbers under any row; Browser rows list their tool
     const names = await browserRow.locator(".cd-tl-names").textContent();
     assert.match(names, /navigate/); assert.doesNotMatch(names, /\d/);
     // (The tool rows: the Permissions page of 2026-12-15 also has command, folder and connector rows below them.)
-    assert.equal(await page.$$eval("#cdPm-tools .cd-tl-row", (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector("select") || r.querySelector("[data-search-sw]") || r.querySelector(".cd-tl-locked")) && r.querySelector("small"))), true);
+    assert.equal(await page.$$eval('.cd-pm-fold[data-pm-fold^="g:"] .cd-tl-row', (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector("select") || r.querySelector("[data-search-sw]") || r.querySelector(".cd-tl-locked")) && r.querySelector("small"))), true);
     assert.equal(await page.$$eval('.cd-tl-row[data-tool="read"] .cd-tl-names', (x) => x.length), 0, "a one-tool row lists nothing");
     // (Agent: no row since 2026-12-11, always allowed.)
     assert.equal(await page.$$eval('.cd-tl-row[data-tool="agent"]', (x) => x.length), 0);

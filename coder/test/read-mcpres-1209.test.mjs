@@ -2,6 +2,7 @@
 // desktop app) until 2026-12-14, when the owner had them ask again, as Claude Code's Manual mode does (RD1); /add-dir and "Add another folder…"; "Reading from network drives" (Ask or Always allow); a PDF pages list is
 // refused; the Tools page's Connector files row; a ui:// resource read by URI; long connector answers saved to a file, a
 // response over 16 MiB refused. No paid calls: Grok is faked.
+import { openAllFolds } from "./pm-open-all.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
@@ -338,6 +339,7 @@ test("RD22 in the browser: the Tools page shows Connector files with Ask, Always
     const { p, errors } = await site(browser);
     await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
     await p.waitForFunction(() => document.body.textContent.includes("Connector files"));
+    await openAllFolds(p); // (the page's groups fold since 2026-12-17)
     await p.waitForSelector('.cd-tl-row[data-tool="connector-files"] select');
     const got = await p.evaluate(() => { const r = document.querySelector('.cd-tl-row[data-tool="connector-files"]'); r.scrollIntoView({ block: "center" }); return { text: r.textContent, opts: [...r.querySelector("select").options].map((o) => o.textContent.trim()) }; });
     assert.match(got.text, /List and read a connector's files/);

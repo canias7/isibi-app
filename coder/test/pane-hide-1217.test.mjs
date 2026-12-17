@@ -112,7 +112,8 @@ test("Settings, Pages, Schedule, Plugins and Memory hide the pane; back in the c
     const go = [
       ["Settings, Profile", () => p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "profile" }))), ".cd-set-page", ".cd-set-back"],
       ["Settings, General", () => p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" }))), ".cd-set-page", ".cd-set-back"],
-      ["Settings, Permissions", () => p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "permissions" }))), ".cd-set-page", ".cd-set-back"],
+      // (Permissions, its own page from the sidebar's More menu since 2026-12-17.)
+      ["Permissions", async () => { await p.click("#cdSideMore"); await p.click('.gf-moremenu [data-side-more="permissions"]'); }, '.cd-page[data-page="permissions"]', ".cd-page-back"],
       ["Pages", () => p.click("#cdSidePages"), ".cd-page", ".cd-page-back"],
       ["Schedule", () => p.click("#cdSideSchedule"), ".cd-page", ".cd-page-back"],
       ["Plugins", () => p.click("#cdSidePlugins"), ".cd-page", ".cd-page-back"],

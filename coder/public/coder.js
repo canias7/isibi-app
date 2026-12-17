@@ -42,7 +42,9 @@
   // Worker serves the app's page at these paths (src/coder-page.mjs APP_PATHS). The quick in-chat menus (mode, model, effort, this chat's connectors, environment) stay pop-ups.
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
-    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory' };
+    // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
+    // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
+    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions' };
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
@@ -52,7 +54,8 @@
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
       ['Account', [['profile', 'Profile', 'profile']]],
-      ['App', [['settings', 'General', 'general'], ['permissions', 'Permissions', 'permissions']]],
+      ['App', [['settings', 'General', 'general']]],
+      // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
       // (GitHub left Settings on 2026-12-13, owner: Code review and Auto-fix are on Plugins > Connectors > GitHub; /settings/github opens Connectors.)
@@ -60,9 +63,9 @@
     const SET_KEYS = {};
     SET_MENU.forEach(([, items]) => items.forEach(([k, name, slug]) => { SET_KEYS[k] = name; PATHS[k] = '/settings/' + slug; }));
     // (The old addresses lead to their sections: /tools, /memory, /connectors, /permission-rules, /settings, /notifications.)
-    const OLD = { '/tools': 'permissions', '/permissions': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings': 'profile', '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
+    const OLD = { '/tools': 'permissions', '/permission-rules': 'permissions', '/settings/tools': 'permissions', '/settings/permissions': 'permissions', '/settings': 'profile', '/notifications': 'settings', '/settings/notifications': 'settings', '/appearance': 'settings', '/settings/appearance': 'settings',
       '/settings/memory': 'memory', '/settings/github': 'pconnectors', '/connectors': 'pconnectors', '/settings/connectors': 'pconnectors', '/plugins/plugins': 'plugins' };
-    const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h === 'tools' ? 'permissions' : h);
+    const isSet = (h) => !gl() && Object.prototype.hasOwnProperty.call(SET_KEYS, h);
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
     const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
     const setHash = (h) => {
@@ -91,11 +94,11 @@
     };
     P.isSet = isSet;
     P.setKeys = SET_KEYS;
-    // (A second page under the open settings section: Permissions holds Tools, then the Rules.)
+    // (A second page under the open one: Permissions holds its lists, then the Rules.)
     P.appendNext = false;
     P.mount = (wrap, hash, close) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
-      if (P.appendNext && P.cur && P.cur.set) {
+      if (P.appendNext && P.cur && P.cur.body) {
         P.appendNext = false;
         wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
         const bx = wrap.querySelector('[aria-modal]'); if (bx) bx.removeAttribute('aria-modal');
@@ -103,15 +106,16 @@
         return;
       }
       P.appendNext = false;
-      if (isSet(hash)) return P.mountSet(wrap, hash === 'tools' ? 'permissions' : hash, close);
+      if (hash === 'tools') hash = 'permissions';
+      if (isSet(hash)) return P.mountSet(wrap, hash, close);
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
       page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const where = host(); page.append(wrap); where.append(page);
-      const cur = { wrap, page, hash, where, close: close || (() => wrap.remove()) };
-      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); page.remove(); setHash(''); } });
+      const cur = { wrap, page, hash, where, body: page, extra: [], close: close || (() => wrap.remove()) };
+      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); setHash(''); } });
       cur.obs.observe(page, { childList: true });
       P.cur = cur;
       page.querySelector('.cd-page-back').onclick = () => P.close();
@@ -1151,7 +1155,7 @@
   const SCHED_CARD_MIN = 5;
   const lscModeHint = (m) => (m === 'plan' ? 'Plan: Coder only looks and writes a plan, then waits for you to approve it. Not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
     : m === 'auto' ? 'Auto: Coder works on its own, following the Auto list on your Permissions page; the safety checker stops risky actions. A row set to Ask still waits for you: not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
-    : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Manual: Coder asks before each action your Permissions page’s Manual list sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, pick Auto, or set what it needs to Always allow (Settings, then Permissions).'
+    : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Manual: Coder asks before each action your Permissions page’s Manual list sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, pick Auto, or set what it needs to Always allow (Permissions, in the sidebar under More).'
     : LSC_MODES.find((x) => x[0] === m)[1] + ' was saved with this task earlier and its runs still use it. New tasks run in Manual, Plan or Auto; your Permissions page decides what Coder asks about.');
   const lscEfforts = (model) => ((MODELS.find((x) => x.id === model) || MODELS[0]).efforts || ['low']).map((e) => [e, EFFORT_NAME[e] || e]);
   // (The effort is kept by the desktop app with the task; an installed app from before 2026-12-04 does not keep it, so the
@@ -1488,7 +1492,7 @@
       else if (Date.now() - since >= waitMs) {
         const what = w.type === 'question' ? 'a question' : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
         const mins = Math.max(1, Math.round(waitMs / 60000));
-        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. To let the task run without you, set the tools it needs to Always allow on the Permissions page (Settings, then Permissions).' };
+        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).' };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
         lscChanged();
@@ -1910,7 +1914,7 @@
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         '<div class="cd-set-genpart">' +
-        // (FILES OUTSIDE YOUR FOLDERS moved to Settings > Permissions, Special permissions, 2026-12-15.)
+        // (FILES OUTSIDE YOUR FOLDERS moved to the Permissions page, Special permissions, 2026-12-15.)
         (nst ? notifyRowsHTML(nst) : '') + appearRowsHTML() +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
@@ -1947,7 +1951,7 @@
         // (REFUSE INSTEAD OF ASKING is gone, the owner 2026-12-15: the Permissions page decides what asks. Reading from network
         // drives moved to Permissions, Folders.)
         '<div class="cd-set-head">Permissions</div>' +
-        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Settings, then Permissions.</p>' +
+        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (in the sidebar, under More).</p>' +
         // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
@@ -2130,23 +2134,25 @@
     if (P) P.load();
   }
   const THEMES = [['light', 'Light', ''], ['dark', 'Dark', '']];
-  // SETTINGS → PERMISSIONS (owner, 2026-12-13): one item for the Tools page (each tool's Ask, Always allow or Never) and,
-  // under "Rules", the Permission rules. Every old address and caller of either page opens it.
-  async function showSetTools() {
-    await showTools();
+  // PERMISSIONS (owner, 2026-12-13; in the sidebar under More since 2026-12-17, it was a Settings section): one page for
+  // the Manual and Auto lists (each tool's Ask, Always allow or Never) and, under "Rules", the Permission rules. Every old
+  // address and caller of either page opens it. `focus`: a row's id to open its group and show it (a link from a chat).
+  async function showSetTools(focus) {
+    await showTools(focus);
     const cur = PAGE.cur;
-    // (Tools could not be read: the section still holds the rules.)
-    if (!cur || !cur.set || cur.hash !== 'permissions') { if (S.project) await showRules(); return; }
-    const head = document.createElement('h2'); head.className = 'cd-set-sub'; head.textContent = 'Rules';
+    // (The lists could not be read: the page still holds the rules.)
+    if (!cur || !cur.body || cur.hash !== 'permissions') { if (S.project) await showRules(); return; }
+    const head = document.createElement('h2'); head.className = 'cd-set-sub cd-pm-rules-h'; head.textContent = 'Rules';
     cur.body.append(head);
     if (!S.project) { const p = document.createElement('p'); p.className = 'cd-set-fact cd-set-norules'; p.textContent = 'Open a chat first: permission rules are kept for each folder.'; cur.body.append(p); return; }
     PAGE.appendNext = true;
     await showRules();
     PAGE.appendNext = false;
-    // (The section opens at its top, on Tools: the rules' box takes no focus there.)
-    const m = cur.page.querySelector('.cd-set-main');
+    // (The page opens at its top, on the lists: the rules' box takes no focus there. A row a link asked for is shown instead.)
+    const m = cur.page.querySelector('.cd-set-main') || cur.page;
     if (document.activeElement && cur.body.querySelector('.cd-rules') && cur.body.querySelector('.cd-rules').contains(document.activeElement)) document.activeElement.blur();
-    if (m) m.scrollTop = 0;
+    const row = focus ? cur.page.querySelector('.cd-tl-row[data-tool="' + String(focus).replace(/["\\]/g, '') + '"]') : null;
+    if (row) row.scrollIntoView({ block: 'center' }); else if (m) m.scrollTop = 0;
   }
   // /memory, THE MEMORY PAGE (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the open item on
   // the right, its text as plain text.
@@ -7057,6 +7063,8 @@
     clock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   };
+  // THE SIDEBAR'S MORE MENU (owner, 2026-12-17): [key, name, icon, what it opens].
+  const SIDE_MORE = [['permissions', 'Permissions', 'shield', () => showSetTools()]];
   const KIND_FOLDER = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   function drawSide() {
     const sd = S.side;
@@ -7084,6 +7092,10 @@
         '<button type="button" class="gf-nav" id="cdSidePlugins"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins</button>' +
         // (MEMORY, its own page from the sidebar, owner 2026-12-13: "put memory in left side bar instead of settings".)
         '<button type="button" class="gf-nav" id="cdSideMemory"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.memory + 'Memory</button>' +
+        // (MORE, a small menu after the other items, owner 2026-12-17: "there will be a more ... thing there like a dropdown
+        // thing, and put it there, permissions, not in settings". Only Permissions in it for now; SIDE_MORE takes more later.)
+        '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
+          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>' +
         '');
     // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
     // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
@@ -7152,6 +7164,12 @@
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
     on(sd.tools, '#cdSideMemory', 'click', () => showMemory());
+    on(sd.tools, '#cdSideMore', 'click', (e) => { e.stopPropagation(); S.sideMore = !S.sideMore; drawSide(); if (S.sideMore) { const f = sd.tools.querySelector('[data-side-more]'); if (f) f.focus(); } });
+    on(sd.tools, '[data-side-more]', 'click', (e) => { e.stopPropagation(); const k = e.currentTarget.dataset.sideMore, it = SIDE_MORE.find((x) => x[0] === k); S.sideMore = false; drawSide(); window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); if (it) it[3](); });
+    on(sd.tools, '.gf-moremenu', 'keydown', (e) => {
+      const items = [...sd.tools.querySelectorAll('[data-side-more]')], i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); }
+    });
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'plugins') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
@@ -10870,20 +10888,39 @@
    * default, grey "(default)", and nothing is stored for it. The Worker keeps the choices per owner and turns them into
    * Coder's permission rules after the owner's and the repository's own (container/coder-toolchoices.mjs).
    */
-  // SETTINGS > PERMISSIONS (the owner's design, 2026-12-15; replaces the Tools page). At the top a Manual | Auto switch that
-  // only picks which list is being edited (each chat's own Manual, Plan or Auto menu decides how that chat behaves), then
-  // chips to jump to a section, then the sections in the owner's order: Tools, Bash commands, PowerShell commands,
-  // Connectors (one choice per connector tool, the same in every mode), Folders, Sandbox, Special permissions. The Manual
-  // list offers Always allow, Ask and Never; the Auto list Always allow and Never (the safety checker decides the rest);
-  // risky commands and the special permissions are Ask or Never in both. Each change saves at once.
-  const PM_SECTIONS = [['tools', 'Tools'], ['bash', 'Bash commands'], ['ps', 'PowerShell commands'], ['conn', 'Connectors'], ['folders', 'Folders'], ['sbx', 'Sandbox'], ['special', 'Special permissions']];
-  async function showTools() {
+  // PERMISSIONS (the owner's design, 2026-12-15; replaces the Tools page). At the top a Manual | Auto switch that only picks
+  // which list is being edited (each chat's own Manual, Plan or Auto menu decides how that chat behaves), then chips to jump
+  // to a section. The Manual list offers Always allow, Ask and Never; the Auto list Always allow and Never (the safety
+  // checker decides the rest); risky commands and the special permissions are Ask or Never in both. Each change saves at once.
+  // IN THE SIDEBAR, BY SUBJECT, FOLDED (the owner, 2026-12-17: "put it in the left bar of the chat instead of settings ... make
+  // sure the stuff inside of it go where they correspond, tools on tools, commands on commands"; "fold each group yes"). It
+  // opens from the sidebar's More menu as a page of its own. The sections: Files (with Folders), Commands (Bash and
+  // PowerShell, each as Everyday and Risky commands; Running and stopping; Sandbox), Web and browser, Helpers and other
+  // chats, Scheduling, Pages and sharing, Side copies, Skills, plugins and connectors (one group per connector), Other, and
+  // Special permissions last. Every group is one line that opens in place, with how many rows it holds and how many are on
+  // Ask or Never; all start folded, and the groups opened are remembered on this computer, for each list.
+  const PM_SECTIONS = [['files', 'Files'], ['commands', 'Commands'], ['web', 'Web and browser'], ['helpers', 'Helpers and other chats'], ['sched', 'Scheduling'], ['sharing', 'Pages and sharing'], ['side', 'Side copies'], ['skills', 'Skills, plugins and connectors'], ['other', 'Other'], ['special', 'Special permissions']];
+  // (Each group of the server's rows, by its section. A group the page does not know goes to Other, so no row is lost.)
+  const PM_GROUP_SEC = { Files: 'files', 'Running and stopping': 'commands', Commands: 'commands', Web: 'web', Browser: 'web', Helpers: 'helpers', Scheduling: 'sched', Sharing: 'sharing', 'Side copies': 'side', 'Loading skills': 'skills', 'Plugins and connectors': 'skills', 'Connector files': 'skills', Connectors: 'skills', 'Plugins and skills': 'skills', Other: 'other' };
+  const pmSecOf = (g) => (Object.prototype.hasOwnProperty.call(PM_GROUP_SEC, g) ? PM_GROUP_SEC[g] : 'other');
+  // (The groups opened, for each list, on this computer only: a convenience, so a missing or blocked store just starts folded.)
+  const PM_OPEN_KEY = 'gf_pm_open_';
+  const pmOpenRead = (list) => { try { const v = JSON.parse(localStorage.getItem(PM_OPEN_KEY + list) || '[]'); return new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []); } catch (e) { return new Set(); } };
+  const pmOpenSave = (list, set) => { try { localStorage.setItem(PM_OPEN_KEY + list, JSON.stringify([...set].slice(0, 200))); } catch (e) { /* not kept */ } };
+  // (Windows shows PowerShell's commands first; a Mac, Linux or the plain web Bash's. The desktop app says which computer.)
+  const pmWinFirst = () => { if (!DESKTOP_LOCAL) return false; const p = sbxPlatform(); return p ? p === 'win32' : /^Win/i.test(String((typeof navigator !== 'undefined' && navigator.platform) || '')); };
+  const PM_CHEV = '<svg class="cd-pm-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  /** A group's count, "5 items · 3 Ask · 1 Never", from its rows' values now. */
+  const pmCountHTML = (vals) => { const n = vals.length, a = vals.filter((v) => v === 'ask').length, d = vals.filter((v) => v === 'deny').length; return n + (n === 1 ? ' item' : ' items') + (a ? ' · <span class="is-ask">' + a + ' Ask</span>' : '') + (d ? ' · <span class="is-deny">' + d + ' Never</span>' : ''); };
+  async function showTools(focus) {
     const r = await call('/tool-choices');
     if (r.status !== 200 || !r.data || !Array.isArray(r.data.rows)) { S.error = (r.data && r.data.error) || 'The Permissions page could not be opened.'; return draw(); }
-    const rows = r.data.rows, groups = Array.isArray(r.data.groups) ? r.data.groups : [];
+    const rows = r.data.rows, groups0 = Array.isArray(r.data.groups) ? r.data.groups : [];
+    const groups = [...groups0, ...new Set(rows.map((t) => t.group).filter((g) => g && !groups0.includes(g)))];
     const cmds = Array.isArray(r.data.commands) ? r.data.commands : [], specials = Array.isArray(r.data.special) ? r.data.special : [], folders = Array.isArray(r.data.folders) ? r.data.folders : [];
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     let list = S.pmList === 'auto' ? 'auto' : 'manual';
+    let opened = pmOpenRead(list);
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     // (The account's settings this page shows: network drives.)
     let prefs = null;
@@ -10906,6 +10943,7 @@
     const keyOf = (id) => (list === 'auto' ? 'auto:' + id : id);
     const offerOf = (t) => (t.offer && Array.isArray(t.offer[list]) ? t.offer[list] : t.choices || ['ask', 'allow', 'deny']);
     const nowOf = (t) => { const v = choices[keyOf(t.id)], offer = offerOf(t); return v && offer.includes(v) ? v : (t.start && t.start[list]) || t.def || offer[0]; };
+    const valOf = (t) => t.fixed || nowOf(t);
     const flash = (what) => { saved = what; clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); };
     const tipHTML = (name, tip, id) => (tip ? '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(name) + '" data-tip="' + esc(id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(tip) + '</span></span>' : '');
     const wasHTML = (w) => (w ? '<span class="cd-pm-was">was in ' + esc(w) + '</span>' : '');
@@ -10915,74 +10953,127 @@
     // (A row of a list: a tool, a command, a special permission. Data-tool is its id, as on the Tools page before.)
     const rowHTML = (t, extra = '') => {
       const now = nowOf(t);
-      return '<div class="cd-tl-row' + (t.risky ? ' is-risky' : '') + (t.special ? ' cd-pm-special' : '') + '" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) + tipHTML(t.name, t.tip, t.id) + wasHTML(t.was) + (t.risky ? '<span class="cd-pm-risk">Risky</span>' : '') + '</b>' +
+      return '<div class="cd-tl-row' + (t.risky ? ' is-risky' : '') + (t.other ? ' cd-pm-other' : '') + (t.special ? ' cd-pm-special' : '') + '" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) + tipHTML(t.name, t.tip, t.id) + wasHTML(t.was) + (t.risky ? '<span class="cd-pm-risk">Risky</span>' : '') + '</b>' +
         '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + extra + '</div>' +
         (t.fixed ? lockedHTML(t.name, t.fixed) : pickHTML('data-pick', t.name, offerOf(t), now, busy === t.id)) + '</div>';
     };
-    const secHTML = (id, title, lede, inner) => '<section class="cd-pm-sec" id="cdPm-' + id + '" data-pm-sec="' + id + '"><h2 class="cd-pm-h">' + (id === 'special' ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>' : '') + esc(title) + '</h2>' + (lede ? '<p class="cd-pm-lede">' + lede + '</p>' : '') + inner + '</section>';
+    // (A group: one white line with a chevron, its name and its count; open, its rows below a thin line, in the same card.)
+    let foldN = 0;
+    const foldHTML = (k, name, vals, inner, attrs = '') => {
+      const on = opened.has(k), id = 'cdPmF' + (++foldN);
+      return '<div class="cd-pm-fold' + (on ? ' is-open' : '') + '" data-pm-fold="' + esc(k) + '"' + attrs + '><button type="button" class="cd-pm-fh" aria-expanded="' + on + '" aria-controls="' + id + '">' + PM_CHEV + '<b>' + esc(name) + '</b><span class="cd-pm-fc">' + pmCountHTML(vals) + '</span></button>' +
+        '<div class="cd-pm-fb" id="' + id + '" role="region" aria-label="' + esc(name) + '">' + inner + '</div></div>';
+    };
+    const secHTML = (id, title, lede, inner) => (inner ? '<section class="cd-pm-sec" id="cdPm-' + id + '" data-pm-sec="' + id + '"><h2 class="cd-pm-h">' + (id === 'special' ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>' : '') + esc(title) + '</h2>' + (lede ? '<p class="cd-pm-lede">' + lede + '</p>' : '') + inner + '</section>' : '');
     const listName = () => (list === 'auto' ? 'Auto' : 'Manual');
     const listLede = () => (list === 'auto' ? 'Your Auto list. Always allow: Coder may use it, and the safety checker stops what looks risky. Never: Coder can’t use it.' : 'Your Manual list. Always allow: runs with no card. Ask: Coder asks you first. Never: Coder can’t use it.');
-    const toolsHTML = () => groups.map((g) => { const ls = rows.filter((t) => t.group === g); return ls.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + ls.map((t) => rowHTML(t)).join('') + '</div>' : ''; }).join('');
+    const groupsHTML = (sec) => groups.filter((g) => pmSecOf(g) === sec).map((g) => { const ls = rows.filter((t) => t.group === g); return ls.length ? foldHTML('g:' + g, g, ls.map(valOf), ls.map((t) => rowHTML(t)).join('')) : ''; }).join('');
     const shellHTML = (shell) => {
-      const ls = cmds.filter((c) => c.shell === shell), plain = ls.filter((c) => !c.risky && !c.other), risky = ls.filter((c) => c.risky), other = ls.filter((c) => c.other);
+      const k = shell === 'Bash' ? 'bash' : 'ps';
+      const ls = cmds.filter((c) => c.shell === shell);
+      if (!ls.length) return '';
+      const every = [...ls.filter((c) => !c.risky && !c.other), ...ls.filter((c) => c.other)], risky = ls.filter((c) => c.risky);
       const sbxNote = shell === 'Bash' && sbxAuto && list === 'manual' ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking, except in Auto and Plan</small>' : '';
-      return '<div class="cd-tl-card">' + plain.map((c) => rowHTML(c)).join('') + '</div>' +
-        '<div class="cd-tl-sec">Risky commands <span class="cd-pm-sub">Ask or Never only. Ask waits for you, in Auto too.</span></div><div class="cd-tl-card">' + risky.map((c) => rowHTML(c)).join('') + '</div>' +
-        '<div class="cd-tl-card cd-pm-other">' + other.map((c) => rowHTML(c, sbxNote)).join('') + '</div>';
+      const lede = shell === 'Bash' ? 'Commands on Mac and Linux, and in Git Bash on Windows. A command that only looks always runs.' : 'Commands in PowerShell on Windows.';
+      return '<div class="cd-pm-shell" id="cdPm-' + k + '" data-pm-shell="' + k + '"><h3 class="cd-pm-h3">' + esc(shell) + ' commands</h3><p class="cd-pm-lede">' + esc(lede) + '</p>' +
+        foldHTML(k + ':everyday', 'Everyday commands', every.map(valOf), every.map((c) => rowHTML(c, c.other ? sbxNote : '')).join('')) +
+        (risky.length ? foldHTML(k + ':risky', 'Risky commands', risky.map(valOf), '<p class="cd-pm-fnote">Ask or Never only. Ask waits for you, in Auto too.</p>' + risky.map((c) => rowHTML(c)).join(''), ' data-pm-risky="' + k + '"') : '') + '</div>';
     };
+    const connVal = (t) => (t.perm === 'block' ? 'deny' : t.perm === 'allow' && !t.always ? 'allow' : 'ask');
     const connHTML = () => {
       if (connErr) return '<p class="cd-set-fact">' + esc(connErr) + '</p>';
       if (!conns) return '<p class="cd-set-fact">Reading your connectors…</p>';
       const withTools = conns.filter((c) => Array.isArray(c.tools) && c.tools.length);
       if (!withTools.length) return '<p class="cd-set-fact cd-pm-empty">No connectors with tools yet. Add one on Plugins, then Connectors.</p>';
-      return withTools.map((c) => '<div class="cd-tl-sec">' + esc(c.name) + '</div><div class="cd-tl-card" data-pm-conn="' + esc(c.id) + '">' + c.tools.map((t) => {
-        const now = t.perm === 'block' ? 'deny' : t.perm === 'allow' && !t.always ? 'allow' : 'ask', name = t.title || t.name;
+      return withTools.map((c) => foldHTML('conn:' + c.id, c.name, c.tools.map(connVal), c.tools.map((t) => {
+        const now = connVal(t), name = t.title || t.name;
         return '<div class="cd-tl-row cd-pm-ctool" data-conn="' + esc(c.id) + '" data-ctool="' + esc(t.name) + '"><div class="cd-tl-t"><b>' + esc(name) + '</b>' + (t.description ? '<small>' + esc(String(t.description).slice(0, 160)) + '</small>' : '') + (t.always ? '<small class="cd-tl-note cd-pm-always">' + esc(c.name) + ' asks to always confirm this</small>' : '') + '</div>' +
           pickHTML('data-cpick', name, ['allow', 'ask', 'deny'], now, busy === 'c:' + c.id + ':' + t.name, !!t.always) + '</div>';
-      }).join('') + '</div>').join('') + '<p class="cd-set-fact">Connectors on this computer keep their choices on Plugins, then Connectors.</p>';
+      }).join(''), ' data-pm-conn="' + esc(c.id) + '"')).join('') + '<p class="cd-set-fact">The same in every mode: the Manual and Auto lists share these. Connectors on this computer keep their choices on Plugins, then Connectors.</p>';
     };
     const prefSelHTML = (pref, label, opts, now) => '<label class="cd-tl-pick is-' + esc(now) + '"><select data-pref="' + pref + '" aria-label="' + esc(label) + '"' + (!prefs || busy === pref ? ' disabled' : '') + '>' + opts.map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') + '</select></label>';
     // (Reading files outside this chat's folders: a row in each list, the owner 2026-12-15; it took General's switch's place.)
-    const foldersHTML = () => '<div class="cd-tl-card">' + folders.map((t) => rowHTML(t.id === 'folder:outsideRead' ? { ...t, was: 'General' } : t)).join('') + '<div class="cd-tl-row" data-pm-row="netReads"><div class="cd-tl-t"><b>Reading from network drives' + wasHTML('General') + '</b><small>Reading or searching a network path, like \\\\server\\share or /net/…</small></div>' +
-      prefSelHTML('netReads', 'Reading from network drives', ['ask', 'allow'], prefs && prefs.netReads === 'allow' ? 'allow' : 'ask') + '</div></div>' +
-      '<p class="cd-set-fact">Working folders and Trust this folder’s settings are under Rules, at the bottom of this page.</p>';
+    const foldersHTML = () => {
+      const net = prefs && prefs.netReads === 'allow' ? 'allow' : 'ask';
+      return foldHTML('folders', 'Folders', [...folders.map(valOf), net], '<p class="cd-pm-fnote">Which folders Coder works in, and what it may read beyond them.</p>' +
+        folders.map((t) => rowHTML(t.id === 'folder:outsideRead' ? { ...t, was: 'General' } : t)).join('') + '<div class="cd-tl-row" data-pm-row="netReads"><div class="cd-tl-t"><b>Reading from network drives' + wasHTML('General') + '</b><small>Reading or searching a network path, like \\\\server\\share or /net/…</small></div>' +
+        prefSelHTML('netReads', 'Reading from network drives', ['ask', 'allow'], net) + '</div>' +
+        '<p class="cd-set-fact">Working folders and Trust this folder’s settings are under Rules, at the bottom of this page.</p>', ' id="cdPm-folders"');
+    };
     const sbxHTML = () => {
       const cfg = (sbx && sbx.cfg) || {}, check = sbx && sbx.check, cantStart = !!check && check.ok === false;
       const fact = sbxNot || (!sbx ? 'Reading this folder’s sandbox…' : cantStart ? 'The sandbox cannot start on this computer. Commands run without it.' : !cfg.enabled ? 'The sandbox is off for this folder. Type /sandbox in a chat to turn it on.' : '');
       const off = !!sbxNot || !sbx || cantStart || !cfg.enabled || sbxBusy;
       const inside = cfg.autoAllow ? 'allow' : 'ask', outside = cfg.allowUnsandboxed === false ? 'deny' : 'ask';
-      return (fact ? '<p class="cd-set-fact" id="cdPmSbxFact">' + esc(fact) + '</p>' : '') + '<div class="cd-tl-card">' +
+      return foldHTML('sbx', 'Sandbox', [inside, outside, 'ask'], '<p class="cd-pm-fnote">For this folder’s sandbox. Turning the sandbox on or off, and its Allowed sites, stay in the /sandbox panel.</p>' +
+        (fact ? '<p class="cd-set-fact" id="cdPmSbxFact">' + esc(fact) + '</p>' : '') +
         '<div class="cd-tl-row" data-pm-row="sbxInside"><div class="cd-tl-t"><b>Commands inside the sandbox' + wasHTML('Sandbox, Mode') + '</b><small>A command that runs fenced in: changes files only in this folder, reaches only allowed sites</small></div>' + pickHTML('data-sbx="inside"', 'Commands inside the sandbox', ['ask', 'allow'], inside, off) + '</div>' +
         '<div class="cd-tl-row" data-pm-row="sbxOutside"><div class="cd-tl-t"><b>Running a command outside the sandbox' + wasHTML('Sandbox, Mode') + '</b><small>When a command fails inside the sandbox, Coder retries it outside. Never is strict sandbox mode.</small></div>' + pickHTML('data-sbx="outside"', 'Running a command outside the sandbox', ['ask', 'deny'], outside, off) + '</div>' +
-        '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div><span class="cd-tl-pick cd-tl-locked is-ask" aria-label="Other sites from sandboxed commands: Ask, locked">' + LOCK + ' Ask</span></div>' +
-        '</div>';
+        '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div><span class="cd-tl-pick cd-tl-locked is-ask" aria-label="Other sites from sandboxed commands: Ask, locked">' + LOCK + ' Ask</span></div>', ' id="cdPm-sbx"');
     };
     const specialHTML = () => {
       const guardOn = choices.guardAll !== 'off';
       const checker = specials.find((x) => x.id === 'special:checker'), rest = specials.filter((x) => x.id !== 'special:checker');
-      return '<div class="cd-tl-card">' + (checker ? rowHTML(checker) : '') +
+      if (!specials.length) return '';
+      return foldHTML('special', 'Special permissions', specials.map(valOf), (checker ? rowHTML(checker) : '') +
         '<div class="cd-tl-row cd-pm-subrow"><div class="cd-tl-t"><b>Check every Always allow command</b><small>On: the safety checker also looks at each command a row above lets run. Off: it looks only at Any other command.</small></div>' +
           '<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmGuardAll" aria-label="Check every Always allow command"' + (guardOn ? ' checked' : '') + (busy === 'guardAll' ? ' disabled' : '') + '></label></div>' +
-        rest.map((t) => rowHTML(t)).join('') +
-        '</div>';
+        rest.map((t) => rowHTML(t)).join(''));
+    };
+    // (Each section's parts, in the page's order: what a chip jumps to and opens.)
+    const sectionsHTML = () => {
+      const shells = pmWinFirst() ? ['PowerShell', 'Bash'] : ['Bash', 'PowerShell'];
+      const inner = {
+        files: groupsHTML('files') + foldersHTML(),
+        commands: shells.map(shellHTML).join('') + groupsHTML('commands') + sbxHTML(),
+        web: groupsHTML('web'), helpers: groupsHTML('helpers'), sched: groupsHTML('sched'), sharing: groupsHTML('sharing'), side: groupsHTML('side'),
+        skills: groupsHTML('skills') + '<h3 class="cd-pm-h3">Connectors</h3><div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
+        other: groupsHTML('other'),
+        special: specialHTML(),
+      };
+      const lede = {
+        files: 'Reading and changing files, and which folders Coder works in.',
+        commands: 'The commands Coder runs, how it watches and stops them, and this folder’s sandbox.',
+        web: 'Reading web pages, searching the web, and Coder’s own browser.',
+        helpers: 'Helpers Coder starts for part of a job, and your other chats on this computer.',
+        sched: 'Timers in a chat, and the tasks on your Schedule page.',
+        sharing: 'Pages Coder publishes, and the files and notifications it sends you.',
+        side: 'Side copies of the code, on a branch of their own.',
+        skills: 'Loading skills, your plugins, and each connector’s tools.',
+        other: 'Everything else Coder can do.',
+        special: listName() + ' list. Ask or Never only: these never run without a person or a check. Ask waits for you, in Auto too.',
+      };
+      return PM_SECTIONS.map(([k, n]) => [k, n, secHTML(k, n, esc(lede[k]), inner[k])]).filter((x) => x[2]);
     };
     const paint = () => {
-      const main = box.closest('.cd-set-main'), keep = main ? main.scrollTop : box.scrollTop;
-      box.innerHTML = '<button type="button" class="cd-tl-x" data-close aria-label="Close">&times;</button>' +
+      const main = box.closest('.cd-set-main') || box.closest('.cd-page'), keep = main ? main.scrollTop : box.scrollTop;
+      foldN = 0;
+      const secs = sectionsHTML();
+      box.innerHTML = '<div class="cd-sure-title">Permissions</div>' +
         '<div class="cd-pm-seg" role="radiogroup" aria-label="Which list you are editing">' + [['manual', 'Manual'], ['auto', 'Auto']].map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (k === list) + '" class="cd-pm-segb' + (k === list ? ' is-on' : '') + '" data-pm-list="' + k + '">' + n + '</button>').join('') + '</div>' +
-        '<p class="cd-pm-hint">Only picks which list you’re editing. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves.</p>' +
-        '<nav class="cd-pm-chips" aria-label="Sections">' + PM_SECTIONS.map(([k, n]) => '<button type="button" class="cd-pm-chip' + (k === 'special' ? ' is-special' : '') + '" data-pm-jump="' + k + '">' + esc(n) + '</button>').join('') + '</nav>' +
+        '<p class="cd-pm-hint">Only picks which list you’re editing. Each chat’s own Manual, Plan or Auto menu decides how that chat behaves. ' + esc(listLede()) + '</p>' +
+        '<nav class="cd-pm-chips" aria-label="Sections">' + secs.map(([k, n]) => '<button type="button" class="cd-pm-chip' + (k === 'special' ? ' is-special' : '') + '" data-pm-jump="' + k + '">' + esc(n) + '</button>').join('') + '</nav>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
-        secHTML('tools', 'Tools', esc(listLede()), toolsHTML()) +
-        secHTML('bash', 'Bash commands', esc(listName() + ' list. Commands on Mac and Linux, and in Git Bash on Windows. A command that only looks always runs.'), shellHTML('Bash')) +
-        secHTML('ps', 'PowerShell commands', esc(listName() + ' list. Commands in PowerShell on Windows.'), shellHTML('PowerShell')) +
-        secHTML('conn', 'Connectors', 'The same in every mode: the Manual and Auto lists share these.', connHTML()) +
-        secHTML('folders', 'Folders', 'Which folders Coder works in, and what it may read beyond them.', foldersHTML()) +
-        secHTML('sbx', 'Sandbox', 'For this folder’s sandbox. Turning the sandbox on or off, and its Allowed sites, stay in the /sandbox panel.', sbxHTML()) +
-        secHTML('special', 'Special permissions', esc(listName() + ' list. Ask or Never only: these never run without a person or a check. Ask waits for you, in Auto too.'), specialHTML());
+        secs.map((x) => x[2]).join('');
       if (main) main.scrollTop = keep; else box.scrollTop = keep;
       wire();
+    };
+    // (Open or close a group; `on` true opens it whatever it was.)
+    const setFold = (k, on) => {
+      const want = on === undefined ? !opened.has(k) : !!on;
+      if (want) opened.add(k); else opened.delete(k);
+      pmOpenSave(list, opened);
+      box.querySelectorAll('.cd-pm-fold').forEach((f) => { if (f.dataset.pmFold !== k) return; f.classList.toggle('is-open', want); const h = f.querySelector('.cd-pm-fh'); if (h) h.setAttribute('aria-expanded', String(want)); });
+    };
+    // (A row asked for by a link: its group opens and the row is shown.)
+    const showRow = (id) => {
+      const rw = box.querySelector('.cd-tl-row[data-tool="' + String(id).replace(/["\\]/g, '') + '"]');
+      const f = rw && rw.closest('.cd-pm-fold');
+      if (!f) return false;
+      setFold(f.dataset.pmFold, true);
+      rw.scrollIntoView({ block: 'center' });
+      return true;
     };
     const saveChoice = async (id, value, what) => {
       busy = id; err = ''; paint();
@@ -11005,8 +11096,10 @@
     };
     const wire = () => {
       box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
-      box.querySelectorAll('[data-pm-list]').forEach((b) => { b.onclick = () => { if (b.dataset.pmList === list) return; list = S.pmList = b.dataset.pmList; paint(); const f = box.querySelector('[data-pm-list="' + list + '"]'); if (f) f.focus(); }; });
-      box.querySelectorAll('[data-pm-jump]').forEach((b) => { b.onclick = () => { const s = box.querySelector('#cdPm-' + b.dataset.pmJump); if (s) s.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; });
+      box.querySelectorAll('[data-pm-list]').forEach((b) => { b.onclick = () => { if (b.dataset.pmList === list) return; list = S.pmList = b.dataset.pmList; opened = pmOpenRead(list); paint(); const f = box.querySelector('[data-pm-list="' + list + '"]'); if (f) f.focus(); }; });
+      // (A chip opens its section's first group and goes there.)
+      box.querySelectorAll('[data-pm-jump]').forEach((b) => { b.onclick = () => { const s = box.querySelector('#cdPm-' + b.dataset.pmJump); if (!s) return; const f = s.querySelector('.cd-pm-fold'); if (f) setFold(f.dataset.pmFold, true); s.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; });
+      box.querySelectorAll('.cd-pm-fh').forEach((h) => { h.onclick = () => { const f = h.closest('.cd-pm-fold'); if (f) setFold(f.dataset.pmFold); }; });
       box.querySelectorAll('.cd-ti').forEach((i) => {
         i.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); if (on) i.classList.add('show'); else i.blur(); };
         i.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); i.click(); } };
@@ -11051,6 +11144,7 @@
       });
     };
     paint();
+    if (focus) showRow(focus);
     call('/settings').then((x) => { if (x.status === 200 && x.data && x.data.prefs && wrap.isConnected) { prefs = x.data.prefs; paint(); } }).catch(() => {});
     call('/connectors').then((x) => { if (!wrap.isConnected) return; if (x.status === 200 && x.data) conns = Array.isArray(x.data.connectors) ? x.data.connectors : []; else connErr = (x.data && x.data.error) || 'Your connectors could not be read.'; paint(); }).catch(() => { connErr = 'Your connectors could not be read.'; if (wrap.isConnected) paint(); });
     if (!sbxNot) sbxGet(sbxProj).then((d) => { if (!d || !d.cfg) return; sbx = d; sbxSee(sbxChat, sbxFrom(d)); sbxAuto = sbxAutoNow(); if (wrap.isConnected) paint(); }).catch(() => {});
@@ -12509,7 +12603,8 @@
     if (LOCAL_PAGE_CMDS.test(t)) {
       // (The cloud chat's own handling, with this chat's turn mode: the commands below never reach a Coder machine.)
       // (The Permission rules page, 2026-12-04: it opened the mode menu, which a chat no longer has, so nothing showed.)
-      if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); showRules(); return; }
+      // (Since 2026-12-17 the Permissions page, its Rules at the bottom, as in every other chat.)
+      if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); showSetTools(); return; }
       if (/^\/rename(?:\s|$)/i.test(t)) { boxEmpty(); renameCmd(t.replace(/^\/rename\s*/i, '')); return; }
       if (/^\/export(?:\s|$)/i.test(t)) { boxEmpty(); exportCmd(t.replace(/^\/export\s*/i, '')); return; }
       if (/^\/agents$/i.test(t)) { boxEmpty(); S.agentsView = true; draw(); return; }
@@ -15371,7 +15466,7 @@
   /** Tells the app where the web view goes (the empty area under the pane's bar), or that it is hidden. */
   // THE PANE STAYS WITH ITS CHAT (owner, 2026-12-17, on a Mac: "where ever i went the page went with me"): the app's web view is
   // drawn over the whole window, so the page tells it to hide whenever its chat's pane is not what you see: Settings, Pages,
-  // Schedule, Plugins or Memory open over the chat (PAGE.cur), a window or menu over the pane (an open dialog anywhere, or
+  // Schedule, Plugins, Memory or Permissions open over the chat (PAGE.cur), a window or menu over the pane (an open dialog anywhere, or
   // something else where the pane's page area is), the new-chat screen or another chat. Hidden, its page stays loaded; when the
   // pane shows again its place is sent again (S.deskPlaced is the last one sent).
   function deskBrowserCovered(pane, r) {
@@ -16022,6 +16117,7 @@
       if (document.querySelector('.cd-sure')) return;
       if (S.titleMenu) { S.titleMenu = false; e.preventDefault(); draw(); const b = S.root.querySelector('#cdTitleMore'); if (b) b.focus(); return; }
       if (S.rowMenu) { const id = S.rowMenu; S.rowMenu = ''; e.preventDefault(); drawSide(); const b = document.querySelector('[data-rowmenu="' + CSS.escape(id) + '"]'); if (b) b.focus(); return; }
+      if (S.sideMore) { S.sideMore = false; e.preventDefault(); drawSide(); const b = document.getElementById('cdSideMore'); if (b) b.focus(); return; }
       // (Gloopy's Browser panel: not while a key is being typed into its page, where Esc is the page's own.)
       if (GLOOPY && S.web && !['cdWebScreen', 'cdWebType', 'cdWebCmd'].includes((document.activeElement || {}).id || '')) { e.preventDefault(); webClose(); }
     });
@@ -16030,10 +16126,12 @@
       const t = e.target;
       if (!t || !t.closest) return;
       const title = S.titleMenu && !t.closest('.cd-title-wrap'), row = S.rowMenu && !t.closest('.gf-rowmenu') && !t.closest('[data-rowmenu]') ? S.rowMenu : '';
-      if (!title && !row) return;
+      const more = !!S.sideMore && !t.closest('.gf-more-wrap');
+      if (!title && !row && !more) return;
       setTimeout(() => {
         if (title && S.titleMenu) { S.titleMenu = false; draw(); }
         if (row && S.rowMenu === row) { S.rowMenu = ''; drawSide(); }
+        if (more && S.sideMore) { S.sideMore = false; drawSide(); }
       }, 0);
     }, true);
   }
@@ -17605,7 +17703,9 @@
       if (!S.connHook) {
         S.connHook = true;
         window.addEventListener('gf:connectors', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showConnectors(); });
-        if (!GLOOPY) window.addEventListener('gf:rules', () => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showSetTools(); });
+        if (!GLOOPY) window.addEventListener('gf:rules', (e) => { if (S.root && S.root.isConnected && S.root.getClientRects().length) showSetTools(e && typeof e.detail === 'string' ? e.detail : ''); });
+        // (A link to one row of the Permissions page, data-pm-go="<row id>": the page opens with that row's group open. 2026-12-17.)
+        if (!GLOOPY) document.addEventListener('click', (e) => { const a = e.target && e.target.closest && e.target.closest('[data-pm-go]'); if (!a || !S.root || !S.root.isConnected || !S.root.getClientRects().length || (PAGE.cur && PAGE.cur.page.contains(a))) return; e.preventDefault(); showSetTools(a.dataset.pmGo); });
         // Back from a connector's sign-in: the list opens with how it went.
         const back = new URLSearchParams(location.search).get('connector');
         if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.'); }

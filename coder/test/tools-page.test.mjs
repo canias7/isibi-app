@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, statSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { openAllFolds } from "./pm-open-all.mjs";
 import { SHOWN_TOOL_ROWS as TOOL_ROWS, SHOWN_TOOL_GROUPS as TOOL_CHOICE_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
 const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
 let chromium = null;
@@ -15,7 +16,6 @@ const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.CODER_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const GROUPS = ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Connectors", "Other"];
 
 async function open(browser, store, { width = 1200, height = 900, dark = false, touch = false, extra = {}, scale = 1 } = {}) {
   const projects = [{ id: "c1", title: "Fix the cart total", repo: "ana/shop", branch: "coder/c1", base: "main", at: Date.now() }];
@@ -55,18 +55,29 @@ async function open(browser, store, { width = 1200, height = 900, dark = false, 
 }
 const openTools = async (page) => {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "tools" })));
-  await page.waitForSelector(".cd-pm #cdPm-tools .cd-tl-row");
+  // (Since 2026-12-17 the page is sorted by subject and each group starts folded: perm-sidebar-1217. The tool rows are the
+  // groups of the server's rows, "g:<group>"; every group is opened here, as a person who opened them all sees it.)
+  await page.waitForSelector(".cd-pm .cd-pm-sec");
+  await openAllFolds(page);
+  await page.waitForSelector(".cd-pm " + T + " .cd-tl-row");
 };
+const T = '.cd-pm-fold[data-pm-fold^="g:"]';
 
-// (THE SETTINGS SCREEN, 2026-12-11: More is gone; Tools and Permission rules are its sections, opened from the gear. Memory is a sidebar item again since 2026-12-13.)
-test("tools page: More is closed at first (owner 2026-12-13); the gear opens settings, where Permissions and General (with Notifications) are", { skip: !chromium && "playwright not installed" }, async () => {
+// (THE SETTINGS SCREEN, 2026-12-11: the old More is gone; Tools and Permission rules were its sections, opened from the gear.
+// Memory is a sidebar item again since 2026-12-13. Since 2026-12-17 Permissions is in the sidebar's new More menu, closed at
+// first, and the gear's settings hold Profile and General.)
+test("tools page: More is closed at first and holds Permissions (owner 2026-12-17); the gear opens settings, where General (with Notifications) is", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await open(browser, { choices: {}, posts: [] });
-    for (const id of ["cdSideMore", "cdSideTools", "cdSideRules", "cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null, id);
+    for (const id of ["cdSideTools", "cdSideRules", "cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null, id);
+    assert.equal(await page.getAttribute("#cdSideMore", "aria-expanded"), "false");
+    assert.equal(await page.$(".gf-moremenu"), null);
+    await page.click("#cdSideMore");
+    await page.click('.gf-moremenu [data-side-more="permissions"]');
+    await page.waitForSelector('.cd-page[data-page="permissions"] .cd-tools .cd-pm-sec');
     await page.click("#gfGear");
-    await page.click('.cd-set-item[data-set="permissions"]');
-    await page.waitForSelector(".cd-set-page .cd-tools .cd-tl-row");
+    assert.equal(await page.$('.cd-set-item[data-set="permissions"]'), null);
     await page.click('.cd-set-item[data-set="settings"]');
     await page.waitForSelector(".cd-set-page .cd-settings");
     // (Notifications are a section of General since 2026-12-13: no menu item of their own.)
@@ -84,9 +95,8 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     const store = { choices: {}, posts: [] };
     const { page, errors, go } = await open(browser, store);
     await openTools(page);
-    const T = "#cdPm-tools";
     assert.equal(await page.getAttribute(".cd-pm", "aria-label"), "Permissions");
-    assert.deepEqual(await page.$$eval(T + " .cd-tl-sec", (x) => x.map((y) => y.textContent)), [...TOOL_CHOICE_GROUPS]);
+    assert.deepEqual(await page.$$eval(T + " > .cd-pm-fh b", (x) => x.map((y) => y.textContent)), [...TOOL_CHOICE_GROUPS]);
     const names = await page.$$eval(T + " .cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
     assert.equal(names.length, TOOL_ROWS.length);
     for (const n of ["Read", "WebFetch", "Browser", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
@@ -216,7 +226,7 @@ test("pages save on change, with no Done button; Tools shows a short Saved note 
     assert.deepEqual(store.posts, [{ id: row.id, value: "ask", list: "manual" }], "saved at once, no button");
     assert.match(await page.textContent(".cd-tl-saved"), new RegExp("Saved: " + row.name + ", Ask \\(Manual\\)"));
     await page.waitForFunction(() => document.querySelector(".cd-tl-saved").textContent === "", null, { timeout: 5000 });
-    await page.click(".cd-set-back");
+    await page.click(".cd-page-back");
     assert.equal(await page.$(".cd-tools"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

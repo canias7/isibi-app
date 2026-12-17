@@ -14,7 +14,7 @@
 // deps.splitAck), as the notify tool's acknowledgement works. Two questions: "list" (the chats and whether split view can open;
 // nothing changes on screen) before the permission card, so the card names the chat; then "open" once it is allowed.
 // Never in a cloud chat, from GitHub or in a helper: the tool is only offered to a local chat's main conversation.
-// Permissions: its own row on Settings, Permissions (coder-toolchoices.mjs "opensplitview"): Ask in Manual, Always allow in
+// Permissions: its own row on the Permissions page (coder-toolchoices.mjs "opensplitview"): Ask in Manual, Always allow in
 // Auto. A chat started from this one opens without the row's card unless this chat is in Plan (splitSkipsCard).
 
 export const SPLIT_TOOL_NAME = "open_in_split_view";

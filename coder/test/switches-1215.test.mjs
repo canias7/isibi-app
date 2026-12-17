@@ -8,6 +8,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, CMD_ROWS, FOLDER_ROWS, SPECIAL_ROWS, LISTS, changeToolChoice, rowChoices, rowDefault } from "../container/coder-toolchoices.mjs";
+import { openPermsPage } from "./pm-open-all.mjs";
 const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
 let pmChoices = {};
 
@@ -232,19 +233,19 @@ test("SW3 page: Permissions (Special permissions), the Sandbox page (Overrides, 
     const { p, errors } = await site(browser, 1280, 900);
     await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     // Permissions: Special permissions' Check every Always allow command (the page's only switch since 2026-12-15).
-    await p.click("#gfGear");
-    await p.click('.cd-set-item[data-set="permissions"]');
+    // (Permissions, in the sidebar under More since 2026-12-17.)
+    await openPermsPage(p);
     const guard = p.locator("#cdPmGuardAll");
     await guard.waitFor({ timeout: 15000 });
     allSwitches(await looks(p, ".cd-pm"), "Permissions");
     assert.equal(await guard.isChecked(), true);
-    await guard.evaluate((el) => el.closest(".cd-tl-card").scrollIntoView({ block: "center" }));
+    await guard.evaluate((el) => el.closest(".cd-pm-fold").scrollIntoView({ block: "center" }));
     await shot(p, "01-permissions-special.png");
     await guard.focus(); await p.keyboard.press("Space");
     await p.waitForFunction(() => !document.querySelector("#cdPmGuardAll").checked && !document.querySelector("#cdPmGuardAll").disabled);
     await shot(p, "01b-permissions-special-off.png");
     // Settings, General.
-    await p.click('.cd-set-item[data-set="settings"]');
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent("gf:route", { detail: "settings" })));
     await p.waitForSelector("#cdSetStop");
     allSwitches(await looks(p, ".cd-settings"), "Settings, General");
     await p.locator("#cdSetStop").evaluate((el) => el.scrollIntoView({ block: "center" }));

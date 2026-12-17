@@ -10,8 +10,9 @@ test("LK1 /permissions opens the Permission rules page (the mode menu it opened 
   assert.match(ui, /\(GLOOPY \? '<div class="cd-modes-sep"><\/div><button type="button" class="cd-mode-rules" data-rules-open>Permission rules…<\/button>' : ''\)/);
   // (Since 2026-12-11 the rules are under the settings screen's Permissions (Tools, then Rules, 2026-12-13), not a gear menu.)
   assert.doesNotMatch(html + app, /gfRules/);
-  assert.match(ui, /\['permissions', 'Permissions', 'permissions'\]/);
-  assert.match(ui, /if \(!GLOOPY\) window\.addEventListener\('gf:rules', [^\n]*showSetTools\(\)/);
+  // (Since 2026-12-17 the Permissions page is in the sidebar's More menu, not Settings: perm-sidebar-1217.)
+  assert.match(ui, /const SIDE_MORE = \[\['permissions', 'Permissions', 'shield', \(\) => showSetTools\(\)\]\];/);
+  assert.match(ui, /if \(!GLOOPY\) window\.addEventListener\('gf:rules', [^\n]*showSetTools\(/);
 });
 
 test("LK2 the quiet look is Coder's only (#gfApp): the mode menu's Mode title, plain words under the message box, one sidebar on wide screens", () => {
