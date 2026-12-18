@@ -4,10 +4,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { voiceSessionRoute, voiceTtsRoute, voiceSampleRoute, VOICE_SECRET_SECONDS, VOICE_SESSIONS_DAY, VOICE_TTS_DAY_CHARS, VOICE_IDS, sampleKey, voiceLiveDayKey, VOICE_LIVE_URL } from "../src/coder-voice-live.mjs";
+import { voiceSessionRoute, voiceTtsRoute, voiceSampleRoute, VOICE_SECRET_SECONDS, VOICE_SESSIONS_DAY, VOICE_TTS_DAY_CHARS, VOICE_IDS, sampleKey, voiceLiveDayKey, VOICE_LIVE_URL, VOICE_CONNECTION_SECONDS, VOICE_MINUTES_DAY } from "../src/coder-voice-live.mjs";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const mem = () => { const m = new Map(); return { m, async get(k) { if (!m.has(k)) return null; const v = m.get(k); return { json: async () => JSON.parse(v), arrayBuffer: async () => (v instanceof Uint8Array ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : new TextEncoder().encode(v).buffer) }; }, async put(k, v) { m.set(k, v instanceof Uint8Array ? v : String(v)); } }; };
+const mem = () => { const m = new Map(); return { m, async get(k) { if (!m.has(k)) return null; const v = m.get(k); return { text: async () => String(v), json: async () => JSON.parse(v), arrayBuffer: async () => (v instanceof Uint8Array ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : new TextEncoder().encode(v).buffer) }; }, async put(k, v) { m.set(k, v instanceof Uint8Array ? v : String(v)); } }; };
 const KEY = "test-key-not-real";
 const fakeXai = (answer) => { const calls = []; const f = async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); const a = typeof answer === "function" ? answer(url) : answer; return new Response(JSON.stringify(a.body), { status: a.status || 200 }); }; f.calls = calls; return f; };
 const post = (body) => new Request("https://gofarther.dev/api/coder/voice/x", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -18,7 +18,7 @@ test("VL1 a client secret for one connection: xAI asked with the key, only the s
   const r = await voiceSessionRoute(post({ model: "grok-voice-3.0" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
   assert.equal(r.status, 200);
   const j = await r.json();
-  assert.deepEqual(j, { token: "eph-123", expiresAt: 1_900_000_000, url: VOICE_LIVE_URL + "?model=grok-voice-3.0", model: "grok-voice-3.0" });
+  assert.deepEqual(j, { token: "eph-123", expiresAt: 1_900_000_000, url: VOICE_LIVE_URL + "?model=grok-voice-3.0", model: "grok-voice-3.0", maxSeconds: VOICE_CONNECTION_SECONDS });
   assert.equal(x.calls[0].url, "https://api.x.ai/v1/realtime/client_secrets");
   assert.equal(x.calls[0].init.headers.authorization, "Bearer " + KEY);
   assert.deepEqual(x.calls[0].body, { expires_after: { seconds: VOICE_SECRET_SECONDS }, session: { model: "grok-voice-3.0" } });

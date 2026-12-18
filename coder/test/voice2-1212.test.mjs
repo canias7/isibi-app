@@ -96,7 +96,7 @@ async function site(browser, opts = {}) {
 }
 
 
-const mem = () => { const m = new Map(); return { m, async get(k) { return m.has(k) ? { json: async () => JSON.parse(m.get(k)) } : null; }, async put(k, v) { m.set(k, String(v)); } }; };
+const mem = () => { const m = new Map(); return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k), json: async () => JSON.parse(m.get(k)) } : null; }, async put(k, v) { m.set(k, String(v)); } }; };
 const ai = () => { const calls = []; return { calls, async run(model, input) { calls.push(input); return { text: "hi there" }; } }; };
 const post = (q) => { const url = new URL("https://gofarther.dev/api/coder/transcribe?" + q); return { url, request: new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(4000).fill(7) }) }; };
 
