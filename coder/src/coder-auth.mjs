@@ -20,8 +20,9 @@
 //
 // Both are signed with a key made from CODER_TOKEN_KEY. Without that key no
 // ticket or proof can be made or accepted, so nobody can sign in (fail closed).
-// Two counts kept in the bucket close the rest (below): codes sent (5 per email
-// per 15 minutes) and code checks (5 per email per 15 minutes).
+// Counts kept in the bucket close the rest (below): codes sent (5 per email
+// per 15 minutes, 20 per internet address an hour, 100 in all an hour) and code
+// checks (5 per email per 15 minutes).
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -153,6 +154,27 @@ export async function sendCountKeyOf(env, email) {
 /** One code sent to this email (SEND_TRIES per SEND_WINDOW_MS): takeOne's answer. */
 export async function takeSendTry(env, email, now = Date.now()) {
   return takeOne(env, await sendCountKeyOf(env, email), SEND_TRIES, SEND_WINDOW_MS, now);
+}
+// CODES ASKED FOR FROM ONE PLACE, AND IN ALL (2026-12-18): besides each email's count, each internet address (Cloudflare's
+// cf-connecting-ip) may ask for IP_SEND_TRIES codes an hour, whatever the emails, and the whole sign-in sends at most
+// ALL_SEND_TRIES codes an hour. Counted the same way (takeOne), before Supabase is asked; the address itself is not in the
+// record's name.
+export const IP_SEND_TRIES = 20;
+export const IP_SEND_WINDOW_MS = 60 * 60 * 1000;
+export const ALL_SEND_TRIES = 100;
+export const ALL_SEND_WINDOW_MS = 60 * 60 * 1000;
+/** Where one internet address's count of codes asked for is kept. */
+export async function ipCountKeyOf(env, ip) {
+  const key = await proofKey(env);
+  return key && ip ? "coder/signin-ips/" + (await mac(key, "ip:" + ip)) + ".json" : "";
+}
+/** One code asked for from this address (IP_SEND_TRIES per IP_SEND_WINDOW_MS): takeOne's answer. */
+export async function takeIpTry(env, ip, now = Date.now()) {
+  return takeOne(env, await ipCountKeyOf(env, ip), IP_SEND_TRIES, IP_SEND_WINDOW_MS, now);
+}
+/** One code sent by the whole sign-in (ALL_SEND_TRIES per ALL_SEND_WINDOW_MS): takeOne's answer. */
+export async function takeAllTry(env, now = Date.now()) {
+  return takeOne(env, (await proofKey(env)) ? "coder/signin-all/sends.json" : "", ALL_SEND_TRIES, ALL_SEND_WINDOW_MS, now);
 }
 /** A right code: the count starts again. */
 export async function clearCodeCount(env, email) {
