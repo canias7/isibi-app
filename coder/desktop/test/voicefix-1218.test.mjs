@@ -106,3 +106,15 @@ test("VF-9 a plan waiting for approval is reported with the plan itself; a step 
 test("VF-10 the voice says it can't change its own voice or speed (live test 2026-12-18: it promised to talk slower and didn't)", () => {
   assert.match(read("voice-logic.js"), /You can't change your own voice, speed or volume: the person sets them with the controls under the wave\. If asked, say so in a sentence; never promise to talk slower, faster or in another voice\./);
 });
+
+test("VF-sent a request handed to the chat comes back as only sent, never done (owner's Mac: 'There it is' a second after sending)", async () => {
+  const T = require("../voice-tools.js");
+  const L = require("../voice-logic.js");
+  const tools = T.makeVoiceTools({ page: async () => ({ ok: true }), looks: {}, target: () => "chat-1" });
+  const r = JSON.parse(await tools.run("send_to_chat", { text: "Type hello in TextEdit." }));
+  assert.equal(r.ok, true); assert.equal(r.done, false); assert.equal(r.sent, true);
+  assert.match(r.note, /nothing of it is done yet/); assert.match(r.note, /Never say it is done, typed, added/);
+  const bad = T.makeVoiceTools({ page: async () => ({ error: "nope" }), looks: {}, target: () => "chat-1" });
+  assert.equal(JSON.parse(await bad.run("send_to_chat", { text: "x" })).done, undefined, "an error stays an error");
+  assert.match(L.INSTRUCTIONS || JSON.stringify(L), /Handing it over is not doing it/);
+});

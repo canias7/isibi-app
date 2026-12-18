@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: The voice said "done" before the chat had done it (release notes 0.1.77)
+
+Your test on your Mac (0.1.76): you asked the voice to open TextEdit and type lines. It handed every step to the chat, and the
+end result was right. But a second after handing over the second line it said "There it is. Two lines down now", and "Done,
+third line added", before the chat had typed anything. Now a request handed to the chat comes back to the voice as "only sent,
+nothing done yet", and its instructions say handing over is not doing it: it says "sent" and tells you it's done only when the
+chat reports back. Test VF-sent.
+Also seen: the voice used the chat for every step and never typed itself, so the typing fix of 0.1.76 wasn't used. That is how
+it is built (the chat first, its own screen control last).
+
 ## 2026-12-18: Computer control by voice on your Mac: four fixes (release notes 0.1.76)
 
 From your own try on your Mac (voice + TextEdit). What went wrong, in plain words:

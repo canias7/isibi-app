@@ -288,7 +288,10 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
             args = { ...args, chat: cur };
           }
           if (name === "read_chat2" && !args.chat) { if (!cur) return JSON.stringify({ error: "You are talking in New chat. Name a chat to read." }); args.chat = cur; }
-          const r = await page(OPS[name], args);
+          let r = await page(OPS[name], args);
+          // (NOT DONE YET, 2026-12-18, the owner's Mac: a second after send_to_chat the voice said "There it is. Two lines down
+          //  now", before Coder had typed anything. A request handed on is only sent: the result says so.)
+          if ((name === "send_to_chat" || name === "start_chat") && r && typeof r === "object" && !r.error) r = { ...r, sent: true, done: false, note: SENT_NOTE };
           return JSON.stringify(r == null ? { error: "Go Farther's window didn't answer. Open the app and try again." } : r).slice(0, 12000);
         }
       } catch (e) { return JSON.stringify({ error: String((e && e.message) || e).slice(0, 300) }); }
@@ -297,4 +300,6 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
   };
 }
 
-module.exports = { TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, globRe, denyRules, SECRET };
+const SENT_NOTE = "Only sent: nothing of it is done yet. Say only that you passed it on, like \"Sent, I'll tell you when it's in.\" Never say it is done, typed, added, there or ready until Coder's report on it comes back to you.";
+
+module.exports = { SENT_NOTE, TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, LOCAL_TOOLS, MEMORY_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, makeLooks, makeMemoryTools, memoryText, makeVoiceTools, globRe, denyRules, SECRET };
