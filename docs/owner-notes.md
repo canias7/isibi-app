@@ -9,6 +9,36 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Computer control tested at its limits on GitHub's real Mac and Windows; 8 bugs fixed (on a branch, needs a desktop build)
+
+- **What was tested:** a new "limits" run of the Mac and Windows test buttons (pick suite "limits" or "both";
+  `coder/desktop/test/computer-limits-live.mjs`). It drives the app's own code the way the app does, safety rules included:
+  the real overlay (border and tag), the real watcher of your mouse and Esc, a chat's own path for the "Coder wants to use X.
+  Allow?" answers and Plan mode, and a test app with a text box, a field that refuses paste, Send / Delete buttons, a scroll
+  box, a drag pad and 400 buttons. About 170 checks on each system: every action at its edges (off-screen points, 2,500
+  characters, emoji, Arabic, Japanese, Hindi, quotes and backslashes, bad key names, 50-line scrolls, drags across a window's
+  edge), None / Limited / Full, Allow once / Always in this chat / Deny, the 3-second pause and its Stop clicked with the real
+  mouse, one chat at a time, Esc twice, moving the mouse, Coder's own window, blocked apps, Plan mode. Screenshots of the
+  border, the tag, the pause, the drawing and the Allow card are kept with each run.
+- **Fixed (found by the run):**
+  1. Windows: emoji and other alphabets arrived garbled ("こんにちは" became "πüôπéô…"), and the read-back didn't notice.
+  2. Windows: everything Coder saw of the screen was grey (its own overlay was being covered as "Go Farther's window").
+  3. Off-screen points were clicked at the screen's edge instead of being refused.
+  4. A drag's drop point wasn't checked: it could drop onto Go Farther itself, and an unlisted app didn't ask.
+  5. Coder pressing Escape twice in an app stopped computer control itself.
+  6. Mac: the glowing border's bottom edge was off the screen (the window was pushed below the menu bar).
+  7. Mac: a 50-line scroll went no further than a 5-line one.
+  8. Windows: apps built like a web page (Slack, Teams, VS Code) showed no buttons the first time.
+  Smaller: "clear" could leave the last letter on a Mac; a blocked window is named as listed ("Credential Manager", not
+  "Windows Explorer"); no app in front on a Mac gave "Invalid index".
+- **Not fixed, for you to decide:** on a Mac the buttons list can't see inside Chrome / Electron apps (Slack, VS Code), and a
+  field there that refuses paste isn't noticed (System Events can't read them; it needs a different way to read the screen).
+  Look issues, design unchanged: on a Mac the tag sits over the middle of the menu bar; clicking the tag's Stop or Resume on a
+  Mac brings Go Farther to the front, so Coder's next typing is refused until it clicks back into its app; an arrow at the
+  very corner is partly off the screen; on Windows' blue wallpaper the blue border is hard to see.
+- **Release notes:** `coder/desktop/release-notes/0.1.70.md`. The fixes are in the desktop app and its helpers, so they reach
+  people with the next desktop build.
+
 ## 2026-12-18: Voice mode checks in once, gives progress updates, and says developer words right (on a branch, needs a desktop build)
 
 - **Checks in once (your decision: Grok's built-in feature):** when the voice is done and you say nothing for about 10

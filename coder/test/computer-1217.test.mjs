@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { join, extname } from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import * as CC from "../container/coder-computer.mjs";
 import { DEFERRED_TOOLS, SEARCH_HINTS } from "../container/coder-toolsearch.mjs";
 import { CODER_TOOLS } from "../container/coder-agent.mjs";
@@ -143,7 +144,7 @@ test("CC5 the account keeps the setting: None by default, the starting blocked a
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const skip = { skip: !chromium && "playwright not installed", timeout: 120000 };
-const PUB = new URL("../public/", import.meta.url).pathname;
+const PUB = fileURLToPath(new URL("../public/", import.meta.url)); // (a path on Windows too: its screenshots are taken there, 2026-12-18)
 const SHOTS = process.env.COMPUTER_SHOTS || "";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
