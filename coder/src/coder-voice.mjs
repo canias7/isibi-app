@@ -11,6 +11,9 @@ export const VOICE_MAX_SECONDS = 600;
 export const VOICE_MAX_BYTES = 4_000_000;
 /** Each account's daily allowance, in seconds of audio (60 minutes: about $0.03 a day at most). */
 export const VOICE_DAY_SECONDS = 3600;
+/** NO DICTATION LIMIT A DAY FOR NOW (owner, 2026-12-18: "no limit per day rn"): still counted; the Worker variable
+ * CODER_VOICE_LIMITS = "on" brings the VOICE_DAY_SECONDS cap back, as for voice mode (coder-voice-live.mjs). */
+const dayCapOn = (env) => String((env && env.CODER_VOICE_LIMITS) || "").toLowerCase() === "on";
 /**
  * THE SECONDS COUNTED ARE AT LEAST WHAT THE BYTES HOLD (2026-12-18): the page says how long its recording is (?s=), and the
  * count used to take that alone. Now it is at least the recording's size at the page's own recording rate (32 kbit/s, 4,000
@@ -75,15 +78,15 @@ export async function transcribeRoute(request, env, bucket, uid, url, now = Date
       const recs = cur.recs && typeof cur.recs === "object" ? cur.recs : {};
       const before = rid ? Number(recs[rid]) || 0 : 0;
       const add = Math.max(0, counted - before);
-      over = used + add > VOICE_DAY_SECONDS;
+      over = dayCapOn(env) && used + add > VOICE_DAY_SECONDS;
       if (over) return undefined;
       const rec = {};
       if (rid) { for (const k of Object.keys(recs).filter((k) => k !== rid).slice(-49)) rec[k] = recs[k]; rec[rid] = Math.max(before, counted); }
       return rid || Object.keys(recs).length ? { seconds: used + add, recs: rid ? rec : recs } : { seconds: used + add };
     });
   } catch (e) {
-    if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503);
-    throw e;
+    if (e instanceof StoreError) { if (dayCapOn(env)) return json({ error: STORE_TROUBLE, retry: true }, 503); }
+    else throw e;
   }
   if (over) return json({ error: "Voice dictation has reached today's limit (" + Math.round(VOICE_DAY_SECONDS / 60) + " minutes). It starts again tomorrow (UTC).", limit: true }, 429);
   let out;

@@ -101,7 +101,7 @@ const ai = () => { const calls = []; return { calls, async run(model, input) { c
 const post = (q) => { const url = new URL("https://gofarther.dev/api/coder/transcribe?" + q); return { url, request: new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(4000).fill(7) }) }; };
 
 test("VB1 the server counts each second of one recording once, across its live updates and the final call", async () => {
-  const bucket = mem(), env = { AI: ai() }, now = Date.UTC(2026, 11, 12, 9), key = voiceDayKey("u1", now);
+  const bucket = mem(), env = { AI: ai(), CODER_VOICE_LIMITS: "on" }, now = Date.UTC(2026, 11, 12, 9), key = voiceDayKey("u1", now);
   for (const [q, want] of [["s=2&r=abcdefgh12&interim=1", 2], ["s=4&r=abcdefgh12&interim=1", 4], ["s=6&r=abcdefgh12&interim=1", 6], ["s=7&r=abcdefgh12", 7]]) {
     const x = post(q + "&lang=en"); const r = await transcribeRoute(x.request, env, bucket, "u1", x.url, now);
     assert.equal(r.status, 200); assert.equal(JSON.parse(bucket.m.get(key)).seconds, want, q);
@@ -214,4 +214,12 @@ test("VB4 in Chromium with live words on: the words so far show in grey while re
     assert.equal(ids.size, 1); assert.ok(t.some((u) => /interim=1/.test(u))); assert.doesNotMatch(t[t.length - 1], /interim/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+test("VB9 no dictation limit a day for now (owner, 2026-12-18): past the old cap a recording is still transcribed, and counted", async () => {
+  const bucket = mem(), env = { AI: ai() }, now = Date.UTC(2026, 11, 18, 9), key = voiceDayKey("u9", now);
+  await bucket.put(key, JSON.stringify({ seconds: VOICE_DAY_SECONDS }));
+  const url = new URL("https://gofarther.dev/api/coder/transcribe?s=5&lang=en");
+  const r = await transcribeRoute(new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(20_000).fill(1) }), env, bucket, "u9", url, now);
+  assert.equal(r.status, 200);
+  assert.ok(JSON.parse(await (await bucket.get(key)).text()).seconds > VOICE_DAY_SECONDS, "still counted");
 });

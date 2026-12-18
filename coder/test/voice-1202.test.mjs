@@ -32,7 +32,7 @@ test("V1 a recording goes to Whisper (large-v3-turbo) through the AI binding and
 });
 
 test("V2 the caps: size, length, the daily allowance (before any call), a type that is not audio, and an unsupported language falls back to English", async () => {
-  const bucket = mem(), env = { AI: ai() };
+  const bucket = mem(), env = { AI: ai(), CODER_VOICE_LIMITS: "on" };
   let x = req(audio(VOICE_MAX_BYTES + 10)); assert.equal((await transcribeRoute(x.request, env, bucket, "u2", x.url)).status, 413);
   x = req(audio(), { s: 700 }); assert.equal((await transcribeRoute(x.request, env, bucket, "u2", x.url)).status, 413);
   x = req(audio(), { s: 0 }); assert.equal((await transcribeRoute(x.request, env, bucket, "u2", x.url)).status, 400);

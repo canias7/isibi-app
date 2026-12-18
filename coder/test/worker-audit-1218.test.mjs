@@ -92,7 +92,7 @@ test("WA3 storage trouble: no voice connection, spoken line, sample or dictation
     assert.equal(x.calls.length, 0, "no paid call: " + which);
     const ai = { calls: 0, async run() { this.calls++; return { text: "hi" }; } };
     const url = new URL("https://gofarther.dev/api/coder/transcribe?s=3&lang=en");
-    const r = await transcribeRoute(new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(4000).fill(1) }), { AI: ai }, b, "u1", url, NOW);
+    const r = await transcribeRoute(new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(4000).fill(1) }), { AI: ai, CODER_VOICE_LIMITS: "on" }, b, "u1", url, NOW);
     assert.equal(r.status, 503, which); assert.equal(ai.calls, 0);
   }
 });
@@ -103,12 +103,12 @@ test("WA4 dictation: the seconds counted are at least what the recording's bytes
   assert.equal(countedSeconds(1, 400_000), 100);
   const b = r2(), ai = { async run() { return { text: "hi" }; } };
   const url = new URL("https://gofarther.dev/api/coder/transcribe?s=1&lang=en");
-  const r = await transcribeRoute(new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(400_000).fill(1) }), { AI: ai }, b, "u1", url, NOW);
+  const r = await transcribeRoute(new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(400_000).fill(1) }), { AI: ai, CODER_VOICE_LIMITS: "on" }, b, "u1", url, NOW);
   assert.equal(r.status, 200);
   assert.equal(b.read(voiceDayKey("u1", NOW)).seconds, 100, "the bytes, not the 1 second claimed");
   // (Near the cap, the bytes decide: refused.)
   await b.put(voiceDayKey("u2", NOW), JSON.stringify({ seconds: VOICE_DAY_SECONDS - 50 }));
-  const r2b = await transcribeRoute(new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(400_000).fill(1) }), { AI: ai }, b, "u2", url, NOW);
+  const r2b = await transcribeRoute(new Request(url, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(400_000).fill(1) }), { AI: ai, CODER_VOICE_LIMITS: "on" }, b, "u2", url, NOW);
   assert.equal(r2b.status, 429);
 });
 
