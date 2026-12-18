@@ -228,7 +228,8 @@ test("VC-ov the overlay: the pill and menu, ⌘ keys switch, a switch sends inst
     // Another chat needs the person: the line above the bubble, said once, exactly, with force_message and no response.create.
     const n1 = await p.evaluate(() => window.__log.sent.length);
     await p.evaluate(() => { window.__alert({ chat: "c2", title: "Login bug fix", key: 2 }); window.__alert({ chat: "c2", title: "Login bug fix", key: 2 }); });
-    const said = (await p.evaluate(() => window.__log.sent)).slice(n1);
+    // (Besides it, only xAI's idle timer turned off: that line is the quiet stretch's one prompt, voiceidle-1218.)
+    const said = (await p.evaluate(() => window.__log.sent)).slice(n1).filter((m) => !(m.type === "session.update" && m.session.turn_detection));
     assert.deepEqual(said, [{ type: "conversation.item.create", item: { type: "force_message", role: "assistant", interruptible: true, content: [{ type: "output_text", text: "Login bug fix needs you." }] } }]);
     assert.match(await p.innerText("#al"), /Login bug fix needs you\s*Switch ⌘2/);
     await p.click("#al .go");
@@ -276,7 +277,7 @@ test("VC-11 Coder's report goes to the voice as marked material to retell (respo
   // The overlay sends it as the response's instructions (no conversation item in the voice's name); the app adds the
   // chat's question and whole answer for it; finished and failed chats are no longer read out by text to speech.
   const ov = read("voice-overlay.js"), main = read("main.js");
-  assert.match(ov, /W\.send\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\)/);
+  assert.match(ov, /W\.ask\(\{ type: "response\.create", response: \{ instructions: L\.retell\(r\) \} \}\)/);
   assert.match(ov, /response: \{ instructions: L\.retell\(news\[news\.length - 1\]\) \}/);
   assert.doesNotMatch(ov, /app\.tts\(r\.text\)/);
   assert.match(main, /voicePage\.ask\("read", \{ chat: line\.chat, whole: true, wait: true, \.\.\.\(voiceText \? \{ voiceText \} : \{\}\) \}\)/);

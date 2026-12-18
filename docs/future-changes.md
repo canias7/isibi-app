@@ -102,6 +102,19 @@ under "Built".
      code, paths, lists or formatting unless asked; "read it exactly" reads it word for word. Coder's answers reach the
      voice as a marked report to retell, never as its own words.
 - The "Transcript" pill stays (owner, 2026-12-17: "keep the transcript"), and it is the only place the talk is shown.
+- **Added 2026-12-18 (branch `helper-voiceidle-1218`, not merged or deployed):**
+  - The one check-in, with Grok's built-in idle timer (owner's decision): about 10 s of quiet after the voice is done, it
+    checks in once in its own words; 7 s more of quiet and the paid line closes (the bubble stays). Only one per quiet stretch;
+    none while Coder works on what the voice sent it, while muted, or after a "needs you" line. "Always connected" unchanged.
+  - Spoken progress (owner-approved): one short line before handing work over; then, if Coder is still working, a short
+    update of what it is doing every 30 s (the first at 30 s), at most 4; never over the person; "stop updating me" stops them.
+  - Saying developer words right (owner-approved): codes and versions character by character, code summed up, not read out;
+    a pronunciation table sent as xAI's `replace`.
+  - **To check live:** that xAI sends `input_audio_buffer.timeout_triggered` (its API reference names it) and how long after
+    the answer it fires (if it counts from when xAI finished sending, not from when the sound finished playing, a long answer
+    could be followed by the check-in too soon; then raise `IDLE_MS` or turn the timer on at the end of playback); that
+    `idle_timeout_ms: null` really turns it off; that `replace` keys with a dot (".md") match inside a file name like
+    "notes.md"; and how the progress lines sound.
 
 **The plan as written before the owner's decisions above** (kept from main; where it differs, the decisions win:
 one chat at a time, the picked chat's own settings, approvals spoken, not shown):

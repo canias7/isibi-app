@@ -14404,7 +14404,10 @@
     const st = vmState(id);
     const steps = evs.slice(-40).filter((x) => x && x.type && !['text', 'user', 'note', 'done'].includes(x.type)).slice(-6).map((x) => x.type + (x.command ? ': ' + String(x.command).slice(0, 60) : x.path ? ': ' + String(x.path).split(/[\\/]/).pop() : ''));
     const ans = t.answer;
-    return { chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true } : {}), recentSteps: steps, ...(st.card ? { waitingOn: st.card } : {}) };
+    // (SPOKEN PROGRESS, 2026-12-18: the latest step, for the voice's short "still on it" line, voice-logic.js stepWords.)
+    const ls = [...evs].reverse().find((x) => x && x.type === 'bash' && !x.agent);
+    const lastStep = ls ? { tool: String(ls.tool || ''), verb: String(ls.verb || ''), label: String(ls.command || ls.path || '').slice(0, 200) } : null;
+    return { chat: id, title: st.title, status: st.status, ...(opt.voiceText ? { found: t.found } : {}), asked: t.asked.slice(0, 300), answer: whole ? ans.slice(0, 8000) : ans.slice(0, 400) + (ans.length > 400 ? '…' : ''), ...(t.stopped ? { stopped: true } : {}), recentSteps: steps, ...(lastStep ? { lastStep } : {}), ...(st.card ? { waitingOn: st.card } : {}) };
   }
   async function vmAnswer(id, choice, wantPlan, comment, pid) {
     const { evs, running, open } = vmEvents(id);

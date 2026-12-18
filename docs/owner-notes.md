@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Voice mode checks in once, gives progress updates, and says developer words right (on a branch, needs a desktop build)
+
+- **Checks in once (your decision: Grok's built-in feature):** when the voice is done and you say nothing for about 10
+  seconds, it checks in once in its own words ("Anything else?", "Still there?", varied). Stay quiet about 7 seconds more and
+  the paid line closes quietly; the bubble stays open and talking reconnects. Only one check-in each quiet stretch: the app
+  turns Grok's timer off after the first and back on when you next talk. No check-in while Coder is working on something you
+  asked by voice, while muted, or right after a "needs you" line. "Always connected" works as before.
+- **Progress updates (you approved):** when the voice hands work to Coder it says one short line first ("On it"). If Coder is
+  still working after 30 seconds, the voice says what it is doing right now in plain words ("Still on it, it's editing the
+  login file", "It's running the tests now"), then about every 30 seconds, at most four times, then quiet until it finishes.
+  It never talks over you or itself (that update is skipped). They stop when Coder finishes (then the usual retell), when you
+  mute, switch chats or say "stop updating me". The app builds these lines itself from Coder's latest step and has Grok say
+  them word for word, so no extra AI answer is paid for.
+- **Says developer words right (you approved):** codes, versions and error codes clearly ("P R four-two-one", "error
+  five-oh-three"), ordinary numbers natural, and code is summed up instead of read out. A small pronunciation table goes to
+  Grok's built-in `replace` (npm "N P M", JSON "jay-son", SQL "sequel", README "read me" and so on); the Transcript keeps the
+  normal spelling.
+- **To check live:** that Grok sends its idle event (`input_audio_buffer.timeout_triggered`, as its reference says) and when
+  it fires after a long answer; that turning the timer off works; how the updates and the pronunciations sound. If the event
+  name differs, the app also catches a check-in from Grok's answer itself.
+- **Tests:** `coder/desktop/test/voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs` (a fake
+  line and a fake clock, no AI call, no paid run).
+
 ## 2026-12-18: Voice mode knows when you cut it off (on a branch, needs a desktop build)
 
 - **What was wrong:** when you started talking over the voice, its sound stopped, but Grok was never told. It thought you
