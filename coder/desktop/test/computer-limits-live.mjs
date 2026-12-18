@@ -68,9 +68,11 @@ app.whenReady().then(() => {
     if (o.ev === "rects") { const r = {}; for (const k in o.rects) { const x = o.rects[k]; r[k] = { x: cb.x + x.x, y: cb.y + x.y, width: x.width, height: x.height }; } out({ ev: "rects", rects: r, content: cb }); return; }
     out(o);
   });
+  // (Commands come over a local socket from the test: an Electron app's stdin is not read on Windows.)
   let buf = "";
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(l); } catch { continue; }
+  const sock = require("net").connect(Number(process.env.FIX_PORT), "127.0.0.1");
+  sock.setEncoding("utf8");
+  sock.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(l); } catch { continue; }
     if (m.cmd === "front") { win.show(); win.focus(); try { app.focus({ steal: true }); } catch {} out({ ev: "fronted" }); }
     else if (m.cmd === "quit") app.exit(0);
     else win.webContents.send("cmd", m); } });
@@ -155,7 +157,7 @@ function runInElectron() {
   app.disableHardwareAcceleration();
   app.on("window-all-closed", () => { /* keep running */ });
   app.whenReady().then(async () => {
-    let fix = null, native = null;
+    let fix = null, native = null, fcmdQuit = () => {};
     const timer = setTimeout(() => { check("finished within 15 minutes", false); save(); app.exit(1); }, 900_000);
     try {
       const d = screen.getPrimaryDisplay();
@@ -318,18 +320,25 @@ function runInElectron() {
       writeFileSync(join(fixDir, "main.js"), FIX_MAIN);
       writeFileSync(join(fixDir, "index.html"), FIX_HTML);
       const evs = [];
-      const fenv = { ...process.env, FIX_BOUNDS: JSON.stringify(fixAt) };
+      let fsock = null;
+      const net = require("node:net");
+      const srv = net.createServer((c) => { fsock = c; });
+      await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+      const fenv = { ...process.env, FIX_BOUNDS: JSON.stringify(fixAt), FIX_PORT: String(srv.address().port) };
       delete fenv.ELECTRON_RUN_AS_NODE;
       fix = spawn(process.execPath, [fixDir], { env: fenv, stdio: ["pipe", "pipe", "pipe"], windowsHide: false });
       let fbuf = "";
       fix.stdout.setEncoding("utf8");
       fix.stdout.on("data", (x) => { fbuf += x; let i; while ((i = fbuf.indexOf("\n")) >= 0) { const l = fbuf.slice(0, i); fbuf = fbuf.slice(i + 1); try { evs.push({ ...JSON.parse(l), at: Date.now() }); } catch { /* chatter */ } } });
       fix.stderr.on("data", () => { /* Chromium's chatter */ });
-      const fcmd = (o) => fix.stdin.write(JSON.stringify(o) + "\n");
+      const fcmd = (o) => { if (fsock) fsock.write(JSON.stringify(o) + "\n"); else log("fixture not connected for", o); };
+      fcmdQuit = () => fcmd({ cmd: "quit" });
       const mark = () => evs.length;
       async function waitEv(pred, ms = 3000, from = 0) { const t = Date.now(); while (Date.now() - t < ms) { const e = evs.slice(from).find(pred); if (e) return e; await sleep(50); } return null; }
       const since = (from, pred = () => true) => evs.slice(from).filter(pred);
       const ready = await waitEv((e) => e.ev === "ready", 20000);
+      for (let i = 0; i < 40 && !fsock; i++) await sleep(100);
+      check("the fixture app is connected to the test", !!fsock, "");
       if (!check("the fixture app started", !!ready, JSON.stringify(ready))) throw new Error("no fixture");
       await sleep(800);
       let m0 = mark(); fcmd({ cmd: "rects" });
@@ -944,7 +953,7 @@ function runInElectron() {
       check("ran to the end", false, String((e && e.stack) || e));
     } finally {
       clearTimeout(timer);
-      try { if (fix) { fix.stdin.write(JSON.stringify({ cmd: "quit" }) + "\n"); setTimeout(() => { try { fix.kill(); } catch { /* gone */ } }, 1500); } } catch { /* gone */ }
+      try { if (fix) { try { fcmdQuit(); } catch { /* gone */ } setTimeout(() => { try { fix.kill(); } catch { /* gone */ } }, 1500); } } catch { /* gone */ }
       try { if (native) native.stop && native.stop(); } catch { /* gone */ }
       save();
       setTimeout(() => app.exit(checks.every((c) => c.ok) ? 0 : 1), 1800);
