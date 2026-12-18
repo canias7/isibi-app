@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Voice mode knows when you cut it off (on a branch, needs a desktop build)
+
+- **What was wrong:** when you started talking over the voice, its sound stopped, but Grok was never told. It thought you
+  had heard its whole answer, so it could carry on as if you knew things it never got to say.
+- **Now:** the moment you talk over it, the voice stops and the app tells Grok exactly how much of the answer you heard
+  (measured from what was really played through the speakers, not what had arrived). If Grok was still making the answer,
+  the app tells it to stop first. Any sound of that answer arriving late is thrown away. This is how OpenAI's and Google's
+  voice modes handle it, and xAI's line uses the same messages.
+- **The Transcript:** the voice's line is cut to about the part you heard, ending in "…", so it matches what was said.
+- **Not changed:** the "<chat> needs you." lines are never cut on Grok's side; they still go quiet when you talk, as before.
+  If nothing was playing, nothing extra is sent.
+- **To check live:** that xAI accepts the cut message (`conversation.item.truncate`) and sends each answer's id with its
+  sound. If it doesn't, nothing breaks: the voice just stops like before.
+- **Tests:** `coder/desktop/test/voicecut-1218.test.mjs` (a fake line, no AI call, no paid run).
+
 ## 2026-12-18: Computer control tested on a real Mac (GitHub's Mac machines; on a branch, nothing deployed)
 
 - **What:** a new test button, "Test on Mac" (`.github/workflows/test-mac.yml`), the Mac twin of the Windows one. It opens

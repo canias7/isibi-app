@@ -16,6 +16,10 @@
 //     word for word, with xAI's force_message. The right-side pills are the picked chat's own settings.
 //   - Resumption: a talk reopened within 30 minutes goes on where it was on xAI's side (?conversation_id=); otherwise the
 //     app's short summary is sent.
+//   - TALKED OVER (2026-12-18): when the person starts talking while an answer plays, the playback stops at once and the voice
+//     model is told what was really heard (response.cancel while it is still being made, then conversation.item.truncate
+//     with the ms played, VoiceLogic.interruptMessages); late audio of that answer is dropped, and its Transcript line is
+//     cut to about the heard part. A force_message line ("<chat> needs you.") is never cut.
 (function () {
   "use strict";
   const L = window.VoiceLogic;
@@ -37,6 +41,9 @@
     // (One chat at a time: the picked chat ("" is New chat), the Recent list, the other chat that needs the person, the words
     // the voice should hear right, the picked chat's messages to seed, xAI's conversation for resuming, alerts said this time.)
     target: { chat: "", title: "" }, chats: [], alert: null, terms: [], items: [], conv: null, said: new Set(), force: [], access: null, mac: true, openedAt: 0,
+    // (Talked over: the answer being made, the force_message lines' items and responses, the answers cut and what of them
+    // was heard, the responses whose late audio is dropped, and each answer's words so far.)
+    resp: "", forced: new Set(), forcedResp: new Set(), forceNext: 0, cut: new Map(), dropResp: new Set(), dropAnon: false, tx: new Map(),
   };
 
   // ── DRAWING ──
@@ -102,9 +109,9 @@
     box.scrollTop = box.scrollHeight;
   }
   let saveTimer = null;
-  function remember(who, text) {
+  function remember(who, text, item) {
     // (The voice's own words are kept as plain text, no code marks: L.plainSpeech, owner 2026-12-17.)
-    S.history.push({ who, text: who === "ai" ? L.plainSpeech(text) : String(text || ""), at: Date.now(), chat: S.target.chat });
+    S.history.push({ who, text: who === "ai" ? L.plainSpeech(text) : String(text || ""), at: Date.now(), chat: S.target.chat, ...(item ? { item: String(item) } : {}) });
     if (S.history.length > L.TRANSCRIPT_MAX) S.history = S.history.slice(-L.TRANSCRIPT_MAX);
     if (who !== "tool") drawTranscript();
     clearTimeout(saveTimer);
@@ -126,7 +133,9 @@
   function frame(t) { if (S.open && !S.still) { S.aiLevel = outLevel(); drawWave(t); } requestAnimationFrame(frame); }
 
   // ── THE MICROPHONE AND THE SPEAKER ──
-  const A = { ctx: null, stream: null, node: null, gain: null, an: null, nextAt: 0, sources: new Set(), vad: L.makeVad(), pre: L.makePreroll() };
+  const A = { ctx: null, stream: null, node: null, gain: null, an: null, nextAt: 0, sources: new Set(), vad: L.makeVad(), pre: L.makePreroll(), head: L.makePlayhead() };
+  // (The audio clock, less the time the sound takes to reach the speakers: what has really been heard by now.)
+  const clock = () => (A.ctx ? A.ctx.currentTime - (Number(A.ctx.outputLatency) || 0) : 0);
   async function startAudio() {
     if (A.ctx) return;
     A.ctx = new AudioContext({ sampleRate: L.SAMPLE_RATE });
@@ -166,7 +175,7 @@
     if (W.ready) W.send({ type: "input_audio_buffer.append", audio: chunk });
     else A.pre.push(chunk, now);
   }
-  function play(base64) {
+  function play(base64, item) {
     if (!A.ctx) return;
     const f = L.pcm16ToFloat(unb64(base64));
     if (!f.length) return;
@@ -176,9 +185,10 @@
     s.buffer = buf; s.connect(A.gain);
     const at = Math.max(A.ctx.currentTime + 0.02, A.nextAt);
     s.start(at); A.nextAt = at + buf.duration;
+    A.head.add(item, at, buf.duration);
     A.sources.add(s); s.onended = () => A.sources.delete(s);
   }
-  function stopPlayback() { for (const s of A.sources) { try { s.stop(); } catch (e) { /* ended */ } } A.sources.clear(); A.nextAt = 0; }
+  function stopPlayback() { for (const s of A.sources) { try { s.stop(); } catch (e) { /* ended */ } } A.sources.clear(); A.nextAt = 0; A.head.clear(); }
   const playing = () => !!A.ctx && A.nextAt > A.ctx.currentTime;
   const outData = new Uint8Array(256);
   function outLevel() {
@@ -217,7 +227,7 @@
       if (S.conv) S.conv.seeded = S.target.chat;
       W.ready = true;
       // (Another chat's "needs you", word for word: force_message is the turn, no response.create.)
-      for (const x of S.force.splice(0)) W.send(L.forceMessage(x));
+      for (const x of S.force.splice(0)) sendForce(x);
       for (const c of A.pre.take()) W.send({ type: "input_audio_buffer.append", audio: c });
       // (CODER'S REPORT, RETOLD: the newest news as material for the voice to say in its own words, never read out.)
       if (news.length && !A.vad.talking()) W.send({ type: "response.create", response: { instructions: L.retell(news[news.length - 1]) } });
@@ -232,10 +242,39 @@
     const t = String((m && m.type) || "");
     if (S.conv) S.conv.at = Date.now();
     if (t === "conversation.created") { const id = String((m.conversation && m.conversation.id) || ""); if (id && (!S.conv || S.conv.id !== id)) S.conv = { id, at: Date.now(), seeded: W.seeded || "" }; return; }
-    if (t === "response.output_audio.delta" || t === "response.audio.delta") { if (m.delta) play(m.delta); return; }
-    if (t === "response.created") { S.aiBusy = true; S.callsInResponse = false; return; }
-    if (t === "input_audio_buffer.speech_started") { stopPlayback(); return; } // (the person talks over the AI: it stops)
-    if (t === "response.output_audio_transcript.done" && m.transcript) { remember("ai", m.transcript); return; }
+    if (t === "response.output_audio.delta" || t === "response.audio.delta") {
+      const item = String(m.item_id || ""), rid = String(m.response_id || "");
+      // (Late audio of an answer that was talked over is dropped: its item was cut, or its response cancelled.)
+      if ((item && S.cut.has(item)) || (rid && S.dropResp.has(rid)) || (!item && !rid && S.dropAnon)) return;
+      if (item && rid && S.forcedResp.has(rid)) S.forced.add(item);
+      if (m.delta) play(m.delta, item);
+      return;
+    }
+    if (t === "response.created") {
+      S.aiBusy = true; S.callsInResponse = false; S.dropAnon = false;
+      S.resp = String((m.response && m.response.id) || "");
+      // (The response xAI makes for a force_message line we just sent: that line is said in full, never cut.)
+      if (S.forceNext > 0) { S.forceNext--; if (S.resp) S.forcedResp.add(S.resp); }
+      return;
+    }
+    if (/^(conversation\.item\.(added|created|done)|response\.output_item\.(added|done))$/.test(t) && m.item && m.item.type === "force_message" && m.item.id) { S.forced.add(String(m.item.id)); return; }
+    if (t === "input_audio_buffer.speech_started") { talkedOver(); return; } // (the person talks over the AI: it stops)
+    if (t === "response.output_audio_transcript.delta" && m.item_id && typeof m.delta === "string") { const k = String(m.item_id); S.tx.set(k, (S.tx.get(k) || "") + m.delta); if (S.tx.size > 50) S.tx.delete(S.tx.keys().next().value); return; }
+    if (t === "response.output_audio_transcript.done" && m.transcript) {
+      const item = String(m.item_id || "");
+      const c = item && S.cut.get(item);
+      S.tx.delete(item);
+      if (c) { const text = L.cutTranscript(c.text || m.transcript, c.heardMs, c.sentMs); if (text) remember("ai", text, item); return; }
+      remember("ai", m.transcript, item);
+      return;
+    }
+    if (t === "conversation.item.truncated") {
+      // (If xAI sends the answer's words as cut on its side, those are what the Transcript keeps.)
+      const it = m.item || {};
+      const words = m.transcript || (Array.isArray(it.content) && it.content[0] && it.content[0].transcript) || "";
+      if (words && m.item_id) setLine(String(m.item_id), words);
+      return;
+    }
     if (/^conversation\.item\.input_audio_transcription\.(completed|done)$/.test(t) && m.transcript) { remember("person", m.transcript); return; }
     if (t === "response.function_call_arguments.done") {
       S.calls++; S.callsInResponse = true;
@@ -248,8 +287,44 @@
       return;
     }
     if (t === "response.done") { S.aiBusy = false; if (S.callsInResponse && !S.calls) { S.callsInResponse = false; W.send({ type: "response.create" }); } return; }
+    // (Cancelling an answer xAI had already finished, or a cut it doesn't need, isn't a problem for the person.)
+    if (t === "error" && S.cut.size && /cancel|truncat|no active response/i.test(String((m.error && (m.error.code + " " + m.error.message)) || ""))) return;
     if (t === "error") say(String((m.error && m.error.message) || "The voice model had a problem.").slice(0, 160));
   }
+  // TALKED OVER: stop at once, then tell the voice model what was heard (nothing extra when nothing was playing).
+  function talkedOver() {
+    const now = clock();
+    const cut = A.head.queued(now).map((item) => ({ item, heardMs: A.head.heardMs(item, now), sentMs: A.head.sentMs(item), forced: S.forced.has(item) }));
+    stopPlayback();
+    const msgs = L.interruptMessages({ cut, generating: S.aiBusy && !S.forcedResp.has(S.resp) });
+    if (!msgs.length) return;
+    if (msgs[0].type === "response.cancel") { if (S.resp) S.dropResp.add(S.resp); else S.dropAnon = true; }
+    for (const c of cut) {
+      if (c.forced) continue;
+      S.cut.set(c.item, { heardMs: c.heardMs, sentMs: c.sentMs, text: S.tx.get(c.item) || "" });
+      if (S.cut.size > 50) S.cut.delete(S.cut.keys().next().value);
+      cutLine(c.item);
+    }
+    for (const x of msgs) W.send(x);
+  }
+  // (An answer's Transcript line, already kept, cut to about the part heard.)
+  function cutLine(item) {
+    const c = S.cut.get(item);
+    const i = S.history.findIndex((h) => h.who === "ai" && h.item === item);
+    if (!c || i < 0) return;
+    setLine(item, L.cutTranscript(S.history[i].text, c.heardMs, c.sentMs));
+  }
+  function setLine(item, text) {
+    const i = S.history.findIndex((h) => h.who === "ai" && h.item === item);
+    if (i < 0) return;
+    const s = L.plainSpeech(text);
+    if (s) S.history[i].text = s; else S.history.splice(i, 1);
+    drawTranscript();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { if (app) app.saveHistory(S.history).catch(() => {}); }, 800);
+  }
+  function sendForce(text) { S.forceNext++; W.send(L.forceMessage(text)); }
+
   // Every 200 ms: connect when the person talks, hang up after the quiet time.
   setInterval(() => {
     const act = W.line.step({ now: Date.now(), talking: A.vad.talking(), aiBusy: S.aiBusy || playing() || S.calls > 0 || W.connecting, report: S.reports.length > 0 || S.force.length > 0, muted: S.muted, open: S.open });
@@ -276,7 +351,7 @@
     S.said.add(S.alert.chat);
     const text = String(S.alert.title || "A chat") + " needs you.";
     remember("ai", text);
-    if (W.ready) W.send(L.forceMessage(text)); else S.force.push(text);
+    if (W.ready) sendForce(text); else S.force.push(text);
   }
   // A SWITCH (the picker, ⌘N / ⌘1–⌘5, or the voice's switch_chat): new instructions and the chat's messages for the voice.
   function targeted(p) {
@@ -375,6 +450,7 @@
     const h = app ? await app.history().catch(() => []) : [];
     S.history = L.cleanHistory(h);
     S.open = true; S.menu = ""; S.transcript = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
+    S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
     drawControls(); drawTranscript();
     await startAudio();

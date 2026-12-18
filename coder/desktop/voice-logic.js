@@ -12,6 +12,8 @@
 //     "New chat". The picker's rows, the keyterms (chat and folder names, so they are heard right), the history of the picked
 //     chat sent as conversation items when it is picked, the exact "needs you" line said with xAI's force_message, and when a
 //     closed talk can be resumed on xAI's side (within 30 minutes).
+//   - Talked over (2026-12-18): what of an answer was really played, and what the voice model is told when the person
+//     talks over it (response.cancel, conversation.item.truncate), and its Transcript line cut to the heard part.
 //   - The wave's bar heights.
 (function (root, factory) {
   const api = factory();
@@ -249,6 +251,61 @@
   function forceMessage(text) {
     return { type: "conversation.item.create", item: { type: "force_message", role: "assistant", interruptible: true, content: [{ type: "output_text", text: String(text || "").slice(0, 300) }] } };
   }
+  // ── TALKED OVER (2026-12-18) ──
+  // When the person starts talking while the voice's answer is playing, the playback stops at once, and the voice model is
+  // told how much of that answer was really heard, the way OpenAI's Realtime API and Gemini Live handle it (xAI's line is
+  // OpenAI-Realtime compatible): response.cancel if the answer is still being made, then conversation.item.truncate with
+  // the milliseconds played. Without it the model thinks every word it made was heard.
+  /**
+   * What was played of each answer, on the audio clock (seconds): each piece of audio is added with the answer's item id,
+   * the time it starts and its length. Heard = the part of its pieces that started before `now`, not what was received.
+   */
+  function makePlayhead() {
+    let segs = [];
+    const ms = (s) => Math.max(0, Math.round(s * 1000));
+    return {
+      add(item, start, dur) {
+        const s = Number(start), d = Number(dur);
+        if (!Number.isFinite(s) || !(d > 0)) return;
+        segs.push({ item: String(item || ""), start: s, end: s + d });
+        if (segs.length > 4000) segs = segs.slice(-2000);
+      },
+      /** How many ms of this item had been played by `now`. */
+      heardMs(item, now) { let t = 0; for (const g of segs) if (g.item === String(item || "")) t += Math.max(0, Math.min(Number(now), g.end) - g.start); return ms(t); },
+      /** How many ms of this item had been received (played or waiting to play). */
+      sentMs(item) { let t = 0; for (const g of segs) if (g.item === String(item || "")) t += g.end - g.start; return ms(t); },
+      /** The items (with an id) that still had audio playing or waiting at `now`, in the order they were played. */
+      queued(now) { const out = []; for (const g of segs) if (g.end > Number(now) && g.item && !out.includes(g.item)) out.push(g.item); return out; },
+      clear() { segs = []; },
+    };
+  }
+  /**
+   * The messages for the voice model when it is talked over. `cut`: [{ item, heardMs, forced }] for each answer that still
+   * had audio to play; `generating`: the answer is still being made. response.cancel comes first, and only while generating;
+   * then one conversation.item.truncate per answer (content_index 0, audio_end_ms = what was heard). Nothing when nothing
+   * was playing, when the item id isn't known, or for a force_message line (said word for word; never cut).
+   */
+  function interruptMessages({ cut = [], generating = false } = {}) {
+    const real = (Array.isArray(cut) ? cut : []).filter((c) => c && c.item && !c.forced && Number.isFinite(Number(c.heardMs)));
+    if (!real.length) return [];
+    const out = generating ? [{ type: "response.cancel" }] : [];
+    for (const c of real) out.push({ type: "conversation.item.truncate", item_id: String(c.item), content_index: 0, audio_end_ms: Math.max(0, Math.round(Number(c.heardMs))) });
+    return out;
+  }
+  /**
+   * An answer's line in the Transcript, cut to about the part that was heard: the share of its words that matches the share
+   * of its audio played, then "…". The whole text when (nearly) all of it was heard; "" when none of it was.
+   */
+  function cutTranscript(text, heardMs, totalMs) {
+    const s = String(text == null ? "" : text).trim();
+    const heard = Number(heardMs), total = Number(totalMs);
+    if (!s || !(total > 0) || !Number.isFinite(heard) || heard >= total - 150) return s;
+    if (heard <= 0) return "";
+    const words = s.split(/\s+/);
+    const n = Math.max(1, Math.min(words.length, Math.round(words.length * (heard / total))));
+    if (n >= words.length) return s;
+    return words.slice(0, n).join(" ").replace(/[\s,;:.!?\u2026-]+$/, "") + "\u2026";
+  }
   // ── RESUMPTION (xAI: "History is dropped after 30 minutes of inactivity") ──
   const RESUME_MS = 30 * 60 * 1000;
   /** The line's address: with ?conversation_id= when the last talk was active less than RESUME_MS ago. */
@@ -352,5 +409,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

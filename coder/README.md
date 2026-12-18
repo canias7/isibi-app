@@ -4015,7 +4015,18 @@ explanation in the bubble (`voice:accessAnswer`).
 - **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
   characters), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
-- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`;
+- **Talked over** (2026-12-18, the way OpenAI's Realtime API and Gemini Live do it; xAI's line is OpenAI-Realtime compatible).
+  On `input_audio_buffer.speech_started` while the voice's answer is playing or waiting to play (`talkedOver` in
+  `voice-overlay.js`): the playback stops at once and its queue is cleared; `response.cancel` is sent if the answer is still
+  being made (between `response.created` and `response.done`); then `conversation.item.truncate` with the answer's `item_id`,
+  `content_index` 0 and `audio_end_ms`, the ms of that item really played by the audio clock (less the output latency), not
+  the ms received (`makePlayhead`, `interruptMessages` in `voice-logic.js`). Later audio deltas of that item or that cancelled
+  response are dropped. Its Transcript line is cut to about the share heard, ending in "…" (`cutTranscript`); if xAI sends
+  `conversation.item.truncated` with the words, those are kept. Nothing extra is sent when nothing was playing or the item id
+  isn't known. A `force_message` line ("<chat> needs you.") is never cancelled or cut (its response is the one xAI makes right
+  after we send it, or an item of type `force_message`); its playback still stops when the person talks, as before. An
+  `error` about cancelling or cutting is not shown to the person.
+- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
 
 ## Voice dictation (Workers AI)
