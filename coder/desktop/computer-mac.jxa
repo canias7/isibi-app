@@ -168,6 +168,13 @@ function openApp(o) {
   if (!ok) throw new Error("no app called " + name + " on this Mac");
   return true;
 }
+/** Hides an app by its pid (audit 2026-12-18: an app opened that turned out to be on the blocked list). */
+function hideApp(o) {
+  var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(o.pid) || 0);
+  if (!a || a.isNil()) return false;
+  a.hide;
+  return true;
+}
 /** Flattens a nested array (System Events' answers for "every UI element of every UI element …"). */
 function flat(a, out) { if (Array.isArray(a)) { for (var i = 0; i < a.length; i++) flat(a[i], out); } else out.push(a); return out; }
 /** The app in front as System Events knows it; by its pid when none is marked frontmost (2026-12-18: right after an app quit,
@@ -208,7 +215,7 @@ function elements() {
   return { app: front, elements: out };
 }
 
-var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y); }, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, elements: elements };
+var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y); }, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, hideApp: hideApp, elements: elements };
 function run(argv) {
   var req = {};
   try { req = JSON.parse(argv[0] || "{}"); } catch (e) { return JSON.stringify({ ok: false, error: "bad request" }); }

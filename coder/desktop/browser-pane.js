@@ -302,6 +302,24 @@ function nonWebScheme(u) {
 }
 const nonWebTold = (sch) => "the Browser pane opens web addresses only (http and https), not \"" + sch + ":\" addresses";
 
+/**
+ * THE PANE'S SESSION ASKS FOR NOTHING (audit 2026-12-18): a site in the Browser pane gets no microphone, camera, location,
+ * notifications, MIDI, HID, serial, USB or other device, and never "openExternal" (Electron asks that permission before it hands
+ * a custom-scheme address such as vscode: or ms-officecmd: to the computer, from the page or any frame in it). Only copying to
+ * the clipboard and full screen are allowed. Set once per session (every tab of the partition shares one).
+ */
+const PANE_ALLOWED = new Set(["clipboard-sanitized-write", "fullscreen"]);
+const guarded = new WeakSet();
+function guardSession(ses) {
+  if (!ses || typeof ses !== "object" || guarded.has(ses)) return false;
+  guarded.add(ses);
+  try { if (typeof ses.setPermissionRequestHandler === "function") ses.setPermissionRequestHandler((_wc, permission, done) => done(PANE_ALLOWED.has(String(permission)))); } catch { /* a test's session */ }
+  try { if (typeof ses.setPermissionCheckHandler === "function") ses.setPermissionCheckHandler((_wc, permission) => PANE_ALLOWED.has(String(permission))); } catch { /* a test's session */ }
+  try { if (typeof ses.setDevicePermissionHandler === "function") ses.setDevicePermissionHandler(() => false); } catch { /* a test's session */ }
+  try { if (typeof ses.on === "function") { ses.on("select-hid-device", (e, _d, cb) => { try { e.preventDefault(); } catch { /* gone */ } cb(""); }); ses.on("select-serial-port", (e, _p, _wc, cb) => { try { e.preventDefault(); } catch { /* gone */ } cb(""); }); ses.on("select-usb-device", (e, _d, cb) => { try { e.preventDefault(); } catch { /* gone */ } cb(""); }); } } catch { /* a test's session */ }
+  return true;
+}
+
 function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads") }) {
   // Each chat's tabs (by its chat id; a caller that names no chat, by its folder): key → { key, folder, chat, tabs: Map(id →
   // { id, view, wc, console, network, win }), sel }.
@@ -342,6 +360,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const mayGo = (url) => !nonWebScheme(url) || (/^file:/i.test(String(url)) && /^file:/i.test(String((() => { try { return wc.getURL(); } catch { return ""; } })())));
     wc.setWindowOpenHandler(({ url }) => { if (mayGo(url)) wc.loadURL(url); return { action: "deny" }; });
     try { wc.on("will-navigate", (e, url) => { if (!mayGo(url)) { try { e.preventDefault(); } catch { /* gone */ } } }); wc.on("will-redirect", (e, url) => { if (!mayGo(url)) { try { e.preventDefault(); } catch { /* gone */ } } }); } catch { /* a test's view */ }
+    // (A frame inside the page going to a custom scheme is stopped too; and the session refuses "openExternal": see guardSession.)
+    try { wc.on("will-frame-navigate", (e) => { const url = e && (e.url || (e.frame && e.frame.url)); if (url && !e.isMainFrame && nonWebScheme(url) && !/^(?:file|about|data|blob)$/i.test(nonWebScheme(url))) { try { e.preventDefault(); } catch { /* gone */ } } }); } catch { /* a test's view */ }
+    try { guardSession(wc.session); } catch { /* a test's view */ }
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
     const live = () => s.tabs.get(id) === t;
     wc.on("did-navigate", () => { if (!live()) return; place(); tell(s); });
@@ -798,4 +819,4 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   return { setBounds, load, nav, tab, pick, pickCancel, clearData, hub, forAgent, closeAll, place, shown: () => shown };
 }
 
-module.exports = { nonWebScheme, makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };
+module.exports = { nonWebScheme, guardSession, PANE_ALLOWED, makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };

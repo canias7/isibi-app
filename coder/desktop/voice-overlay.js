@@ -147,20 +147,25 @@
   const clock = () => (A.ctx ? A.ctx.currentTime - (Number(A.ctx.outputLatency) || 0) : 0);
   async function startAudio() {
     if (A.ctx) return;
-    A.ctx = new AudioContext({ sampleRate: L.SAMPLE_RATE });
+    const ctx = A.ctx = new AudioContext({ sampleRate: L.SAMPLE_RATE });
     A.gain = A.ctx.createGain(); A.gain.gain.value = L.clampVolume(S.settings.volume) / 100;
     A.an = A.ctx.createAnalyser(); A.an.fftSize = 512;
     A.gain.connect(A.an); A.an.connect(A.ctx.destination);
+    // (Closed while the microphone was being asked for: what came is stopped, never left live. Audit 2026-12-18.)
+    const stale = () => !S.open || A.ctx !== ctx; // (closing() stops the audio and clears A.ctx)
     try {
       // (The browser's echo cancelling and noise suppression: the AI's voice from the speakers isn't taken for the person.)
-      A.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      if (stale()) { try { stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* gone */ } return; }
+      A.stream = stream;
       await A.ctx.audioWorklet.addModule("voice-worklet.js");
+      if (stale()) return;
       const src = A.ctx.createMediaStreamSource(A.stream);
       A.node = new AudioWorkletNode(A.ctx, "voice-tap");
       A.node.port.onmessage = (e) => onMic(e.data);
       src.connect(A.node);
       setMuted(S.muted);
-    } catch (e) { say("The microphone isn't available. Check that Go Farther may use it."); }
+    } catch (e) { if (!stale()) say("The microphone isn't available. Check that Go Farther may use it."); }
   }
   function stopAudio() {
     stopPlayback();
@@ -523,26 +528,38 @@
   document.addEventListener("change", (e) => { if (e.target.matches("[data-speed], [data-volume]")) drawControls(); });
 
   // ── OPEN AND CLOSE ──
+  // (OPEN THEN CLOSED QUICKLY, audit 2026-12-18: each opening has its number; after every wait, an opening that was closed
+  //  or replaced meanwhile stops there, so a closed bubble never turns itself back on hidden, nor connects a paid line.)
+  let openSeq = 0;
   async function opened() {
+    const seq = ++openSeq;
+    S.opening = true;
+    const stale = () => seq !== openSeq || !S.opening;
     const st = app ? await app.state().catch(() => null) : null;
+    if (stale()) return;
     if (st) {
       S.settings = { ...S.settings, ...st.settings }; S.tools = st.tools || []; if (st.pick) S.pick = { ...S.pick, ...st.pick }; W.line.setAlways(!!S.settings.alwaysConnected);
       if (st.target) S.target = { chat: String(st.target.chat || ""), title: String(st.target.title || "") };
       S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.access = st.access || null; S.mac = st.mac !== false;
     }
     const h = app ? await app.history().catch(() => []) : [];
+    if (stale()) return;
     S.history = L.cleanHistory(h);
+    S.opening = false;
     S.open = true; S.menu = ""; S.transcript = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
     drawControls(); drawTranscript();
     await startAudio();
+    if (seq !== openSeq || !S.open) return;
     const waiting = app ? await app.reports().catch(() => []) : [];
+    if (seq !== openSeq || !S.open) return;
     for (const r of waiting || []) report(r);
     alerted(st && st.alert);
   }
   function closing() {
+    openSeq++; S.opening = false;
     S.open = false; S.menu = ""; hit = false; P.stop();
     document.body.classList.remove("on");
     hangUp(); stopAudio();

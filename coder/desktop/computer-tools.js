@@ -35,20 +35,32 @@ const VOICE_COMPUTER_DEFS = [
 ];
 const VOICE_COMPUTER_NAMES = VOICE_COMPUTER_DEFS.map((t) => t.name);
 
+/** How long an "Allow?" asked out loud waits for allow_app: after this it must be asked again (audit 2026-12-18). */
+const ALLOW_WINDOW_MS = 2 * 60_000;
+
 /** The voice's computer tools, answered by computer-run.js as the caller "voice". → a string for the function_call_output. */
-function makeVoiceComputer(comp, { label = "Voice mode" } = {}) {
+function makeVoiceComputer(comp, { label = "Voice mode", now = () => Date.now() } = {}) {
+  // (ONLY WHAT WAS ASKED, audit 2026-12-18: allow_app grants the app of the last "Allow?" a voice step asked, once, within
+  //  ALLOW_WINDOW_MS. The voice model's word alone grants nothing: no question asked, another app, or too late is refused.)
+  let pending = null; // { app, at }
   return async function run(name, args) {
     const a = args && typeof args === "object" ? args : {};
     if (name === "resume_computer") return JSON.stringify(comp.resume("voice") ? { ok: true } : { ok: false, note: "Nothing was paused." });
     if (name === "allow_app") {
-      if (a.answer === "deny") return JSON.stringify({ ok: true, note: "Not used. Tell the person you won't use " + C.cleanApp(a.app) + "." });
-      comp.grant("voice", a.app, a.answer === "always" ? "chat" : "once");
+      const p = pending;
+      const named = C.cleanApp(a.app);
+      if (!p || now() - p.at > ALLOW_WINDOW_MS) { pending = null; return JSON.stringify({ ok: false, error: "No app is waiting for the person's answer" + (p ? " (the question was asked too long ago)" : "") + ". Do the step again: it asks if it needs to, then ask the person out loud." }); }
+      if (!named || (named.toLowerCase() !== p.app.toLowerCase() && !C.appMatches(named, [p.app]))) return JSON.stringify({ ok: false, error: "The question was about " + p.app + ", not " + (named || "that") + ". Only " + p.app + " can be allowed now." });
+      pending = null;
+      if (a.answer === "deny") return JSON.stringify({ ok: true, note: "Not used. Tell the person you won't use " + p.app + "." });
+      if (a.answer !== "once" && a.answer !== "always") return JSON.stringify({ ok: false, error: "Give the person's answer: once, always or deny." });
+      comp.grant("voice", p.app, a.answer === "always" ? "chat" : "once");
       return JSON.stringify({ ok: true, note: "Allowed. Do the step again now." });
     }
     const r = await comp.act("voice", C.base(name), a, { label });
-    if (r.ask) return JSON.stringify({ ask: r.ask.question, note: "Ask the person this out loud, then call allow_app with their answer." });
+    if (r.ask) { pending = { app: C.cleanApp(r.ask.app), at: now() }; return JSON.stringify({ ask: r.ask.question, note: "Ask the person this out loud, then call allow_app with their answer." }); }
     return JSON.stringify({ ok: !!r.ok, ...(r.ok ? { text: r.text } : { error: r.error || r.text }), ...(VOICE_PICTURES && r.image ? { _image: "data:image/jpeg;base64," + r.image.data } : {}) }).slice(0, 12000);
   };
 }
 
-module.exports = { VOICE_COMPUTER_DEFS, VOICE_COMPUTER_NAMES, VOICE_PICTURES, makeVoiceComputer };
+module.exports = { VOICE_COMPUTER_DEFS, VOICE_COMPUTER_NAMES, VOICE_PICTURES, ALLOW_WINDOW_MS, makeVoiceComputer };

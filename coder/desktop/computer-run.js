@@ -28,20 +28,29 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
   const grants = new Map(); // who → makeGrants()
   const elements = new Map(); // who → [{ id, name, role, x, y, width, height }] in screen points
   const shots = new Map(); // who → { width, height, bounds } of the last frame it got
-  let paused = null; // { who, at } after the person moved the mouse
-  let stopped = null; // who was stopped (Esc twice, the voice key, the tag's Stop)
+  // (Per caller, audit 2026-12-18: one chat's pause or stop is never another's, and a stop is not lost when another caller is
+  //  stopped later. Each is cleared by that caller's own endTurn / forget / resume.)
+  const paused = new Map(); // who → { who, at } after the person moved the mouse while it held the computer
+  const stopped = new Set(); // who was stopped (Esc twice, the voice key, the tag's Stop), until its turn ends
+  let lastStopped = null;
   // (The app's own key presses, 2026-12-18: the watcher sees them like the person's, so two Escapes pressed by a step stopped
-  // computer control itself; GitHub's real Mac showed it. Esc is not counted while the app presses keys, and a moment after.)
-  let ownKeysUntil = 0;
+  // computer control itself; GitHub's real Mac showed it. Only as many Escapes as the step itself presses are not counted,
+  // during it and a moment after (audit 2026-12-18: the whole step was deaf before, so the person's Esc twice while a long
+  // text was pasted did nothing).)
+  let ownKeysUntil = 0, ownEsc = 0;
   const OWN_KEYS_GRACE_MS = 400;
+  // (Who held the computer at the last change: a caller that loses it, by going idle or letting it go, loses its pause too.)
+  let lastHolder = null;
   const takeover = C.makeTakeover();
   const esc = C.makeEscTwice();
   const show = () => {
     const h = line.holder();
+    if (lastHolder !== null && (!h || h.who !== lastHolder)) paused.delete(lastHolder);
+    lastHolder = h ? h.who : null;
     if (feed) feed.hold(!!h);
     if (!overlay) return;
     if (!h) { overlay.hide(); return; }
-    overlay.show({ label: h.label || (h.who === "voice" ? "Voice mode" : "A chat"), waiting: line.waiting().map((w) => w.label || "another chat"), paused: !!paused });
+    overlay.show({ label: h.label || (h.who === "voice" ? "Voice mode" : "A chat"), waiting: line.waiting().map((w) => w.label || "another chat"), paused: paused.has(h.who) });
   };
   let n = 0;
   /** The frame's covers: Go Farther's own windows and the blocked apps' windows. */
@@ -102,14 +111,14 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     if (!C.CHAT_TOOL_NAMES.includes(name)) return fail("There is no computer tool named " + String(name0).slice(0, 40) + ".");
     const s = C.cleanSettings(settings());
     if (s.mode === "none") return fail("Computer control is off. The person can turn it on in Settings, General, Computer control (Limited or Full).");
-    if (stopped === who) return fail("The person stopped computer control. Don't use the computer again in this turn; say what you did and ask how to go on.");
+    if (stopped.has(who)) return fail("The person stopped computer control. Don't use the computer again in this turn; say what you did and ask how to go on.");
     // (ONE AT A TIME: wait in line; the tag says who is waiting.)
     const h = line.holder();
     if (h && h.who !== who && typeof ctx.waiting === "function") { try { ctx.waiting(h.label || "another chat"); } catch { /* told */ } }
     const got = await line.take(who, ctx.label || "");
     if (!got) return fail("Another chat used the computer for too long, so this step was not done. Try again later.");
-    if (stopped === who) return fail("The person stopped computer control. Don't use the computer again in this turn.");
-    if (paused && paused.who === who) return fail("Paused: the person took over the mouse. Don't use the computer until they say to go on (they say so in the chat, or with Resume on the tag). End your turn and ask them.");
+    if (stopped.has(who)) return fail("The person stopped computer control. Don't use the computer again in this turn.");
+    if (paused.has(who)) return fail("Paused: the person took over the mouse. Don't use the computer until they say to go on (they say so in the chat, or with Resume on the tag). End your turn and ask them.");
     line.touch(who);
     show();
     if (name === "look") {
@@ -144,9 +153,9 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     const risky = C.riskyStep(name, a, p && p.element);
     if (risky && overlay && typeof overlay.countdown === "function") {
       const go = await overlay.countdown(riskyMs, risky === "send" ? "Sending" : "Deleting");
-      if (!go) { stopped = who; show(); return fail("The person stopped this step (it would have " + (risky === "send" ? "sent a message" : "deleted something") + "). Don't try it again; ask them."); }
+      if (!go) { stopped.add(who); lastStopped = who; show(); return fail("The person stopped this step (it would have " + (risky === "send" ? "sent a message" : "deleted something") + "). Don't try it again; ask them."); }
     } else if (risky) await sleep(riskyMs);
-    if (stopped === who) return fail("The person stopped computer control.");
+    if (stopped.has(who)) return fail("The person stopped computer control.");
     let typed = "";
     try {
       const quiet = (ms) => takeover.ours(p ? p.x : NaN, p ? p.y : NaN, now() + ms);
@@ -160,18 +169,38 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         const lines = list.map((e) => { const c = C.toShot(Math.round(e.x + e.width / 2), Math.round(e.y + e.height / 2), shot, shot.bounds); return c ? e.id + ". " + (e.role || "item") + (e.name ? " \"" + e.name + "\"" : "") + " at " + c.x + "," + c.y : ""; }).filter(Boolean);
         return { ok: true, text: "Buttons and fields of " + d.app + " (" + lines.length + "; positions are pixels in your last view; click one by its number with element):\n" + (lines.join("\n") || "(none found: use the view)") };
       }
-      if (name === "open_app") { quiet(1500); await native.openApp(app.name); await sleep(900); }
+      if (name === "open_app") {
+        quiet(1500); await native.openApp(app.name); await sleep(900);
+        // (THE APP THAT CAME TO THE FRONT is checked too, audit 2026-12-18: a name that isn't the blocked one's, such as a bundle
+        //  id or a file name, may still open a blocked app. It is hidden again and the step refused.)
+        let opened = null; try { opened = await native.frontApp(); } catch { opened = null; }
+        if (opened && !isSelf(opened)) {
+          const od = C.decide({ settings: s, app: opened, grants: grantsOf(who), step: name });
+          if (od.verdict === "blocked") {
+            try { if (typeof native.hideApp === "function") await native.hideApp(opened.pid); } catch { /* left open */ }
+            return fail(od.why);
+          }
+        }
+      }
       else if (name === "type") {
         // (By paste, 2026-12-18: computer-native.js. clear: select all and delete first. The field is read back after.)
         const t = String(a.text == null ? "" : a.text), clear = a.clear === true || a.clear === "true";
         if (!t && !clear) return fail("Give the text to type.");
         if (t.length > TYPE_MAX) return fail("That is too much to type at once (" + TYPE_MAX + " characters at most).");
         quiet(1500);
-        ownKeysUntil = Infinity;
-        let r; try { r = await native.type(t, { clear }); } finally { ownKeysUntil = now() + OWN_KEYS_GRACE_MS; }
+        // (Pasting presses no Escape: the person's Esc twice still stops it meanwhile.)
+        const r = await native.type(t, { clear });
         typed = C.typedCheck(t, r);
       }
-      else if (name === "key") { const k = C.parseKeys(a.keys || a.key); if (k.error) return fail(k.error); quiet(300); ownKeysUntil = Infinity; try { await native.key(k.mods, k.key, Math.min(20, Math.max(1, Math.round(num(a.repeat) || 1)))); } finally { ownKeysUntil = now() + OWN_KEYS_GRACE_MS; } }
+      else if (name === "key") {
+        const k = C.parseKeys(a.keys || a.key); if (k.error) return fail(k.error);
+        const times = Math.min(20, Math.max(1, Math.round(num(a.repeat) || 1)));
+        quiet(300);
+        // (Its own Escapes, counted: those many are not the person's.)
+        const own = k.key === "escape" ? times : 0;
+        if (own) { ownEsc = own; ownKeysUntil = Infinity; }
+        try { await native.key(k.mods, k.key, times); } finally { if (own) ownKeysUntil = now() + OWN_KEYS_GRACE_MS; }
+      }
       else if (name === "scroll") { const dx = Math.round(num(a.dx) || 0), dy = Math.round(num(a.dy) || 0); const dir = String(a.direction || ""); const amt = Math.min(50, Math.max(1, Math.round(num(a.amount) || 5))); const sx = dx || (dir === "left" ? -amt : dir === "right" ? amt : 0), sy = dy || (dir === "up" ? -amt : dir === "down" ? amt : sx ? 0 : amt); quiet(600); await native.scroll(p.x, p.y, sx, sy); }
       else if (name === "drag") {
         if (!Number.isFinite(num(a.to_x)) || !Number.isFinite(num(a.to_y))) return fail("Give to_x and to_y: where to drop, in the view's pixels.");
@@ -207,30 +236,44 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       return grantsOf(who).give(app, scope === "chat" ? "chat" : "once");
     },
     /** A chat's turn ended (or the voice bubble closed): its "once" answers go, it lets the next in line go, a stop is cleared. */
-    endTurn(who) { if (grants.has(who)) grants.get(who).endTurn(); if (stopped === who) stopped = null; elements.delete(who); line.release(who); show(); },
+    endTurn(who) { if (grants.has(who)) grants.get(who).endTurn(); stopped.delete(who); elements.delete(who); line.release(who); show(); },
     /** A chat was closed or removed: everything of it goes. */
-    forget(who) { feed.forget(who); grants.delete(who); elements.delete(who); shots.delete(who); if (stopped === who) stopped = null; if (paused && paused.who === who) paused = null; line.release(who); show(); },
+    forget(who) { feed.forget(who); grants.delete(who); elements.delete(who); shots.delete(who); stopped.delete(who); paused.delete(who); line.release(who); show(); },
     /** The person said to go on (a new message in that chat, the voice, or Resume on the tag). */
-    resume(who) { if (paused && (!who || paused.who === who)) { paused = null; takeover.reset(); show(); return true; } return false; },
+    // (Resume on the tag names no one: the caller holding the computer, or every pause when none holds it.)
+    resume(who) {
+      const h = line.holder();
+      const k = who || (h && paused.has(h.who) ? h.who : null);
+      if (k ? !paused.delete(k) : !paused.size) return false;
+      if (!k) paused.clear();
+      takeover.reset(); show(); return true;
+    },
     /** Stop now: Esc twice, the voice key, the tag's Stop. The holder's later steps are refused until its turn ends. */
-    stop() { const h = line.holder(); if (!h) return false; stopped = h.who; paused = null; if (overlay && typeof overlay.cancelCountdown === "function") overlay.cancelCountdown(); line.release(h.who); show(); return true; },
+    stop() { const h = line.holder(); if (!h) return false; stopped.add(h.who); lastStopped = h.who; paused.delete(h.who); if (overlay && typeof overlay.cancelCountdown === "function") overlay.cancelCountdown(); line.release(h.who); show(); return true; },
     /** The real mouse moved (or clicked): the person takes over at once. */
     mouse(x, y, at = now(), click = false) {
       const h = line.holder();
-      if (!h || paused) return false;
+      if (!h || paused.has(h.who)) return false;
       const theirs = click ? takeover.click(at) : takeover.move(x, y, at);
-      if (theirs) { paused = { who: h.who, at }; show(); }
+      if (theirs) { paused.set(h.who, { who: h.who, at }); show(); }
       return theirs;
     },
     /** Esc: twice stops. */
-    escape(at = now()) { if (!line.holder() || at <= ownKeysUntil) return false; return esc.down(at) ? this.stop() : false; },
+    escape(at = now()) {
+      if (!line.holder()) return false;
+      if (at > ownKeysUntil) ownEsc = 0;
+      else if (ownEsc > 0) { ownEsc--; return false; } // (one the step itself pressed)
+      return esc.down(at) ? this.stop() : false;
+    },
     holder: () => line.holder(),
     /** LIVE VIDEO (computer-feed.js "live-video"): every changed frame, as it comes, for a model that takes a video stream. → stop(). */
     watch(fn) { return feed.stream(fn); },
     feed,
     waiting: () => line.waiting(),
-    paused: () => (paused ? { ...paused } : null),
-    stopped: () => stopped,
+    /** `who`'s pause; with no one named, the holder's (or any). */
+    paused(who) { const h = line.holder(); const p = who ? paused.get(who) : (h && paused.get(h.who)) || paused.values().next().value; return p ? { ...p } : null; },
+    /** With `who`: whether it is stopped. With no one: the last caller stopped that still is, or null. */
+    stopped(who) { if (who) return stopped.has(who); return lastStopped !== null && stopped.has(lastStopped) ? lastStopped : stopped.size ? [...stopped].pop() : null; },
     platform,
   };
 }
