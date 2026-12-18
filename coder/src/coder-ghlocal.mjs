@@ -382,6 +382,19 @@ export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = 
   }
   if (what === "events") {
     const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 50).map((t) => ({ id: String((t && t.id) || "").slice(0, 80), repo: String((t && t.repo) || ""), events: (Array.isArray(t && t.events) ? t.events : []).map(String).filter((e) => EVENT_NAMES.has(e)) })).filter((t) => t.id && REPO.test(t.repo) && t.events.length);
+    // (ONLY REPOSITORIES THE PERSON CAN SEE, audit 2026-12-18: a task for "someone/private-repo" would have been told that
+    //  repository's issues, comments and pushes whenever its GitHub App sent news. A repository already saved before stays;
+    //  a new one is checked with the person's own GitHub login, like Auto-fix's.)
+    const had = new Set((Array.isArray(s.events) ? s.events : []).map((t) => String(t.repo || "").toLowerCase()));
+    const fresh = [...new Set(tasks.map((t) => t.repo.toLowerCase()))].filter((r) => !had.has(r));
+    if (fresh.length) {
+      const t = await userToken(env, bucket, uid, { fetchFn });
+      if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
+      for (const r of fresh) {
+        const acc = await repoAccess(t.token, r, { fetchFn }).catch(() => ({ ok: false }));
+        if (!acc.ok) return json({ error: "GitHub shows you no repository " + r + ". Is Coder's GitHub App installed on it?" }, 400);
+      }
+    }
     s.events = tasks;
     await saveState(bucket, uid, s);
     return json({ ok: true, events: s.events });

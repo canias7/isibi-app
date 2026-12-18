@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Audit fixes, one by one (on a branch; the details stay private because this repository is public)
+
+1. GitHub-event Schedule tasks: a repository is now checked against the person's own GitHub login when a task is saved. Test GA9b.
+
 ## 2026-12-18: Voice mode live test on real Grok Voice; two bugs fixed (on a branch, needs a desktop build)
 
 Tested the desktop app's voice mode live (about 21 voice minutes, recorded on video): basics, interruptions, silence, long

@@ -13,7 +13,7 @@ import { handleWebhook } from "../src/coder-mentions.mjs";
 import { ghAutoRoute, localGithubEvent, ghAutoKey, ghQueueKey, repoIndexKey, queueSync, enqueue, QUEUE_MAX, eventName, anyOn, stateOf } from "../src/coder-ghlocal.mjs";
 import { handleRemote } from "../src/coder-remote.mjs";
 import { desktopCredential } from "../src/coder-local.mjs";
-import { OWN_MARK } from "../src/coder-github.mjs";
+import { OWN_MARK, seal } from "../src/coder-github.mjs";
 import { AUTOFIX_MAX } from "../src/coder-mentions.mjs";
 import { LOCAL_PATHS } from "../container/coder-local.mjs";
 
@@ -42,13 +42,14 @@ async function sign(body) {
 }
 async function world({ users = "ana@x" } = {}) {
   const b = bucket();
-  const env = { CODER_BUCKET: b, CODER_USERS: users, CODER_GITHUB_WEBHOOK_SECRET: SECRET, CODER_TOKEN_KEY: "test-only-key-material-not-a-real-secret-0123456789" };
+  const env = { CODER_BUCKET: b, CODER_USERS: users, CODER_GITHUB_WEBHOOK_SECRET: SECRET, CODER_TOKEN_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" };
   await b.put("coder/ana/profile.json", JSON.stringify({ email: "ana@x" }));
-  await b.put("coder/ana/github.json", JSON.stringify({ login: "ana" }));
+  await b.put("coder/ana/github.json", JSON.stringify({ login: "ana", box: await seal(env, { access: "ana-token" }) }));
   await b.put("coder/ana/local-1/meta.json", JSON.stringify({ where: "local", pr: { number: 5, url: "https://github.com/ana/shop/pull/5" }, prRepo: REPO, prHead: "coder/local-1" }));
   const calls = [];
   const fetchFn = async (url, init = {}) => {
     calls.push({ url: String(url), method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });
+    if (/\/repos\/[^/]+\/[^/]+$/.test(String(url))) return /\/repos\/ana\/(shop|other)$/.test(String(url)) ? json({ id: RID, permissions: { push: true } }) : json({ message: "Not Found" }, 404); // (the person sees only their own repositories)
     if (/\/pulls\/\d+$/.test(url)) return json({ number: 5, head: { ref: "coder/local-1", sha: "abc123", repo: { id: RID } }, base: { ref: "main" } });
     if (/\/check-runs$/.test(url)) return json({ id: 901 }, 201);
     return json({ id: 1, html_url: "https://github.com/x" }, 201);
@@ -187,6 +188,24 @@ test("GA9 GitHub-event Schedule tasks: the desktop's tasks are told to the Worke
   assert.equal(eventName("push", {}), "push");
 });
 
+test("GA9b audit 2026-12-18: a GitHub-event task for a repository the person can't see is refused; one already saved stays", async () => {
+  const w = await world();
+  const bad = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "spy", repo: "victim/private-repo", events: ["issues.opened"] }] } });
+  assert.equal(bad.status, 400); assert.match(bad.data.error, /shows you no repository victim\/private-repo/);
+  assert.deepEqual((await w.route(["gh-auto"])).data.events, [], "nothing was saved");
+  // (Several tasks: one bad repository refuses the whole list, nothing half-saved.)
+  const mixed = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push"] }, { id: "b", repo: "victim/private-repo", events: ["push"] }] } });
+  assert.equal(mixed.status, 400); assert.deepEqual((await w.route(["gh-auto"])).data.events, []);
+  // (No GitHub connected: new repositories can't be checked, so they are refused with the usual hint.)
+  await w.b.delete("coder/ana/github.json");
+  const none = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push"] }] } });
+  assert.equal(none.status, 400); assert.match(none.data.error, /Connect GitHub/);
+  // (A repository saved earlier needs no new check: editing a task's events works without the login.)
+  await w.b.put(ghAutoKey("ana"), JSON.stringify(stateOf({ events: [{ id: "a", repo: REPO, events: ["push"] }] })));
+  const keep = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push", "issues.opened"] }] } });
+  assert.equal(keep.status, 200); assert.deepEqual(keep.data.events[0].events, ["push", "issues.opened"]);
+});
+
 test("GA10 the queue: kept until the desktop says done (offline waits), capped, and shown as waiting on the page's GET", async () => {
   const b = bucket();
   await enqueue(b, "ana", Array.from({ length: QUEUE_MAX + 5 }, (_, i) => ({ kind: "fix", chat: "local-1", n: i })), 5);
@@ -208,7 +227,7 @@ test("GA10 the queue: kept until the desktop says done (offline waits), capped, 
 test("GA11 the relay: the desktop's sync brings the account's GitHub commands (also with no chat connected) and drops the done ones", async () => {
   const b = bucket();
   const INST = "0123456789abcdef0123456789abcdef";
-  const env = { CODER_BUCKET: b, CODER_TOKEN_KEY: "test-only-key-material-not-a-real-secret-0123456789" };
+  const env = { CODER_BUCKET: b, CODER_TOKEN_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" };
   await b.put("coder/ana/desktop-installs.json", JSON.stringify([{ id: INST }]));
   const cred = await desktopCredential(env, "ana", INST);
   const deps = { authUser: async () => ({ id: "ana", email: "ana@x" }), coderAllowed: () => true };
