@@ -6,6 +6,7 @@
 //     open_chat, change_settings (the picked chat's own model, effort and mode). None of them takes another chat.
 //   - Switching and muting, done by the app: switch_chat (matched on the titles; "new" is New chat), mute_chat (another chat's
 //     "needs you" stays quiet until the bubble closes).
+//   - stop_updates (2026-12-18): no more spoken progress updates for the task Coder is working on (done in the overlay).
 //   - Looks at any chat, read-only: list_chats, read_chat2.
 //   - Quick looks, done here, read-only and only inside a trusted folder: Read2, Grep2, Glob2, git_info.
 //   - Coder's memory notes (the Memory page's), for a trusted folder: memory_read, memory_save (owner, 2026-12-17).
@@ -38,6 +39,8 @@ const TOOL_DEFS = [
   fn("send_to_chat", "Send your message to the chat you are talking in: what the person wants Coder to do, in clear words. It shows in the chat as a message from Voice; your talk with the person stays between you. Coder's answer comes back to you to retell. It waits in the queue if the chat is busy.", { text: str("Your message to Coder.") }, ["text"]),
   fn("switch_chat", "Talk in another chat: the one the person named, or New chat. Use it before doing anything in another chat.", { chat: str("The chat's name as the person said it, or \"new\" for New chat.") }, ["chat"]),
   fn("mute_chat", "Stop announcing that another chat needs the person, until the voice is closed. Only when the person asks.", { chat: CHAT }, ["chat"]),
+  // (SPOKEN PROGRESS, 2026-12-18: the app's short "still on it" updates while Coder works; done by the overlay.)
+  fn("stop_updates", "Stop the short progress updates while Coder works on what you sent it, until the next thing you send. Only when the person asks (\"stop updating me\").", {}),
   fn("stop_chat", "Stop what the chat you are talking in is doing now."),
   fn("rename_chat", "Rename the chat you are talking in.", { title: str("The new name.") }, ["title"]),
   fn("list_chats", "List the person's chats on this computer and how each is doing: running, waiting for the person, done or failed (read-only).", { filter: str("Only these.", { enum: ["all", "running", "waiting", "done", "failed"] }) }),
@@ -259,6 +262,8 @@ function makeVoiceTools({ page, looks, memory = null, match = null, computer = n
       try { args = typeof argsText === "string" && argsText ? JSON.parse(argsText) : argsText && typeof argsText === "object" ? argsText : {}; } catch { return JSON.stringify({ error: "The tool's arguments weren't valid JSON." }); }
       if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
       try {
+        // (stop_updates is done by the overlay; answered here too, in case a call reaches the app.)
+        if (name === "stop_updates") return JSON.stringify({ ok: true });
         if (LOCAL_TOOLS.has(name)) return JSON.stringify(looks[name](args)).slice(0, 12000);
         // (COMPUTER CONTROL, 2026-12-17: computer-tools.js, answered by computer-run.js as the caller "voice".)
         if (VOICE_COMPUTER_NAMES.includes(name)) return typeof computer === "function" ? String(await computer(name, args)) : JSON.stringify({ error: "Computer control is off. The person can turn it on in Settings, General, Computer control." });

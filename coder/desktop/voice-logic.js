@@ -14,6 +14,13 @@
 //     closed talk can be resumed on xAI's side (within 30 minutes).
 //   - Talked over (2026-12-18): what of an answer was really played, and what the voice model is told when the person
 //     talks over it (response.cancel, conversation.item.truncate), and its Transcript line cut to the heard part.
+//   - The one check-in when it goes quiet (2026-12-18, owner: "use the grok built in"): xAI's own idle timer
+//     (turn_detection.idle_timeout_ms) makes the voice ask "Anything else?" once after IDLE_MS of quiet; the app turns the
+//     timer off after that one and on again when the person talks, and closes the line AFTER_CHECKIN_MS after it.
+//   - Spoken progress (2026-12-18, owner-approved): while Coder works on what the voice sent it, a short "still on it" line
+//     after PROGRESS_FIRST_MS, then every PROGRESS_EVERY_MS, at most PROGRESS_MAX, built here from the chat's latest step.
+//   - Saying developer words right (2026-12-18, owner-approved): SAY_AS, xAI's `replace` map (spoken only; the Transcript
+//     keeps the words as written), and the rule for codes, ids and version numbers in the instructions.
 //   - The wave's bar heights.
 (function (root, factory) {
   const api = factory();
@@ -39,6 +46,129 @@
 
   /** How long of quiet hangs up the paid line (the wave stays up). A constant, as the owner asked. */
   const QUIET_MS = 10_000;
+  // ── THE ONE CHECK-IN (2026-12-18, owner's decision: Grok's built-in idle timer) ──
+  // AI done -> IDLE_MS of quiet -> xAI's timer fires (input_audio_buffer.timeout_triggered) and the voice checks in once in
+  // its own words -> AFTER_CHECKIN_MS of quiet -> the app closes the paid line. xAI re-arms the timer after every response,
+  // so after the first one the app sends idle_timeout_ms: null, and turns it on again when the person next talks. No
+  // check-in while Coder works on what the voice sent it, while muted, or right after a "needs you" line (that line is the
+  // one prompt of that quiet stretch).
+  /** Quiet before the voice checks in (xAI's turn_detection.idle_timeout_ms). */
+  const IDLE_MS = 10_000;
+  /** Quiet after the check-in before the line closes. */
+  const AFTER_CHECKIN_MS = 7_000;
+  /** If the check-in never comes (the timer on but no idle event or answer), the line still closes this long after IDLE_MS. */
+  const IDLE_GRACE_MS = 5_000;
+  /** The session.update that turns xAI's idle timer on (ms) or off (null). Turn detection stays server_vad. */
+  const idleUpdate = (ms) => ({ type: "session.update", session: { turn_detection: { type: "server_vad", idle_timeout_ms: ms ? Math.round(ms) : null } } });
+  /**
+   * What the app told xAI about the idle timer, and whether this quiet stretch had its check-in.
+   *   connected({ eligible, skip }) -> the idle_timeout_ms for the new connection's session.update (or null).
+   *   sync(eligible) -> a session.update to send when the timer should change (Coder started or stopped working), or null.
+   *   fired() -> { first, send }: first is true for the one check-in; send is the update that turns the timer off, if needed.
+   *   spoke() -> the person talked: a new quiet stretch (the next sync turns the timer on again).
+   *   skip() -> a "needs you" line was said: it counts as this stretch's prompt (no check-in after it).
+   *   quietMs(fallback) -> how long of quiet closes the line now.
+   */
+  function makeIdle({ idleMs = IDLE_MS, afterMs = AFTER_CHECKIN_MS, graceMs = IDLE_GRACE_MS } = {}) {
+    let on = false, checked = false, live = false;
+    const update = (want) => { if (want === on) return null; on = want; return idleUpdate(on ? idleMs : null); };
+    return {
+      connected({ eligible = true, skip = false } = {}) { live = true; checked = !!skip; on = !!eligible && !checked; return on ? idleMs : null; },
+      disconnected() { live = false; on = false; },
+      sync(eligible) { return live ? update(!!eligible && !checked) : null; },
+      // (Always turned off on xAI's side when it fires: it fired, so it is on there, whatever was sent before.)
+      fired() { const first = !checked; checked = true; on = false; return { first, send: live ? idleUpdate(null) : null }; },
+      spoke() { checked = false; },
+      skip() { checked = true; return live ? update(false) : null; },
+      quietMs(fallback = QUIET_MS) { return checked ? afterMs : on ? idleMs + graceMs : fallback; },
+      on: () => on, checked: () => checked,
+    };
+  }
+
+  // ── SPOKEN PROGRESS (2026-12-18, owner-approved) ──
+  // While Coder works on what the voice sent it, the app says a short line of what it is doing now, built here from the
+  // chat's latest step (no model call: said word for word with xAI's force_message). The first after PROGRESS_FIRST_MS, then
+  // every PROGRESS_EVERY_MS, at most PROGRESS_MAX; then quiet until the turn ends. Never while the person talks or the voice
+  // speaks (that one is skipped); never while muted; stop_updates ends them until the next task.
+  const PROGRESS_FIRST_MS = 30_000, PROGRESS_EVERY_MS = 30_000, PROGRESS_MAX = 4;
+  function makeProgress({ firstMs = PROGRESS_FIRST_MS, everyMs = PROGRESS_EVERY_MS, max = PROGRESS_MAX } = {}) {
+    let active = false, next = 0, said = 0;
+    return {
+      /** The voice handed Coder work: the clock starts (again). */
+      start(now) { active = true; next = now + firstMs; said = 0; },
+      /** The turn ended, the person said stop, muted, switched or closed. */
+      stop() { active = false; },
+      /** → true when an update is due now and may be said; a due one while someone speaks is skipped, not said late. */
+      due({ now, busy = false }) {
+        if (!active || said >= max || now < next) return false;
+        next = now + everyMs;
+        if (busy) return false;
+        said++;
+        return true;
+      },
+      /** An update that turned out not to be said (the turn ended meanwhile, no step known): it doesn't count. */
+      unsay() { if (said > 0) said--; },
+      active: () => active, said: () => said,
+    };
+  }
+  /** A file's name as words: "login-form.tsx" → "login form". */
+  const fileWords = (p) => String(p || "").split(/[\\/]/).pop().replace(/\.[A-Za-z0-9]{1,6}$/, "").replace(/^\.+/, "").replace(/[-_.]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 40);
+  /**
+   * What Coder is doing now, in plain words, from its latest step: `{ tool, verb, label }` (the page's lastStep) or the
+   * page's older "bash: <label>" line. → "editing the login file", "running the tests", ... or "" when nothing is known.
+   */
+  function stepWords(step) {
+    let tool = "", verb = "", label = "";
+    if (step && typeof step === "object") { tool = String(step.tool || ""); verb = String(step.verb || ""); label = String(step.label || step.command || ""); }
+    else if (typeof step === "string") { const m = /^[a-z_]+:\s*(.*)$/s.exec(step.trim()); label = m ? m[1] : ""; if (!m) return ""; }
+    else return "";
+    tool = tool.toLowerCase(); label = label.trim();
+    const file = () => { const w = fileWords(label.replace(/\s*\(.*\)$/, "")); return w ? "the " + w + " file" : "a file"; };
+    if (/^(edit|multi_?edit|notebook_?edit|write|apply_patch)$/.test(tool) || /^(Edited|Wrote|Changed)/.test(verb)) return (/write/.test(tool) || /^Wrote/.test(verb) ? "writing " : "editing ") + file();
+    if (tool === "read" || /^Read/.test(verb)) return "reading " + file();
+    if (/^(grep|glob|search|lsp|tool_search)$/.test(tool) || /^(Searched|Found)$/.test(verb)) return "searching the code";
+    if (/web_search|web_fetch|fetch/.test(tool) || /web|Fetched|Looked up/.test(verb)) return "looking something up online";
+    if (/agent|task|helper/.test(tool) || /helper/i.test(verb)) return "working with a helper";
+    if (/push|pull_request/.test(tool)) return "pushing the changes";
+    if (/browser|chrome|computer/.test(tool)) return "using the browser";
+    if (!tool || /^(bash|powershell|monitor)$/.test(tool)) {
+      const c = label.toLowerCase();
+      if (!c) return "";
+      if (/\b(test|tests|jest|vitest|pytest|mocha|spec)\b/.test(c)) return "running the tests";
+      if (/\b(install|add|ci)\b/.test(c) && /\b(npm|pnpm|yarn|pip|bun|brew|cargo)\b/.test(c)) return "installing packages";
+      if (/\b(build|compile|tsc|webpack|vite build)\b/.test(c)) return "building it";
+      if (/\bgit\s+(push)\b/.test(c)) return "pushing the changes";
+      if (/\bgit\s+commit\b/.test(c)) return "committing the changes";
+      if (/\bgit\b/.test(c)) return "checking git";
+      if (/\b(lint|eslint|prettier|format)\b/.test(c)) return "checking the code style";
+      if (/\b(ls|find|cat|head|tail|grep|rg|dir)\b/.test(c)) return "looking through the files";
+      return "running a command";
+    }
+    return "";
+  }
+  const PROGRESS_LINES = [(w) => "Still on it, it's " + w + ".", (w) => "It's " + w + " now.", (w) => "Still going, it's " + w + " at the moment.", (w) => "Hang on, it's " + w + "."];
+  const PROGRESS_PLAIN = ["Still on it.", "Still working on it.", "Still going.", "Still on it, give it a moment."];
+  /** The update said for the `n`th time (0-based), from the latest step; varied, plain words, no code marks. */
+  function progressLine(step, n = 0) {
+    const i = Math.abs(Number(n) || 0) % PROGRESS_LINES.length;
+    const w = stepWords(step);
+    return plainSpeech(w ? PROGRESS_LINES[i](w) : PROGRESS_PLAIN[i]);
+  }
+
+  // ── SAYING DEVELOPER WORDS RIGHT (2026-12-18, owner-approved) ──
+  // xAI's session.replace: "Map of phrases to spoken substitutions applied to the model's output before TTS ... without
+  // altering the transcript." Matching is case-insensitive, whole words only, the longest key wins; the docs give no size
+  // limit. Words already said right (git, repo, Coder) are kept in the table so nobody "fixes" them later.
+  const SAY_AS = Object.freeze({
+    "npm": "N P M", "JSON": "jay-son", "SQL": "sequel", "CLI": "C L I", "API": "A P I", "UI": "U I", "URL": "U R L",
+    "PR": "P R", "repo": "repo", "README": "read me", ".md": "dot M D", ".js": "dot J S", ".ts": "dot T S", ".py": "dot P Y",
+    "CSS": "C S S", "HTML": "H T M L", "git": "git", "GitHub": "git hub", "macOS": "mac O S", "localhost": "local host",
+    "stdout": "standard out", "env": "env", "sudo": "sue-doo", "regex": "reg-ex", "async": "a-sync", "Coder": "Coder",
+    "Go Farther": "Go Farther",
+  });
+  /** The `replace` map sent on each connection (a plain copy). */
+  const sayAs = () => ({ ...SAY_AS });
+
   /** How much audio from before the person was heard is kept and sent first, so the first word isn't cut. */
   const PREROLL_MS = 600;
   /** Audio sent to and from the voice model: 16-bit PCM, mono, 24 kHz (xAI's default rate). */
@@ -84,13 +214,14 @@
   function makeLine({ alwaysConnected = false, quietMs = QUIET_MS } = {}) {
     let connected = false, last = 0, always = !!alwaysConnected;
     return {
-      step({ now, talking = false, aiBusy = false, report = false, muted = false, open = true }) {
+      // (`quiet` overrides the quiet time for this step: longer while the voice may still check in, shorter after it did.)
+      step({ now, talking = false, aiBusy = false, report = false, muted = false, open = true, quiet = quietMs }) {
         if (!open) { if (connected) { connected = false; return "disconnect"; } return null; }
         const wants = (talking && !muted) || report || (always && !muted);
         if (wants || aiBusy) last = now;
         if (!connected) { if (wants) { connected = true; last = now; return "connect"; } return null; }
         if (always && !muted) return null;
-        if (!aiBusy && !talking && now - last >= quietMs) { connected = false; return "disconnect"; }
+        if (!aiBusy && !talking && now - last >= quiet) { connected = false; return "disconnect"; }
         return null;
       },
       /** The line dropped by itself (network, the server): the next talking connects again. */
@@ -132,10 +263,16 @@
     // (NO STATUS WORDS, NO CODE MARKS, owner 2026-12-17: the voice said "Coder finished its turn. This folder has six items: ...
     // like `.coder` and `.git`"; wanted "Done. There are six things in there: two hidden folders, .coder and .git, plus ...".)
     "Never announce status: don't say \"Coder finished its turn\", \"the turn is done\", \"Coder is done\", \"status\" or anything like it. Lead with the result, like a coworker: \"Done.\", \"Got it,\", \"Okay, so\" or straight into the answer, and vary it; don't start the same way every time.",
+    // (SAYING CODES RIGHT, owner-approved 2026-12-18.)
+    "Say codes, ids, version numbers and error codes clearly, character by character where it helps: \"P R four-two-one\", \"error five-oh-three\", \"version one point oh point sixty-eight\". Keep ordinary numbers natural (\"about forty files\"). Never read code out loud: sum up what it does and say it's on screen.",
     "No code marks in what you say or write: no backticks, asterisks, markdown or code formatting. Say file and folder names as plain words (a.md, .git, notes.md).",
     "When the chat's turn ends you get Coder's report, marked CODER'S REPORT. It is material for you, not words to read out: tell the person what happened in your own words, like a colleague reporting back, in one to three short sentences with the result first (\"Done, the tests pass now.\" or \"It couldn't push: the branch is protected.\"). Leave out code, file paths, commands, lists and formatting unless the person asks. Offer more only when it matters (\"Want the details?\").",
     "Errors and plans are the same: say the gist in a sentence, then ask what to do. Only when the person asks you to read it exactly, read it word for word (read_chat2 with whole: true for the whole answer).",
     "Never say secrets. When you are not sure what the person wants, ask.",
+    // (SPOKEN PROGRESS, 2026-12-18: one short line before handing work over; the app itself says the later updates.)
+    "When you hand work to the chat (send_to_chat, start_chat), first say one short line, like \"On it.\", \"Let me check.\" or \"Sure, sending it over.\", varied, never more than one. While Coder works the app says short updates by itself; don't add your own. If the person says to stop updating them, call stop_updates.",
+    // (THE ONE CHECK-IN, 2026-12-18: xAI's idle timer prompts it; the app makes sure it comes at most once per quiet stretch.)
+    "When the person has gone quiet and you are prompted to check in, say one short, natural line in your own words, like \"Anything else?\", \"Still there?\" or \"Need anything else on this?\", and vary it; never the same words every time. Don't sum up or repeat your last answer, and don't ask again if they stay quiet.",
   ].join(" ");
   /** NEW_CHAT: the picker's "New chat" (no chat yet). */
   const NEW_CHAT = "";
@@ -216,14 +353,17 @@
     return out;
   }
   /** The session.update for a new connection: the voice, speed, tools and instructions, the keyterms, resumption on. */
-  function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [] } = {}) {
+  function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [], idleMs = null } = {}) {
     return {
       type: "session.update",
       session: {
         voice: isVoice(voice) ? voice : DEFAULT_VOICE,
         instructions: instructionsFor({ target, pick, context, summary, reports }),
-        turn_detection: { type: "server_vad" },
+        // (THE ONE CHECK-IN: xAI's idle timer only when the voice may check in; left out otherwise, xAI's default is off.)
+        turn_detection: idleMs ? { type: "server_vad", idle_timeout_ms: Math.round(idleMs) } : { type: "server_vad" },
         audio: { input: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, transcription: { keyterms: keyterms(terms) } }, output: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, speed: clampSpeed(speed) } },
+        // (SAYING DEVELOPER WORDS RIGHT: spoken substitutions; the Transcript keeps the written words.)
+        replace: sayAs(),
         // (Opted in on every connection, so a talk reopened within RESUME_MS goes on where it was on xAI's side.)
         resumption: { enabled: true },
         tools,
@@ -409,5 +549,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

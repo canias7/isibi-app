@@ -4013,7 +4013,7 @@ explanation in the bubble (`voice:accessAnswer`).
   connection. There is no page op `card` any more; a `local-save` with `note: true` (from an app not yet updated) writes
   nothing, and a `voicechat` event an earlier build saved is not shown.
 - **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
-  characters), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
+  characters), `turn_detection.idle_timeout_ms` (the one check-in), `replace` (pronunciation), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
 - **Talked over** (2026-12-18, the way OpenAI's Realtime API and Gemini Live do it; xAI's line is OpenAI-Realtime compatible).
   On `input_audio_buffer.speech_started` while the voice's answer is playing or waiting to play (`talkedOver` in
@@ -4026,7 +4026,35 @@ explanation in the bubble (`voice:accessAnswer`).
   isn't known. A `force_message` line ("<chat> needs you.") is never cancelled or cut (its response is the one xAI makes right
   after we send it, or an item of type `force_message`); its playback still stops when the person talks, as before. An
   `error` about cancelling or cutting is not shown to the person.
-- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`;
+- **The one check-in** (2026-12-18, owner's decision: Grok's built-in idle timer). The session's `turn_detection` carries
+  `idle_timeout_ms: 10000` (`IDLE_MS`) when a check-in may come; when it fires xAI sends `input_audio_buffer.timeout_triggered`
+  (its API reference: "the server commits a silent user turn and generates a proactive check-in") and the voice says one
+  short varied line ("Anything else?", "Still there?"; in the instructions). xAI re-arms the timer after every response, so
+  the app counts it (`makeIdle` in `voice-logic.js`): after the first it sends `session.update` with `idle_timeout_ms: null`,
+  and turns it on again when the person next talks. Off while Coder works on what the voice sent it (`send_to_chat`,
+  `start_chat`, `answer_approval`, `approve_plan` until the chat's report), while muted, and after a "needs you" line (that
+  line is the stretch's one prompt). As a fallback, a `speech_stopped` with no `speech_started` before it counts as the idle
+  event, and an answer nobody asked for (no `response.create` of ours, no force_message, no speech) while the timer is on is
+  taken as the check-in; a second one in the same quiet stretch is cancelled. The local hang-up follows: AI done, about 10 s
+  of quiet (the line waits up to `IDLE_MS + IDLE_GRACE_MS`), the check-in, then `AFTER_CHECKIN_MS` (7 s) of quiet and the
+  paid line closes; the bubble stays and talking reconnects (`makeLine`'s per-step `quiet`). While Coder works the quiet time
+  is `QUIET_MS` as before. "Always connected" still never hangs up.
+- **Spoken progress** (2026-12-18, owner-approved). When the voice hands work over it says one short varied line first ("On
+  it.", in the instructions). If Coder's turn is still running after 30 s, the app says a short line of what it is doing now,
+  then every 30 s, at most 4 (`makeProgress`, `PROGRESS_*`). The line is built by the app from the chat's latest step
+  (`read_chat2`'s `lastStep`, `{ tool, verb, label }`, from the page's `vmRead`; the older `recentSteps` line works too):
+  `stepWords`/`progressLine` turn it into plain words ("Still on it, it's editing the login file.", "It's running the tests
+  now."), no paths or code marks, and it is said word for word with `force_message` (no model answer to pay for). A due one
+  while the person talks or the voice speaks is skipped, not said late; one whose chat is no longer working is not said. They
+  stop at the turn's end (the report is retold as usual), on mute, on a switch, and on "stop updating me" (`stop_updates`,
+  the overlay's own tool).
+- **Saying developer words right** (2026-12-18, owner-approved). The instructions: codes, ids, version numbers and error codes
+  clearly, character by character where it helps ("P R four-two-one", "error five-oh-three"), ordinary numbers natural, code
+  never read out (summed up, "it's on screen"). `SAY_AS` in `voice-logic.js` is sent as xAI's `session.replace` on each
+  connection: spoken substitutions (npm "N P M", JSON "jay-son", SQL "sequel", README "read me", .md "dot M D" ...); the
+  Transcript keeps the written words. xAI matches keys case-insensitively, whole words only, longest key first; no size
+  limit is documented.
+- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
 
 ## Voice dictation (Workers AI)

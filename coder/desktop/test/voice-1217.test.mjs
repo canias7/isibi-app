@@ -189,7 +189,7 @@ test("V-tools1 the naming rule: a voice tool never has the name of one of Coder'
   for (const n of ["stop_chat", "read_chat", "rename_chat", "Read", "Grep", "Glob"]) assert.ok(coder.has(n), "Coder has " + n);
   for (const n of T.toolNames()) assert.ok(!coder.has(n), n + " clashes with a Coder tool");
   // (One chat at a time, 2026-12-17: switch_chat and mute_chat added; the acting tools take no chat. voicechat-1217.test.mjs.)
-  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "mute_chat", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat", "change_settings", "memory_read", "memory_save", "Read2", "Grep2", "Glob2", "git_info"]);
+  assert.deepEqual(T.toolNames(), ["start_chat", "send_to_chat", "switch_chat", "mute_chat", "stop_updates", "stop_chat2", "rename_chat2", "list_chats", "read_chat2", "answer_approval", "approve_plan", "open_chat", "change_settings", "memory_read", "memory_save", "Read2", "Grep2", "Glob2", "git_info"]);
   assert.deepEqual(T.XAI_TOOLS, [{ type: "web_search" }, { type: "x_search" }]);
   for (const t of T.TOOL_DEFS) { assert.equal(t.type, "function"); assert.equal(t.parameters.type, "object"); assert.ok(t.description.length > 10); }
   // Nothing that edits, writes, runs commands or pushes.
