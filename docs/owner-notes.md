@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Computer control tested on a real Mac (GitHub's Mac machines; on a branch, nothing deployed)
+
+- **What:** a new test button, "Test on Mac" (`.github/workflows/test-mac.yml`), the Mac twin of the Windows one. It opens
+  TextEdit on GitHub's own Macs and drives it with the app's real Mac code (`computer-mac.jxa`, run through `osascript` the
+  same way the app does), with the app's real screen feed. Free: the repository is public.
+- **What it does:** logs the macOS version, the screen and its scale, and the permissions; opens TextEdit with a new
+  document; lists its buttons and fields (the text area and the menu bar, File, Edit, Format…); clicks into it, types
+  "hello from Coder", cmd+a, reads it back (cmd+c, then the clipboard); adds 80 lines and scrolls; drags to select part of
+  the first line; takes frames before and after typing; closes TextEdit by clicking the save box's "Delete" button, found by
+  its name. Frames and the log are kept with each run.
+- **Result:** all 28 checks passed on macOS 15.8 and macOS 26.7 (the newest), with and without extra permissions added.
+  GitHub's Macs already allow Accessibility and Screen Recording, so the Mac code needed no fix.
+- **Found:** the Mac's automatic capitalization turned the typed "hello" into "Hello". That's the Mac's own setting, not
+  Coder: on your Mac too, text Coder types can be changed by it. The test turns it off so it reads back exactly.
+- **Not covered:** GitHub's Macs have a 1024x768 screen at scale 1, so a Retina screen (scale 2) wasn't tried. macOS 14
+  machines are retired on GitHub.
+- **Tests:** a new small one (`coder/desktop/test/maccc-1218.test.mjs`). No AI call, no paid run.
 ## 2026-12-17: The voice talks like a coworker, without code marks (on a branch, needs a desktop build)
 
 - **What happened in your live test:** the voice said "Coder finished its turn. This folder has six items: a couple of
