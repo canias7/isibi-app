@@ -33,6 +33,13 @@ export const VOICE_TTS_MAX = 600;
  * still counted whole: the count errs on the side of spending less.
  */
 export const VOICE_CONNECTION_SECONDS = 300;
+/**
+ * NO VOICE LIMITS FOR NOW (owner, 2026-12-18: "i dont want voice limit … later on i will add limits on usage"). Use is still
+ * counted per account and day (so limits can be turned on later), but no cap refuses a connection, a spoken line or a sample,
+ * no connection is given a maxSeconds, and a count that can't be stored doesn't stop anyone. Setting the Worker
+ * variable CODER_VOICE_LIMITS to "on" brings back the caps above (connections, minutes, spoken characters).
+ */
+export const voiceLimitsOn = (env) => String((env && env.CODER_VOICE_LIMITS) || "").toLowerCase() === "on";
 export const VOICE_MINUTES_DAY = 240;
 /** xAI's built-in voices (the owner's list, 2026-12-17), as ids. */
 export const VOICE_IDS = Object.freeze(["eve", "ara", "rex", "leo", "sal", "carina", "zagan", "helix", "orion", "luna", "iris", "altair", "zenith", "perseus", "helios", "lux", "kepler", "rigel", "cosmo", "celeste", "ursa", "sirius", "lumen", "castor", "naksh", "atlas"]);
@@ -76,8 +83,8 @@ export async function voiceSessionRoute(request, env, bucket, uid, now = Date.no
   if (!key) return json({ error: "Voice mode is not set up on this server yet." }, 503);
   const b = await body(request);
   const model = VOICE_LIVE_MODELS.includes(b.model) ? b.model : VOICE_LIVE_MODEL;
-  const c = await count(bucket, uid, now, { sessions: 1, seconds: VOICE_CONNECTION_SECONDS }, { sessions: VOICE_SESSIONS_DAY, seconds: VOICE_MINUTES_DAY * 60 });
-  if (c === "down") return storeDown();
+  const c = await count(bucket, uid, now, { sessions: 1, seconds: VOICE_CONNECTION_SECONDS }, (voiceLimitsOn(env) ? { sessions: VOICE_SESSIONS_DAY, seconds: VOICE_MINUTES_DAY * 60 } : {}));
+  if (c === "down" && voiceLimitsOn(env)) return storeDown();
   if (c === "limit") return json({ error: "Voice mode has reached today's limit. It starts again tomorrow (UTC).", limit: true }, 429);
   let r;
   try {
@@ -88,7 +95,7 @@ export async function voiceSessionRoute(request, env, bucket, uid, now = Date.no
   // (Never xAI's own message: it is not for the person, and it never holds the key, but it is not passed on either.)
   if (!r.ok || !value) return json({ error: "Voice couldn't connect. Try again." }, 502);
   const exp = Number(j.expires_at || (j.client_secret && j.client_secret.expires_at)) || Math.floor(now / 1000) + VOICE_SECRET_SECONDS;
-  return json({ token: value, expiresAt: exp, url: VOICE_LIVE_URL + "?model=" + encodeURIComponent(model), model, maxSeconds: VOICE_CONNECTION_SECONDS });
+  return json({ token: value, expiresAt: exp, url: VOICE_LIVE_URL + "?model=" + encodeURIComponent(model), model, ...(voiceLimitsOn(env) ? { maxSeconds: VOICE_CONNECTION_SECONDS } : {}) });
 }
 
 async function tts(env, fetchFn, { text, voice, speed }) {
@@ -116,8 +123,8 @@ export async function voiceTtsRoute(request, env, bucket, uid, now = Date.now(),
   if (text.length > VOICE_TTS_MAX) return json({ error: "That is too long to say." }, 413);
   const voice = VOICE_IDS.includes(b.voice) ? b.voice : "eve";
   const sp = Number(b.speed); const speed = Number.isFinite(sp) ? Math.min(1.5, Math.max(0.7, sp)) : 1;
-  const c = await count(bucket, uid, now, { ttsChars: text.length }, { ttsChars: VOICE_TTS_DAY_CHARS });
-  if (c === "down") return storeDown();
+  const c = await count(bucket, uid, now, { ttsChars: text.length }, (voiceLimitsOn(env) ? { ttsChars: VOICE_TTS_DAY_CHARS } : {}));
+  if (c === "down" && voiceLimitsOn(env)) return storeDown();
   if (c === "limit") return json({ error: "Spoken reports have reached today's limit.", limit: true }, 429);
   let out = null;
   try { out = await tts(env, fetchFn, { text, voice, speed }); } catch { out = null; }
@@ -135,8 +142,8 @@ export async function voiceSampleRoute(request, env, bucket, uid, now = Date.now
   if (!VOICE_IDS.includes(voice)) return json({ error: "There is no such voice." }, 400);
   try { const o = await bucket.get(sampleKey(voice)); if (o) return json({ audio: toBase64(new Uint8Array(await o.arrayBuffer())), type: "audio/mpeg", cached: true }); } catch { /* make it */ }
   if (!env || !env.XAI_API_KEY) return json({ error: "Voice mode is not set up on this server yet." }, 503);
-  const c = await count(bucket, uid, now, { ttsChars: SAMPLE_TEXT.length }, { ttsChars: VOICE_TTS_DAY_CHARS });
-  if (c === "down") return storeDown();
+  const c = await count(bucket, uid, now, { ttsChars: SAMPLE_TEXT.length }, (voiceLimitsOn(env) ? { ttsChars: VOICE_TTS_DAY_CHARS } : {}));
+  if (c === "down" && voiceLimitsOn(env)) return storeDown();
   if (c === "limit") return json({ error: "Spoken reports have reached today's limit.", limit: true }, 429);
   let out = null;
   try { out = await tts(env, fetchFn, { text: SAMPLE_TEXT, voice, speed: 1 }); } catch { out = null; }

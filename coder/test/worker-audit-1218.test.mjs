@@ -58,7 +58,7 @@ const xai = (body) => { const calls = []; const f = async (url, init) => { calls
 
 test("WA1 voice connections: each is counted as its longest length, handed out with maxSeconds, and the day's minutes cap them", async () => {
   const b = r2(), x = xai({ value: "eph-1" });
-  const r = await voiceSessionRoute(post(), { XAI_API_KEY: XAI }, b, "u1", NOW, x);
+  const r = await voiceSessionRoute(post(), { XAI_API_KEY: XAI, CODER_VOICE_LIMITS: "on" }, b, "u1", NOW, x);
   assert.equal(r.status, 200);
   assert.equal((await r.json()).maxSeconds, VOICE_CONNECTION_SECONDS);
   assert.deepEqual(b.read(voiceLiveDayKey("u1", NOW)), { sessions: 1, seconds: VOICE_CONNECTION_SECONDS });
@@ -66,7 +66,7 @@ test("WA1 voice connections: each is counted as its longest length, handed out w
   // (The day's minutes used: refused before any paid call, though the connections cap is far off.)
   await b.put(voiceLiveDayKey("u2", NOW), JSON.stringify({ sessions: 3, seconds: VOICE_MINUTES_DAY * 60 - VOICE_CONNECTION_SECONDS + 1 }));
   const n = x.calls.length;
-  const over = await voiceSessionRoute(post(), { XAI_API_KEY: XAI }, b, "u2", NOW, x);
+  const over = await voiceSessionRoute(post(), { XAI_API_KEY: XAI, CODER_VOICE_LIMITS: "on" }, b, "u2", NOW, x);
   assert.equal(over.status, 429); assert.equal(x.calls.length, n);
   assert.ok(VOICE_MINUTES_DAY * 60 / VOICE_CONNECTION_SECONDS < VOICE_SESSIONS_DAY, "the minutes are the tighter bound");
 });
@@ -75,7 +75,7 @@ test("WA2 voice counts at the same moment: never past the cap (conditional write
   const b = r2(), x = xai({ value: "eph" });
   const cap = Math.floor((VOICE_MINUTES_DAY * 60) / VOICE_CONNECTION_SECONDS);
   await b.put(voiceLiveDayKey("u1", NOW), JSON.stringify({ sessions: 0, seconds: (cap - 2) * VOICE_CONNECTION_SECONDS }));
-  const all = await Promise.all(Array.from({ length: 4 }, () => voiceSessionRoute(post(), { XAI_API_KEY: XAI }, b, "u1", NOW, x)));
+  const all = await Promise.all(Array.from({ length: 4 }, () => voiceSessionRoute(post(), { XAI_API_KEY: XAI, CODER_VOICE_LIMITS: "on" }, b, "u1", NOW, x)));
   const codes = all.map((r) => r.status).sort();
   assert.deepEqual(codes.filter((c) => c === 200).length, 2, "two had room: " + codes.join(","));
   assert.equal(x.calls.length, 2, "only two paid calls");
@@ -86,9 +86,9 @@ test("WA3 storage trouble: no voice connection, spoken line, sample or dictation
   for (const which of ["failGet", "failPut"]) {
     const b = r2(), x = xai({ value: "eph", audio: "QUJD" });
     b[which] = true;
-    assert.equal((await voiceSessionRoute(post(), { XAI_API_KEY: XAI }, b, "u1", NOW, x)).status, 503, which);
-    assert.equal((await voiceTtsRoute(post({ text: "Done." }), { XAI_API_KEY: XAI }, b, "u1", NOW, x)).status, 503, which);
-    assert.equal((await voiceSampleRoute(post({ voice: "eve" }), { XAI_API_KEY: XAI }, b, "u1", NOW, x)).status, 503, which);
+    assert.equal((await voiceSessionRoute(post(), { XAI_API_KEY: XAI, CODER_VOICE_LIMITS: "on" }, b, "u1", NOW, x)).status, 503, which);
+    assert.equal((await voiceTtsRoute(post({ text: "Done." }), { XAI_API_KEY: XAI, CODER_VOICE_LIMITS: "on" }, b, "u1", NOW, x)).status, 503, which);
+    assert.equal((await voiceSampleRoute(post({ voice: "eve" }), { XAI_API_KEY: XAI, CODER_VOICE_LIMITS: "on" }, b, "u1", NOW, x)).status, 503, which);
     assert.equal(x.calls.length, 0, "no paid call: " + which);
     const ai = { calls: 0, async run() { this.calls++; return { text: "hi" }; } };
     const url = new URL("https://gofarther.dev/api/coder/transcribe?s=3&lang=en");

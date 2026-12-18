@@ -15,7 +15,7 @@ const NOW = Date.UTC(2026, 11, 17, 10);
 
 test("VL1 a client secret for one connection: xAI asked with the key, only the short-lived secret handed out", async () => {
   const bucket = mem(), x = fakeXai({ body: { value: "eph-123", expires_at: 1_900_000_000 } });
-  const r = await voiceSessionRoute(post({ model: "grok-voice-3.0" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  const r = await voiceSessionRoute(post({ model: "grok-voice-3.0" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x);
   assert.equal(r.status, 200);
   const j = await r.json();
   assert.deepEqual(j, { token: "eph-123", expiresAt: 1_900_000_000, url: VOICE_LIVE_URL + "?model=grok-voice-3.0", model: "grok-voice-3.0", maxSeconds: VOICE_CONNECTION_SECONDS });
@@ -25,47 +25,47 @@ test("VL1 a client secret for one connection: xAI asked with the key, only the s
   assert.ok(VOICE_SECRET_SECONDS <= 300);
   assert.doesNotMatch(JSON.stringify(j), new RegExp(KEY), "the key never goes out");
   // A model it doesn't know, or the alias: the pinned one (owner, 2026-12-17: grok-voice-3.0, not grok-voice-latest).
-  await voiceSessionRoute(post({ model: "something-else" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  await voiceSessionRoute(post({ model: "something-else" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x);
   assert.equal(x.calls[1].body.session.model, "grok-voice-3.0");
-  await voiceSessionRoute(post({ model: "grok-voice-latest" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  await voiceSessionRoute(post({ model: "grok-voice-latest" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x);
   assert.equal(x.calls[2].body.session.model, "grok-voice-3.0");
 });
 test("VL2 refused plainly: no key, not POST, xAI failing (its words not passed on), the day's cap counted before the call", async () => {
   assert.equal((await voiceSessionRoute(post(), {}, mem(), "u1", NOW, fakeXai({ body: {} }))).status, 503);
-  assert.equal((await voiceSessionRoute(new Request("https://gofarther.dev/x"), { XAI_API_KEY: KEY }, mem(), "u1", NOW, fakeXai({ body: {} }))).status, 405);
-  const bad = await voiceSessionRoute(post(), { XAI_API_KEY: KEY }, mem(), "u1", NOW, fakeXai({ status: 401, body: { error: "bad key " + KEY } }));
+  assert.equal((await voiceSessionRoute(new Request("https://gofarther.dev/x"), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, mem(), "u1", NOW, fakeXai({ body: {} }))).status, 405);
+  const bad = await voiceSessionRoute(post(), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, mem(), "u1", NOW, fakeXai({ status: 401, body: { error: "bad key " + KEY } }));
   assert.equal(bad.status, 502); assert.doesNotMatch(await bad.text(), /bad key/);
   const bucket = mem();
   await bucket.put(voiceLiveDayKey("u1", NOW), JSON.stringify({ sessions: VOICE_SESSIONS_DAY }));
   const x = fakeXai({ body: { value: "v" } });
-  const r = await voiceSessionRoute(post(), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  const r = await voiceSessionRoute(post(), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x);
   assert.equal(r.status, 429); assert.equal(x.calls.length, 0, "no paid call over the cap");
 });
 test("VL3 a spoken report line: the voice and speed passed, length and the day's characters capped", async () => {
   const bucket = mem(), x = fakeXai({ body: { audio: "QUJD", content_type: "audio/mpeg" } });
-  const r = await voiceTtsRoute(post({ text: "Sign-in fix finished.", voice: "luna", speed: 1.2 }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  const r = await voiceTtsRoute(post({ text: "Sign-in fix finished.", voice: "luna", speed: 1.2 }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x);
   assert.deepEqual(await r.json(), { audio: "QUJD", type: "audio/mpeg" });
   assert.equal(x.calls[0].url, "https://api.x.ai/v1/tts");
   assert.deepEqual(x.calls[0].body, { text: "Sign-in fix finished.", voice_id: "luna", language: "auto", output_format: { codec: "mp3" }, speed: 1.2 });
-  assert.equal((await voiceTtsRoute(post({ text: "x".repeat(601) }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).status, 413);
-  assert.equal((await voiceTtsRoute(post({ text: " " }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).status, 400);
-  await voiceTtsRoute(post({ text: "hi", voice: "nobody" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  assert.equal((await voiceTtsRoute(post({ text: "x".repeat(601) }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x)).status, 413);
+  assert.equal((await voiceTtsRoute(post({ text: " " }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x)).status, 400);
+  await voiceTtsRoute(post({ text: "hi", voice: "nobody" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x);
   assert.equal(x.calls.at(-1).body.voice_id, "eve");
   await bucket.put(voiceLiveDayKey("u2", NOW), JSON.stringify({ ttsChars: VOICE_TTS_DAY_CHARS - 2 }));
   const n = x.calls.length;
-  assert.equal((await voiceTtsRoute(post({ text: "three" }), { XAI_API_KEY: KEY }, bucket, "u2", NOW, x)).status, 429);
+  assert.equal((await voiceTtsRoute(post({ text: "three" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u2", NOW, x)).status, 429);
   assert.equal(x.calls.length, n);
 });
 test("VL4 the voice samples: 26 voices, each made once and kept for everyone, later plays free", async () => {
   assert.equal(VOICE_IDS.length, 26);
   const bucket = mem(), x = fakeXai({ body: { audio: btoa("mp3bytes"), content_type: "audio/mpeg" } });
-  const a = await (await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).json();
+  const a = await (await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x)).json();
   assert.equal(a.cached, false); assert.equal(atob(a.audio), "mp3bytes");
   assert.ok(bucket.m.has(sampleKey("rex")));
-  const b = await (await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY }, bucket, "u9", NOW, x)).json();
+  const b = await (await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u9", NOW, x)).json();
   assert.equal(b.cached, true); assert.equal(atob(b.audio), "mp3bytes");
   assert.equal(x.calls.length, 1, "paid for once");
-  assert.equal((await voiceSampleRoute(post({ voice: "../x" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).status, 400);
+  assert.equal((await voiceSampleRoute(post({ voice: "../x" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, x)).status, 400);
 });
 test("VL5 the routes are behind sign-in and CODER_USERS (after handleCoder's checks)", () => {
   const src = read("src/coder-routes.mjs");
@@ -109,13 +109,23 @@ test("VL7 xAI answers /v1/tts with the raw audio bytes (found live, 2026-12-18):
   const calls = [];
   const raw = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return new Response(bytes, { status: 200, headers: { "content-type": "audio/mpeg" } }); };
   const bucket = mem();
-  const t = await voiceTtsRoute(post({ text: "Done.", voice: "eve" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, raw);
+  const t = await voiceTtsRoute(post({ text: "Done.", voice: "eve" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, raw);
   assert.equal(t.status, 200);
   assert.deepEqual(await t.json(), { audio: Buffer.from(bytes).toString("base64"), type: "audio/mpeg" });
-  const s = await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, raw);
+  const s = await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, raw);
   assert.equal(s.status, 200); const sj = await s.json(); assert.equal(sj.audio, Buffer.from(bytes).toString("base64")); assert.equal(sj.cached, false);
-  const again = await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, raw);
+  const again = await voiceSampleRoute(post({ voice: "rex" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, raw);
   assert.equal((await again.json()).cached, true, "kept for everyone");
   const empty = async () => new Response(new Uint8Array(0), { status: 200, headers: { "content-type": "audio/mpeg" } });
-  assert.equal((await voiceSampleRoute(post({ voice: "leo" }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, empty)).status, 502, "no audio is an error, not a silent sample");
+  assert.equal((await voiceSampleRoute(post({ voice: "leo" }), { XAI_API_KEY: KEY, CODER_VOICE_LIMITS: "on" }, bucket, "u1", NOW, empty)).status, 502, "no audio is an error, not a silent sample");
+});
+test("VL8 no voice limits for now (owner, 2026-12-18): with CODER_VOICE_LIMITS unset nothing is refused, no maxSeconds, use is still counted", async () => {
+  const bucket = mem();
+  await bucket.put(voiceLiveDayKey("u1", NOW), JSON.stringify({ sessions: VOICE_SESSIONS_DAY, ttsChars: VOICE_TTS_DAY_CHARS }));
+  const x = fakeXai({ body: { value: "v", audio: "QUJD", content_type: "audio/mpeg" } });
+  const r = await voiceSessionRoute(post(), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x);
+  assert.equal(r.status, 200, "past the old cap, still given"); assert.equal("maxSeconds" in (await r.json()), false);
+  assert.equal((await voiceTtsRoute(post({ text: "Done." }), { XAI_API_KEY: KEY }, bucket, "u1", NOW, x)).status, 200);
+  const day = JSON.parse(await (await bucket.get(voiceLiveDayKey("u1", NOW))).text());
+  assert.equal(day.sessions, VOICE_SESSIONS_DAY + 1, "still counted, for later");
 });
