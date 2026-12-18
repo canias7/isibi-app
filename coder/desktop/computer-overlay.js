@@ -21,8 +21,11 @@
   function hover(on) { if (A) A.interactive(!!on); }
   $("tag").addEventListener("mouseenter", () => hover(true));
   $("tag").addEventListener("mouseleave", () => hover(false));
-  $("stop").addEventListener("click", () => { if (S.count) { endCount(false); return; } if (A) A.stop(); });
-  $("resume").addEventListener("click", () => { if (A) A.resume(); });
+  // (On the button's mouseup as well as its click, 2026-12-18: on GitHub's real Windows the tag's Resume got the mouseup of a real
+  // click but never its mousedown, so no click came and Resume did nothing. Each press acts once.)
+  const press = (id, fn) => { let at = 0; const go = (e) => { if (e.button !== 0) return; const t = Date.now(); if (t - at < 600) return; at = t; fn(); }; $(id).addEventListener("mouseup", go); $(id).addEventListener("click", go); };
+  press("stop", () => { if (S.count) { endCount(false); return; } if (A) A.stop(); });
+  press("resume", () => { if (A) A.resume(); });
   function endCount(go) { const c = S.count; if (!c) return; clearInterval(c.timer); S.count = null; if (A) A.countdownDone(c.id, go); paint(); }
   if (!A) return;
   A.on("show", (v) => { document.body.classList.add("on"); S.label = v.label || ""; S.waiting = Array.isArray(v.waiting) ? v.waiting : []; S.paused = !!v.paused; paint(); });

@@ -161,3 +161,12 @@ test("L10 the overlay keeps a drawing's label on the screen near an edge", () =>
   const js = readFileSync(new URL("../computer-overlay.js", import.meta.url), "utf8");
   assert.match(js, /const dx = r\.left < pad \? pad - r\.left : r\.right > innerWidth - pad \? innerWidth - pad - r\.right : 0; if \(dx\) l\.style\.marginLeft/);
 });
+
+test("L11 the tag's Stop and Resume act on the mouseup too (Windows lost the mousedown), once per press", () => {
+  const { readFileSync } = require("node:fs");
+  const js = readFileSync(new URL("../computer-overlay.js", import.meta.url), "utf8");
+  assert.match(js, /\$\(id\)\.addEventListener\("mouseup", go\); \$\(id\)\.addEventListener\("click", go\);/);
+  assert.match(js, /if \(t - at < 600\) return;/, "a mouseup and its click count once");
+  assert.match(js, /press\("stop", \(\) => \{ if \(S\.count\) \{ endCount\(false\); return; \} if \(A\) A\.stop\(\); \}\);/);
+  assert.match(js, /press\("resume", \(\) => \{ if \(A\) A\.resume\(\); \}\);/);
+});

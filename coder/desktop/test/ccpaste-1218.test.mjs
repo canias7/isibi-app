@@ -98,7 +98,9 @@ test("CCP-6 the Mac helper pastes: saves every type of every clipboard item, cmd
   assert.match(type, /method = "keys"[\s\S]*typeKeys\(se, t\)/);
   assert.doesNotMatch(type, /\\x20-\\x7e/, "no more 'plain text is typed'");
   assert.match(j, /AXFocusedUIElement[\s\S]*AXSecureTextField[\s\S]*el\.value\(\)/, "AXValue, never a password field");
-  assert.match(type, /if \(o\.clear\) \{ se\.keystroke\("a", \{ using: \["command down"\] \}\); se\.keyCode\(51\)/);
+  // (clear: select all, a short wait (2026-12-18: an Edit-menu cmd+a could come after the Backspace), then Backspace, before the paste.)
+  assert.match(type, /if \(o\.clear\) \{ se\.keystroke\("a", \{ using: \["command down"\] \}\); pause\(0\.\d+\); se\.keyCode\(51\)/);
+  assert.ok(type.indexOf("if (o.clear)") < type.indexOf("saved = clipSave(pb)"), "cleared before the clipboard is touched");
 });
 
 test("CCP-7 the Windows helper pastes: saves the clipboard's formats, ctrl+v, puts it back, keys only as the fallback, UI Automation read back", () => {
@@ -109,7 +111,10 @@ test("CCP-7 the Windows helper pastes: saves the clipboard's formats, ctrl+v, pu
   assert.match(p, /\} finally \{[\s\S]{0,200}GetClipboardSequenceNumber\(\) -eq \$ours\)\) \{ ClipRestore \$saved \}/, "put back even when ctrl+v fails");
   assert.match(p, /if \(\$method -eq 'keys'\) \{ TypeKeys \$t/);
   assert.match(p, /FocusedElement[\s\S]*IsPassword[\s\S]*ValuePattern[\s\S]*TextPattern/);
-  assert.match(p, /if \(\$q\.clear\) \{ Combo 0x11 0x41; \[GfInput\]::Key\(0x2E/);
+  // (clear: ctrl+a, a short wait, then Delete, before the paste; 2026-12-18.)
+  assert.match(p, /if \(\$q\.clear\) \{ Combo 0x11 0x41; Start-Sleep -Milliseconds \d+; \[GfInput\]::Key\(0x2E, \$false\); \[GfInput\]::Key\(0x2E, \$true\)/);
+  const tt = p.slice(p.indexOf("function TypeText"), p.indexOf("function Step"));
+  assert.ok(tt.indexOf("if ($q.clear)") < tt.indexOf("$saved = ClipSave"), "cleared before the clipboard is touched");
 });
 
 test("CCP-8 the tools say it is pasted and offer clear, for the chats and the voice", async () => {
