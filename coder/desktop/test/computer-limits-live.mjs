@@ -211,7 +211,7 @@ function runInElectron() {
       const isSelf = (a) => !!a && (Number(a.pid) === process.pid || /^(go ?farther)$/i.test(String(a.name || "")));
       const capture = makeCapture({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id, bounds: x.bounds }; }, compose: compCompose });
       const probe = makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const x = screen.getPrimaryDisplay(); return { id: x.id }; } });
-      const comp = makeComputer({ settings: () => settingsNow, native, capture, probe, overlay: compOverlay, isSelf, selfRects: () => (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? [win.getBounds()] : []) });
+      const comp = makeComputer({ settings: () => settingsNow, native, capture, probe, overlay: compOverlay, isSelf, selfRects: () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w !== compWin && w !== compHelper && w.isVisible() && !w.isMinimized()).map((w) => w.getBounds()) });
       let hookSeen = { move: 0, key: 0, esc: 0 };
       const compMove = (e) => { hookSeen.move++; if (!e) return; const p = WIN && typeof screen.screenToDipPoint === "function" ? screen.screenToDipPoint({ x: e.x, y: e.y }) : { x: e.x, y: e.y }; comp.mouse(p.x, p.y, Date.now(), false); };
       const compClick = () => { comp.mouse(NaN, NaN, Date.now(), true); };

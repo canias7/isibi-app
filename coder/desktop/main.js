@@ -774,7 +774,9 @@ function comp() {
     probe: makeProbe({ sources: (o) => desktopCapturer.getSources(o), display: () => { const d = screen.getPrimaryDisplay(); return { id: d.id }; } }),
     overlay: compOverlay,
     isSelf: isGoFarther,
-    selfRects: () => (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? [win.getBounds()] : []),
+    // (Every window of Go Farther a person sees, covered in each frame: the main one, a popped-out terminal, a security-key
+    // window. Not the overlay or the voice's dark layer: they cover the whole screen and are left out by content protection.)
+    selfRects: () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w !== compWin && w !== voiceWin && w !== compHelper && w.isVisible() && !w.isMinimized()).map((w) => w.getBounds()),
   });
   return compCtl;
 }

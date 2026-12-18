@@ -68,3 +68,27 @@ test("L3 a drag's drop point: off the view, Go Farther's own window and blocked 
   assert.equal((await comp.act("c", "drag", { x: 10, y: 10, to_x: 100, to_y: 20 })).ok, true, "within the listed app");
   assert.equal(did.length, 2);
 });
+
+test("L4 the frame's covers: Go Farther's windows as the app names them, never its overlay from the system's list (Windows: all grey)", async () => {
+  const masks = [];
+  const native = {
+    frontApp: async () => ({ name: "Notes" }), appAt: async () => ({ name: "Notes" }),
+    // (What Windows lists: the overlay first, a click-through window of Go Farther over the whole screen; then the apps.)
+    windows: async () => [{ name: "Go Farther", pid: 7, title: "Go Farther computer control", x: 0, y: 0, width: 1728, height: 1117 }, { name: "1Password", pid: 9, x: 10, y: 10, width: 100, height: 100 }, { name: "Notes", pid: 8, x: 200, y: 0, width: 400, height: 300 }],
+  };
+  const capture = async ({ mask }) => { masks.push(mask); return { type: "jpeg", data: "AAAA", width: 1372, height: 887, bounds: { x: 0, y: 0, width: 1728, height: 1117 } }; };
+  const comp = R.makeComputer({ settings: () => ({ mode: "full" }), native, capture, isSelf: (a) => Number(a && a.pid) === 7, selfRects: () => [{ x: 1300, y: 800, width: 400, height: 300 }], sleep: async () => {}, settleMs: 0 });
+  await comp.act("c", "look", {});
+  assert.deepEqual(masks[0], [{ x: 1300, y: 800, width: 400, height: 300 }, { x: 10, y: 10, width: 100, height: 100 }], "the main window and the blocked app; not the overlay");
+});
+
+test("L5 the app's wiring: the overlay covers the whole screen on a Mac; every window of Go Farther but the overlays is covered; Electron apps' buttons", () => {
+  const { readFileSync } = require("node:fs");
+  const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  const ov = main.slice(main.indexOf("compWin = new BrowserWindow("), main.indexOf("compWin = new BrowserWindow(") + 600);
+  assert.match(ov, /enableLargerThanScreen: true/, "else a Mac pushes it below the menu bar and its bottom edge off the screen");
+  assert.match(main, /selfRects: \(\) => BrowserWindow\.getAllWindows\(\)\.filter\(\(w\) => !w\.isDestroyed\(\) && w !== compWin && w !== voiceWin && w !== compHelper/);
+  const jxa = readFileSync(new URL("../computer-mac.jxa", import.meta.url), "utf8");
+  assert.match(jxa, /AXUIElementSetAttributeValue\(el, \$\("AXManualAccessibility"\), \$\.kCFBooleanTrue\)/);
+  assert.match(jxa, /function elements\(\) \{[\s\S]*?wakeWebAccess\(p\.unixId\(\)\)/);
+});

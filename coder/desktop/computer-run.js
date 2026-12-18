@@ -45,7 +45,10 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     let wins = [];
     try { wins = (await native.windows()) || []; } catch { wins = []; }
     const s = C.cleanSettings(settings());
-    return [...selfRects(), ...wins.filter((w) => w && (isSelf(w) || s.blocked.some((b) => C.appMatches(b, C.namesOf(w))))).map((w) => ({ x: w.x, y: w.y, width: w.width, height: w.height }))];
+    // (Go Farther's own windows are the ones selfRects names: not every window of its own the system lists. On Windows that list
+    // has the overlay, a click-through window over the whole screen, so every frame came back all grey: GitHub's real Windows,
+    // 2026-12-18. The overlay and the voice's dark layer are kept out of frames by content protection instead.)
+    return [...selfRects(), ...wins.filter((w) => w && !isSelf(w) && s.blocked.some((b) => C.appMatches(b, C.namesOf(w)))).map((w) => ({ x: w.x, y: w.y, width: w.width, height: w.height }))];
   }
   // THE SCREEN FEED (computer-feed.js): watched while someone holds the computer; frames handed on when the screen changed.
   const feed = F.makeFeed({ probe: probe || (async () => Uint8Array.of(++n % 2 ? 0 : 255)), frame: async ({ grid }) => capture({ mask: await maskNow(), grid: grid === true }), ...feedOpts });
