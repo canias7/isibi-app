@@ -69,6 +69,11 @@ under "Built".
 
 ## Voice mode from anywhere on the computer (owner, 2026-12-17)
 
+**For later (owner, 2026-12-18: "note it for later on"): ignoring background speech.** Gemini Live's "proactive audio" lets
+the model stay quiet on speech not meant for it; Grok Voice has no such feature. Later: a prompt rule to ignore speech that
+clearly isn't for it (TV, someone talking to another person) and ask briefly when unsure. The mic mute button and the mic's
+noise suppression and echo cancellation are already in.
+
 **Status:** built on the branch `helper-voice-1217` (2026-12-17); the owner's one-chat-at-a-time design built on
 `helper-voicechat-1217` (2026-12-17). Not merged or deployed; needs a live paid test with the owner. See owner-notes
 2026-12-17 "Voice mode from anywhere" and "Voice mode talks in one chat at a time".
