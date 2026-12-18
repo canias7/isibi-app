@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-17: The voice talks like a coworker, without code marks (on a branch, needs a desktop build)
+
+- **What happened in your live test:** the voice said "Coder finished its turn. This folder has six items: a couple of
+  hidden ones like `.coder` and `.git`, plus ...", with code marks around the file names in the Transcript.
+- **Why:** the report the app hands the voice started with the sentence "What happened: Coder finished its turn.", and the
+  voice repeated it. Nothing told it to leave out code marks either.
+- **Now:** the report only carries a short label ("STATUS: done"), and the voice's instructions say never to announce
+  status and to lead with the result like a coworker ("Done.", "Got it,", "Okay, so", not always the same word). They also
+  say no backticks, asterisks or other code formatting, and file names as plain words. On top of that, the voice's own words
+  are cleaned of code marks (backticks, bold markers, headings, bullets, links) before they are saved and shown in the
+  Transcript; file names like a.md and .git stay as they are.
+- **Desktop build:** yes, this is in the desktop app (release notes 0.1.69). Tests: `coder/desktop/test/voicenat-1217.test.mjs`.
+
 ## 2026-12-17: Voice mode tells you Coder's real answer (on a branch, needs a desktop build)
 
 - **What happened in your live test:** you asked the voice to list the files. Coder ran one command and answered with the

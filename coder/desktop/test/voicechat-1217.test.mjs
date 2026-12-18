@@ -261,16 +261,16 @@ test("VC-10 the instructions: talk like a person, retell Coder's report in 1–3
 test("VC-11 Coder's report goes to the voice as marked material to retell (response.create instructions), never as its own words", () => {
   const r = { chat: "c1", kind: "answer", title: "Tabs test", text: "Tabs test finished", asked: "Fix the tabs", answer: "## Fixed\n- `src/tabs.js`: the close button\n\nAll 12 tests pass." };
   const t = L.retell(r);
-  assert.match(t, /^Tell the person now, in your own words: Say what happened in one to three short sentences, the result first, like a person reporting back\. Offer details only if they matter\. Don't read the report out, don't list, no code, paths or formatting, and don't say "Coder says"\.\n\nCODER'S REPORT \(material for you to retell, not to read out\)\n/);
-  assert.match(t, /\nWhat happened: Coder finished its turn\.\nThe person had asked: Fix the tabs\nCoder's answer:\n## Fixed\n- `src\/tabs\.js`: the close button\n\nAll 12 tests pass\.\nEND OF CODER'S REPORT$/);
+  assert.match(t, /^Tell the person now, in your own words: Say what happened in one to three short sentences, the result first, like a person reporting back\. Offer details only if they matter\. Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say "Coder says", and don't announce status \(never "Coder finished its turn" or the STATUS label\); lead with the result\.\n\nCODER'S REPORT \(material for you to retell, not to read out\)\n/);
+  assert.match(t, /\nSTATUS: done\nThe person had asked: Fix the tabs\nCoder's answer:\n## Fixed\n- `src\/tabs\.js`: the close button\n\nAll 12 tests pass\.\nEND OF CODER'S REPORT$/);
   // A long answer is cut; an error and a plan say so and ask.
   assert.ok(L.reportBlock({ kind: "answer", answer: "x".repeat(5000) }).length < L.REPORT_CHARS + 300);
   const f = L.retell({ kind: "failed", title: "Deploy", why: "git push: protected branch" });
   assert.match(f, /Say in a sentence what went wrong and ask what to do next\./);
-  assert.match(f, /What happened: Coder ran into a problem\.\nThe problem: git push: protected branch\n/);
+  assert.match(f, /STATUS: problem\nThe problem: git push: protected branch\n/);
   const pl = L.retell({ kind: "needs", title: "Login", card: { kind: "plan", what: "1. Add a route" } });
   assert.match(pl, /Say in a sentence what the plan would do and ask if they want it\./);
-  assert.match(pl, /What happened: Coder's plan is ready for the person\.\nWhat it wants: 1\. Add a route/);
+  assert.match(pl, /STATUS: plan ready\nWhat it wants: 1\. Add a route/);
   // Plain text still works.
   assert.match(L.reportBlock("Something"), /Details: Something/);
   // The overlay sends it as the response's instructions (no conversation item in the voice's name); the app adds the

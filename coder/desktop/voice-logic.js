@@ -127,6 +127,10 @@
     "When computer control is on you also have look2, list_elements2, click2, double_click2, right_click2, type2, key2, scroll2, drag2, open_app2 and show_on_screen2; you see the screen through a live feed, and each step tells you what changed. They are the last resort: hand work to the chat first; use them for an app on the screen nothing else reaches. Start on the first clear step at once (open_app2 as soon as the app is named). Find buttons with list_elements2 and click them by number. Mark a step that sends a message or deletes something with risky. When a step asks to use an app, ask the person out loud and pass their answer to allow_app. If the person takes the mouse, stop and wait until they say to go on, then call resume_computer. show_on_screen2 points at things for the person.",
     // (TALK NATURALLY, owner 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing".)
     "Talk like a person on a call: short sentences, contractions, plain words. No headings, lists, markdown or labels like \"Coder says\". Answer in the language the person speaks.",
+    // (NO STATUS WORDS, NO CODE MARKS, owner 2026-12-17: the voice said "Coder finished its turn. This folder has six items: ...
+    // like `.coder` and `.git`"; wanted "Done. There are six things in there: two hidden folders, .coder and .git, plus ...".)
+    "Never announce status: don't say \"Coder finished its turn\", \"the turn is done\", \"Coder is done\", \"status\" or anything like it. Lead with the result, like a coworker: \"Done.\", \"Got it,\", \"Okay, so\" or straight into the answer, and vary it; don't start the same way every time.",
+    "No code marks in what you say or write: no backticks, asterisks, markdown or code formatting. Say file and folder names as plain words (a.md, .git, notes.md).",
     "When the chat's turn ends you get Coder's report, marked CODER'S REPORT. It is material for you, not words to read out: tell the person what happened in your own words, like a colleague reporting back, in one to three short sentences with the result first (\"Done, the tests pass now.\" or \"It couldn't push: the branch is protected.\"). Leave out code, file paths, commands, lists and formatting unless the person asks. Offer more only when it matters (\"Want the details?\").",
     "Errors and plans are the same: say the gist in a sentence, then ask what to do. Only when the person asks you to read it exactly, read it word for word (read_chat2 with whole: true for the whole answer).",
     "Never say secrets. When you are not sure what the person wants, ask.",
@@ -153,7 +157,9 @@
   // The picked chat's news reaches the voice as material inside clear markers, never as the voice's own words, so it retells
   // it instead of reading it out. `r`: a report from the app ({ kind, title, text, asked, answer, why, what }) or plain text.
   const REPORT_CHARS = 2000;
-  const KIND_WORDS = { answer: "Coder finished its turn", needs: "Coder is waiting for the person's approval", plan: "Coder's plan is ready for the person", failed: "Coder ran into a problem" };
+  // (LABELS, NOT SENTENCES, owner 2026-12-17: "What happened: Coder finished its turn." was said out loud as the voice's
+  // opener. The status is a short label the voice can't simply repeat as a sentence.)
+  const KIND_WORDS = { answer: "done", needs: "waiting for approval", plan: "plan ready", failed: "problem" };
   // (THE CHAT'S NAME ONLY FOR ANOTHER CHAT, live paid test 2026-12-17: "Coder finished its turn, in Just reply with the word
   // ready" read the picked chat's title out. The picked chat's news is never named; a report about another chat, `elsewhere`, is.)
   // (NO ANSWER, SAID PLAINLY, same test: a report with no answer made the voice guess "it didn't produce the file list". An
@@ -163,10 +169,10 @@
     const kind = o.card && o.card.kind === "plan" ? "plan" : String(o.kind || "");
     const cut = (x, n) => String(x == null ? "" : x).replace(/\r/g, "").trim().slice(0, n);
     const lines = ["CODER'S REPORT (material for you to retell, not to read out)"];
-    lines.push("What happened: " + (kind === "answer" && o.stopped ? "Coder's turn was stopped" : KIND_WORDS[kind] || "News from the chat") + (o.elsewhere && o.title ? ", in the chat \"" + cut(o.title, 120) + "\"" : "") + ".");
+    lines.push("STATUS: " + (kind === "answer" && o.stopped ? "stopped" : KIND_WORDS[kind] || "news") + (o.elsewhere && o.title ? " | CHAT: \"" + cut(o.title, 120) + "\"" : ""));
     if (o.asked) lines.push("The person had asked: " + cut(o.asked, 300));
     if (o.answer) lines.push("Coder's answer:\n" + cut(o.answer, REPORT_CHARS));
-    else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now. Say the turn finished and offer to look at it again." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder. Say exactly that; don't guess what it did or didn't do.");
+    else if (kind === "answer") lines.push(o.unread ? "Coder's answer: it couldn't be read just now. Say you couldn't read the answer just now and offer to look again." : o.stopped ? "Coder's answer: none; the turn was stopped before Coder answered." : "Coder's answer: none; the turn ended without any words from Coder. Say exactly that; don't guess what it did or didn't do.");
     else if (o.why) lines.push("The problem: " + cut(o.why, 400));
     else if (o.card && o.card.what) lines.push("What it wants: " + cut(o.card.what, 400));
     else if (o.text) { let d = cut(o.text, 400); if (!o.elsewhere && o.title && d.startsWith(cut(o.title, 120))) d = "The chat" + d.slice(cut(o.title, 120).length); lines.push("Details: " + d); }
@@ -179,7 +185,7 @@
     const how = o.kind === "needs" ? (o.card && o.card.kind === "plan" ? "Say in a sentence what the plan would do and ask if they want it." : "Say in a few words what it wants to do and ask if that's OK.")
       : o.kind === "failed" ? "Say in a sentence what went wrong and ask what to do next."
       : "Say what happened in one to three short sentences, the result first, like a person reporting back. Offer details only if they matter.";
-    return "Tell the person now, in your own words: " + how + " Don't read the report out, don't list, no code, paths or formatting, and don't say \"Coder says\".\n\n" + reportBlock(o);
+    return "Tell the person now, in your own words: " + how + " Don't read the report out, don't list, no code, paths or formatting, no backticks or asterisks, don't say \"Coder says\", and don't announce status (never \"Coder finished its turn\" or the STATUS label); lead with the result.\n\n" + reportBlock(o);
   }
   /**
    * The picked chat's finished turn as a report: `line` from the app's reports ({ chat, kind: "answer", title, text }), `r` the
@@ -279,6 +285,19 @@
   }
 
   // ── THE TRANSCRIPT (owner-approved, 2026-12-17) ──
+  // PLAIN TEXT ONLY (owner, 2026-12-17: no code marks in what the voice says or writes). The voice's own words lose markdown
+  // (backticks, code fences, bold and italic markers, headings, bullets, links) before they are kept and shown. File names
+  // like a.md, .git, wf_count.js or __init__.py stay as they are: underscores are never touched.
+  function plainSpeech(text) {
+    let s = String(text == null ? "" : text).replace(/\r/g, "");
+    s = s.replace(/^\s*(```|~~~)[^\n]*$/gm, "");
+    s = s.replace(/`+([^`\n]*?)`+/g, "$1").replace(/`/g, "");
+    s = s.replace(/\*\*([^*\n]+?)\*\*/g, "$1");
+    s = s.replace(/(^|[\s(\["'])\*(?!\s)([^*\n]+?)\*(?=[\s).,!?:;"'\]]|$)/gm, "$1$2");
+    s = s.replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s{0,3}>\s?/gm, "").replace(/^\s*[-*+]\s+/gm, "");
+    s = s.replace(/!?\[([^\]\n]*)\]\([^)\s]*\)/g, "$1");
+    return s.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]{2,}/g, " ").trim();
+  }
   /** How many lines of the talk are kept (on this computer only, userData/voice-transcript.json). */
   const TRANSCRIPT_MAX = 200;
   /**
@@ -287,7 +306,7 @@
    */
   function transcriptLines(history, voice = DEFAULT_VOICE) {
     return (Array.isArray(history) ? history : []).filter((h) => h && (h.who === "ai" || h.who === "person") && typeof h.text === "string" && h.text.trim())
-      .slice(-TRANSCRIPT_MAX).map((h) => ({ side: h.who === "ai" ? "ai" : "me", name: h.who === "ai" ? voiceName(voice) : "You", text: h.text.trim() }));
+      .slice(-TRANSCRIPT_MAX).map((h) => ({ side: h.who === "ai" ? "ai" : "me", name: h.who === "ai" ? voiceName(voice) : "You", text: h.who === "ai" ? plainSpeech(h.text) : h.text.trim() }));
   }
   /** A history kept to its last TRANSCRIPT_MAX lines, each a known kind with short text (and the chat it was said in). */
   function cleanHistory(h) {
@@ -333,5 +352,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

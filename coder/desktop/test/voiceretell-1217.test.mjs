@@ -18,11 +18,11 @@ const LINE = { chat: "c1", kind: "answer", title: "Just reply with the word read
 test("VR-1 the picked chat's report has Coder's answer and doesn't name the chat", () => {
   const r = L.ownReport(LINE, { found: true, asked: "Please list the files in the current folder.", answer: "The current folder has these files and directories: .coder/ .git/ a.md b.txt notes.md wf-count.js" }, "Please list the files in the current folder.");
   const t = L.retell(r);
-  assert.match(t, /What happened: Coder finished its turn\.\n/);
+  assert.match(t, /\nSTATUS: done\n/);
   assert.match(t, /Coder's answer:\nThe current folder has these files and directories: \.coder\/ \.git\/ a\.md b\.txt notes\.md wf-count\.js\n/);
   assert.doesNotMatch(t, /Just reply with the word ready/, "the picked chat's title is not read out");
   // Another chat's report is named.
-  assert.match(L.reportBlock({ kind: "answer", title: "Login fix", elsewhere: true, answer: "Done." }), /What happened: Coder finished its turn, in the chat "Login fix"\./);
+  assert.match(L.reportBlock({ kind: "answer", title: "Login fix", elsewhere: true, answer: "Done." }), /\nSTATUS: done \| CHAT: "Login fix"\n/);
   // Details of the picked chat don't carry its title either.
   assert.match(L.reportBlock({ kind: "failed", title: "Deploy", text: "Deploy failed" }), /Details: The chat failed/);
 });
@@ -32,7 +32,7 @@ test("VR-2 no answer is said plainly, never guessed; stopped and unread say so",
   assert.match(none, /Coder's answer: none; the turn ended without any words from Coder\. Say exactly that; don't guess what it did or didn't do\./);
   assert.doesNotMatch(none, /Details:/);
   const st = L.reportBlock(L.ownReport(LINE, { found: true, asked: "Go", answer: "", stopped: true }, "Go"));
-  assert.match(st, /What happened: Coder's turn was stopped\./);
+  assert.match(st, /\nSTATUS: stopped\n/);
   assert.match(st, /the turn was stopped before Coder answered/);
   const un = L.reportBlock(L.ownReport(LINE, null, "Go"));
   assert.match(un, /it couldn't be read just now/);

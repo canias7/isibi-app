@@ -3971,9 +3971,14 @@ explanation in the bubble (`voice:accessAnswer`).
   you to know, not to read out)" (`historyItems`), from the page's `history` op.
 - **Talking naturally** (owner, 2026-12-17: "instead of the ai just reading it, talking naturally like summarizing"). The
   instructions tell the voice to talk like a person on a call (contractions, no headings, lists, markdown or "Coder says", the
-  person's language) and to retell, not read. When the picked chat's turn ends, needs an approval or a plan, or fails, the app
+  person's language) and to retell, not read. It never announces status ("Coder finished its turn" and the like) and leads with
+  the result like a coworker ("Done.", "Got it,", "Okay, so", varied); no backticks, asterisks or code formatting, file names
+  as plain words (owner, 2026-12-17). Its own words are kept and shown in the Transcript as plain text: `plainSpeech` in
+  `voice-logic.js` strips backticks, code fences, bold and italic markers, headings, bullets and links (file names like
+  `a.md`, `.git`, `__init__.py` stay), in `remember` (`voice-overlay.js`) and `transcriptLines`. When the picked chat's turn ends, needs an approval or a plan, or fails, the app
   sends Coder's report (what was asked and the whole answer, cut at 2,000 characters, or the problem or the card) as the
-  `instructions` of a `response.create`, inside "CODER'S REPORT … END OF CODER'S REPORT" markers with how to say it:
+  `instructions` of a `response.create`, inside "CODER'S REPORT … END OF CODER'S REPORT" markers, with a label, not a sentence, for what happened ("STATUS: done",
+  "stopped", "waiting for approval", "plan ready", "problem"; another chat adds `| CHAT: "<title>"`), and how to say it:
   one to three short sentences, the result first, no code, paths, lists or formatting, details only if they matter
   (`retell` and `reportBlock` in `voice-logic.js`). The answer is the one of the turn the voice's own message started: the app
   keeps the voice's last message per chat (`voiceSent` in `main.js`), and the page finds that message in the chat and the
@@ -4010,7 +4015,7 @@ explanation in the bubble (`voice:accessAnswer`).
 - **xAI features used:** `audio.input.transcription.keyterms` (chat titles, "Coder", folder and repo names; at most 100 of 50
   characters), session resumption (`resumption.enabled`, and reconnecting with `?conversation_id=` within 30 minutes,
   otherwise our own summary of past talks), `force_message`. Approvals stay spoken, never shown.
-- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`;
+- Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
 
 ## Voice dictation (Workers AI)
