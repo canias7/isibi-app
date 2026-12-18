@@ -280,6 +280,9 @@ function Step($q) {
   }
 }
 
+# (Answers in ASCII, every other character as \uXXXX, as the app writes its questions: the console's old code page would change
+# a field's "こんにちは" or an app's title on the way out. 2026-12-18.)
+function Ascii([string]$j) { return [regex]::Replace($j, '[^\x00-\x7E]', { param($m) '\u{0:x4}' -f [int][char]$m.Value }) }
 while ($true) {
   $line = [Console]::In.ReadLine()
   if ($line -eq $null) { break }
@@ -289,9 +292,9 @@ while ($true) {
     $q = $line | ConvertFrom-Json
     $id = $q.id
     $v = Step $q
-    [Console]::Out.WriteLine((@{ id = $id; ok = $true; value = $v } | ConvertTo-Json -Depth 6 -Compress))
+    [Console]::Out.WriteLine((Ascii (@{ id = $id; ok = $true; value = $v } | ConvertTo-Json -Depth 6 -Compress)))
   } catch {
-    [Console]::Out.WriteLine((@{ id = $id; ok = $false; error = [string]$_.Exception.Message } | ConvertTo-Json -Compress))
+    [Console]::Out.WriteLine((Ascii (@{ id = $id; ok = $false; error = [string]$_.Exception.Message } | ConvertTo-Json -Compress)))
   }
   [Console]::Out.Flush()
 }

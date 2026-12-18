@@ -152,9 +152,10 @@ function runInElectron() {
   }
   /** The person's hand: moves onto a point in small steps, rests, then clicks (screen points). */
   async function personClick(x, y, scale = 1) {
-    if (MAC) return jxa('ObjC.import("CoreGraphics"); var x = ' + x + ', y = ' + y + '; for (var i = 6; i >= 0; i--) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(x - 5 * i, y), 0)); delay(0.04); } delay(0.35); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 1, $.CGPointMake(x, y), 0)); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 2, $.CGPointMake(x, y), 0)); "ok"');
-    const px = Math.round(x * scale), py = Math.round(y * scale);
-    return ps(WINPS_INPUT + " Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(" + (px - 30) + ", " + py + "); for ($i = 0; $i -lt 6; $i++) { [P]::mouse_event(1, 5, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 350; [P]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [P]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); 'ok'");
+    // (From 80 points below, well off the tag, up onto the point in 8 steps: the way a hand comes to a button.)
+    if (MAC) return jxa('ObjC.import("CoreGraphics"); var x = ' + x + ', y = ' + y + '; for (var i = 8; i >= 0; i--) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(x, y + 10 * i), 0)); delay(0.04); } delay(0.35); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 1, $.CGPointMake(x, y), 0)); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 2, $.CGPointMake(x, y), 0)); "ok"');
+    const px = Math.round(x * scale), py = Math.round(y * scale), st = Math.max(1, Math.round(10 * scale));
+    return ps(WINPS_INPUT + " $ProgressPreference = 'SilentlyContinue'; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(" + px + ", " + (py + 8 * st) + "); for ($i = 0; $i -lt 8; $i++) { [P]::mouse_event(1, 0, -" + st + ", 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 350; [P]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [P]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); 'ok'");
   }
   async function personEsc(times, gapMs) {
     if (MAC) return jxa('ObjC.import("CoreGraphics"); for (var i = 0; i < ' + times + '; i++) { $.CGEventPost(0, $.CGEventCreateKeyboardEvent(null, 53, true)); $.CGEventPost(0, $.CGEventCreateKeyboardEvent(null, 53, false)); delay(' + gapMs / 1000 + '); } "ok"');

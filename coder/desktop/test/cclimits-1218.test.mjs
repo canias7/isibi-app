@@ -134,3 +134,25 @@ test("L8 the Mac helper: a large scroll is sent in events of at most 5 lines; no
   while (dy !== 0 || dx !== 0) { const sy = Math.max(-5, Math.min(5, dy)), sx = Math.max(-5, Math.min(5, dx)); ev2.push([sy, sx]); dy -= sy; dx -= sx; }
   assert.deepEqual(ev2, [[0, -5], [0, -2]]);
 });
+
+test("L9 Windows: what goes to the helper is ASCII (any code page carries it), and comes back the same; the helper answers in ASCII", async () => {
+  const N = require("../computer-native.js");
+  const text = "smile 😀👍🏽 مرحبا こんにちは नमस्ते — \"q\" \\ é";
+  const j = N.asciiJson({ op: "type", text });
+  assert.match(j, /^[\x00-\x7e]*$/, "only ASCII");
+  assert.equal(JSON.parse(j).text, text, "the same text when read");
+  // The runner writes exactly that to the helper's stdin.
+  const { EventEmitter } = require("node:events");
+  const written = [];
+  const child = new EventEmitter();
+  child.stdout = new EventEmitter(); child.stdout.setEncoding = () => {};
+  child.stdin = { write: (s) => { written.push(s); const q = JSON.parse(s); setImmediate(() => child.stdout.emit("data", JSON.stringify({ id: q.id, ok: true, value: q.text }) + "\n")); }, end() {} };
+  child.kill = () => {};
+  const run = N.winRunner({ dir: "/x", spawn: () => child });
+  assert.equal(await run("type", { text }), text);
+  assert.match(written[0], /^[\x00-\x7e]*\n$/);
+  const { readFileSync } = require("node:fs");
+  const ps = readFileSync(new URL("../computer-win.ps1", import.meta.url), "utf8");
+  assert.match(ps, /function Ascii\(\[string\]\$j\) \{ return \[regex\]::Replace\(\$j, '\[\^\\x00-\\x7E\]'/);
+  assert.equal((ps.match(/\[Console\]::Out\.WriteLine\(\(Ascii \(/g) || []).length, 2, "both answers, done and failed");
+});

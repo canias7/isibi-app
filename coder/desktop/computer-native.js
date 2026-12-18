@@ -37,6 +37,9 @@ function macRunner({ dir, execFile = nodeExecFile, ms = STEP_MS }) {
   });
 }
 
+/** JSON with every character past ASCII written as \uXXXX (surrogate pairs as two), which any code page carries unchanged. */
+const asciiJson = (v) => JSON.stringify(v).replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+
 /** Windows: one PowerShell kept running; each step is a line of JSON in, a line of JSON out, by id. */
 function winRunner({ dir, spawn = nodeSpawn, ms = STEP_MS }) {
   let child = null, buf = "", n = 0;
@@ -65,7 +68,9 @@ function winRunner({ dir, spawn = nodeSpawn, ms = STEP_MS }) {
     const id = ++n;
     const t = setTimeout(() => { waiting.delete(id); no(new Error("the Windows helper didn't answer")); }, ms);
     waiting.set(id, (r) => { clearTimeout(t); if (r && r.ok === true) ok(r.value); else no(new Error(String((r && r.error) || "the Windows helper couldn't do it").slice(0, 300))); });
-    try { c.stdin.write(JSON.stringify({ id, op, ...args }) + "\n"); } catch (e) { clearTimeout(t); waiting.delete(id); no(e); }
+    // (Every character past ASCII sent as \uXXXX, 2026-12-18: Windows PowerShell reads its input in the console's old code page,
+    // so "こんにちは" arrived as "πüôπéô…" on GitHub's real Windows, and the field read back the same, so nothing said so.)
+    try { c.stdin.write(asciiJson({ id, op, ...args }) + "\n"); } catch (e) { clearTimeout(t); waiting.delete(id); no(e); }
   });
   run.stop = () => { if (child) { try { child.stdin.end(); child.kill(); } catch { /* gone */ } child = null; } };
   return run;
@@ -109,4 +114,4 @@ function makeNative({ platform = process.platform, dir = __dirname, run = null, 
   };
 }
 
-module.exports = { makeNative, macRunner, winRunner, scriptPath, MAC_SCRIPT, WIN_SCRIPT, STEP_MS };
+module.exports = { makeNative, macRunner, winRunner, scriptPath, asciiJson, MAC_SCRIPT, WIN_SCRIPT, STEP_MS };
