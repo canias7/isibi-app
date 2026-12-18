@@ -149,6 +149,12 @@ function runInElectron() {
     if (MAC) return jxa('ObjC.import("CoreGraphics"); ObjC.import("Cocoa"); var h = $.NSScreen.screens.objectAtIndex(0).frame.size.height; var p = $.NSEvent.mouseLocation; for (var i = 1; i <= 6; i++) { var e = $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(p.x + 15 * i, h - p.y + 10 * i), 0); $.CGEventPost(0, e); delay(0.04); } "ok"');
     return ps(WINPS_INPUT + " for ($i = 0; $i -lt 6; $i++) { [P]::mouse_event(1, 15, 10, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; 'ok'");
   }
+  /** The person's hand: moves onto a point in small steps, rests, then clicks (screen points). */
+  async function personClick(x, y, scale = 1) {
+    if (MAC) return jxa('ObjC.import("CoreGraphics"); var x = ' + x + ', y = ' + y + '; for (var i = 6; i >= 0; i--) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(x - 5 * i, y), 0)); delay(0.04); } delay(0.35); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 1, $.CGPointMake(x, y), 0)); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 2, $.CGPointMake(x, y), 0)); "ok"');
+    const px = Math.round(x * scale), py = Math.round(y * scale);
+    return ps(WINPS_INPUT + " Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(" + (px - 30) + ", " + py + "); for ($i = 0; $i -lt 6; $i++) { [P]::mouse_event(1, 5, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 350; [P]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [P]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); 'ok'");
+  }
   async function personEsc(times, gapMs) {
     if (MAC) return jxa('ObjC.import("CoreGraphics"); for (var i = 0; i < ' + times + '; i++) { $.CGEventPost(0, $.CGEventCreateKeyboardEvent(null, 53, true)); $.CGEventPost(0, $.CGEventCreateKeyboardEvent(null, 53, false)); delay(' + gapMs / 1000 + '); } "ok"');
     return ps(WINPS_INPUT + " for ($i = 0; $i -lt " + times + "; $i++) { [P]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [P]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds " + gapMs + " }; 'ok'");
@@ -738,14 +744,12 @@ function runInElectron() {
         expectPause = true;
         if (s && s.stop) {
           const stopAt = { x: B.x + s.stop.x + Math.round(s.stop.w / 2), y: B.y + s.stop.y + Math.round(s.stop.h / 2) };
-          await raw.scroll(stopAt.x, stopAt.y, 0, 0).catch(() => {}); // the pointer moved over Stop first (a person's hand gets there before the click)
-          await sleep(350);
-          await raw.click(stopAt.x, stopAt.y).catch((e) => log("click on Stop:", e.message));
+          log("the person clicks Stop:", await personClick(stopAt.x, stopAt.y, d.scaleFactor));
         }
         let rd = await Promise.race([pd, sleep(2500).then(() => null)]);
         if (!rd) { how = "the page's Stop button pressed in code (the real click did not reach it)"; await compWin.webContents.executeJavaScript("document.getElementById('stop').click()"); rd = await pd; }
         log("Stop pressed by", how, "overlay log", overlayLog.slice(-6));
-        check("Stop during the pause: pressed with the real mouse on the tag", how === "real mouse", how + "; overlay events " + JSON.stringify(overlayLog.slice(-6)));
+        check("Stop during the pause: pressed with the real mouse on the tag", how === "real mouse" && overlayLog.some((x) => x[0] === "countdownDone" && x[1] === false), how + "; overlay events " + JSON.stringify(overlayLog.slice(-6)));
         check("Stop during the pause: the step is refused, Delete is never clicked", !rd.ok && /stopped this step/.test(rd.error) && !since(m, (e) => e.ev === "click" && e.target === "del").length, rd.error || rd.text);
         const after = await act("look", {});
         check("Stop: the rest of the turn is refused", !after.ok && /stopped/.test(after.error), after.error || after.text);
@@ -807,9 +811,7 @@ function runInElectron() {
         let how = "real mouse";
         if (s && s.resume && s.resume.shown) {
           const at = { x: B.x + s.resume.x + Math.round(s.resume.w / 2), y: B.y + s.resume.y + Math.round(s.resume.h / 2) };
-          await raw.scroll(at.x, at.y, 0, 0).catch(() => {});
-          await sleep(350);
-          await raw.click(at.x, at.y).catch(() => {});
+          log("the person clicks Resume:", await personClick(at.x, at.y, d.scaleFactor));
           await sleep(600);
         }
         if (comp.paused()) { how = "the tag's Resume pressed in code (the real click did not reach it)"; await compWin.webContents.executeJavaScript("document.getElementById('resume').click()"); await sleep(400); }

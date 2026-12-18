@@ -249,6 +249,9 @@ function Step($q) {
       $fg = [GfInput]::GetForegroundWindow()
       try {
         $list = [GfUia.Uia]::List($fg, [int[]]@($ROLEID.Keys), 300, 3000, 14)
+        # (Chrome and Electron apps build their page's list only once something asks for it, so the first walk finds next to
+        # nothing: GitHub's real Windows, 2026-12-18, 0 items in an Electron app, then 237 a moment later. One more walk then.)
+        if ($list.Count -lt 3) { Start-Sleep -Milliseconds 600; $again = [GfUia.Uia]::List($fg, [int[]]@($ROLEID.Keys), 300, 3000, 14); if ($again.Count -gt $list.Count) { $list = $again } }
         $els = @($list | ForEach-Object { @{ role = $ROLEID[$_.Type]; name = $_.Name; x = $_.X; y = $_.Y; width = $_.W; height = $_.H } })
         return @{ app = (AppOf $fg).name; elements = $els }
       } catch { }

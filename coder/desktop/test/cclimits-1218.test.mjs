@@ -107,3 +107,14 @@ test("L6 the app's own Escape presses never stop it; the person's still do", asy
   t += 1000; assert.equal(comp.escape(t), false); t += 300; assert.equal(comp.escape(t), true, "the person's Esc twice");
   assert.equal(comp.stopped(), "c");
 });
+
+test("L7 a blocked app known by its window's title is named as listed; Windows' list of an Electron app gets a second walk", () => {
+  const C = require("../computer.js");
+  const d = C.decide({ settings: { mode: "full" }, app: { name: "Windows Explorer", process: "explorer", title: "Credential Manager" } });
+  assert.equal(d.verdict, "blocked");
+  assert.match(d.why, /^Credential Manager is on the blocked apps list/);
+  assert.match(C.decide({ settings: { mode: "full" }, app: { name: "1Password 7" } }).why, /^1Password 7 is on the blocked apps list/);
+  const { readFileSync } = require("node:fs");
+  const ps = readFileSync(new URL("../computer-win.ps1", import.meta.url), "utf8");
+  assert.match(ps, /if \(\$list\.Count -lt 3\) \{ Start-Sleep -Milliseconds 600; \$again = \[GfUia\.Uia\]::List/);
+});

@@ -100,7 +100,9 @@ function decide({ settings, app, grants = null, self = false }) {
   if (s.mode === "none") return { verdict: "off", app: name, why: "Computer control is off. The person can turn it on in Settings, General, Computer control." };
   if (self) return { verdict: "self", app: name, why: "That is Go Farther's own window: computer control never uses it." };
   const hit = s.blocked.find((b) => appMatches(b, namesOf(app)));
-  if (hit) return { verdict: "blocked", app: name, why: name + " is on the blocked apps list (Settings, Computer control), so computer control never uses it." };
+  // (The blocked name said as listed when the app goes by another name too: Windows' Credential Manager is a window of "Windows
+  // Explorer", which isn't blocked itself. 2026-12-18.)
+  if (hit) return { verdict: "blocked", app: name, why: (appMatches(hit, [name]) ? name : hit) + " is on the blocked apps list (Settings, Computer control), so computer control never uses it." };
   if (s.mode === "full") return { verdict: "allow", app: name, why: "" };
   if (s.apps.some((a) => appMatches(a, namesOf(app)))) return { verdict: "allow", app: name, why: "" };
   if (grants && grants.has(name)) return { verdict: "allow", app: name, why: "" };
