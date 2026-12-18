@@ -15,8 +15,6 @@
 name: Test on Mac
 
 on:
-  push:
-    branches: [helper-maccc-1218] # TEMPORARY: until the file is on main
   workflow_dispatch:
     inputs:
       branch:
@@ -49,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch || github.ref }}
+          ref: ${{ inputs.branch }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
