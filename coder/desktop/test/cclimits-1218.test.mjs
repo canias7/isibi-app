@@ -155,3 +155,9 @@ test("L9 Windows: what goes to the helper is ASCII (any code page carries it), a
   assert.match(ps, /function Ascii\(\[string\]\$j\) \{ return \[regex\]::Replace\(\$j, '\[\^\\x00-\\x7E\]'/);
   assert.equal((ps.match(/\[Console\]::Out\.WriteLine\(\(Ascii \(/g) || []).length, 2, "both answers, done and failed");
 });
+
+test("L10 the overlay keeps a drawing's label on the screen near an edge", () => {
+  const { readFileSync } = require("node:fs");
+  const js = readFileSync(new URL("../computer-overlay.js", import.meta.url), "utf8");
+  assert.match(js, /const dx = r\.left < pad \? pad - r\.left : r\.right > innerWidth - pad \? innerWidth - pad - r\.right : 0; if \(dx\) l\.style\.marginLeft/);
+});

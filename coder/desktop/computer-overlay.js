@@ -38,8 +38,11 @@
     const m = document.createElement("div");
     m.className = "mark " + (v.shape === "arrow" ? "arrow" : "circle");
     m.style.left = Number(v.x) + "px"; m.style.top = Number(v.y) + "px";
-    if (v.label) { const l = document.createElement("span"); l.className = "lbl"; l.textContent = String(v.label).slice(0, 80); m.appendChild(l); }
+    let l = null;
+    if (v.label) { l = document.createElement("span"); l.className = "lbl"; l.textContent = String(v.label).slice(0, 80); m.appendChild(l); }
     document.body.appendChild(m);
+    // (The label kept on the screen, 2026-12-18: near an edge it ran off it and was cut, on GitHub's real Mac and Windows.)
+    if (l) { const r = l.getBoundingClientRect(), pad = 6; const dx = r.left < pad ? pad - r.left : r.right > innerWidth - pad ? innerWidth - pad - r.right : 0; if (dx) l.style.marginLeft = Math.round(dx) + "px"; }
     setTimeout(() => m.remove(), 4200);
   });
   paint();

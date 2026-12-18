@@ -732,6 +732,9 @@ function runInElectron() {
         const s2 = await overlayState();
         const arrow = s2 && s2.marks.find((x) => /arrow/.test(x.cls));
         check("show_on_screen arrow at the top-left corner: done and drawn", ra.ok && !!arrow, JSON.stringify(arrow));
+        const lb = s2 && s2.marks.find((x) => /arrow/.test(x.cls));
+        const lblBox = await compWin.webContents.executeJavaScript("(() => { const l = [...document.querySelectorAll('.mark.arrow .lbl')].pop(); if (!l) return null; const b = l.getBoundingClientRect(); return { left: Math.round(b.left), right: Math.round(b.right), vw: innerWidth }; })()");
+        check("show_on_screen near the corner: the label stays on the screen", lblBox && lblBox.left >= 0 && lblBox.right <= lblBox.vw, JSON.stringify(lblBox));
         if (arrow && (arrow.x < 0 || arrow.y < 0)) uiIssue(process.platform + ": an arrow pointed at the screen's top-left corner is drawn partly off the screen (x " + arrow.x + ", y " + arrow.y + ") (ui/draw-arrow-corner.png)");
         await personSees("draw-arrow-corner");
         await sleep(4300);
