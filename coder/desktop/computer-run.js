@@ -137,9 +137,9 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       app = await appAt(p);
     }
     if (!app) return fail("Couldn't tell which app is there. Look at the screen and try again.");
-    const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app) });
+    const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app), step: name });
     if (d.verdict === "off" || d.verdict === "self" || d.verdict === "blocked") return fail(d.why);
-    if (d.verdict === "ask") return { ok: false, ask: { app: d.app, question: d.why }, text: "Not done yet: " + d.why };
+    if (d.verdict === "ask") return { ok: false, ask: { app: d.app, question: d.why, ...(d.shell ? { shell: true } : {}) }, text: "Not done yet: " + d.why };
     // (A STEP THAT SENDS OR DELETES: a few seconds with a Stop first.)
     const risky = C.riskyStep(name, a, p && p.element);
     if (risky && overlay && typeof overlay.countdown === "function") {
@@ -182,7 +182,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         const dropApp = (await appAt(q)) || app;
         const dd = C.decide({ settings: s, app: dropApp, grants: grantsOf(who), self: !!isSelf(dropApp) });
         if (dd.verdict === "off" || dd.verdict === "self" || dd.verdict === "blocked") return fail(dd.why);
-        if (dd.verdict === "ask") return { ok: false, ask: { app: dd.app, question: dd.why }, text: "Not done yet: " + dd.why };
+        if (dd.verdict === "ask") return { ok: false, ask: { app: dd.app, question: dd.why, ...(dd.shell ? { shell: true } : {}) }, text: "Not done yet: " + dd.why };
         takeover.ours(q.x, q.y, now() + 1500);
         await native.drag(p.x, p.y, q.x, q.y);
       } else {
@@ -201,7 +201,11 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
   return {
     act,
     /** The person's answer to "Coder wants to use Excel. Allow?": "once" | "chat". */
-    grant(who, app, scope) { return grantsOf(who).give(app, scope === "chat" ? "chat" : "once"); },
+    grant(who, app, scope) {
+      // (A terminal: the answer is for this turn's looking and clicking, and for ONE typed text or key press, never "always".)
+      if (C.isShell(app)) { grantsOf(who).give(app, "once"); return grantsOf(who).give(app, "step"); }
+      return grantsOf(who).give(app, scope === "chat" ? "chat" : "once");
+    },
     /** A chat's turn ended (or the voice bubble closed): its "once" answers go, it lets the next in line go, a stop is cleared. */
     endTurn(who) { if (grants.has(who)) grants.get(who).endTurn(); if (stopped === who) stopped = null; elements.delete(who); line.release(who); show(); },
     /** A chat was closed or removed: everything of it goes. */

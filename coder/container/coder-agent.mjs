@@ -10346,9 +10346,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (LIVE VIDEO: a model with the liveVideo flag gets the feed itself, attached once for the turn, deps.liveVideo being
         // its session's way in; Grok is handed frames with each step instead.)
         if (hub && hub.mode === "live-video" && !liveVideoOn && deps.liveVideo) liveVideoOn = !!liveVideoFeed({ mode: hub.mode, hub, session: deps.liveVideo });
-        const got = await computerCall(c.name, c.args || {}, { hub, mode: hub ? hub.mode || "frames" : "frames", plan: modeNow() === "plan", ask: async (app) => {
+        const got = await computerCall(c.name, c.args || {}, { hub, mode: hub ? hub.mode || "frames" : "frames", plan: modeNow() === "plan", ask: async (app, more) => {
           if (!canAsk()) return null;
-          const a = await askOwner(computerCard(c.id, app));
+          const a = await askOwner(computerCard(c.id, app, more));
           if (!a) return null;
           const o = answerOutcome(a);
           if (o === "stop") { stopAll = true; return { stop: true }; }

@@ -25,6 +25,10 @@ const path = require("node:path");
 
 const MODES = Object.freeze(["none", "limited", "full"]);
 /** Blocked unless the person removes them (owner, 2026-12-17: password managers, banking apps and Keychain Access). */
+// TERMINALS AND SCRIPT RUNNERS (audit 2026-12-18): typing into one runs commands, and nothing here can check what is typed (the
+// command rules of Manual and Auto never see keystrokes). So computer control asks about every typed text and key press there,
+// even on Full and on the Limited list, showing what would be typed. Never "always".
+const SHELL_APPS = Object.freeze(["Terminal", "iTerm", "iTerm2", "Warp", "Ghostty", "Alacritty", "kitty", "WezTerm", "Hyper", "Tabby", "Windows Terminal", "Command Prompt", "cmd", "cmd.exe", "PowerShell", "pwsh", "Windows PowerShell", "Git Bash", "mintty", "ConEmu", "Cmder", "Script Editor", "Automator", "xterm", "gnome-terminal", "konsole"]);
 const DEFAULT_BLOCKED = Object.freeze(["1Password", "Bitwarden", "LastPass", "Dashlane", "KeePassXC", "Keychain Access", "Passwords", "Credential Manager", "PayPal", "Venmo", "Cash App", "Chase", "Bank of America", "Wells Fargo", "Capital One", "Revolut", "Monzo"]);
 const MAX_APPS = 100;
 const APP_NAME_MAX = 80;
@@ -87,6 +91,8 @@ function appMatches(listed, names) {
 }
 /** The names an app goes by (what the system helper gave: its name, its process name, its bundle's last part). */
 const namesOf = (app) => (!app ? [] : typeof app === "string" ? [app] : [app.name, app.process, app.bundle && String(app.bundle).split(".").pop(), app.title].filter(Boolean).map(String));
+/** Whether the app is a terminal or script runner, by its own names (never its window title: a web page about a terminal is not one). */
+const isShell = (app) => !!app && SHELL_APPS.some((a) => appMatches(a, typeof app === "string" ? [app] : [app.name, app.process, app.bundle && String(app.bundle).split(".").pop()].filter(Boolean).map(String)));
 /** The name to show and ask about. */
 const shownName = (app) => cleanApp(namesOf(app)[0] || "this app");
 
@@ -94,7 +100,7 @@ const shownName = (app) => cleanApp(namesOf(app)[0] || "this app");
  * WHETHER AN APP MAY BE USED: { verdict: "off" | "self" | "blocked" | "allow" | "ask", app, why }.
  * `self`: Coder's own windows are never touched (a click there could answer its own cards). `grants`: this chat's answers.
  */
-function decide({ settings, app, grants = null, self = false }) {
+function decide({ settings, app, grants = null, self = false, step = "" }) {
   const s = cleanSettings(settings);
   const name = shownName(app);
   if (s.mode === "none") return { verdict: "off", app: name, why: "Computer control is off. The person can turn it on in Settings, General, Computer control." };
@@ -103,6 +109,16 @@ function decide({ settings, app, grants = null, self = false }) {
   // (The blocked name said as listed when the app goes by another name too: Windows' Credential Manager is a window of "Windows
   // Explorer", which isn't blocked itself. 2026-12-18.)
   if (hit) return { verdict: "blocked", app: name, why: (appMatches(hit, [name]) ? name : hit) + " is on the blocked apps list (Settings, Computer control), so computer control never uses it." };
+  // (A terminal or script runner: never allowed by the mode or the list. Looking and clicking need this turn's answer; typed text
+  //  and key presses need an answer for that one step.)
+  if (isShell(app)) {
+    if (step === "type" || step === "key") {
+      if (grants && grants.useStep && grants.useStep(name)) return { verdict: "allow", app: name, why: "" };
+      return { verdict: "ask", shell: true, app: name, why: "Coder wants to type into " + name + ". Typing there runs commands, and nothing can check what is typed, so you are asked every time. Allow?" };
+    }
+    if (grants && grants.has(name)) return { verdict: "allow", app: name, why: "" };
+    return { verdict: "ask", shell: true, app: name, why: "Coder wants to use " + name + ". Typing there runs commands, so computer control asks before each typed text. Allow?" };
+  }
   if (s.mode === "full") return { verdict: "allow", app: name, why: "" };
   if (s.apps.some((a) => appMatches(a, namesOf(app)))) return { verdict: "allow", app: name, why: "" };
   if (grants && grants.has(name)) return { verdict: "allow", app: name, why: "" };
@@ -114,14 +130,16 @@ function decide({ settings, app, grants = null, self = false }) {
  * closes): `endTurn()` forgets them; "chat" lasts as long as the chat. Neither touches the Limited list.
  */
 function makeGrants() {
-  const once = new Set(), chat = new Set();
+  const once = new Set(), chat = new Set(), step = new Set();
   const key = (a) => cleanApp(a).toLowerCase();
   return {
-    give(app, scope) { const k = key(app); if (!k) return false; if (scope === "chat") chat.add(k); else if (scope === "once") once.add(k); else return false; return true; },
+    give(app, scope) { const k = key(app); if (!k) return false; if (scope === "chat") chat.add(k); else if (scope === "once") once.add(k); else if (scope === "step") step.add(k); else return false; return true; },
+    // (One typed text or key press in a terminal: used up by the step it was given for.)
+    useStep(app) { const k = key(app); return step.delete(k); },
     has: (app) => once.has(key(app)) || chat.has(key(app)),
     scope: (app) => (chat.has(key(app)) ? "chat" : once.has(key(app)) ? "once" : ""),
-    endTurn() { once.clear(); },
-    clear() { once.clear(); chat.clear(); },
+    endTurn() { once.clear(); step.clear(); },
+    clear() { once.clear(); chat.clear(); step.clear(); },
   };
 }
 
@@ -282,4 +300,4 @@ const CHAT_TOOL_NAMES = Object.freeze(["look", "list_elements", "click", "double
 const VOICE_EXTRA = Object.freeze(["resume_computer"]);
 const base = (n) => String(n || "").replace(/2$/, "");
 
-module.exports = { MODES, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };
+module.exports = { MODES, SHELL_APPS, isShell, DEFAULT_BLOCKED, MAX_APPS, SHOT_MAX_W, SHOT_MAX_H, IDLE_MS, WAIT_MS, RISKY_PAUSE_MS, ESC_GAP_MS, cleanApp, cleanApps, cleanSettings, makeSettingsStore, words, appMatches, namesOf, shownName, decide, makeGrants, makeLine, makeTakeover, makeEscTwice, riskyStep, shotSize, toScreen, toShot, rectToShot, parseKeys, typedCheck, FIELD_SHOWN_MAX, CHAT_TOOL_NAMES, VOICE_EXTRA, base };

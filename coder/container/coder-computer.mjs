@@ -107,7 +107,15 @@ export function computerVerb(name, a = {}) {
 }
 
 /** The Limited question's card ("Coder wants to use Excel. Allow?"): Allow once, Always in this chat, or Deny. */
-export const computerCard = (id, app) => ({ tool: "computer_app", id, app: String(app || "").slice(0, 80), what: "Coder wants to use " + String(app || "this app").slice(0, 80) + ". Allow?", why: "Computer control is on Limited and " + String(app || "this app").slice(0, 80) + " isn't on your list.", told: "Permission to use " + String(app || "that app").slice(0, 80) + " was not given." });
+export const computerCard = (id, app, more = null) => {
+  const a = String(app || "this app").slice(0, 80);
+  // A terminal (audit 2026-12-18): what would be typed is shown, and only this one step is allowed; never "always".
+  if (more && more.shell) {
+    const typed = more.step === "type" ? String((more.args && more.args.text) || "").slice(0, 300) : more.step === "key" ? String((more.args && (more.args.key || more.args.keys)) || "").slice(0, 80) : "";
+    return { tool: "computer_app", id, app: String(app || "").slice(0, 80), shell: true, what: typed ? "Coder wants to " + (more.step === "key" ? "press " : "type ") + (more.step === "key" ? typed : "\u201c" + typed + "\u201d") + " in " + a + ". Allow?" : "Coder wants to use " + a + ". Allow?", why: a + " runs whatever is typed in it, and nothing can check that, so you are asked each time.", told: "Permission to use " + a + " was not given." };
+  }
+  return { tool: "computer_app", id, app: String(app || "").slice(0, 80), what: "Coder wants to use " + a + ". Allow?", why: "Computer control is on Limited and " + a + " isn't on your list.", told: "Permission to use " + String(app || "that app").slice(0, 80) + " was not given." };
+};
 
 /**
  * One call. `hub`: { act(name, args) → { ok, text, image?, ask?, error? }, grant(app, scope) }. `ask(card)`: the person's answer
@@ -122,11 +130,11 @@ export async function computerCall(name, args, { hub, ask, plan = false, mode = 
     try { r = await hub.act(name, args && typeof args === "object" ? args : {}); } catch (e) { return { text: "error: " + String((e && e.message) || e).slice(0, 300), failed: true }; }
     if (!r || typeof r !== "object") return { text: "error: the desktop app did not answer.", failed: true };
     if (!r.ask || round > 0) break;
-    const a = typeof ask === "function" ? await ask(r.ask.app) : null;
+    const a = typeof ask === "function" ? await ask(r.ask.app, r.ask.shell ? { shell: true, step: name, args } : null) : null;
     if (!a) return { text: "Not done: " + String(r.ask.question || "the person was asked about this app") + " No one answered, so the app was not used.", failed: true };
     if (a.stop) return { text: "stopped", failed: true, stop: true };
     if (a.choice !== "yes" && a.choice !== "always") return { text: "The person said no: don't use " + String(r.ask.app) + (a.comment ? ". They said: " + String(a.comment).slice(0, 500) : ", and don't try to reach it another way."), failed: true, no: true };
-    try { await hub.grant(r.ask.app, a.choice === "always" ? "chat" : "once"); } catch { return { text: "error: the desktop app did not answer.", failed: true }; }
+    try { await hub.grant(r.ask.app, a.choice === "always" && !r.ask.shell ? "chat" : "once"); } catch { return { text: "error: the desktop app did not answer.", failed: true }; }
   }
   if (r.ask) return { text: "Not done: " + String(r.ask.question || ""), failed: true };
   // (A live-video model sees the stream itself: the steps' frames are not added again.)

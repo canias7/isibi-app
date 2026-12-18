@@ -83,7 +83,7 @@ test("CC3 a call: Allow once grants once, Always in this chat grants the chat, D
   const card = CC.computerCard("c1", "Microsoft Excel");
   assert.deepEqual([card.tool, card.what], ["computer_app", "Coder wants to use Microsoft Excel. Allow?"]);
   // The page's card: its three choices and its lines.
-  assert.match(JS, /computer_app: \[\['yes', 'Allow once'\], \['always', 'Always in this chat'\], \['no', 'Deny'\]\]|'computer_app'\) return \[\['yes', 'Allow once'\], \['always', 'Always in this chat'\], \['no', 'Deny'\]\]/);
+  assert.match(JS, /'computer_app'\) return e\.shell \? \[\['yes', 'Allow this step'\], \['no', 'Deny'\]\] : \[\['yes', 'Allow once'\], \['always', 'Always in this chat'\], \['no', 'Deny'\]\]/);
 });
 
 test("CC4 the feed's two modes: frames for Grok, the stream itself for a model with the liveVideo flag", async () => {
