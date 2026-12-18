@@ -527,6 +527,8 @@
   // like a.md, .git, wf_count.js or __init__.py stay as they are: underscores are never touched.
   function plainSpeech(text) {
     let s = String(text == null ? "" : text).replace(/\r/g, "");
+    // (Grok Voice's stray marker, live test 2026-12-18: "Got it. <ignore_this/>" in the transcript. Not spoken; never shown.)
+    s = s.replace(/<\s*[a-z_][\w-]*\s*\/>/gi, "");
     s = s.replace(/^\s*(```|~~~)[^\n]*$/gm, "");
     s = s.replace(/`+([^`\n]*?)`+/g, "$1").replace(/`/g, "");
     s = s.replace(/\*\*([^*\n]+?)\*\*/g, "$1");

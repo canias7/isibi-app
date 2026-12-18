@@ -142,7 +142,9 @@
   let saveTimer = null;
   function remember(who, text, item) {
     // (The voice's own words are kept as plain text, no code marks: L.plainSpeech, owner 2026-12-17.)
-    S.history.push({ who, text: who === "ai" ? L.plainSpeech(text) : String(text || ""), at: Date.now(), chat: S.target.chat, ...(item ? { item: String(item) } : {}) });
+    const said = who === "ai" ? L.plainSpeech(text) : String(text || "");
+    if (!said.trim()) return; // (a reply that was only a stray marker)
+    S.history.push({ who, text: said, at: Date.now(), chat: S.target.chat, ...(item ? { item: String(item) } : {}) });
     if (S.history.length > L.TRANSCRIPT_MAX) S.history = S.history.slice(-L.TRANSCRIPT_MAX);
     if (who !== "tool") drawTranscript();
     clearTimeout(saveTimer);

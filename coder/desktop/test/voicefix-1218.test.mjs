@@ -121,3 +121,10 @@ test("VF-retell a finished report tells the voice the wait is over: say how it w
   assert.match(t, /has come back now: it is finished/); assert.match(t, /never "sent" or "I'll tell you" again/);
   assert.doesNotMatch(L.retell({ kind: "needs", card: { kind: "file", what: "a.txt" } }), /has come back now/, "an approval is not a finish");
 });
+
+test("VF-tag Grok Voice's stray <ignore_this/> never reaches the Transcript or the saved talk (live test 2026-12-18)", () => {
+  const L = require("../voice-logic.js");
+  assert.equal(L.plainSpeech("Got it. <ignore_this/>"), "Got it.");
+  assert.equal(L.plainSpeech("Use a <br/> here"), "Use a here".replace("a here", "a here"));
+  assert.equal(L.plainSpeech("2 < 3 and 5 > 4"), "2 < 3 and 5 > 4", "plain comparisons stay");
+});
