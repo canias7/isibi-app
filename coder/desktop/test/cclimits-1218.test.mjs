@@ -89,6 +89,21 @@ test("L5 the app's wiring: the overlay covers the whole screen on a Mac; every w
   assert.match(ov, /enableLargerThanScreen: true/, "else a Mac pushes it below the menu bar and its bottom edge off the screen");
   assert.match(main, /selfRects: \(\) => BrowserWindow\.getAllWindows\(\)\.filter\(\(w\) => !w\.isDestroyed\(\) && w !== compWin && w !== voiceWin && w !== compHelper/);
   const jxa = readFileSync(new URL("../computer-mac.jxa", import.meta.url), "utf8");
-  assert.match(jxa, /AXUIElementSetAttributeValue\(el, \$\("AXManualAccessibility"\), \$\.kCFBooleanTrue\)/);
+  assert.match(jxa, /AXUIElementSetAttributeValue\(el, \$\("AXManualAccessibility"\), \$\.NSNumber\.numberWithBool\(true\)\)/);
   assert.match(jxa, /function elements\(\) \{[\s\S]*?wakeWebAccess\(p\.unixId\(\)\)/);
+});
+
+test("L6 the app's own Escape presses never stop it; the person's still do", async () => {
+  let t = 10_000;
+  const comp = R.makeComputer({ settings: () => ({ mode: "full" }), now: () => t,
+    native: { frontApp: async () => ({ name: "Notes" }), appAt: async () => ({ name: "Notes" }), windows: async () => [], key: async () => { comp.escape(t); t += 50; comp.escape(t); }, type: async () => { comp.escape(t); t += 50; comp.escape(t); return {}; } },
+    capture: async () => ({ type: "jpeg", data: "AAAA", width: 100, height: 100, bounds: { x: 0, y: 0, width: 100, height: 100 } }), sleep: async () => {}, settleMs: 0 });
+  await comp.act("c", "look", {});
+  assert.equal((await comp.act("c", "key", { keys: "Escape", repeat: 2 })).ok, true);
+  t += 100; comp.escape(t); // (the watcher sees the last one just after the step ends)
+  assert.equal((await comp.act("c", "key", { keys: "Escape" })).ok, true, "two steps' Escapes in a row");
+  assert.equal((await comp.act("c", "type", { text: "x" })).ok, true);
+  assert.equal(comp.stopped(), null, "not stopped by its own keys");
+  t += 1000; assert.equal(comp.escape(t), false); t += 300; assert.equal(comp.escape(t), true, "the person's Esc twice");
+  assert.equal(comp.stopped(), "c");
 });

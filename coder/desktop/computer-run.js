@@ -30,6 +30,10 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
   const shots = new Map(); // who → { width, height, bounds } of the last frame it got
   let paused = null; // { who, at } after the person moved the mouse
   let stopped = null; // who was stopped (Esc twice, the voice key, the tag's Stop)
+  // (The app's own key presses, 2026-12-18: the watcher sees them like the person's, so two Escapes pressed by a step stopped
+  // computer control itself; GitHub's real Mac showed it. Esc is not counted while the app presses keys, and a moment after.)
+  let ownKeysUntil = 0;
+  const OWN_KEYS_GRACE_MS = 400;
   const takeover = C.makeTakeover();
   const esc = C.makeEscTwice();
   const show = () => {
@@ -163,10 +167,11 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         if (!t && !clear) return fail("Give the text to type.");
         if (t.length > TYPE_MAX) return fail("That is too much to type at once (" + TYPE_MAX + " characters at most).");
         quiet(1500);
-        const r = await native.type(t, { clear });
+        ownKeysUntil = Infinity;
+        let r; try { r = await native.type(t, { clear }); } finally { ownKeysUntil = now() + OWN_KEYS_GRACE_MS; }
         typed = C.typedCheck(t, r);
       }
-      else if (name === "key") { const k = C.parseKeys(a.keys || a.key); if (k.error) return fail(k.error); quiet(300); await native.key(k.mods, k.key, Math.min(20, Math.max(1, Math.round(num(a.repeat) || 1)))); }
+      else if (name === "key") { const k = C.parseKeys(a.keys || a.key); if (k.error) return fail(k.error); quiet(300); ownKeysUntil = Infinity; try { await native.key(k.mods, k.key, Math.min(20, Math.max(1, Math.round(num(a.repeat) || 1)))); } finally { ownKeysUntil = now() + OWN_KEYS_GRACE_MS; } }
       else if (name === "scroll") { const dx = Math.round(num(a.dx) || 0), dy = Math.round(num(a.dy) || 0); const dir = String(a.direction || ""); const amt = Math.min(50, Math.max(1, Math.round(num(a.amount) || 5))); const sx = dx || (dir === "left" ? -amt : dir === "right" ? amt : 0), sy = dy || (dir === "up" ? -amt : dir === "down" ? amt : sx ? 0 : amt); quiet(600); await native.scroll(p.x, p.y, sx, sy); }
       else if (name === "drag") {
         if (!Number.isFinite(num(a.to_x)) || !Number.isFinite(num(a.to_y))) return fail("Give to_x and to_y: where to drop, in the view's pixels.");
@@ -214,7 +219,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       return theirs;
     },
     /** Esc: twice stops. */
-    escape(at = now()) { if (!line.holder()) return false; return esc.down(at) ? this.stop() : false; },
+    escape(at = now()) { if (!line.holder() || at <= ownKeysUntil) return false; return esc.down(at) ? this.stop() : false; },
     holder: () => line.holder(),
     /** LIVE VIDEO (computer-feed.js "live-video"): every changed frame, as it comes, for a model that takes a video stream. → stop(). */
     watch(fn) { return feed.stream(fn); },

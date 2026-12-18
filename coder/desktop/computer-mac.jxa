@@ -163,18 +163,22 @@ function flat(a, out) { if (Array.isArray(a)) { for (var i = 0; i < a.length; i+
 /** Chrome and Electron apps (Slack, VS Code, Discord…) build the list of their page's buttons only when a screen reader asks for
  *  it: AXManualAccessibility on the app, as VoiceOver and other assistive apps set it (2026-12-18: the limits run on GitHub's Mac
  *  found only the window's own buttons in an Electron app). Other apps don't know the attribute and ignore it. → true when set. */
+var axBound = false;
 function wakeWebAccess(pid) {
   try {
     ObjC.import("ApplicationServices");
+    if (!axBound) { ObjC.bindFunction("AXUIElementCreateApplication", ["id", ["int"]]); ObjC.bindFunction("AXUIElementSetAttributeValue", ["int", ["id", "id", "id"]]); axBound = true; }
     var el = $.AXUIElementCreateApplication(pid);
-    return $.AXUIElementSetAttributeValue(el, $("AXManualAccessibility"), $.kCFBooleanTrue) === 0;
-  } catch (e) { return false; }
+    var err = $.AXUIElementSetAttributeValue(el, $("AXManualAccessibility"), $.NSNumber.numberWithBool(true));
+    return err === 0 ? true : "AXError " + err;
+  } catch (e) { return "not set: " + String(e && e.message || e).slice(0, 120); }
 }
 function elements() {
   var se = Application("System Events");
   var p = se.applicationProcesses.whose({ frontmost: true })[0];
   var front = p.name();
-  try { if (wakeWebAccess(p.unixId())) pause(0.4); } catch (e) { /* not this app */ }
+  var web = null;
+  try { web = wakeWebAccess(p.unixId()); if (web === true) pause(0.4); } catch (e) { web = String(e); }
   var roots = [];
   try { if (p.windows.length) roots.push(p.windows[0]); } catch (e) { /* none */ }
   try { roots.push(p.menuBars[0]); } catch (e) { /* none */ }
@@ -198,7 +202,7 @@ function elements() {
       spec = spec.uiElements;
     }
   }
-  return { app: front, elements: out };
+  return { app: front, elements: out, web: web };
 }
 
 var OPS = { frontApp: frontApp, windows: windows, appAt: function (o) { return appAt(o.x, o.y); }, click: click, drag: drag, scroll: scroll, key: key, type: type, openApp: openApp, elements: elements };

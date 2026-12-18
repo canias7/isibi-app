@@ -430,6 +430,7 @@ function runInElectron() {
       await front();
       await act("click", toV(mid(R0.flash)));
       const le = await act("list_elements", {});
+      if (MAC) log("list_elements on the Electron fixture: the Mac helper's AXManualAccessibility answer:", (await raw.elements().catch((e) => ({ web: e.message }))).web);
       const leLines = le.ok ? le.text.split("\n").slice(1).filter((l) => /^\d+\. /.test(l)) : [];
       const leCount = Number((/\((\d+);/.exec(le.text || "") || [])[1]);
       log("list_elements:", leLines.length, "lines; first", leLines.slice(0, 12), "last", leLines.slice(-3));
@@ -473,12 +474,15 @@ function runInElectron() {
       await sleep(250);
       const cur00 = screen.getCursorScreenPoint();
       check("click at 0,0 (the view's top-left): done, and the pointer is at the screen's top-left corner", e00.ok && Math.abs(cur00.x - B.x) <= 2 && Math.abs(cur00.y - B.y) <= 2, e00.ok ? JSON.stringify(cur00) : e00.error);
-      await sleep(300); await raw.key([], "escape"); await sleep(300);
+      // (Menus the corner clicks opened are closed by the app's own key step: Escape, twice in a row, which must not stop it.)
+      await sleep(300); await act("key", { keys: "Escape" }); await sleep(300);
       const eMax = await act("right_click", { x: shot.width - 1, y: shot.height - 1 });
       await sleep(250);
       const curM = screen.getCursorScreenPoint();
       check("right_click at the view's bottom-right (" + (shot.width - 1) + "," + (shot.height - 1) + "): done, and the pointer is within 3 points of the screen's corner", eMax.ok && Math.abs(curM.x - (B.x + B.width - 1)) <= 3 && Math.abs(curM.y - (B.y + B.height - 1)) <= 3, eMax.ok ? JSON.stringify(curM) : eMax.error);
-      await sleep(400); await raw.key([], "escape"); await sleep(400); await raw.key([], "escape"); await sleep(300);
+      await sleep(400); await act("key", { keys: "Escape" }); await sleep(250); await act("key", { keys: "Escape" }); await sleep(300);
+      check("the app's own Escape key steps, two in a row, did not stop computer control", !comp.stopped(), JSON.stringify(comp.stopped()));
+      if (comp.stopped()) { comp.endTurn("lim"); await act("look", {}); }
 
       // ═════ type: long, multi-line, emoji, scripts, quotes, empty, clear, a field that takes no paste; the clipboard each time ═════
       await front();
@@ -866,10 +870,10 @@ function runInElectron() {
       // ═════ a blocked app's window: covered in frames, never touched ═════
       {
         const blockedName = MAC ? "Keychain Access" : "Credential Manager";
-        if (MAC) await sh("/usr/bin/open", ["-a", "Keychain Access"]); else await ps("Start-Process control.exe -ArgumentList '/name Microsoft.CredentialManager'; 'ok'");
+        if (MAC) { const o = await sh("/usr/bin/open", ["-a", "Keychain Access"]); log("open -a Keychain Access:", o); if (o.code) log("open by path:", await sh("/usr/bin/open", ["/System/Library/CoreServices/Applications/Keychain Access.app"])); } else await ps("Start-Process control.exe -ArgumentList '/name Microsoft.CredentialManager'; 'ok'");
         let bw = null;
         for (let i = 0; i < 30 && !bw; i++) { await sleep(400); bw = (await raw.windows().catch(() => [])).find((w) => new RegExp(blockedName, "i").test(String(w.name) + " " + String(w.title)) && w.width > 150); }
-        log("the blocked app's window", bw);
+        log("the blocked app's window", bw, "windows now", (await raw.windows().catch(() => [])).map((w) => w.name + "/" + w.title).slice(0, 12));
         if (check("a blocked app's window opened by the checker (" + blockedName + ")", !!bw, "")) {
           const lb = await act("look", {});
           const f = lb.image || (await capture({ mask: [] }));
