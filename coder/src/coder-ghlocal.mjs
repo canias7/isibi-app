@@ -18,8 +18,12 @@
 import { readAutofix, readMention, seenKeyOf, AUTOFIX_MAX, UNTRUSTED, MENTION, installationToken, profileKey } from "./coder-mentions.mjs";
 import { readReviewEvent, CHECK_NAME } from "./coder-review.mjs";
 import { isOwnText, gh, userToken, repoAccess, updatePullRequest, OWN_MARK, REPO } from "./coder-github.mjs";
+import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 
 export const QUEUE_MAX = 30;
+/** How many accounts a repository's index keeps, and so how many one piece of GitHub's news is looked at for (2026-12-18: the
+ *  same number in both places; the news read only the first 20 of up to 50). */
+export const INDEX_MAX = 50;
 /** The GitHub events a Schedule task can start on (the cloud's list, 2026-11-23). */
 export const GH_EVENTS = Object.freeze([
   ["pull_request.opened", "A pull request is opened"], ["pull_request.labeled", "A pull request is labeled"], ["pull_request.closed", "A pull request is closed"],
@@ -46,6 +50,8 @@ export function stateOf(raw) {
   const s = raw && typeof raw === "object" ? raw : {};
   return { chats: s.chats && typeof s.chats === "object" ? s.chats : {}, review: s.review && typeof s.review === "object" ? s.review : {}, autofix: s.autofix && typeof s.autofix === "object" ? s.autofix : {}, events: Array.isArray(s.events) ? s.events : [], indexed: Array.isArray(s.indexed) ? s.indexed : [] };
 }
+/** The GitHub-event tasks as the page compares them with the computer's list: checked ones only, in the shape it sends. */
+const shownEvents = (s) => s.events.filter((t) => t && t.checked === true).map((t) => ({ id: t.id, repo: t.repo, events: t.events }));
 /** Whether anything is switched on (the page then has the desktop app look for commands). */
 export const anyOn = (s) => Object.values(s.chats).some((c) => c && (c.autofix || c.mention)) || Object.values(s.review).some((r) => r && r.on) || Object.values(s.autofix || {}).some((r) => r && r.on) || s.events.length > 0;
 const reposOf = (s) => [...new Set([...Object.values(s.chats).filter((c) => c && c.repo).map((c) => c.repo.toLowerCase()), ...Object.entries(s.review).filter(([, r]) => r && r.on).map(([k]) => k.toLowerCase()), ...Object.entries(s.autofix || {}).filter(([, r]) => r && r.on).map(([k]) => k.toLowerCase()), ...s.events.map((e) => String(e.repo).toLowerCase())])];
@@ -53,14 +59,19 @@ const reposOf = (s) => [...new Set([...Object.values(s.chats).filter((c) => c &&
 /** The repository index follows the switches: a repository is added or dropped only when that changed. */
 async function saveState(bucket, uid, s) {
   const now = reposOf(s), was = s.indexed || [];
+  // (2026-12-18: each index record is changed on the record as it is now, with a conditional write (coder-store.mjs
+  //  updateJson), so two accounts switching something on for the same repository at once both stay in it. A record that
+  //  can't be read stops the save: never written over as if it were empty.)
+  const uidsOf = (x) => (x && Array.isArray(x.uids) ? x.uids : []);
   for (const repo of now.filter((r) => !was.includes(r))) {
-    const k = repoIndexKey(repo), x = await getJson(bucket, k, { uids: [] });
-    if (!x.uids.includes(uid)) await putJson(bucket, k, { uids: [...x.uids, uid].slice(-50) });
+    await updateJson(bucket, repoIndexKey(repo), (x) => (uidsOf(x).includes(uid) ? undefined : { uids: [...uidsOf(x), uid].slice(-INDEX_MAX) }));
   }
   for (const repo of was.filter((r) => !now.includes(r))) {
-    const k = repoIndexKey(repo), x = await getJson(bucket, k, { uids: [] });
-    const left = x.uids.filter((u) => u !== uid);
-    if (left.length) await putJson(bucket, k, { uids: left }); else await bucket.delete(k);
+    const k = repoIndexKey(repo);
+    const r = await updateJson(bucket, k, (x) => (uidsOf(x).includes(uid) ? { uids: uidsOf(x).filter((u) => u !== uid) } : undefined));
+    // (An index left empty is removed. Another account may join between the write and the delete; it is added back the next
+    //  time that account saves its switches, and the window is a few milliseconds.)
+    if (r.wrote && !r.value.uids.length) await bucket.delete(k);
   }
   s.indexed = now;
   await putJson(bucket, ghAutoKey(uid), s);
@@ -130,7 +141,7 @@ export async function localGithubEvent(env, deps, event, p) {
   const rv = readReviewEvent(event, p), fx = readAutofix(event, p), m = readMention(event, p);
   const bot = !!(p.sender && p.sender.type === "Bot");
   let queued = 0;
-  for (const uid of idx.uids.slice(0, 20)) {
+  for (const uid of idx.uids.slice(-INDEX_MAX)) {
     const prof = await getJson(bucket, profileKey(uid), null);
     if (!prof || !allowed(env, prof.email)) continue;
     const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
@@ -140,7 +151,10 @@ export async function localGithubEvent(env, deps, event, p) {
     let changed = false;
     // SCHEDULE TASKS ON A GITHUB EVENT (the desktop's own scheduler starts them: desktop/scheduled.js fireEvent).
     const ownComment = p.comment && isOwnText(p.comment.body);
-    for (const t of s.events) if (same(t.repo, repo) && Array.isArray(t.events) && t.events.includes(name) && !ownComment) items.push({ kind: "event", task: String(t.id), repo, event: name, text: eventSummary(name, p).slice(0, 3000), trusted: eventTrusted(name, p, login) });
+    // (Only tasks whose repository was checked with the person's own GitHub login when saved (`checked`, POST events below),
+    //  and, when GitHub gave its number then, the very same repository: one deleted and made again under the name is not.)
+    const rid = p.repository.id;
+    for (const t of s.events) if (t.checked === true && same(t.repo, repo) && !(t.rid && rid && Number(t.rid) !== Number(rid)) && Array.isArray(t.events) && t.events.includes(name) && !ownComment) items.push({ kind: "event", task: String(t.id), repo, event: name, text: eventSummary(name, p).slice(0, 3000), trusted: eventTrusted(name, p, login) });
     // CODE REVIEW: a pull request opened, pushed to or marked ready; Re-run on the check; "@coder review" by the owner.
     const rs = s.review[repo] || Object.entries(s.review).find(([k]) => same(k, repo))?.[1];
     if (rv && rs && rs.on && !(rv.kind === "pr" && (rv.draft || rv.fork)) && !(rv.kind !== "pr" && (rv.bot || !same(rv.login, login)))) {
@@ -299,12 +313,16 @@ export async function queueSync(bucket, uid, done = []) {
  *   POST post           { kind: "review", repo, pr, sha, checkId, summary, comments } | { kind: "reply", repo, pr, body }
  *   GET  diff?repo&pr   the pull request's files and patches, for a review on the computer
  */
-export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = fetch, installToken = null, json }) {
+export async function ghAutoRoute(request, env, bucket, uid, parts, opts) {
+  try { return await ghAutoRouteIn(request, env, bucket, uid, parts, opts); }
+  catch (e) { if (e instanceof StoreError) return opts.json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
+}
+async function ghAutoRouteIn(request, env, bucket, uid, parts, { fetchFn = fetch, installToken = null, json }) {
   const what = parts[1] || "";
   const s = stateOf(await getJson(bucket, ghAutoKey(uid), null));
   if (!what && request.method === "GET") {
     const q = await getJson(bucket, ghQueueKey(uid), { items: [] });
-    return json({ ok: true, chats: s.chats, review: s.review, autofix: s.autofix, events: s.events, on: anyOn(s), waiting: (q.items || []).map((x) => ({ id: x.id, kind: x.kind, chat: x.chat || "", repo: x.repo, pr: x.pr || null, at: x.at })), eventNames: GH_EVENTS });
+    return json({ ok: true, chats: s.chats, review: s.review, autofix: s.autofix, events: shownEvents(s), on: anyOn(s), waiting: (q.items || []).map((x) => ({ id: x.id, kind: x.kind, chat: x.chat || "", repo: x.repo, pr: x.pr || null, at: x.at })), eventNames: GH_EVENTS });
   }
   if (what === "diff" && request.method === "GET") {
     const url = new URL(request.url);
@@ -382,22 +400,26 @@ export async function ghAutoRoute(request, env, bucket, uid, parts, { fetchFn = 
   }
   if (what === "events") {
     const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 50).map((t) => ({ id: String((t && t.id) || "").slice(0, 80), repo: String((t && t.repo) || ""), events: (Array.isArray(t && t.events) ? t.events : []).map(String).filter((e) => EVENT_NAMES.has(e)) })).filter((t) => t.id && REPO.test(t.repo) && t.events.length);
-    // (ONLY REPOSITORIES THE PERSON CAN SEE, audit 2026-12-18: a task for "someone/private-repo" would have been told that
-    //  repository's issues, comments and pushes whenever its GitHub App sent news. A repository already saved before stays;
-    //  a new one is checked with the person's own GitHub login, like Auto-fix's.)
-    const had = new Set((Array.isArray(s.events) ? s.events : []).map((t) => String(t.repo || "").toLowerCase()));
-    const fresh = [...new Set(tasks.map((t) => t.repo.toLowerCase()))].filter((r) => !had.has(r));
-    if (fresh.length) {
+    // (ONLY REPOSITORIES THE PERSON CAN SEE, 2026-12-18: every repository in the list is checked with the person's own GitHub
+    //  login each time the list is saved, tasks saved earlier included, and each task keeps the repository's name as GitHub
+    //  answers it (its spelling, or its new name after a rename) and its number. Tasks saved before this check carry no `checked` mark: they get no news and the page doesn't
+    //  list them, so the page saves its list again (coder.js ghaSyncEvents) and they are checked then.)
+    const repos = [...new Set(tasks.map((t) => t.repo.toLowerCase()))];
+    const found = new Map();
+    if (repos.length) {
       const t = await userToken(env, bucket, uid, { fetchFn });
       if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
-      for (const r of fresh) {
+      for (const r of repos) {
         const acc = await repoAccess(t.token, r, { fetchFn }).catch(() => ({ ok: false }));
         if (!acc.ok) return json({ error: "GitHub shows you no repository " + r + ". Is Coder's GitHub App installed on it?" }, 400);
+        const full = acc.data && typeof acc.data.full_name === "string" && REPO.test(acc.data.full_name) ? acc.data.full_name : "";
+        if (!full) return json({ error: "GitHub shows you no repository " + r + ". Is Coder's GitHub App installed on it?" }, 400);
+        found.set(r, { repo: full, rid: Number(acc.data.id) > 0 ? Number(acc.data.id) : null });
       }
     }
-    s.events = tasks;
+    s.events = tasks.map((t) => { const f = found.get(t.repo.toLowerCase()); return { id: t.id, repo: f.repo, events: t.events, checked: true, ...(f.rid ? { rid: f.rid } : {}) }; });
     await saveState(bucket, uid, s);
-    return json({ ok: true, events: s.events });
+    return json({ ok: true, events: shownEvents(s) });
   }
   if (what === "post") {
     const repo = String(b.repo || ""), n = Number(b.pr);

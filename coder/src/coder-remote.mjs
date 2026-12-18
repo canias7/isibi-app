@@ -12,6 +12,7 @@
 import { SECRET_RULES, privateKeyIn } from "../container/coder-secretscan.mjs";
 import { desktopOk, signedIn, INSTALL_ID, DESKTOP_HEADER } from "./coder-local.mjs";
 import { queueSync } from "./coder-ghlocal.mjs";
+import { condUnsupported } from "./coder-store.mjs";
 
 export const REMOTE_PREFIX = "/api/coder/remote/";
 /** The oldest desktop relay this Worker talks to; older apps are told "Update the desktop app". */
@@ -305,8 +306,16 @@ async function phoneCommand(request, bucket, uid, now) {
     // FIRST ANSWER WINS: a card already answered (here, or on the computer, which drops it from the published cards) is closed.
     if (!(rec.cards || []).some((x) => x.pid === c.pid)) return json({ error: "Already answered.", code: "answered" }, 409);
     const mark = k + "answered/" + chat + "/" + encodeURIComponent(c.pid);
-    if (await bucket.head(mark)) return json({ error: "Already answered.", code: "answered" }, 409);
-    await bucket.put(mark, String(now));
+    // (2026-12-18: the mark is written only if it is not there yet (If-None-Match: *, as coder-store.mjs updateJson writes a
+    //  new file), so two answers sent at the same moment can't both be taken: the second finds the mark made and is closed.)
+    let made;
+    try { made = await bucket.put(mark, String(now), { onlyIf: new Headers({ "if-none-match": "*" }) }); }
+    catch (e) {
+      if (!condUnsupported(e)) throw e;
+      if (await bucket.head(mark)) return json({ error: "Already answered.", code: "answered" }, 409);
+      made = await bucket.put(mark, String(now));
+    }
+    if (made === null) return json({ error: "Already answered.", code: "answered" }, 409);
   }
   const id = String(now).padStart(14, "0") + "-" + randomId();
   await putJson(bucket, k + "cmd/" + id + ".json", { id, chat, at: now, ...c });

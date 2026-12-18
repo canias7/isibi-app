@@ -19,12 +19,26 @@
 // taken with the ticket of a code sent here, and only a session made by this
 // code step gets the Worker's proof, without which Coder's routes answer "Sign
 // in again." (coder-auth.mjs). Each email gets 5 codes sent and 5 code checks
-// per 15 minutes, counted before Supabase is asked. Both counts are kept in
+// per 15 minutes, each internet address 20 codes an hour and the whole sign-in
+// 100 codes an hour, counted before Supabase is asked; only CODER_USERS' emails
+// are sent one (2026-12-18). Both counts are kept in
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).
-import { makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, clearCodeCount } from "./coder-auth.mjs";
+import { makeTicket, readTicket, proofFor, proofOk, proofReady, sessionIdOf, takeCodeTry, takeSendTry, takeIpTry, takeAllTry, clearCodeCount } from "./coder-auth.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
+/**
+ * WHO CODER IS OPEN TO (2026-12-18): while Coder is being tested only the emails in CODER_USERS may use it (coder-routes.mjs
+ * coderAllowed), so only they are sent a code, and only they get an account made. Any other email is answered exactly as
+ * one that was sent a code (the page asks for the code), but nothing is sent and nothing is made, and no code works for it.
+ */
+const listed = (env, email) => String((env && env.CODER_USERS) || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean).includes(email);
+const tooMany = (go, what) => {
+  if (go.off) return json({ error: "sign-in is not set up" }, 503);
+  if (go.wait) { const m = Math.ceil(go.wait / 60000); return json({ error: "Too many " + what + ". Wait " + m + (m === 1 ? " minute" : " minutes") + ", then try again." }, 429); }
+  if (!go.ok) return json({ error: "Too many tries at once. Try again in a minute." }, 429);
+  return null;
+};
 
 /** What the page keeps of a Supabase answer: the tokens, when they end, who it is. */
 export function sessionOf(d) {
@@ -64,11 +78,17 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       if (!EMAIL.test(email)) return json({ error: "Enter a valid email." }, 400);
       // No proof key or bucket, no sign-in (fail closed), before Supabase is asked anything.
       if (!(await proofReady(env)) || !env.CODER_BUCKET) return json({ error: "sign-in is not set up" }, 503);
-      // FIVE CODES PER EMAIL PER 15 MINUTES, counted before Supabase is asked to send one.
-      const go = await takeSendTry(env, email);
-      if (go.off) return json({ error: "sign-in is not set up" }, 503);
-      if (go.wait) { const m = Math.ceil(go.wait / 60000); return json({ error: "Too many codes for this email. Wait " + m + (m === 1 ? " minute" : " minutes") + ", then try again." }, 429); }
-      if (!go.ok) return json({ error: "Too many tries at once. Try again in a minute." }, 429);
+      // CODES FROM ONE INTERNET ADDRESS (20 an hour, 2026-12-18), then FIVE CODES PER EMAIL PER 15 MINUTES, counted before
+      // Supabase is asked to send one.
+      const ip = String(request.headers.get("cf-connecting-ip") || "").slice(0, 64);
+      if (ip) { const no = tooMany(await takeIpTry(env, ip), "codes from this network"); if (no) return no; }
+      const no = tooMany(await takeSendTry(env, email), "codes for this email");
+      if (no) return no;
+      // (Not open to this email: answered as if sent, nothing sent or made. See `listed`.)
+      if (!listed(env, email)) return json({ ok: true, step: "code", type: "email", ticket: await makeTicket(env, email, "email") });
+      // AT MOST 100 CODES AN HOUR IN ALL (2026-12-18), however many emails and addresses ask.
+      const all = tooMany(await takeAllTry(env), "codes right now");
+      if (all) return all;
       // Supabase's sign-in by code: a new email's account is made with its first code.
       const c = await gotrue("otp", { email, create_user: true });
       if (!c.ok) return json({ error: why(c.d, "The code could not be sent. Try again in a minute.") }, c.status === 429 ? 429 : 502);
@@ -89,6 +109,8 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       if (go.off) return json({ error: "sign-in is not set up" }, 503);
       if (go.wait) { const m = Math.ceil(go.wait / 60000); return json({ error: "Too many tries with the code. Wait " + m + (m === 1 ? " minute" : " minutes") + ", then start again.", restart: true }, 429); }
       if (!go.ok) return json({ error: "Too many tries at once. Try again in a minute." }, 429);
+      // (An email Coder is not open to was sent no code: none works, and Supabase is not asked.)
+      if (!listed(env, email)) return json({ error: "That code did not work." }, 401);
       const r = await gotrue("verify", { type, email, token: code });
       const s = r.ok ? sessionOf(r.d) : null;
       if (!s) return json({ error: why(r.d, "That code did not work.") }, 401);

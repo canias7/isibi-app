@@ -666,7 +666,8 @@ test("CD22 on the server: sign-in goes through the Worker; settings, slash comma
     if (url.endsWith("/verify")) return J({ access_token: acc, refresh_token: "ref", expires_in: 3600, user: { id: "u1", email: "me@example.com", role: "x" } });
     return J({}, 404);
   };
-  const env = { SUPABASE_URL: "https://sb", SUPABASE_ANON_KEY: "anon", CODER_TOKEN_KEY: KEY, CODER_BUCKET: fakeBucket() };
+  // (CODER_USERS: only its emails are sent a code since 2026-12-18; worker-audit-1218.test.mjs.)
+  const env = { SUPABASE_URL: "https://sb", SUPABASE_ANON_KEY: "anon", CODER_TOKEN_KEY: KEY, CODER_BUCKET: fakeBucket(), CODER_USERS: "me@example.com" };
   const post = (a, b) => handleSignin(new Request("https://gofarther.dev/api/auth/" + a, { method: "POST", body: JSON.stringify(b) }), env, { fetchFn });
   assert.equal((await post("signin", { email: "not-an-email" })).status, 400);
   const ok = await post("signin", { email: "Me@example.com" });

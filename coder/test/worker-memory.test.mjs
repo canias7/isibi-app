@@ -146,13 +146,13 @@ test("WM3 the model gate passes a call on as its bytes (never a string, never pa
   // Its own key named: read whole, the chat's in its place.
   const own = await call(JSON.stringify({ model: "grok-4.7", input: [], prompt_cache_key: "another-chat" }));
   assert.equal(own.r.status, 200);
-  assert.equal(JSON.parse(own.sent).prompt_cache_key, key);
+  assert.equal(JSON.parse(new TextDecoder().decode(own.sent)).prompt_cache_key, key); // (always bytes since 2026-12-18)
   assert.equal(G.namesCacheKey(new TextEncoder().encode('{"model":"x", \n "prompt_cache_key":"y"}')), true);
   assert.equal(G.namesCacheKey(new TextEncoder().encode(machine)), false);
   // Not its model first: read whole; another model refused either way.
   const later = await call(JSON.stringify({ input: [], model: "grok-4.7" }));
   assert.equal(later.r.status, 200);
-  assert.equal(JSON.parse(later.sent).prompt_cache_key, key);
+  assert.equal(JSON.parse(new TextDecoder().decode(later.sent)).prompt_cache_key, key);
   assert.equal((await call(JSON.stringify({ model: "grok-9", input: [] }))).r.status, 403);
   assert.equal((await call('{"model":"grok-9",' + '"input":[]}')).r.status, 403);
 });

@@ -70,7 +70,7 @@ test("LM2 /api/coder/model for a local chat: sign-in, CODER_USERS, the desktop c
   assert.equal(text.includes(KEY), false);
   for (const [, v] of r.headers) assert.equal(v.includes(KEY), false);
   assert.equal(sent.init.headers.authorization, "Bearer " + KEY, "the key is added on the server");
-  assert.match(JSON.parse(sent.init.body).prompt_cache_key, /^coder-[0-9a-f]{32}$/);
+  assert.match(JSON.parse(new TextDecoder().decode(sent.init.body)).prompt_cache_key, /^coder-[0-9a-f]{32}$/); // (sent on as bytes since 2026-12-18)
   assert.equal((await go(modelReq(cred, chat))).status, 200);
   const over = await go(modelReq(cred, chat));
   assert.equal(over.status, 429, "the day's limit");

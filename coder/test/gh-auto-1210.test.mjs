@@ -49,7 +49,7 @@ async function world({ users = "ana@x" } = {}) {
   const calls = [];
   const fetchFn = async (url, init = {}) => {
     calls.push({ url: String(url), method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });
-    if (/\/repos\/[^/]+\/[^/]+$/.test(String(url))) return /\/repos\/ana\/(shop|other)$/.test(String(url)) ? json({ id: RID, permissions: { push: true } }) : json({ message: "Not Found" }, 404); // (the person sees only their own repositories)
+    if (/\/repos\/[^/]+\/[^/]+$/.test(String(url))) { const own = /\/repos\/ana\/(shop|other)$/i.exec(String(url)); return own ? json({ id: own[1].toLowerCase() === "shop" ? RID : RID + 1, full_name: "ana/" + own[1].toLowerCase(), permissions: { push: true } }) : json({ message: "Not Found" }, 404); } // (the person sees only their own repositories; GitHub answers its own spelling)
     if (/\/pulls\/\d+$/.test(url)) return json({ number: 5, head: { ref: "coder/local-1", sha: "abc123", repo: { id: RID } }, base: { ref: "main" } });
     if (/\/check-runs$/.test(url)) return json({ id: 901 }, 201);
     return json({ id: 1, html_url: "https://github.com/x" }, 201);
@@ -188,22 +188,69 @@ test("GA9 GitHub-event Schedule tasks: the desktop's tasks are told to the Worke
   assert.equal(eventName("push", {}), "push");
 });
 
-test("GA9b audit 2026-12-18: a GitHub-event task for a repository the person can't see is refused; one already saved stays", async () => {
+test("GA9b 2026-12-18: GitHub-event tasks only for repositories the person can see, every one checked on each save", async () => {
   const w = await world();
-  const bad = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "spy", repo: "victim/private-repo", events: ["issues.opened"] }] } });
-  assert.equal(bad.status, 400); assert.match(bad.data.error, /shows you no repository victim\/private-repo/);
+  const bad = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "x", repo: "someone/private-repo", events: ["issues.opened"] }] } });
+  assert.equal(bad.status, 400); assert.match(bad.data.error, /shows you no repository someone\/private-repo/);
   assert.deepEqual((await w.route(["gh-auto"])).data.events, [], "nothing was saved");
   // (Several tasks: one bad repository refuses the whole list, nothing half-saved.)
-  const mixed = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push"] }, { id: "b", repo: "victim/private-repo", events: ["push"] }] } });
+  const mixed = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push"] }, { id: "b", repo: "someone/private-repo", events: ["push"] }] } });
   assert.equal(mixed.status, 400); assert.deepEqual((await w.route(["gh-auto"])).data.events, []);
-  // (No GitHub connected: new repositories can't be checked, so they are refused with the usual hint.)
+  // (The name is kept as GitHub answers it, with the repository's number, and the index uses it.)
+  const ok = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: "ANA/Shop", events: ["push"] }] } });
+  assert.equal(ok.status, 200); assert.deepEqual(ok.data.events, [{ id: "a", repo: REPO, events: ["push"] }]);
+  const saved = JSON.parse(w.b.m.get(ghAutoKey("ana"))).events[0];
+  assert.equal(saved.checked, true); assert.equal(saved.rid, RID);
+  assert.ok(w.b.m.has(repoIndexKey(REPO)));
+  // (Saving again checks again, tasks saved before included: with no GitHub connected nothing can be checked, so it is refused.)
   await w.b.delete("coder/ana/github.json");
-  const none = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push"] }] } });
+  const none = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push", "issues.opened"] }] } });
   assert.equal(none.status, 400); assert.match(none.data.error, /Connect GitHub/);
-  // (A repository saved earlier needs no new check: editing a task's events works without the login.)
-  await w.b.put(ghAutoKey("ana"), JSON.stringify(stateOf({ events: [{ id: "a", repo: REPO, events: ["push"] }] })));
-  const keep = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [{ id: "a", repo: REPO, events: ["push", "issues.opened"] }] } });
-  assert.equal(keep.status, 200); assert.deepEqual(keep.data.events[0].events, ["push", "issues.opened"]);
+  // (Clearing the list needs no check.)
+  const clear = await w.route(["gh-auto", "events"], { method: "POST", body: { tasks: [] } });
+  assert.equal(clear.status, 200); assert.deepEqual(clear.data.events, []);
+});
+
+test("GA9c 2026-12-18: tasks saved before the check get no news and are not listed, so the page saves (and checks) them again", async () => {
+  const w = await world();
+  await w.b.put(ghAutoKey("ana"), JSON.stringify(stateOf({ events: [{ id: "old", repo: "someone/private-repo", events: ["issues.opened"] }], indexed: ["someone/private-repo"] })));
+  await w.b.put(repoIndexKey("someone/private-repo"), JSON.stringify({ uids: ["ana"] }));
+  const issue = { action: "opened", sender: { login: "bob" }, issue: { number: 3, title: "t", html_url: "https://github.com/someone/private-repo/issues/3" } };
+  const body = JSON.stringify({ installation: { id: 42 }, repository: { id: 999, full_name: "someone/private-repo" }, ...issue });
+  await localGithubEvent(w.env, w.deps, "issues", JSON.parse(body));
+  assert.deepEqual(await w.queue(), [], "an unchecked task gets nothing");
+  assert.deepEqual((await w.route(["gh-auto"])).data.events, [], "and the page doesn't list it");
+  // (A checked task whose repository's number no longer matches gets nothing either.)
+  await w.b.put(ghAutoKey("ana"), JSON.stringify(stateOf({ events: [{ id: "t", repo: REPO, events: ["issues.opened"], checked: true, rid: RID + 5 }], indexed: [REPO] })));
+  await w.b.put(repoIndexKey(REPO), JSON.stringify({ uids: ["ana"] }));
+  await w.hook("issues", issue);
+  assert.deepEqual(await w.queue(), []);
+  await w.b.put(ghAutoKey("ana"), JSON.stringify(stateOf({ events: [{ id: "t", repo: REPO, events: ["issues.opened"], checked: true, rid: RID }], indexed: [REPO] })));
+  await w.hook("issues", issue);
+  assert.equal((await w.queue()).length, 1);
+});
+
+test("GA9d 2026-12-18: the repository index is changed with a conditional write, and news reaches every account it keeps", async () => {
+  const w = await world();
+  // (Fifty accounts in the index: the news looks at all of them, not only the first twenty.)
+  const uids = Array.from({ length: 49 }, (_, i) => "u" + i).concat("ana");
+  await w.b.put(repoIndexKey(REPO), JSON.stringify({ uids }));
+  await w.b.put(ghAutoKey("ana"), JSON.stringify(stateOf({ events: [{ id: "t", repo: REPO, events: ["push"], checked: true, rid: RID }], indexed: [REPO] })));
+  await w.hook("push", { ref: "refs/heads/main", commits: [{}], sender: { login: "ana" } });
+  assert.equal((await w.queue()).length, 1, "the 50th account got its news");
+  // (Switching on writes the index on the record as it is now: the bucket is asked for a write only if unchanged.)
+  const puts = [];
+  const put = w.b.put;
+  w.b.put = async function (k, v, o) { if (k.startsWith("coder/gh-auto-repos/")) puts.push(o && o.onlyIf); return put.call(this, k, v, o); };
+  await w.route(["gh-auto", "autofix-repo"], { method: "POST", body: { repo: "ana/other", on: true } });
+  assert.equal(puts.length, 1); assert.ok(puts[0], "a conditional write");
+  // (A record that can't be read stops the save with a storage answer, never written over as empty.)
+  const get = w.b.get;
+  w.b.get = async (k) => { if (k.startsWith("coder/gh-auto-repos/")) throw new Error("down"); return get(k); };
+  const r = await w.route(["gh-auto", "autofix-repo"], { method: "POST", body: { repo: "ana/other", on: false } });
+  assert.equal(r.status, 503);
+  w.b.get = get;
+  assert.ok(JSON.parse(w.b.m.get(ghAutoKey("ana"))).autofix["ana/other"], "the switch stays as it was");
 });
 
 test("GA10 the queue: kept until the desktop says done (offline waits), capped, and shown as waiting on the page's GET", async () => {
