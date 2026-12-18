@@ -216,6 +216,7 @@
   // again, and "Always connected" holds the line up again only from then.
   const ALWAYS_IDLE_MS = 5 * 60_000;
   const LINE_MAX_MS = 30 * 60_000;
+  const LINE_SOFT_MS = 20_000;
   function makeLine({ alwaysConnected = false, quietMs = QUIET_MS, alwaysIdleMs = ALWAYS_IDLE_MS, maxMs = LINE_MAX_MS } = {}) {
     let connected = false, last = 0, always = !!alwaysConnected, since = 0, spoke = 0, parked = false;
     return {
@@ -227,7 +228,9 @@
         if (wants || aiBusy) last = now;
         if ((talking && !muted) || aiBusy || report) spoke = now; // (someone or something said anything)
         if (!connected) { if (wants) { connected = true; last = now; since = now; spoke = now; parked = false; return "connect"; } return null; }
-        if (now - since >= maxMs) { connected = false; parked = true; return "disconnect"; }
+        // (A connection's length: the server's maxSeconds when it gave one (setMax), else LINE_MAX_MS. It closes at the first quiet
+        //  moment in its last 20 s, so an answer isn't cut, and at the limit itself whatever is happening. 2026-12-18.)
+        if (now - since >= maxMs || (now - since >= maxMs - LINE_SOFT_MS && !aiBusy && !talking)) { connected = false; parked = true; return "disconnect"; }
         if (holds) {
           if (!aiBusy && !talking && now - spoke >= alwaysIdleMs) { connected = false; parked = true; return "disconnect"; }
           return null;
@@ -237,6 +240,8 @@
       },
       /** The line dropped by itself (network, the server): the next talking connects again. */
       dropped() { connected = false; },
+      /** The server's limit for this connection (its maxSeconds, in ms), never longer than LINE_MAX_MS. */
+      setMax(ms) { const n = Number(ms); maxMs = n > LINE_SOFT_MS ? Math.min(LINE_MAX_MS, n) : LINE_MAX_MS; },
       setAlways(v) { if (always !== !!v) parked = false; always = !!v; }, // (turned on again: holds the line again)
       connected: () => connected,
       /** Hung up by ALWAYS_IDLE_MS or LINE_MAX_MS: "Always connected" waits for talking before it holds the line again. */

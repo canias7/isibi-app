@@ -331,3 +331,19 @@ test("AD-pause1 the person takes the mouse during a send/delete pause: the step 
   assert.match(String(r.error || r.text), /took over the mouse during the pause/);
   assert.ok(!did.some((d) => d[0] === "click"), "Delete was never clicked");
 });
+
+test("AD-line3 the server's maxSeconds limits one connection: it closes at a quiet moment in its last 20 s, or at the limit", () => {
+  const L = require("../voice-logic.js");
+  const line = L.makeLine({});
+  line.setMax(300_000);
+  assert.equal(line.step({ now: 0, talking: true }), "connect");
+  assert.equal(line.step({ now: 270_000, aiBusy: true }), null, "still inside its time");
+  assert.equal(line.step({ now: 285_000, aiBusy: true }), null, "an answer in its last 20 s isn't cut");
+  assert.equal(line.step({ now: 300_000, aiBusy: true }), "disconnect", "at the limit, whatever is happening");
+  const l2 = L.makeLine({}); l2.setMax(300_000);
+  l2.step({ now: 0, talking: true }); l2.step({ now: 200_000, aiBusy: true });
+  assert.equal(l2.step({ now: 281_000 }), "disconnect", "the first quiet moment in its last 20 s");
+  const l3 = L.makeLine({}); l3.setMax(0); l3.step({ now: 0, talking: true });
+  assert.equal(l3.step({ now: 600_000, aiBusy: true }), null, "no server limit: the 30-minute cap");
+  assert.match(src("voice-overlay.js"), /W\.line\.setMax\(Number\(t\.maxSeconds\) > 0 \? Number\(t\.maxSeconds\) \* 1000 : 0\);/);
+});

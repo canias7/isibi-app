@@ -245,6 +245,8 @@
     if (!S.open) { W.line.dropped(); return; }
     if (!t || !t.token) { W.line.dropped(); say((t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
     // (RESUMPTION: within 30 minutes of the last talk, xAI's own copy of it goes on; the app's summary isn't needed.)
+    // (The server's limit for one connection, maxSeconds: the line closes within it. 2026-12-18.)
+    W.line.setMax(Number(t.maxSeconds) > 0 ? Number(t.maxSeconds) * 1000 : 0);
     const ws = new WebSocket(L.lineUrl(t.url, resume ? S.conv : null), ["xai-client-secret." + t.token]);
     W.ws = ws;
     ws.onopen = () => {
