@@ -305,6 +305,10 @@
     return "You are talking in the chat \"" + String(t.title || "Untitled chat").slice(0, 120) + "\" [" + t.chat + "]" + (t.folder ? ", in " + String(t.folder).split(/[\\/]/).pop().slice(0, 80) : "") + (t.status === "working" ? "; it is working now" : t.status === "waiting" ? "; it is waiting for the person" : "") + "." + set;
   }
   /** The whole instructions: the rules, which chat, then the app's context (the board, memory, the talk so far). */
+  // SCREEN CONTROL (owner, 2026-12-18): the button under the wave. On, the voice uses the screen itself for what is on it.
+  const SCREEN_ON = "SCREEN CONTROL IS ON: the person switched it on under the wave. For anything on the screen or in an app (open it, click, type, read what it shows), use your own computer tools (open_app2, look2, list_elements2, click2, type2, key2, scroll2) yourself now, not send_to_chat. Still hand the chat what isn't on the screen: code, files, commands, questions about the project. If they switch it off, hand work to the chat first again.";
+  /** The instructions with the Screen control line while it is on. */
+  function screenInstructions(text, on) { const t = String(text || ""); return on ? t + "\n\n" + SCREEN_ON : t; }
   function instructionsFor({ target = null, pick = null, context = "", summary = "", reports = [] } = {}) {
     let s = INSTRUCTIONS + "\n\n" + targetText(target, pick);
     if (context) s += "\n\n" + String(context).slice(0, 8000);
@@ -585,5 +589,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, IDLE_MS, AFTER_CHECKIN_MS, IDLE_GRACE_MS, idleUpdate, makeIdle, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, NEW_CHAT, targetText, instructionsFor, SCREEN_ON, screenInstructions, REPORT_CHARS, reportBlock, retell, ownReport, KEYTERMS_MAX, KEYTERM_LEN, keyterms, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

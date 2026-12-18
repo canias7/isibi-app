@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Screen control button in voice mode (release notes 0.1.77)
+
+Your design: a "Screen control" button under the wave, between Auto and Transcript. On (white, like Transcript), the voice uses
+the screen itself (looks, clicks, types) for what is on the screen, instead of handing the job to the chat; code, files and
+commands still go to the chat. Off, it works as before (the chat first). It shows only when computer control is on in Settings,
+and it is off each time you open voice mode. The words "Screen control" show when there is room; on a smaller screen (1280
+wide) only its icon shows, so Transcript stays on the screen. Tried live on the test app: the voice got the "use the screen"
+instructions when on and lost them when switched off. Tests SC1-SC3. Not yet tried on your Mac with the screen itself.
+
 ## 2026-12-18: The voice said "done" before the chat had done it (release notes 0.1.77)
 
 Your test on your Mac (0.1.76): you asked the voice to open TextEdit and type lines. It handed every step to the chat, and the

@@ -35,6 +35,7 @@
   const CH = '<span class="ch">&#9662;</span>';
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const MIC_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg>';
+  const SCREEN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
   const SPEAKER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
   const MODE_NAME = { manual: "Manual", plan: "Plan", auto: "Auto" };
   const EFFORT_NAME = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high" };
@@ -42,7 +43,7 @@
   const S = {
     open: false, settings: { voice: "eve", voiceModel: "grok-voice-3.0", speed: 1, volume: 80, alwaysConnected: false },
     pick: { models: [{ id: "grok-4.7", name: "Grok", efforts: ["low", "medium", "high", "xhigh"] }], model: "grok-4.7", effort: "medium", mode: "manual" },
-    tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false,
+    tools: [], muted: false, menu: "", note: "", history: [], reports: [], transcript: false, screen: false, instr: "",
     level: 0, aiLevel: 0, aiBusy: false, calls: 0, callsInResponse: false,
     // (One chat at a time: the picked chat ("" is New chat), the Recent list, the other chat that needs the person, the words
     // the voice should hear right, the picked chat's messages to seed, xAI's conversation for resuming, alerts said this time.)
@@ -70,6 +71,23 @@
     if (id === "mode") return '<div class="pop" role="menu">' + ["manual", "plan", "auto"].filter((x) => x !== "auto" || !S.pick.autoOff).map((x) => it("data-mode", x, MODE_NAME[x], x === S.pick.mode)).join("") + "</div>";
     return "";
   }
+  const screenTools = () => Array.isArray(S.tools) && S.tools.some((t) => t && (t.name === "type2" || t === "type2"));
+  /** The right side's words fit, or the Screen control button shows its icon alone. */
+  function fitRight() {
+    const r = $("right"); if (!r) return;
+    r.classList.remove("narrow");
+    if (!r.querySelector("[data-screen]")) return;
+    if (r.getBoundingClientRect().right > window.innerWidth - 8) r.classList.add("narrow");
+  }
+  window.addEventListener("resize", fitRight);
+  /** Instructions as sent, with the Screen control line while it is on. */
+  function withScreen(ev) {
+    if (ev && ev.type === "session.update" && ev.session && typeof ev.session.instructions === "string") {
+      S.instr = ev.session.instructions;
+      return { ...ev, session: { ...ev.session, instructions: L.screenInstructions(S.instr, S.screen) } };
+    }
+    return ev;
+  }
   const wrap = (id, inner) => '<div style="position:relative">' + inner + popFor(id) + "</div>";
   const shortModel = (name) => String(name || "Grok").split(/\s+/)[0];
   function drawControls() {
@@ -85,8 +103,12 @@
       wrap("model", pill("model", esc(shortModel(m.name)) + " " + CH)) +
       wrap("effort", pill("effort", esc(EFFORT_NAME[S.pick.effort] || "Medium") + " " + CH)) +
       wrap("mode", pill("mode", esc(MODE_NAME[S.pick.mode] || "Manual") + " " + CH)) +
+      // (SCREEN CONTROL, owner 2026-12-18: on, the voice uses the screen itself instead of handing the job to the chat. Shown only
+      //  while computer control is on; off at each opening. The words show when there is room, else the icon alone.)
+      (screenTools() ? '<button type="button" class="pill' + (S.screen ? " is-white" : "") + '" data-screen title="Screen control" aria-label="Screen control" aria-pressed="' + S.screen + '">' + SCREEN + '<span class="lbl">Screen control</span></button>' : "") +
       '<button type="button" class="pill' + (S.transcript ? " is-white" : "") + '" data-transcript aria-pressed="' + S.transcript + '">Transcript</button>';
     document.body.classList.toggle("tr", !!S.transcript);
+    fitRight();
     $("note").textContent = S.note || "";
     drawPicker();
   }
@@ -256,7 +278,7 @@
       // (THE ONE CHECK-IN: xAI's idle timer, unless a "needs you" line is about to be said or Coder works for the voice.)
       S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
       const idleMs = W.idle.connected({ eligible: mayCheckIn(), skip: S.force.length > 0 });
-      W.send(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), target: S.target, pick: S.pick, terms: S.terms, idleMs }));
+      W.send(withScreen(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), target: S.target, pick: S.pick, terms: S.terms, idleMs })));
       // (HISTORY SEEDING: the picked chat's recent messages, unless xAI's resumed talk already has them.)
       if (!(resume && S.conv && S.conv.seeded === S.target.chat)) for (const it of S.items) W.send(it);
       W.seeded = S.target.chat;
@@ -462,7 +484,7 @@
     S.items = Array.isArray(p.items) ? p.items : [];
     S.reports = S.reports.filter((r) => r.chat === S.target.chat);
     if (W.ready && p.update) {
-      W.send(p.update);
+      W.send(withScreen(p.update));
       if (!p.started && S.target.chat !== W.seeded) for (const it of S.items) W.send(it);
       W.seeded = S.target.chat; if (S.conv) S.conv.seeded = S.target.chat;
     }
@@ -517,6 +539,11 @@
     if (p) { S.menu = S.menu === p.dataset.pill ? "" : p.dataset.pill; drawControls(); return; }
     const pick = (attr) => { const x = el.closest("[" + attr + "]"); return x ? x.getAttribute(attr) : null; };
     let v;
+    if (el.closest("[data-screen]")) {
+      S.screen = !S.screen; S.menu = ""; drawControls();
+      if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } });
+      return;
+    }
     if (el.closest("[data-transcript]")) { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
     if ((v = pick("data-vmodel")) !== null) { saveSettings({ voiceModel: v }); S.menu = ""; }
     else if ((v = pick("data-voice")) !== null) { saveSettings({ voice: v }); S.menu = ""; drawTranscript(); }
@@ -554,7 +581,7 @@
     if (stale()) return;
     S.history = L.cleanHistory(h);
     S.opening = false;
-    S.open = true; S.menu = ""; S.transcript = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
+    S.open = true; S.menu = ""; S.transcript = false; S.screen = false; S.note = st && st.note ? st.note : ""; S.openedAt = Date.now(); S.said = new Set(); S.force = []; S.reports = [];
     S.coderBusy = false; S.progN = 0; P.stop(); S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.expectIdle = 0;
     S.resp = ""; S.forced = new Set(); S.forcedResp = new Set(); S.forceNext = 0; S.cut = new Map(); S.dropResp = new Set(); S.dropAnon = false; S.tx = new Map();
     document.body.classList.add("on");
