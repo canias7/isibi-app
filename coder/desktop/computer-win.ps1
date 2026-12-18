@@ -180,7 +180,7 @@ function ClipRestore($s) {
 }
 function TypeText($q) {
   $t = ([string]$q.text) -replace "`r`n", "`n" -replace "`r", "`n"
-  if ($q.clear) { Combo 0x11 0x41; [GfInput]::Key(0x2E, $false); [GfInput]::Key(0x2E, $true); Start-Sleep -Milliseconds 100 }
+  if ($q.clear) { Combo 0x11 0x41; Start-Sleep -Milliseconds 80; [GfInput]::Key(0x2E, $false); [GfInput]::Key(0x2E, $true); Start-Sleep -Milliseconds 100 }
   if (-not $t) { return @{ method = 'none'; field = (FieldValue) } }
   $before = FieldValue; $method = 'paste'; $saved = $null; $ours = [uint32]0
   try {

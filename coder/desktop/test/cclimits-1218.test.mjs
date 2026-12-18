@@ -87,6 +87,9 @@ test("L5 the app's wiring: the overlay covers the whole screen on a Mac; every w
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
   const ov = main.slice(main.indexOf("compWin = new BrowserWindow("), main.indexOf("compWin = new BrowserWindow(") + 600);
   assert.match(ov, /enableLargerThanScreen: true/, "else a Mac pushes it below the menu bar and its bottom edge off the screen");
+  assert.match(ov, /process\.platform === "darwin" \? \{ type: "panel" \} : \{\}/, "a click on the tag doesn't bring Go Farther to the front on a Mac");
+  const jxa = readFileSync(new URL("../computer-mac.jxa", import.meta.url), "utf8");
+  assert.match(jxa, /se\.keystroke\("a", \{ using: \["command down"\] \}\); pause\(0\.15\); se\.keyCode\(51\)/, "clear waits for select-all");
   assert.match(main, /selfRects: \(\) => BrowserWindow\.getAllWindows\(\)\.filter\(\(w\) => !w\.isDestroyed\(\) && w !== compWin && w !== voiceWin && w !== compHelper/);
 });
 

@@ -134,7 +134,9 @@ function clipRestore(pb, saved) {
 }
 function type(o) {
   var t = String(o.text || ""), se = Application("System Events");
-  if (o.clear) { se.keystroke("a", { using: ["command down"] }); se.keyCode(51); pause(0.1); }
+  // (A short wait between select-all and Backspace, 2026-12-18: in an app whose cmd+a goes through its Edit menu the Backspace
+  // could come first, and only the last letter went.)
+  if (o.clear) { se.keystroke("a", { using: ["command down"] }); pause(0.15); se.keyCode(51); pause(0.1); }
   if (!t) return { method: "none", field: fieldValue(se) };
   var before = fieldValue(se), method = "paste", pb = $.NSPasteboard.generalPasteboard, saved = null, ours = -1;
   try {

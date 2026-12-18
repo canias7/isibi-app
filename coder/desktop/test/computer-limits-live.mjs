@@ -157,8 +157,12 @@ function runInElectron() {
   async function personClick(x, y, scale = 1) {
     // (From 80 points below, well off the tag, up onto the point in 8 steps: the way a hand comes to a button.)
     if (MAC) return jxa('ObjC.import("CoreGraphics"); var x = ' + x + ', y = ' + y + '; for (var i = 8; i >= 0; i--) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, $.CGPointMake(x, y + 10 * i), 0)); delay(0.04); } delay(0.35); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 1, $.CGPointMake(x, y), 0)); $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 2, $.CGPointMake(x, y), 0)); "ok"');
-    const px = Math.round(x * scale), py = Math.round(y * scale), st = Math.max(1, Math.round(10 * scale));
-    return ps(WINPS_INPUT + " $ProgressPreference = 'SilentlyContinue'; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(" + px + ", " + (py + 8 * st) + "); for ($i = 0; $i -lt 8; $i++) { [P]::mouse_event(1, 0, -" + st + ", 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 350; [P]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [P]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); 'ok'");
+    // (Windows: real input events at exact places, MOUSEEVENTF_MOVE | ABSOLUTE over the primary screen in 0..65535.)
+    const PW = Math.round(B.width * scale), PH = Math.round(B.height * scale);
+    const nx = (v) => Math.round((v * 65535) / (PW - 1)), ny = (v) => Math.round((v * 65535) / (PH - 1));
+    const px = Math.round((x - B.x) * scale), py = Math.round((y - B.y) * scale);
+    const steps = Array.from({ length: 9 }, (_, i) => "[P]::mouse_event(0x8001, " + nx(px) + ", " + ny(py + Math.round((8 - i) * 10 * scale)) + ", 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40").join("; ");
+    return ps(WINPS_INPUT + " $ProgressPreference = 'SilentlyContinue'; " + steps + "; Start-Sleep -Milliseconds 350; [P]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [P]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); 'ok'");
   }
   async function personEsc(times, gapMs) {
     if (MAC) return jxa('ObjC.import("CoreGraphics"); for (var i = 0; i < ' + times + '; i++) { $.CGEventPost(0, $.CGEventCreateKeyboardEvent(null, 53, true)); $.CGEventPost(0, $.CGEventCreateKeyboardEvent(null, 53, false)); delay(' + gapMs / 1000 + '); } "ok"');
@@ -191,7 +195,7 @@ function runInElectron() {
       const hookHub = makeHookHub(() => require("uiohook-napi"));
       function compOverlayWin() {
         if (compWin && !compWin.isDestroyed()) return compWin;
-        compWin = new BrowserWindow({ ...B, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, enableLargerThanScreen: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
+        compWin = new BrowserWindow({ ...B, show: false, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, enableLargerThanScreen: true, ...(process.platform === "darwin" ? { type: "panel" } : {}), resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, title: "Go Farther computer control",
           webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: join(DESK, "computer-preload.js"), partition: "gofarther-computer", spellcheck: false } });
         try { compWin.setAlwaysOnTop(true, "screen-saver"); compWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not here */ }
         try { compWin.setContentProtection(true); } catch { /* not here */ }
@@ -461,6 +465,7 @@ function runInElectron() {
       await front();
       const okBy = leLines.some((l) => l.includes('"Ok"')) ? { element: "Ok" } : toV(mid(R0.ok));
       if (!okBy.element) note("Ok isn't in list_elements here: clicked by its place instead");
+      await front();
       m = mark();
       const ck = await act("click", okBy);
       const ckE = await waitEv((e) => e.ev === "click" && e.target === "ok", 3000, m);
@@ -763,7 +768,7 @@ function runInElectron() {
         expectPause = true;
         if (s && s.stop) {
           const stopAt = { x: B.x + s.stop.x + Math.round(s.stop.w / 2), y: B.y + s.stop.y + Math.round(s.stop.h / 2) };
-          log("the person clicks Stop:", await personClick(stopAt.x, stopAt.y, d.scaleFactor));
+          log("the person clicks Stop:", (await personClick(stopAt.x, stopAt.y, d.scaleFactor)).code);
         }
         let rd = await Promise.race([pd, sleep(2500).then(() => null)]);
         if (!rd) { how = "the page's Stop button pressed in code (the real click did not reach it)"; await compWin.webContents.executeJavaScript("document.getElementById('stop').click()"); rd = await pd; }
@@ -834,8 +839,9 @@ function runInElectron() {
         let how = "real mouse";
         if (s && s.resume && s.resume.shown) {
           const at = { x: B.x + s.resume.x + Math.round(s.resume.w / 2), y: B.y + s.resume.y + Math.round(s.resume.h / 2) };
-          log("the person clicks Resume:", await personClick(at.x, at.y, d.scaleFactor));
+          log("the person clicks Resume:", (await personClick(at.x, at.y, d.scaleFactor)).code);
           await sleep(600);
+          log("after the Resume click: pointer", screen.getCursorScreenPoint(), "Resume at", at, "overlay events", overlayLog.slice(-5));
         }
         if (comp.paused()) { how = "the tag's Resume pressed in code (the real click did not reach it)"; await compWin.webContents.executeJavaScript("document.getElementById('resume').click()"); await sleep(400); }
         check("Resume on the tag, with the real mouse: computer control goes on", how === "real mouse" && !comp.paused(), how);
