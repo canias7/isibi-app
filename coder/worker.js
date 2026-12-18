@@ -106,6 +106,9 @@ export default {
     } else if (url.pathname.startsWith(REMOTE_PREFIX)) {
       // REMOTE CONTROL (2026-12-10, src/coder-remote.mjs): the desktop app publishes connected chats and pulls the phone's commands.
       res = await handleRemote(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
+    } else if (url.pathname === DESKTOP_INSTALLS_PATH) {
+      // THE ACCOUNT'S DESKTOP SIGN-INS (2026-12-18): listed, and one ended (the app's own sign-out ends its own).
+      res = await handleDesktopInstalls(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
     } else if (url.pathname === EGRESS_PATH) {
       // KEYS ADDED HERE, never on the machine (2026-11-06, like Claude Code): a job's pass, not a user.
       res = await handleEgress(request, env);
@@ -122,9 +125,6 @@ export default {
     } else if (url.pathname === DESKTOP_PATH) {
       // THE DESKTOP APP'S OWN CREDENTIAL (2026-11-30): only its main process can ask (no Origin), never a page.
       res = await handleDesktopRegister(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
-    } else if (url.pathname === DESKTOP_INSTALLS_PATH) {
-      // THE ACCOUNT'S DESKTOP SIGN-INS (2026-12-18): listed, and one ended (the app's own sign-out ends its own).
-      res = await handleDesktopInstalls(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
     } else if (url.pathname === LIVE_PATH) {
       // THE CHAT SAVED AS IT GOES (2026-11-06, like Claude Code): a job's own pass, not a user.
       res = await handleLive(request, env, { waitUntil: (p) => ctx.waitUntil(p) });

@@ -4,6 +4,7 @@
 // account's desktop sign-ins listed and ended. Stand-ins for xAI, Supabase and Workers AI: no paid call is made.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as L from "../src/coder-local.mjs";
 import * as G from "../src/coder-model-gate.mjs";
 import * as R from "../src/coder-routes.mjs";
@@ -199,6 +200,8 @@ test("WA8 the account's desktop sign-ins: listed, one ended (its credential stop
   assert.equal((await (await go("POST", { remove: INSTALL })).json()).removed, false, "already gone");
   b.failGet = true;
   assert.equal((await go("GET")).status, 503);
+  // (The Worker sends the path there, with the same sign-in checks as its other routes.)
+  assert.match(readFileSync(new URL("../worker.js", import.meta.url), "utf8"), /url\.pathname === DESKTOP_INSTALLS_PATH\) \{\n[^\n]*\n\s+res = await handleDesktopInstalls\(request, env, \{ authUser: \(r\) => authUser\(r, env\), coderAllowed \}\);/);
 });
 
 // ── Sign-in codes ───────────────────────────────────────────────────────────────────────────────────────────────────────
