@@ -26,6 +26,7 @@ const num = (v) => (typeof v === "number" ? v : typeof v === "string" && v.trim(
  */
 function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, overlay = null, isSelf = () => false, selfRects = () => [], now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), platform = process.platform, idleMs, waitMs, riskyMs = C.RISKY_PAUSE_MS, settleMs = SETTLE_MS }) {
   const grants = new Map(); // who → makeGrants()
+  const lastApp = new Map(); // who → the last app a step acted in (not Go Farther), for keys typed while Go Farther is in front
   const elements = new Map(); // who → [{ id, name, role, x, y, width, height }] in screen points
   const shots = new Map(); // who → { width, height, bounds } of the last frame it got
   // (Per caller, audit 2026-12-18: one chat's pause or stop is never another's, and a stop is not lost when another caller is
@@ -150,7 +151,18 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     // (WHICH APP the step touches: the one named, the one under the pointer's target, or the one in front.)
     let app = null, p = null;
     if (name === "open_app") { const n = C.cleanApp(a.name); if (!n) return fail("Give the app's name."); app = { name: n }; }
-    else if (name === "type" || name === "key" || name === "list_elements") { try { app = await native.frontApp(); } catch { app = null; } }
+    else if (name === "type" || name === "key" || name === "list_elements") {
+      try { app = await native.frontApp(); } catch { app = null; }
+      // (GO FARTHER IN FRONT, live test on a Mac 2026-12-18: with the voice bubble open, or after the person clicked Go Farther,
+      //  every typed step was refused as "Go Farther's own window" though TextEdit had just been opened. The app the steps were
+      //  working in is brought back to the front first, then looked at again.)
+      const back = lastApp.get(who);
+      if (app && isSelf(app) && back && back.name) {
+        try { await native.openApp(back.name); } catch { /* looked at again below */ }
+        await sleep(350);
+        try { app = await native.frontApp(); } catch { app = null; }
+      }
+    }
     else {
       // (A scroll with no place scrolls the middle of the screen.)
       const sh = shots.get(who);
@@ -161,6 +173,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     if (!app) return fail("Couldn't tell which app is there. Look at the screen and try again.");
     const d = C.decide({ settings: s, app, grants: grantsOf(who), self: !!isSelf(app), step: name });
     if (d.verdict === "off" || d.verdict === "self" || d.verdict === "blocked") return fail(d.why);
+    if (d.verdict === "allow" && app && app.name && !isSelf(app)) lastApp.set(who, { name: String(app.name) });
     if (d.verdict === "ask") return { ok: false, ask: { app: d.app, question: d.why, ...(d.shell ? { shell: true } : {}) }, text: "Not done yet: " + d.why };
     if (held(who, name, d.app, ctx)) return gateOf(name, d.app);
     // (A STEP THAT SENDS OR DELETES: a few seconds with a Stop first.)
@@ -256,7 +269,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     /** A chat's turn ended (or the voice bubble closed): its "once" answers go, it lets the next in line go, a stop is cleared. */
     endTurn(who) { if (grants.has(who)) grants.get(who).endTurn(); stopped.delete(who); elements.delete(who); line.release(who); show(); },
     /** A chat was closed or removed: everything of it goes. */
-    forget(who) { feed.forget(who); grants.delete(who); elements.delete(who); shots.delete(who); stopped.delete(who); paused.delete(who); line.release(who); show(); },
+    forget(who) { feed.forget(who); grants.delete(who); lastApp.delete(who); elements.delete(who); shots.delete(who); stopped.delete(who); paused.delete(who); line.release(who); show(); },
     /** The person said to go on (a new message in that chat, the voice, or Resume on the tag). */
     // (Resume on the tag names no one: the caller holding the computer, or every pause when none holds it.)
     resume(who) {

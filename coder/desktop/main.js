@@ -405,7 +405,7 @@ const sendStatus = (s) => { if (win && !win.isDestroyed() && isAppRoute(win.webC
 function upd() {
   if (updater || !app.isPackaged) return updater;
   const { autoUpdater } = require("electron-updater");
-  return (updater = makeUpdater({ autoUpdater, platform: process.platform, signed: require("./package.json").gofartherSigned === true, openExternal: (u) => shell.openExternal(u), onChange: sendStatus, log: (m) => console.log(m) }));
+  return (updater = makeUpdater({ autoUpdater, platform: process.platform, signed: require("./package.json").gofartherSigned === true, openExternal: (u) => shell.openExternal(u), onChange: sendStatus, onQuit: () => { quitting = true; }, log: (m) => console.log(m) }));
 }
 async function checkFromMenu() {
   const u = upd();
@@ -838,8 +838,12 @@ ipcMain.handle("computer:askAccess", allowed(async () => {
   }
   return compView();
 }));
-ipcMain.handle("computer:openSettings", allowed((which) => {
+// (Asked first, 2026-12-18: the Mac lists an app under Screen Recording only once it has tried to record, so the button opened
+//  a list without Go Farther on it on the owner's Mac; each unsigned update is a new app to the Mac too.)
+ipcMain.handle("computer:openSettings", allowed(async (which) => {
   if (process.platform !== "darwin") return false;
+  if (which === "screen") { if (macScreen() !== "granted") { try { await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } }); } catch { /* asked */ } } }
+  else if (!macAccess()) { try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* asked */ } }
   shell.openExternal("x-apple.systempreferences:com.apple.preference.security?" + (which === "screen" ? "Privacy_ScreenCapture" : "Privacy_Accessibility"));
   return true;
 }));

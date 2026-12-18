@@ -347,3 +347,37 @@ test("AD-line3 the server's maxSeconds limits one connection: it closes at a qui
   assert.equal(l3.step({ now: 600_000, aiBusy: true }), null, "no server limit: the 30-minute cap");
   assert.match(src("voice-overlay.js"), /W\.line\.setMax\(Number\(t\.maxSeconds\) > 0 \? Number\(t\.maxSeconds\) \* 1000 : 0\);/);
 });
+
+test("AD-front1 Go Farther in front (the voice bubble or its window): a typed step brings back the app the steps were working in, then types there", async () => {
+  const did = [];
+  let front = { name: "TextEdit" };
+  const native = { frontApp: async () => front, appAt: async () => front, windows: async () => [], click: async () => {}, type: async (t) => { did.push(["type", t, front.name]); }, key: async () => {}, scroll: async () => {}, drag: async () => {},
+    openApp: async (n) => { did.push(["open", n]); front = { name: n }; }, elements: async () => ({ elements: [] }) };
+  const capture = async () => ({ type: "jpeg", data: "AAAA", width: 1372, height: 887, bounds: { x: 0, y: 0, width: 1728, height: 1117 } });
+  let t = 100_000;
+  const comp = R.makeComputer({ settings: () => ({ mode: "full" }), native, capture, isSelf: (a) => /go farther/i.test(a && a.name), now: () => t, idleMs: 1000, sleep: async () => {}, settleMs: 0, riskyMs: 0 });
+  assert.equal((await comp.act("voice", "open_app", { name: "TextEdit" })).ok, true);
+  front = { name: "Go Farther" }; // (the person spoke to the bubble, or clicked Go Farther)
+  const r = await comp.act("voice", "type", { text: "hello from voice" });
+  assert.equal(r.ok, true, String(r.error || ""));
+  assert.deepEqual(did.filter((d) => d[0] === "type"), [["type", "hello from voice", "TextEdit"]], "typed in TextEdit, not in Go Farther");
+  // (No app worked in yet: still refused, never typed into Go Farther.)
+  front = { name: "Go Farther" }; t += 5000; // (voice went idle: the next caller gets the computer)
+  const r2 = await comp.act("other", "type", { text: "x" });
+  assert.match(String(r2.error), /Go Farther's own window/);
+});
+
+test("AD-resume1 'go on' after the pause already ended (the voice's hold ran out while the person talked): an ok, never a failure", async () => {
+  const { comp } = rig();
+  const run = TT.makeVoiceComputer(comp);
+  const r = JSON.parse(await run("resume_computer", {}));
+  assert.equal(r.ok, true);
+  assert.match(r.note, /carry on/);
+});
+
+test("AD-settings1 Open System Settings asks the Mac first, so Go Farther is on the list it opens", () => {
+  const main = src("main.js");
+  const h = main.slice(main.indexOf('ipcMain.handle("computer:openSettings"'), main.indexOf('app.on("will-quit"', main.indexOf('ipcMain.handle("computer:openSettings"')));
+  assert.ok(h.indexOf("desktopCapturer.getSources") > 0 && h.indexOf("desktopCapturer.getSources") < h.indexOf("shell.openExternal"), "screen: tried to record before the pane opens");
+  assert.ok(h.indexOf("isTrustedAccessibilityClient(true)") > 0 && h.indexOf("isTrustedAccessibilityClient(true)") < h.indexOf("shell.openExternal"), "accessibility: asked before the pane opens");
+});

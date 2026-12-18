@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Computer control by voice on your Mac: four fixes (release notes 0.1.76)
+
+From your own try on your Mac (voice + TextEdit). What went wrong, in plain words:
+- Opening TextEdit by voice worked, but typing into it was refused: "That is Go Farther's own window". Talking to the voice puts
+  Go Farther in front, and computer control never types into Go Farther. Now, when Go Farther is in front, the app the voice was
+  just working in (TextEdit) is brought back first, and the text goes there. Test AD-front1.
+- After you moved the mouse (that pauses computer control), you said "go on", and the voice was told "Nothing was paused" as a
+  failure, so it gave up and handed the job to the chat. The pause had already ended by itself. Now that answer says "carry on".
+  Test AD-resume1.
+- "Open System Settings" for Screen Recording opened a list without Go Farther on it: the Mac lists an app only after it has
+  tried to record. The button now tries first, then opens the list (same for Accessibility). Test AD-settings1.
+- Restart after an update did nothing on your Mac: the updater closes the windows before it says the app is quitting, and with
+  voice mode on the window hid itself to the menu bar instead of closing. The app is now told it is quitting first. Test U-quit1.
+Also heard: the voice heard "Go Farther" as "Godfather" once (that is the speech recognition, not fixed here).
+
 ## 2026-12-18: Voice at full use, tested live; two fixes (release notes 0.1.73)
 
 Tested on real Grok Voice: changing the chat's mode and effort by voice, a plan made and approved by voice ("yes, go ahead"),

@@ -13,7 +13,7 @@ const EVERY = 4 * 60 * 60 * 1000; // every four hours
 
 // The state the page sees: { state: "none" | "available" | "downloading" | "ready", version?, percent?, manual? }
 // manual: true means install() opens the download page (an unsigned Mac) rather than downloading here.
-function makeUpdater({ autoUpdater, platform, signed = false, openExternal, onChange = () => {}, log = () => {}, every = EVERY, timers = { setInterval, clearInterval } }) {
+function makeUpdater({ autoUpdater, platform, signed = false, openExternal, onChange = () => {}, onQuit = () => {}, log = () => {}, every = EVERY, timers = { setInterval, clearInterval } }) {
   const manual = platform === "darwin" && !signed;
   let status = { state: "none" };
   let timer = null;
@@ -39,14 +39,17 @@ function makeUpdater({ autoUpdater, platform, signed = false, openExternal, onCh
     return status;
   }
 
+  // (Restart, 2026-12-18: the Mac's updater closes the windows before it says the app quits, so the app is told first that it is
+  //  quitting; else a window kept running (voice mode on, Remote Control) hid itself and the restart never happened. Owner's Mac.)
+  const restart = () => { try { onQuit(); } catch { /* told */ } autoUpdater.quitAndInstall(false, true); };
   async function install() {
-    if (status.state === "ready") { if (!manual) autoUpdater.quitAndInstall(false, true); return status; }
+    if (status.state === "ready") { if (!manual) restart(); return status; }
     if (status.state !== "available") return status;
     if (manual) { await openExternal(RELEASES); return status; }
     set({ state: "downloading", version: status.version, percent: 0 });
     // When it finishes, "update-downloaded" sets "ready", then the app restarts into the new version.
     try { await autoUpdater.downloadUpdate(); } catch (e) { log("update download failed: " + ((e && e.message) || e)); if (status.state === "downloading") set({ state: "available", version: status.version }); return status; }
-    if (status.state === "ready") autoUpdater.quitAndInstall(false, true);
+    if (status.state === "ready") restart();
     return status;
   }
 

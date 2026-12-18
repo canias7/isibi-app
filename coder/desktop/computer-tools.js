@@ -45,7 +45,7 @@ function makeVoiceComputer(comp, { label = "Voice mode", now = () => Date.now() 
   let pending = null; // { app, at }
   return async function run(name, args) {
     const a = args && typeof args === "object" ? args : {};
-    if (name === "resume_computer") return JSON.stringify(comp.resume("voice") ? { ok: true } : { ok: false, note: "Nothing was paused." });
+    if (name === "resume_computer") return JSON.stringify(comp.resume("voice") ? { ok: true } : { ok: true, note: "Nothing is paused now: carry on with the next step." });
     if (name === "allow_app") {
       const p = pending;
       const named = C.cleanApp(a.app);

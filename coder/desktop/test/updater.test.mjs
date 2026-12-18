@@ -91,3 +91,15 @@ test("U5 signing: a signed Mac updates in place; each signing part is skipped wi
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(pkg.gofartherSigned, undefined, "unsigned unless the build signs it");
 });
+
+test("U-quit1 Restart tells the app it is quitting before the updater closes the windows (a kept window hid itself: owner's Mac, 2026-12-18)", async () => {
+  const au = fake(); const order = [];
+  au.quitAndInstall = () => order.push("install");
+  const up = makeUpdater({ autoUpdater: au, platform: "win32", openExternal: () => {}, onQuit: () => order.push("quitting"), timers });
+  await up.check(); await up.install();
+  assert.deepEqual(order, ["quitting", "install"]);
+  order.length = 0; await up.install(); // (ready: the Restart button again)
+  assert.deepEqual(order, ["quitting", "install"]);
+  const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  assert.match(main, /onQuit: \(\) => \{ quitting = true; \}/);
+});
