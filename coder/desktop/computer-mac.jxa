@@ -137,13 +137,16 @@ function type(o) {
     ours = pb.changeCount;
   } catch (e) { method = "keys"; }
   var after = before;
-  if (method === "paste") {
-    se.keystroke("v", { using: ["command down"] });
-    pause(0.25);
-    for (var i = 0; i < 6; i++) { after = fieldValue(se); if (after === null || after !== before) break; pause(0.12); }
+  try {
+    if (method === "paste") {
+      se.keystroke("v", { using: ["command down"] });
+      pause(0.25);
+      for (var i = 0; i < 6; i++) { after = fieldValue(se); if (after === null || after !== before) break; pause(0.12); }
+    }
+  } finally {
+    // (The person's clipboard back, unless something else was copied meanwhile; also when cmd+v itself failed.)
+    if (saved !== null) { try { if (ours < 0 || pb.changeCount === ours) clipRestore(pb, saved); } catch (e) { /* left as is */ } }
   }
-  // (The person's clipboard back, unless something else was copied meanwhile.)
-  if (saved !== null) { try { if (ours < 0 || pb.changeCount === ours) clipRestore(pb, saved); } catch (e) { /* left as is */ } }
   if (method === "paste" && before !== null && after !== null && after === before && after.indexOf(t) < 0) method = "keys";
   if (method === "keys") { typeKeys(se, t); pause(0.2); after = fieldValue(se); }
   return { method: method, field: after };

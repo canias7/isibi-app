@@ -93,6 +93,7 @@ test("CCP-6 the Mac helper pastes: saves every type of every clipboard item, cmd
   assert.match(j, /function clipRestore\(pb, saved\)[\s\S]*NSPasteboardItem[\s\S]*writeObjects/);
   assert.match(type, /se\.keystroke\("v", \{ using: \["command down"\] \}\)/);
   assert.match(type, /pb\.changeCount === ours\) clipRestore/, "not put back over something copied meanwhile");
+  assert.match(type, /try \{\n    if \(method === "paste"\) \{\n      se\.keystroke\("v"[\s\S]*\} finally \{[\s\S]*clipRestore/, "put back even when cmd+v fails (seen on GitHub's Mac when System Events was refused)");
   assert.match(type, /org\.nspasteboard\.TransientType/, "clipboard managers skip the text");
   assert.match(type, /method = "keys"[\s\S]*typeKeys\(se, t\)/);
   assert.doesNotMatch(type, /\\x20-\\x7e/, "no more 'plain text is typed'");
@@ -105,7 +106,7 @@ test("CCP-7 the Windows helper pastes: saves the clipboard's formats, ctrl+v, pu
   assert.match(p, /'type' \{ return TypeText \$q \}/);
   assert.match(p, /function ClipSave\(\)[\s\S]*GetFormats\(\$false\)[\s\S]*SetData/);
   assert.match(p, /Combo 0x11 0x56/, "ctrl+v");
-  assert.match(p, /GetClipboardSequenceNumber\(\) -eq \$ours\)\) \{ ClipRestore \$saved \}/);
+  assert.match(p, /\} finally \{[\s\S]{0,200}GetClipboardSequenceNumber\(\) -eq \$ours\)\) \{ ClipRestore \$saved \}/, "put back even when ctrl+v fails");
   assert.match(p, /if \(\$method -eq 'keys'\) \{ TypeKeys \$t/);
   assert.match(p, /FocusedElement[\s\S]*IsPassword[\s\S]*ValuePattern[\s\S]*TextPattern/);
   assert.match(p, /if \(\$q\.clear\) \{ Combo 0x11 0x41; \[GfInput\]::Key\(0x2E/);

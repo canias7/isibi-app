@@ -189,13 +189,16 @@ function TypeText($q) {
     $ours = [GfInput]::GetClipboardSequenceNumber()
   } catch { $method = 'keys' }
   $after = $before
-  if ($method -eq 'paste') {
-    Combo 0x11 0x56
-    Start-Sleep -Milliseconds 250
-    for ($i = 0; $i -lt 6; $i++) { $after = FieldValue; if ($after -eq $null -or $after -cne $before) { break }; Start-Sleep -Milliseconds 120 }
+  try {
+    if ($method -eq 'paste') {
+      Combo 0x11 0x56
+      Start-Sleep -Milliseconds 250
+      for ($i = 0; $i -lt 6; $i++) { $after = FieldValue; if ($after -eq $null -or $after -cne $before) { break }; Start-Sleep -Milliseconds 120 }
+    }
+  } finally {
+    # (The person's clipboard back, unless something else was copied meanwhile; also when ctrl+v itself failed.)
+    if ($saved -ne $null -and ($ours -eq 0 -or [GfInput]::GetClipboardSequenceNumber() -eq $ours)) { ClipRestore $saved }
   }
-  # (The person's clipboard back, unless something else was copied meanwhile.)
-  if ($saved -ne $null -and ($ours -eq 0 -or [GfInput]::GetClipboardSequenceNumber() -eq $ours)) { ClipRestore $saved }
   if ($method -eq 'paste' -and $before -ne $null -and $after -ne $null -and $after -ceq $before -and -not ($after -replace "`r`n", "`n" -replace "`r", "`n").Contains($t)) { $method = 'keys' }
   if ($method -eq 'keys') { TypeKeys $t; Start-Sleep -Milliseconds 200; $after = FieldValue }
   return @{ method = $method; field = $after }
