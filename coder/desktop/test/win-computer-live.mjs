@@ -6,6 +6,8 @@
 // screen feed (computer-feed.js) fed by computer-shot.js's capture and probe on Electron's desktopCapturer. Steps, on Notepad:
 // open it, list its elements, click into it, type, ctrl+a, scroll, drag, frames before and after typing, read the text back
 // (UI Automation, in a separate PowerShell that is only the checker), close it. The DPI and scale factor are logged.
+// Typing is by paste (2026-12-18): a clipboard with text and a second, private format is put there first and must be back
+// after each type step; a line with straight quotes and a double dash must read back unchanged; type with clear replaces all.
 //
 //   node test/win-computer-live.mjs            (from coder/desktop, after npm ci: starts Electron on this same file)
 // Out: WINCC_OUT (default ./wincc-out): frame-before.jpg, frame-after.jpg, frame-scroll.jpg, log.txt, results.json.
@@ -63,6 +65,11 @@ function runInElectron() {
   // (sent through the helper like any key), so what was typed, what ctrl+a selected and what the drag selected can be read.
   const clipReset = () => runPs("Set-Clipboard -Value '(nothing copied)'; '{}'");
   const clipRead = () => runPs("$t = Get-Clipboard -Raw; @{ text = [string]$t } | ConvertTo-Json -Compress");
+  // (The person's clipboard before a type step: text and a second, private format; both must be back after it.)
+  const SEED = "the person's clipboard 42", SEED_FMT = "GoFartherTest";
+  const clipSeed = () => runPs("Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.DataObject; $d.SetText(" + psq(SEED) + "); $d.SetData('" + SEED_FMT + "', 'kept-format'); [System.Windows.Forms.Clipboard]::SetDataObject($d, $true, 5, 60); '{}'");
+  const clipBoth = () => runPs("Add-Type -AssemblyName System.Windows.Forms; $d = [System.Windows.Forms.Clipboard]::GetDataObject(); $c = $d.GetData('" + SEED_FMT + "'); if ($c -is [System.IO.Stream]) { $c = (New-Object System.IO.StreamReader($c, [System.Text.Encoding]::Unicode)).ReadToEnd() }; @{ text = [string]$d.GetData('UnicodeText'); custom = [string]$c; formats = @($d.GetFormats()) } | ConvertTo-Json -Compress");
+  const CODE_LINE = 'say "hi" -- don\'t change';
   async function copied(native) { await native.key(["ctrl"], "c"); await sleep(400); const r = await clipRead(); return r && typeof r.text === "string" ? r.text.replace(/\r\n/g, "\n").replace(/\n$/, "") : "(" + JSON.stringify(r) + ")"; }
 
   /** Why the elements list is empty: what UI Automation sees under Notepad's window, raw, with the client-side providers. */
@@ -84,6 +91,7 @@ try { $o.all=$w.FindAll([System.Windows.Automation.TreeScope]::Descendants,[Syst
 $o | ConvertTo-Json -Compress -Depth 4`;
     return runPs(ps);
   }
+  function psq(t) { return "'" + String(t).replace(/'/g, "''") + "'"; }
   function runPs(ps) {
     const exe = join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
     const enc = Buffer.from(ps, "utf16le").toString("base64");
@@ -187,14 +195,34 @@ $o | ConvertTo-Json -Compress -Depth 4`;
       for (let i = 0; i < 4; i++) { await sleep(270); await feed.tick(); log("  caret look " + (i + 1) + ":", statLast()); }
       const quiet = feed.seq() === seqBefore;
 
-      await native.type("hello from Coder");
-      await sleep(500);
+      await clipSeed();
+      const typed = await native.type("hello from Coder").then((v) => v, (e) => ({ error: e.message }));
+      log("type answered", typed);
+      check("type ran", typed && !typed.error, JSON.stringify(typed));
+      check("type pasted (not key by key)", typed && typed.method === "paste", JSON.stringify(typed));
+      check("the field was read back after typing and holds the text (UI Automation)", typed && typeof typed.field === "string" && typed.field.includes("hello from Coder"), JSON.stringify(typed && typed.field));
+      const kept = await clipBoth();
+      log("the clipboard after typing", kept);
+      check("the person's clipboard is back after typing: its text", kept.text === SEED, JSON.stringify(kept));
+      check("the person's clipboard is back after typing: its second format too", Array.isArray(kept.formats) && kept.formats.includes(SEED_FMT) && /kept-format/.test(String(kept.custom)), JSON.stringify(kept));
+      await sleep(300);
       const af = await feed.view("test");
       log("probe difference after typing:", statLast(), "threshold", F.CHANGE_MIN, "seq", seqBefore, "→", feed.seq());
       check("a quiet screen is not a change", quiet, "seq " + seqBefore + " → " + feed.seq());
       check("the feed detects the change after typing (a new frame, not 'same')", !af.same && af.frame, af.same ? "feed said same: " + JSON.stringify(statLast()) : "seq " + af.seq);
       const after = af.frame || (await feed.view("test", { force: true })).frame;
       jpg("frame-after.jpg", after);
+
+      // ── A line like code, with straight quotes and a double dash ──
+      await clipSeed();
+      const typed2 = await native.type("\n" + CODE_LINE).then((v) => v, (e) => ({ error: e.message }));
+      log("type (code line) answered", typed2);
+      check("the code line was pasted", typed2 && typed2.method === "paste", JSON.stringify(typed2));
+      const kept2 = await clipBoth();
+      check("the person's clipboard is back after the second type step", kept2.text === SEED && Array.isArray(kept2.formats) && kept2.formats.includes(SEED_FMT), JSON.stringify(kept2));
+      await sleep(300);
+      const af2 = await feed.view("test", { force: true }).catch(() => ({}));
+      if (af2 && af2.frame) jpg("frame-after-code.jpg", af2.frame);
 
       // ── A key combo, ctrl+a, then read it back: ctrl+c and the clipboard ──
       await clipReset();
@@ -203,7 +231,8 @@ $o | ConvertTo-Json -Compress -Depth 4`;
       const all = await copied(native);
       log("ctrl+a, ctrl+c: the clipboard holds", JSON.stringify(all));
       check("typing reached Notepad: the text reads back 'hello from Coder'", all.includes("hello from Coder"), JSON.stringify(all));
-      check("ctrl+a selected the whole text (exactly what was typed)", all === "hello from Coder", JSON.stringify(all));
+      check("the code line reads back unchanged (straight quotes, a double dash, an apostrophe)", all.includes(CODE_LINE), JSON.stringify(all));
+      check("ctrl+a selected the whole text (exactly what was typed)", all === "hello from Coder\n" + CODE_LINE, JSON.stringify(all));
 
       // ── Scroll: enough lines to scroll, back to the top, then the wheel; the feed must see it move ──
       await native.key([], "end");
@@ -232,6 +261,17 @@ $o | ConvertTo-Json -Compress -Depth 4`;
       log("drag, ctrl+c: the clipboard holds", JSON.stringify(part));
       check("drag ran", dr === true, String(dr));
       check("the drag selected part of the first line", part.length >= 3 && part.length < "hello from Coder".length && "hello from Coder".startsWith(part), JSON.stringify(part));
+
+      // ── clear: select all and delete, then paste ──
+      await clipSeed();
+      const typed3 = await native.type("cleared and replaced", { clear: true }).then((v) => v, (e) => ({ error: e.message }));
+      log("type with clear answered", { method: typed3.method, error: typed3.error, field: typeof typed3.field === "string" ? typed3.field.slice(0, 80) : typed3.field });
+      await sleep(300);
+      await native.key(["ctrl"], "a");
+      await sleep(200);
+      const cleared = await copied(native);
+      check("type with clear replaced the whole text", cleared === "cleared and replaced", JSON.stringify(cleared.slice(0, 200)));
+      check("type with clear: the field read back is exactly the new text", typeof typed3.field === "string" && typed3.field.replace(/\r\n?/g, "\n").replace(/\n$/, "") === "cleared and replaced", JSON.stringify(typeof typed3.field === "string" ? typed3.field.slice(0, 200) : typed3.field));
 
       // ── Close Notepad: alt+f4, then "Don't save" ──
       await native.key(["alt"], "f4");

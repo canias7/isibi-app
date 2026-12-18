@@ -9,7 +9,7 @@
 # Steps: the macOS version, the screen's size and scale (Retina or not); the permissions (Accessibility, Screen Recording,
 # Automation) for the processes involved, and an attempt to grant them in the runner's own TCC databases (GitHub's Mac images
 # allow it; if a database can't be written, the step says so and the checks that need it fail, never a faked pass); then
-# TextEdit: opened with a new document, its elements listed, clicks, typing, cmd+a, the text read back (cmd+c, pbpaste),
+# TextEdit: opened with a new document, its elements listed, clicks, typing (by paste, with the Mac's text substitutions on), cmd+a, the text read back (cmd+c, pbpaste),
 # scroll, drag, frames before and after typing, closed with "Don't Save" / "Delete". The frames and the log are kept as the
 # run's artifact "computer-control-mac-<runner>".
 name: Test on Mac
@@ -102,18 +102,17 @@ jobs:
           osascript -l JavaScript -e 'ObjC.import("ApplicationServices"); ObjC.import("CoreGraphics"); ObjC.bindFunction("CGPreflightScreenCaptureAccess", ["bool", []]); JSON.stringify({ ax: $.AXIsProcessTrusted(), screen: $.CGPreflightScreenCaptureAccess() })' || true
           osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true' || echo "System Events: not allowed"
           exit 0
-      # (TextEdit opens a new plain-text document, not the Open panel, and forgets its last windows. The Mac's own text
-      # substitutions are turned off, so what is typed reads back as typed: with them on, "hello" came back "Hello".)
+      # (TextEdit opens a new plain-text document, not the Open panel, and forgets its last windows. The Mac's text
+      # substitutions are left ON, and TextEdit's smart quotes and dashes turned on, on purpose (2026-12-18): typing is by
+      # paste now, and the test proves the text reads back exactly as given with them on. Before, keystrokes made "hello"
+      # into "Hello" and the step turned them off.)
       - name: TextEdit set to open a new document
         run: |
-          for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticPeriodSubstitutionEnabled NSAutomaticQuoteSubstitutionEnabled NSAutomaticDashSubstitutionEnabled NSAutomaticTextCompletionEnabled; do
-            defaults write -g $k -bool false; defaults write com.apple.TextEdit $k -bool false
-          done
-          defaults write com.apple.TextEdit SmartQuotes -bool false; defaults write com.apple.TextEdit SmartDashes -bool false
-          defaults write com.apple.TextEdit CheckSpellingWhileTyping -bool false; defaults write com.apple.TextEdit CorrectSpellingAutomatically -bool false
+          defaults write com.apple.TextEdit SmartQuotes -bool true; defaults write com.apple.TextEdit SmartDashes -bool true
           defaults write com.apple.TextEdit NSShowAppCentricOpenPanelInsteadOfUntitledFile -bool false
           defaults write com.apple.TextEdit RichText -int 0
           defaults write com.apple.TextEdit ApplePersistenceIgnoreState -bool true
+          for k in NSAutomaticCapitalizationEnabled NSAutomaticQuoteSubstitutionEnabled NSAutomaticDashSubstitutionEnabled; do echo "$k: $(defaults read -g $k 2>/dev/null || echo 'not set (on by default)')"; done
           pkill -x TextEdit || true
           exit 0
       - name: Computer control on TextEdit

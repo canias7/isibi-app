@@ -24,7 +24,7 @@ const VOICE_COMPUTER_DEFS = [
   fn("click2", "Click a point or a button.", { ...XY, ...RISKY }),
   fn("double_click2", "Double-click a point or an item.", XY),
   fn("right_click2", "Right-click a point or an item.", XY),
-  fn("type2", "Type text into the app in front, where the cursor is.", { text: str("The text.") }, ["text"]),
+  fn("type2", "Enter text into the app in front, where the cursor is. It is pasted, so it arrives exactly as given, and the person's clipboard is put back after. If the field then shows something else, the answer says what it shows.", { text: str("The text. A newline at the end presses Return."), clear: { type: "boolean", description: "Select all and delete what the field holds first (default false)." } }, ["text"]),
   fn("key2", "Press a key or a shortcut, like cmd+s, ctrl+c, Return or Escape.", { keys: str("The key, with modifiers joined by +."), ...RISKY }, ["keys"]),
   fn("scroll2", "Scroll at a point (or the middle of the screen).", { ...XY, direction: str("Which way.", { enum: ["up", "down", "left", "right"] }), amount: int("How far, in lines (default 5).") }, ["direction"]),
   fn("drag2", "Drag from a point to another.", { x: int("Start, from the left."), y: int("Start, from the top."), to_x: int("Drop, from the left."), to_y: int("Drop, from the top.") }, ["x", "y", "to_x", "to_y"]),

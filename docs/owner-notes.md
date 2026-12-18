@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-18: Computer control types by pasting, not key by key (on a branch, needs a desktop build)
+
+- **What you saw:** on GitHub's real Mac, Coder typed "hello" and the Mac's automatic capitals made it "Hello". Smart quotes,
+  dashes and autocorrect would change code or commands the same way.
+- **Now:** when Coder types into an app, it puts the text on the clipboard, presses cmd+v (ctrl+v on Windows) and then puts
+  your clipboard back as it was (on a Mac every kind of thing on it: text, pictures, files; on Windows every format). If you
+  copy something yourself in that moment, yours is kept. Other agents (Open Interpreter, Agent S) paste for the same reason.
+- **Keys still used:** for shortcuts (the key step), and as the fallback when a field refuses paste. A newline at the very end
+  still presses Return, so "search words + Return" still submits.
+- **Checked after:** Coder reads the field back (the screen-reader side of the Mac and Windows; never a password field). If it
+  doesn't hold what was typed, Coder is told plainly: "the field now shows: …". If the field can't be read, nothing is added.
+- **New option:** clear, to empty the field first (select all, delete). Off unless Coder asks for it. The voice has it too.
+- **Live test:** RESULTS
+- **Desktop build:** yes (release notes 0.1.69). Tests: `coder/desktop/test/ccpaste-1218.test.mjs`. No AI call, no paid run.
+
 ## 2026-12-18: Computer control tested on a real Mac (GitHub's Mac machines; on a branch, nothing deployed)
 
 - **What:** a new test button, "Test on Mac" (`.github/workflows/test-mac.yml`), the Mac twin of the Windows one. It opens

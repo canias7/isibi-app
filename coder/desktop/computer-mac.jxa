@@ -1,6 +1,6 @@
 // COMPUTER CONTROL ON A MAC (owner, 2026-12-17; computer-native.js runs this with `osascript -l JavaScript`, one step a run).
 // In: one argument, JSON { op, ... } with screen points. Out: one line of JSON { ok, value } or { ok: false, error }.
-// Mouse and scrolling: Core Graphics events. Keys and typing: System Events. Which app is where: NSWorkspace and the window
+// Mouse and scrolling: Core Graphics events. Keys: System Events. Typing: the clipboard and cmd+v (see type below). Which app is where: NSWorkspace and the window
 // list. The buttons list: System Events' UI elements of the front window, a level at a time. Nothing is kept between runs.
 ObjC.import("Cocoa");
 ObjC.import("CoreGraphics");
@@ -79,19 +79,74 @@ function key(o) {
   }
   return true;
 }
+// TYPING (2026-12-18): by paste, not keystrokes. Keystrokes go through the Mac's text substitutions (auto-capitalization made
+// "hello" into "Hello" on GitHub's Mac; smart quotes and autocorrect would change code and commands the same way); a paste is
+// taken as it is. Steps: save every item of the person's clipboard, every type of each (text, rich text, images, files…), as
+// data; put the text on it (marked transient, so clipboard managers skip it); cmd+v; wait until the field shows it (or up to
+// about a second); put the person's clipboard back, unless something else copied in between. Keystrokes are the fallback: when
+// the clipboard can't be used, or the focused field could be read and didn't change (a field that refuses paste). Then the
+// focused field is read back (its AXValue; never a password field) so the chat can tell the model what it now shows.
+function typeKeys(se, t) {
+  t.split("\n").forEach(function (line, i) { if (i) se.keyCode(36); if (line) se.keystroke(line); });
+}
+/** The focused element's text (AXValue), or null: none, not text, a password field, or not readable. */
+function fieldValue(se) {
+  try {
+    var p = se.applicationProcesses.whose({ frontmost: true })[0];
+    var el = p.attributes.byName("AXFocusedUIElement").value();
+    if (!el) return null;
+    var role = "", sub = "";
+    try { role = el.role(); } catch (e) { role = ""; }
+    try { sub = el.subrole(); } catch (e) { sub = ""; }
+    if (role === "AXSecureTextField" || sub === "AXSecureTextField") return null;
+    var v = el.value();
+    return typeof v === "string" ? v.slice(0, 20000) : null;
+  } catch (e) { return null; }
+}
+/** Every item on the clipboard, every type of each, as data. */
+function clipSave(pb) {
+  var out = [], items = pb.pasteboardItems;
+  var n = items && !items.isNil() ? items.count : 0;
+  for (var i = 0; i < n; i++) {
+    var it = items.objectAtIndex(i), types = it.types, list = [];
+    for (var j = 0; j < types.count; j++) {
+      var ty = types.objectAtIndex(j), data = it.dataForType(ty);
+      if (data && !data.isNil()) list.push([ty, data]);
+    }
+    if (list.length) out.push(list);
+  }
+  return out;
+}
+function clipRestore(pb, saved) {
+  pb.clearContents;
+  if (!saved.length) return;
+  var arr = $.NSMutableArray.array;
+  saved.forEach(function (list) { var it = $.NSPasteboardItem.alloc.init; list.forEach(function (p) { it.setDataForType(p[1], p[0]); }); arr.addObject(it); });
+  pb.writeObjects(arr);
+}
 function type(o) {
   var t = String(o.text || ""), se = Application("System Events");
-  // (Plain text is typed; anything else, or a long text, is pasted, with the clipboard put back after.)
-  if (/^[\x20-\x7e\n\t]*$/.test(t) && t.length <= 200) {
-    t.split("\n").forEach(function (line, i) { if (i) se.keyCode(36); if (line) se.keystroke(line); });
-    return true;
+  if (o.clear) { se.keystroke("a", { using: ["command down"] }); se.keyCode(51); pause(0.1); }
+  if (!t) return { method: "none", field: fieldValue(se) };
+  var before = fieldValue(se), method = "paste", pb = $.NSPasteboard.generalPasteboard, saved = null, ours = -1;
+  try {
+    saved = clipSave(pb);
+    pb.clearContents;
+    if (!pb.setStringForType($(t), $.NSPasteboardTypeString)) throw new Error("the clipboard took no text");
+    pb.setStringForType($(""), $("org.nspasteboard.TransientType"));
+    ours = pb.changeCount;
+  } catch (e) { method = "keys"; }
+  var after = before;
+  if (method === "paste") {
+    se.keystroke("v", { using: ["command down"] });
+    pause(0.25);
+    for (var i = 0; i < 6; i++) { after = fieldValue(se); if (after === null || after !== before) break; pause(0.12); }
   }
-  var pb = $.NSPasteboard.generalPasteboard, before = ObjC.unwrap(pb.stringForType($.NSPasteboardTypeString));
-  pb.clearContents; pb.setStringForType($(t), $.NSPasteboardTypeString);
-  se.keystroke("v", { using: ["command down"] });
-  pause(0.3);
-  pb.clearContents; if (before !== undefined && before !== null) pb.setStringForType($(before), $.NSPasteboardTypeString);
-  return true;
+  // (The person's clipboard back, unless something else was copied meanwhile.)
+  if (saved !== null) { try { if (ours < 0 || pb.changeCount === ours) clipRestore(pb, saved); } catch (e) { /* left as is */ } }
+  if (method === "paste" && before !== null && after !== null && after === before && after.indexOf(t) < 0) method = "keys";
+  if (method === "keys") { typeKeys(se, t); pause(0.2); after = fieldValue(se); }
+  return { method: method, field: after };
 }
 function openApp(o) {
   var name = String(o.name || "");

@@ -1,11 +1,12 @@
 // COMPUTER CONTROL ON EACH SYSTEM (owner, 2026-12-17): the mouse, the keyboard, which app is where, opening an app, and the
 // screen's list of buttons and fields (its accessibility list), done by the system's own tools, with nothing to build:
 //   - Mac: a small JavaScript for Automation script (computer-mac.jxa) run by the Mac's own `osascript` for each step: Core
-//     Graphics events for the mouse and scrolling, System Events for keys and typing and the buttons list, NSWorkspace and the
+//     Graphics events for the mouse and scrolling, System Events for keys and the buttons list, the clipboard and cmd+v for
+//     typing (2026-12-18: keystrokes were changed by the Mac's auto-capitalization, "hello" became "Hello"), NSWorkspace and the
 //     window list for which app is where. It needs the Accessibility permission (and Screen Recording for the window names and
 //     the screenshots), asked when Limited or Full is first chosen.
 //   - Windows: one PowerShell kept running while computer control is used (computer-win.ps1), with .NET's SendInput for the
-//     mouse and keys and UI Automation for the buttons list. Windows asks for no permission.
+//     mouse and keys, the clipboard and ctrl+v for typing, and UI Automation for the buttons list and reading a field back. Windows asks for no permission.
 // Why not a native add-on: one would need building for each Electron and each system; these ship as text files, run on every
 // supported version, and a failure is only a step that says it couldn't be done. A faster helper can replace this file later
 // with the same functions.
@@ -87,7 +88,18 @@ function makeNative({ platform = process.platform, dir = __dirname, run = null, 
     appAt: (x, y) => r("appAt", P(x, y)),
     windows: async () => ((await r("windows")) || []).map(R),
     click: (x, y, button = "left", count = 1, mods = []) => r("click", { ...P(x, y), button, count, mods }),
-    type: (text) => r("type", { text }),
+    // TYPING BY PASTE (2026-12-18): the helper puts the text on the clipboard, presses cmd+v / ctrl+v and puts the person's
+    // clipboard back; keystrokes only when a field takes no paste. A newline at the very end is a real Return key after it (so
+    // "query\n" still submits a search box); newlines inside are pasted with the text. → { method: "paste" | "keys" | "none",
+    // field: the focused field's text read back after (null when it can't be read) }.
+    type: async (text, o = {}) => {
+      const t = String(text == null ? "" : text).replace(/\r\n?/g, "\n");
+      const body = t.replace(/\n+$/, ""), returns = t.length - body.length;
+      let v = { method: "none", field: null };
+      if (body || o.clear === true) v = (await r("type", { text: body, clear: o.clear === true })) || v;
+      if (returns) await r("key", { mods: [], key: "return", repeat: Math.min(20, returns) });
+      return { method: String(v.method || "paste"), field: typeof v.field === "string" ? v.field : null };
+    },
     key: (mods, key, repeat = 1) => r("key", { mods, key, repeat }),
     scroll: (x, y, dx, dy) => r("scroll", { ...P(x, y), dx, dy }),
     drag: (x1, y1, x2, y2) => { const a = P(x1, y1), b = P(x2, y2); return r("drag", { x: a.x, y: a.y, x2: b.x, y2: b.y }); },

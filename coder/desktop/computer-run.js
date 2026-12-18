@@ -131,6 +131,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       if (!go) { stopped = who; show(); return fail("The person stopped this step (it would have " + (risky === "send" ? "sent a message" : "deleted something") + "). Don't try it again; ask them."); }
     } else if (risky) await sleep(riskyMs);
     if (stopped === who) return fail("The person stopped computer control.");
+    let typed = "";
     try {
       const quiet = (ms) => takeover.ours(p ? p.x : NaN, p ? p.y : NaN, now() + ms);
       if (name === "list_elements") {
@@ -144,7 +145,15 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
         return { ok: true, text: "Buttons and fields of " + d.app + " (" + lines.length + "; positions are pixels in your last view; click one by its number with element):\n" + (lines.join("\n") || "(none found: use the view)") };
       }
       if (name === "open_app") { quiet(1500); await native.openApp(app.name); await sleep(900); }
-      else if (name === "type") { const t = String(a.text == null ? "" : a.text); if (!t) return fail("Give the text to type."); if (t.length > TYPE_MAX) return fail("That is too much to type at once (" + TYPE_MAX + " characters at most)."); quiet(200 + t.length * 15); await native.type(t); }
+      else if (name === "type") {
+        // (By paste, 2026-12-18: computer-native.js. clear: select all and delete first. The field is read back after.)
+        const t = String(a.text == null ? "" : a.text), clear = a.clear === true || a.clear === "true";
+        if (!t && !clear) return fail("Give the text to type.");
+        if (t.length > TYPE_MAX) return fail("That is too much to type at once (" + TYPE_MAX + " characters at most).");
+        quiet(1500);
+        const r = await native.type(t, { clear });
+        typed = C.typedCheck(t, r);
+      }
       else if (name === "key") { const k = C.parseKeys(a.keys || a.key); if (k.error) return fail(k.error); quiet(300); await native.key(k.mods, k.key, Math.min(20, Math.max(1, Math.round(num(a.repeat) || 1)))); }
       else if (name === "scroll") { const dx = Math.round(num(a.dx) || 0), dy = Math.round(num(a.dy) || 0); const dir = String(a.direction || ""); const amt = Math.min(50, Math.max(1, Math.round(num(a.amount) || 5))); const sx = dx || (dir === "left" ? -amt : dir === "right" ? amt : 0), sy = dy || (dir === "up" ? -amt : dir === "down" ? amt : sx ? 0 : amt); quiet(600); await native.scroll(p.x, p.y, sx, sy); }
       else if (name === "drag") {
@@ -166,7 +175,7 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
     line.touch(who);
     await sleep(settleMs);
     const { pic, front } = await see(who);
-    return { ok: true, text: viewText(pic, front, "Done: " + name.replace("_", " ") + (p && p.element ? " on \"" + p.element.name + "\"" : "") + " in " + d.app + "." + (pic ? " Check in the view that it worked." : "")), ...(pic ? { image: pic } : {}) };
+    return { ok: true, text: viewText(pic, front, "Done: " + name.replace("_", " ") + (p && p.element ? " on \"" + p.element.name + "\"" : "") + " in " + d.app + "." + typed + (pic ? " Check in the view that it worked." : "")), ...(pic ? { image: pic } : {}) };
   }
 
   return {
