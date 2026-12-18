@@ -72,7 +72,7 @@ function runInElectron() {
 
   /** What osascript itself is allowed, run from inside Electron the same way computer-native.js runs computer-mac.jxa. */
   async function osascriptPerms() {
-    const js = 'ObjC.import("Cocoa"); ObjC.import("ApplicationServices"); ObjC.import("CoreGraphics"); var o = { ax: $.AXIsProcessTrusted() }; try { o.screen = $.CGPreflightScreenCaptureAccess(); } catch (e) { o.screen = "n/a: " + e; } JSON.stringify(o)';
+    const js = 'ObjC.import("Cocoa"); ObjC.import("ApplicationServices"); ObjC.import("CoreGraphics"); var o = { ax: $.AXIsProcessTrusted() }; try { ObjC.bindFunction("CGPreflightScreenCaptureAccess", ["bool", []]); o.screen = $.CGPreflightScreenCaptureAccess(); } catch (e) { o.screen = "n/a: " + e; } JSON.stringify(o)';
     const r = await sh("/usr/bin/osascript", ["-l", "JavaScript", "-e", js]);
     try { return JSON.parse(r.out.trim().split("\n").pop()); } catch { return { error: (r.err || r.out).trim() }; }
   }
@@ -100,6 +100,8 @@ function runInElectron() {
       try { axE = systemPreferences.isTrustedAccessibilityClient(false); } catch (e) { axE = "error " + e.message; }
       try { scrE = systemPreferences.getMediaAccessStatus("screen"); } catch (e) { scrE = "error " + e.message; }
       const osa = await osascriptPerms();
+      const subs = await sh("/usr/bin/defaults", ["read", "-g", "NSAutomaticCapitalizationEnabled"]);
+      log("automatic capitalization (the Mac's own text substitution; off for this test so text reads back as typed):", subs.out.trim() || subs.err.trim());
       log("PERMISSIONS: Electron accessibility trusted:", axE, "| Electron screen recording:", scrE, "| osascript (from Electron):", osa);
       check("Accessibility is granted to osascript run from the app (computer-mac.jxa needs it)", osa && osa.ax === true, JSON.stringify(osa));
       check("Screen Recording is granted to Electron (the frames need it)", scrE === "granted", String(scrE));
