@@ -1,0 +1,118 @@
+# THE MAC TEST BUTTON (2026-12-18). Coder's computer control on a real Mac screen: the real computer-mac.jxa, run by the app's
+# own code the way main.js runs it (computer-native.js → osascript, computer-shot.js and computer-feed.js on Electron's
+# desktopCapturer), driven by coder/desktop/test/mac-computer-live.mjs on TextEdit. The Mac twin of the Windows button's
+# "Computer control on a real Windows screen" job.
+#
+# It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
+# It deploys nothing, changes nothing outside the runner and makes no AI call.
+#
+# Steps: the macOS version, the screen's size and scale (Retina or not); the permissions (Accessibility, Screen Recording,
+# Automation) for the processes involved, and an attempt to grant them in the runner's own TCC databases (GitHub's Mac images
+# allow it; if a database can't be written, the step says so and the checks that need it fail, never a faked pass); then
+# TextEdit: opened with a new document, its elements listed, clicks, typing, cmd+a, the text read back (cmd+c, pbpaste),
+# scroll, drag, frames before and after typing, closed with "Don't Save" / "Delete". The frames and the log are kept as the
+# run's artifact "computer-control-mac-<runner>".
+name: Test on Mac
+
+on:
+  push:
+    branches: [helper-maccc-1218] # TEMPORARY: until the file is on main
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "The branch to test"
+        required: true
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  computer:
+    name: "Computer control on a real Mac screen (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-14, macos-15]
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: This Mac and its screen
+        run: |
+          sw_vers; uname -m; whoami
+          echo "--- SIP"; csrutil status || true
+          echo "--- displays"; system_profiler SPDisplaysDataType 2>/dev/null | sed -n '/Displays:/,$p' || true
+          echo "--- this shell's parents (TCC asks the responsible process)"
+          p=$$; while [ "$p" -gt 1 ] 2>/dev/null; do ps -o pid=,ppid=,comm= -p "$p"; p=$(ps -o ppid= -p "$p" | tr -d ' '); done
+          exit 0
+      # (Grants Accessibility, Screen Recording, event posting and Automation of System Events and TextEdit to Electron,
+      # osascript, node and the shells, in the system's and the user's TCC database. GitHub's images run with SIP set so these
+      # databases can be written; if one can't, it is said plainly.)
+      - name: Permissions (TCC)
+        continue-on-error: true
+        run: |
+          ELECTRON="$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+          NODE="$(command -v node)"
+          SYS="/Library/Application Support/com.apple.TCC/TCC.db"
+          USR="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          echo "electron: $ELECTRON ($(test -x "$ELECTRON" && echo present || echo MISSING))"
+          echo "node: $NODE"
+          dump() { echo "--- $1: rows for our services"; sudo sqlite3 "$2" "select service, client, client_type, auth_value, indirect_object_identifier from access where service in ('kTCCServiceAccessibility','kTCCServiceScreenCapture','kTCCServicePostEvent','kTCCServiceAppleEvents') order by service, client;" 2>&1 || echo "can't read $2"; }
+          dump system "$SYS"; dump user "$USR"
+          echo "--- access table columns (system)"; sudo sqlite3 "$SYS" "select group_concat(name, ',') from pragma_table_info('access');" 2>&1 || true
+          now=$(date +%s)
+          grant() { # db service client client_type [indirect bundle]
+            local ind="${5:-UNUSED}" indt="NULL"; [ "$ind" != "UNUSED" ] && indt=0
+            if sudo sqlite3 "$1" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags, last_modified) values ('$2', '$3', $4, 2, 4, 1, $indt, '$ind', 0, $now);" 2>/tmp/tccerr; then echo "granted $2 → $3${5:+ → $5} in $(basename "$(dirname "$(dirname "$1")")")"; else echo "COULD NOT grant $2 → $3 in $1: $(cat /tmp/tccerr)"; fi
+          }
+          for db in "$SYS" "$USR"; do
+            for svc in kTCCServiceAccessibility kTCCServiceScreenCapture kTCCServicePostEvent; do
+              for c in "$ELECTRON" /usr/bin/osascript "$NODE" /bin/bash /bin/zsh /bin/sh /usr/libexec/sshd-keygen-wrapper; do grant "$db" $svc "$c" 1; done
+              grant "$db" $svc com.github.Electron 0
+            done
+            for target in com.apple.systemevents com.apple.TextEdit; do
+              for c in "$ELECTRON" /usr/bin/osascript "$NODE" /bin/bash /usr/libexec/sshd-keygen-wrapper; do grant "$db" kTCCServiceAppleEvents "$c" 1 $target; done
+              grant "$db" kTCCServiceAppleEvents com.github.Electron 0 $target
+            done
+          done
+          sudo killall tccd 2>/dev/null; killall tccd 2>/dev/null; sleep 2
+          dump system "$SYS"; dump user "$USR"
+          echo "--- osascript from this shell"
+          osascript -l JavaScript -e 'ObjC.import("ApplicationServices"); ObjC.import("CoreGraphics"); JSON.stringify({ ax: $.AXIsProcessTrusted(), screen: $.CGPreflightScreenCaptureAccess() })' || true
+          osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true' || echo "System Events: not allowed"
+          exit 0
+      # (TextEdit opens a new plain-text document, not the Open panel, and forgets its last windows.)
+      - name: TextEdit set to open a new document
+        run: |
+          defaults write com.apple.TextEdit NSShowAppCentricOpenPanelInsteadOfUntitledFile -bool false
+          defaults write com.apple.TextEdit RichText -int 0
+          defaults write com.apple.TextEdit ApplePersistenceIgnoreState -bool true
+          pkill -x TextEdit || true
+          exit 0
+      - name: Computer control on TextEdit
+        env:
+          MACCC_OUT: ${{ runner.temp }}/maccc
+        run: node test/mac-computer-live.mjs
+      - name: A screenshot at the end (screencapture)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: screencapture -x "${{ runner.temp }}/maccc/screen-end.png" && echo saved || echo "screencapture failed"
+      - name: Keep the frames and the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: computer-control-mac-${{ matrix.os }}
+          path: ${{ runner.temp }}/maccc
+          if-no-files-found: warn
