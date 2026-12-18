@@ -315,3 +315,19 @@ test("AD-block2 an app that opens and turns out to be blocked is hidden and the 
   assert.match(src("computer-win.ps1"), /'hideApp' \{/);
   assert.match(src("computer-native.js"), /hideApp: \(pid\) => r\("hideApp"/);
 });
+
+test("AD-pause1 the person takes the mouse during a send/delete pause: the step is not done, even if the pause runs out", async () => {
+  const R = require("../computer-run.js");
+  const did = [];
+  let comp, counted = false, took = false;
+  const native = { frontApp: async () => ({ name: "Notes" }), appAt: async () => ({ name: "Notes" }), windows: async () => [], click: async (...a) => { did.push(["click", ...a]); }, type: async () => {}, key: async () => {}, scroll: async () => {}, drag: async () => {}, openApp: async () => {}, elements: async () => ({ elements: [{ name: "Delete", role: "button", x: 100, y: 100, width: 40, height: 20 }] }) };
+  const capture = async () => ({ type: "jpeg", data: "AAAA", width: 1372, height: 887, bounds: { x: 0, y: 0, width: 1728, height: 1117 } });
+  const overlay = { show() {}, hide() {}, cancelCountdown() {}, draw() {}, countdown: async () => { counted = true; took = comp.mouse(900, 40, Date.now() + 10_000, true); return true; } };
+  comp = R.makeComputer({ settings: () => ({ mode: "full", apps: [] }), native, capture, overlay, isSelf: () => false, selfRects: () => [], sleep: async () => {}, settleMs: 0, riskyMs: 0 });
+  await comp.act("c", "look", {});
+  await comp.act("c", "list_elements", {});
+  const r = await comp.act("c", "click", { element: 1 });
+  assert.equal(counted, true, "the step paused first (it deletes)"); assert.equal(took, true, "the person's click took over");
+  assert.match(String(r.error || r.text), /took over the mouse during the pause/);
+  assert.ok(!did.some((d) => d[0] === "click"), "Delete was never clicked");
+});

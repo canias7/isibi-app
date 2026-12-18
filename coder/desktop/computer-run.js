@@ -156,6 +156,9 @@ function makeComputer({ settings, native, capture, probe = null, feedOpts = {}, 
       if (!go) { stopped.add(who); lastStopped = who; show(); return fail("The person stopped this step (it would have " + (risky === "send" ? "sent a message" : "deleted something") + "). Don't try it again; ask them."); }
     } else if (risky) await sleep(riskyMs);
     if (stopped.has(who)) return fail("The person stopped computer control.");
+    // (The person took the mouse during the pause: the step that sends or deletes is not done. Found on a real Mac, 2026-12-18:
+    //  moving to the tag's Stop paused the chat, the pause ran out, and the step went ahead.)
+    if (risky && paused.has(who)) return fail("Paused: the person took over the mouse during the pause, so this step (it would have " + (risky === "send" ? "sent a message" : "deleted something") + ") was not done. Don't use the computer until they say to go on.");
     let typed = "";
     try {
       const quiet = (ms) => takeover.ours(p ? p.x : NaN, p ? p.y : NaN, now() + ms);
