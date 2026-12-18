@@ -24,6 +24,11 @@ it?"). The file approval right after it was still retold as "It's in": the voice
 waits for a yes or no and give the question to ask ("It wants to create the file wind.txt. Okay?"); re-tested, it asks, and "yes"
 allows it (release notes 0.1.74). Seen, not fixed: right after a plan renames a chat, the voice once looked the chat up by its old
 name (it found it on the second try). About 13 more voice minutes (about 55 in all today).
+Then the rest: a Coder task asked in Spanish (answered and done in Spanish, the file made), two other chats needing approval at
+once (each said once, the chip shows the newest with its key, both marked "needs you" in the picker, "which chats need me"
+answered right). Two fixes (release notes 0.1.75): xAI's idle timer still fired while Coder worked though it had been told off,
+so the check-in it starts is now cancelled; and asked to change its voice or talk slower, the voice promised to and couldn't
+(no tool for it): it now says the person sets them under the wave. About 3 more voice minutes.
 
 ## 2026-12-18: Audit fixes, one by one (on a branch; the details stay private because this repository is public)
 
