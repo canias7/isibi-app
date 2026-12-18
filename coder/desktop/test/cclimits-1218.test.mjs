@@ -82,15 +82,12 @@ test("L4 the frame's covers: Go Farther's windows as the app names them, never i
   assert.deepEqual(masks[0], [{ x: 1300, y: 800, width: 400, height: 300 }, { x: 10, y: 10, width: 100, height: 100 }], "the main window and the blocked app; not the overlay");
 });
 
-test("L5 the app's wiring: the overlay covers the whole screen on a Mac; every window of Go Farther but the overlays is covered; Electron apps' buttons", () => {
+test("L5 the app's wiring: the overlay covers the whole screen on a Mac; every window of Go Farther but the overlays is covered", () => {
   const { readFileSync } = require("node:fs");
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
   const ov = main.slice(main.indexOf("compWin = new BrowserWindow("), main.indexOf("compWin = new BrowserWindow(") + 600);
   assert.match(ov, /enableLargerThanScreen: true/, "else a Mac pushes it below the menu bar and its bottom edge off the screen");
   assert.match(main, /selfRects: \(\) => BrowserWindow\.getAllWindows\(\)\.filter\(\(w\) => !w\.isDestroyed\(\) && w !== compWin && w !== voiceWin && w !== compHelper/);
-  const jxa = readFileSync(new URL("../computer-mac.jxa", import.meta.url), "utf8");
-  assert.match(jxa, /AXUIElementSetAttributeValue\(el, \$\("AXManualAccessibility"\), \$\.NSNumber\.numberWithBool\(true\)\)/);
-  assert.match(jxa, /function elements\(\) \{[\s\S]*?wakeWebAccess\(p\.unixId\(\)\)/);
 });
 
 test("L6 the app's own Escape presses never stop it; the person's still do", async () => {
@@ -124,7 +121,7 @@ test("L8 the Mac helper: a large scroll is sent in events of at most 5 lines; no
   const jxa = readFileSync(new URL("../computer-mac.jxa", import.meta.url), "utf8");
   assert.match(jxa, /var sy = Math\.max\(-5, Math\.min\(5, dy\)\), sx = Math\.max\(-5, Math\.min\(5, dx\)\);/);
   assert.match(jxa, /function frontProcess\(se\)[\s\S]*whose\(\{ unixId: f\.pid \}\)/);
-  assert.match(jxa, /var p = frontProcess\(se\);\n  if \(!p\) return \{ app: "", elements: \[\], web: null \};/);
+  assert.match(jxa, /var p = frontProcess\(se\);\n  if \(!p\) return \{ app: "", elements: \[\] \};/);
   // (The scroll's arithmetic, as the script runs it: 50 lines down → ten events of 5; 7 right → 5 and 2.)
   const ev = [];
   let dy = -50, dx = 0;
